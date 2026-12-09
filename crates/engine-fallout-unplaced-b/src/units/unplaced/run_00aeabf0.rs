@@ -1527,7 +1527,7 @@ pub fn fn_00aec530(e: &mut Engine, this: Ptr) -> bool {
         }
     }
     if field(e, this, DURATION) as i32 >= 0x96 {
-        fn_00af1430(e, this);
+        e.call(0x00af_1430, &args![this]);
     }
     if flags8(e, this) & 0x8_0000 != 0 {
         prepare_effect(e, this);

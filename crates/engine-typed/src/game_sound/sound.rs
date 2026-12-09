@@ -105,6 +105,16 @@ const NARROWEST_RANGE: u32 = 0x0102_0758;
 const QUARTERS: [u32; 3] = [0x0102_90b0, 0x0101_1588, 0x0101_de30];
 /// `BSGameSound`'s step after a sound is opened (`this`, 1).
 const SET_OPENED: u32 = 0x00ae_9c50;
+/// Whether second buffers are allowed (a byte), how many may live, the null GUID, the
+/// interfaces asked for (`IDirectSoundBuffer8`, `IDirectSound3DBuffer`, the effect's) and the
+/// reverb effect's GUID.
+const SECOND_BUFFERS_ALLOWED: u32 = 0x011f_7134;
+const SECOND_BUFFER_LIMIT: u32 = 0x011f_7140;
+const GUID_NULL: u32 = 0x0109_3f04;
+const IID_BUFFER_8: u32 = 0x0110_0f94;
+const IID_3D_BUFFER: u32 = 0x0110_0fb4;
+const IID_EFFECT: u32 = 0x0110_0fd4;
+const REVERB_GUID: u32 = 0x0110_1004;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -146,6 +156,9 @@ const POSITION: u32 = 0x218;
 const POSITION_SET: u32 = 0x224;
 /// The `DSBUFFERDESC` (0x24 bytes).
 const BUFFER_DESC: u32 = 0x1a4;
+/// The reverb buffer's effect object and the sound's own environment.
+const REVERB_EFFECT: u32 = 0x1e0;
+const ENVIRONMENT_TYPE: u32 = 0x154;
 /// The `DSBUFFERDESC`'s flags and buffer size.
 const BUFFER_FLAGS: u32 = 0x1a8;
 const BUFFER_BYTES: u32 = 0x1ac;
@@ -1497,6 +1510,171 @@ pub fn close_callback(e: &mut Engine, file: u32) -> i32 {
     0
 }
 
+/// The audio manager's environment object (`+0x10`), 0 without one.
+fn environment_object(e: &Engine) -> u32 {
+    let manager = e.mem.u32(AUDIO_MANAGER);
+    e.mem.u32(manager.wrapping_add(0x10))
+}
+
+/// Four words at `from` copied to `to`.
+fn copy_guid(e: &mut Engine, to: u32, from: u32) {
+    for word in [0, 4, 8, 12] {
+        let value = e.mem.u32(from + word);
+        e.mem.set_u32(to + word, value);
+    }
+}
+
+// Typed from 00af1430
+/// Adds the second (reverb) buffer (answer in `AL`), for a sound without type bit 0x20, when
+/// second buffers are allowed, with a device and a buffer, an environment that answers non-zero
+/// (slot `0x2c`), no streaming, and fewer second buffers than the limit. A buffer of the same
+/// format and a quarter longer is made (the count goes up first), its `IDirectSoundBuffer8`
+/// (`+0x1a0`) and 3D buffer (`+0x1d8`) asked for, the reverb set and its effect (`+0x1e0`) told
+/// the environment minus 1 (the manager's, else the sound's). Both buffers are locked whole; the
+/// new one is cleared and given the sound's bytes. Answers 1 once the new buffer was locked; a
+/// failure before frees the format block and answers 0.
+pub fn add_second_buffer(e: &mut Engine, this: Ptr) -> u8 {
+    if field(e, this, SOUND_TYPE_FLAGS) & 0x20 != 0
+        || e.mem.u8(SECOND_BUFFERS_ALLOWED) == 0
+        || field(e, this, DIRECT_SOUND) == 0
+        || field(e, this, BUFFER) == 0
+    {
+        return 0;
+    }
+    let environment = environment_object(e);
+    if environment == 0 {
+        return 0;
+    }
+    if e.vcall(environment, 0x2c, &[]).u32() == 0 || is_streaming(e, this) {
+        return 0;
+    }
+    if e.mem.u32(SECOND_BUFFER_LIMIT) <= e.mem.u32(SECOND_BUFFERS) {
+        return 0;
+    }
+    e.with_stack(0x80, |e, frame| {
+        let at = |offset: u32| frame.addr() + 0x80 - offset;
+        make_second_buffer(e, this, at)
+    })
+}
+
+/// The buffer part of [`add_second_buffer`], with its locals at `at(offset)`.
+fn make_second_buffer(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u8 {
+    let base = this.addr();
+    let description = at(0x38);
+    e.call(MEMSET, &args![description, 0u32, 0x24u32]);
+    e.mem.set_u32(description, 0x24);
+    let flags = if field(e, this, SOUND_TYPE_FLAGS) & 1 != 0 {
+        0x40
+    } else {
+        0x30010
+    };
+    e.mem.set_u32(description + 4, flags | 0x2a0);
+    let bytes = field(e, this, DATA_BYTES);
+    // `FILD` of the size times the double 0.25, at the thread's precision, truncated.
+    let quarter = f64::from(bytes) * double_at(e, QUARTERS[0]);
+    let quarter = if float_precision() {
+        round_to_24_bits(quarter)
+    } else {
+        quarter
+    };
+    let longer = (fistp_chop64(quarter) as u32).wrapping_add(bytes);
+    e.mem.set_u32(description + 8, longer);
+    copy_guid(e, description + 0x14, GUID_NULL);
+    let format = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x12u32]).u32();
+    e.mem.set_u32(description + 0x10, format);
+    let (new_lock, new_bytes, new_second, new_second_bytes) =
+        (at(0x68), at(0x3c), at(0x60), at(0x6c));
+    com(e, this, BUFFER, GET_FORMAT, &[format, 0x12, new_bytes]);
+    let count = e.mem.u32(SECOND_BUFFERS);
+    e.mem.set_u32(SECOND_BUFFERS, count.wrapping_add(1));
+    let made = com(
+        e,
+        this,
+        DIRECT_SOUND,
+        0xc,
+        &[description, base + BUFFER_1D0, 0],
+    );
+    if (made as i32) < 0 {
+        free(e, format);
+        return 0;
+    }
+    com(
+        e,
+        this,
+        BUFFER_1D0,
+        0,
+        &[IID_BUFFER_8, base + SECOND_BUFFER],
+    );
+    if field(e, this, SECOND_BUFFER) == 0 {
+        free(e, format);
+        return 0;
+    }
+    com(
+        e,
+        this,
+        SECOND_BUFFER,
+        0,
+        &[IID_3D_BUFFER, base + BUFFER_1D8],
+    );
+    let effect = at(0x5c);
+    for (word, value) in [(0, 0x20), (4, 0), (0x18, 0), (0x1c, 0)] {
+        e.mem.set_u32(effect + word, value);
+    }
+    copy_guid(e, effect + 8, REVERB_GUID);
+    com(e, this, SECOND_BUFFER, 0x54, &[1, effect, 0]);
+    let found = com(
+        e,
+        this,
+        SECOND_BUFFER,
+        0x5c,
+        &[REVERB_GUID, 0, IID_EFFECT, base + REVERB_EFFECT],
+    );
+    if found as i32 >= 0 {
+        let mut environment = field(e, this, ENVIRONMENT_TYPE);
+        let object = environment_object(e);
+        if object != 0 {
+            environment = e.vcall(object, 0x2c, &[]).u32();
+        }
+        if environment != 0 {
+            com(e, this, REVERB_EFFECT, 0x14, &[environment.wrapping_sub(1)]);
+        }
+    }
+    e.mem.set_u32(new_bytes, 0);
+    let new = [new_lock, new_bytes, new_second, new_second_bytes];
+    let locked = com(
+        e,
+        this,
+        SECOND_BUFFER,
+        LOCK,
+        &[0, 0, new[0], new[1], new[2], new[3], 2],
+    );
+    if (locked as i32) < 0 {
+        free(e, format);
+        return 0;
+    }
+    let old = [at(0x10), at(4), at(8), at(0xc)];
+    let source = com(
+        e,
+        this,
+        BUFFER,
+        LOCK,
+        &[0, 0, old[0], old[1], old[2], old[3], 2],
+    );
+    if source as i32 >= 0 {
+        let target = e.mem.u32(new_lock);
+        e.call(MEMSET, &args![target, 0u32, longer]);
+        let bytes = field(e, this, BUFFER_BYTES);
+        let from = e.mem.u32(old[0]);
+        e.call(MEMCPY, &args![target, from, bytes]);
+        let words = old.map(|local| e.mem.u32(local));
+        com(e, this, BUFFER, UNLOCK, &words);
+    }
+    let words = new.map(|local| e.mem.u32(local));
+    com(e, this, SECOND_BUFFER, UNLOCK, &words);
+    free(e, format);
+    1
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1533,5 +1711,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_d990, update_position(Ptr)),
         entry!(0x00ae_bff0, open_ogg(Ptr) -> u32),
         entry!(0x00af_2230, close_callback(u32) -> i32),
+        entry!(0x00af_1430, add_second_buffer(Ptr) -> u8),
     ]
 }

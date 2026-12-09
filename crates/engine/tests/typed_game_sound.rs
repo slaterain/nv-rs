@@ -1254,3 +1254,86 @@ fn game_sound_00af2230() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn game_sound_00af1430() {
+    Diff::new(entry!(
+        0x00af1430,
+        game_sound::sound::add_second_buffer(Ptr) -> u8
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 0x20, 0x0400_0000]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 0x8000_4005]),
+        Input::Flag,
+        Input::Of(&[0, 0x8000_4005]),
+        Input::Of(&[0, 0x8000_4005]),
+        Input::Of(&[0x40, 0x0100_0003]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        teardown(e);
+        e.map(0x0102_9000, 0x1000);
+        e.mem.set_u64(0x0102_90b0, 0.25f64.to_bits());
+        e.map(0x0109_3000, 0x1000);
+        e.map(0x0110_0000, 0x2000);
+        for i in 0..4 {
+            e.mem.set_u32(0x0109_3f04 + 4 * i, 0x1111_0000 + i);
+            e.mem.set_u32(0x0110_1004 + 4 * i, 0x2222_0000 + i);
+        }
+        // Gate: 0 not allowed, 1 no environment, 2 an environment answering 0, 3 one answering 3.
+        let gate = case.word(1);
+        e.mem.set_u8(0x011f_7134, u8::from(gate != 0));
+        e.mem.set_u32(0x011f_7140, 8);
+        let environment = PAGE + 0x1400;
+        e.mem.set_u32(environment, VTABLE);
+        if gate >= 2 {
+            e.mem.set_u32(MANAGER + 0x10, environment);
+        }
+        e.mem.set_u32(ANSWERS + 0x84, if gate == 3 { 3 } else { 0 });
+        e.register(STUBS + 0x2c, |e, a| {
+            if a[0] == PAGE + 0x1400 {
+                return ret(e.mem.u32(ANSWERS + 0x84));
+            }
+            e.mem.set_u32(a[3], REGION);
+            e.mem.set_u32(a[4], 0x80);
+            ret(e.mem.u32(ANSWERS + 0x2c))
+        });
+        e.mem.set_u32(SOUND, VTABLE);
+        e.mem.set_u32(SOUND + 8, case.word(0));
+        e.mem.set_u32(SOUND + 0x198, DEVICE);
+        e.mem.set_u32(SOUND + 0x19c, BUFFER);
+        e.mem.set_u32(SOUND + 0x154, 5);
+        e.mem.set_u32(SOUND + 0x1dc, case.word(6));
+        e.mem.set_u32(SOUND + 0x1ac, 0x40);
+        e.mem.set_u32(ANSWERS + 0x88, case.word(2));
+        e.mem.set_u32(
+            ANSWERS + 0x8c,
+            if case.word(3) != 0 { SECOND_BUFFER } else { 0 },
+        );
+        e.mem.set_u32(ANSWERS + 0x90, case.word(4));
+        e.mem.set_u32(ANSWERS + 0x2c, case.word(5));
+        e.mem.set_u32(PAGE + 0x1300, VTABLE);
+        // CreateSoundBuffer (slot 0xc) hands out `PAGE + 0x1300`; QueryInterface (slot 0) the
+        // second buffer or nothing; GetObjectInPath (slot 0x5c) the effect.
+        e.register(STUBS + 0xc, |e, a| {
+            e.mem.set_u32(a[2], PAGE + 0x1300);
+            ret(e.mem.u32(ANSWERS + 0x88))
+        });
+        e.register(STUBS, |e, a| {
+            let object = e.mem.u32(ANSWERS + 0x8c);
+            e.mem.set_u32(a[2], object);
+            ret(0)
+        });
+        e.register(STUBS + 0x14, |_, _| ret(0));
+        e.register(STUBS + 0x54, |_, _| ret(0));
+        e.register(STUBS + 0x5c, |e, a| {
+            e.mem.set_u32(a[4], PAGE + 0x1300);
+            ret(e.mem.u32(ANSWERS + 0x90))
+        });
+        vec![SOUND]
+    })
+    .run()
+    .assert_same();
+}
