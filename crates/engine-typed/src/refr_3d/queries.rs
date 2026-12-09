@@ -25,12 +25,6 @@ pub fn fn_00572160(e: &mut Engine, this: Ptr) {
     e.call(0x004d_ffa0, &args![array]);
 }
 
-// Translated from 005721e0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// True when either of the bytes at `+0x64f` and `+0x64d` of the player is set.
-pub fn fn_005721e0(e: &mut Engine, this: Ptr) -> bool {
-    e.mem.u8(this.addr() + 0x64f) != 0 || e.mem.u8(this.addr() + 0x64d) != 0
-}
-
 // Translated from 00572220 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Stores `value` in the byte at `011dcfa7` (cdecl).
 // Typed from 00572220
@@ -188,13 +182,6 @@ pub fn tes_object_refr_get_delta_for_angle(e: &mut Engine, this: Ptr, out: Ptr, 
 pub fn fn_005725b0(e: &mut Engine, this: Ptr) -> bool {
     let kind = e.call(FORM_TYPE, &args![this]).i32();
     (0x3d..=0x40).contains(&kind) || kind == 0x69
-}
-
-// Translated from 005725f0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `ExtraDataList` accessor `00418250` on the reference's extra list.
-pub fn fn_005725f0(e: &mut Engine, this: Ptr) -> u32 {
-    let extra = extra_list(e, this.addr());
-    e.call(0x0041_8250, &args![extra]).u32()
 }
 
 // Translated from 005726c0 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -193,7 +193,8 @@ mod tests {
     /// (2026-11-23), ai_queries, cell_refs and navmesh_edges on their tests (2026-11-25), interface, ai,
     /// forms, extra_data and scene_node on their tests (2026-11-25), game_update on its tests
     /// (2026-11-28), havok on its tests (2026-11-30), speedtree on its tests (2026-12-01),
-    /// magic on its tests (2026-12-05), distant_terrain on its tests (2026-12-06);
+    /// magic on its tests (2026-12-05), distant_terrain on its tests (2026-12-06),
+    /// refr_3d on its tests (2026-12-09);
     /// `NV_TYPED=off` or `<family>:off` turns one off.
     #[test]
     fn families_past_their_gate_are_on_by_default() {

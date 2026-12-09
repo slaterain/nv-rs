@@ -168,16 +168,9 @@ fn list_has_named_entry(e: &mut Engine, list: u32) -> bool {
 }
 
 /// Takes `object` out of the shadow scene node and clears its attached effects.
-fn remove_from_scene(e: &mut Engine, object: u32, jip_site: Option<u32>) {
+fn remove_from_scene(e: &mut Engine, object: u32) {
     let scene = e.call(0x0045_0b80, &args![0u32]).u32();
     e.call(0x00b5_b1c0, &args![scene, object]);
-    if let Some(site) = jip_site {
-        if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
-            && e.site(site, &[object]).is_some()
-        {
-            return;
-        }
-    }
     typed_call!(FAMILY, 0x0057_2160, fn_00572160(e, Ptr::new(object)));
 }
 
@@ -204,7 +197,7 @@ pub fn tes_object_refr_remove_weapon(e: &mut Engine, this: Ptr) {
     let mut biped;
     if me == player {
         if e.call(0x008b_bc10, &args![player]).bool()
-            && super::queries::fn_005721e0(e, Ptr::new(player))
+            && (e.mem.u8(player + 0x64f) != 0 || e.mem.u8(player + 0x64d) != 0)
         {
             e.call(0x008b_b650, &args![player, 0u32, 0u32, 0u32]);
         }
@@ -277,20 +270,38 @@ pub fn tes_object_refr_remove_weapon(e: &mut Engine, this: Ptr) {
     if process != 0 {
         let held = e.vcall(process, 0x1a0, &args![0u32]).u32();
         if held != 0 {
-            remove_from_scene(e, held, Some(0x0057_1f65));
+            let scene = e.call(0x0045_0b80, &args![0u32]).u32();
+            e.call(0x00b5_b1c0, &args![scene, held]);
+            let skip = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+                e.site(0x0057_1f65, &[held]).is_some()
+            } else {
+                false
+            };
+            if !skip {
+                typed_call!(FAMILY, 0x0057_2160, fn_00572160(e, Ptr::new(held)));
+            }
         }
         if e.vcall(me, 0x21c, &args![]).bool() {
             let node = node_of(e, me);
             if node != 0 {
                 let weapon = e.call(0x004a_ae30, &args![node, 0x0101_3be8u32]).u32();
                 if weapon != 0 {
-                    remove_from_scene(e, weapon, Some(0x0057_1fdf));
+                    let scene = e.call(0x0045_0b80, &args![0u32]).u32();
+                    e.call(0x00b5_b1c0, &args![scene, weapon]);
+                    let skip = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+                        e.site(0x0057_1fdf, &[weapon]).is_some()
+                    } else {
+                        false
+                    };
+                    if !skip {
+                        typed_call!(FAMILY, 0x0057_2160, fn_00572160(e, Ptr::new(weapon)));
+                    }
                 }
             }
         }
         let list = e.vcall(process, 0x1a4, &args![0u32]).u32();
         if list != 0 && list_has_named_entry(e, list) {
-            remove_from_scene(e, list, None);
+            remove_from_scene(e, list);
         }
     }
     if actor != 0 {

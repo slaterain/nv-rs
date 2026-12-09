@@ -13,8 +13,8 @@ use super::{
 
 // Translated from 005702e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESObjectREFR::Set3D` (Xbox PDB, virtual at `+0x1cc`): replaces the 3D
-/// of the reference with `new_node` (null to unload it). Overridable: call
-/// with `e.call`, not `typed_call!`.
+/// of the reference with `new_node` (null to unload it). Overridable by ITR
+/// (`overridable.tsv`); the family goes by address only while ITR runs.
 // Typed from 005702e0
 pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unload: bool) {
     let me = this.addr();
@@ -152,8 +152,7 @@ pub fn tes_object_refr_set_3d(e: &mut Engine, this: Ptr, new_node: u32, log_unlo
                 unload_old_3d(e, f, me, actor, old);
             }
             let cell = e.mem.u32(me + 0x40);
-            let in_cell = fn_00570ec0(e, Ptr::new(cell));
-            if cell == 0 || !in_cell {
+            if cell == 0 || !fn_00570ec0(e, Ptr::new(cell)) {
                 e.call(0x0097_49b0, &args![OBJECT_PROCESS_LISTS, me]);
                 let count = fn_00570f60(e);
                 if (count as i32) > 0 {
@@ -372,18 +371,6 @@ pub fn fn_00570ec0(e: &mut Engine, this: Ptr) -> bool {
 // Typed from 00570ee0
 pub fn fn_00570ee0(e: &mut Engine, this: Ptr) -> bool {
     fn_00570ea0(e, this)
-}
-
-// Translated from 00570f00 (decompiled, FalloutNV.exe 1.4.0.525)
-/// True when `00462480` holds and `00570f40` holds for `this`.
-pub fn fn_00570f00(e: &mut Engine, this: Ptr) -> bool {
-    e.call(0x0046_2480, &args![this]).bool() && e.call(0x0057_0f40, &args![this]).bool()
-}
-
-// Translated from 00570f40 (decompiled, FalloutNV.exe 1.4.0.525)
-/// True when bit 0 of the word at `+0x244` of `this` is clear.
-pub fn fn_00570f40(e: &mut Engine, this: Ptr) -> bool {
-    e.mem.u32(this.addr() + 0x244) & 1 == 0
 }
 
 // Translated from 00570f60 (decompiled, FalloutNV.exe 1.4.0.525)
