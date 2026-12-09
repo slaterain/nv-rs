@@ -13,7 +13,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::distant_terrain::{layout::BGSTerrainManager, DISTANT_TERRAIN};
-use engine_typed::multibound::{self, getters, occlusion, pass, GridCellArray, TES};
+use engine_typed::multibound::{self, getters, occlusion, pass, shape, GridCellArray, TES};
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
@@ -742,6 +742,139 @@ fn multibound_getters() {
             stand_ins(e);
             let o = object(e, 0x10, WATER_ENTRY_RTTI);
             vec![o, WATER_ENTRY_RTTI + case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn multibound_shape() {
+    // A shape (0xc bytes): a vtable, a reference count and a cull result.
+    fn a_shape(e: &mut Engine) -> u32 {
+        block(e, 0xc, &[0x010c_2324, 1, 3])
+    }
+    // The constructor runs the NiObject constructor and stores the class vtable.
+    Diff::new(entry!(0x00c4_f980, shape::constructor(Ptr<_>) -> Ptr<_>))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            stand_ins(e);
+            e.register(0x00a5_d3a0, |_, _| Ret::default());
+            vec![a_shape(e)]
+        })
+        .run()
+        .assert_same();
+    // The clone slot answers this, whatever its process word.
+    Diff::new(entry!(
+        0x00c4_f9a0,
+        shape::create_clone_forward(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+    .setup(|e, case| {
+        stand_ins(e);
+        vec![a_shape(e), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    // CopyMembers forwards to NiObject and copies the cull result.
+    Diff::new(entry!(
+        0x00c4_f9b0,
+        shape::copy_members(Ptr<_>, Ptr<_>, u32)
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x00a5_d450, |_, _| Ret::default());
+        vec![a_shape(e), a_shape(e), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    // The forwarding slots: each passes its stream to the callee.
+    for (addr, typed) in [
+        (
+            0x00c4_f9f0,
+            entry!(0x00c4_f9f0, shape::load_binary(Ptr<_>, Ptr<_>)),
+        ),
+        (
+            0x00c4_fa10,
+            entry!(0x00c4_fa10, shape::link_object_forward(Ptr<_>, Ptr<_>)),
+        ),
+        (
+            0x00c4_fa60,
+            entry!(0x00c4_fa60, shape::save_binary_forward(Ptr<_>, Ptr<_>)),
+        ),
+        (
+            0x00c4_fab0,
+            entry!(0x00c4_fab0, shape::get_viewer_strings(Ptr<_>, Ptr<_>)),
+        ),
+    ] {
+        let _ = addr;
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0]), Input::Of(&[0x1000, 0x2000])])
+            .setup(|e, case| {
+                stand_ins(e);
+                for callee in [0x00a5_d610, 0x00a5_d6e0, 0x00a8_9af0] {
+                    e.register(callee, |_, _| Ret::default());
+                }
+                vec![a_shape(e), case.word(1)]
+            })
+            .goes_by_address(&[0x00a8_9af0])
+            .run()
+            .assert_same();
+    }
+    // RegisterStreamables normalizes the base answer's byte: false only for a zero AL.
+    Diff::new(entry!(
+        0x00c4_fa30,
+        shape::register_streamables(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let answer = [0u32, 1, 0x100][case.word(0) as usize];
+        e.register_double(0x00a5_d2f0, move |_, _| answer.into_ret());
+        vec![a_shape(e), 0x2000]
+    })
+    .run()
+    .assert_same();
+    // IsEqual answers the base's result byte.
+    Diff::new(entry!(0x00c4_fa80, shape::is_equal(Ptr<_>, Ptr<_>) -> u8))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 0x100])])
+        .setup(|e, case| {
+            stand_ins(e);
+            let answer = case.word(0);
+            e.register_double(0x00a5_d470, move |_, _| answer.into_ret());
+            vec![a_shape(e), a_shape(e)]
+        })
+        .run()
+        .assert_same();
+    // The deleting destructor frees the 0xc bytes only with bit 0 of the flags.
+    Diff::new(entry!(
+        0x00c4_fad0,
+        shape::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0x101])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x00a5_d3d0, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![a_shape(e), case.word(0)]
+    })
+    .goes_by_address(&[0x00aa_1460])
+    .run()
+    .assert_same();
+    // GetRTTI is the class's constant RTTI address.
+    Diff::new(entry!(0x00c4_fb00, shape::get_rtti() -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[])
+        .setup(|e, _| {
+            stand_ins(e);
+            vec![]
         })
         .run()
         .assert_same();

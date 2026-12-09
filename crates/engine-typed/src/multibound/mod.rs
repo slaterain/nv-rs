@@ -9,7 +9,9 @@
 //! - [`pass`]: the visibility pass (`0045b070`) and the reset pass (`0045bc80`), with the portal
 //!   graph's held and queued objects;
 //! - [`occlusion`]: the shadow scene node's test of one multibound node (`00b5bbe0`);
-//! - [`getters`]: the small functions they call for each object, cell and water entry.
+//! - [`getters`]: the small functions they call for each object, cell and water entry;
+//! - [`shape`]: `BSMultiBoundShape`'s constructor, deleting destructor, `GetRTTI` and the vtable
+//!   slots that forward to `NiObject`.
 //!
 //! What stays by address: the culling process's set-up, the terrain manager's calls (each once a
 //! frame), `BSMultiBoundNode::VisibleAgainstActiveOccluders`, the shadow scene node's candidate
@@ -22,6 +24,7 @@
 
 use crate::image;
 use crate::shader::layout::ShadowSceneNode;
+use crate::culling::layout::BSMultiBoundShape;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -29,6 +32,7 @@ use engine_core::{entry, AbiFn};
 pub mod getters;
 pub mod occlusion;
 pub mod pass;
+pub mod shape;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(22);
@@ -104,5 +108,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0063_17a0, getters::item_address(Ptr, Ptr) -> u32),
         entry!(0x0045_bad0, getters::is_exactly(u32, Ptr) -> bool),
         entry!(0x0045_baf0, getters::rtti_is(Ptr, u32) -> bool),
+        entry!(0x00c4_f980, shape::constructor(Ptr<BSMultiBoundShape>) -> Ptr),
+        entry!(0x00c4_f9a0, shape::create_clone_forward(Ptr<BSMultiBoundShape>, u32) -> Ptr),
+        entry!(0x00c4_f9b0, shape::copy_members(Ptr<BSMultiBoundShape>, Ptr<BSMultiBoundShape>, u32)),
+        entry!(0x00c4_f9f0, shape::load_binary(Ptr<BSMultiBoundShape>, Ptr)),
+        entry!(0x00c4_fa10, shape::link_object_forward(Ptr<BSMultiBoundShape>, Ptr)),
+        entry!(0x00c4_fa30, shape::register_streamables(Ptr<BSMultiBoundShape>, Ptr) -> bool),
+        entry!(0x00c4_fa60, shape::save_binary_forward(Ptr<BSMultiBoundShape>, Ptr)),
+        entry!(0x00c4_fa80, shape::is_equal(Ptr<BSMultiBoundShape>, Ptr<BSMultiBoundShape>) -> u8),
+        entry!(0x00c4_fab0, shape::get_viewer_strings(Ptr<BSMultiBoundShape>, Ptr)),
+        entry!(0x00c4_fad0, shape::scalar_deleting_destructor(Ptr<BSMultiBoundShape>, u32) -> Ptr),
+        entry!(0x00c4_fb00, shape::get_rtti() -> u32),
     ]
 }
