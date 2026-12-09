@@ -105,6 +105,8 @@ pub mod mobile_object;
 pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
+pub mod run_009b30b0;
+pub mod run_009baee0;
 pub mod run_009bb940;
 pub mod run_009c6380;
 pub mod run_009ca4a0;
@@ -585,6 +587,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_4090, actor_steps::target_process_slot_3b8(Ptr) -> u32),
         entry!(0x008c_4420, actor_steps::caster_process_slot_3c8(Ptr) -> u32),
         entry!(0x009b_b940, run_009bb940::release_object(Ptr)),
+        entry!(0x009b_30b0, run_009b30b0::compare_slot_3(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x009b_3100, run_009b30b0::slot_3(Ptr) -> f32),
+        entry!(0x009b_3120, run_009b30b0::constant_two(Ptr) -> u32),
+        entry!(0x009b_3130, run_009b30b0::flame_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x009b_3490, run_009b30b0::havok_object_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x009b_3160, run_009b30b0::flame_construct(Ptr, u8) -> Ptr),
+        entry!(
+            0x009b_31f0,
+            run_009b30b0::flame_construct_with(Ptr, u32, u32, u32, u32, u32, u32, f32, f32) -> Ptr
+        ),
+        entry!(0x009b_32b0, run_009b30b0::flame_set_flags(Ptr)),
+        entry!(0x009b_3320, run_009b30b0::flame_update_rotation(Ptr)),
+        entry!(0x009b_3400, run_009b30b0::flame_clear_impacts(Ptr)),
+        entry!(0x009b_aee0, run_009baee0::object_entry(Ptr) -> u32),
+        entry!(0x009b_af30, run_009baee0::flag_test(Ptr) -> u32),
+        entry!(0x009b_af50, run_009baee0::refresh_model(Ptr, u32)),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),

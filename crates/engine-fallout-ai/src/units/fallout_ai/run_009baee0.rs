@@ -45,7 +45,7 @@ const TIME_STEP: u32 = 0x0109_0008;
 /// null.
 pub fn fn_009baee0(e: &mut Engine, this: Ptr) -> u32 {
     let object = e.mem.u32(this.addr() + 0x14);
-    if object != 0 && fn_009baf30(e, Ptr::new(object)) as u8 != 0 {
+    if object != 0 && e.call(0x009b_af30, &args![object]).u32() as u8 != 0 {
         let object = e.mem.u32(this.addr() + 0x14);
         return e.call(GET_ENTRY, &args![object]).u32();
     }
@@ -221,5 +221,21 @@ mod tests {
         assert!(calls_to(&log, SET_NODE).is_empty());
         assert_eq!(calls_to(&log, GET_NODE).len(), 1);
         assert!(calls_to(&log, REMOVE_HAVOK).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod debug_tests {
+    use super::*;
+
+    #[test]
+    fn debug_call_log() {
+        let mut e = Engine::new();
+        e.register(HAS_FLAG, |_, _| 1u32.into_ret());
+        let this = e.mem.alloc(0x18);
+        e.mem.set_u32(this + 0x14, 0x5000);
+        e.call_log = Some(vec![]);
+        e.call(0x009b_aee0, &args![this]);
+        panic!("{:x?}", e.call_log.take().unwrap());
     }
 }
