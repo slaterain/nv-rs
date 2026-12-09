@@ -119,6 +119,7 @@ pub mod velocity_constraint_motor;
 pub mod water_phantom;
 pub mod wind_listener;
 pub mod world;
+pub mod world_m;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -595,6 +596,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_e610, water_phantom::phantom_enter_event(u32, u32, u32, u32)),
         entry!(0x00c9_e670, water_phantom::phantom_leave_event(u32, u32, u32)),
         entry!(0x00c9_e700, water_phantom::cast_ray_with_collector(u32, u32, u32, u32)),
+        entry!(0x00c9_9fe0, world_m::get_rtti() -> u32),
+        entry!(0x00c9_9ff0, world_m::construct(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00c9_a040, world_m::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_a070, world_m::wrap(Ptr, u32)),
+        entry!(0x00c9_a1f0, world_m::bounds(Ptr, u32) -> bool),
+        entry!(0x00c9_a2c0, world_m::get_viewer_strings(Ptr, u32)),
         entry!(0x00c7_4570, wind_listener::update(Ptr, f32)),
         entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr),
         entry!(0x00c7_4780, wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr),

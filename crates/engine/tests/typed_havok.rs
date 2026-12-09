@@ -22,7 +22,7 @@ use engine_typed::havok::{
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
     hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
     maths, mopp, motion, objects, shapes, solver, velocity_constraint_motor, water_phantom,
-    wind_listener, world,
+    wind_listener, world, world_m,
 };
 use std::cell::Cell;
 
@@ -15480,4 +15480,163 @@ fn havok_water_phantom_cast_ray_with_collector() {
     })
     .run()
     .assert_same();
+}
+
+// ---- bhkWorldM ----
+
+const WORLD_M_VTABLE: u32 = 0x010c_69f4;
+const WORLD_M_CONSTRUCT: u32 = 0x00c6_9010;
+const WORLD_M_DESTRUCT: u32 = 0x00c6_aca0;
+const WORLD_M_GET_VIEWER_STRINGS: u32 = 0x00c6_9240;
+const WORLD_M_MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
+const WORLD_M_APPLY_POSITION: u32 = 0x00c6_6c00;
+const WORLD_M_ABSOLUTE_MASK: u32 = 0x0101_7d10;
+const WORLD_M_POSITION_TOLERANCE: u32 = 0x0101_6248;
+const WORLD_M_CLASS_NAME_POINTER: u32 = 0x0126_81e8;
+const WORLD_M_NAME_FIRST: u32 = 0x010c_6adc;
+const WORLD_M_NAME_SECOND: u32 = 0x010c_6ad0;
+const WORLD_M_VECTOR_TO_POINT: u32 = 0x0045_8620;
+const WORLD_M_NI_GET: u32 = 0x00a7_d330;
+const WORLD_M_NI_POINT3_GET: u32 = 0x00a5_9af0;
+const WORLD_M_ARRAY_GROW: u32 = 0x0096_ad30;
+const WORLD_M_ARRAY_SET_AT: u32 = 0x0096_ae90;
+
+#[test]
+fn havok_world_m_get_rtti() {
+    Diff::new(entry!(0x00c9_9fe0, world_m::get_rtti() -> u32))
+        .hk()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_m_construct() {
+    Diff::new(entry!(
+        0x00c9_9ff0,
+        world_m::construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .hk()
+    .setup(|e, _| {
+        e.register(WORLD_M_CONSTRUCT, |_, _| Ret::default());
+        let this = block(e, 0x100, &[0x5555_5555; 0x40]);
+        let info = block(e, 0x60, &[0x1111_1111; 0x18]);
+        let first = block(e, 0x10, &[0x100, 0x101, 0x102, 0x103]);
+        let second = block(e, 0x10, &[0x200, 0x201, 0x202, 0x203]);
+        vec![this, info, first, second]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_m_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x00c9_a040,
+        world_m::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0xfe])])
+    .setup(|e, c| {
+        e.register(WORLD_M_DESTRUCT, |_, _| Ret::default());
+        e.register(WORLD_M_MEMORY_DEALLOCATE, |_, _| Ret::default());
+        let block = e.mem.alloc(0x100);
+        let this = block + 5;
+        e.mem.set_u8(this - 1, 5);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_world_m_wrap() {
+    Diff::new(entry!(0x00c9_a070, world_m::wrap(Ptr, u32)))
+        .hk()
+        .inputs(&inputs(&[&[Input::Of(&[0, 1])], &SWEPT8]))
+        .max_cases(150)
+        .setup(|e, c| {
+            let this = block(e, 0x100, &[0; 0x40]);
+            for lane in 0..3 {
+                let span = floats(c, 1, lane, 1)[0];
+                e.mem
+                    .set_u32(this + 0xa0 + 4 * lane as u32, c.word(0) * 0x3f80_0000);
+                e.mem.set_u32(this + 0xc0 + 4 * lane as u32, span);
+            }
+            let vector = block(e, 0x10, &floats(c, 1, 3, 4));
+            vec![this, vector]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_m_bounds() {
+    Diff::new(entry!(0x00c9_a1f0, world_m::bounds(Ptr, u32) -> bool))
+        .hk()
+        .inputs(&inputs(&[&[Input::Of(&[0, 1, 2, 3])], &SWEPT8]))
+        .max_cases(150)
+        .setup(|e, c| {
+            world(e);
+            e.map(WORLD_M_ABSOLUTE_MASK, 0x10);
+            for lane in 0..4 {
+                e.mem.set_u32(WORLD_M_ABSOLUTE_MASK + 4 * lane, 0x7fff_ffff);
+            }
+            e.map(WORLD_M_POSITION_TOLERANCE, 4);
+            e.mem.set_f32(WORLD_M_POSITION_TOLERANCE, 0.5);
+            e.register(WORLD_M_APPLY_POSITION, |_, _| Ret::default());
+            let this = block(e, 0x100, &[0; 0x40]);
+            let (centre, span) = match c.word(0) {
+                0 => (1.0f32, 10.0f32),
+                1 => (1.0, 10.0),
+                2 => (0.0, 0.0),
+                _ => (1.0, 0.0),
+            };
+            for lane in 0..3 {
+                e.mem.set_f32(this + 0x60 + 4 * lane as u32, centre);
+                e.mem.set_f32(this + 0xb0 + 4 * lane as u32, 5.0);
+                e.mem.set_f32(this + 0xc0 + 4 * lane as u32, span);
+            }
+            let position = block(e, 0x10, &floats(c, 1, 0, 4));
+            // The fixed vectors of the translation's cases, one per selector.
+            let fixed: [f32; 4] = match c.word(0) {
+                0 => [5.9, -3.9, 1.0, 0.0],
+                1 => [7.0, 1.0, 1.0, 0.0],
+                2 => [7.0, 0.0, 0.0, 0.0],
+                _ => [7.0, 1.0, 1.0, 0.0],
+            };
+            if c.word(0) < 3 {
+                for lane in 0..4 {
+                    e.mem.set_f32(position + 4 * lane as u32, fixed[lane]);
+                }
+            }
+            vec![this, position]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_world_m_get_viewer_strings() {
+    Diff::new(entry!(0x00c9_a2c0, world_m::get_viewer_strings(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 4, 6])])
+        .setup(|e, c| {
+            world(e);
+            e.register(WORLD_M_GET_VIEWER_STRINGS, |_, _| Ret::default());
+            e.register(WORLD_M_VECTOR_TO_POINT, |_, _| Ret::default());
+            e.register(WORLD_M_NI_GET, |_, _| ret(0x7000));
+            e.register(WORLD_M_NI_POINT3_GET, |_, a| ret(0x8000 + a[1]));
+            let grow = e.register(WORLD_M_ARRAY_GROW, |_, _| Ret::default());
+            let _ = grow;
+            e.register(0x0096_ae90, |_, _| Ret::default());
+            e.mem.set_u32(WORLD_M_CLASS_NAME_POINTER, 0x1234);
+            let this = block(e, 0x100, &[0; 0x40]);
+            let strings = e.mem.alloc(0x20);
+            e.mem.set_u16(strings + 8, 4);
+            e.mem.set_u16(strings + 0xa, c.word(0) as u16);
+            e.mem.set_u16(strings + 0xe, 2);
+            vec![this, strings]
+        })
+        .run()
+        .assert_same();
 }
