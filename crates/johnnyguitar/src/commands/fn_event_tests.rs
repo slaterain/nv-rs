@@ -567,7 +567,8 @@ fn sleep_wait_fires_after_the_button() {
 
 /// With real threads the click routine holds the kernel lock on entry; the exe's handler must run
 /// without it (a wait's menu close waits for background loads that need it), and the event still
-/// fires for tile 4.
+/// fires for tile 4. A click on tile 5, where the menu ends a wait and closes, runs it without the
+/// lock too and fires nothing.
 #[test]
 fn sleep_wait_click_runs_the_exe_handler_without_the_kernel_lock() {
     use engine_core::real_threads;
@@ -590,6 +591,10 @@ fn sleep_wait_click_runs_the_exe_handler_without_the_kernel_lock() {
     e.vcall(menu, 0xc, &[4, 0x7700]);
     assert!(!HELD.load(Ordering::SeqCst));
     assert_eq!(calls(), [(any, vec![2])]);
+    HELD.store(true, Ordering::SeqCst);
+    e.vcall(menu, 0xc, &[5, 0x7700]);
+    assert!(!HELD.load(Ordering::SeqCst), "tile 5, a wait's end");
+    assert!(calls().is_empty());
 }
 
 /// SetJohnnyOnKeyboardControllerSelectionChangeEventHandler: a focus change at either seam makes
