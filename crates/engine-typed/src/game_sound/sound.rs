@@ -62,6 +62,13 @@ const SECOND_BUFFERS: u32 = 0x011f_7128;
 const FSEEK: u32 = 0x00ec_b65a;
 const OV_READ: u32 = 0x00ee_8204;
 const OV_CLEAR: u32 = 0x00ee_81e6;
+/// `BSGameSound`'s constructor, the memory manager's allocation, `strlen` / `strcpy_s` (CRT),
+/// and the point a new sound is placed at.
+const GAME_SOUND_CONSTRUCTOR: u32 = 0x00ae_9360;
+const ALLOCATE: u32 = 0x00aa_3e40;
+const STRLEN: u32 = 0x00ec_6130;
+const STRCPY_S: u32 = 0x00ec_65a6;
+const START_POSITION: u32 = 0x011f_426c;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -75,6 +82,8 @@ const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
 const DURATION: u32 = 0x14;
+/// `pFilename` (0x104 bytes).
+const FILENAME: u32 = 0x36;
 const MAX_DISTANCE: u32 = 0x13c;
 const MIN_DISTANCE: u32 = 0x140;
 const SOUND_SIZE: u32 = 0x14c;
@@ -93,11 +102,17 @@ const ATTENUATION_CURVE: u32 = 0x20c;
 /// The emitter position (`NiPoint3`) and whether it was set (a byte).
 const POSITION: u32 = 0x218;
 const POSITION_SET: u32 = 0x224;
+/// The `DSBUFFERDESC` (0x24 bytes).
+const BUFFER_DESC: u32 = 0x1a4;
 /// The format block (`WAVEFORMATEX`) and the sample data, from the memory manager.
 const WAVE_FORMAT: u32 = 0x1b4;
 const SAMPLE_DATA: u32 = 0x1c8;
-/// Another buffer, released with the others.
+/// Other buffers: `+0x1d8` is released with the others, `+0x1d0` only cleared.
+const BUFFER_1D0: u32 = 0x1d0;
 const BUFFER_1D8: u32 = 0x1d8;
+/// Two words the constructors clear.
+const WORD_204: u32 = 0x204;
+const WORD_208: u32 = 0x208;
 /// The sample data's size in bytes (the buffer's length).
 const DATA_BYTES: u32 = 0x1dc;
 /// The streaming state: its state number (`+0`), the bytes queued (`+4`), the stream's length
@@ -825,6 +840,72 @@ pub fn tell_callback(e: &mut Engine, file: u32) -> u32 {
     }
 }
 
+/// What both constructors do after the vtable: the PC fields cleared, the position from the
+/// start point, the `DSBUFFERDESC` cleared with a new 0x12-byte format block, the default
+/// attenuation curve, and no stream or Ogg reader.
+fn construct_fields(e: &mut Engine, this: Ptr) {
+    for offset in [
+        DATA_BYTES,
+        BUFFER,
+        SECOND_BUFFER,
+        BUFFER_3D,
+        BUFFER_1D8,
+        BUFFER_1D0,
+        DIRECT_SOUND,
+        WORD_204,
+        WORD_208,
+    ] {
+        set_field(e, this, offset, 0);
+    }
+    e.mem.set_u8(this.addr() + POSITION_SET, 0);
+    for word in [0, 4, 8] {
+        let value = e.mem.u32(START_POSITION + word);
+        set_field(e, this, POSITION + word, value);
+    }
+    e.call(MEMSET, &args![this.addr() + BUFFER_DESC, 0u32, 0x24u32]);
+    let format = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x12u32]).u32();
+    set_field(e, this, WAVE_FORMAT, format);
+    set_field(e, this, SAMPLE_DATA, 0);
+    for (index, level) in [0u16, 600, 1400, 2600, 5000].into_iter().enumerate() {
+        e.mem
+            .set_u16(this.addr() + ATTENUATION_CURVE + 2 * index as u32, level);
+    }
+    set_field(e, this, STREAM, 0);
+    set_field(e, this, OGG_READER, 0);
+}
+
+// Typed from 00aeac20
+/// The constructor with a name: `BSGameSound`'s constructor, the vtable, `name` copied into
+/// `pFilename` (0x104 zero bytes without one), JIP LN NVSE's seam after the copy (its G108 fix
+/// keeps the sound's form and frequency factor at the end of the name's buffer), then the PC
+/// fields. The `NV_AUDIO_CHECK` diagnostic takes no notes here. Returns `this`.
+pub fn construct_named(e: &mut Engine, this: Ptr, name: u32) -> Ptr {
+    e.call(GAME_SOUND_CONSTRUCTOR, &args![this]);
+    set_field(e, this, 0, VTABLE);
+    let filename = this.addr() + FILENAME;
+    if name == 0 {
+        e.call(MEMSET, &args![filename, 0u32, 0x104u32]);
+    } else {
+        let length = e.call(STRLEN, &args![name]).u32().wrapping_add(1);
+        e.call(STRCPY_S, &args![filename, length, name]);
+    }
+    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+        e.site(0x00ae_acaa, &[this.addr()]);
+    }
+    construct_fields(e, this);
+    this
+}
+
+// Typed from 00aeae10
+/// The constructor without a name (no caller or vtable entry in the exe): `BSGameSound`'s
+/// constructor, the vtable and the PC fields. Returns `this`.
+pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(GAME_SOUND_CONSTRUCTOR, &args![this]);
+    set_field(e, this, 0, VTABLE);
+    construct_fields(e, this);
+    this
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -853,5 +934,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_2180, read_callback(u32, u32, u32, u32) -> u32),
         entry!(0x00af_2200, seek_reader_file(u32, u32, u32, u32) -> u32),
         entry!(0x00af_2290, tell_callback(u32) -> u32),
+        entry!(0x00ae_ac20, construct_named(Ptr, u32) -> Ptr),
+        entry!(0x00ae_ae10, construct(Ptr) -> Ptr),
     ]
 }

@@ -812,3 +812,65 @@ fn game_sound_00af2290() {
     .run()
     .assert_same();
 }
+
+/// The constructors' callees: `BSGameSound`'s constructor, the allocation, `strlen`, `strcpy_s`
+/// and `memset`, and the start point.
+fn construction(e: &mut Engine) {
+    world(e);
+    e.map(0x011f_4000, 0x1000);
+    for (i, v) in [10.0f32, -20.0, 30.5].iter().enumerate() {
+        e.mem.set_u32(0x011f_426c + 4 * i as u32, v.to_bits());
+    }
+    for i in 0..0x300 / 4 {
+        e.mem.set_u32(SOUND + 4 * i, 0x5a5a_0000 | i);
+    }
+    e.mem.set_cstr(DATA + 0x100, b"Data\\Sound\\fx\\test.wav");
+    e.register(0x00ae_9360, |e, a| {
+        e.mem.set_u32(a[0] + 4, 0x1111_1111);
+        ret(a[0])
+    });
+    e.register(0x00aa_3e40, |_, _| ret(PAGE + 0x7000));
+    e.register(0x00ec_6130, |e, a| ret(e.mem.cstr(a[0]).len() as u32));
+    e.register(0x00ec_65a6, |e, a| {
+        let s = e.mem.cstr(a[2]);
+        e.mem.set_cstr(a[0], &s);
+        ret(0)
+    });
+    e.register(0x00ec_61c0, |e, a| {
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, a[1] as u8);
+        }
+        ret(a[0])
+    });
+}
+
+#[test]
+fn game_sound_00aeac20() {
+    Diff::new(entry!(
+        0x00aeac20,
+        game_sound::sound::construct_named(Ptr, u32) -> Ptr
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[Input::Of(&[0, DATA + 0x100])])
+    .setup(|e, case| {
+        construction(e);
+        vec![SOUND, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00aeae10() {
+    Diff::new(entry!(
+        0x00aeae10,
+        game_sound::sound::construct(Ptr) -> Ptr
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .setup(|e, _| {
+        construction(e);
+        vec![SOUND]
+    })
+    .run()
+    .assert_same();
+}
