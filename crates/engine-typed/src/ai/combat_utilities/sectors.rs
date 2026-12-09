@@ -316,15 +316,15 @@ pub fn calculate_cover_edge_positions_for_radius(
         e.mem.set_u32(local(0x34), step_128_bits);
 
         let edge_dir = edge_addr.wrapping_add(0x40);
-        let back = point_times(
+        let back = local(0x20);
+        point_times(
             e,
             edge_dir,
-            local(0x20),
+            back,
             f32::from_bits(back_dist_bits ^ 0x8000_0000),
         );
-        let side = e
-            .call(POINT_CROSS, &args![edge_dir, local(0xc), UP_VECTOR])
-            .u32();
+        let side = local(0xc);
+        e.call(POINT_CROSS, &args![edge_dir, side, UP_VECTOR]);
         let width = typed_call!(FAMILY, 0x009a_95f0, cover_info_width(e, info));
         let width_bits = x87_store32(f64::from(width));
         e.mem.set_u32(local(0x30), width_bits);
@@ -332,7 +332,8 @@ pub fn calculate_cover_edge_positions_for_radius(
 
         let moved_side = point_times(e, side, local(0x40), width);
         let moved = point_add(e, edge_addr.wrapping_add(0x28), local(0x4c), moved_side);
-        let base = point_add(e, moved, local(0x2c), back);
+        let base = local(0x2c);
+        point_add(e, moved, base, back);
 
         let cover_height_is_2 = typed_call!(
             pathing::FAMILY,

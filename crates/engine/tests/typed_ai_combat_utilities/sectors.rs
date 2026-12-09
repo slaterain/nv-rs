@@ -719,7 +719,7 @@ fn find_nearest_free_sector() {
         match case.word(0) {
             0 => args![0u32, 7i8].to_vec(), // step 0 free
             1 => args![0b111u32 | (1 << 29) | (1 << 28), 0i8].to_vec(), // step 5 (`after`) free
-            2 => args![0b111_1111u32, 3i8].to_vec(), // `before` free before `after`
+            2 => args![0xffu32, 3i8].to_vec(), // `before` (`27`) free before `after` (`10`)
             _ => args![u32::MAX, 7i8].to_vec(), // all taken -> -1
         }
     })

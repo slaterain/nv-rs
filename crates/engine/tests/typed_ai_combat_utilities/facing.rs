@@ -36,6 +36,8 @@ const DOUBLE_3: u32 = 0x0102_1928;
 const DOUBLE_PI: u32 = 0x0101_ff40;
 const DOUBLE_TWO_PI: u32 = 0x0101_ff48;
 const DOUBLE_MINUS_PI: u32 = 0x0101_ff58;
+const FLOAT_THREE_HALVES_PI: u32 = 0x0101_ff34;
+const FLOAT_HALF_PI: u32 = 0x0101_ff38;
 const FLOAT_FLT_MIN: u32 = 0x0102_efc4;
 
 const SETTING_AI_COMBAT_SLOPE_DIFFERENCE: u32 = 0x011c_e4a0;
@@ -160,6 +162,8 @@ fn setup_world(e: &mut Engine) {
     e.set_global(DOUBLE_PI, f64::from(std::f32::consts::PI));
     e.set_global(DOUBLE_TWO_PI, f64::from(std::f32::consts::TAU));
     e.set_global(DOUBLE_MINUS_PI, f64::from(-std::f32::consts::PI));
+    e.set_global(FLOAT_THREE_HALVES_PI, 4.712389f32);
+    e.set_global(FLOAT_HALF_PI, std::f32::consts::FRAC_PI_2);
     e.set_global(MINIMUM_LENGTH, f64::from(1e-6f32));
     e.set_global(FLOAT_FLT_MIN, f32::MIN_POSITIVE);
     e.set_global(MIN_PROJECTION_DISTANCE, 1024.0f32);
@@ -241,10 +245,27 @@ fn setup_world(e: &mut Engine) {
     });
     e.register(FIND_NODE, |_, a| ret(a[0] + 0x10));
     e.register(GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR, |e, a| {
+        use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_store32};
         let p = a[0];
-        let x = f64::from(e.mem.f32(p));
-        let y = f64::from(e.mem.f32(p + 4));
-        ret_f(x.atan2(y) as f32)
+        let x_bits = e.mem.u32(p);
+        let y_bits = e.mem.u32(p + 4);
+        let x = f32::from_bits(x_bits);
+        let y = f32::from_bits(y_bits);
+        let out = if y != 0.0 {
+            let ratio_bits = x87_store32(x87_div(x87_load32(x_bits), x87_m32(y_bits)));
+            let atan_bits = x87_store32(f64::from(f32::from_bits(ratio_bits)).atan());
+            if y < 0.0 {
+                let pi = e.mem.f64(DOUBLE_PI);
+                f32::from_bits(x87_store32(x87_add(x87_load32(atan_bits), pi)))
+            } else {
+                f32::from_bits(atan_bits)
+            }
+        } else if x > 0.0 {
+            e.mem.f32(FLOAT_HALF_PI)
+        } else {
+            e.mem.f32(FLOAT_THREE_HALVES_PI)
+        };
+        ret_f(out)
     });
     e.register(CLAMP_ANGLE, |_, a| {
         let mut x = f32::from_bits(a[0]);
@@ -623,8 +644,8 @@ fn get_distance_between_facing_actors_branches_and_rounding() {
     .facing_families()
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), // scenario
-        Input::Of(&[0, 1]),                      // level_check
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), // scenario
+        Input::Of(&[0, 1]),                         // level_check
     ])
     .setup(|e, c| {
         setup_world(e);
@@ -634,11 +655,12 @@ fn get_distance_between_facing_actors_branches_and_rounding() {
             1 => (f32::MAX, true, true, 0, 0, 0.0, 0.0, 0.0), // FLT_MAX early return
             2 => (150.3, false, true, 0, 0, 0.0, 0.0, 0.0), // non-actor
             3 => (200.3, true, true, 1, 1, 10.0, 10.0, 0.0), // both_flagged + overlap
-            4 => (200.3, true, true, 0, 0, 10.0, 10.0, 0.0), // level_check slope <= diff
-            5 => (200.3, true, true, 0, 0, 0.0, 100.0, 0.0), // slope > diff -> break
+            4 => (200.3, true, true, 0, 0, 10.0, 10.0, 0.0), // level_check slope > diff -> break
+            5 => (200.3, true, true, 0, 0, 0.0, 100.0, 0.0), // slope < diff, disjoint -> break
             6 => (200.3, true, true, 1, 1, 0.0, 10.0, 80.0), // disjoint vertical spans
             7 => (200.3, true, true, 1, 1, 40.0, 0.0, 10.0), // overlaps at attacker_bottom
-            _ => (200.3, true, true, 0, 0, 0.0, 50.0, 0.0), // level_check slope > diff + overlap
+            8 => (200.3, true, true, 0, 0, 0.0, 50.0, 0.0), // level_check slope < diff + overlap
+            _ => (200.3, true, true, 0, 0, 10.0, 40.0, 0.0), // level_check |dz| == 30.0 + overlap
         };
         e.mem.set_f32(DISTANCE_SLOT, dist);
         let attacker = alloc_ref(
@@ -818,7 +840,7 @@ fn is_target_in_hit_cone_branches_and_rounding() {
         let (heading, tpos, t_actor, t_dead) = match scenario {
             0 => (0.0, [0.0, 100.0, 0.0], true, false), // near (<128) inside cone
             1 => (0.0, [0.0, 200.0, 0.0], true, false), // far (>=128) inside cone
-            2 => (3.0, [-10.0, -200.0, 0.0], true, false), // angle > 180 wrapping (~349° -> ~11°)
+            2 => (-3.0, [-10.0, -200.0, 0.0], true, false), // angle > 180 wrapping (~355° -> ~5°)
             3 => (0.0, [140.0, 200.0, 0.0], true, true), // dead actor retry passes (~35° <= 50°)
             4 => (0.0, [200.0, -200.0, 0.0], true, true), // dead actor retry fails
             5 => (0.0, [0.0, 200.0, 0.0], false, false), // non-player inside

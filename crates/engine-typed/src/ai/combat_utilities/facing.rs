@@ -147,8 +147,8 @@ fn axis_within_arc(
 /// `CombatUtilities::GetDistanceBetweenFacingActors` (Xbox PDB): the distance between the two
 /// references (`GetDistanceFromReference`), less their extents (`get_attacker_target_extent_sum`).
 /// Unless the distance is `FLT_MAX`: when both are actors that either both have byte `+0x14d` set
-/// or (`level_check` set) differ in height by at most `fAICombatSlopeDifference`, and their
-/// vertical spans overlap, the horizontal distance between their positions is used instead.
+/// or (`level_check` set) do not differ in height by less than `fAICombatSlopeDifference`, and
+/// their vertical spans overlap, the horizontal distance between their positions is used instead.
 pub fn get_distance_between_facing_actors(
     e: &mut Engine,
     attacker: Ptr,

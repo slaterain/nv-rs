@@ -272,13 +272,13 @@ pub fn get_back_projected_attacker_firing_location(
                 dispatch::math::point2_new(e, Ptr::new(axis), axis_x, axis_y)
             );
             let offset = local(0x38);
-            let offset_x = f32::from_bits(x87_store32(x87_sub(
-                x87_load32(e.mem.u32(location)),
-                x87_m32(e.mem.u32(origin)),
-            )));
             let offset_y = f32::from_bits(x87_store32(x87_sub(
                 x87_load32(e.mem.u32(location + 4)),
                 x87_m32(e.mem.u32(origin + 4)),
+            )));
+            let offset_x = f32::from_bits(x87_store32(x87_sub(
+                x87_load32(e.mem.u32(location)),
+                x87_m32(e.mem.u32(origin)),
             )));
             typed_call!(
                 dispatch::FAMILY,
@@ -303,11 +303,11 @@ pub fn get_back_projected_attacker_firing_location(
                 x87_mul(x87_load32(e.mem.u32(axis)), x87_m32(along_bits)),
                 x87_m32(e.mem.u32(origin)),
             ));
+            e.mem.set_u32(back, back_x);
             let back_y = x87_store32(x87_add(
                 x87_mul(x87_load32(e.mem.u32(axis + 4)), x87_m32(along_bits)),
                 x87_m32(e.mem.u32(origin + 4)),
             ));
-            e.mem.set_u32(back, back_x);
             e.mem.set_u32(back + 4, back_y);
             let looking = typed_call!(
                 FAMILY,
@@ -330,13 +330,13 @@ pub fn get_back_projected_attacker_firing_location(
                 )
             );
             let moved = local(0x20);
-            let moved_x = f32::from_bits(x87_store32(x87_sub(
-                x87_load32(e.mem.u32(location)),
-                x87_m32(e.mem.u32(back)),
-            )));
             let moved_y = f32::from_bits(x87_store32(x87_sub(
                 x87_load32(e.mem.u32(location + 4)),
                 x87_m32(e.mem.u32(back + 4)),
+            )));
+            let moved_x = f32::from_bits(x87_store32(x87_sub(
+                x87_load32(e.mem.u32(location)),
+                x87_m32(e.mem.u32(back)),
             )));
             typed_call!(
                 dispatch::FAMILY,
@@ -353,8 +353,10 @@ pub fn get_back_projected_attacker_firing_location(
                 x87_mul(x87_load32(dist_bits), x87_m32(e.mem.u32(sin_look))),
                 x87_m32(e.mem.u32(cos_look)),
             ));
-            e.mem.set_u32(location, x87_quiet_bits(back_x));
-            e.mem.set_u32(location + 4, x87_quiet_bits(back_y));
+            let back_x = x87_quiet_bits(e.mem.u32(back));
+            e.mem.set_u32(location, back_x);
+            let back_y = x87_quiet_bits(e.mem.u32(back + 4));
+            e.mem.set_u32(location + 4, back_y);
             let loc_z = x87_store32(x87_add(
                 x87_load32(e.mem.u32(location + 8)),
                 x87_m32(rise_bits),
@@ -617,13 +619,13 @@ pub fn get_angle_to_projected_point_from_origin(
     point: PointArg,
 ) -> Ptr {
     let same_x = !parity_even(fcom(x87_load32(origin.0[0]), x87_load32(from.0[0])), 0x44);
-    let same_y = !parity_even(fcom(x87_load32(origin.0[1]), x87_load32(from.0[1])), 0x44);
-    if same_x && same_y {
-        return typed_call!(
+    if same_x && !parity_even(fcom(x87_load32(origin.0[1]), x87_load32(from.0[1])), 0x44) {
+        typed_call!(
             FAMILY,
             0x009a_8af0,
             get_angle_to_projected_point_ov2(e, result, from, point)
         );
+        return result;
     }
     e.with_stack(0x30 + 0x18, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x30 - offset;
@@ -660,7 +662,7 @@ pub fn get_angle_to_projected_point_from_origin(
                 );
                 let length_bits = x87_quiet_bits(length.to_bits());
                 let factor = f32::from_bits(x87_store32(x87_div(
-                    x87_load32(min_dist_bits),
+                    x87_load32(e.mem.u32(MIN_PROJECTION_DISTANCE)),
                     x87_m32(length_bits),
                 )));
                 let pushed = add_scaled(e, origin_arg, offset, factor, local(0x20), local(0x2c));
@@ -672,7 +674,8 @@ pub fn get_angle_to_projected_point_from_origin(
             FAMILY,
             0x009a_8af0,
             get_angle_to_projected_point_ov2(e, result, from, point)
-        )
+        );
+        result
     })
 }
 

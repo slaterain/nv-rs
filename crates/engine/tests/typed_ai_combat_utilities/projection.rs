@@ -5,9 +5,63 @@ use engine_core::entry;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_add, x87_m32, x87_mul, x87_sqrt, x87_store32, x87_sub};
+use engine_core::x87::{control_word, x87_add, x87_m32, x87_mul, x87_sqrt, x87_store32, x87_sub};
 use engine_typed::ai::combat_utilities::{projection, PointArg};
 use engine_typed::ai::AI;
+
+/// Control-word-aware `FSTP dword` matching `0057dda5`/`005b9e8a`.
+fn round_f32_cw(value: f64) -> f32 {
+    const ROUNDING_CONTROL: u16 = 0x0c00;
+    const ROUND_NEAREST: u16 = 0x0000;
+    const ROUND_DOWN: u16 = 0x0400;
+    const ROUND_UP: u16 = 0x0800;
+    const F32_MAX_POS: u32 = 0x7f7f_ffff;
+    const F32_MAX_NEG: u32 = 0xff7f_ffff;
+    const F32_MIN_SUBNORMAL_POS: u32 = 0x0000_0001;
+    const F32_MIN_SUBNORMAL_NEG: u32 = 0x8000_0001;
+
+    let mode = control_word() & ROUNDING_CONTROL;
+    let nearest_bits = x87_store32(value);
+    if mode == ROUND_NEAREST || !value.is_finite() || value == 0.0 {
+        return f32::from_bits(nearest_bits);
+    }
+    let nearest = f32::from_bits(nearest_bits);
+    let bits = if nearest.is_infinite() {
+        match (value > 0.0, mode) {
+            (true, ROUND_UP) | (false, ROUND_DOWN) => nearest_bits,
+            (true, _) => F32_MAX_POS,
+            (false, _) => F32_MAX_NEG,
+        }
+    } else {
+        let widened = f64::from(nearest);
+        if widened == value {
+            nearest_bits
+        } else if widened < value {
+            if mode == ROUND_UP || (mode == ROUNDING_CONTROL && value < 0.0) {
+                if nearest == 0.0 {
+                    F32_MIN_SUBNORMAL_POS
+                } else if nearest > 0.0 {
+                    nearest_bits + 1
+                } else {
+                    nearest_bits - 1
+                }
+            } else {
+                nearest_bits
+            }
+        } else if mode == ROUND_DOWN || (mode == ROUNDING_CONTROL && value > 0.0) {
+            if nearest == 0.0 {
+                F32_MIN_SUBNORMAL_NEG
+            } else if nearest < 0.0 {
+                nearest_bits + 1
+            } else {
+                nearest_bits - 1
+            }
+        } else {
+            nearest_bits
+        }
+    };
+    f32::from_bits(bits)
+}
 
 /// Control words covering all four 24-bit main-thread rounding modes and 53-bit AI-thread mode.
 const ROUNDING_BY_THREAD: [u16; 5] = [0x007f, 0x047f, 0x087f, 0x0c7f, 0x027f];
@@ -377,10 +431,10 @@ fn base_world(e: &mut Engine) {
         ret_f(x.atan2(y) as f32)
     });
     e.register(TRIG_57DD70, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).tan())
+        ret_f(round_f32_cw(f64::from(f32::from_bits(a[0])).tan()))
     });
     e.register(TRIG_5B9E80, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).cos())
+        ret_f(round_f32_cw(f64::from(f32::from_bits(a[0])).cos()))
     });
     e.register(FLOAT_MAX, |_, a| {
         let (x, y) = (f32::from_bits(a[0]), f32::from_bits(a[1]));
@@ -511,8 +565,9 @@ fn attacker_firing_location() {
     .inputs(&[
         // 0: non-actor, 1: actor w/o ranged weapon (fallback), 2: actor w/o acquire obj + node,
         // 3: actor w/o acquire obj + null node, 4..8: actor + acquire obj + weapon types (none, 10, 11, 13, 12, 3),
-        // 9: player + acquire obj + biped node, 10: actor + acquire obj + null biped node.
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        // 9: player + acquire obj + biped node, 10: actor + acquire obj + null biped node,
+        // 11: actor + fire_node with overlapping `result = translation + 4` (`[X, X, X]`).
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
         Input::Flag, // controller != 0 vs controller == 0
     ])
     .setup(|e, c| {
@@ -535,7 +590,7 @@ fn attacker_firing_location() {
         }
         e.mem.set_u32(SLOT_WEAPON_RANGED, u32::from(case != 1));
         let wtype = match case {
-            5 | 10 => 10,
+            5 | 9 | 10 => 10,
             6 => 11,
             7 => 13,
             8 => 12,
@@ -549,7 +604,7 @@ fn attacker_firing_location() {
 
         // Acquire object / process at +0x68:
         // Note `008a_1710` (`current_weapon`) reads `actor + 0x68` as `process` too and calls vtable `+0x148`.
-        if case >= 4 {
+        if (4..=10).contains(&case) {
             let obj = e.mem.alloc(0x40);
             let ovt = e.mem.alloc(0x440);
             e.mem.set_u32(obj, ovt);
@@ -580,7 +635,13 @@ fn attacker_firing_location() {
         }
         e.mem.set_u32(actor + 0x1c, 0x4444);
 
-        let result = e.mem.alloc(12);
+        let result = if case == 11 {
+            // `world_translate(fire_node)` returns `fire_node + 0x8c`; overlapping `result = +4`
+            // verifies interleaved copy produces `[7.0, 7.0, 7.0]` rather than `[7.0, 8.0, 9.0]`.
+            fire_node + 0x90
+        } else {
+            e.mem.alloc(12)
+        };
         vec![result, actor]
     })
     .run()
@@ -1111,28 +1172,47 @@ fn projected_point_for_target_ov4() {
     .proj()
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
-        // 0: straight moving, 1: straight too close (< 1), 2: straight too far (> 8192),
-        // 3: straight still, 4: ballistic moving, 5: ballistic height > 8192,
-        // 6: ballistic dist < 1, 7: ballistic dist > 8192, 8: ballistic still.
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        // 0: straight moving, 1: straight < 1, 2: straight > 8192, 3: straight still,
+        // 4: ballistic moving, 5: ballistic height > 8192, 6: ballistic dist < 1,
+        // 7: ballistic dist > 8192, 8: ballistic still,
+        // 9: straight 0 iters, 10: ballistic 0 iters,
+        // 11..15: straight dist <1 (1-ulp) / ==1 / ==8192 / >8192 (1-ulp) / NaN,
+        // 16..22: ballistic dist <1 / ==1 / ==8192 / >8192 / height==8192 / dist=NaN / height=NaN.
+        Input::Of(&[
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+        ]),
         Input::Of(&[0x447a_0000, 0x447a_0003]), // speed
+        Input::Flag,                            // high_arc (false vs true)
     ])
+    .max_cases(100)
     .setup(|e, c| {
         base_world(e);
-        set_setting_u32(e, SETTING_AIMING_NUM_ITERATIONS, 3);
         let case = c.word(0);
+        let iters = if matches!(case, 9 | 10) { 0 } else { 3 };
+        set_setting_u32(e, SETTING_AIMING_NUM_ITERATIONS, iters);
         let from = PointArg::from_floats(0.0, 0.0, 1.5);
+        let qnan = f32::from_bits(0x7fc0_0001);
+        let just_below_one = f32::from_bits(0x3f7f_ffff);
+        let just_above_8192 = f32::from_bits(0x4600_0001);
         let target = match case {
             1 | 6 => PointArg::from_floats(0.0, 0.5, 1.5),
             2 | 7 => PointArg::from_floats(0.0, 9000.0, 1.5),
             5 => PointArg::from_floats(0.0, 100.0, 9000.0),
+            11 | 16 => PointArg::from_floats(0.0, just_below_one, 1.5),
+            12 | 17 => PointArg::from_floats(0.0, 1.0, 1.5),
+            13 | 18 => PointArg::from_floats(0.0, 8192.0, 1.5),
+            14 | 19 => PointArg::from_floats(0.0, just_above_8192, 1.5),
+            15 | 21 => PointArg::from_floats(0.0, qnan, 1.5),
+            20 => PointArg::from_floats(0.0, 100.0, 8193.5),
+            22 => PointArg::from_floats(0.0, 100.0, qnan),
             _ => PointArg::from_floats(0.0, 100.0, 1.5),
         };
         let velocity = match case {
             3 | 8 => PointArg::from_floats(0.0, 0.0, 0.0),
             _ => PointArg::from_floats(10.0, 0.0, 0.0),
         };
-        let gravity = if case >= 4 {
+        let ballistic = matches!(case, 4..=8 | 10 | 16..=22);
+        let gravity = if ballistic {
             10.0f32.to_bits()
         } else {
             0.0f32.to_bits()
@@ -1144,7 +1224,7 @@ fn projected_point_for_target_ov4() {
         words.extend_from_slice(&velocity.0);
         words.push(c.word(1));
         words.push(gravity);
-        words.push(0);
+        words.push(c.word(2));
         words
     })
     .run()

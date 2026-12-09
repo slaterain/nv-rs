@@ -67,7 +67,8 @@ fn projectile_los_segment(
     end: u32,
     fraction: u32,
     picked: u32,
-) -> u32 {
+    hit_slot: u32,
+) {
     e.call(PICK_DATA_SET_START, &args![pick, start]);
     e.call(PICK_DATA_SET_END, &args![pick, end]);
     let cell = typed_call!(
@@ -84,32 +85,33 @@ fn projectile_los_segment(
             &args![pick, 0u32, projectile, fraction, 0u32, far],
         )
         .u32();
+    e.mem.set_u32(hit_slot, hit);
     let debug = typed_call!(
         game_update::FAMILY,
         0x0040_8d60,
         game_update::readers::setting_byte(e, SETTING_DEBUG_COMBAT_PROJECTILE_LOS)
     );
-    if e.mem.u8(debug) != 0 {
-        let selected = e.mem.u32(DEBUG_REFERENCE);
-        let player = e.mem.u32(PLAYER_CHARACTER);
-        if selected == 0 || selected == player || selected == attacker.addr() {
-            let fraction_f32 = f32::from_bits(x87_quiet_bits(e.mem.u32(fraction)));
-            typed_call!(
-                FAMILY,
-                0x009a_9f20,
-                super::sectors::combat_utilities_add_los_debug_geomtry(
-                    e,
-                    Ptr::new(start),
-                    Ptr::new(end),
-                    hit,
-                    fraction_f32,
-                    Ptr::NULL,
-                    Ptr::NULL
-                )
-            );
-        }
+    if e.mem.u8(debug) != 0
+        && (e.mem.u32(DEBUG_REFERENCE) == 0
+            || e.mem.u32(DEBUG_REFERENCE) == e.mem.u32(PLAYER_CHARACTER)
+            || e.mem.u32(DEBUG_REFERENCE) == attacker.addr())
+    {
+        let current_hit = e.mem.u32(hit_slot);
+        let fraction_f32 = f32::from_bits(x87_quiet_bits(e.mem.u32(fraction)));
+        typed_call!(
+            FAMILY,
+            0x009a_9f20,
+            super::sectors::combat_utilities_add_los_debug_geomtry(
+                e,
+                Ptr::new(start),
+                Ptr::new(end),
+                current_hit,
+                fraction_f32,
+                Ptr::NULL,
+                Ptr::NULL
+            )
+        );
     }
-    hit
 }
 
 /// Computes `projectile_gravity * GRAVITY_FACTOR` using x87 multiplication and rounds to `f32` bits.
@@ -185,8 +187,8 @@ pub fn calculate_projectile_los(
         e.mem.set_u32(reached, 1);
         e.mem.set_u32(segments, 1);
         let zero = f64::from_bits(e.mem.u64(DOUBLE_ZERO));
-        let hit = if !parity_even(fcom(x87_load32(e.mem.u32(local(0x2c))), zero), 0x44) {
-            let hit = projectile_los_segment(
+        if !parity_even(fcom(x87_load32(e.mem.u32(local(0x2c))), zero), 0x44) {
+            projectile_los_segment(
                 e,
                 attacker,
                 projectile,
@@ -195,9 +197,8 @@ pub fn calculate_projectile_los(
                 end,
                 fraction,
                 local(0x30),
+                local(0x34),
             );
-            e.mem.set_u32(local(0x34), hit);
-            hit
         } else {
             let offset = local(0x440);
             typed_call!(
@@ -270,7 +271,6 @@ pub fn calculate_projectile_los(
                 .set_u32(local(0x474), x87_quiet_bits(cos_pitch.to_bits()));
             let two = f64::from_bits(e.mem.u64(DOUBLE_TWO));
             let mut index: u32 = 0;
-            let mut hit = 0u32;
             while index < e.mem.u32(segments) {
                 let n = index.wrapping_add(1);
                 e.mem.set_u32(reached, n);
@@ -314,7 +314,7 @@ pub fn calculate_projectile_los(
                     x87_m32(e.mem.u32(local(0x488))),
                 );
                 e.mem.set_u32(end + 8, x87_store32(z));
-                hit = projectile_los_segment(
+                projectile_los_segment(
                     e,
                     attacker,
                     projectile,
@@ -323,28 +323,29 @@ pub fn calculate_projectile_los(
                     end,
                     fraction,
                     local(0x30),
+                    local(0x34),
                 );
-                e.mem.set_u32(local(0x34), hit);
-                if hit != 0 {
+                if e.mem.u32(local(0x34)) != 0 {
                     break;
                 }
                 copy_point(e, end, start);
                 index = index.wrapping_add(1);
             }
-            hit
-        };
-        let result = if hit == 0 {
+        }
+        let result = if e.mem.u32(local(0x34)) == 0 {
             false
         } else {
             if !hit_reference_out.is_null() {
+                let current_hit = e.mem.u32(local(0x34));
                 let reference = typed_call!(
                     scene::FAMILY,
                     0x0056_f930,
-                    scene::helpers::reference_for_3d(e, hit)
+                    scene::helpers::reference_for_3d(e, current_hit)
                 );
                 e.mem.set_u32(hit_reference_out.addr(), reference);
             }
             if !hit_point_out.is_null() {
+                let fraction_value = f32::from_bits(x87_quiet_bits(e.mem.u32(fraction)));
                 let along = typed_call!(
                     pathing::FAMILY,
                     0x0043_9ef0,
@@ -355,7 +356,6 @@ pub fn calculate_projectile_los(
                         Ptr::new(start)
                     )
                 );
-                let fraction_value = f32::from_bits(x87_quiet_bits(e.mem.u32(fraction)));
                 let scaled = typed_call!(
                     dispatch::FAMILY,
                     0x0045_bb20,
@@ -870,7 +870,7 @@ pub fn compute_flight_time(e: &mut Engine, distance: f32, angle: f32, speed: f32
     let angle_quiet = f32::from_bits(x87_quiet_bits(angle.to_bits()));
     let factor = e.call(COS_5B9E80, &args![angle_quiet]).f64();
     let denom = x87_mul(factor, x87_m32(speed.to_bits()));
-    let time_bits = x87_store32(x87_div(x87_m32(distance.to_bits()), denom));
+    let time_bits = super::store_f32_cw(x87_div(x87_m32(distance.to_bits()), denom));
     f32::from_bits(time_bits)
 }
 

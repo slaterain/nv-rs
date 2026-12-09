@@ -4,6 +4,7 @@ use engine_core::entry;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
+use engine_core::x87::{control_word, set_control_word, X87Ext};
 use engine_typed::ai::combat_utilities::{los, PointArg};
 use engine_typed::ai::AI;
 
@@ -148,6 +149,10 @@ fn ret_f64(value: f64) -> Ret {
     }
 }
 
+fn round_trig_f32(value: f64) -> f64 {
+    f64::from(f32::from_bits(X87Ext::load64(value).store32()))
+}
+
 fn log(e: &mut Engine, tag: u32, word: u32) {
     let n = e.mem.u32(LOG);
     if n >= 0x7c0 {
@@ -237,16 +242,16 @@ fn map_globals_and_math(e: &mut Engine) {
         ret_f(f64::from(f32::from_bits(a[0])).asin() as f32)
     });
     e.register(COS_4E4470, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).cos())
+        ret_f64(round_trig_f32(f64::from(f32::from_bits(a[0])).cos()))
     });
     e.register(SIN_4E44B0, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).sin())
+        ret_f64(round_trig_f32(f64::from(f32::from_bits(a[0])).sin()))
     });
     e.register(TAN_57DD70, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).tan())
+        ret_f64(round_trig_f32(f64::from(f32::from_bits(a[0])).tan()))
     });
     e.register(COS_5B9E80, |_, a| {
-        ret_f64(f64::from(f32::from_bits(a[0])).cos())
+        ret_f64(round_trig_f32(f64::from(f32::from_bits(a[0])).cos()))
     });
     e.register(ATAN_755660, |_, a| {
         ret_f(f64::from(f32::from_bits(a[0])).atan() as f32)
@@ -469,6 +474,65 @@ fn compute_ballistic_angle_low_high_and_fallback_with_rounding() {
         map_globals_and_math(e);
         vec![c.word(0), c.word(1), c.word(2), c.word(3), c.word(4)]
     })
+    .run()
+    .assert_same();
+
+    Diff::new(entry!(
+        0x009a_7c60,
+        los::compute_ballistic_angle(f32, f32, f32, f32, bool) -> f32
+    ))
+    .los_families()
+    .control_words(&ROUNDING_BY_THREAD)
+    .inputs(&[
+        Input::Of(&[0, 1]), // 0: discriminant == 0; 1: NaN discriminant
+        Input::Flag,
+    ])
+    .setup(|e, c| {
+        map_globals_and_math(e);
+        if c.word(0) == 0 {
+            vec![
+                1.0f32.to_bits(),
+                0.0f32.to_bits(),
+                1.0f32.to_bits(),
+                1.0f32.to_bits(),
+                c.word(1),
+            ]
+        } else {
+            vec![
+                100.0f32.to_bits(),
+                f32::NAN.to_bits(),
+                100.0f32.to_bits(),
+                9.81f32.to_bits(),
+                c.word(1),
+            ]
+        }
+    })
+    .run()
+    .assert_same();
+
+    Diff::new(entry!(
+        0x009a_7c60,
+        los::compute_ballistic_angle(f32, f32, f32, f32, bool) -> f32
+    ))
+    .los_families()
+    .control_words(&ROUNDING_BY_THREAD)
+    .inputs(&[
+        Input::F32Swept(100.3f32.to_bits()),
+        Input::F32Swept(5.7f32.to_bits()),
+        Input::F32Swept(100.1f32.to_bits()),
+        Input::F32Swept(9.81f32.to_bits()),
+        Input::Flag,
+    ])
+    .setup(|e, c| {
+        map_globals_and_math(e);
+        vec![
+            c.f32(0).to_bits(),
+            c.f32(1).to_bits(),
+            c.f32(2).to_bits(),
+            c.f32(3).to_bits(),
+            c.word(4),
+        ]
+    })
     .float_sweep(64)
     .run()
     .assert_same();
@@ -499,9 +563,38 @@ fn compute_flight_time_with_rounding() {
         map_globals_and_math(e);
         vec![c.word(0), c.word(1), c.word(2)]
     })
+    .run()
+    .assert_same();
+
+    Diff::new(entry!(
+        0x009a_7dd0,
+        los::compute_flight_time(f32, f32, f32) -> f32
+    ))
+    .los_families()
+    .control_words(&ROUNDING_BY_THREAD)
+    .inputs(&[
+        Input::F32Swept(123.456_7f32.to_bits()),
+        Input::F32Swept(0.333_333_3f32.to_bits()),
+        Input::F32Swept(33.333_33f32.to_bits()),
+    ])
+    .setup(|e, c| {
+        map_globals_and_math(e);
+        vec![c.f32(0).to_bits(), c.f32(1).to_bits(), c.f32(2).to_bits()]
+    })
     .float_sweep(64)
     .run()
     .assert_same();
+}
+
+#[test]
+fn compute_flight_time_subnormal_round_up_is_bit_exact() {
+    let mut e = Engine::new();
+    map_globals_and_math(&mut e);
+    let saved_cw = control_word();
+    set_control_word(0x087f);
+    let result = los::compute_flight_time(&mut e, f32::from_bits(0x0000_0001), 0.0, 2.0);
+    set_control_word(saved_cw);
+    assert_eq!(result.to_bits(), 0x0000_0001);
 }
 
 #[test]
@@ -660,11 +753,11 @@ fn calculate_projectile_los_straight_and_arc_segments() {
     .los_families()
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
-        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[0, 1, 2]),
         Input::Of(const { &[0.0f32.to_bits(), 120.3f32.to_bits()] }),
         Input::Of(&[0, 1, 2, 3, 4]),
-        Input::Flag,
+        Input::Of(&[0, 1, 2, 4, 7]),
     ])
     .setup(|e, c| {
         install_filter_and_pick_stubs(e);
@@ -678,8 +771,15 @@ fn calculate_projectile_los_straight_and_arc_segments() {
         e.mem.set_u32(attacker + 0x40, cell);
         e.set_global(PLAYER_CHARACTER, player);
         e.set_global(GRAVITY_FACTOR, 1.5f32);
-        e.mem
-            .set_u32(SETTING_BALLISTIC_PROJECTILE_PATH_PICK_SEGMENTS + 4, 3);
+        let segments = match c.word(0) {
+            4 => 0u32,
+            5 => 1u32,
+            _ => 3u32,
+        };
+        e.mem.set_u32(
+            SETTING_BALLISTIC_PROJECTILE_PATH_PICK_SEGMENTS + 4,
+            segments,
+        );
 
         let debug_mode = c.word(3);
         e.mem.set_u8(
@@ -721,6 +821,7 @@ fn calculate_projectile_los_straight_and_arc_segments() {
 
         let grav = match c.word(0) {
             0 | 1 => 0.0f32,
+            3 => f32::NAN,
             _ => 9.81f32,
         };
         install_projectile_stubs(e, grav, 250.3f32, false);
@@ -747,10 +848,14 @@ fn calculate_projectile_los_straight_and_arc_segments() {
         let proj_arg = if c.word(0) == 0 { 0 } else { proj };
         let from = PointArg::from_floats(10.25f32, 20.5f32, 30.75f32);
         let to = PointArg::from_floats(110.75f32, 170.25f32, 45.5f32);
-        let write_outs = c.word(4) != 0;
-        let hp_out = if write_outs { e.mem.alloc(12) } else { 0 };
-        let ref_out = if write_outs { e.mem.alloc(4) } else { 0 };
-        let frac_out = if write_outs { e.mem.alloc(4) } else { 0 };
+        let out_mask = c.word(4);
+        let hp_out = if out_mask & 1 != 0 {
+            e.mem.alloc(12)
+        } else {
+            0
+        };
+        let ref_out = if out_mask & 2 != 0 { e.mem.alloc(4) } else { 0 };
+        let frac_out = if out_mask & 4 != 0 { e.mem.alloc(4) } else { 0 };
 
         let mut words = vec![attacker, proj_arg, c.word(2)];
         words.extend_from_slice(&from.0);
