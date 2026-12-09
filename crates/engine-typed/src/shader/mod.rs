@@ -46,6 +46,7 @@ pub mod layout;
 pub mod lighting;
 pub mod misc;
 pub mod particle_property;
+pub mod pp_lighting;
 pub mod property;
 pub mod shadow_maps;
 pub mod sky;
@@ -440,6 +441,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00bb_0e90, property::get_reference(Ptr<_>) -> u32),
         entry!(0x00bb_0ea0, property::delete_object(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00bb_0ed0, property::copy_into(Ptr<_>, u32, u32)),
+        // The PP lighting property's derived class (run_00bb4520).
+        entry!(0x00bb_44f0, pp_lighting::jump_68dc0(Ptr<_>, u32)),
+        entry!(0x00bb_4500, pp_lighting::jump_667e0(Ptr<_>, u32) -> bool),
+        entry!(0x00bb_4510, pp_lighting::post_link_object(Ptr<_>, u32)),
+        entry!(0x00bb_4520, pp_lighting::construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_45b0, pp_lighting::destroy(Ptr<_>)),
+        entry!(0x00bb_45c0, pp_lighting::rtti(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_45d0, pp_lighting::create_object() -> u32),
+        entry!(0x00bb_5c90, pp_lighting::setup_passes(Ptr<_>, u32) -> u32),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),

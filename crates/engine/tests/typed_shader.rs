@@ -35,6 +35,8 @@ mod effects;
 mod misc;
 #[path = "typed_shader/particle_property.rs"]
 mod particle_property;
+#[path = "typed_shader/pp_lighting.rs"]
+mod pp_lighting;
 #[path = "typed_shader/property.rs"]
 mod property;
 #[path = "typed_shader/sky.rs"]
