@@ -7,8 +7,8 @@
 
 use super::helpers::{
     finish_save_block, form_by_id, group_kind, held_at_8, log_written_since, ni_allocate,
-    pointer_assign, pointer_get, with_scope_guard, word_at_14, word_at_2c, AnimIdle, Animation,
-    SAVE_GAME_OBJECT, SLOT_FORM_TYPE_NAME, SOURCE_FILE,
+    pointer_get, with_scope_guard, word_at_14, word_at_2c, AnimIdle, Animation, SAVE_GAME_OBJECT,
+    SLOT_FORM_TYPE_NAME, SOURCE_FILE,
 };
 use super::FAMILY;
 use crate::multibound;
@@ -29,7 +29,6 @@ const LOAD_FORM_ID: u32 = 0x0085_7aa0;
 const SAVE_USES_BLOCKS: u32 = 0x0086_2110;
 const SAVE_RECORD_READ: u32 = 0x004f_d3c0;
 const SAVE_BYTE_80: u32 = 0x008d_f040;
-const SETTING_BYTE_ADDRESS: u32 = 0x0040_8d60;
 const SAVE_DIAGNOSTICS_OBJECT: u32 = 0x011d_e4e8;
 const TYPE_DESCRIPTOR_FORM: u32 = 0x0118_3028;
 const TYPE_DESCRIPTOR_IDLE_FORM: u32 = 0x0118_6a18;
@@ -187,7 +186,15 @@ pub fn idle_load_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
                             &args![animation, sequence, group_type, slot],
                         )
                         .u32();
-                    pointer_assign(e, a + AnimIdle::pSeq.off, started);
+                    typed_call!(
+                        crate::scene::FAMILY,
+                        0x0066_b0d0,
+                        crate::scene::helpers::pointer_assign(
+                            e,
+                            Ptr::new(a + AnimIdle::pSeq.off),
+                            Ptr::new(started)
+                        )
+                    );
                 }
             } else if state == 0 {
                 e.set(this, AnimIdle::eFlags, 1u32);
@@ -196,7 +203,15 @@ pub fn idle_load_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
                 if let Some(entry) = idle_map_entry(e, this, animation) {
                     let wanted = e.mem.u8(selector) as u32;
                     let sequence = e.vcall(entry, 0x10, &args![wanted]).u32();
-                    pointer_assign(e, a + AnimIdle::pSeq.off, sequence);
+                    typed_call!(
+                        crate::scene::FAMILY,
+                        0x0066_b0d0,
+                        crate::scene::helpers::pointer_assign(
+                            e,
+                            Ptr::new(a + AnimIdle::pSeq.off),
+                            Ptr::new(sequence)
+                        )
+                    );
                 }
             }
         }
@@ -229,7 +244,7 @@ pub fn idle_save_size_of(e: &mut Engine, _unused_0: u32, idle: Ptr<AnimIdle>) ->
     }
     let diagnostics = typed_call!(
         crate::game_update::FAMILY,
-        SETTING_BYTE_ADDRESS,
+        0x0040_8d60,
         crate::game_update::readers::setting_byte(e, SAVE_DIAGNOSTICS_OBJECT)
     );
     if e.mem.u8(diagnostics) != 0 {
@@ -278,7 +293,7 @@ pub fn idle_save(
     let start = word_at_14(e, save);
     let diagnostics = typed_call!(
         crate::game_update::FAMILY,
-        SETTING_BYTE_ADDRESS,
+        0x0040_8d60,
         crate::game_update::readers::setting_byte(e, SAVE_DIAGNOSTICS_OBJECT)
     );
     let mut start = start;
@@ -399,15 +414,19 @@ pub fn idle_load(
                 if idle_form != 0 {
                     let block = ni_allocate(e, 0x38);
                     if block != 0 {
-                        idle = super::idle::anim_idle_constructor(
-                            e,
-                            Ptr::new(block),
-                            Ptr::new(idle_form),
-                            7,
-                            1,
-                            actor,
-                            1,
-                            Ptr::NULL,
+                        idle = typed_call!(
+                            FAMILY,
+                            0x0049_65d0,
+                            super::idle::anim_idle_constructor(
+                                e,
+                                Ptr::new(block),
+                                Ptr::new(idle_form),
+                                7,
+                                1,
+                                actor,
+                                1,
+                                Ptr::NULL,
+                            )
                         );
                     }
                     typed_call!(

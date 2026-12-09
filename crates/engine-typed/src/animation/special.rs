@@ -7,8 +7,8 @@
 //! AI threads ask while a special idle is up.
 
 use super::helpers::{
-    group_kind, held_at_8, idle_in, idle_state, object_name, pointer_assign, pointer_get,
-    with_scope_guard, word_at_14, word_at_2c, AnimIdle, Animation,
+    group_kind, held_at_8, idle_in, idle_state, object_name, pointer_get, with_scope_guard,
+    word_at_14, word_at_2c, AnimIdle, Animation,
 };
 use super::idle::{anim_idle_constructor, idle_begin, idle_detach};
 use super::FAMILY;
@@ -117,7 +117,11 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
                         Ptr::new(current_field)
                     )
                 );
-                pointer_assign(e, current_field, 0);
+                typed_call!(
+                    crate::scene::FAMILY,
+                    0x0066_b0d0,
+                    crate::scene::helpers::pointer_assign(e, Ptr::new(current_field), Ptr::new(0))
+                );
             } else if pointer_get(e, first + 4) == 0 {
                 typed_call!(
                     crate::ai::FAMILY,
@@ -128,7 +132,11 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
                         Ptr::new(current_field)
                     )
                 );
-                pointer_assign(e, current_field, 0);
+                typed_call!(
+                    crate::scene::FAMILY,
+                    0x0066_b0d0,
+                    crate::scene::helpers::pointer_assign(e, Ptr::new(current_field), Ptr::new(0))
+                );
             } else {
                 typed_call!(
                     FAMILY,
@@ -145,18 +153,30 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
         let mut idle = Ptr::<AnimIdle>::NULL;
         if block != 0 {
             let actor = e.get(this, Animation::pActorRef);
-            idle = anim_idle_constructor(
-                e,
-                Ptr::new(block),
-                idle_form,
-                section,
-                1,
-                actor,
-                0,
-                Ptr::NULL,
+            idle = typed_call!(
+                FAMILY,
+                0x0049_65d0,
+                anim_idle_constructor(
+                    e,
+                    Ptr::new(block),
+                    idle_form,
+                    section,
+                    1,
+                    actor,
+                    0,
+                    Ptr::NULL,
+                )
             );
         }
-        pointer_assign(e, a + Animation::spAnimIdleQueued.off, idle.addr());
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(
+                e,
+                Ptr::new(a + Animation::spAnimIdleQueued.off),
+                Ptr::new(idle.addr())
+            )
+        );
         true
     });
 }
@@ -186,21 +206,29 @@ pub fn idle_queue_for_process(
         );
         let mut idle = Ptr::<AnimIdle>::NULL;
         if block != 0 {
-            idle = anim_idle_constructor(
-                e,
-                Ptr::new(block),
-                idle_form,
-                section as u32,
-                play_type,
-                actor,
-                0,
-                Ptr::new(this.addr()),
+            idle = typed_call!(
+                FAMILY,
+                0x0049_65d0,
+                anim_idle_constructor(
+                    e,
+                    Ptr::new(block),
+                    idle_form,
+                    section as u32,
+                    play_type,
+                    actor,
+                    0,
+                    Ptr::new(this.addr()),
+                )
             );
         }
-        pointer_assign(
-            e,
-            this.addr() + Animation::spAnimIdleQueued.off,
-            idle.addr(),
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(
+                e,
+                Ptr::new(this.addr() + Animation::spAnimIdleQueued.off),
+                Ptr::new(idle.addr()),
+            )
         );
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         e.vcall(process, SLOT_PROCESS_SET_IDLE, &args![idle_form]);
@@ -240,21 +268,29 @@ pub fn special_idle_replace(
         );
         let mut idle = Ptr::<AnimIdle>::NULL;
         if block != 0 {
-            idle = anim_idle_constructor(
-                e,
-                Ptr::new(block),
-                idle_form,
-                section,
-                0,
-                actor,
-                load_kf,
-                animation,
+            idle = typed_call!(
+                FAMILY,
+                0x0049_65d0,
+                anim_idle_constructor(
+                    e,
+                    Ptr::new(block),
+                    idle_form,
+                    section,
+                    0,
+                    actor,
+                    load_kf,
+                    animation,
+                )
             );
         }
-        pointer_assign(
-            e,
-            this.addr() + Animation::spAnimIdleQueued.off,
-            idle.addr(),
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(
+                e,
+                Ptr::new(this.addr() + Animation::spAnimIdleQueued.off),
+                Ptr::new(idle.addr())
+            )
         );
         typed_call!(FAMILY, 0x0049_8170, special_idle_replace_ov2(e, this));
     });
@@ -278,7 +314,15 @@ pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {
             if e.call(ANIMATION_ADD_ANIMATION, &args![this, kf, 0u32])
                 .bool()
             {
-                pointer_assign(e, this.addr() + queued, 0);
+                typed_call!(
+                    crate::scene::FAMILY,
+                    0x0066_b0d0,
+                    crate::scene::helpers::pointer_assign(
+                        e,
+                        Ptr::new(this.addr() + queued),
+                        Ptr::new(0)
+                    )
+                );
                 return true;
             }
         }
@@ -549,7 +593,11 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
         if entry == 0 {
             let idle = pointer_get(e, idle_ref.addr());
             let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
-            pointer_assign(e, held, sequence);
+            typed_call!(
+                crate::scene::FAMILY,
+                0x0066_b0d0,
+                crate::scene::helpers::pointer_assign(e, Ptr::new(held), Ptr::new(sequence))
+            );
         }
         if !e.get(this, Animation::bShutDown) {
             if entry != 0 {
@@ -593,7 +641,11 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
         }
         let idle = pointer_get(e, idle_ref.addr());
         typed_call!(FAMILY, 0x0049_6a50, idle_detach(e, Ptr::new(idle)));
-        pointer_assign(e, idle_ref.addr(), 0);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(e, Ptr::new(idle_ref.addr()), Ptr::new(0))
+        );
         if entry != 0 {
             let map = e.get(this, Animation::pAnimSequenceMap).addr();
             typed_call!(
@@ -704,7 +756,11 @@ fn special_idle_park_or_free(e: &mut Engine, this: Ptr<Animation>, field: u32, i
                     Ptr::new(source)
                 )
             );
-            pointer_assign(e, source, 0);
+            typed_call!(
+                crate::scene::FAMILY,
+                0x0066_b0d0,
+                crate::scene::helpers::pointer_assign(e, Ptr::new(source), Ptr::new(0))
+            );
             return;
         }
     }
@@ -746,7 +802,11 @@ pub fn special_idle_free(e: &mut Engine, this: Ptr<Animation>, free_queued: u8, 
                 Ptr::new(this.addr() + queued),
             )
         );
-        pointer_assign(e, this.addr() + queued, 0);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(e, Ptr::new(this.addr() + queued), Ptr::new(0))
+        );
     }
 }
 

@@ -11,8 +11,8 @@ use super::helpers::{
     action_at, current_sequence_at, double_constant, dynamic_cast, finish_save_block,
     first_controller, form_by_id, group_at, held_at_8, idle_in, idle_state, log_written_since,
     loop_count_at, manager_of, manager_set_active, next_group_at, next_loops_at, node_child_at,
-    pointer_assign, pointer_get, sequence_map_get, setting_byte, word_at_14, Animation,
-    SAVE_GAME_OBJECT, SLOT_FORM_TYPE_NAME, SLOT_NODE_AS_NODE, SOURCE_FILE,
+    pointer_get, sequence_map_get, setting_byte, word_at_14, Animation, SAVE_GAME_OBJECT,
+    SLOT_FORM_TYPE_NAME, SLOT_NODE_AS_NODE, SOURCE_FILE,
 };
 use super::FAMILY;
 use crate::multibound;
@@ -482,7 +482,15 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
             0x0049_77e0,
             super::idle_save::idle_load(e, owner, this, time)
         );
-        pointer_assign(e, this.addr() + Animation::spAnimIdle.off, idle.addr());
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(
+                e,
+                Ptr::new(this.addr() + Animation::spAnimIdle.off),
+                Ptr::new(idle.addr())
+            )
+        );
         if e.call(SAVE_BYTE_80, &args![save]).u8() < 0x4c {
             let time = e.get(this, Animation::time);
             let idle = typed_call!(
@@ -490,10 +498,14 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
                 0x0049_77e0,
                 super::idle_save::idle_load(e, owner, this, time)
             );
-            pointer_assign(
-                e,
-                this.addr() + Animation::spAnimIdleQueued.off,
-                idle.addr(),
+            typed_call!(
+                crate::scene::FAMILY,
+                0x0066_b0d0,
+                crate::scene::helpers::pointer_assign(
+                    e,
+                    Ptr::new(this.addr() + Animation::spAnimIdleQueued.off),
+                    Ptr::new(idle.addr())
+                )
             );
         }
         if pointer_get(e, this.addr() + Animation::spAnimIdle.off) != 0 {
@@ -629,7 +641,11 @@ pub(super) fn clear_idles_and_slot_7(e: &mut Engine, this: Ptr<Animation>) {
                 super::special::anim_idle_free(e, this, Ptr::new(this.addr() + offset))
             );
         }
-        pointer_assign(e, this.addr() + offset, 0);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(e, Ptr::new(this.addr() + offset), Ptr::new(0))
+        );
     }
     e.mem.set_u32(current_sequence_at(this, 7), 0);
     e.call(ANIMATION_CLEAR_GROUP, &args![this, 7i32, 0.0f32]);

@@ -435,7 +435,15 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
                     )
                 );
             }
-            super::helpers::pointer_assign(e, a + Animation::spAnimIdle.off, idle.addr());
+            typed_call!(
+                crate::scene::FAMILY,
+                0x0066_b0d0,
+                crate::scene::helpers::pointer_assign(
+                    e,
+                    Ptr::new(a + Animation::spAnimIdle.off),
+                    Ptr::new(idle.addr())
+                )
+            );
             let idle = idle_in(e, this, Animation::spAnimIdle.off);
             typed_call!(
                 FAMILY,

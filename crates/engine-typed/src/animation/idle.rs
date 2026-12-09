@@ -6,8 +6,8 @@
 //! and frees are this family's.
 
 use super::helpers::{
-    anim_action, delete_when_asked, manager_of, pointer_assign, pointer_get, ref_object_construct,
-    ref_object_drop, with_scope_guard, AnimIdle,
+    anim_action, delete_when_asked, manager_of, pointer_get, ref_object_construct, ref_object_drop,
+    with_scope_guard, AnimIdle,
 };
 use super::FAMILY;
 use crate::{ai, crt};
@@ -115,7 +115,11 @@ pub fn anim_idle_constructor(
             NI_POINTER_RELEASE
         ],
     );
-    pointer_assign(e, a + AnimIdle::pSeq.off, 0);
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0066_b0d0,
+        crate::scene::helpers::pointer_assign(e, Ptr::new(a + AnimIdle::pSeq.off), Ptr::new(0))
+    );
     e.set(this, AnimIdle::eSection, section);
     e.set(this, AnimIdle::eType, play_type);
     e.set(this, AnimIdle::pIdleForm, idle_form);
@@ -125,7 +129,15 @@ pub fn anim_idle_constructor(
             .call(IDLE_FORM_ANIM_OBJECT, &args![handler, idle_form, i])
             .u32();
         e.mem.set_u32(a + AnimIdle::pAnimObj.off + 4 * i, object);
-        pointer_assign(e, a + AnimIdle::spAddOnObj.off + 4 * i, 0);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(
+                e,
+                Ptr::new(a + AnimIdle::spAddOnObj.off + 4 * i),
+                Ptr::new(0)
+            )
+        );
     }
     e.set(this, AnimIdle::pAnimation, animation);
     e.set(this, AnimIdle::pActor, actor);
@@ -193,7 +205,15 @@ fn anim_idle_attach_add_ons(e: &mut Engine, this: Ptr<AnimIdle>, actor: Ptr) {
                     &args![object, node, 0xffff_ffffu32, actor, 0u32],
                 )
                 .u32();
-            pointer_assign(e, a + AnimIdle::spAddOnObj.off + 4 * i, add_on);
+            typed_call!(
+                crate::scene::FAMILY,
+                0x0066_b0d0,
+                crate::scene::helpers::pointer_assign(
+                    e,
+                    Ptr::new(a + AnimIdle::spAddOnObj.off + 4 * i),
+                    Ptr::new(add_on)
+                )
+            );
             let animation = e
                 .vcall(actor.addr(), super::helpers::SLOT_ACTOR_ANIMATION, &args![])
                 .u32();
@@ -356,7 +376,11 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
             .u32();
         let loader = e.global::<u32>(0x011c_3b3c);
         e.call(MODEL_LOADER_DROP_MODEL, &args![loader, name]);
-        pointer_assign(e, slot, 0);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0066_b0d0,
+            crate::scene::helpers::pointer_assign(e, Ptr::new(slot), Ptr::new(0))
+        );
         if pointer_get(e, a + AnimIdle::pSeq.off) != 0 {
             let sequence = pointer_get(e, a + AnimIdle::pSeq.off);
             e.call(SEQUENCE_RELEASE_HELPER, &args![sequence]);
@@ -468,7 +492,15 @@ pub fn idle_begin(e: &mut Engine, this: Ptr<AnimIdle>, sequence: Ptr) -> u8 {
     if e.get(this, AnimIdle::eFlags) != 1 {
         return 0;
     }
-    pointer_assign(e, this.addr() + AnimIdle::pSeq.off, sequence.addr());
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0066_b0d0,
+        crate::scene::helpers::pointer_assign(
+            e,
+            Ptr::new(this.addr() + AnimIdle::pSeq.off),
+            Ptr::new(sequence.addr())
+        )
+    );
     e.set(this, AnimIdle::eFlags, 2u32);
     if e.get(this, AnimIdle::eType) == 3 {
         let held = pointer_get(e, this.addr() + AnimIdle::pSeq.off);
@@ -519,5 +551,13 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
 // Typed from 004970e0
 /// Sets `pSeq` (+0x18) of an idle to `sequence`; the map has no name for it.
 pub fn idle_set_sequence(e: &mut Engine, this: Ptr<AnimIdle>, sequence: Ptr) {
-    pointer_assign(e, this.addr() + AnimIdle::pSeq.off, sequence.addr());
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0066_b0d0,
+        crate::scene::helpers::pointer_assign(
+            e,
+            Ptr::new(this.addr() + AnimIdle::pSeq.off),
+            Ptr::new(sequence.addr())
+        )
+    );
 }

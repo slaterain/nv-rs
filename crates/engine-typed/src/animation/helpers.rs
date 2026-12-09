@@ -639,15 +639,6 @@ pub(super) fn word_at_2c(e: &mut Engine, object: u32) -> u32 {
     )
 }
 
-/// The counted pointer at `slot` assigned `object` (`0066b0d0`).
-pub(super) fn pointer_assign(e: &mut Engine, slot: u32, object: u32) {
-    typed_call!(
-        crate::scene::FAMILY,
-        0x0066_b0d0,
-        crate::scene::helpers::pointer_assign(e, Ptr::new(slot), Ptr::new(object))
-    );
-}
-
 /// A controller manager's active flag set or cleared (`0047aa40`).
 pub(super) fn manager_set_active(e: &mut Engine, manager: u32, set: u8) {
     typed_call!(
@@ -714,11 +705,7 @@ pub(super) fn sequence_set_phase(e: &mut Engine, sequence: u32, phase: f32) {
 
 /// A sequence updated to `time`, its controllers updated (`00a34ba0`).
 pub(super) fn sequence_update_to(e: &mut Engine, sequence: u32, time: f32) {
-    typed_call!(
-        FAMILY,
-        0x00a3_4ba0,
-        super::sequence_update::controller_sequence_update(e, Ptr::new(sequence), time, 1)
-    );
+    e.call(0x00a3_4ba0, &args![sequence, time, 1u32]);
 }
 
 /// The bip nodes of a root updated, all but the bip itself (`004f0040`).
