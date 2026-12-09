@@ -202,3 +202,142 @@ pub fn pass_each(e: &mut Engine, this: Ptr) {
         e.vcall(base, 0x128, &args![pass]);
     }
 }
+
+/// `pairs` inputs allocated in one block (`8 * pairs` bytes), input `i` taking `textures[i]` and
+/// `filters[i]`, then stored at `index` of the array at `this + 0x38` through a local holding the
+/// block's address.
+fn set_inputs(e: &mut Engine, this: Ptr, index: u32, textures: &[u32], filters: &[u32]) {
+    let size = 8 * textures.len() as u32;
+    let block = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
+    for (i, (texture, filter)) in textures.iter().zip(filters).enumerate() {
+        e.mem.set_u32(block + 8 * i as u32, *texture);
+        e.mem.set_u32(block + 8 * i as u32 + 4, *filter);
+    }
+    e.with_stack(4, |e, local| {
+        e.mem.set_u32(local.addr(), block);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00ba_3aa0,
+            crate::scene::frame::texture_array_set_at(
+                e,
+                Ptr::new(this.addr() + 0x38),
+                index,
+                Ptr::new(local.addr())
+            )
+        );
+    });
+}
+
+// Typed from 00ba3b10
+/// `thiscall(effect, index, texture, filter)`: one input for the effect's input `index`.
+pub fn set_one_input(e: &mut Engine, this: Ptr, index: u32, texture: u32, filter: u32) {
+    set_inputs(e, this, index, &[texture], &[filter]);
+}
+
+// Typed from 00ba3b50
+/// `thiscall(effect, index, texture 0, texture 1, filter 0, filter 1)`: two inputs for the
+/// effect's input `index`, the two textures first, then the two filter modes.
+pub fn set_two_inputs(
+    e: &mut Engine,
+    this: Ptr,
+    index: u32,
+    texture_0: u32,
+    texture_1: u32,
+    filter_0: u32,
+    filter_1: u32,
+) {
+    set_inputs(
+        e,
+        this,
+        index,
+        &[texture_0, texture_1],
+        &[filter_0, filter_1],
+    );
+}
+
+// Typed from 00ba3ba0
+#[allow(clippy::too_many_arguments)]
+/// `thiscall(effect, index, three textures, three filters)`: three inputs for the effect's input
+/// `index`.
+pub fn set_three_inputs(
+    e: &mut Engine,
+    this: Ptr,
+    index: u32,
+    texture_0: u32,
+    texture_1: u32,
+    texture_2: u32,
+    filter_0: u32,
+    filter_1: u32,
+    filter_2: u32,
+) {
+    set_inputs(
+        e,
+        this,
+        index,
+        &[texture_0, texture_1, texture_2],
+        &[filter_0, filter_1, filter_2],
+    );
+}
+
+// Typed from 00ba3c00
+#[allow(clippy::too_many_arguments)]
+/// `thiscall(effect, index, four textures, four filters)`: four inputs for the effect's input
+/// `index`.
+pub fn set_four_inputs(
+    e: &mut Engine,
+    this: Ptr,
+    index: u32,
+    texture_0: u32,
+    texture_1: u32,
+    texture_2: u32,
+    texture_3: u32,
+    filter_0: u32,
+    filter_1: u32,
+    filter_2: u32,
+    filter_3: u32,
+) {
+    set_inputs(
+        e,
+        this,
+        index,
+        &[texture_0, texture_1, texture_2, texture_3],
+        &[filter_0, filter_1, filter_2, filter_3],
+    );
+}
+
+// Typed from 00ba3c70
+/// `thiscall(effect, index, effect word, parameter, output)`: stores them at `index` of the
+/// arrays at +0x08, +0x18 and +0x48 (the exe passes the addresses of its three stack arguments;
+/// here three consecutive words on the stack).
+pub fn set_effect_words(
+    e: &mut Engine,
+    this: Ptr,
+    index: u32,
+    effect: u32,
+    parameter: u32,
+    output: u32,
+) {
+    let base = this.addr();
+    e.with_stack(0xc, |e, words| {
+        let words = words.addr();
+        e.mem.set_u32(words, effect);
+        e.mem.set_u32(words + 4, parameter);
+        e.mem.set_u32(words + 8, output);
+        for (array, value) in [
+            (base + 0x8, words),
+            (base + 0x18, words + 4),
+            (base + 0x48, words + 8),
+        ] {
+            typed_call!(
+                crate::scene::FAMILY,
+                0x00ba_3aa0,
+                crate::scene::frame::texture_array_set_at(
+                    e,
+                    Ptr::new(array),
+                    index,
+                    Ptr::new(value)
+                )
+            );
+        }
+    });
+}

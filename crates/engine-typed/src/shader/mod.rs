@@ -370,6 +370,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         (0x00ba_a210, forward_to_effect_0 as AbiFn),
         entry!(0x00ba_a330, effects::update_params(Ptr<_>, u32) -> bool),
         entry!(0x00ba_a3c0, effects::pass_each(Ptr<_>)),
+        entry!(0x00ba_3b10, effects::set_one_input(Ptr<_>, u32, u32, u32)),
+        entry!(
+            0x00ba_3b50,
+            effects::set_two_inputs(Ptr<_>, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3ba0,
+            effects::set_three_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3c00,
+            effects::set_four_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3c70,
+            effects::set_effect_words(Ptr<_>, u32, u32, u32, u32)
+        ),
         // The tall grass shader property.
         entry!(0x00ba_a630, tall_grass::tall_grass_get_rtti() -> Ptr<_>),
         entry!(
