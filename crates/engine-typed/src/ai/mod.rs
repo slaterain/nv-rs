@@ -105,6 +105,7 @@ pub mod mobile_object;
 pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
+pub mod run_009ab9c0;
 pub mod run_009b30b0;
 pub mod run_009b7a20;
 pub mod run_009ba550;
@@ -631,6 +632,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009b_aba0, run_009ba550::missile_predicate(Ptr<run_009ba550::MissileProjectile>) -> bool),
         entry!(0x009b_abe0, run_009ba550::impact_dispatch(Ptr<run_009ba550::MissileProjectile>)),
         entry!(0x009b_acb0, run_009ba550::muzzle_flash_construct(Ptr<run_009ba550::MuzzleFlash>, u32, u32) -> Ptr<run_009ba550::MuzzleFlash>),
+        entry!(0x009a_bef0, run_009ab9c0::forward_009abef0(Ptr, Ptr)),
+        entry!(0x009a_bf10, run_009ab9c0::forward_009abf10(Ptr, Ptr)),
+        entry!(0x009a_b9c0, run_009ab9c0::beam_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x009a_ba90, run_009ab9c0::scale_geometry(Ptr, u32, f32)),
+        entry!(0x009a_bd00, run_009ab9c0::fit_tree(Ptr, u32, f32, f32)),
+        entry!(0x009a_be40, run_009ab9c0::mark_changed(Ptr, u32)),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
