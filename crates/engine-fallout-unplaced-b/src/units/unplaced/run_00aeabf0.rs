@@ -281,7 +281,7 @@ pub fn fn_00aeafb0(e: &mut Engine, this: Ptr) {
     if field(e, this, OGG_READER) != 0 {
         let reader = field(e, this, OGG_READER);
         if reader != 0 {
-            fn_00af1d80(e, Ptr::new(reader));
+            e.call(0x00af_1d80, &args![reader]);
             e.call(FREE, &args![MEMORY_MANAGER, reader]);
         }
         set_field(e, this, OGG_READER, 0);
@@ -293,7 +293,7 @@ pub fn fn_00aeafb0(e: &mut Engine, this: Ptr) {
 /// The scalar deleting destructor of `BSWin32GameSound` (vtable slot 0, `RET 4`): the destructor
 /// body (`00aeafb0`) and, for bit 0 of `flags`, the memory manager's free. Returns `this`.
 pub fn fn_00af1cc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00aeafb0(e, this);
+    e.call(0x00ae_afb0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![MEMORY_MANAGER, this]);
     }
@@ -526,7 +526,7 @@ fn play_fill_stream(e: &mut Engine, this: Ptr) {
     if length > field(e, this, DATA_BYTES) {
         let data = e.mem.u32(stream.wrapping_add(0x18));
         let bytes = field(e, this, DATA_BYTES);
-        fn_00af1c00(e, this, 0, 0, bytes, data);
+        e.call(0x00af_1c00, &args![this, 0u32, 0u32, bytes, data]);
         let bytes = field(e, this, DATA_BYTES);
         let stream = field(e, this, STREAM);
         e.mem.set_u32(stream.wrapping_add(4), bytes);
@@ -534,11 +534,11 @@ fn play_fill_stream(e: &mut Engine, this: Ptr) {
     } else {
         let rest = field(e, this, DATA_BYTES).wrapping_sub(length);
         let data = e.mem.u32(stream.wrapping_add(0x18));
-        fn_00af1c00(e, this, 0, 0, length, data);
+        e.call(0x00af_1c00, &args![this, 0u32, 0u32, length, data]);
         let stream = field(e, this, STREAM);
         let head = e.mem.u32(stream.wrapping_add(0x1c));
         let length = e.mem.u32(stream.wrapping_add(8));
-        fn_00af1c00(e, this, 0, length, rest, head);
+        e.call(0x00af_1c00, &args![this, 0u32, length, rest, head]);
         let stream = field(e, this, STREAM);
         let length = e.mem.u32(stream.wrapping_add(8));
         e.mem
@@ -869,13 +869,13 @@ fn reopen_as(e: &mut Engine, this: Ptr, replacement: u32, info: u32) -> u32 {
 pub fn fn_00aeb270(e: &mut Engine, this: Ptr) -> u32 {
     audio_check::opening(e, this.addr());
     update_state(e, this, |flags| flags | 0x1000);
-    if fn_00af1ba0(e, this) == 0 {
+    if e.call(0x00af_1ba0, &args![this]).u8() == 0 {
         return set_opened(e, this, 0);
     }
     let wants_stream = [0x1000u32, 0x2000, 4, 0x40_0000, 0x10_0000, 0x800]
         .iter()
         .any(|bit| flags8(e, this) & bit != 0);
-    if wants_stream && fn_00aebff0(e, this) as u8 != 0 {
+    if wants_stream && e.call(0x00ae_bff0, &args![this]).u8() != 0 {
         return set_opened(e, this, 1);
     }
     e.with_stack(OPEN_FRAME, |e, frame| {
@@ -1102,17 +1102,23 @@ fn open_padding(e: &mut Engine, this: Ptr, bytes_per_sample: u32, per_millisecon
 pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x2e0u32]).u32();
     let reader = if block != 0 {
-        fn_00af1d20(e, Ptr::new(block)).addr()
+        e.call(0x00af_1d20, &args![block]).u32()
     } else {
         0
     };
     audio_check::reader_made(e, this.addr(), reader, field(e, this, OGG_READER));
     set_field(e, this, OGG_READER, reader);
-    let reader = Ptr::new(field(e, this, OGG_READER));
-    if fn_00af1e00(e, reader, this.addr().wrapping_add(FILENAME)) == 0 {
+    let reader = field(e, this, OGG_READER);
+    if e.call(
+        0x00af_1e00,
+        &args![reader, this.addr().wrapping_add(FILENAME)],
+    )
+    .u8()
+        == 0
+    {
         let reader = field(e, this, OGG_READER);
         if reader != 0 {
-            fn_00af1d80(e, Ptr::new(reader));
+            e.call(0x00af_1d80, &args![reader]);
             e.call(FREE, &args![MEMORY_MANAGER, reader]);
         }
         set_field(e, this, OGG_READER, 0);
@@ -1183,7 +1189,7 @@ pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     let reader = field(e, this, OGG_READER);
     let data = field(e, this, SAMPLE_DATA);
     let bytes = field(e, this, BUFFER_BYTES);
-    fn_00af2100(e, Ptr::new(reader), data, bytes);
+    e.call(0x00af_2100, &args![reader, data, bytes]);
     if flags8(e, this) & 1 != 0 || channels(e, this) > 1 {
         set_field(e, this, BUFFER_FLAGS, 0x40);
         update_flags8(e, this, |flags| flags & 0xffff_fffd);
@@ -1521,7 +1527,7 @@ pub fn fn_00aec530(e: &mut Engine, this: Ptr) -> bool {
         }
     }
     if field(e, this, DURATION) as i32 >= 0x96 {
-        fn_00af1430(e, this);
+        e.call(0x00af_1430, &args![this]);
     }
     if flags8(e, this) & 0x8_0000 != 0 {
         prepare_effect(e, this);
@@ -2271,7 +2277,7 @@ fn stream_fill(e: &mut Engine, this: Ptr, length: u32, block: u32) {
     let stream = field(e, this, STREAM);
     let written = e.mem.u32(stream + 4);
     let at = e.mem.u32(stream + 0x14);
-    fn_00af1c00(e, this, written, at, length, block);
+    e.call(0x00af_1c00, &args![this, written, at, length, block]);
 }
 
 // Translated from 00aee580 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2385,16 +2391,16 @@ fn update_stream(e: &mut Engine, this: Ptr) -> bool {
                 if field(e, this, DATA_BYTES) > tail {
                     com(e, this, BUFFER, 0x48, &[]);
                     com(e, this, BUFFER, 0x34, &[0]);
-                    fn_00af1c00(e, this, 0, 0, tail, tail_block);
+                    e.call(0x00af_1c00, &args![this, 0u32, 0u32, tail, tail_block]);
                     let rest = field(e, this, DATA_BYTES).wrapping_sub(tail);
-                    fn_00af1c00(e, this, 0, tail, rest, 0);
+                    e.call(0x00af_1c00, &args![this, 0u32, tail, rest, 0u32]);
                     e.mem.set_u32(field(e, this, STREAM), 6);
                     com(e, this, BUFFER, 0x30, &[0, 0, 0]);
                 } else {
                     com(e, this, BUFFER, 0x48, &[]);
                     com(e, this, BUFFER, 0x34, &[0]);
                     let bytes = field(e, this, DATA_BYTES);
-                    fn_00af1c00(e, this, 0, 0, bytes, tail_block);
+                    e.call(0x00af_1c00, &args![this, 0u32, 0u32, bytes, tail_block]);
                     com(e, this, BUFFER, 0x30, &[0, 0, 1]);
                     let stream = field(e, this, STREAM);
                     e.mem.set_u32(stream, 5);
