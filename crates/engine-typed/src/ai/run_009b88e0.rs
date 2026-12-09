@@ -144,6 +144,7 @@ pub fn advance_state(e: &mut Engine, this: Ptr) {
 /// not 3 or the kind is 1, 2, 9, 0x11, 0xD or 0x14, `Projectile::AddImpact` with the six
 /// words; when that answers true the state moves on (`advance_state`) and the answer is true.
 /// Otherwise false.
+#[allow(clippy::too_many_arguments)]
 pub fn add_impact(
     e: &mut Engine,
     this: Ptr,
@@ -332,9 +333,6 @@ const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
 const FLOAT_ABS: u32 = 0x0040_8820;
 /// `00631070` (unnamed, `teswaterlistener`): `cdecl`, one float; a float in `ST0`.
 const FLOAT_SQUARE_ROOT: u32 = 0x0063_1070;
-/// `00416870` (unnamed, `extradatalist`): `thiscall`, three floats (`RET 0xc`);
-/// constructs a point.
-
 /// `Projectile` limb-cut state (`cut_limb`): the function-local `static float` at
 /// `0x011f2018` and its guard bit (bit 0 of `0x011f201c`).
 const STATIC_FLOAT: u32 = 0x011f_2018;

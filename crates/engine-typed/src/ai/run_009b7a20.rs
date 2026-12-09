@@ -111,7 +111,7 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base, VTABLE);
     e.mem.set_u32(base.wrapping_add(0x18), SECOND_VTABLE);
     let object = e.call(BASE_OBJECT, &args![this]).u32();
-    if typed_call!(FAMILY, 0x009b_7c90, flag_test(e, Ptr::new(object))) as u8 != 0
+    if typed_call!(FAMILY, 0x009b_7c90, flag_test(e, Ptr::new(object))) & 0xff != 0
         && e.call(GET_NODE, &args![this]).u32() != 0
     {
         let node = e.call(GET_NODE, &args![this]).u32();

@@ -54,7 +54,7 @@ const TIME_STEP: u32 = 0x0109_0008;
 /// its flag test answers nonzero (low byte), what `006ab360` gives for it; otherwise null.
 pub fn object_entry(e: &mut Engine, this: Ptr) -> u32 {
     let object = e.mem.u32(this.addr().wrapping_add(0x14));
-    if object != 0 && typed_call!(FAMILY, 0x009b_af30, flag_test(e, Ptr::new(object))) as u8 != 0 {
+    if object != 0 && typed_call!(FAMILY, 0x009b_af30, flag_test(e, Ptr::new(object))) & 0xff != 0 {
         let object = e.mem.u32(this.addr().wrapping_add(0x14));
         return e.call(GET_ENTRY, &args![object]).u32();
     }

@@ -560,6 +560,7 @@ pub fn ignored_object(e: &mut Engine, this: Ptr) -> u32 {
 /// shooter `004181e0`). When the impact list at `+0x88` (`008256d0`, `006815c0`,
 /// `00726070`) already has an entry for `target`, true unless `target` is set and its slot
 /// `+0x100` is true; otherwise `Projectile::AddImpact`'s answer.
+#[allow(clippy::too_many_arguments)]
 pub fn impact(
     e: &mut Engine,
     this: Ptr,
@@ -682,6 +683,7 @@ pub fn init_load(e: &mut Engine, this: Ptr, buffer: u32) {
 /// (three words, by value) and the two floats (copied through `FLD`/`FSTP`), the two
 /// vtables, the byte at `+0x150` cleared and the form type 0x3e (`004f15a0`). Returns
 /// `this`.
+#[allow(clippy::too_many_arguments)]
 pub fn grenade_construct_with(
     e: &mut Engine,
     this: Ptr,
@@ -871,6 +873,7 @@ pub fn attached_reference(e: &mut Engine, this: Ptr) -> u32 {
 /// `+0x100` is true pushes the node (`TESHavokUtilities::AddVelocity` with the zero point
 /// and 1); otherwise, at age 0.0 (`00885bd0`), `bounce` and the byte at `+0x90` set.
 /// True then, false otherwise.
+#[allow(clippy::too_many_arguments)]
 pub fn grenade_impact(
     e: &mut Engine,
     this: Ptr,
@@ -968,8 +971,9 @@ pub fn multiply_vector(e: &mut Engine, this: Ptr, other: u32) {
     let factor = load(e, other);
     let value = load(e, this.addr());
     let product = engine_core::sse::mulps(value, factor);
-    for (lane, v) in product.iter().enumerate() {
-        e.mem.set_u32(this.addr() + 4 * lane as u32, v.to_bits());
+    for (lane, v) in (0u32..).zip(product.iter()) {
+        e.mem
+            .set_u32(this.addr().wrapping_add(4 * lane), v.to_bits());
     }
 }
 
@@ -1090,8 +1094,8 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
 /// arguments: their addresses.
 fn by_value_points(e: &mut Engine, words: [u32; 6], f: impl FnOnce(&mut Engine, u32, u32)) {
     e.with_stack(0x18, |e, block| {
-        for (i, w) in words.iter().enumerate() {
-            e.mem.set_u32(block.addr() + 4 * i as u32, *w);
+        for (i, w) in (0u32..).zip(words.iter()) {
+            e.mem.set_u32(block.addr().wrapping_add(4 * i), *w);
         }
         f(e, block.addr(), block.addr() + 0xc);
     });
@@ -1186,6 +1190,7 @@ pub fn contact_callback(e: &mut Engine, this: Ptr, contact: u32) {
 /// `object`, the projectile's slot `+0x32c` gets the node's reference
 /// (`TESObjectREFR::FindReferenceFor3D`), the addresses of the two points passed by value
 /// (`first_*`, `second_*`), the shape word (`00621a90`, `00460140`), -1 and 0x24.
+#[allow(clippy::too_many_arguments)]
 pub fn contact_report(
     e: &mut Engine,
     this: Ptr,
