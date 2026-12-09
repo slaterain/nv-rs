@@ -1,4 +1,4 @@
-//! `SkyShaderProperty`'s methods the linker placed after `skyshaderproperty.cpp`: the load and
+//! `SkyShaderProperty`'s methods the linker placed after its source unit: the load and
 //! save, the constructor and destructor, the RTTI getter, the factory and deleting destructor, the
 //! member copy, the clamp setters, the clone and the viewer strings.
 //!

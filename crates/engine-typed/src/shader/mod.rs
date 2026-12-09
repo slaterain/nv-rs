@@ -54,6 +54,7 @@ pub mod tall_grass;
 pub mod tasks;
 pub mod textures;
 
+use effects::forward_to_effect_0;
 use geometry::{eye_pos_words, lights_words};
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -364,7 +365,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_a220, effects::effect_delete(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00ba_a140, effects::property_delete(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00ba_a240, effects::effect_setup(Ptr<_>, u32, u32)),
-        (0x00ba_a210, effects::forward_to_effect_0 as AbiFn),
+        (0x00ba_a210, forward_to_effect_0 as AbiFn),
         entry!(0x00ba_a330, effects::update_params(Ptr<_>, u32) -> bool),
         entry!(0x00ba_a3c0, effects::pass_each(Ptr<_>)),
         // The tall grass shader property.

@@ -1,4 +1,4 @@
-//! The tall grass shader property's methods the linker placed in `run_00baa660.cpp`: its RTTI
+//! The tall grass shader property's methods the linker placed in its source unit: its RTTI
 //! getter, the initialising slot that runs the shader's set-ups inside an allocation context, two
 //! field setters and a pass set-up.
 //!

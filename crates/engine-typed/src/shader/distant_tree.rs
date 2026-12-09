@@ -1,4 +1,4 @@
-//! `BSDistantTreeShaderProperty`'s methods the linker placed in `run_00bb7210.cpp`: its RTTI
+//! `BSDistantTreeShaderProperty`'s methods the linker placed in its source unit: its RTTI
 //! getter, `CreateClone`, the instance filler, the create function, the deleting destructor,
 //! `GetRenderPasses` and `GetViewerStrings`.
 //!

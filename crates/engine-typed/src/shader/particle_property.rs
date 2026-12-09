@@ -1,4 +1,4 @@
-//! A particle shader property's methods the linker placed in `run_00ba6cf0.cpp`: the geometry
+//! A particle shader property's methods the linker placed in its source unit: the geometry
 //! setter and the birth-time shift `ResetAlphaTimer` calls.
 //!
 //! Floats: the shift does the exe's operations in its order over [`Real`] (the family is
