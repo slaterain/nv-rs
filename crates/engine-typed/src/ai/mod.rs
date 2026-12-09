@@ -106,6 +106,8 @@ pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
 pub mod run_009b30b0;
+pub mod run_009b7a20;
+pub mod run_009ba550;
 pub mod run_009baee0;
 pub mod run_009bb940;
 pub mod run_009c6380;
@@ -603,6 +605,32 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009b_aee0, run_009baee0::object_entry(Ptr) -> u32),
         entry!(0x009b_af30, run_009baee0::flag_test(Ptr) -> u32),
         entry!(0x009b_af50, run_009baee0::refresh_model(Ptr, u32)),
+        entry!(0x009b_7a20, run_009b7a20::deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(
+            0x009b_7af0,
+            run_009b7a20::construct_with(Ptr, u32, u32, u32, u32, u32, u32, f32, f32) -> Ptr
+        ),
+        entry!(0x009b_7bc0, run_009b7a20::destruct(Ptr)),
+        entry!(0x009b_7c90, run_009b7a20::flag_test(Ptr) -> u32),
+        entry!(0x009b_7cc0, run_009b7a20::set_nine_flags(Ptr)),
+        entry!(0x009b_7e40, run_009b7a20::update_node(Ptr)),
+        entry!(0x009b_7a50, run_009b7a20::construct(Ptr, u8) -> Ptr),
+        entry!(0x009b_7cb0, run_009b7a20::global_key() -> u32),
+        entry!(0x009b_a550, run_009ba550::hk_hinge_constraint_cinfo_construct(Ptr<run_009ba550::HkConstraintCinfo>) -> Ptr<run_009ba550::HkConstraintCinfo>),
+        entry!(0x009b_a570, run_009ba550::hk_constraint_cinfo_construct(Ptr<run_009ba550::HkConstraintCinfo>) -> Ptr<run_009ba550::HkConstraintCinfo>),
+        entry!(0x009b_a5c0, run_009ba550::hk_constraint_cinfo_scalar_deleting_destructor(Ptr<run_009ba550::HkConstraintCinfo>, u32) -> Ptr<run_009ba550::HkConstraintCinfo>),
+        entry!(0x009b_a5f0, run_009ba550::hk_constraint_cinfo_destruct(Ptr<run_009ba550::HkConstraintCinfo>)),
+        entry!(0x009b_a610, run_009ba550::hk_hinge_constraint_cinfo_destruct(Ptr<run_009ba550::HkConstraintCinfo>)),
+        entry!(0x009b_a630, run_009ba550::hk_hinge_constraint_cinfo_scalar_deleting_destructor(Ptr<run_009ba550::HkConstraintCinfo>, u32) -> Ptr<run_009ba550::HkConstraintCinfo>),
+        entry!(0x009b_a660, run_009ba550::impact_handling(Ptr<run_009ba550::MissileProjectile>)),
+        entry!(0x009b_aaa0, run_009ba550::missile_projectile_save_game(Ptr<run_009ba550::MissileProjectile>, Ptr)),
+        entry!(0x009b_aad0, run_009ba550::missile_projectile_load_game(Ptr<run_009ba550::MissileProjectile>, Ptr)),
+        entry!(0x009b_ab00, run_009ba550::missile_projectile_init_load_game(Ptr<run_009ba550::MissileProjectile>, u32)),
+        entry!(0x009b_ab20, run_009ba550::missile_projectile_finish_load_game(Ptr<run_009ba550::MissileProjectile>, u32)),
+        entry!(0x009b_ab70, run_009ba550::missile_projectile_revert(Ptr<run_009ba550::MissileProjectile>, u32)),
+        entry!(0x009b_aba0, run_009ba550::missile_predicate(Ptr<run_009ba550::MissileProjectile>) -> bool),
+        entry!(0x009b_abe0, run_009ba550::impact_dispatch(Ptr<run_009ba550::MissileProjectile>)),
+        entry!(0x009b_acb0, run_009ba550::muzzle_flash_construct(Ptr<run_009ba550::MuzzleFlash>, u32, u32) -> Ptr<run_009ba550::MuzzleFlash>),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
