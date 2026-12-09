@@ -15,13 +15,13 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
-    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a,
-    hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a, hkdataobjectdict_b,
-    hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
-    hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
-    hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
-    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, triangle_shape, unary_action,
+    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, height_field_bv_tree,
+    hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
+    hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e,
+    hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
+    hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
+    hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
+    keyframe, maths, mopp, motion, objects, shapes, solver, triangle_shape, unary_action,
     velocity_constraint_motor, water_phantom, wheel_constraint, wind_listener, world, world_m,
 };
 use std::cell::Cell;
@@ -16593,6 +16593,449 @@ fn havok_triangle_shape_get_viewer_strings() {
         e.mem.set_u32(TS_CLASS_TEXT, 0x1111);
         e.register_double(TS_CONVEX_GET_VIEWER, |_, _| Ret::default());
         e.register_double(TS_VIEWER_STRING, |_, a| ret(a[0] + 1));
+        e.register_double(0x0096_ad30, |_, _| Ret::default());
+        e.register_double(0x0096_ae90, |e, a| {
+            let text = e.mem.u32(a[2]);
+            e.mem.set_u32(a[0] + 0x100 + 4 * a[1], text);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x20);
+        let list = e.mem.alloc(0x200);
+        e.mem.set_u16(list + 8, 8);
+        e.mem.set_u16(list + 0xa, c.word(0) as u16);
+        e.mem.set_u16(list + 0xe, 4);
+        vec![this, list]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bhkTriSampledHeightFieldBvTreeShape ----
+
+const HF_VTABLE: u32 = 0x0104_dac4;
+const HF_COUNT_TRI: u32 = 0x0126_834c;
+const HF_COUNT_SHAPE: u32 = 0x0126_80f8;
+const HF_COUNT_BV_TREE: u32 = 0x0126_82cc;
+const HF_BASE_DESTRUCT: u32 = 0x00ca_4da0;
+const HF_BASE_COPY_CINFO: u32 = 0x00ca_4e10;
+const HF_BASE_COPY_MEMBERS: u32 = 0x00ca_4e50;
+const HF_BASE_LOAD: u32 = 0x00ca_4ec0;
+const HF_BASE_SAVE: u32 = 0x00ca_4f80;
+const HF_BASE_GET_VIEWER: u32 = 0x00ca_5190;
+const HF_CHILD_SOURCE: u32 = 0x00d2_6450;
+const HF_CINFO_CONSTRUCT: u32 = 0x0062_2490;
+const HF_REMOVE_REFERENCE: u32 = 0x00c9_05b0;
+const HF_HK_HEIGHT_FIELD_CONSTRUCT: u32 = 0x00d2_48a0;
+const HF_HK_COLLECTION_CONSTRUCT: u32 = 0x00d2_6700;
+const HF_HK_TREE_CONSTRUCT: u32 = 0x00d2_6b50;
+const HF_FLOAT_TO_INT: u32 = 0x00ec_62c0;
+const HF_VIEWER_STRING: u32 = 0x00a7_d330;
+const HF_CLASS_TEXT: u32 = 0x0126_8350;
+const HF_HK_HEIGHT_FIELD_VTABLE: u32 = 0x010c_853c;
+const HF_COLLECTION_FLOAT: u32 = 0x0101_6248;
+const HF_ONE_DOUBLE: u32 = 0x0101_2070;
+const HF_ZERO: u32 = 0x0101_1d78;
+const HF_ONE: u32 = 0x0101_2068;
+const HF_LARGE: u32 = 0x0104_da48;
+const HF_BIAS: u32 = 0x011b_1bd0;
+const HF_THREE: u32 = 0x0101_7718;
+const HF_HALF: u32 = 0x0101_6248;
+const HF_SLOT_B4: u32 = 0x0e06_0100;
+const HF_SLOT_C4: u32 = 0x0e06_0101;
+const HF_SLOT_8C: u32 = 0x0e06_0103;
+const HF_SLOT_BC: u32 = 0x0e06_0104;
+const HF_HEIGHT: u32 = 0x0e06_0300;
+const HF_FLIP: u32 = 0x0e06_0301;
+const HF_ALLOC_SLOT: u32 = 0x0e06_0200;
+const HF_FREE_SLOT: u32 = 0x0e06_0201;
+
+/// A shape (slot `0xB4` answers its `+0xC`, slot `0xC4` records) with a Havok shape block.
+fn hf_shape(e: &mut Engine) -> (u32, u32) {
+    let this = object(e, 0x100, &[(0xb4, HF_SLOT_B4), (0xc4, HF_SLOT_C4)], &[0; 8]);
+    e.register_double(HF_SLOT_B4, |e, a| ret(e.mem.u32(a[0] + 0xc)));
+    e.register_double(HF_SLOT_C4, |_, _| Ret::default());
+    let havok = e.mem.alloc(0x80);
+    e.mem.set_u32(this + 8, havok);
+    (this, havok)
+}
+
+fn hf_counters(e: &mut Engine) {
+    e.map(0x0126_8000, 0x1000);
+    for counter in [HF_COUNT_SHAPE, HF_COUNT_BV_TREE, HF_COUNT_TRI] {
+        e.mem.set_u32(counter, 0);
+    }
+}
+
+/// The memory router reached through `TlsGetValue`, its allocator's slots 4 (allocate) and
+/// 8 (free) doubles.
+fn hf_allocator(e: &mut Engine) {
+    e.map(WHEEL_TLS_INDEX, 4);
+    e.mem.set_u32(WHEEL_TLS_INDEX, 7);
+    let router = e.mem.alloc(0x40);
+    let allocator = e.mem.alloc(8);
+    let allocator_vtable = e.mem.alloc(0x10);
+    e.mem.set_u32(allocator, allocator_vtable);
+    e.mem.set_u32(allocator_vtable + 4, HF_ALLOC_SLOT);
+    e.mem.set_u32(allocator_vtable + 8, HF_FREE_SLOT);
+    e.register_double(HF_ALLOC_SLOT, |e, a| ret(e.mem.alloc(a[1])));
+    e.register_double(HF_FREE_SLOT, |_, _| Ret::default());
+    e.mem.set_u32(router + 0x10, allocator);
+    e.register_double(WHEEL_TLS_GET_VALUE, move |_, _| ret(router));
+}
+
+#[test]
+fn havok_hf_destructor() {
+    Diff::new(entry!(0x00ca_ff80, height_field_bv_tree::destructor(Ptr)))
+        .hk()
+        .setup(|e, _| {
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(HF_COUNT_TRI, 9);
+            e.register_double(UA_SERIALIZABLE_KILL, |_, _| Ret::default());
+            e.register_double(HF_BASE_DESTRUCT, |_, _| Ret::default());
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_hf_copy_members() {
+    Diff::new(entry!(
+        0x00ca_fff0,
+        height_field_bv_tree::copy_members(Ptr, u32, u32)
+    ))
+    .hk()
+    .setup(|e, _| {
+        e.register_double(HF_BASE_COPY_MEMBERS, |_, _| Ret::default());
+        let (this, _) = hf_shape(e);
+        vec![this, 0x9999, 0x7777]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_copy_cinfo() {
+    Diff::new(entry!(
+        0x00cb_0030,
+        height_field_bv_tree::copy_cinfo(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        // bit 0: a Havok shape; bit 1: a child; bit 2: a description; bit 3: NaN bounds.
+        e.register_double(HF_BASE_COPY_CINFO, |_, _| Ret::default());
+        let source = e.mem.alloc(0x80);
+        if c.word(0) & 8 != 0 {
+            e.mem.set_u32(source + 0x58, 0x7f80_0001);
+        } else {
+            e.mem.set_f32(source + 0x58, 2.0);
+        }
+        e.mem.set_f32(source + 0x18, 5.0);
+        for i in 0..4u32 {
+            e.mem.set_u32(source + 0x20 + 4 * i, 0x500 + i);
+        }
+        e.mem.set_u32(source + 0x10, 0x611);
+        e.mem.set_u32(source + 0x14, 0x612);
+        e.mem.set_u32(source + 0x60, 0x613);
+        let (this, havok) = hf_shape(e);
+        if c.word(0) & 2 != 0 {
+            let child = e.mem.alloc(0x20);
+            e.mem
+                .set_u32(child + 0x18, if c.word(0) & 4 != 0 { source } else { 0 });
+            e.mem.set_u32(havok + 0x18, child);
+        }
+        if c.word(0) & 1 == 0 {
+            e.mem.set_u32(this + 8, 0);
+        }
+        let cinfo = e.mem.alloc(0x60);
+        vec![this, cinfo]
+    })
+    .run()
+    .assert_same();
+}
+
+fn hf_cinfo_with_words(e: &mut Engine, this: u32) -> u32 {
+    let cinfo = e.mem.alloc(0x60);
+    e.mem.set_u32(this + 0xc, cinfo);
+    for i in 0..8 {
+        e.mem.set_u32(cinfo + 0x10 + 4 * i, 0x0102_0300 + i);
+    }
+    e.mem.set_u32(cinfo + 0x40, 0x55);
+    cinfo
+}
+
+#[test]
+fn havok_hf_load_binary() {
+    Diff::new(entry!(
+        0x00cb_00a0,
+        height_field_bv_tree::load_binary(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        e.register_double(HF_BASE_LOAD, |_, _| Ret::default());
+        let (this, _) = hf_shape(e);
+        hf_cinfo_with_words(e, this);
+        let stream = block(e, 0x300, &[0; 0xc0]);
+        e.mem.set_u8(stream + 0x1e5, c.word(0) as u8);
+        vec![this, stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_save_binary() {
+    Diff::new(entry!(
+        0x00cb_0120,
+        height_field_bv_tree::save_binary(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        e.register_double(HF_BASE_SAVE, |_, _| Ret::default());
+        let (this, _) = hf_shape(e);
+        hf_cinfo_with_words(e, this);
+        let stream = block(e, 0x300, &[0; 0xc0]);
+        e.mem.set_u8(stream + 0x1e4, c.word(0) as u8);
+        vec![this, stream]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The constants `collideSpheres` reads, the height field (width and depth 10, scale 1,
+/// offset 0; slot `0x34` answers a height from the table `(x - 3, z - 5)` -> `1, 4, 2, 8`,
+/// zero elsewhere; slot `0x38` stores the flag held at `+0x60`), one or two spheres and the
+/// output block. Answers the call's words.
+fn hf_collide(e: &mut Engine, c: &Case) -> Vec<u32> {
+    e.map(0x0101_1000, 0x7000);
+    e.map(0x0104_d000, 0x1000);
+    e.map(0x011b_1000, 0x1000);
+    e.set_global(HF_ZERO, 0u32);
+    e.set_global(HF_ONE, 1.0f32);
+    e.set_global(HF_LARGE, f32::from_bits(0x7f7f_ffff));
+    e.set_global(HF_THREE, 3.0f32);
+    e.set_global(HF_HALF, 0.5f32);
+    e.set_global(HF_ONE_DOUBLE, 1.0f64);
+    for lane in 0..4u32 {
+        e.set_global(HF_BIAS + 4 * lane, 196_608.0f32);
+    }
+    let flag = c.word(0) != 0;
+    let field = object(e, 0x100, &[(0x34, HF_HEIGHT), (0x38, HF_FLIP)], &[0; 8]);
+    e.register_double(HF_HEIGHT, |_, a| {
+        let st0 = match (a[1] as i32 - 3, a[2] as i32 - 5) {
+            (0, 0) => 1.0,
+            (1, 0) => 4.0,
+            (0, 1) => 2.0,
+            (1, 1) => 8.0,
+            _ => 0.0,
+        };
+        Ret {
+            st0,
+            ..Ret::default()
+        }
+    });
+    e.register_double(HF_FLIP, |e, a| {
+        let value = e.mem.u8(a[0] + 0x60);
+        e.mem.set_u8(a[1], value);
+        Ret::default()
+    });
+    for lane in 0..4u32 {
+        e.mem.set_f32(field + 0x30 + 4 * lane, 1.0);
+        e.mem.set_f32(field + 0x40 + 4 * lane, 0.0);
+    }
+    if c.word(1) & 2 != 0 {
+        for lane in 0..4u32 {
+            e.mem.set_f32(field + 0x30 + 4 * lane, 0.0);
+        }
+        e.mem.set_u32(field + 0x10, 100);
+        e.mem.set_u32(field + 0x14, 100);
+    } else {
+        e.mem.set_u32(field + 0x10, 10);
+        e.mem.set_u32(field + 0x14, 10);
+    }
+    e.mem.set_f32(field + 0x24, 2.0);
+    e.mem.set_u8(field + 0x60, u8::from(flag));
+    if c.word(0) == 2 {
+        e.mem.set_u8(field + 0x1c, 1);
+        for lane in 0..3u32 {
+            e.mem.set_f32(field + 0x20 + 4 * lane, 1.0);
+        }
+    }
+    let count = if c.word(1) & 1 != 0 { 2 } else { 1 };
+    let spheres = e.mem.alloc(0x20);
+    for n in 0..count {
+        e.mem.set_f32(spheres + 0x10 * n, c.f32(2));
+        e.mem.set_f32(spheres + 0x10 * n + 4, 0.5);
+        e.mem.set_f32(spheres + 0x10 * n + 8, c.f32(3));
+        e.mem.set_f32(spheres + 0x10 * n + 0xc, 0.25);
+    }
+    let input = e.mem.alloc(8);
+    e.mem.set_u32(input, spheres);
+    e.mem.set_u32(input + 4, count);
+    let output = e.mem.alloc(0x20);
+    for offset in 0..0x20 {
+        e.mem.set_u8(output + offset, 0xaa);
+    }
+    vec![field, input, output]
+}
+
+#[test]
+fn havok_hf_collide_spheres() {
+    Diff::new(entry!(
+        0x00cb_01f0,
+        height_field_bv_tree::collide_spheres(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::F32Swept(0x4060_0000),
+        Input::F32Swept(0x40b0_0000),
+    ])
+    .max_cases(200)
+    .setup(|e, c| hf_collide(e, c))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_create_clone() {
+    Diff::new(entry!(
+        0x00cb_05d0,
+        height_field_bv_tree::create_clone(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        hf_counters(e);
+        let (this, _) = hf_shape(e);
+        let fail = c.word(0) != 0;
+        e.register_double(TS_OPERATOR_NEW, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[0]))
+            }
+        });
+        e.register_double(TS_BASE_CONSTRUCT, |_, _| Ret::default());
+        e.register_double(TS_CLONE_LOCK, |_, _| Ret::default());
+        e.register_double(TS_CLONE_UNLOCK, |_, _| Ret::default());
+        vec![this, 0x4242]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_create_cinfo() {
+    Diff::new(entry!(
+        0x00cb_06c0,
+        height_field_bv_tree::create_cinfo(Ptr, Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        // bit 0: a Havok shape; bit 1: the cinfo already exists; bit 2: the allocation fails.
+        let has_shape = c.word(0) & 1 != 0;
+        let existing = c.word(0) & 2 != 0;
+        let fail = c.word(0) & 4 != 0;
+        hf_allocator(e);
+        e.register_double(HF_CINFO_CONSTRUCT, |_, a| ret(a[0]));
+        e.register_double(HF_BASE_COPY_CINFO, |_, _| Ret::default());
+        if fail {
+            e.register_double(HF_ALLOC_SLOT, |_, _| Ret::default());
+        }
+        let (this, _) = hf_shape(e);
+        if !has_shape {
+            e.mem.set_u32(this + 8, 0);
+        }
+        if existing {
+            e.mem.set_u32(this + 0xc, 0x2222);
+        }
+        let created = block(e, 8, &[0xeeee_eeee, 0]);
+        vec![this, created]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_kill_cinfo() {
+    Diff::new(entry!(
+        0x00cb_0780,
+        height_field_bv_tree::kill_cinfo(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
+    .setup(|e, c| {
+        hf_allocator(e);
+        let (this, _) = hf_shape(e);
+        if c.word(0) & 0xff != 0 {
+            e.mem.set_u32(this + 0xc, 0xc1f0);
+        }
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_hf_init() {
+    Diff::new(entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            hf_allocator(e);
+            e.map(0x0101_1000, 0x7000);
+            e.map(0x011b_1000, 0x1000);
+            e.set_global(HF_ONE_DOUBLE, 1.0f64);
+            if c.word(0) != 0 {
+                e.set_global(HF_COLLECTION_FLOAT, 0x7f80_0001u32);
+            } else {
+                e.set_global(HF_COLLECTION_FLOAT, 0.5f32.to_bits());
+            }
+            e.register_double(HF_HK_HEIGHT_FIELD_CONSTRUCT, |e, a| {
+                e.mem.set_u32(a[0] + 0x14, 9);
+                ret(a[0])
+            });
+            e.register_double(HF_HK_COLLECTION_CONSTRUCT, |_, a| ret(a[0]));
+            e.register_double(HF_HK_TREE_CONSTRUCT, |_, a| ret(a[0]));
+            e.register_double(HF_FLOAT_TO_INT, |_, a| {
+                let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+                ret(value as i32 as u32)
+            });
+            e.register_double(HF_REMOVE_REFERENCE, |_, _| Ret::default());
+            let this = object(e, 0x100, &[(0x8c, HF_SLOT_8C), (0xbc, HF_SLOT_BC)], &[0; 8]);
+            e.register_double(HF_SLOT_8C, |_, _| Ret::default());
+            e.register_double(HF_SLOT_BC, |_, _| Ret::default());
+            let cinfo = e.mem.alloc(0x60);
+            if c.word(0) != 0 {
+                e.mem.set_u32(cinfo + 0x40, 0x4141);
+                e.mem.set_u32(cinfo + 0x44, 0x7f80_0007);
+            }
+            vec![this, cinfo]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_hf_get_viewer_strings() {
+    Diff::new(entry!(
+        0x00cb_09b0,
+        height_field_bv_tree::get_viewer_strings(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 8])])
+    .setup(|e, c| {
+        world(e);
+        e.mem.set_u32(HF_CLASS_TEXT, 0x1111);
+        e.register_double(HF_BASE_GET_VIEWER, |_, _| Ret::default());
+        e.register_double(HF_VIEWER_STRING, |_, a| ret(a[0] + 1));
         e.register_double(0x0096_ad30, |_, _| Ret::default());
         e.register_double(0x0096_ae90, |e, a| {
             let text = e.mem.u32(a[2]);

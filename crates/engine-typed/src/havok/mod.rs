@@ -81,6 +81,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod height_field_bv_tree;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
@@ -592,6 +593,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00ca_ff80, height_field_bv_tree::destructor(Ptr)),
+        entry!(0x00ca_fff0, height_field_bv_tree::copy_members(Ptr, u32, u32)),
+        entry!(0x00cb_0030, height_field_bv_tree::copy_cinfo(Ptr, u32)),
+        entry!(0x00cb_00a0, height_field_bv_tree::load_binary(Ptr, u32)),
+        entry!(0x00cb_0120, height_field_bv_tree::save_binary(Ptr, u32)),
+        entry!(0x00cb_01f0, height_field_bv_tree::collide_spheres(Ptr, u32, u32)),
+        entry!(0x00cb_05d0, height_field_bv_tree::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cb_06c0, height_field_bv_tree::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cb_0780, height_field_bv_tree::kill_cinfo(Ptr, u32)),
+        entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)),
+        entry!(0x00cb_09b0, height_field_bv_tree::get_viewer_strings(Ptr, u32)),
         entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)),
         entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32),
         entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr),
