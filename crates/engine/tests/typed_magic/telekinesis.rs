@@ -392,7 +392,19 @@ const MARKER_TIME: u32 = 0x0101_b268;
 
 #[test]
 fn contact() {
-    const MASKS: &[u32] = &[0, 1, 2, 0x104, 0x200, 0x800, 0xffff_ffff];
+    const MASKS: &[u32] = &[
+        0,
+        1,
+        2,
+        0x104,
+        0x200,
+        0x610,
+        0x620,
+        0x611,
+        0x404,
+        0x800,
+        0xffff_ffff,
+    ];
     Diff::new(entry!(0x0080_70d0, telekinesis::contact(Ptr, u32)))
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Of(MASKS)])

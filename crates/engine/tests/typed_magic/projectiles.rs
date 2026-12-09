@@ -369,7 +369,7 @@ fn apply_impulse() {
     ))
     .family(&leaf::LEAVES)
     .inputs(&[
-        Input::Flag,
+        Input::Of(&[2, 8, 10, 14, 29, 3]),
         Input::Of(&[0x3f80_0000, 0xc000_0000]),
         Input::Of(&[0x4000_0000]),
         Input::Of(&[0x4040_0000]),
@@ -397,7 +397,7 @@ fn apply_impulse() {
         ] {
             e.mem.set_f32(setting + 4, value);
         }
-        let layer = 2 + c.word(0) * 6;
+        let layer = c.word(0);
         let has_object = c.word(7) != 0;
         e.mem.set_u32(VTABLE + 0x98, 0x00ff_7010);
         e.register_double(0x00ff_7010, move |_, _| {
