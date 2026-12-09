@@ -7,9 +7,9 @@
 
 use super::helpers::{
     action_at, bip_update_all_but_bip, current_sequence_at, form_by_id, group_at, idle_in,
-    idle_state, loop_count_at, manager_of, next_group_at, next_loops_at, ni_allocate, operator_new,
-    pointer_get, rt_dynamic_cast, sequence_map_get, update_scene_graph_no_controller, word_at_2c,
-    AnimIdle, Animation,
+    idle_state, loop_count_at, low_8, manager_of, next_group_at, next_loops_at, ni_allocate,
+    operator_new, pointer_get, rt_dynamic_cast, sequence_map_get, to_float,
+    update_scene_graph_no_controller, word_at_2c, AnimIdle, Animation,
 };
 use super::save_game::slot_in_use;
 use super::FAMILY;
@@ -219,10 +219,10 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
                 e.call(SEQUENCE_SAVE_TO_BUFFER, &args![sequence, buffer, time]);
             }
             if sequence == held {
-                e.mem.set_u8(held_slot, index as u8);
+                e.mem.set_u8(held_slot, low_8(index));
             }
             if sequence == own_sequence {
-                e.mem.set_u8(idle_slot, index as u8);
+                e.mem.set_u8(idle_slot, low_8(index));
             }
         }
         e.call(
@@ -328,7 +328,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         if sequence != 0 {
             let begin = e.call(FLOAT_AT_48, &args![sequence]).f32();
             let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
-            let total = (end + begin as f64) as f32;
+            let total = to_float(end + begin as f64);
             e.call(SET_FLOAT_AT_48, &args![sequence, total]);
         }
     }

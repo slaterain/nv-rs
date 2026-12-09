@@ -8,8 +8,8 @@
 //! store as the exe's float copies do.
 
 use super::helpers::{
-    current_sequence_at, double_constant, sequence_set_phase, sequence_update_to, word_at_14,
-    Animation, BSAnimGroupSequence,
+    current_sequence_at, double_constant, sequence_set_phase, sequence_update_to, to_float,
+    word_at_14, Animation, BSAnimGroupSequence,
 };
 use super::FAMILY;
 use crate::{ai, crt, game_update};
@@ -213,7 +213,7 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
         if sequence != 0 {
             let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
             let time = e.get(this, Animation::time);
-            let moment = (begin as f64 + time as f64) as f32;
+            let moment = to_float(begin as f64 + time as f64);
             sequence_update_to(e, sequence, moment);
         }
     }
@@ -227,12 +227,12 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
     {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
-        let span = (end - begin as f64) as f32;
+        let span = to_float(end - begin as f64);
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
-        let lip_time = (begin as f64 + span as f64 * weight as f64) as f32;
+        let lip_time = to_float(begin as f64 + span as f64 * weight as f64);
         e.set(this, Animation::fLipTime, lip_time);
         let time = e.get(this, Animation::time);
-        let phase = (lip_time as f64 - time as f64) as f32;
+        let phase = to_float(lip_time as f64 - time as f64);
         sequence_set_phase(e, sequence, phase);
     }
 }
@@ -275,7 +275,7 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
         let milliseconds = word_at_14(e, TIME_SCALE_OBJECT);
         let seconds = milliseconds as f64 / double_constant(e, DOUBLE_THOUSAND);
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
-        let moment = (begin as f64 + seconds) as f32;
+        let moment = to_float(begin as f64 + seconds);
         sequence_update_to(e, sequence, moment);
     }
     if typed_call!(
@@ -286,12 +286,12 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
     {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
-        let span = (end - begin as f64) as f32;
+        let span = to_float(end - begin as f64);
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
-        let target = (begin as f64 + span as f64 * weight as f64) as f32;
+        let target = to_float(begin as f64 + span as f64 * weight as f64);
         let milliseconds = word_at_14(e, TIME_SCALE_OBJECT);
         let seconds = milliseconds as f64 / double_constant(e, DOUBLE_THOUSAND);
-        let phase = (target as f64 - seconds) as f32;
+        let phase = to_float(target as f64 - seconds);
         sequence_set_phase(e, sequence, phase);
     }
 }

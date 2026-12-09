@@ -11,7 +11,7 @@ use super::helpers::{
     action_at, current_sequence_at, double_constant, dynamic_cast, finish_save_block,
     first_controller, form_by_id, group_at, held_at_8, idle_in, idle_state, log_written_since,
     loop_count_at, manager_of, manager_set_active, next_group_at, next_loops_at, node_child_at,
-    pointer_get, sequence_map_get, setting_byte, word_at_14, Animation, SAVE_GAME_OBJECT,
+    pointer_get, sequence_map_get, setting_byte, to_float, word_at_14, Animation, SAVE_GAME_OBJECT,
     SLOT_FORM_TYPE_NAME, SLOT_NODE_AS_NODE, SOURCE_FILE,
 };
 use super::FAMILY;
@@ -539,7 +539,7 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
                 let object = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, sub));
                 if object != 0 {
                     let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
-                    let fade = (end * double_constant(e, DOUBLE_THREE_QUARTERS)) as f32;
+                    let fade = to_float(end * double_constant(e, DOUBLE_THREE_QUARTERS));
                     e.call(LIGHT_FADE, &args![object, 1u32, fade]);
                     let amount = e.mem.f32(value);
                     e.call(SET_FLOAT_AT_10, &args![object, amount]);

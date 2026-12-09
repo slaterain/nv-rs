@@ -7,7 +7,7 @@
 //! AI threads ask while a special idle is up.
 
 use super::helpers::{
-    group_kind, held_at_8, idle_in, idle_state, object_name, pointer_get, with_scope_guard,
+    group_kind, held_at_8, idle_in, idle_state, low_16, object_name, pointer_get, with_scope_guard,
     word_at_14, word_at_2c, AnimIdle, Animation,
 };
 use super::idle::{anim_idle_constructor, idle_begin, idle_detach};
@@ -332,7 +332,7 @@ pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {
     false
 }
 
-/// `KFModel` the idle holds (`006fa820`).
+// `KFModel` the idle holds (`006fa820`).
 
 // Typed from 004981f0
 /// `Animation::SpecialIdleLoaded` (Xbox PDB): the current idle (+0x124) exists and is loaded
@@ -421,7 +421,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
                 let idle = idle_in(e, this, current);
                 let section = word_at_14(e, idle.addr()) as i32;
                 let group = held_at_8(e, kf);
-                let group_type = group_kind(e, group) as u16;
+                let group_type = low_16(group_kind(e, group));
                 started = e
                     .call(
                         ANIMATION_PLAY_GROUP,
@@ -438,7 +438,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
             let form = word_at_2c(e, idle.addr());
             let loops = e.call(IDLE_FORM_BYTE, &args![form]).u8();
             let group = held_at_8(e, kf);
-            let group_type = group_kind(e, group) as u16;
+            let group_type = low_16(group_kind(e, group));
             started = e
                 .call(
                     ANIMATION_PLAY_GROUP,

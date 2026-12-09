@@ -6,7 +6,7 @@
 //! are this family's.
 
 use super::helpers::{
-    finish_save_block, form_by_id, group_kind, held_at_8, log_written_since, ni_allocate,
+    finish_save_block, form_by_id, group_kind, held_at_8, log_written_since, low_16, ni_allocate,
     pointer_get, with_scope_guard, word_at_14, word_at_2c, AnimIdle, Animation, SAVE_GAME_OBJECT,
     SLOT_FORM_TYPE_NAME, SOURCE_FILE,
 };
@@ -94,7 +94,7 @@ pub fn skip_next_blend(e: &mut Engine, this: Ptr<Animation>) {
 fn idle_map_entry(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr<Animation>) -> Option<u32> {
     let kf = pointer_get(e, this.addr() + AnimIdle::spKFModel.off);
     let group = held_at_8(e, kf);
-    let key = group_kind(e, group) as u16;
+    let key = low_16(group_kind(e, group));
     let map = typed_call!(FAMILY, 0x0049_7280, sequence_map_of(e, animation)).addr();
     e.with_stack(4, |e, cell| {
         e.mem.set_u32(cell.addr(), 0);
@@ -177,7 +177,7 @@ pub fn idle_load_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
                     let slot = e.get(this, AnimIdle::eSection);
                     let kf = pointer_get(e, a + AnimIdle::spKFModel.off);
                     let group = held_at_8(e, kf);
-                    let group_type = group_kind(e, group) as u16;
+                    let group_type = low_16(group_kind(e, group));
                     let wanted = e.mem.u8(selector) as u32;
                     let sequence = e.vcall(entry, 0x10, &args![wanted]).u32();
                     let started = e

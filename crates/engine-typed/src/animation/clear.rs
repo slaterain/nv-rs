@@ -11,7 +11,7 @@ use super::helpers::{
     anim_action, child_at, child_count, clearing_data, controller_of_kind, current_sequence_at,
     double_constant, dynamic_cast, first_controller, float_setting, group_kind, group_movement,
     iron_sights_type, manager_of, next_controller, object_name, pointer_get, rebuild_interpolators,
-    Animation,
+    to_float, Animation,
 };
 use super::FAMILY;
 use engine_core::ptr::Ptr;
@@ -307,10 +307,10 @@ pub fn blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag: u8) {
         let group = e.call(SEQUENCE_OF_GROUP, &args![sequence]).u32();
         let speed = e.call(GROUP_BYTE_SPEED, &args![group]).u8() as i8;
         if speed != 0 {
-            time = (speed as f64 / double_constant(e, DOUBLE_THIRTY)) as f32;
+            time = to_float(speed as f64 / double_constant(e, DOUBLE_THIRTY));
         }
         let scale = float_setting(e, SETTING_MOVEMENT_SCALE);
-        time = (time as f64 / scale as f64) as f32;
+        time = to_float(time as f64 / scale as f64);
     }
     let mut clear_slot = true;
     let mut start_held = false;

@@ -285,6 +285,24 @@ pub(super) fn idle_state(e: &mut Engine, idle: Ptr<AnimIdle>) -> u32 {
     typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, idle))
 }
 
+/// A float store of an `f64` local (ADR-0014's float rule): rounded to the nearest float.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn to_float(value: f64) -> f32 {
+    value as f32
+}
+
+/// The low 16 bits of a word, as the exe's 16-bit stores take them.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn low_16(word: u32) -> u16 {
+    word as u16
+}
+
+/// The low byte of a word, as the exe's byte stores take them.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn low_8(word: u32) -> u8 {
+    word as u8
+}
+
 // Typed from 004964d0
 /// Sets `AccumRootTranslate` (+0x1c) to the zero vector (`011f426c`; the map has no name for
 /// it): three words copied, as the exe's rep movsd loop does.
@@ -459,7 +477,7 @@ pub(super) fn finish_save_block(e: &mut Engine, block_start: u32, line: u32) {
             e.call(LOG, &args![LOG_SAVE_BLOCK_TOO_BIG, SOURCE_FILE, line]);
         }
         e.mem
-            .set_u16(block_start, end.wrapping_sub(block_start) as u16);
+            .set_u16(block_start, low_16(end.wrapping_sub(block_start)));
     }
 }
 

@@ -69,9 +69,8 @@ const PIPBOY_QUERY_OBJECT: u32 = 0x011d_e45c;
 const ACTOR_SET_ANIM_ACTION: u32 = 0x008a_73e0;
 /// The idle's size, what its deleting destructor frees.
 const IDLE_SIZE: u32 = 0x38;
-/// The special idle checks on the animation (`00498290`, `00498170`, `00498910`, `00498670`,
-/// all this family's).
-/// The idle's state getter (`008041a0`).
+// The special idle checks on the animation (`00498290`, `00498170`, `00498910`, `00498670`,
+// all this family's). The idle's state getter is `008041a0`.
 
 // Typed from 004965d0
 /// `AnimIdle::AnimIdle` (Xbox PDB): builds an idle for `idle_form` playing in `section` with
