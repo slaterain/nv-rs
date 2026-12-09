@@ -14,6 +14,12 @@ const ARRAY_SET_AT: u32 = 0x0096_ae90;
 /// allocates `(size)`.
 pub(crate) const MEMORY_ROUTER: u32 = 0x00c8_5750;
 
+/// Copies `len` bytes.
+pub(crate) fn copy_bytes(e: &mut Engine, to: u32, from: u32, len: u32) {
+    let data = e.mem.bytes(from, len);
+    e.mem.write(to, &data);
+}
+
 /// Raises the per-thread allocation word to 0x10 and answers the old value.
 pub(crate) fn enter_scope(e: &mut Engine) -> u32 {
     let word = e.tls() + SCOPE_WORD;

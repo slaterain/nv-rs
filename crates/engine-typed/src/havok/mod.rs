@@ -115,6 +115,7 @@ pub mod motion;
 pub mod objects;
 pub mod shapes;
 pub mod solver;
+pub mod triangle_shape;
 pub mod unary_action;
 pub mod velocity_constraint_motor;
 pub mod water_phantom;
@@ -591,6 +592,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)),
+        entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32),
+        entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr),
+        entry!(0x00cc_a9a0, triangle_shape::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_a9c0, triangle_shape::scale_vertices(Ptr, f32)),
+        entry!(0x00cc_aa30, triangle_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00cc_aa80, triangle_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00cc_aaf0, triangle_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00cc_ab60, triangle_shape::load_binary(Ptr, u32)),
+        entry!(0x00cc_abf0, triangle_shape::save_binary(Ptr, u32)),
+        entry!(0x00cc_acf0, triangle_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cc_adb0, triangle_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cc_ae90, triangle_shape::free_cinfo(Ptr, u32)),
+        entry!(0x00cc_aee0, triangle_shape::init(Ptr, u32)),
+        entry!(0x00cc_b080, triangle_shape::get_viewer_strings(Ptr, u32)),
         entry!(0x00c8_6720, unary_action::destructor(Ptr)),
         entry!(0x00c8_6790, unary_action::load_binary(Ptr, u32)),
         entry!(0x00c8_67d0, unary_action::fill_cinfo(Ptr, u32)),

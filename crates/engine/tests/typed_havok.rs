@@ -21,8 +21,8 @@ use engine_typed::havok::{
     hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
     hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, unary_action, velocity_constraint_motor,
-    water_phantom, wheel_constraint, wind_listener, world, world_m,
+    maths, mopp, motion, objects, shapes, solver, triangle_shape, unary_action,
+    velocity_constraint_motor, water_phantom, wheel_constraint, wind_listener, world, world_m,
 };
 use std::cell::Cell;
 
@@ -16209,6 +16209,401 @@ fn havok_unary_action_get_viewer_strings() {
         e.mem.set_u16(list + 8, 4);
         e.mem.set_u16(list + 0xa, c.word(0) as u16);
         e.mem.set_u16(list + 0xe, 2);
+        vec![this, list]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bhkTriangleShape ----
+
+const TS_VTABLE: u32 = 0x010c_a3f4;
+const TS_COUNT_TRIANGLE: u32 = 0x0126_8660;
+const TS_COUNT_SHAPE: u32 = 0x0126_80f8;
+const TS_COUNT_SPHERE_REP: u32 = 0x0126_8274;
+const TS_COUNT_CONVEX: u32 = 0x0126_8250;
+const TS_CONVEX_DESTRUCT: u32 = 0x00c9_fb00;
+const TS_CONVEX_COPY_CINFO: u32 = 0x00c9_fb70;
+const TS_CONVEX_LOAD: u32 = 0x00c9_fbc0;
+const TS_CONVEX_SAVE: u32 = 0x00c9_fc00;
+const TS_CONVEX_GET_VIEWER: u32 = 0x00c9_fc50;
+const TS_SHAPE_COPY_MEMBERS: u32 = 0x00c8_4df0;
+const TS_COPY_VECTOR: u32 = 0x004b_4db0;
+const TS_REMOVE_REFERENCE: u32 = 0x00c9_05b0;
+const TS_VIEWER_STRING: u32 = 0x00a7_d330;
+const TS_CLASS_TEXT: u32 = 0x0126_8664;
+const TS_HK_TRIANGLE_VTABLE: u32 = 0x010c_749c;
+const TS_DEFAULT_RADIUS: u32 = 0x010c_72bc;
+const TS_HK_DEFAULT_RADIUS: u32 = 0x011b_153c;
+const TS_OPERATOR_NEW: u32 = 0x00aa_13e0;
+const TS_BASE_CONSTRUCT: u32 = 0x00c8_7c30;
+const TS_SERIALIZABLE_KILL: u32 = 0x00c8_76a0;
+const TS_CLONE_LOCK: u32 = 0x00c8_76f0;
+const TS_CLONE_UNLOCK: u32 = 0x00c8_7700;
+const TS_POOL_ALLOCATE: u32 = 0x00aa_3e40;
+const TS_POOL_FREE: u32 = 0x00aa_4060;
+const TS_POOL: u32 = 0x011f_6238;
+const TS_SIZED_DELETE: u32 = 0x00aa_1460;
+const TS_SLOT_B4: u32 = 0x0e05_0100;
+const TS_SLOT_C4: u32 = 0x0e05_0101;
+const TS_SLOT_8C: u32 = 0x0e05_0103;
+const TS_SLOT_BC: u32 = 0x0e05_0104;
+
+/// A triangle shape (slot `0xB4` answers its `+0xC`, slot `0xC4` records) with a Havok shape
+/// block. Answers `(this, havok shape)`.
+fn triangle_shape(e: &mut Engine) -> (u32, u32) {
+    let this = object(e, 0x100, &[(0xb4, TS_SLOT_B4), (0xc4, TS_SLOT_C4)], &[0; 8]);
+    e.register_double(TS_SLOT_B4, |e, a| ret(e.mem.u32(a[0] + 0xc)));
+    e.register_double(TS_SLOT_C4, |_, _| Ret::default());
+    let havok = e.mem.alloc(0x80);
+    e.mem.set_u32(this + 8, havok);
+    (this, havok)
+}
+
+fn ts_cinfo_with_vertices(e: &mut Engine, this: u32) -> u32 {
+    let cinfo = e.mem.alloc(0x60);
+    e.mem.set_u32(this + 0xc, cinfo);
+    for i in 0..12 {
+        e.mem.set_u32(cinfo + 0x10 + 4 * i, 0x0102_0300 + i);
+    }
+    cinfo
+}
+
+fn ts_counters(e: &mut Engine) {
+    e.map(0x0126_8000, 0x1000);
+    for counter in [
+        TS_COUNT_SHAPE,
+        TS_COUNT_SPHERE_REP,
+        TS_COUNT_CONVEX,
+        TS_COUNT_TRIANGLE,
+    ] {
+        e.mem.set_u32(counter, 0);
+    }
+}
+
+#[test]
+fn havok_triangle_shape_destructor() {
+    Diff::new(entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)))
+        .hk()
+        .setup(|e, _| {
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(TS_COUNT_TRIANGLE, 9);
+            e.register_double(TS_SERIALIZABLE_KILL, |_, _| Ret::default());
+            e.register_double(TS_CONVEX_DESTRUCT, |_, _| Ret::default());
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_get_rtti() {
+    Diff::new(entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32))
+        .hk()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_construct() {
+    Diff::new(entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr))
+        .hk()
+        .setup(|e, _| {
+            ts_counters(e);
+            e.register_double(TS_BASE_CONSTRUCT, |_, _| Ret::default());
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(this + 0xc, 5);
+            e.mem.set_u32(this + 0x10, 6);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_scalar_deleting_destructor() {
+    // The destructor body is a family member, so it runs for real on both sides.
+    Diff::new(entry!(
+        0x00cc_a9a0,
+        triangle_shape::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0xfe])])
+    .setup(|e, c| {
+        e.map(0x0126_8000, 0x1000);
+        e.mem.set_u32(TS_COUNT_TRIANGLE, 3);
+        e.register_double(TS_SERIALIZABLE_KILL, |_, _| Ret::default());
+        e.register_double(TS_CONVEX_DESTRUCT, |_, _| Ret::default());
+        e.register_double(TS_SIZED_DELETE, |_, _| Ret::default());
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_scale_vertices() {
+    Diff::new(entry!(
+        0x00cc_a9c0,
+        triangle_shape::scale_vertices(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&SWEPT8)
+    .max_cases(100)
+    .setup(|e, c| {
+        let cinfo = block(e, 0x60, &[0x1111_1111; 0x18]);
+        for i in 0..12u32 {
+            e.mem.set_u32(cinfo + 0x10 + 4 * i, eight(c, 0, i as usize));
+        }
+        vec![cinfo, bits(c, 0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_copy_cinfo() {
+    Diff::new(entry!(0x00cc_aa30, triangle_shape::copy_cinfo(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            e.register_double(TS_CONVEX_COPY_CINFO, |_, _| Ret::default());
+            e.register_double(TS_COPY_VECTOR, |e, a| {
+                let row = e.mem.bytes(a[1], 16);
+                e.mem.write(a[0], &row);
+                Ret::default()
+            });
+            let (this, havok) = triangle_shape(e);
+            if c.word(0) == 0 {
+                e.mem.set_u32(this + 8, 0);
+            }
+            for i in 0..12u32 {
+                e.mem.set_u32(havok + 0x20 + 4 * i, 0x100 + i);
+            }
+            let cinfo = e.mem.alloc(0x60);
+            vec![this, cinfo]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_allocate_and_construct() {
+    Diff::new(entry!(
+        0x00cc_aa80,
+        triangle_shape::allocate_and_construct() -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        ts_counters(e);
+        let fail = c.word(0) != 0;
+        e.register_double(TS_OPERATOR_NEW, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[0]))
+            }
+        });
+        e.register_double(TS_BASE_CONSTRUCT, |_, _| Ret::default());
+        vec![]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_copy_members() {
+    Diff::new(entry!(
+        0x00cc_aaf0,
+        triangle_shape::copy_members(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::F32Swept(0x3f80_0000)])
+    .max_cases(100)
+    .setup(|e, c| {
+        e.register_double(TS_SHAPE_COPY_MEMBERS, |_, _| Ret::default());
+        let (this, _) = triangle_shape(e);
+        let cinfo = ts_cinfo_with_vertices(e, this);
+        for i in 0..12u32 {
+            e.mem.set_f32(cinfo + 0x10 + 4 * i, 2.0);
+        }
+        let process = e.mem.alloc(0x40);
+        e.mem.set_u32(process + 0x10, bits(c, 0));
+        vec![this, 0x9999, process]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_load_binary() {
+    Diff::new(entry!(0x00cc_ab60, triangle_shape::load_binary(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            e.register_double(TS_CONVEX_LOAD, |_, _| Ret::default());
+            let (this, _) = triangle_shape(e);
+            let cinfo = ts_cinfo_with_vertices(e, this);
+            e.mem.set_u32(cinfo + 0x40, 0x55);
+            let stream = block(e, 0x300, &[0; 0xc0]);
+            e.mem.set_u8(stream + 0x1e5, c.word(0) as u8);
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_save_binary() {
+    Diff::new(entry!(0x00cc_abf0, triangle_shape::save_binary(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            e.register_double(TS_CONVEX_SAVE, |_, _| Ret::default());
+            let (this, _) = triangle_shape(e);
+            ts_cinfo_with_vertices(e, this);
+            let stream = block(e, 0x300, &[0; 0xc0]);
+            e.mem.set_u8(stream + 0x1e4, c.word(0) as u8);
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_create_clone() {
+    Diff::new(entry!(
+        0x00cc_acf0,
+        triangle_shape::create_clone(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        ts_counters(e);
+        let (this, _) = triangle_shape(e);
+        let fail = c.word(0) != 0;
+        e.register_double(TS_OPERATOR_NEW, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[0]))
+            }
+        });
+        e.register_double(TS_BASE_CONSTRUCT, |_, _| Ret::default());
+        e.register_double(TS_CLONE_LOCK, |_, _| Ret::default());
+        e.register_double(TS_CLONE_UNLOCK, |_, _| Ret::default());
+        vec![this, 0x4242]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_create_cinfo() {
+    Diff::new(entry!(
+        0x00cc_adb0,
+        triangle_shape::create_cinfo(Ptr, Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        // bit 0: a Havok shape; bit 1: the cinfo already exists; bit 2: the pool fails.
+        let has_shape = c.word(0) & 1 != 0;
+        let existing = c.word(0) & 2 != 0;
+        let fail = c.word(0) & 4 != 0;
+        e.map(TS_DEFAULT_RADIUS, 4);
+        e.mem.set_u32(TS_DEFAULT_RADIUS, 0x7f80_0001);
+        e.register_double(TS_POOL_ALLOCATE, move |e, a| {
+            if fail {
+                return Ret::default();
+            }
+            let block = e.mem.alloc(a[1]);
+            for offset in 0..a[1] {
+                e.mem.set_u8(block + offset, 0xee);
+            }
+            ret(block)
+        });
+        e.register_double(TS_CONVEX_COPY_CINFO, |_, _| Ret::default());
+        e.register_double(TS_COPY_VECTOR, |_, _| Ret::default());
+        let (this, _) = triangle_shape(e);
+        if !has_shape {
+            e.mem.set_u32(this + 8, 0);
+        }
+        if existing {
+            e.mem.set_u32(this + 0xc, 0x2222);
+        }
+        let created = block(e, 8, &[0xeeee_eeee, 0]);
+        vec![this, created]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_free_cinfo() {
+    Diff::new(entry!(0x00cc_ae90, triangle_shape::free_cinfo(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
+        .setup(|e, c| {
+            e.register_double(TS_POOL_FREE, |_, _| Ret::default());
+            let (this, _) = triangle_shape(e);
+            e.mem.set_u32(this + 0xc, 0xc1f0);
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_init() {
+    Diff::new(entry!(0x00cc_aee0, triangle_shape::init(Ptr, u32)))
+        .hk()
+        .setup(|e, _| {
+            havok_allocator(e);
+            e.map(TS_HK_DEFAULT_RADIUS, 4);
+            e.mem.set_u32(TS_HK_DEFAULT_RADIUS, 0x7f80_0003);
+            e.register_double(TS_REMOVE_REFERENCE, |_, _| Ret::default());
+            let this = object(e, 0x100, &[(0x8c, TS_SLOT_8C), (0xbc, TS_SLOT_BC)], &[0; 8]);
+            e.register_double(TS_SLOT_8C, |_, _| Ret::default());
+            e.register_double(TS_SLOT_BC, |_, _| Ret::default());
+            let cinfo = e.mem.alloc(0x60);
+            e.mem.set_f32(cinfo + 4, 0.25);
+            for i in 0..12u32 {
+                e.mem.set_u32(cinfo + 0x10 + 4 * i, 0x300 + i);
+            }
+            vec![this, cinfo]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_triangle_shape_get_viewer_strings() {
+    Diff::new(entry!(
+        0x00cc_b080,
+        triangle_shape::get_viewer_strings(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 8])])
+    .setup(|e, c| {
+        world(e);
+        e.mem.set_u32(TS_CLASS_TEXT, 0x1111);
+        e.register_double(TS_CONVEX_GET_VIEWER, |_, _| Ret::default());
+        e.register_double(TS_VIEWER_STRING, |_, a| ret(a[0] + 1));
+        e.register_double(0x0096_ad30, |_, _| Ret::default());
+        e.register_double(0x0096_ae90, |e, a| {
+            let text = e.mem.u32(a[2]);
+            e.mem.set_u32(a[0] + 0x100 + 4 * a[1], text);
+            ret(0)
+        });
+        let this = e.mem.alloc(0x20);
+        let list = e.mem.alloc(0x200);
+        e.mem.set_u16(list + 8, 8);
+        e.mem.set_u16(list + 0xa, c.word(0) as u16);
+        e.mem.set_u16(list + 0xe, 4);
         vec![this, list]
     })
     .run()
