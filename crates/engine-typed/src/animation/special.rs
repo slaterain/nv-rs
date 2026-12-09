@@ -23,8 +23,9 @@ const SLOT_PROCESS_SET_IDLE: u32 = 0x390;
 const IDLE_SIZE: u32 = 0x38;
 /// `NiPointer`'s constructor, set, copy and release (`00633c90` this family's, `0066b0d0` the
 /// scene family's, `006e5cc0`, `0045cec0` the dispatch family's).
-/// The flag object (`011e07a8`) and its test (`0042ce10`).
-const FLAG_OBJECT_GLOBAL: u32 = 0x011e_07a8;
+/// The game loader's pointer (`0x011ddf38`), whose object's bit 1 of `+0x244` the
+/// replace reads (`0042ce10`).
+const GAME_LOADER_POINTER: u32 = 0x011d_df38;
 /// `Animation::AddAnimation` (`00490500`), `PlayGroup` (`00494740`), the idle's sequence
 /// (`00490e40`), the group byte speed (`00495520`), the sequence to group (`0048f7f0`) — not
 /// native.
@@ -62,7 +63,8 @@ const VATS_OBJECT: u32 = 0x011f_2250;
 /// sequence in state 2 or 5 that just started is logged and given up on, otherwise the slot
 /// blends out; then the queued idle moves into the first free `spAnimIdleFreeWhenInactiveA`
 /// entry, or is freed (`AnimIdleFree`) when both are taken. Then builds the new idle (play
-/// type 1, no `load_kf` flag) and queues it. The compiler's exception frame is not translated.
+/// type 1, no `load_kf` flag) and stores it in `spAnimIdle`. The compiler's exception frame is
+/// not translated.
 pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, section: u32) {
     let a = this.addr();
     with_scope_guard(e, 0x125d, |e| {
@@ -173,7 +175,7 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
             0x0066_b0d0,
             crate::scene::helpers::pointer_assign(
                 e,
-                Ptr::new(a + Animation::spAnimIdleQueued.off),
+                Ptr::new(a + Animation::spAnimIdle.off),
                 Ptr::new(idle.addr())
             )
         );
@@ -251,7 +253,7 @@ pub fn special_idle_replace(
     section: u32,
 ) {
     with_scope_guard(e, 0x12bd, |e| {
-        let flag_object: u32 = e.global(FLAG_OBJECT_GLOBAL);
+        let flag_object: u32 = e.global(GAME_LOADER_POINTER);
         let (load_kf, animation) = if typed_call!(
             crate::extra_data::FAMILY,
             0x0042_ce10,

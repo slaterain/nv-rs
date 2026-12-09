@@ -662,3 +662,8 @@ mod idle;
 // The `BSAnimGroupSequence` wrapper's basics and the animation's small tail.
 #[path = "typed_animation_idles/bs_group.rs"]
 mod bs_group;
+
+// The special idles: the queue, the replace, the starts, the frees, the sequence
+// lookup and the working tests.
+#[path = "typed_animation_idles/special.rs"]
+mod special;
