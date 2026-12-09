@@ -36,8 +36,6 @@ const DOUBLE_3: u32 = 0x0102_1928;
 const DOUBLE_PI: u32 = 0x0101_ff40;
 const DOUBLE_TWO_PI: u32 = 0x0101_ff48;
 const DOUBLE_MINUS_PI: u32 = 0x0101_ff58;
-const FLOAT_THREE_HALVES_PI: u32 = 0x0101_ff34;
-const FLOAT_HALF_PI: u32 = 0x0101_ff38;
 const FLOAT_FLT_MIN: u32 = 0x0102_efc4;
 
 const SETTING_AI_COMBAT_SLOPE_DIFFERENCE: u32 = 0x011c_e4a0;
@@ -162,8 +160,6 @@ fn setup_world(e: &mut Engine) {
     e.set_global(DOUBLE_PI, f64::from(std::f32::consts::PI));
     e.set_global(DOUBLE_TWO_PI, f64::from(std::f32::consts::TAU));
     e.set_global(DOUBLE_MINUS_PI, f64::from(-std::f32::consts::PI));
-    e.set_global(FLOAT_THREE_HALVES_PI, 4.712389f32);
-    e.set_global(FLOAT_HALF_PI, std::f32::consts::FRAC_PI_2);
     e.set_global(MINIMUM_LENGTH, f64::from(1e-6f32));
     e.set_global(FLOAT_FLT_MIN, f32::MIN_POSITIVE);
     e.set_global(MIN_PROJECTION_DISTANCE, 1024.0f32);
@@ -244,29 +240,10 @@ fn setup_world(e: &mut Engine) {
         ret(e.mem.u32(ANIM_ENTRY_SLOT))
     });
     e.register(FIND_NODE, |_, a| ret(a[0] + 0x10));
-    e.register(GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR, |e, a| {
-        use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_store32};
-        let p = a[0];
-        let x_bits = e.mem.u32(p);
-        let y_bits = e.mem.u32(p + 4);
-        let x = f32::from_bits(x_bits);
-        let y = f32::from_bits(y_bits);
-        let out = if y != 0.0 {
-            let ratio_bits = x87_store32(x87_div(x87_load32(x_bits), x87_m32(y_bits)));
-            let atan_bits = x87_store32(f64::from(f32::from_bits(ratio_bits)).atan());
-            if y < 0.0 {
-                let pi = e.mem.f64(DOUBLE_PI);
-                f32::from_bits(x87_store32(x87_add(x87_load32(atan_bits), pi)))
-            } else {
-                f32::from_bits(atan_bits)
-            }
-        } else if x > 0.0 {
-            e.mem.f32(FLOAT_HALF_PI)
-        } else {
-            e.mem.f32(FLOAT_THREE_HALVES_PI)
-        };
-        ret_f(out)
-    });
+    e.register(
+        GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR,
+        super::unclamped_z_angle_from_vector_stand_in,
+    );
     e.register(CLAMP_ANGLE, |_, a| {
         let mut x = f32::from_bits(a[0]);
         while x > std::f32::consts::PI {
@@ -655,12 +632,12 @@ fn get_distance_between_facing_actors_branches_and_rounding() {
             1 => (f32::MAX, true, true, 0, 0, 0.0, 0.0, 0.0), // FLT_MAX early return
             2 => (150.3, false, true, 0, 0, 0.0, 0.0, 0.0), // non-actor
             3 => (200.3, true, true, 1, 1, 10.0, 10.0, 0.0), // both_flagged + overlap
-            4 => (200.3, true, true, 0, 0, 10.0, 10.0, 0.0), // level_check slope > diff -> break
-            5 => (200.3, true, true, 0, 0, 0.0, 100.0, 0.0), // slope < diff, disjoint -> break
+            4 => (200.3, true, true, 0, 0, 10.0, 10.0, 0.0), // level_check delta (0) < limit (30) -> break
+            5 => (200.3, true, true, 0, 0, 0.0, 100.0, 0.0), // level_check delta (100) >= limit (30), disjoint -> break
             6 => (200.3, true, true, 1, 1, 0.0, 10.0, 80.0), // disjoint vertical spans
             7 => (200.3, true, true, 1, 1, 40.0, 0.0, 10.0), // overlaps at attacker_bottom
-            8 => (200.3, true, true, 0, 0, 0.0, 50.0, 0.0), // level_check slope < diff + overlap
-            _ => (200.3, true, true, 0, 0, 10.0, 40.0, 0.0), // level_check |dz| == 30.0 + overlap
+            8 => (200.3, true, true, 0, 0, 0.0, 50.0, 0.0), // level_check delta (50) >= limit (30) + overlap
+            _ => (200.3, true, true, 0, 0, 10.0, 40.0, 0.0), // level_check delta (30) == limit (30) + overlap
         };
         e.mem.set_f32(DISTANCE_SLOT, dist);
         let attacker = alloc_ref(

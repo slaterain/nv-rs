@@ -233,11 +233,10 @@ fn map_globals_and_math(e: &mut Engine) {
         .set_f32(SETTING_DEBUG_COMBAT_PROJECTILE_LOS_TIME + 4, 1.0f32);
 
     // Transcendental math helpers that otherwise touch CRT data tables in `.rdata`.
-    e.register(GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR, |e, a| {
-        let x = f64::from(f32::from_bits(e.mem.u32(a[0])));
-        let y = f64::from(f32::from_bits(e.mem.u32(a[0] + 4)));
-        ret_f(x.atan2(y) as f32)
-    });
+    e.register(
+        GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR,
+        super::unclamped_z_angle_from_vector_stand_in,
+    );
     e.register(ASIN, |_, a| {
         ret_f(f64::from(f32::from_bits(a[0])).asin() as f32)
     });
@@ -595,6 +594,19 @@ fn compute_flight_time_subnormal_round_up_is_bit_exact() {
     let result = los::compute_flight_time(&mut e, f32::from_bits(0x0000_0001), 0.0, 2.0);
     set_control_word(saved_cw);
     assert_eq!(result.to_bits(), 0x0000_0001);
+
+    e.register(COS_5B9E80, |_, _| {
+        ret_f64(f64::from(f32::from_bits(0x3f00_0002)))
+    });
+    set_control_word(0x0a7f);
+    let extended = los::compute_flight_time(
+        &mut e,
+        f32::from_bits(0x3f00_0003),
+        0.0,
+        f32::from_bits(0x3f80_0002),
+    );
+    set_control_word(saved_cw);
+    assert_eq!(extended.to_bits(), 0x3f7f_ffff);
 }
 
 #[test]

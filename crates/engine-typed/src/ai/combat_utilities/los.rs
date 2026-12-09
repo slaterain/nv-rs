@@ -5,7 +5,8 @@ use super::{copy_point, fcom, parity_even, PointArg};
 use crate::{ai_queries, dispatch, draw_f, extra_data, game_update, multibound, pathing, scene};
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+    x87_add, x87_div, x87_fdiv, x87_fmul, x87_load32, x87_m32, x87_mul, x87_quiet_bits,
+    x87_store32, x87_sub, X87Ext,
 };
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -92,12 +93,12 @@ fn projectile_los_segment(
         game_update::readers::setting_byte(e, SETTING_DEBUG_COMBAT_PROJECTILE_LOS)
     );
     if e.mem.u8(debug) != 0
-        && (e.mem.u32(DEBUG_REFERENCE) == 0
-            || e.mem.u32(DEBUG_REFERENCE) == e.mem.u32(PLAYER_CHARACTER)
-            || e.mem.u32(DEBUG_REFERENCE) == attacker.addr())
+        && (e.global::<u32>(DEBUG_REFERENCE) == 0
+            || e.global::<u32>(DEBUG_REFERENCE) == e.global::<u32>(PLAYER_CHARACTER)
+            || e.global::<u32>(DEBUG_REFERENCE) == attacker.addr())
     {
-        let current_hit = e.mem.u32(hit_slot);
         let fraction_f32 = f32::from_bits(x87_quiet_bits(e.mem.u32(fraction)));
+        let current_hit = e.mem.u32(hit_slot);
         typed_call!(
             FAMILY,
             0x009a_9f20,
@@ -868,10 +869,10 @@ pub fn compute_projectile_angle_for_offset(
 /// Computes horizontal flight time `distance / (cos(angle) * speed)`.
 pub fn compute_flight_time(e: &mut Engine, distance: f32, angle: f32, speed: f32) -> f32 {
     let angle_quiet = f32::from_bits(x87_quiet_bits(angle.to_bits()));
-    let factor = e.call(COS_5B9E80, &args![angle_quiet]).f64();
-    let denom = x87_mul(factor, x87_m32(speed.to_bits()));
-    let time_bits = super::store_f32_cw(x87_div(x87_m32(distance.to_bits()), denom));
-    f32::from_bits(time_bits)
+    let cos_val = e.call(COS_5B9E80, &args![angle_quiet]).f64();
+    let denom = x87_fmul(X87Ext::load64(cos_val), super::m32_ext(speed.to_bits()));
+    let time = x87_fdiv(super::m32_ext(distance.to_bits()), denom);
+    f32::from_bits(time.store32())
 }
 
 // Typed from 009a7e00

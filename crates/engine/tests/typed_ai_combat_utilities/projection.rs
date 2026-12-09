@@ -425,11 +425,10 @@ fn base_world(e: &mut Engine) {
     e.register(ASIN, |_, a| {
         ret_f(f64::from(f32::from_bits(a[0])).asin() as f32)
     });
-    e.register(GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR, |e, a| {
-        let x = f64::from(f32::from_bits(e.mem.u32(a[0])));
-        let y = f64::from(f32::from_bits(e.mem.u32(a[0] + 4)));
-        ret_f(x.atan2(y) as f32)
-    });
+    e.register(
+        GET_UNCLAMPED_Z_ANGLE_FROM_VECTOR,
+        super::unclamped_z_angle_from_vector_stand_in,
+    );
     e.register(TRIG_57DD70, |_, a| {
         ret_f(round_f32_cw(f64::from(f32::from_bits(a[0])).tan()))
     });
@@ -646,6 +645,31 @@ fn attacker_firing_location() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn attacker_firing_location_overlapping_copy() {
+    let check = |call_fn: fn(&mut Engine, Ptr, Ptr) -> Ptr| {
+        let mut e = Engine::new();
+        base_world(&mut e);
+        let actor = new_ref(&mut e, true, [1.0, 2.0, 3.0], 0x42c8_0000, 0);
+        let fire_node = new_node(&mut e, [7.0, 8.0, 9.0]);
+        e.mem.set_u32(actor + 0x18, fire_node);
+        let translation = fire_node + 0x8c;
+        let result = translation + 4;
+        let ret_ptr = call_fn(&mut e, Ptr::new(result), Ptr::new(actor));
+        assert_eq!(ret_ptr.addr(), result);
+        assert_eq!(
+            [
+                e.mem.f32(result),
+                e.mem.f32(result + 4),
+                e.mem.f32(result + 8),
+            ],
+            [7.0, 7.0, 7.0]
+        );
+    };
+    check(projection::get_attacker_firing_location);
+    check(engine_fallout_ai::units::fallout_ai::combatutilities::combat_utilities_get_attacker_firing_location);
 }
 
 #[test]

@@ -14,7 +14,8 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use engine_core::x87::{
-    control_word, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_store32, x87_sub,
+    x87_add, x87_div, x87_fdiv, x87_fmul, x87_load32, x87_m32, x87_mul, x87_store32, x87_sub,
+    X87Ext,
 };
 
 // ---- callees outside this unit ----------------------------------------------------------------
@@ -192,57 +193,19 @@ fn float_arg(value: f64) -> f32 {
     f32::from_bits(x87_store32(value))
 }
 
-/// `FSTP dword` under the guest x87 control word's rounding mode (`00` nearest-even, `01` toward
-/// `-inf`, `10` toward `+inf`, `11` toward `0`).
-fn store_f32_cw(value: f64) -> u32 {
-    const ROUNDING_CONTROL: u16 = 0x0c00;
-    const ROUND_NEAREST: u16 = 0x0000;
-    const ROUND_DOWN: u16 = 0x0400;
-    const ROUND_UP: u16 = 0x0800;
-    const F32_MAX_POS: u32 = 0x7f7f_ffff;
-    const F32_MAX_NEG: u32 = 0xff7f_ffff;
-    const F32_MIN_SUBNORMAL_POS: u32 = 0x0000_0001;
-    const F32_MIN_SUBNORMAL_NEG: u32 = 0x8000_0001;
-
-    let mode = control_word() & ROUNDING_CONTROL;
-    let nearest_bits = x87_store32(value);
-    if mode == ROUND_NEAREST || !value.is_finite() || value == 0.0 {
-        return nearest_bits;
-    }
-    let nearest = f32::from_bits(nearest_bits);
-    if nearest.is_infinite() {
-        return match (value > 0.0, mode) {
-            (true, ROUND_UP) | (false, ROUND_DOWN) => nearest_bits,
-            (true, _) => F32_MAX_POS,
-            (false, _) => F32_MAX_NEG,
-        };
-    }
-    let widened = f64::from(nearest);
-    if widened == value {
-        return nearest_bits;
-    }
-    if widened < value {
-        let step_up = mode == ROUND_UP || (mode == ROUNDING_CONTROL && value < 0.0);
-        if !step_up {
-            nearest_bits
-        } else if nearest == 0.0 {
-            F32_MIN_SUBNORMAL_POS
-        } else if nearest > 0.0 {
-            nearest_bits + 1
-        } else {
-            nearest_bits - 1
-        }
+/// A 32-bit float memory operand of an x87 arithmetic instruction (`FMUL dword`, `FDIVR dword`,
+/// etc.) as an `X87Ext` register value, keeping a signalling NaN unquieted (bit 62 clear).
+fn m32_ext(bits: u32) -> X87Ext {
+    const EXP_MASK: u32 = 0x7f80_0000;
+    const FRAC_MASK: u32 = 0x007f_ffff;
+    const QUIET_BIT: u32 = 0x0040_0000;
+    const SIGN_BIT: u32 = 0x8000_0000;
+    if bits & EXP_MASK == EXP_MASK && bits & FRAC_MASK != 0 && bits & QUIET_BIT == 0 {
+        let sign = if bits & SIGN_BIT != 0 { 0x8000u16 } else { 0 };
+        let significand = (1u64 << 63) | (u64::from(bits & FRAC_MASK) << 40);
+        X87Ext::from_parts(sign | 0x7fff, significand)
     } else {
-        let step_down = mode == ROUND_DOWN || (mode == ROUNDING_CONTROL && value > 0.0);
-        if !step_down {
-            nearest_bits
-        } else if nearest == 0.0 {
-            F32_MIN_SUBNORMAL_NEG
-        } else if nearest < 0.0 {
-            nearest_bits + 1
-        } else {
-            nearest_bits - 1
-        }
+        X87Ext::load32(bits)
     }
 }
 
@@ -692,12 +655,12 @@ fn projectile_los_segment(
         )
         .u32();
     if e.mem.u8(debug) != 0 {
-        let selected: u32 = e.global(DEBUG_REFERENCE);
-        let should_draw = if selected == 0 {
+        let should_draw = if e.global::<u32>(DEBUG_REFERENCE) == 0 {
             true
         } else {
+            let selected: u32 = e.global(DEBUG_REFERENCE);
             let player: u32 = e.global(PLAYER_CHARACTER);
-            selected == player || selected == attacker.addr()
+            selected == player || e.global::<u32>(DEBUG_REFERENCE) == attacker.addr()
         };
         if should_draw {
             let fraction_bits = x87_quiet_bits(e.mem.u32(fraction));
@@ -1810,10 +1773,9 @@ pub fn fn_009a7d50(
 pub fn fn_009a7dd0(e: &mut Engine, distance: f32, angle: f32, speed: f32) -> f32 {
     let angle = f32::from_bits(x87_quiet_bits(angle.to_bits()));
     let factor = e.call(0x005b_9e80, &args![angle]).f64();
-    f32::from_bits(store_f32_cw(x87_div(
-        x87_m32(distance.to_bits()),
-        x87_mul(factor, x87_m32(speed.to_bits())),
-    )))
+    let denom = x87_fmul(X87Ext::load64(factor), m32_ext(speed.to_bits()));
+    let time = x87_fdiv(m32_ext(distance.to_bits()), denom);
+    f32::from_bits(time.store32())
 }
 
 // Translated from 009a7e00 (decompiled, FalloutNV.exe 1.4.0.525)

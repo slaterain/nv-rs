@@ -7,7 +7,7 @@
 //! instructions and status-word comparisons.
 
 use engine_core::abi::Arg;
-use engine_core::x87::{control_word, x87_store32};
+use engine_core::x87::X87Ext;
 use engine_core::{AbiFn, Engine, Ptr};
 
 pub mod facing;
@@ -93,58 +93,21 @@ pub(super) fn copy_point(e: &mut Engine, from: u32, to: u32) {
     }
 }
 
-/// `FSTP dword` under the guest x87 control word's rounding mode (`00` nearest-even, `01` toward
-/// `-inf`, `10` toward `+inf`, `11` toward `0`), handling normal, subnormal and overflow boundaries.
+/// A 32-bit float memory operand of an x87 arithmetic instruction (`FMUL dword`, `FDIVR dword`,
+/// etc.) as an `X87Ext` register value, keeping a signalling NaN unquieted (bit 62 clear) so
+/// two-NaN tie-breaking and invalid-operation handling match the FPU.
 #[inline]
-pub(super) fn store_f32_cw(value: f64) -> u32 {
-    const ROUNDING_CONTROL: u16 = 0x0c00;
-    const ROUND_NEAREST: u16 = 0x0000;
-    const ROUND_DOWN: u16 = 0x0400;
-    const ROUND_UP: u16 = 0x0800;
-    const F32_MAX_POS: u32 = 0x7f7f_ffff;
-    const F32_MAX_NEG: u32 = 0xff7f_ffff;
-    const F32_MIN_SUBNORMAL_POS: u32 = 0x0000_0001;
-    const F32_MIN_SUBNORMAL_NEG: u32 = 0x8000_0001;
-
-    let mode = control_word() & ROUNDING_CONTROL;
-    let nearest_bits = x87_store32(value);
-    if mode == ROUND_NEAREST || !value.is_finite() || value == 0.0 {
-        return nearest_bits;
-    }
-    let nearest = f32::from_bits(nearest_bits);
-    if nearest.is_infinite() {
-        return match (value > 0.0, mode) {
-            (true, ROUND_UP) | (false, ROUND_DOWN) => nearest_bits,
-            (true, _) => F32_MAX_POS,
-            (false, _) => F32_MAX_NEG,
-        };
-    }
-    let widened = f64::from(nearest);
-    if widened == value {
-        return nearest_bits;
-    }
-    if widened < value {
-        let step_up = mode == ROUND_UP || (mode == ROUNDING_CONTROL && value < 0.0);
-        if !step_up {
-            nearest_bits
-        } else if nearest == 0.0 {
-            F32_MIN_SUBNORMAL_POS
-        } else if nearest > 0.0 {
-            nearest_bits + 1
-        } else {
-            nearest_bits - 1
-        }
+pub(super) fn m32_ext(bits: u32) -> X87Ext {
+    const EXP_MASK: u32 = 0x7f80_0000;
+    const FRAC_MASK: u32 = 0x007f_ffff;
+    const QUIET_BIT: u32 = 0x0040_0000;
+    const SIGN_BIT: u32 = 0x8000_0000;
+    if bits & EXP_MASK == EXP_MASK && bits & FRAC_MASK != 0 && bits & QUIET_BIT == 0 {
+        let sign = if bits & SIGN_BIT != 0 { 0x8000u16 } else { 0 };
+        let significand = (1u64 << 63) | (u64::from(bits & FRAC_MASK) << 40);
+        X87Ext::from_parts(sign | 0x7fff, significand)
     } else {
-        let step_down = mode == ROUND_DOWN || (mode == ROUNDING_CONTROL && value > 0.0);
-        if !step_down {
-            nearest_bits
-        } else if nearest == 0.0 {
-            F32_MIN_SUBNORMAL_NEG
-        } else if nearest < 0.0 {
-            nearest_bits + 1
-        } else {
-            nearest_bits - 1
-        }
+        X87Ext::load32(bits)
     }
 }
 
