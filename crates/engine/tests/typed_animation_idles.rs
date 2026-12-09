@@ -659,6 +659,12 @@ mod clear;
 #[path = "typed_animation_idles/idle.rs"]
 mod idle;
 
+// The idle's save game and buffer: the size, the state's write and read with the held sequence's
+// selector, and the block and buffer forms.
+#[path = "typed_animation_idles/idle_save.rs"]
+mod idle_save;
+
+
 // The `BSAnimGroupSequence` wrapper's basics and the animation's small tail.
 #[path = "typed_animation_idles/bs_group.rs"]
 mod bs_group;
