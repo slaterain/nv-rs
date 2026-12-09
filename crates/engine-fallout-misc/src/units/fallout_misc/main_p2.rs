@@ -4678,7 +4678,7 @@ pub fn main_init_sky(e: &mut Engine) {
 /// Creates the registry-settings collection if needed (`00877960`) and
 /// returns the global `0x01204368` that holds it.
 pub fn fn_00877950(e: &mut Engine) -> u32 {
-    fn_00877960(e);
+    e.call(0x0087_7960, &[]);
     e.global(REG_SETTING_COLLECTION)
 }
 
@@ -4690,7 +4690,7 @@ pub fn fn_00877960(e: &mut Engine) {
     if e.global::<u32>(REG_SETTING_COLLECTION) == 0 {
         let block = e.call(ALLOCATE_OBJECT, &args![0x114u32]).u32();
         let collection = if block != 0 {
-            fn_008779f0(e, Ptr::new(block)).addr()
+            e.call(0x0087_79f0, &args![block]).u32()
         } else {
             0
         };
@@ -4947,7 +4947,7 @@ pub fn fn_00877e50(e: &mut Engine, this: Ptr<NiTArray>, index: u32, value_slot: 
 pub fn fn_00877f10(e: &mut Engine, this: Ptr, first: u32, second: u32) -> Ptr {
     e.call(0x0040_4920, &args![this, first, second]);
     e.mem.set_u32(this.addr(), 0x0108_39ac);
-    let collection = fn_00877950(e);
+    let collection = e.call(0x0087_7950, &[]).u32();
     e.vcall(collection, 4, &args![this]);
     this
 }
@@ -11151,14 +11151,18 @@ mod tests_third {
         let (_, log) = r.run(0x0087_7960, &args![]);
         assert_eq!(
             log,
-            vec![(0x0040_1000, vec![0x114]), (0x0044_f700, vec![0x5000])]
+            vec![
+                (0x0040_1000, vec![0x114]),
+                (0x0087_79f0, vec![0x5000]),
+                (0x0044_f700, vec![0x5000])
+            ]
         );
         assert_eq!(r.e.global::<u32>(0x0120_4368), 0x5000);
         assert_eq!(r.e.mem.u32(0x5000), 0x0108_2ed8);
         let (_, log) = r.run(0x0087_7960, &args![]);
         assert!(log.is_empty());
         let (ret, log) = r.run(0x0087_7950, &args![]);
-        assert!(log.is_empty());
+        assert_eq!(addrs(&log), vec![0x0087_7960]);
         assert_eq!(ret.u32(), 0x5000);
     }
 

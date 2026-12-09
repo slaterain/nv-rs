@@ -238,7 +238,6 @@ fn world(e: &mut Engine) {
     });
     e.register(0x0040_3c60, |e, a| ret(e.mem.u32(a[0] + 0x5c)));
     e.register(0x0058_6150, |e, a| ret(e.mem.u32(a[0] + 0x9c)));
-    e.register(0x0081_0fd0, |e, a| ret(e.mem.u32(a[0] + 0x98)));
     e.register(0x0040_3c80, |_, a| ret(u32::from(a[0] & a[1] != 0)));
     e.register(0x0040_46b0, |e, a| {
         e.mem.set_u32(a[1], STRINGS + 0x20);
@@ -920,7 +919,7 @@ fn magic_effect_list_costliest_effect() {
         list::costliest_effect(Ptr<list::EffectItemList>, u32, u8) -> u32
     ))
     .magic()
-    .family(&crt::CRT)
+    .goes_by_address(&[0x00ec_62c0])
     .inputs(&[
         Input::Of(WITHOUT_NULLS),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -943,7 +942,7 @@ fn magic_effect_list_associated_skill() {
         list::associated_skill(Ptr<list::EffectItemList>) -> u32
     ))
     .magic()
-    .family(&crt::CRT)
+    .goes_by_address(&[0x00ec_62c0])
     .inputs(&[Input::Of(WITHOUT_NULLS)])
     .setup(|e, case| {
         let (_, list) = the_list(e, case);
@@ -985,8 +984,7 @@ fn magic_effect_list_build_menu_string() {
         list::build_menu_string(Ptr<list::EffectItemList>, u32, u32)
     ))
     .magic()
-    .family(&crt::CRT)
-    .goes_by_address(&[0x007e_0b20, 0x0040_6de0])
+    .goes_by_address(&[0x007e_0b20, 0x0040_6de0, 0x00ec_62c0])
     .inputs(&[
         Input::Of(VARIANTS),
         Input::Of(&[0, 1]),

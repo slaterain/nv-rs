@@ -188,7 +188,7 @@ pub fn fn_005910d0(e: &mut Engine, this: Ptr) {
         let item = e.mem.u32(slot);
         e.call(LIST_REMOVE_HEAD, &args![list]);
         if item != 0 {
-            fn_00591140(e, Ptr::new(item), 1);
+            e.call(0x0059_1140, &args![item, 1u32]);
         }
     }
 }
@@ -231,9 +231,9 @@ pub fn fn_00591320(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, 0x0103_397c);
     e.mem.set_u32(base + 0x18, 0x0103_3964);
-    fn_005913b0(e, this);
+    e.call(0x0059_13b0, &args![this]);
     e.call(0x0046_ffb0, &args![base + 0x28]);
-    fn_00591300(e, Ptr::new(base + 0x18));
+    e.call(0x0059_1300, &args![base + 0x18]);
     e.call(0x0048_3630, &args![this]);
 }
 
@@ -269,7 +269,7 @@ pub fn fn_00591410(e: &mut Engine, this: Ptr) {
         let text = e.call(STRING_TEXT, &args![name]).u32();
         let length = e.call(STRING_LENGTH, &args![name]).u32();
         if e.mem.u8(text.wrapping_add(length).wrapping_sub(1)) as i8 == 0x5c {
-            fn_005917b0(e, this);
+            e.call(0x0059_17b0, &args![this]);
         } else {
             let text = e.call(STRING_TEXT, &args![name]).u32();
             e.with_stack(0x104, |e, path| {
@@ -469,7 +469,7 @@ pub fn fn_00591a40(e: &mut Engine, this: Ptr) -> u32 {
 /// (`00591c80`), then the `TESForm` destructor (`00483630`).
 pub fn fn_00591c20(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0103_3b34);
-    fn_00591c80(e, this);
+    e.call(0x0059_1c80, &args![this]);
     e.call(0x0048_3630, &args![this]);
 }
 
@@ -477,7 +477,7 @@ pub fn fn_00591c20(e: &mut Engine, this: Ptr) {
 /// Takes the radiation stage `this` out of the sorted stage list
 /// (`00592110`).
 pub fn fn_00591c80(e: &mut Engine, this: Ptr) {
-    fn_00592110(e, this.addr());
+    e.call(0x0059_2110, &args![this.addr()]);
 }
 
 // Translated from 00591ca0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -509,7 +509,7 @@ pub fn fn_00591ca0(e: &mut Engine, this: Ptr) {
         e.call(0x0050_f9a0, &args![this, spell]);
     }
     e.call(FORM_SET_FLAG, &args![this, 1u32]);
-    fn_00592010(e, this.addr());
+    e.call(0x0059_2010, &args![this.addr()]);
 }
 
 // Translated from 00591ec0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -729,10 +729,10 @@ pub fn fn_00590d20(e: &mut Engine, this: Ptr, source: u32) {
     e.vcall(this.addr(), 0x18, &args![]);
     let value = e.call(MESSAGE_GET_0055B980, &args![source]).u32();
     e.call(MESSAGE_SET_0086CF00, &args![this, value]);
-    let flag = u8::from(fn_00590d00(e, Ptr::new(source)));
-    fn_00590e80(e, this, flag);
-    let flag = u8::from(fn_00590ed0(e, Ptr::new(source)));
-    fn_00590ef0(e, this, flag);
+    let flag = u8::from(e.call(0x0059_0d00, &args![source]).bool());
+    e.call(0x0059_0e80, &args![this, flag]);
+    let flag = u8::from(e.call(0x0059_0ed0, &args![source]).bool());
+    e.call(0x0059_0ef0, &args![this, flag]);
     let value = e.call(MESSAGE_GET_00639B40, &args![source]).u32();
     e.call(MESSAGE_SET_00409480, &args![this, value]);
     let mut node = e.call(MESSAGE_FIRST_NODE, &args![source]).u32();
@@ -751,7 +751,7 @@ pub fn fn_00590d20(e: &mut Engine, this: Ptr, source: u32) {
             CONDITIONS_COPY,
             &args![copy.wrapping_add(8), item.wrapping_add(8), 0u32],
         );
-        fn_005911d0(e, this, copy);
+        e.call(0x0059_11d0, &args![this, copy]);
     }
     e.call(COPY_ALL_COMPONENTS, &args![this, source]);
 }
@@ -795,15 +795,15 @@ pub fn fn_00590f40(e: &mut Engine, this: Ptr, form: u32) -> bool {
     if form == 0 {
         return true;
     }
-    let other = Ptr::new(form);
+    let other: Ptr = Ptr::new(form);
     let mine = e.call(MESSAGE_GET_0055B980, &args![this]).u32();
     if mine != e.call(MESSAGE_GET_0055B980, &args![other]).u32() {
         return true;
     }
-    if fn_00590d00(e, this) != fn_00590d00(e, other) {
+    if e.call(0x0059_0d00, &args![this]).bool() != e.call(0x0059_0d00, &args![other]).bool() {
         return true;
     }
-    if fn_00590ed0(e, this) != fn_00590ed0(e, other) {
+    if e.call(0x0059_0ed0, &args![this]).bool() != e.call(0x0059_0ed0, &args![other]).bool() {
         return true;
     }
     let mine = e.call(MESSAGE_GET_00639B40, &args![this]).u32();

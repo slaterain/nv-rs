@@ -71,7 +71,7 @@ fn dialogue_command(e: &mut Engine, enabled: u32) {
 // Translated from 0070bbc0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSAudio::UnPauseAllOfType` (Xbox PDB): unpauses mask 0x40000000.
 pub fn bs_audio_un_pause_all_of_type(e: &mut Engine, this: Ptr<BSAudio>) {
-    fn_00ad8540(e, this, 0x4000_0000, 1);
+    e.call(0x00ad_8540, &args![this, 0x4000_0000, 1]);
 }
 
 // Translated from 00ad7020 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -470,7 +470,7 @@ pub fn fn_00ad7e90(e: &mut Engine, _this: Ptr<BSAudio>, value: f32) {
 /// Resets all six secondary manager volumes.
 pub fn fn_00ad7ec0(e: &mut Engine, _this: Ptr<BSAudio>) {
     let p = manager(e);
-    fn_00ad87d0(e, Ptr::new(p));
+    e.call(0x00ad_87d0, &args![Ptr::<()>::new(p)]);
 }
 
 // Translated from 00ad7ee0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -801,6 +801,7 @@ mod tests {
         assert_eq!(
             e.call_log.unwrap(),
             vec![
+                (0x00ad_8540, args![audio, 0x4000_0000u32, 1u32].to_vec()),
                 (MANAGER_INSTANCE, vec![]),
                 (0x00ad_cc10, args![MANAGER, 0x4000_0000u32, 1u32].to_vec())
             ]
@@ -1262,6 +1263,7 @@ mod tests {
         let mut expected = vec![(entry, vec![receiver])];
         if entry == 0x00ad_7ec0 {
             expected.push((MANAGER_INSTANCE, vec![]));
+            expected.push((0x00ad_87d0, args![MANAGER].to_vec()));
         }
         expected.push((MANAGER_VOLUME_CHANGED, vec![MANAGER]));
         assert_eq!(e.call_log.unwrap(), expected);

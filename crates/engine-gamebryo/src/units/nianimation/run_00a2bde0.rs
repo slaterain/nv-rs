@@ -437,7 +437,7 @@ pub fn fn_00a2c420(e: &mut Engine, stream: u32, count: u32) -> u32 {
     }
     let mut key = keys;
     for _ in 0..count {
-        fn_00a2c300(e, key, stream);
+        e.call(0x00a2_c300, &args![key, stream]);
         key = key.wrapping_add(0x40);
     }
     keys
@@ -476,7 +476,7 @@ pub fn fn_00a2caf0(e: &mut Engine, stream: u32, count: u32) -> u32 {
     let keys = allocate_counted(e, count, 0x1c);
     let mut key = keys;
     for _ in 0..count {
-        fn_00a2c9d0(e, key, stream);
+        e.call(0x00a2_c9d0, &args![key, stream]);
         key = key.wrapping_add(0x1c);
     }
     keys
@@ -630,7 +630,10 @@ pub fn fn_00a2c7a0(e: &mut Engine, keys: u32, count: u32) {
         x87_m32(value(e, keys + 0x1c)),
     ));
     let next = x87_quiet_bits(value(e, keys + 0x1c));
-    fn_00a2c6a0(e, keys, x87_quiet_bits(mirrored), next, one, one);
+    e.call(
+        0x00a2_c6a0,
+        &args![keys, x87_quiet_bits(mirrored), next, one, one],
+    );
     let last_index = count - 1;
     let mut previous = keys;
     for _ in 1..last_index {
@@ -645,13 +648,15 @@ pub fn fn_00a2c7a0(e: &mut Engine, keys: u32, count: u32) {
         ));
         let next = x87_quiet_bits(e.mem.u32(previous + 0x3c));
         let prior = x87_quiet_bits(e.mem.u32(previous + 4));
-        fn_00a2c6a0(
-            e,
-            key,
-            prior,
-            next,
-            x87_quiet_bits(before),
-            x87_quiet_bits(after),
+        e.call(
+            0x00a2_c6a0,
+            &args![
+                key,
+                prior,
+                next,
+                x87_quiet_bits(before),
+                x87_quiet_bits(after)
+            ],
         );
         previous = key;
     }
@@ -662,7 +667,10 @@ pub fn fn_00a2c7a0(e: &mut Engine, keys: u32, count: u32) {
         x87_m32(e.mem.u32(before_last)),
     ));
     let prior = x87_quiet_bits(e.mem.u32(before_last));
-    fn_00a2c6a0(e, last, prior, x87_quiet_bits(mirrored), one, one);
+    e.call(
+        0x00a2_c6a0,
+        &args![last, prior, x87_quiet_bits(mirrored), one, one],
+    );
 }
 
 // Translated from 00a2beb0 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -798,19 +806,19 @@ pub fn fn_00a2c130(e: &mut Engine, keys: u32, count: u32, stride: u32) {
         return;
     }
     e.call(KEYS_PREPARE, &args![keys, count, stride]);
-    fn_00a2beb0(e, keys, keys, keys + 0x40);
+    e.call(0x00a2_beb0, &args![keys, keys, keys + 0x40]);
     let last_index = count - 1;
     if last_index > 1 {
         let mut previous = keys;
         for _ in 0..last_index - 1 {
             let key = previous + 0x40;
-            fn_00a2beb0(e, key, previous, previous + 0x80);
+            e.call(0x00a2_beb0, &args![key, previous, previous + 0x80]);
             previous = key;
         }
     }
     let last = (last_index << 6).wrapping_add(keys);
     let before_last = ((count - 2) << 6).wrapping_add(keys);
-    fn_00a2beb0(e, last, before_last, last);
+    e.call(0x00a2_beb0, &args![last, before_last, last]);
 }
 
 // Translated from 00a2e1b0 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -871,7 +879,7 @@ pub fn fn_00a2de70(e: &mut Engine) {
         e.call(UNREGISTER_LOADER, &args![name]);
     }
     e.call(UNREGISTER_POST_PROCESS, &args![0x00a4_2c80u32]);
-    fn_00a2de40(e);
+    e.call(0x00a2_de40, &[]);
     e.call(EXIT_STEP_00A42230, &[]);
     e.call(EXIT_STEP_00A56DF0, &[]);
 }
@@ -1023,7 +1031,7 @@ pub fn fn_00a2c1b0(e: &mut Engine, time: f32, keys_at: u32, count_at: u32) -> bo
     }
     let keys = e.mem.u32(keys_at);
     let count = e.mem.u32(count_at);
-    fn_00a2c130(e, keys, count, 0x40);
+    e.call(0x00a2_c130, &args![keys, count, 0x40]);
     true
 }
 
@@ -1041,7 +1049,7 @@ pub fn fn_00a2c390(e: &mut Engine, stream: u32, key: u32) {
 pub fn fn_00a2c490(e: &mut Engine, stream: u32, keys: u32, count: u32) {
     let mut key = keys;
     for _ in 0..count {
-        fn_00a2c390(e, stream, key);
+        e.call(0x00a2_c390, &args![stream, key]);
         key = key.wrapping_add(0x40);
     }
 }
@@ -1131,7 +1139,7 @@ pub fn fn_00a2c890(e: &mut Engine, time: f32, keys_at: u32, count_at: u32) -> bo
     }
     let keys = e.mem.u32(keys_at);
     let count = e.mem.u32(count_at);
-    fn_00a2c7a0(e, keys, count);
+    e.call(0x00a2_c7a0, &args![keys, count]);
     true
 }
 
@@ -1149,7 +1157,7 @@ pub fn fn_00a2ca60(e: &mut Engine, stream: u32, key: u32) {
 pub fn fn_00a2cb50(e: &mut Engine, stream: u32, keys: u32, count: u32) {
     let mut key = keys;
     for _ in 0..count {
-        fn_00a2ca60(e, stream, key);
+        e.call(0x00a2_ca60, &args![stream, key]);
         key = key.wrapping_add(0x1c);
     }
 }
@@ -1430,7 +1438,7 @@ pub fn fn_00a2dd10(e: &mut Engine, this: u32) {
 /// count word) is given back; answers the block.
 pub fn fn_00a2dd70(e: &mut Engine, this: u32, flags: u32) -> u32 {
     if flags as u8 & 2 == 0 {
-        fn_00a2dd10(e, this + 8);
+        e.call(0x00a2_dd10, &args![this + 8]);
         if flags as u8 & 1 != 0 {
             e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
         }
@@ -1977,11 +1985,13 @@ mod b018_tests {
             vec![vec![0x00a4_2c80]]
         );
         let order: Vec<u32> = e.call_log.as_ref().unwrap().iter().map(|c| c.0).collect();
-        // fn_00a2de40 is a direct call (not in the log): the list is empty here.
+        // 00a2de40 is called by address now (its native version may replace it): the list is
+        // empty here, so it makes no call of its own.
         assert_eq!(
-            &order[order.len() - 3..],
+            &order[order.len() - 4..],
             &[
                 UNREGISTER_POST_PROCESS,
+                0x00a2_de40,
                 EXIT_STEP_00A42230,
                 EXIT_STEP_00A56DF0
             ]

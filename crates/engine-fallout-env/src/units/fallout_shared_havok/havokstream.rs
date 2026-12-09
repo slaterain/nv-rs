@@ -296,19 +296,19 @@ pub fn init_havok_system(e: &mut Engine) {
         let error = if block.is_null() {
             Ptr::NULL
         } else {
-            havok_error_havok_error(e, block)
+            e.call(0x0062_4f90, &args![block]).ptr::<HavokError>()
         };
-        fn_006263c0(e, error.addr());
+        e.call(0x0062_63c0, &args![error.addr()]);
         let block = e.call(HAVOK_OBJECT_ALLOCATE, &args![8u32]).ptr::<()>();
         let factory = if block.is_null() {
             Ptr::NULL
         } else {
-            fn_00624de0(e, block)
+            e.call(0x0062_4de0, &args![block]).ptr::<()>()
         };
-        fn_006263f0(e, factory.addr());
+        e.call(0x0062_63f0, &args![factory.addr()]);
         e.with_stack(0x104, |e, directory| {
             e.call(GET_CURRENT_DIRECTORY, &args![0x104u32, directory]);
-            fn_00624d70(e, error, directory);
+            e.call(0x0062_4d70, &args![error, directory]);
         });
         let mode_word = e.call(UPDATE_MODE_GETTER, &args![UPDATE_MODE_HOLDER]).u32();
         let mode = e.mem.u32(mode_word);
@@ -339,7 +339,7 @@ pub fn fn_00624d70(e: &mut Engine, this: Ptr<HavokError>, path: Ptr) {
 /// Constructor of `HavokStreambufFactory` (the RTTI name of the vtable it
 /// installs): the file system base constructor, then the factory's vtable.
 pub fn fn_00624de0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00624e00(e, this);
+    e.call(0x0062_4e00, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_FACTORY);
     this
 }
@@ -377,7 +377,7 @@ pub fn havok_streambuf_factory_open_reader(e: &mut Engine, _this: Ptr, name: u32
     if block.is_null() {
         Ptr::NULL
     } else {
-        fn_00626000(e, block, name)
+        e.call(0x0062_6000, &args![block, name]).ptr::<()>()
     }
 }
 
@@ -391,7 +391,7 @@ pub fn havok_streambuf_factory_open_writer(e: &mut Engine, _this: Ptr, file_name
     if block.is_null() {
         Ptr::NULL
     } else {
-        havok_file_streambuf_writer_havok_file_streambuf_writer(e, block, file_name)
+        e.call(0x0062_61a0, &args![block, file_name]).ptr::<()>()
     }
 }
 
@@ -403,16 +403,19 @@ pub fn havok_streambuf_factory_open_writer(e: &mut Engine, _this: Ptr, file_name
 /// root directory. Returns `this`.
 // Translation incomplete: 00624f90 - the FS:[0] exception-unwinding frame is not modeled.
 pub fn havok_error_havok_error(e: &mut Engine, this: Ptr<HavokError>) -> Ptr<HavokError> {
-    fn_00625f10(e, this.cast());
+    e.call(0x0062_5f10, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_ERROR);
     e.call(ARRAY_CONSTRUCT, &args![this.byte_add(0x08)]);
-    fn_00626450(e, this.byte_add(HavokError::m_disabledAssertIds.off));
+    e.call(
+        0x0062_6450,
+        &args![this.byte_add(HavokError::m_disabledAssertIds.off)],
+    );
     for id in INITIALLY_DISABLED_IDS {
         let disabled = hk_bool_word(e, false);
-        havok_error_set_enabled(e, this, id, disabled);
+        e.call(0x0062_55d0, &args![this, id, disabled]);
     }
     for line in INITIALLY_DISABLED_LINES {
-        havok_error_disable_report(e, this, Ptr::new(VISUAL_DEBUGGER_FILE), line);
+        e.call(0x0062_5e70, &args![this, VISUAL_DEBUGGER_FILE, line]);
     }
     e.set(this, HavokError::pRootDir, 0);
     this
@@ -431,7 +434,7 @@ pub fn havok_error_set_enabled(e: &mut Engine, this: Ptr<HavokError>, id: u32, e
     if on {
         e.call(MAP_REMOVE, &args![map, id]);
     } else {
-        fn_00626470(e, map, id, 1);
+        e.call(0x0062_6470, &args![map, id, 1]);
     }
 }
 
@@ -441,7 +444,7 @@ pub fn havok_error_set_enabled(e: &mut Engine, this: Ptr<HavokError>, id: u32, e
 /// `result`.
 pub fn havok_error_is_enabled(e: &mut Engine, this: Ptr<HavokError>, result: Ptr, id: u32) -> Ptr {
     let map = this.byte_add(HavokError::m_disabledAssertIds.off);
-    let value = fn_00626490(e, map, id, 0);
+    let value = e.call(0x0062_6490, &args![map, id, 0]).u32();
     e.call(HK_BOOL_CONSTRUCT, &args![result, (value == 0) as u32]);
     result
 }
@@ -449,7 +452,10 @@ pub fn havok_error_is_enabled(e: &mut Engine, this: Ptr<HavokError>, result: Ptr
 // Translated from 00625650 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `HavokError::enableAll` (engine map): clears the disabled-id map.
 pub fn havok_error_enable_all(e: &mut Engine, this: Ptr<HavokError>) {
-    fn_006264d0(e, this.byte_add(HavokError::m_disabledAssertIds.off));
+    e.call(
+        0x0062_64d0,
+        &args![this.byte_add(HavokError::m_disabledAssertIds.off)],
+    );
 }
 
 // Translated from 00625670 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -469,7 +475,7 @@ pub fn havok_error_message(
     line: u32,
 ) -> bool {
     if id == u32::MAX {
-        if !havok_error_is_report_enabled(e, this, Ptr::new(file), line) {
+        if !e.call(0x0062_5c50, &args![this, file, line]).bool() {
             return false;
         }
     } else {
@@ -566,7 +572,7 @@ pub fn havok_error_error_message(
     file: u32,
     line: u32,
 ) {
-    fn_006259f0(e);
+    e.call(0x0062_59f0, &args![]);
     e.call(LOG_PRINT, &args![0u32, LOG_FORMAT, file, line, label, text]);
 }
 
@@ -590,7 +596,7 @@ pub fn havok_error_warning_message(
     file: u32,
     line: u32,
 ) {
-    fn_006259f0(e);
+    e.call(0x0062_59f0, &args![]);
     e.call(LOG_PRINT, &args![1u32, LOG_FORMAT, file, line, label, text]);
 }
 
@@ -606,14 +612,14 @@ pub fn havok_error_program_flow_message(
     file: u32,
     line: u32,
 ) {
-    fn_006259f0(e);
+    e.call(0x0062_59f0, &args![]);
     e.call(LOG_PRINT, &args![2u32, LOG_FORMAT, file, line, label, text]);
 }
 
 // Translated from 00625a80 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `HavokError::showString` (engine map): prints the string at report level 4.
 pub fn havok_error_show_string(e: &mut Engine, _this: Ptr<HavokError>, text: u32) {
-    fn_006259f0(e);
+    e.call(0x0062_59f0, &args![]);
     e.call(LOG_PRINT, &args![4u32, text]);
 }
 
@@ -640,7 +646,7 @@ pub fn havok_error_scalar_deleting_destructor(
     this: Ptr<HavokError>,
     flags: u32,
 ) -> Ptr<HavokError> {
-    fn_00625b40(e, this);
+    e.call(0x0062_5b40, &args![this]);
     if flags & 1 != 0 {
         e.call(REFERENCED_OBJECT_FREE, &args![this]);
     }
@@ -655,8 +661,11 @@ pub fn havok_error_scalar_deleting_destructor(
 pub fn fn_00625b40(e: &mut Engine, this: Ptr<HavokError>) {
     e.mem.set_u32(this.addr(), VTABLE_ERROR);
     let reports = this.byte_add(HavokError::m_disabledReports.off);
-    fn_00625bf0(e, this.cast(), reports);
-    fn_00625bd0(e, this.byte_add(HavokError::m_disabledAssertIds.off));
+    e.call(0x0062_5bf0, &args![this.cast::<()>(), reports]);
+    e.call(
+        0x0062_5bd0,
+        &args![this.byte_add(HavokError::m_disabledAssertIds.off)],
+    );
     e.call(ARRAY_DESTRUCT, &args![reports]);
     e.call(REFERENCED_OBJECT_DESTRUCT, &args![this]);
 }
@@ -664,7 +673,7 @@ pub fn fn_00625b40(e: &mut Engine, this: Ptr<HavokError>) {
 // Translated from 00625bd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Destroys the `hkPointerMap` at `this` (its destructor body, `006264f0`).
 pub fn fn_00625bd0(e: &mut Engine, this: Ptr) {
-    fn_006264f0(e, this);
+    e.call(0x0062_64f0, &args![this]);
 }
 
 // Translated from 00625bf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -681,7 +690,7 @@ pub fn fn_00625bf0(e: &mut Engine, _this: Ptr, array: Ptr) {
             .call(ARRAY_ELEMENT, &args![array, index])
             .ptr::<HkFileLine>();
         let file = e.get(element, HkFileLine::m_file);
-        fn_00626760(e, file);
+        e.call(0x0062_6760, &args![file]);
         index += 1;
     }
 }
@@ -747,8 +756,8 @@ pub fn havok_error_enable_report(e: &mut Engine, this: Ptr<HavokError>, file: Pt
             let report_line = e.get(element, HkFileLine::m_line);
             let same_file = e.call(STR_CASECMP, &args![name, report_file]).i32() == 0;
             if same_file && line == report_line as u32 {
-                fn_00626760(e, report_file);
-                fn_00626680(e, reports, index as u32);
+                e.call(0x0062_6760, &args![report_file]);
+                e.call(0x0062_6680, &args![reports, index as u32]);
                 return;
             }
             index += 1;
@@ -769,7 +778,7 @@ pub fn havok_error_disable_report(e: &mut Engine, this: Ptr<HavokError>, file: P
         let entry = locals.byte_add(0xa0).cast::<HkFileLine>();
         e.set(entry, HkFileLine::m_file, copy);
         e.set(entry, HkFileLine::m_line, line as i32);
-        fn_00626420(e, reports, entry.addr());
+        e.call(0x0062_6420, &args![reports, entry.addr()]);
     });
 }
 
@@ -828,7 +837,7 @@ pub fn fn_00625fe0(e: &mut Engine, this: Ptr) -> Ptr {
 /// installs): the stream reader base, the reader's vtable and `bOwned` = 1.
 /// Its one parameter is never read, and `pFile` is left as the base left it.
 pub fn fn_00626000(e: &mut Engine, this: Ptr, _unused_1: u32) -> Ptr {
-    fn_00625fc0(e, this);
+    e.call(0x0062_5fc0, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_FILE_READER);
     e.set(
         this.cast::<HavokFileStreambufReader>(),
@@ -847,7 +856,7 @@ pub fn havok_file_streambuf_reader_scalar_deleting_destructor(
     this: Ptr<HavokFileStreambufReader>,
     flags: u32,
 ) -> Ptr<HavokFileStreambufReader> {
-    fn_00626060(e, this);
+    e.call(0x0062_6060, &args![this]);
     if flags & 1 != 0 {
         e.call(REFERENCED_OBJECT_FREE, &args![this]);
     }
@@ -927,7 +936,7 @@ pub fn havok_file_streambuf_writer_havok_file_streambuf_writer(
     this: Ptr,
     file_name: u32,
 ) -> Ptr {
-    fn_00625fe0(e, this);
+    e.call(0x0062_5fe0, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_FILE_WRITER);
     let writer = this.cast::<HavokFileStreambufWriter>();
     e.set(writer, HavokFileStreambufWriter::bOwned, 1);
@@ -954,7 +963,7 @@ pub fn havok_file_streambuf_writer_scalar_deleting_destructor(
     this: Ptr<HavokFileStreambufWriter>,
     flags: u32,
 ) -> Ptr<HavokFileStreambufWriter> {
-    fn_00626280(e, this);
+    e.call(0x0062_6280, &args![this]);
     if flags & 1 != 0 {
         e.call(REFERENCED_OBJECT_FREE, &args![this]);
     }

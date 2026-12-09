@@ -272,7 +272,8 @@ pub fn fn_00867f80(e: &mut Engine) {
 /// back to the reference itself, it is only destroyed.
 pub fn garbage_collector_add(e: &mut Engine, object: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_OBJECT, NAME_ADD_OBJECT);
+    e.call(0x008681c0, &args![guard, KIND_OBJECT, NAME_ADD_OBJECT])
+        .ptr::<GarbageCollectorGuard>();
 
     let form = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, object));
     let found = e.call(0x0048_39c0, &args![form]).ptr::<()>();
@@ -318,7 +319,9 @@ pub fn garbage_collector_add(e: &mut Engine, object: Ptr) {
 
         if may_destroy_in_place(e) {
             let model_loader = loader(e);
-            if fn_00868250(e, Ptr::new(model_loader)) {
+            if e.call(0x00868250, &args![Ptr::<()>::new(model_loader)])
+                .bool()
+            {
                 if !object.is_null() {
                     e.vcall(this, 0x10, &args![1u32]);
                 }
@@ -331,7 +334,7 @@ pub fn garbage_collector_add(e: &mut Engine, object: Ptr) {
         }
     }
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -346,7 +349,7 @@ pub fn fn_008681c0(
     name: u32,
 ) -> Ptr<GarbageCollectorGuard> {
     e.set(this, GarbageCollectorGuard::mask, mask);
-    fn_00867f50(e, name);
+    e.call(0x00867f50, &args![name]);
     let active: u32 = e.global(ACTIVE_KINDS);
     e.set(this, GarbageCollectorGuard::bWasSet, active & mask != 0);
     let active: u32 = e.global(ACTIVE_KINDS);
@@ -363,7 +366,7 @@ pub fn fn_00868210(e: &mut Engine, this: Ptr<GarbageCollectorGuard>) {
         let active: u32 = e.global(ACTIVE_KINDS);
         e.set_global(ACTIVE_KINDS, !mask & active);
     }
-    fn_00867f80(e);
+    e.call(0x00867f80, &args![]);
 }
 
 // Translated from 00868250 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -371,7 +374,7 @@ pub fn fn_00868210(e: &mut Engine, this: Ptr<GarbageCollectorGuard>) {
 /// first field points to ([`fn_008691b0`]).
 pub fn fn_00868250(e: &mut Engine, this: Ptr) -> bool {
     let inner = e.mem.u32(this.addr());
-    fn_008691b0(e, Ptr::new(inner))
+    e.call(0x008691b0, &args![Ptr::<()>::new(inner)]).bool()
 }
 
 // Translated from 00868270 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -379,17 +382,18 @@ pub fn fn_00868250(e: &mut Engine, this: Ptr) -> bool {
 /// under the lock, removes `object` from the flag-set array and from the
 /// flag-clear array (at most once from each).
 pub fn garbage_collector_remove(e: &mut Engine, object: u32) {
-    fn_00867f50(e, NAME_REMOVE_OBJECT);
+    e.call(0x00867f50, &args![NAME_REMOVE_OBJECT]);
     for array in [OBJECT_GARBAGE_FLAG_SET, OBJECT_GARBAGE_FLAG_CLEAR] {
         let count = array_size(e, array);
         for index in 0..count {
             if array_pointer_at(e, array, index) == object {
-                fn_008691d0(e, Ptr::new(array), index);
+                e.call(0x008691d0, &args![Ptr::<()>::new(array), index])
+                    .u32();
                 break;
             }
         }
     }
-    fn_00867f80(e);
+    e.call(0x00867f80, &args![]);
 }
 
 // Translated from 00868330 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -398,7 +402,8 @@ pub fn garbage_collector_remove(e: &mut Engine, object: u32) {
 /// then destroys it at once or queues it in [`ANIM_GARBAGE`].
 pub fn garbage_collector_add_ov2(e: &mut Engine, animation: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_ANIM, NAME_ADD_ANIM);
+    e.call(0x008681c0, &args![guard, KIND_ANIM, NAME_ADD_ANIM])
+        .ptr::<GarbageCollectorGuard>();
 
     let animation_address = animation.addr();
     // Animation::ShutdownAllAnimIdles (Xbox PDB)
@@ -432,7 +437,7 @@ pub fn garbage_collector_add_ov2(e: &mut Engine, animation: Ptr) {
         add_pointer(e, ANIM_GARBAGE, ARRAY_ADD_POINTER, animation_address);
     }
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -441,7 +446,8 @@ pub fn garbage_collector_add_ov2(e: &mut Engine, animation: Ptr) {
 /// the effect (as an `NiPointer`) in the flag-set or flag-clear effect array.
 pub fn garbage_collector_add_ov3(e: &mut Engine, effect: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_EFFECT, NAME_ADD_EFFECT);
+    e.call(0x008681c0, &args![guard, KIND_EFFECT, NAME_ADD_EFFECT])
+        .ptr::<GarbageCollectorGuard>();
 
     let array = if thread_flag(e) {
         EFFECT_GARBAGE_FLAG_SET
@@ -450,7 +456,7 @@ pub fn garbage_collector_add_ov3(e: &mut Engine, effect: Ptr) {
     };
     add_ni_pointer(e, array, ARRAY_ADD_EFFECT, effect.addr());
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -461,13 +467,16 @@ pub fn garbage_collector_add_ov3(e: &mut Engine, effect: Ptr) {
 /// nothing allowing an in-place destruction it goes to the flag-set array.
 pub fn garbage_collector_add_ov4(e: &mut Engine, biped: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_BIPED, NAME_ADD_BIPED);
+    e.call(0x008681c0, &args![guard, KIND_BIPED, NAME_ADD_BIPED])
+        .ptr::<GarbageCollectorGuard>();
 
     if may_destroy_in_place(e) {
         let model_loader = loader(e);
-        if fn_00868250(e, Ptr::new(model_loader)) {
+        if e.call(0x00868250, &args![Ptr::<()>::new(model_loader)])
+            .bool()
+        {
             if !biped.is_null() {
-                fn_00418e00(e, biped, 1);
+                e.call(0x00418e00, &args![biped, 1]).ptr::<()>();
             }
             e.call(0x004a_af10, &args![model_loader]);
         } else {
@@ -477,7 +486,7 @@ pub fn garbage_collector_add_ov4(e: &mut Engine, biped: Ptr) {
         add_pointer(e, BIPED_GARBAGE_FLAG_SET, ARRAY_ADD_POINTER, biped.addr());
     }
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -487,10 +496,11 @@ pub fn garbage_collector_add_ov4(e: &mut Engine, biped: Ptr) {
 /// flag-set or flag-clear 3D array.
 pub fn garbage_collector_add_ov5(e: &mut Engine, object: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_ACTOR_3D, NAME_ADD_ACTOR_3D);
+    e.call(0x008681c0, &args![guard, KIND_ACTOR_3D, NAME_ADD_ACTOR_3D])
+        .ptr::<GarbageCollectorGuard>();
 
     if !object.is_null() {
-        fn_00868740(e, object);
+        e.call(0x00868740, &args![object]);
     }
     let array = if thread_flag(e) {
         ACTOR_3D_GARBAGE_FLAG_SET
@@ -499,7 +509,7 @@ pub fn garbage_collector_add_ov5(e: &mut Engine, object: Ptr) {
     };
     add_ni_pointer(e, array, ARRAY_ADD_ACTOR_3D, object.addr());
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -508,7 +518,7 @@ pub fn garbage_collector_add_ov5(e: &mut Engine, object: Ptr) {
 /// `NiAVObject`'s flags) with an interlocked exchange ([`fn_00868770`]).
 pub fn fn_00868740(e: &mut Engine, this: Ptr) {
     let flags = e.mem.u32(this.addr() + 4);
-    fn_00868770(e, this.addr() + 4, flags | 0x4000_0000);
+    e.call(0x00868770, &args![this.addr() + 4, flags | 0x4000_0000]);
 }
 
 // Translated from 00868770 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -525,7 +535,8 @@ pub fn fn_00868770(e: &mut Engine, target: u32, value: u32) {
 /// array.
 pub fn garbage_collector_add_ov6(e: &mut Engine, navmesh_pointer: Ptr) {
     let guard = e.new_object::<GarbageCollectorGuard>();
-    fn_008681c0(e, guard, KIND_NAVMESH, NAME_ADD_NAVMESH);
+    e.call(0x008681c0, &args![guard, KIND_NAVMESH, NAME_ADD_NAVMESH])
+        .ptr::<GarbageCollectorGuard>();
 
     let target = typed_call!(
         leaf::FAMILY,
@@ -541,7 +552,7 @@ pub fn garbage_collector_add_ov6(e: &mut Engine, navmesh_pointer: Ptr) {
     let navmesh = e.call(0x0045_8b50, &args![navmesh_pointer]).u32();
     add_pointer(e, array, SIMPLE_ARRAY_ADD, navmesh);
 
-    fn_00868210(e, guard);
+    e.call(0x00868210, &args![guard]);
     e.mem.free(guard.addr());
 }
 
@@ -554,7 +565,7 @@ pub fn garbage_collector_add_ov6(e: &mut Engine, navmesh_pointer: Ptr) {
 /// times 2 when `00878360` says the frame is slow); destroying needs the
 /// model loader's lock, which is released afterwards.
 pub fn garbage_collector_update(e: &mut Engine) {
-    fn_00867f50(e, NAME_UPDATE);
+    e.call(0x00867f50, &args![NAME_UPDATE]);
     let mut multiplier: u32 = 1;
     let singleton = e.call(0x0044_6ef0, &args![]).u32();
     if e.call(0x0087_8360, &args![singleton]).bool() {
@@ -562,7 +573,7 @@ pub fn garbage_collector_update(e: &mut Engine) {
     }
 
     if array_size(e, ANIM_GARBAGE) != 0 {
-        if fn_00868250(e, Ptr::new(loader(e))) {
+        if e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool() {
             let mut remaining = array_size(e, ANIM_GARBAGE);
             let mut budget = multiplier * 10;
             while remaining != 0 && budget != 0 {
@@ -578,7 +589,7 @@ pub fn garbage_collector_update(e: &mut Engine) {
             e.call(0x004a_af10, &args![model_loader]);
         }
     } else if array_size(e, BIPED_GARBAGE_FLAG_SET) != 0 {
-        if fn_00868250(e, Ptr::new(loader(e))) {
+        if e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool() {
             let mut remaining = array_size(e, BIPED_GARBAGE_FLAG_SET);
             let mut budget = multiplier * 10;
             while remaining != 0 && budget != 0 {
@@ -587,14 +598,18 @@ pub fn garbage_collector_update(e: &mut Engine) {
                 let biped = array_pointer_at(e, BIPED_GARBAGE_FLAG_SET, remaining);
                 e.call(ARRAY_REMOVE_AT, &args![BIPED_GARBAGE_FLAG_SET, remaining]);
                 if biped != 0 {
-                    fn_00418e00(e, Ptr::new(biped), 1);
+                    e.call(0x00418e00, &args![Ptr::<()>::new(biped), 1])
+                        .ptr::<()>();
                 }
             }
             let model_loader = loader(e);
             e.call(0x004a_af10, &args![model_loader]);
         }
     } else if array_size(e, BIPED_GARBAGE_FLAG_CLEAR) != 0 {
-        fn_008694c0(e, BIPED_GARBAGE_FLAG_CLEAR, BIPED_GARBAGE_FLAG_SET);
+        e.call(
+            0x008694c0,
+            &args![BIPED_GARBAGE_FLAG_CLEAR, BIPED_GARBAGE_FLAG_SET],
+        );
         e.call(ARRAY_CLEAR, &args![BIPED_GARBAGE_FLAG_CLEAR]);
     } else if array_size(e, ACTOR_3D_GARBAGE_FLAG_SET) != 0 {
         let mut remaining = array_size(e, ACTOR_3D_GARBAGE_FLAG_SET);
@@ -611,16 +626,22 @@ pub fn garbage_collector_update(e: &mut Engine) {
             );
             if e.call(0x0052_aa80, &args![released, 0u32]).bool() {
                 let object = e.mem.u32(released);
-                fn_00868ce0(e, Ptr::new(object));
+                e.call(0x00868ce0, &args![Ptr::<()>::new(object)]);
             }
             e.call(NI_POINTER_DESTRUCT, &args![released]);
         }
         e.mem.free(released);
     } else if array_size(e, ACTOR_3D_GARBAGE_FLAG_CLEAR) != 0 {
-        fn_00869420(e, ACTOR_3D_GARBAGE_FLAG_CLEAR, ACTOR_3D_GARBAGE_FLAG_SET);
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(ACTOR_3D_GARBAGE_FLAG_CLEAR));
+        e.call(
+            0x00869420,
+            &args![ACTOR_3D_GARBAGE_FLAG_CLEAR, ACTOR_3D_GARBAGE_FLAG_SET],
+        );
+        e.call(
+            0x004dffa0,
+            &args![Ptr::<()>::new(ACTOR_3D_GARBAGE_FLAG_CLEAR)],
+        );
     } else if array_size(e, OBJECT_GARBAGE_FLAG_SET) != 0 {
-        if fn_00868250(e, Ptr::new(loader(e))) {
+        if e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool() {
             let mut remaining = array_size(e, OBJECT_GARBAGE_FLAG_SET);
             let mut budget = multiplier * 0x14;
             let mut references_left: i32 = 1;
@@ -644,7 +665,10 @@ pub fn garbage_collector_update(e: &mut Engine) {
             e.call(0x004a_af10, &args![model_loader]);
         }
     } else if array_size(e, OBJECT_GARBAGE_FLAG_CLEAR) != 0 {
-        fn_008694c0(e, OBJECT_GARBAGE_FLAG_CLEAR, OBJECT_GARBAGE_FLAG_SET);
+        e.call(
+            0x008694c0,
+            &args![OBJECT_GARBAGE_FLAG_CLEAR, OBJECT_GARBAGE_FLAG_SET],
+        );
         e.call(ARRAY_CLEAR, &args![OBJECT_GARBAGE_FLAG_CLEAR]);
     } else if simple_array_size(e, NAVMESH_GARBAGE_FLAG_SET) != 0 {
         let mut remaining = simple_array_size(e, NAVMESH_GARBAGE_FLAG_SET);
@@ -660,11 +684,14 @@ pub fn garbage_collector_update(e: &mut Engine) {
             );
         }
     } else if simple_array_size(e, NAVMESH_GARBAGE_FLAG_CLEAR) != 0 {
-        fn_00869510(e, NAVMESH_GARBAGE_FLAG_CLEAR, NAVMESH_GARBAGE_FLAG_SET);
+        e.call(
+            0x00869510,
+            &args![NAVMESH_GARBAGE_FLAG_CLEAR, NAVMESH_GARBAGE_FLAG_SET],
+        );
         e.call(SIMPLE_ARRAY_CLEAR, &args![NAVMESH_GARBAGE_FLAG_CLEAR, 1u32]);
     }
 
-    fn_00867f80(e);
+    e.call(0x00867f80, &args![]);
 }
 
 // Translated from 00868ce0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -672,7 +699,7 @@ pub fn garbage_collector_update(e: &mut Engine) {
 /// [`fn_00868740`] sets) with an interlocked exchange.
 pub fn fn_00868ce0(e: &mut Engine, this: Ptr) {
     let flags = e.mem.u32(this.addr() + 4);
-    fn_00868770(e, this.addr() + 4, flags & 0xbfff_ffff);
+    e.call(0x00868770, &args![this.addr() + 4, flags & 0xbfff_ffff]);
 }
 
 // Translated from 00868d10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -680,12 +707,14 @@ pub fn fn_00868ce0(e: &mut Engine, this: Ptr) {
 /// array has entries and the model loader's lock can be taken, empties it
 /// under the lock and releases the model loader's lock.
 pub fn garbage_collector_clear_temp_effects(e: &mut Engine) {
-    if array_size(e, EFFECT_GARBAGE_FLAG_SET) != 0 && fn_00868250(e, Ptr::new(loader(e))) {
-        fn_00867f50(e, NAME_CLEAR_TEMP_EFFECTS);
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(EFFECT_GARBAGE_FLAG_SET));
+    if array_size(e, EFFECT_GARBAGE_FLAG_SET) != 0
+        && e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool()
+    {
+        e.call(0x00867f50, &args![NAME_CLEAR_TEMP_EFFECTS]);
+        e.call(0x004dffa0, &args![Ptr::<()>::new(EFFECT_GARBAGE_FLAG_SET)]);
         let model_loader = loader(e);
         e.call(0x004a_af10, &args![model_loader]);
-        fn_00867f80(e);
+        e.call(0x00867f80, &args![]);
     }
 }
 
@@ -702,9 +731,9 @@ pub fn garbage_collector_clear_all(e: &mut Engine, try_lock: u8) {
     }
     let mut locked = true;
     if try_lock != 0 {
-        locked = fn_00867f70(e);
+        locked = e.call(0x00867f70, &args![]).bool();
     } else {
-        fn_00867f50(e, NAME_CLEAR_ALL);
+        e.call(0x00867f50, &args![NAME_CLEAR_ALL]);
     }
     if !locked {
         return;
@@ -715,11 +744,11 @@ pub fn garbage_collector_clear_all(e: &mut Engine, try_lock: u8) {
     e.mem.set_u8(flag_address, 0);
 
     if !fn_00869180(e, KIND_EFFECT) && e.call(0x0078_d1f0, &args![]).bool() {
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(EFFECT_GARBAGE_FLAG_SET));
+        e.call(0x004dffa0, &args![Ptr::<()>::new(EFFECT_GARBAGE_FLAG_SET)]);
         e.call(0x0045_2530, &args![]);
     }
 
-    if !fn_00869180(e, KIND_ANIM) && fn_00868250(e, Ptr::new(loader(e))) {
+    if !fn_00869180(e, KIND_ANIM) && e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool() {
         let count = array_size(e, ANIM_GARBAGE);
         for index in 0..count {
             let animation = array_pointer_at(e, ANIM_GARBAGE, index);
@@ -732,12 +761,13 @@ pub fn garbage_collector_clear_all(e: &mut Engine, try_lock: u8) {
         e.call(0x004a_af10, &args![model_loader]);
     }
 
-    if !fn_00869180(e, KIND_BIPED) && fn_00868250(e, Ptr::new(loader(e))) {
+    if !fn_00869180(e, KIND_BIPED) && e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool() {
         let count = array_size(e, BIPED_GARBAGE_FLAG_SET);
         for index in 0..count {
             let biped = array_pointer_at(e, BIPED_GARBAGE_FLAG_SET, index);
             if biped != 0 {
-                fn_00418e00(e, Ptr::new(biped), 1);
+                e.call(0x00418e00, &args![Ptr::<()>::new(biped), 1])
+                    .ptr::<()>();
             }
         }
         e.call(ARRAY_CLEAR, &args![BIPED_GARBAGE_FLAG_SET]);
@@ -755,14 +785,18 @@ pub fn garbage_collector_clear_all(e: &mut Engine, try_lock: u8) {
             );
             if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot)) != 0 {
                 let object = array_pointer_at(e, ACTOR_3D_GARBAGE_FLAG_SET, index);
-                fn_00868ce0(e, Ptr::new(object));
+                e.call(0x00868ce0, &args![Ptr::<()>::new(object)]);
             }
             index += 1;
         }
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(ACTOR_3D_GARBAGE_FLAG_SET));
+        e.call(
+            0x004dffa0,
+            &args![Ptr::<()>::new(ACTOR_3D_GARBAGE_FLAG_SET)],
+        );
     }
 
-    if !fn_00869180(e, KIND_OBJECT) && fn_00868250(e, Ptr::new(loader(e))) {
+    if !fn_00869180(e, KIND_OBJECT) && e.call(0x00868250, &args![Ptr::<()>::new(loader(e))]).bool()
+    {
         // Each destructor removes its reference from the array again.
         while array_size(e, OBJECT_GARBAGE_FLAG_SET) != 0 {
             let reference = array_pointer_at(e, OBJECT_GARBAGE_FLAG_SET, 0);
@@ -787,19 +821,40 @@ pub fn garbage_collector_clear_all(e: &mut Engine, try_lock: u8) {
 
     e.mem.set_u8(flag_address, saved_flag);
     if e.mem.u8(flag_address) != 0 {
-        fn_008694c0(e, OBJECT_GARBAGE_FLAG_CLEAR, OBJECT_GARBAGE_FLAG_SET);
+        e.call(
+            0x008694c0,
+            &args![OBJECT_GARBAGE_FLAG_CLEAR, OBJECT_GARBAGE_FLAG_SET],
+        );
         e.call(ARRAY_CLEAR, &args![OBJECT_GARBAGE_FLAG_CLEAR]);
-        fn_00869420(e, ACTOR_3D_GARBAGE_FLAG_CLEAR, ACTOR_3D_GARBAGE_FLAG_SET);
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(ACTOR_3D_GARBAGE_FLAG_CLEAR));
-        fn_008694c0(e, BIPED_GARBAGE_FLAG_CLEAR, BIPED_GARBAGE_FLAG_SET);
+        e.call(
+            0x00869420,
+            &args![ACTOR_3D_GARBAGE_FLAG_CLEAR, ACTOR_3D_GARBAGE_FLAG_SET],
+        );
+        e.call(
+            0x004dffa0,
+            &args![Ptr::<()>::new(ACTOR_3D_GARBAGE_FLAG_CLEAR)],
+        );
+        e.call(
+            0x008694c0,
+            &args![BIPED_GARBAGE_FLAG_CLEAR, BIPED_GARBAGE_FLAG_SET],
+        );
         e.call(ARRAY_CLEAR, &args![BIPED_GARBAGE_FLAG_CLEAR]);
-        fn_00869560(e, EFFECT_GARBAGE_FLAG_CLEAR, EFFECT_GARBAGE_FLAG_SET);
-        ni_t_array_ni_pointer_bs_temp_effect_remove_all(e, Ptr::new(EFFECT_GARBAGE_FLAG_CLEAR));
-        fn_00869510(e, NAVMESH_GARBAGE_FLAG_CLEAR, NAVMESH_GARBAGE_FLAG_SET);
+        e.call(
+            0x00869560,
+            &args![EFFECT_GARBAGE_FLAG_CLEAR, EFFECT_GARBAGE_FLAG_SET],
+        );
+        e.call(
+            0x004dffa0,
+            &args![Ptr::<()>::new(EFFECT_GARBAGE_FLAG_CLEAR)],
+        );
+        e.call(
+            0x00869510,
+            &args![NAVMESH_GARBAGE_FLAG_CLEAR, NAVMESH_GARBAGE_FLAG_SET],
+        );
         e.call(SIMPLE_ARRAY_CLEAR, &args![NAVMESH_GARBAGE_FLAG_CLEAR, 1u32]);
     }
     e.set_global(CLEARING_ALL, 0u8);
-    fn_00867f80(e);
+    e.call(0x00867f80, &args![]);
 }
 
 // Translated from 00869180 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1143,7 +1198,7 @@ mod tests {
             Ret::default()
         });
         e.register(ARRAY_REMOVE_AT, |e, a| {
-            returns(fn_008691d0(e, Ptr::new(a[0]), a[1]))
+            returns(e.call(0x008691d0, &args![Ptr::<()>::new(a[0]), a[1]]).u32())
         });
         e.register(SIMPLE_ARRAY_CLEAR, |e, a| {
             e.mem.set_u32(a[0] + 8, 0);
@@ -1191,7 +1246,7 @@ mod tests {
         // Objects: the destructor removes the reference from the arrays, as
         // the game's does; slot 0x100 answers the value stored at +8.
         e.register(DESTRUCTOR_TARGET, |e, a| {
-            garbage_collector_remove(e, a[0]);
+            e.call(0x00868270, &args![a[0]]);
             Ret::default()
         });
         e.register(QUALIFIES_TARGET, |e, a| returns(e.mem.u32(a[0] + 8)));

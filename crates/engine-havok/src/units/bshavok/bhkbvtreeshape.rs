@@ -316,7 +316,7 @@ pub fn bhk_bv_tree_shape_link(e: &mut Engine, this: Ptr<BhkBvTreeShape>, link: u
             e.call(INTERLOCKED_INCREMENT, &args![wrapped + 4]);
         }
     } else {
-        fn_00ca5080(e, this);
+        e.call(0x00ca_5080, &args![this]);
     }
     e.call(SHAPE_LINK, &args![this, link]);
 }

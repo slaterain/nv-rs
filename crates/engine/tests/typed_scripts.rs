@@ -60,7 +60,6 @@ const LOOKUP_FORM_BY_ID: u32 = 0x0048_39c0;
 const FORM_TYPE_OF: u32 = 0x0040_1170;
 const FORM_FLAG_BIT_3: u32 = 0x0040_13e0;
 const GLOBAL_VALUE_OF: u32 = 0x0052_6ac0;
-const QUEST_SCRIPT_LOCALS: u32 = 0x0059_e300;
 const REFERENCE_SCRIPT_VARIABLES: u32 = 0x0056_73e0;
 const EXTRA_LIST_REFERENCE_POINTER: u32 = 0x0041_c8d0;
 const INVENTORY_ITEM_OF: u32 = 0x0057_6260;
@@ -172,9 +171,6 @@ fn world(e: &mut Engine) {
             f64::from(f32::from_bits(e.mem.u32(a[0] + 0x24)))
         })
     });
-    e.register(QUEST_SCRIPT_LOCALS, |e, _| {
-        ret(e.mem.u32(ANSWER_QUEST_LOCALS))
-    });
     e.register(REFERENCE_SCRIPT_VARIABLES, |e, _| {
         ret(e.mem.u32(ANSWER_REF_VARS))
     });
@@ -247,7 +243,7 @@ fn locals(e: &mut Engine) -> u32 {
 
 /// A form of `kind` with flags.
 fn form(e: &mut Engine, kind: u8, flags: u32) -> u32 {
-    let f = e.mem.alloc(0x40);
+    let f = e.mem.alloc(0x60);
     e.mem.set_u8(f + 4, kind);
     e.mem.set_u32(f + 8, flags);
     e.mem.set_u32(f + 0xc, 0x0012_3456);
@@ -307,6 +303,8 @@ fn script_world(e: &mut Engine, script_flags: u32) -> ScriptWorld {
     ];
     let script = script(e, &objects, script_flags);
     let other_locals = self::locals(e);
+    // The quest's script locals pointer, read by the typed 0059e300.
+    e.mem.set_u32(quest + 0x5c, other_locals);
     e.mem.set_u32(ANSWER_LOOKUP, actor);
     e.mem.set_u32(ANSWER_QUEST_LOCALS, other_locals);
     e.mem.set_u32(ANSWER_REF_VARS, other_locals);

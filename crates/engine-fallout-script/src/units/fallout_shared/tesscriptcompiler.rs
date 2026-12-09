@@ -697,7 +697,8 @@ pub fn script_compiler_get_next_expression(e: &mut Engine, _this: Ptr, data: Ptr
     };
     let number = word_at(e, base, 0x1c).wrapping_add(1);
     e.mem.set_u32(line, number);
-    let read = script_compiler_get_next_line(e, data, Ptr::new(line));
+    // xNVSE overrides the line reader (overridable.tsv), so the call goes through its address.
+    let read = e.call(0x005a_f3f0, &args![data, line]).u32();
     if read == 0 {
         let error = word_at(e, line, 0x418);
         e.mem.set_u32(base.wrapping_add(0x14), error);

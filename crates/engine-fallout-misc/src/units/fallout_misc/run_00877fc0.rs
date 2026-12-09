@@ -169,13 +169,13 @@ pub fn fn_00878080(e: &mut Engine, this: Ptr<MemoryLevelManager>, _unused_1: u32
         return;
     }
     let manager = e.call(GET_MEMORY_MANAGER, &[]).ptr::<()>();
-    if fn_00878110(e, manager) != 0 {
+    if e.call(0x0087_8110, &args![manager]).u32() != 0 {
         e.with_stack(1, |e, flag| {
             e.mem.set_u8(flag.addr(), 1);
             let mut level = 0u32;
             loop {
                 let manager = e.call(GET_MEMORY_MANAGER, &[]).ptr::<()>();
-                if level > fn_00878110(e, manager) {
+                if level > e.call(0x0087_8110, &args![manager]).u32() {
                     break;
                 }
                 let manager = e.call(GET_MEMORY_MANAGER, &[]).u32();
@@ -184,7 +184,7 @@ pub fn fn_00878080(e: &mut Engine, this: Ptr<MemoryLevelManager>, _unused_1: u32
             }
         });
         let manager = e.call(GET_MEMORY_MANAGER, &[]).ptr::<()>();
-        fn_00878130(e, manager);
+        e.call(0x0087_8130, &args![manager]);
     }
     e.call(LEAVE_CRITICAL_SECTION, &args![lock]);
 }
@@ -230,9 +230,9 @@ pub fn fn_00878160(
     }
     e.set(scope, FreeScope::pair_started, first_flag);
     e.set(scope, FreeScope::second_flag, second_flag);
-    let limit = fn_008781f0(e);
+    let limit = e.call(0x0087_81f0, &[]).u32();
     e.set(scope, FreeScope::saved_limit, limit);
-    fn_008781e0(e, LIMIT_WHILE_OPEN);
+    e.call(0x0087_81e0, &args![LIMIT_WHILE_OPEN]);
     e.call(SCOPE_OPEN_CALL, &[]);
 }
 
@@ -248,7 +248,7 @@ pub fn fn_00878200(e: &mut Engine, scope: Ptr<FreeScope>) {
         e.call(PAIR_END, &[]);
     }
     let limit = e.get(scope, FreeScope::saved_limit);
-    fn_008781e0(e, limit);
+    e.call(0x0087_81e0, &args![limit]);
     if e.get(scope, FreeScope::pair_started) != 0 {
         let object = e.call(PAIR_OBJECT, &[]).u32();
         e.call(PAIR_OBJECT_END, &args![object]);
@@ -406,7 +406,13 @@ mod tests {
         let addresses: Vec<u32> = e.call_log.take().unwrap().iter().map(|c| c.0).collect();
         assert_eq!(
             addresses,
-            [0x0087_8080, 0x0044_b130, 0x0040_1020, 0x0082_f1f0]
+            [
+                0x0087_8080,
+                0x0044_b130,
+                0x0040_1020,
+                0x0087_8110,
+                0x0082_f1f0
+            ]
         );
     }
 
@@ -455,6 +461,8 @@ mod tests {
                 (0x0065_2160, vec![]),
                 (0x0043_c4b0, vec![]),
                 (0x004a_0370, vec![0x0600_0000]),
+                (0x0087_81f0, vec![]),
+                (0x0087_81e0, vec![0x7fff_ffff]),
                 (0x0070_3980, vec![]),
             ]
         );
@@ -470,7 +478,16 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x0087_8160, &[plain, 0, 9, 0]);
         let addresses: Vec<u32> = e.call_log.take().unwrap().iter().map(|c| c.0).collect();
-        assert_eq!(addresses, [0x0087_8160, 0x00c3_e310, 0x0070_3980]);
+        assert_eq!(
+            addresses,
+            [
+                0x0087_8160,
+                0x00c3_e310,
+                0x0087_81f0,
+                0x0087_81e0,
+                0x0070_3980
+            ]
+        );
         assert_eq!(e.mem.u8(plain + 3), 0);
         assert_eq!(e.mem.u8(plain + 4), 9);
         assert_eq!(e.mem.u8(plain + 5), 0);
@@ -494,6 +511,7 @@ mod tests {
                 (0x00a5_b460, vec![]),
                 (0x00aa_7030, vec![]),
                 (0x0065_2190, vec![]),
+                (0x0087_81e0, vec![77]),
                 (0x0043_c4b0, vec![]),
                 (0x004a_03c0, vec![0x0600_0000]),
                 (0x00c3_e340, vec![0x0500_0000]),
@@ -508,7 +526,13 @@ mod tests {
         let addresses: Vec<u32> = e.call_log.take().unwrap().iter().map(|c| c.0).collect();
         assert_eq!(
             addresses,
-            [0x0087_8200, 0x00a5_b460, 0x00aa_7030, 0x00c3_e340]
+            [
+                0x0087_8200,
+                0x00a5_b460,
+                0x00aa_7030,
+                0x0087_81e0,
+                0x00c3_e340
+            ]
         );
         assert_eq!(e.mem.u32(0x011a_95fc), 0);
     }

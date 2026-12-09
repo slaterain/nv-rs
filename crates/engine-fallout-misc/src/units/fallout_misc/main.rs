@@ -269,7 +269,7 @@ pub fn fn_0086a580(e: &mut Engine, text: u32, caption: u32, flags: u32) -> i32 {
         first_text = e.call(GET_POOLED_TEXT, &args![BUTTON_TEXT_FIRST]).u32();
     }
     let opened = if style != 2 && style != 0 {
-        let context = fn_0086a820(e);
+        let context = e.call(0x0086_a820, &args![]).u32();
         e.call(
             SHOW_MESSAGE_MENU,
             &args![
@@ -554,11 +554,11 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     e.call(0x00bc_2940, &args![]);
     e.call(0x0045_b020, &args![]);
     e.call(0x0040_4f30, &args![0x3bu32]);
-    fn_0086bde0(e, 0x0086_a050);
-    fn_0086bcd0(e, 0x00b4_dfb0);
-    fn_0086bcc0(e, 1);
+    e.call(0x0086_bde0, &args![0x0086_a050u32]);
+    e.call(0x0086_bcd0, &args![0x00b4_dfb0u32]);
+    e.call(0x0086_bcc0, &args![1u8]);
     e.call(0x00c3_a6d0, &args![]);
-    fn_0086bd70(e);
+    e.call(0x0086_bd70, &args![]);
 
     let scope = at(LOCAL_SCOPE);
     e.call(
@@ -658,13 +658,13 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
         let pooled = e.call(GET_POOLED_TEXT, &args![0x011d_ece4u32]).u32();
         e.call(0x00af_dc60, &args![block, pooled, setting_value, 0u32]);
     }
-    fn_0086bce0(e, 0x0105_bb14);
+    e.call(0x0086_bce0, &args![0x0105_bb14u32]);
     open_log_files(e, 1);
 
     scope_begin(e, scope, 0x18, 0x992);
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
     let system = e.call(0x00af_f100, &args![]).u32();
-    fn_0086bda0(e, Ptr::new(system));
+    e.call(0x0086_bda0, &args![system]);
     e.call(0x0040_4f70, &args![scope]);
     scope_begin(e, scope, 0x13, 0x99c);
     e.call(0x0087_6d20, &args![]);
@@ -739,10 +739,10 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     let renderer = e.call(GET_RENDERER, &args![]).u32();
     e.call(0x004a_0370, &args![renderer]);
     let renderer = e.call(GET_RENDERER, &args![]).u32();
-    fn_0086bbd0(e, Ptr::new(renderer), 0x005d_4a40, 0);
+    e.call(0x0086_bbd0, &args![renderer, 0x005d_4a40, 0]);
     let renderer = e.call(GET_RENDERER, &args![]).u32();
-    fn_0086bae0(e, Ptr::new(renderer), 0x0087_2570, 0);
-    main_shader_init(e);
+    e.call(0x0086_bae0, &args![renderer, 0x0087_2570, 0]);
+    e.call(0x0086_bf70, &args![]);
     let main_object = e.global::<u32>(MAIN_OBJECT);
     e.call(0x0086_d590, &args![main_object]);
     e.call(0x0070_2250, &args![1u32]);
@@ -750,7 +750,7 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     let main_object = e.global::<u32>(MAIN_OBJECT);
     e.call(0x0087_1c90, &args![main_object, 1u32]);
     e.call(0x006a_2920, &args![]);
-    fn_0086c010(e);
+    e.call(0x0086_c010, &args![]);
     let renderer = e.call(GET_RENDERER, &args![]).u32();
     e.call(0x004a_03c0, &args![renderer]);
     e.call(0x0086_6ff0, &args![]);
@@ -767,10 +767,10 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     e.call(0x0086_cf20, &args![main_object, object]);
     let object = e.call(0x0045_c670, &args![]).u32();
     let animation_data = e.call(0x0066_29f0, &args![object]).u32();
-    fn_0086be90(e, animation_data);
+    e.call(0x0086_be90, &args![animation_data]);
     let object = e.call(0x0045_c670, &args![]).u32();
     let animation_data = e.call(0x0066_29f0, &args![object]).u32();
-    fn_0086be80(e, animation_data);
+    e.call(0x0086_be80, &args![animation_data]);
     let processors = e.call(SETTING_INT_PTR, &args![0x011c_3ea4u32]).u32();
     if e.mem.i32(processors) > 1 {
         let manager = e.call(0x0071_3d80, &args![]).u32();
@@ -885,9 +885,9 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
             let frame_result = e.vcall(device, 0xc, &args![]).i32();
             if frame_result < 0 {
                 let renderer = e.call(GET_RENDERER, &args![]).u32();
-                fn_0086ba10(e, Ptr::new(renderer));
+                e.call(0x0086_ba10, &args![renderer]);
                 let renderer = e.call(GET_RENDERER, &args![]).u32();
-                fn_0086ba90(e, Ptr::new(renderer));
+                e.call(0x0086_ba90, &args![renderer]);
                 e.call(API_SLEEP, &args![0x32u32]);
             } else {
                 let main_object = e.global::<u32>(MAIN_OBJECT);
@@ -915,7 +915,7 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
         } else {
             if !background {
                 background = true;
-                if fn_0086bdf0(e) == 0 {
+                if e.call(0x0086_bdf0, &args![]).u8() == 0 {
                     let thread = e.call(API_GET_CURRENT_THREAD_ID, &args![]).u32();
                     let main_object = e.global::<u32>(MAIN_OBJECT);
                     let main_thread = e.call(GET_MAIN_THREAD_ID, &args![main_object]).u32();
@@ -965,7 +965,7 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     release_held_texture(e, 0x011d_ed3c);
     release_held_texture(e, 0x011d_ec64);
     release_held_texture(e, 0x011d_eb38);
-    fn_0086bea0(e, 0);
+    e.call(0x0086_bea0, &args![0u32]);
     if e.call(0x0068_3a60, &args![]).u32() != 0 {
         e.call(0x00a8_19e0, &args![]);
     }
@@ -984,7 +984,7 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes)) != 0 {
         let tes = e.global::<u32>(0x011d_ea10);
         let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes));
-        fn_0086be30(e, object);
+        e.call(0x0086_be30, &args![object]);
     }
     e.call(0x004e_0800, &args![]);
     e.call(0x004d_ef20, &args![]);
@@ -1004,9 +1004,9 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     }
     let tes = e.global::<u32>(0x011d_ea10);
     if tes != 0 {
-        fn_0086bee0(e, Ptr::new(tes), 1);
+        e.call(0x0086_bee0, &args![tes, 1u32]);
     }
-    fn_0086beb0(e);
+    e.call(0x0086_beb0, &args![]);
     let path_manager = e.call(0x0047_d0b0, &args![]).u32();
     e.call(0x006e_b980, &args![path_manager]);
     e.call(0x0065_1ab0, &args![]);
@@ -1017,14 +1017,14 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     e.call(0x0052_6eb0, &args![]);
     // EffectSettingCollection::Reset (Xbox PDB)
     e.call(0x0040_8de0, &args![]);
-    fn_0086bdd0(e);
+    e.call(0x0086_bdd0, &args![]);
     let second_object = e.global::<u32>(0x011d_8804);
     if second_object != 0 {
-        fn_0086bf10(e, Ptr::new(second_object), 1);
+        e.call(0x0086_bf10, &args![second_object, 1u32]);
     }
     let main_object = e.global::<u32>(MAIN_OBJECT);
     if main_object != 0 {
-        fn_0086bf40(e, Ptr::new(main_object), 1);
+        e.call(0x0086_bf40, &args![main_object, 1u32]);
     }
     e.set_global(MAIN_OBJECT, 0u32);
     let system = e.call(0x00af_f100, &args![]).u32();
@@ -1034,15 +1034,15 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
     let object = e.call(0x004d_e490, &args![]).u32();
     e.call(0x005e_01b0, &args![object, package]);
     let renderer = e.call(GET_RENDERER, &args![]).u32();
-    fn_0086bb20(e, Ptr::new(renderer), 0x0087_2570);
+    e.call(0x0086_bb20, &args![renderer, 0x0087_2570]);
     let renderer = e.call(GET_RENDERER, &args![]).u32();
-    fn_0086bc10(e, Ptr::new(renderer), 0x005d_4a40);
+    e.call(0x0086_bc10, &args![renderer, 0x005d_4a40]);
     e.call(0x006a_29a0, &args![]);
     e.call(0x00a6_2090, &args![]);
     e.call(0x00bc_2960, &args![]);
     // Renderer::Kill (Xbox PDB)
     e.call(0x004d_a4d0, &args![1u32]);
-    fn_0086bd00(e);
+    e.call(0x0086_bd00, &args![]);
     e.call(0x0045_b050, &args![]);
     e.call(0x00c5_d520, &args![]);
     e.call(0x004b_8cf0, &args![]);
@@ -1065,7 +1065,7 @@ fn run_main(e: &mut Engine, ebp: u32, instance: u32) -> u32 {
 /// Starts an off-screen frame on the renderer `this`: only when its frame state is 0 and its
 /// virtual method at +0x17C accepts, the state becomes 2. Returns whether it did.
 pub fn fn_0086ba10(e: &mut Engine, this: Ptr) -> bool {
-    if !fn_0086ba60(e, this, 0x0108_2acc, 0) {
+    if !e.call(0x0086_ba60, &args![this, 0x0108_2acc, 0]).bool() {
         return false;
     }
     if !e.vcall(this.addr(), 0x17c, &args![]).bool() {
@@ -1086,7 +1086,7 @@ pub fn fn_0086ba60(e: &mut Engine, this: Ptr, _unused_1: u32, expected: u32) -> 
 /// Ends an off-screen frame on the renderer `this`: only when its frame state is 2 and its
 /// virtual method at +0x180 accepts, the state becomes 0. Returns whether it did.
 pub fn fn_0086ba90(e: &mut Engine, this: Ptr) -> bool {
-    if !fn_0086ba60(e, this, 0x0108_2ae0, 2) {
+    if !e.call(0x0086_ba60, &args![this, 0x0108_2ae0, 2]).bool() {
         return false;
     }
     if !e.vcall(this.addr(), 0x180, &args![]).bool() {
@@ -1150,7 +1150,7 @@ pub fn fn_0086bae0(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
 /// Removes `key` and its partner from the renderer's first pair of arrays (+0xAD4 / +0xAE4).
 /// Returns whether it was found.
 pub fn fn_0086bb20(e: &mut Engine, this: Ptr, key: u32) -> bool {
-    let index = fn_0086bb70(e, this, key);
+    let index = e.call(0x0086_bb70, &args![this, key]).u32();
     if index == u32::MAX {
         return false;
     }
@@ -1176,7 +1176,7 @@ pub fn fn_0086bbd0(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
 /// Removes `key` and its partner from the renderer's second pair of arrays (+0xAF4 / +0xB04).
 /// Returns whether it was found.
 pub fn fn_0086bc10(e: &mut Engine, this: Ptr, key: u32) -> bool {
-    let index = fn_0086bc60(e, this, key);
+    let index = e.call(0x0086_bc60, &args![this, key]).u32();
     if index == u32::MAX {
         return false;
     }
@@ -1225,7 +1225,7 @@ pub fn fn_0086bce0(e: &mut Engine, argument: u32) {
 pub fn fn_0086bd00(e: &mut Engine) {
     let object = e.global::<u32>(OBJECT_AT_011F81DC);
     if object != 0 {
-        fn_0086bd40(e, Ptr::new(object), 1);
+        e.call(0x0086_bd40, &args![object, 1u32]);
     }
 }
 
@@ -1239,7 +1239,7 @@ pub fn fn_0086bd40(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translated from 0086bd70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Stores `00b013f0` into the global at `011f6224` (through [`fn_0086bd90`]).
 pub fn fn_0086bd70(e: &mut Engine) {
-    fn_0086bd90(e, 0x00b0_13f0);
+    e.call(0x0086_bd90, &args![0x00b0_13f0u32]);
 }
 
 // Translated from 0086bd90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1358,9 +1358,9 @@ pub fn fn_0086bf40(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 pub fn main_shader_init(e: &mut Engine) {
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words 0x0108_2af4u32);
     e.call(0x005c_5a60, &args![0u32]);
-    fn_0086bff0(e, 0x0086_a480);
+    e.call(0x0086_bff0, &args![0x0086_a480u32]);
     let value = setting_byte(e, 0x011d_ed68) as u8;
-    fn_0086c000(e, value);
+    e.call(0x0086_c000, &args![value]);
     let value = setting_byte(e, 0x011d_eea8) as u8;
     e.set_global(0x011f_9443, value);
     let value = e.call(0x0045_0410, &args![0x011d_ec18u32]).f32();
@@ -1400,9 +1400,9 @@ pub fn fn_0086c010(e: &mut Engine) {
         let value = e.call(0x0086_c110, &args![]).f32();
         e.call(0x0086_c150, &args![value]);
     } else {
-        let value = fn_0086c0c0(e);
+        let value = e.call(0x0086_c0c0, &args![]).f32();
         e.call(0x0086_c140, &args![value]);
-        let value = fn_0086c0d0(e);
+        let value = e.call(0x0086_c0d0, &args![]).f32();
         e.call(0x0086_c150, &args![value]);
         let value = e.call(0x0086_c0e0, &args![]).f32();
         e.set_global(0x011a_dbcc, value);
@@ -1602,9 +1602,9 @@ pub fn fn_0086c150(e: &mut Engine, value: f32) {
 pub fn main_main(e: &mut Engine, this: Ptr, window: u32, instance: u32) -> Ptr {
     let base = this.addr();
     e.call(0x00aa_53f0, &args![base + 0x18]);
-    fn_0086c620(e, Ptr::new(base + 0x28), base + 0x18, 0x0087_b990);
+    e.call(0x0086_c620, &args![base + 0x28, base + 0x18, 0x0087_b990]);
     e.call(0x00aa_53f0, &args![base + 0x50]);
-    fn_0086c620(e, Ptr::new(base + 0x60), base + 0x50, 0x0087_b990);
+    e.call(0x0086_c620, &args![base + 0x60, base + 0x50, 0x0087_b990]);
     for offset in [0x88u32, 0x8c, 0x90, 0x94, 0x98, 0xa0] {
         e.call(0x0063_3c90, &args![base + offset, 0u32]);
     }
@@ -1654,8 +1654,8 @@ pub fn main_main(e: &mut Engine, this: Ptr, window: u32, instance: u32) -> Ptr {
         .u32();
     if e.mem.i32(count) > 1 {
         e.call(0x0087_b8d0, &args![base + 0x28, base + 0x60]);
-        bs_packed_task_queue_thread_begin_input(e, Ptr::new(base + 0x28));
-        bs_packed_task_queue_thread_begin_input(e, Ptr::new(base + 0x60));
+        e.call(0x0086_c600, &args![base + 0x28]);
+        e.call(0x0086_c600, &args![base + 0x60]);
     }
     // The setting is looked up once more and the result is not used.
     e.call(SETTING_INT_PTR, &args![PROCESSOR_COUNT_SETTING]);
@@ -1672,12 +1672,12 @@ pub fn main_main(e: &mut Engine, this: Ptr, window: u32, instance: u32) -> Ptr {
             SCOPE_CONSTRUCT,
             &args![scope, 0xdu32, 1u32, 0x0108_29c4u32, 0xdc6u32],
         );
-        fn_0086c790(e, instance);
+        e.call(0x0086_c790, &args![instance]);
         let object = e.call(0x007f_df30, &args![]).u32();
         e.call(0x00a2_2ef0, &args![object]);
         e.call(SCOPE_END, &args![scope]);
         scope_begin(e, scope, 0xb, 0xdd5);
-        fn_0086ce40(e, this);
+        e.call(0x0086_ce40, &args![this]);
         e.call(SCOPE_END, &args![scope]);
         e.call(SCOPE_DESTROY, &args![scope]);
     });
@@ -1698,7 +1698,7 @@ pub fn bs_packed_task_queue_thread_begin_input(e: &mut Engine, this: Ptr) {
 /// frame is not translated.)
 pub fn fn_0086c620(e: &mut Engine, this: Ptr, base: u32, value: u32) -> Ptr {
     e.call(0x0087_7a80, &args![this, base]);
-    fn_0086c6a0(e, Ptr::new(this.addr() + 0x14), 0, 100);
+    e.call(0x0086_c6a0, &args![this.addr() + 0x14, 0u32, 100u32]);
     e.mem.set_u32(this.addr() + 0x20, value);
     e.mem.set_u8(this.addr() + 0x24, 0);
     this
@@ -1723,7 +1723,7 @@ pub fn fn_0086c6a0(e: &mut Engine, this: Ptr, initial: u32, maximum: u32) -> Ptr
 /// destructor of the semaphore wrapper at +0x14 (`0055a2d0`) and then the base destructor
 /// (`00877ac0`). The SEH frame of the original is not translated.
 pub fn fn_0086c6e0(e: &mut Engine, this: Ptr) {
-    fn_0086c750(e, this);
+    e.call(0x0086_c750, &args![this]);
     e.call(0x0055_a2d0, &args![this.addr() + 0x14]);
     e.call(0x0087_7ac0, &args![this]);
 }
@@ -1744,7 +1744,7 @@ pub fn fn_0086c750(e: &mut Engine, this: Ptr) {
 pub fn fn_0086c790(e: &mut Engine, argument: u32) {
     let old = e.global::<u32>(TASK_OBJECT);
     if old != 0 {
-        fn_0086c850(e, Ptr::new(old), 1);
+        e.call(0x0086_c850, &args![old, 1u32]);
     }
     let created = allocate_and_construct(e, ALLOCATE_OBJECT, 0x1c04, |e, block| {
         e.call(0x00a2_2660, &args![block, argument]).u32()
@@ -1778,7 +1778,7 @@ pub fn fn_0086c880(e: &mut Engine, this: Ptr) {
     e.set_global(LOD_ROOT_NODE, 0u32);
     e.set_global(OBJECT_LOD_ROOT_NODE, 0u32);
     e.set_global(WATER_LOD_NODE, 0u32);
-    fn_0086cdf0(e);
+    e.call(0x0086_cdf0, &args![]);
     let held = pointer_get(e, SCENE_GRAPH_HOLDER);
     e.call(0x0048_3710, &args![held]);
     for holder in [
@@ -1793,7 +1793,7 @@ pub fn fn_0086c880(e: &mut Engine, this: Ptr) {
     ] {
         pointer_set(e, holder, 0);
     }
-    fn_0086cd80(e);
+    e.call(0x0086_cd80, &args![]);
     for (table, count) in OBJECT_TABLES {
         for index in 0..count {
             let object = e.mem.u32(table + index * 4);
@@ -1806,8 +1806,8 @@ pub fn fn_0086c880(e: &mut Engine, this: Ptr) {
         .call(SETTING_INT_PTR, &args![PROCESSOR_COUNT_SETTING])
         .u32();
     if e.mem.i32(count) > 1 {
-        fn_0086cdd0(e, Ptr::new(base + 0x28));
-        fn_0086cdd0(e, Ptr::new(base + 0x60));
+        e.call(0x0086_cdd0, &args![base + 0x28]);
+        e.call(0x0086_cdd0, &args![base + 0x60]);
         e.call(0x0087_b950, &args![]);
     }
     for offset in [0x88u32, 0x8c, 0x94, 0x98, 0xa0] {
@@ -1816,9 +1816,9 @@ pub fn fn_0086c880(e: &mut Engine, this: Ptr) {
     for offset in [0xa0u32, 0x98, 0x94, 0x90, 0x8c, 0x88] {
         e.call(0x0045_cec0, &args![base + offset]);
     }
-    fn_0086c6e0(e, Ptr::new(base + 0x60));
+    e.call(0x0086_c6e0, &args![base + 0x60]);
     e.call(0x00aa_5460, &args![base + 0x50]);
-    fn_0086c6e0(e, Ptr::new(base + 0x28));
+    e.call(0x0086_c6e0, &args![base + 0x28]);
     e.call(0x00aa_5460, &args![base + 0x18]);
 }
 
@@ -1847,7 +1847,7 @@ pub fn fn_0086cdd0(e: &mut Engine, this: Ptr) {
 pub fn fn_0086cdf0(e: &mut Engine) {
     let object = e.global::<u32>(TASK_OBJECT);
     if object != 0 {
-        fn_0086c850(e, Ptr::new(object), 1);
+        e.call(0x0086_c850, &args![object, 1u32]);
     }
     e.set_global(TASK_OBJECT, 0u32);
 }
@@ -1869,7 +1869,7 @@ pub fn fn_0086ce40(e: &mut Engine, this: Ptr) {
         e.call(callee, &args![audio, callback]);
     }
     let audio = e.call(0x0045_3a70, &args![]).u32();
-    fn_0086cf00(e, Ptr::new(audio), 0x0082_d400);
+    e.call(0x0086_cf00, &args![audio, 0x0082_d400u32]);
     for (callee, callback) in [(0x005f_4bb0u32, 0x0083_2c40u32), (0x008d_7dc0, 0x0083_2c80)] {
         let audio = e.call(0x0045_3a70, &args![]).u32();
         e.call(callee, &args![audio, callback]);
@@ -1943,7 +1943,7 @@ fn init_tes_body(e: &mut Engine, this: u32, node: u32, scope: u32) {
     let sky = e.call(0x0046_dd00, &args![]).u32();
     e.set_global(SKY_OBJECT, sky);
     e.call(0x0087_7730, &args![]);
-    let tes_argument = fn_0086d470(e);
+    let tes_argument = e.call(0x0086_d470, &args![]).u32();
     let mut helper = e.call(0x007a_1480, &args![]).u32();
     if helper != 0 {
         let sky = e.global::<u32>(SKY_OBJECT);
@@ -2002,7 +2002,7 @@ fn init_tes_body(e: &mut Engine, this: u32, node: u32, scope: u32) {
         }
     }
     let list_name = e.global::<u32>(PLUGINS_LIST_NAME);
-    let list_file = fn_0086d480(e);
+    let list_file = e.call(0x0086_d480, &args![]).u32();
     if e.call(0x0087_2430, &args![this, list_file, list_name])
         .bool()
     {
@@ -2085,7 +2085,7 @@ fn init_tes_body(e: &mut Engine, this: u32, node: u32, scope: u32) {
     {
         let value = e.call(SETTING_INT_PTR, &args![setting]).u32();
         let value = e.mem.u32(value);
-        fn_0086d4c0(e, Ptr::new(TIMER), value);
+        e.call(0x0086_d4c0, &args![TIMER, value]);
     }
     e.call(SCOPE_DESTROY, &args![scope]);
 }
@@ -2216,8 +2216,8 @@ fn init_scene_graph_body(e: &mut Engine, this: u32, scope: u32) {
         e.call(0x00b5_e0f0, &args![block]).u32()
     });
     let shader_path = e.call(0x004b_c3f0, &args![]).u32();
-    fn_0086e520(e, shader_path);
-    fn_0086e4e0(e, 0x0108_2c8c);
+    e.call(0x0086_e520, &args![shader_path]);
+    e.call(0x0086_e4e0, &args![0x0108_2c8cu32]);
     e.call(0x00b5_7420, &args![]);
     let held = pointer_get(e, SCENE_GRAPH_HOLDER);
     let held = e.call(0x0066_29f0, &args![held]).u32();
@@ -2231,18 +2231,26 @@ fn init_scene_graph_body(e: &mut Engine, this: u32, scope: u32) {
     let value = e.call(0x0045_0b80, &args![1u32]).u32();
     let held = pointer_get(e, this + 0x98);
     e.call(0x004a_1020, &args![held, value]);
-    fn_0086e500(e, 0);
-    fn_0086e510(e, 0);
+    e.call(0x0086_e500, &args![0u8]);
+    e.call(0x0086_e510, &args![0u8]);
 
     // The flag word handed to 004bc3d0: one bit per byte setting that equals 1.
-    let mut flags = (fn_0086e540(e) == 1) as u32;
-    flags |= if fn_0086e560(e) == 1 { 2 } else { 0 };
+    let mut flags = u32::from(e.call(0x0086_e540, &args![]).u8() == 1);
+    flags |= if e.call(0x0086_e560, &args![]).u8() == 1 {
+        2
+    } else {
+        0
+    };
     flags |= if e.call(0x0086_e5a0, &args![]).u8() == 1 {
         4
     } else {
         0
     };
-    flags |= if fn_0086e580(e) == 1 { 8 } else { 0 };
+    flags |= if e.call(0x0086_e580, &args![]).u8() == 1 {
+        8
+    } else {
+        0
+    };
     flags |= 0x10;
     let extra =
         if e.call(0x004b_c400, &args![]).bool() && e.call(0x004d_c060, &args![0u32]).i32() >= 2 {
@@ -2263,7 +2271,7 @@ fn init_scene_graph_body(e: &mut Engine, this: u32, scope: u32) {
         0
     };
     e.set_global(0x011a_d82c, state);
-    fn_0086e4d0(e, 0x0056_4360);
+    e.call(0x0086_e4d0, &args![0x0056_4360u32]);
     e.set_global(0x011f_d870, FLOAT_ZERO);
 
     let held = pointer_get(e, SCENE_GRAPH_HOLDER);
@@ -2398,29 +2406,33 @@ fn init_scene_graph_body(e: &mut Engine, this: u32, scope: u32) {
         });
         pointer_set(e, SCREEN_ELEMENT_HOLDER, outer);
         let held = pointer_get(e, SCREEN_ELEMENT_HOLDER);
-        fn_0086e3f0(e, Ptr::new(held), 4, 0, 0);
+        e.call(0x0086_e3f0, &args![held, 4u16, 0u16, 0u32]);
         let held = pointer_get(e, SCREEN_ELEMENT_HOLDER);
-        fn_0086e420(
-            e,
-            Ptr::new(held),
-            0,
-            f32::from_bits(FLOAT_ZERO),
-            f32::from_bits(FLOAT_ZERO),
-            f32::from_bits(FLOAT_ONE),
-            f32::from_bits(FLOAT_ONE),
+        e.call(
+            0x0086_e420,
+            &args![
+                held,
+                0u32,
+                f32::from_bits(FLOAT_ZERO),
+                f32::from_bits(FLOAT_ZERO),
+                f32::from_bits(FLOAT_ONE),
+                f32::from_bits(FLOAT_ONE)
+            ],
         );
         let held = pointer_get(e, SCREEN_ELEMENT_HOLDER);
-        fn_0086e4b0(e, Ptr::new(held));
+        e.call(0x0086_e4b0, &args![held]);
         let held = pointer_get(e, SCREEN_ELEMENT_HOLDER);
-        fn_0086e460(
-            e,
-            Ptr::new(held),
-            0,
-            0,
-            f32::from_bits(FLOAT_ZERO),
-            f32::from_bits(FLOAT_ZERO),
-            f32::from_bits(FLOAT_ONE),
-            f32::from_bits(FLOAT_ONE),
+        e.call(
+            0x0086_e460,
+            &args![
+                held,
+                0u32,
+                0u16,
+                f32::from_bits(FLOAT_ZERO),
+                f32::from_bits(FLOAT_ZERO),
+                f32::from_bits(FLOAT_ONE),
+                f32::from_bits(FLOAT_ONE)
+            ],
         );
         let material = allocate_and_construct(e, ALLOCATE_SCENE_OBJECT, 0x4c, |e, block| {
             e.call(0x00a7_5650, &args![block]).u32()
@@ -2748,22 +2760,22 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     }
     let saves = e.global::<u32>(0x011d_e134);
     e.call(0x0085_1d90, &args![saves]);
-    fn_0086ef30(e);
-    fn_0086ef90(e);
-    fn_0086f190(e, this);
+    e.call(0x0086_ef30, &args![]);
+    e.call(0x0086_ef90, &args![]);
+    e.call(0x0086_f190, &args![this]);
     e.call(0x0048_3710, &args![this]);
     e.call(0x004e_1610, &args![]);
     let frames = e.global::<u32>(FRAME_COUNTER);
     e.set_global(FRAME_COUNTER, frames.wrapping_add(1));
     e.set_global(0x011d_f674, 0u32);
     if !byte_flag(e, IN_MENU_FLAG) {
-        fn_0086ef40(e);
+        e.call(0x0086_ef40, &args![]);
     }
-    fn_0086f260(e, this);
-    main_on_idle_poll_controls(e, this);
+    e.call(0x0086_f260, &args![this]);
+    e.call(0x0086_f390, &args![this]);
     let input = e.global::<u32>(0x0120_2d98);
     e.call(0x00c3_dbf0, &args![input]);
-    if fn_0086efa0(e) == 0 {
+    if e.call(0x0086_efa0, &args![]).u8() == 0 {
         if e.call(0x0070_edf0, &args![]).u8() != 0 {
             e.call(0x0078_cfc0, &args![]);
         } else if e.call(0x0070_5ea0, &args![]).u8() != 0 {
@@ -2771,12 +2783,12 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
             e.call(0x0045_7d70, &args![tes, 0u32, 0u32, 0u32]);
         }
     }
-    fn_0086efe0(e, this);
+    e.call(0x0086_efe0, &args![this]);
     let menu = byte_flag(e, IN_MENU_FLAG) as u32;
     let scene_data = e.call(SCENE_DATA_GETTER, &args![]).u32();
     let manager = e.call(0x004a_0ea0, &args![]).u32();
     e.call(0x00b6_dd00, &args![manager, scene_data, menu]);
-    main_on_idle_handle_menu_background(e, this);
+    e.call(0x0086_f450, &args![this]);
     let fader = e.global::<u32>(FADER_MANAGER);
     e.call(0x0070_11d0, &args![fader, 1u32]);
     if !byte_flag(e, IN_MENU_FLAG) && !main_flag(e, this, MAIN_FREEZE_TIME) {
@@ -2825,7 +2837,7 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     e.call(0x0040_fba0, &args![0x011f_11a0u32]);
     let object = e.call(0x0044_6ef0, &args![]).u32();
     e.call(0x0087_8080, &args![object, 1u32]);
-    if fn_0086ef60(e) != 0 {
+    if e.call(0x0086_ef60, &args![]).u8() != 0 {
         e.call(0x00a6_1cd0, &args![]);
     }
     e.call(0x0086_8850, &args![]);
@@ -2915,7 +2927,7 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     let karma = e.vcall(player + 0xa4, 8, &args![KARMA_ACTOR_VALUE]).i32();
     e.call(0x0047_e040, &args![karma as f32]);
     engine_core::stage_time::point(engine_core::stage_time::Point::SwapIn);
-    fn_0086ff70(e, this);
+    e.call(0x0086_ff70, &args![this]);
     engine_core::stage_time::point(engine_core::stage_time::Point::SwapOut);
     e.call(0x0087_05d0, &args![this]);
     if byte_flag(e, 0x011c_6fbb) {
@@ -2935,7 +2947,7 @@ pub fn fn_0086e650(e: &mut Engine, this: Ptr) {
     // The hitch log's split of the frame tail (`engine_core::stage_time::TailMark`): a clock read at each mark, none
     // with the log off; nothing in the game changes.
     use engine_core::stage_time::{tail_mark, TailMark};
-    main_update_non_render_safe_ai_tasks(e, this);
+    e.call(0x0086_f6a0, &args![this]);
     tail_mark(TailMark::AiTasks);
     e.call(0x0087_0610, &args![this]);
     tail_mark(TailMark::PostThreads);
@@ -3055,16 +3067,16 @@ pub fn fn_0086efe0(e: &mut Engine, _this: Ptr) {
     match light_settings(e) {
         Some([first, second, third]) => {
             let value = float_setting(e, first);
-            fn_0086f160(e, value);
+            e.call(0x0086_f160, &args![value]);
             let value = float_setting(e, second);
-            fn_0086f170(e, value);
+            e.call(0x0086_f170, &args![value]);
             let value = float_setting(e, third);
-            fn_0086f180(e, value);
+            e.call(0x0086_f180, &args![value]);
         }
         None => {
-            fn_0086f160(e, 1.0);
-            fn_0086f170(e, 1.0);
-            fn_0086f180(e, 1.0);
+            e.call(0x0086_f160, &args![1.0f32]);
+            e.call(0x0086_f170, &args![1.0f32]);
+            e.call(0x0086_f180, &args![1.0f32]);
         }
     }
 }
@@ -3140,7 +3152,7 @@ pub fn fn_0086f260(e: &mut Engine, _this: Ptr) {
     let flag = e.call(0x0052_5420, &args![]).u8() as u32;
     let seconds = timer_seconds(e);
     e.call(0x00c6_6760, &args![seconds, flag, stepping]);
-    fn_0086f330(e);
+    e.call(0x0086_f330, &args![]);
     let scaled = if byte_flag(e, IN_MENU_FLAG) {
         0.0
     } else {
@@ -3274,7 +3286,7 @@ pub fn fn_0086f670(e: &mut Engine, _this: Ptr) {
 pub fn main_update_non_render_safe_ai_tasks(e: &mut Engine, this: Ptr) {
     if e.call(0x0070_50d0, &args![]).u8() != 0
         && e.call(0x0070_3d50, &args![]).u8() == 0
-        && fn_0086f860(e) == 0
+        && e.call(0x0086_f860, &args![]).u8() == 0
     {
         let dialog = e.call(0x0076_24d0, &args![]).u32();
         if dialog != 0 && e.vcall(dialog, 0x100, &args![]).u8() != 0 {
@@ -3298,7 +3310,7 @@ pub fn main_update_non_render_safe_ai_tasks(e: &mut Engine, this: Ptr) {
     e.call(0x0097_81d0, &args![PROCESS_LISTS, seconds]);
     tail_mark(TailMark::AiLists);
     let pipboy = e.call(0x0070_5990, &args![]).u32();
-    if fn_0086f840(e, Ptr::new(pipboy)) != 0 {
+    if e.call(0x0086_f840, &args![pipboy]).u8() != 0 {
         e.call(0x007f_a990, &args![pipboy]);
     }
     if processor_count(e) > 1 {
@@ -3312,7 +3324,7 @@ pub fn main_update_non_render_safe_ai_tasks(e: &mut Engine, this: Ptr) {
         e.call(0x0055_2570, &args![]);
         tail_mark(TailMark::AiNodes);
         let value = e.global::<f32>(0x011c_3c08);
-        fn_0086f830(e, value);
+        e.call(0x0086_f830, &args![value]);
         let object = e.call(0x0045_37b0, &args![]).u32();
         e.call(0x0087_a6b0, &args![object]);
     }
@@ -3834,9 +3846,9 @@ pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
                 });
                 let address = e.call(SETTING_INT_PTR, &args![0x011d_ee00u32]).u32();
                 let value = e.mem.u32(address);
-                fn_0086d4c0(e, Ptr::new(TIMER), value);
+                e.call(0x0086_d4c0, &args![TIMER, value]);
             } else {
-                fn_0086d4c0(e, Ptr::new(TIMER), 0);
+                e.call(0x0086_d4c0, &args![TIMER, 0u32]);
             }
         } else {
             e.call(0x0087_8860, &args![0u32]);

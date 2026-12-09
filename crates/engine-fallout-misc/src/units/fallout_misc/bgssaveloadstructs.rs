@@ -151,7 +151,7 @@ pub fn saved_form_data_get_form_name(e: &mut Engine, this: Ptr, dst: Ptr, size: 
 /// `NiTMap` base with 0x25 buckets (`00854c80`), stores the vtable, constructs
 /// the list at `+0x10` (`0096a2d0`) and clears the file pointer at `+0x18`.
 pub fn fn_00853810(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00854c80(e, this, 0x25);
+    e.call(0x00854c80, &args![this, 0x25]);
     e.mem.set_u32(this.addr(), STATS_MAP_VTABLE);
     e.call(0x0096a2d0, &args![this.addr().wrapping_add(0x10)]);
     e.mem.set_u32(this.addr().wrapping_add(0x18), 0);
@@ -166,7 +166,7 @@ pub fn bgs_save_load_stats_map_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_008538b0(e, this);
+    e.call(0x008538b0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00401030, &args![this]);
     }
@@ -215,7 +215,7 @@ pub fn fn_008538b0(e: &mut Engine, this: Ptr) {
     });
     free_list_items(e, t.wrapping_add(0x10));
     e.call(0x0046ffb0, &args![t.wrapping_add(0x10)]);
-    fn_00854d50(e, this);
+    e.call(0x00854d50, &args![this]);
 }
 
 // Translated from 008539e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -244,7 +244,7 @@ pub fn fn_00853a30(e: &mut Engine, path: Ptr) {
     e.with_stack(0x1c + 0x104, |e, frame| {
         let stats = frame;
         let file_name = frame.addr() + 0x1c;
-        fn_00853810(e, stats);
+        e.call(0x00853810, &args![stats]);
         e.call(0x00406d30, &args![file_name, 0x104u32, path]);
         e.call(0x00406d50, &args![file_name, 0x104u32, 0x0103_9788u32]);
         if e.call(0x00ecbf05, &args![file_name, 0u32]).u32() != 0xffff_ffff {
@@ -258,14 +258,14 @@ pub fn fn_00853a30(e: &mut Engine, path: Ptr) {
             0
         };
         e.call(0x00984f60, &args![stats, file]);
-        fn_00853b90(e, stats);
-        bgs_save_load_stats_map_output_stats(e, stats);
-        fn_008539e0(e, stats);
+        e.call(0x00853b90, &args![stats]);
+        e.call(0x00853e10, &args![stats]);
+        e.call(0x008539e0, &args![stats]);
         e.call(
             0x00fd_f278,
             &args![0u32, 0x0108_0190u32, file_name, 0u32, 0u32, 5u32],
         );
-        fn_008538b0(e, stats);
+        e.call(0x008538b0, &args![stats]);
     });
 }
 
@@ -276,9 +276,9 @@ fn collect_global_data(e: &mut Engine, this: Ptr, buffer: u32, index: u32) {
     e.call(0x00847db0, &args![buffer]);
     if e.call(0x0084bcd0, &args![index, buffer]).bool() {
         let debug_size = e.call(0x0044edb0, &args![buffer]).u32();
-        let data_size = fn_00853dc0(e, Ptr::new(buffer));
-        let name = fn_00853de0(e, index);
-        fn_00854c10(e, this, name, data_size, debug_size);
+        let data_size = e.call(0x00853dc0, &args![Ptr::<()>::new(buffer)]).u32();
+        let name = e.call(0x00853de0, &args![index]).u32();
+        e.call(0x00854c10, &args![this, name, data_size, debug_size]);
     }
 }
 
@@ -315,23 +315,31 @@ pub fn fn_00853b90(e: &mut Engine, this: Ptr) {
                 let data = e.call(0x008663e0, &args![entry + 4]).u32();
                 let flags_word = e.mem.u32(entry);
                 let map_key = e.call(0x00849220, &args![entry + 4]).u32();
-                fn_008549b0(
-                    e, this, form_id, 0, map_key, flags_word, data, overhead, 0, version,
+                e.call(
+                    0x008549b0,
+                    &args![this, form_id, 0, map_key, flags_word, data, overhead, 0, version],
                 );
             } else {
                 let form = e.call(0x004839c0, &args![form_id]).u32();
                 if form != 0 {
                     let mask = e.mem.u32(entry);
-                    fn_00854b10(e, this, Ptr::new(form), mask, Ptr::new(buffer));
+                    e.call(
+                        0x00854b10,
+                        &args![this, Ptr::<()>::new(form), mask, Ptr::<()>::new(buffer)],
+                    );
                     let version = e.call(0x008a81c0, &args![buffer]).u8();
                     let debug = e.call(0x0044edb0, &args![buffer]).u32();
                     let overhead = e.call(0x00865b10, &args![buffer]).u32();
-                    let data = fn_00853dc0(e, Ptr::new(buffer));
+                    let data = e.call(0x00853dc0, &args![Ptr::<()>::new(buffer)]).u32();
                     // 853cb8: read again, after the form's Save (slot 0x54 from 00854b78).
                     let flags_word = e.mem.u32(entry);
                     let map_key = e.call(0x00401170, &args![form]).u32();
-                    fn_008549b0(
-                        e, this, form_id, form, map_key, flags_word, data, overhead, debug, version,
+                    e.call(
+                        0x008549b0,
+                        &args![
+                            this, form_id, form, map_key, flags_word, data, overhead, debug,
+                            version
+                        ],
                     );
                 }
             }
@@ -445,7 +453,7 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
     let padded = frame + OUT_PADDED;
 
     e.call(0x008659c0, &args![buffer]);
-    fn_00854830(e, total);
+    e.call(0x00854830, &args![total]);
     format_line(
         e,
         line,
@@ -459,18 +467,18 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
             0x0108_0428,
         ],
     );
-    fn_00854b80(e, this, Ptr::new(line));
+    e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
     let first = e.call(0x004b9ba0, &args![this]).u32();
     e.mem.set_u32(iter, first);
     while e.mem.u32(iter) != 0 {
-        fn_00854830(e, type_stats);
+        e.call(0x00854830, &args![type_stats]);
         e.mem.set_u32(key, 0);
         e.mem.set_u32(list, 0);
         e.call(0x006b7f20, &args![this, iter, key, list]);
         let form_type = e.mem.u32(key);
         let type_name = form_type_name(e, form_type);
         format_line(e, line, 0x0108_03e4, &[type_name]);
-        fn_00854b80(e, this, Ptr::new(line));
+        e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
         let mut node = e.mem.u32(list);
         while node != 0 {
             let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
@@ -486,7 +494,10 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
                 if form != 0 {
                     e.call(0x008c71b0, &args![slot, 0u32]);
                     let mask = e.mem.u32(slot);
-                    fn_00854b10(e, this, Ptr::new(form), mask, Ptr::new(buffer));
+                    e.call(
+                        0x00854b10,
+                        &args![this, Ptr::<()>::new(form), mask, Ptr::<()>::new(buffer)],
+                    );
                     base_size = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, buffer));
                     if base_size != 0 {
                         e.call(0x00406d30, &args![name, LINE_SIZE, 0x0108_03dcu32]);
@@ -535,7 +546,10 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
                             e.call(0x008c71b0, &args![slot, bit]);
                             let mask = e.mem.u32(slot);
                             let form = e.mem.u32(entry + 0x14);
-                            fn_00854b10(e, this, Ptr::new(form), mask, Ptr::new(buffer));
+                            e.call(
+                                0x00854b10,
+                                &args![this, Ptr::<()>::new(form), mask, Ptr::<()>::new(buffer)],
+                            );
                             let size =
                                 typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, buffer))
                                     .wrapping_sub(base_size);
@@ -548,9 +562,12 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
                     }
                 }
                 e.call(0x00406d30, &args![name, LINE_SIZE, EMPTY_STRING]);
-                saved_form_data_get_form_name(e, Ptr::new(entry), Ptr::new(name), LINE_SIZE);
+                e.call(
+                    0x008536d0,
+                    &args![Ptr::<()>::new(entry), Ptr::<()>::new(name), LINE_SIZE],
+                );
                 let flags = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry + 4));
-                let size = fn_008547f0(e, Ptr::new(entry));
+                let size = e.call(0x008547f0, &args![Ptr::<()>::new(entry)]).u32();
                 let id = e.mem.u32(entry);
                 let version = e.mem.u8(entry + 0x18) as u32;
                 format_line(
@@ -559,7 +576,7 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
                     0x0108_0398,
                     &[id, size, flags, version, name, flags_text],
                 );
-                fn_00854b80(e, this, Ptr::new(line));
+                e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
             }
             // Outside the null test: a null entry reads address 8 here, as
             // the exe does.
@@ -568,13 +585,13 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
                 e.mem.u32(entry + 0xc),
                 e.mem.u32(entry + 0x10),
             );
-            fn_00854880(e, type_stats, a, b, c);
-            fn_00854880(e, total, a, b, c);
+            e.call(0x00854880, &args![type_stats, a, b, c]);
+            e.call(0x00854880, &args![total, a, b, c]);
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
         }
-        let average = fn_00854920(e, type_stats);
+        let average = e.call(0x00854920, &args![type_stats]).f32();
         let words = stats_summary_words(e, type_stats);
-        let total_size = fn_00854900(e, type_stats);
+        let total_size = e.call(0x00854900, &args![type_stats]).u32();
         let mut message = vec![
             line,
             LINE_SIZE,
@@ -594,22 +611,22 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
         ];
         average_words(&mut message, average);
         e.call(0x00406d00, &message);
-        fn_00854b80(e, this, Ptr::new(line));
+        e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
     }
 
     summary_line(e, this, total, line, 0x0108_0278);
-    fn_00854830(e, misc);
-    fn_00854b80(e, this, Ptr::new(0x0108_0264));
+    e.call(0x00854830, &args![misc]);
+    e.call(0x00854b80, &args![this, Ptr::<()>::new(0x0108_0264)]);
     let mut node = t.wrapping_add(0x10);
     while node != 0 {
         let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let entry = e.mem.u32(item_slot);
         if entry != 0 {
-            let size = fn_00854810(e, Ptr::new(entry));
+            let size = e.call(0x00854810, &args![Ptr::<()>::new(entry)]).u32();
             format_line(e, line, 0x0108_0254, &[size, entry]);
-            fn_00854b80(e, this, Ptr::new(line));
+            e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
             let (a, c) = (e.mem.u32(entry + 0x104), e.mem.u32(entry + 0x108));
-            fn_00854880(e, misc, a, 0, c);
+            e.call(0x00854880, &args![misc, a, 0, c]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
@@ -620,7 +637,7 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
     let count = e.call(0x00620b80, &args![history]).u32();
     let mut depth = 0i32;
     if count != 0 {
-        fn_00854b80(e, this, Ptr::new(0x0108_01a0));
+        e.call(0x00854b80, &args![this, Ptr::<()>::new(0x0108_01a0)]);
         for index in 0..count {
             let text = e.call(0x0084e320, &args![history, index]).u32();
             let mut kind = 0i32;
@@ -632,7 +649,7 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
             }
             let mut indent = 0i32;
             while indent < depth {
-                fn_00854b80(e, this, Ptr::new(0x0108_0198));
+                e.call(0x00854b80, &args![this, Ptr::<()>::new(0x0108_0198)]);
                 indent += 1;
             }
             let shown = if kind != 0 {
@@ -640,8 +657,8 @@ fn output_stats_in(e: &mut Engine, this: Ptr, frame: u32) {
             } else {
                 text
             };
-            fn_00854b80(e, this, Ptr::new(shown));
-            fn_00854b80(e, this, Ptr::new(0x0101_f520));
+            e.call(0x00854b80, &args![this, Ptr::<()>::new(shown)]);
+            e.call(0x00854b80, &args![this, Ptr::<()>::new(0x0101_f520)]);
             if kind == 1 {
                 depth = depth.wrapping_add(1);
             }
@@ -661,15 +678,15 @@ fn average_words(words: &mut Vec<u32>, average: f32) {
 /// The "Total ... Count ..." line of a stats block with no form-type name:
 /// count, total, data, overhead, debug, minimum, maximum, average.
 fn summary_line(e: &mut Engine, this: Ptr, stats: Ptr, line: u32, format: u32) {
-    let average = fn_00854920(e, stats);
+    let average = e.call(0x00854920, &args![stats]).f32();
     let words = stats_summary_words(e, stats);
-    let total = fn_00854900(e, stats);
+    let total = e.call(0x00854900, &args![stats]).u32();
     let mut message = vec![
         line, LINE_SIZE, format, words[0], total, words[1], words[2], words[3], words[4], words[5],
     ];
     average_words(&mut message, average);
     e.call(0x00406d00, &message);
-    fn_00854b80(e, this, Ptr::new(line));
+    e.call(0x00854b80, &args![this, Ptr::<()>::new(line)]);
 }
 
 // Translated from 008547f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -742,7 +759,7 @@ pub fn fn_00854900(e: &mut Engine, this: Ptr) -> u32 {
 /// block as `float` (x87 `FILD`/`FDIVP`, stored with `FSTP float`). A zero
 /// count gives infinity, or the x87 "real indefinite" NaN for 0 / 0.
 pub fn fn_00854920(e: &mut Engine, this: Ptr) -> f32 {
-    let total = fn_00854900(e, this) as f64;
+    let total = e.call(0x00854900, &args![this]).u32() as f64;
     let count = e.mem.u32(this.addr()) as f64;
     if count == 0.0 {
         if total == 0.0 {
@@ -758,8 +775,8 @@ pub fn fn_00854920(e: &mut Engine, this: Ptr) -> f32 {
 /// orders by `008547f0` descending: -1 when `first`'s is larger, 1 when it
 /// is smaller, else 0.
 pub fn fn_00854960(e: &mut Engine, first: Ptr, second: Ptr) -> i32 {
-    let a = fn_008547f0(e, first);
-    let b = fn_008547f0(e, second);
+    let a = e.call(0x008547f0, &args![first]).u32();
+    let b = e.call(0x008547f0, &args![second]).u32();
     if a > b {
         -1
     } else {
@@ -791,7 +808,9 @@ pub fn fn_008549b0(
 ) {
     let object = e.call(0x00401000, &args![0x19u32]).u32();
     let record = if object != 0 {
-        fn_00854af0(e, Ptr::new(object)).addr()
+        e.call(0x00854af0, &args![Ptr::<()>::new(object)])
+            .ptr::<()>()
+            .addr()
     } else {
         0
     };
@@ -866,8 +885,8 @@ pub fn fn_00854b80(e: &mut Engine, this: Ptr, text: Ptr) {
 /// orders by `00854810` descending: -1 when `first`'s is larger, 1 when it is
 /// smaller, else 0.
 pub fn fn_00854bc0(e: &mut Engine, first: Ptr, second: Ptr) -> i32 {
-    let a = fn_00854810(e, first);
-    let b = fn_00854810(e, second);
+    let a = e.call(0x00854810, &args![first]).u32();
+    let b = e.call(0x00854810, &args![second]).u32();
     if a > b {
         -1
     } else {
@@ -896,7 +915,7 @@ pub fn fn_00854c10(e: &mut Engine, this: Ptr, name: u32, data_size: u32, debug_s
 /// to lists of `SavedFormData` (vtable `01080434`): constructs the base with
 /// `count` buckets (`00854ce0`) and stores the vtable.
 pub fn fn_00854c80(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
-    fn_00854ce0(e, this, count);
+    e.call(0x00854ce0, &args![this, count]);
     e.mem.set_u32(this.addr(), FORM_MAP_VTABLE);
     this
 }
@@ -906,7 +925,7 @@ pub fn fn_00854c80(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// (Xbox PDB): destroys (`00854d50`) and, when bit 0 of `flags` is set,
 /// frees the object.
 pub fn ni_t_map_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00854d50(e, this);
+    e.call(0x00854d50, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00401030, &args![this]);
     }
@@ -937,7 +956,7 @@ pub fn fn_00854ce0(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 pub fn fn_00854d50(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), FORM_MAP_VTABLE);
     e.call(0x00438af0, &args![this]);
-    fn_00854db0(e, this);
+    e.call(0x00854db0, &args![this]);
 }
 
 // Translated from 00854db0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -956,7 +975,7 @@ pub fn fn_00854db0(e: &mut Engine, this: Ptr) {
 /// (Xbox PDB): destroys (`00854db0`) and, when bit 0 of `flags` is set,
 /// frees the object.
 pub fn ni_t_map_base_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00854db0(e, this);
+    e.call(0x00854db0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00401030, &args![this]);
     }

@@ -11,8 +11,7 @@
 
 use super::string::{length, may_hold_zero, word_copy};
 use super::{
-    chunk, fill, move_up, overlaps_above, runtime, signed, small, thread_data, unsigned, FAMILY,
-    SCAN,
+    chunk, move_up, overlaps_above, runtime, signed, small, thread_data, unsigned, FAMILY, SCAN,
 };
 use engine_core::x87::x87_load64;
 use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
@@ -84,7 +83,7 @@ fn strncpy_steps(e: &Engine, dest: u32, source: u32, count: u32) {
             return;
         }
         if b == 0 {
-            fill(e, d, 0, left);
+            crate::crt::fill(e, d, 0, left);
             return;
         }
     }
@@ -109,7 +108,7 @@ fn strncpy_steps(e: &Engine, dest: u32, source: u32, count: u32) {
         e.mem.set_u32(d, cut.unwrap_or(x));
         d = d.wrapping_add(4);
         if cut.is_some() {
-            fill(e, d, 0, dwords * 4 + (left & 3));
+            crate::crt::fill(e, d, 0, dwords * 4 + (left & 3));
             return;
         }
     }
@@ -121,7 +120,7 @@ fn strncpy_steps(e: &Engine, dest: u32, source: u32, count: u32) {
         d = d.wrapping_add(1);
         tail -= 1;
         if b == 0 {
-            fill(e, d, 0, tail);
+            crate::crt::fill(e, d, 0, tail);
             return;
         }
     }
@@ -140,7 +139,7 @@ pub fn strncpy(e: &mut Engine, dest: u32, source: u32, count: u32) -> u32 {
         strncpy_steps(e, dest, source, count);
     } else {
         move_up(e, dest, source, n);
-        fill(e, dest.wrapping_add(n), 0, count - n);
+        crate::crt::fill(e, dest.wrapping_add(n), 0, count - n);
     }
     dest
 }

@@ -177,7 +177,7 @@ pub fn fn_00cd7e80(
         e.mem.set_u32(counter, count.wrapping_add(1));
     }
     e.mem.set_u32(this.addr(), CHAR_CONTROLLER_SHAPE_VTABLE);
-    bhk_char_controller_shape_init(e, this, cinfo);
+    e.call(0x00cd_7d60, &args![this, cinfo]);
     let count = e.mem.u32(CONVEX_VERTICES_COUNT);
     e.mem.set_u32(CONVEX_VERTICES_COUNT, count.wrapping_add(1));
     this.cast()

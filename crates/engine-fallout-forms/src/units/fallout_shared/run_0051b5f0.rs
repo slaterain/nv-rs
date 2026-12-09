@@ -158,8 +158,8 @@ pub fn fn_0051b9d0(e: &mut Engine, this: Ptr) {
     e.call(0x0048_3710, &args![this]);
     e.call(0x0047_3f00, &args![base + 0x5c]);
     e.call(0x0047_5380, &args![base + 0x54]);
-    fn_0051b990(e, Ptr::new(base + 0x48));
-    fn_0051b950(e, Ptr::new(base + 0x30));
+    e.call(0x0051_b990, &args![base + 0x48]);
+    e.call(0x0051_b950, &args![base + 0x30]);
     e.call(0x0050_f7f0, &args![this]);
 }
 
@@ -168,7 +168,7 @@ pub fn fn_0051b9d0(e: &mut Engine, this: Ptr) {
 /// and one stack word, `RET 4`): the destructor [`fn_0051b9d0`], then `operator delete` of
 /// `this` when bit 0 of `flags` is set; answers `this`.
 pub fn fn_0051b900(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0051b9d0(e, this);
+    e.call(0x0051_b9d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -563,7 +563,9 @@ mod tree_tests {
                 (0x0048_3710, this),
                 (0x0047_3f00, this + 0x5c),
                 (0x0047_5380, this + 0x54),
+                (0x0051_b990, this + 0x48),
                 (0x0040_2c40, this + 0x48),
+                (0x0051_b950, this + 0x30),
                 (0x0048_9070, this + 0x30),
                 (0x0050_f7f0, this),
             ]

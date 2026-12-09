@@ -172,7 +172,7 @@ pub fn fn_00555c20(e: &mut Engine) {
             return;
         }
         if e.call(IS_INTERIOR, &args![cell]).bool() {
-            fn_00555f60(e, Ptr::new(cell), position);
+            e.call(0x0055_5f60, &args![cell, position]);
             return;
         }
         e.call(MEMSET_WRAPPER, &args![cells, 0u32, 0x10u32]);
@@ -246,7 +246,7 @@ pub fn fn_00555c20(e: &mut Engine) {
             if cell == 0 {
                 break;
             }
-            fn_00555f60(e, Ptr::new(cell), position);
+            e.call(0x0055_5f60, &args![cell, position]);
         }
     });
 }
@@ -292,7 +292,7 @@ fn build_point(e: &mut Engine, temporary: u32, out: u32, x: u32, y: u32, z: u32)
 pub fn fn_00555f60(e: &mut Engine, this: Ptr, position: u32) {
     let cell = this.addr();
     if !e.call(IS_INTERIOR, &args![cell]).bool() {
-        if fn_00556850(e, this) {
+        if e.call(0x0055_6850, &args![cell]).bool() {
             return;
         }
         let mut seen = e.call(GET_SEEN_DATA, &args![cell]).u32();

@@ -162,7 +162,7 @@ fn tile_index(e: &mut Engine, tile: u32) -> i32 {
 /// Unnamed (`cdecl`, one word): `0072fa80(value)`, its `EAX` returned (the decompiler
 /// shows no return; `SetFilterModeTitle` and other callers use it).
 pub fn fn_0072fa60(e: &mut Engine, value: i32) -> i32 {
-    fn_0072fa80(e, value)
+    e.call(0x0072_fa80, &args![value]).i32()
 }
 
 // Translated from 0072fa80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -208,7 +208,7 @@ pub fn list_box_item_change_list_box(e: &mut Engine, this: Ptr<ListBox>) -> Ptr<
 /// (`0046ffb0`).
 pub fn fn_007308e0(e: &mut Engine, this: Ptr<ListBox>) {
     e.mem.set_u32(this.addr(), ITEM_CHANGE_LIST_BOX_VTABLE);
-    list_box_item_change_remove_all(e, this);
+    e.call(0x0073_0950, &args![this]);
     e.call(LIST_BOX_UNREGISTER, &args![this]);
     e.call(LIST_DESTRUCT, &args![this.addr() + 4]);
 }
@@ -391,7 +391,7 @@ pub fn list_box_item_change_is_enabled(e: &mut Engine, this: Ptr<ListBox>) -> bo
 /// `pHighlightedItem`, moves the highlight box (`0071a740`) and returns true; otherwise
 /// false.
 pub fn list_box_item_change_highlight(e: &mut Engine, this: Ptr<ListBox>, tile: u32) -> bool {
-    if !list_box_item_change_is_enabled(e, this) {
+    if !e.call(0x0073_0e20, &args![this]).bool() {
         return false;
     }
     if tile != 0 {
@@ -906,8 +906,8 @@ pub fn barter_menu_barter_menu(e: &mut Engine, this: Ptr<BarterMenu>) -> Ptr<Bar
     let base = this.addr();
     e.call(MENU_CONSTRUCT, &args![this]);
     e.mem.set_u32(base, BARTER_MENU_VTABLE);
-    list_box_item_change_list_box(e, Ptr::new(base + PLAYER_ITEMS));
-    list_box_item_change_list_box(e, Ptr::new(base + VENDOR_ITEMS));
+    e.call(0x0073_0810, &args![base + PLAYER_ITEMS]);
+    e.call(0x0073_0810, &args![base + VENDOR_ITEMS]);
     e.call(LIST_CONSTRUCT, &args![base + ITEMS_TO_BUY]);
     e.call(LIST_CONSTRUCT, &args![base + ITEMS_TO_SELL]);
     for (name, cache) in [
@@ -951,7 +951,7 @@ pub fn barter_menu_scalar_deleting_destructor(
     this: Ptr<BarterMenu>,
     flags: u32,
 ) -> Ptr<BarterMenu> {
-    fn_0072d0a0(e, this);
+    e.call(0x0072_d0a0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -1018,7 +1018,7 @@ pub fn barter_menu_create(e: &mut Engine, vendor: u32, discount: i32) -> u32 {
         e.call(PRINT_MESSAGE, &args![0x12u32, NULL_VENDOR_TEXT]);
         return 0;
     }
-    let class = fn_0072d6c0(e);
+    let class = e.call(0x0072_d6c0, &args![]).u32();
     let old = e.call(TILE_GET_MENU_BY_CLASS, &args![class]).u32();
     if old != 0 {
         e.vcall(old, 0, &args![1u32]);
@@ -1036,7 +1036,7 @@ pub fn barter_menu_create(e: &mut Engine, vendor: u32, discount: i32) -> u32 {
     if barter_menu(e).addr() != 0 {
         let me = barter_menu(e).addr();
         let class = e.vcall(me, 0x34, &args![]).u32();
-        if class == fn_0072d6c0(e) {
+        if class == e.call(0x0072_d6c0, &args![]).u32() {
             return finish_barter_create(e, root, interface, vendor, discount);
         }
     }
@@ -1080,7 +1080,7 @@ fn finish_barter_create(
         );
     }
     e.call(DIALOG_SERVICE_START, &args![]);
-    let class = fn_0072d6c0(e);
+    let class = e.call(0x0072_d6c0, &args![]).u32();
     e.call(
         SHOW_TUTORIAL,
         &args![interface.wrapping_add(0x4d4), 0x17u32, class, 0x200u32],
@@ -1158,7 +1158,7 @@ fn finish_barter_create(
     if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
         e.site(0x0072_d661, &[me.addr()]);
     }
-    fn_0072dc30(e, me, 0);
+    e.call(0x0072_dc30, &args![me, 0u32]);
     root
 }
 
@@ -1217,8 +1217,8 @@ fn step_filter_mode(
             e.mem.set_i32(base + mode, 0);
         }
         let tile = e.mem.u32(base + title);
-        barter_menu_set_filter_mode_title(e, this, tile);
-        list_box_item_change_filter(e, Ptr::new(base + list), 0x0073_04b0);
+        e.call(0x0073_01f0, &args![this, tile]);
+        e.call(0x0073_0bb0, &args![base + list, 0x0073_04b0u32]);
         let shown = e
             .call(ITEM_CHANGE_NUM_UNFILTERED, &args![base + list])
             .u32();
@@ -1265,8 +1265,8 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
         ),
         0xd => {
             e.set_global(ITEM_ENTERED_0119FDB0, 0u8);
-            barter_menu_complete_transaction(e, this);
-            fn_0072dc30(e, this, 0);
+            e.call(0x0072_fd10, &args![this]);
+            e.call(0x0072_dc30, &args![this, 0u32]);
         }
         0x13 => {
             let buying = e
@@ -1297,7 +1297,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
                     ],
                 );
             } else {
-                fn_0072d6d0(e);
+                e.call(0x0072_d6d0, &args![]);
             }
         }
         0x17 => {
@@ -1349,7 +1349,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
                         &args![remaining, 0x0072_f6f0u32, 0x7fff_ffffu32],
                     );
                 } else {
-                    barter_menu_item_select_callback(e, 1);
+                    e.call(0x0072_f6f0, &args![1i32]);
                 }
             }
         }
@@ -1373,7 +1373,7 @@ fn jip_quantity_keys(e: &mut Engine, count: i32) -> Option<u32> {
 /// (`Interface::GetMessageMenuResult`).
 pub fn fn_0072db40(e: &mut Engine) {
     if e.call(GET_MESSAGE_MENU_RESULT, &args![]).u8() == 0 {
-        fn_0072d6d0(e);
+        e.call(0x0072_d6d0, &args![]);
     }
 }
 
@@ -1429,9 +1429,9 @@ fn refresh_group(
     while walk_item(e, node) != 0 {
         let item = node_item(e, node);
         let filtered = if vendor_side {
-            barter_menu_vendor_first_pass_filter_func(e, item)
+            e.call(0x0072_e6c0, &args![item]).bool()
         } else {
-            barter_menu_player_first_pass_filter_func(e, item)
+            e.call(0x0072_e570, &args![item]).bool()
         };
         if !filtered {
             let item = node_item(e, node);
@@ -1576,26 +1576,35 @@ pub fn fn_0072dc30(e: &mut Engine, this: Ptr<BarterMenu>, form: u32) {
     }
     readd_transaction_items(e, this, form, ITEMS_TO_BUY, PLAYER_ITEMS);
     readd_transaction_items(e, this, form, ITEMS_TO_SELL, VENDOR_ITEMS);
-    let player_list = Ptr::new(base + PLAYER_ITEMS);
-    let vendor_list = Ptr::new(base + VENDOR_ITEMS);
-    fn_007314c0(e, player_list, 0x0072_eac0, 0, 0x7fff_ffff);
-    fn_007314c0(e, player_list, 0x0072_f210, 0, 0x7fff_ffff);
-    list_box_item_change_filter(e, player_list, 0x0073_04b0);
+    let player_list = base + PLAYER_ITEMS;
+    let vendor_list = base + VENDOR_ITEMS;
+    e.call(
+        0x0073_14c0,
+        &args![player_list, 0x0072_eac0, 0i32, 0x7fff_ffffi32],
+    );
+    e.call(
+        0x0073_14c0,
+        &args![player_list, 0x0072_f210, 0i32, 0x7fff_ffffi32],
+    );
+    e.call(0x0073_0bb0, &args![player_list, 0x0073_04b0u32]);
     e.vcall(base + PLAYER_ITEMS, 0x20, &args![0x0072_f070u32]);
-    fn_007314c0(e, vendor_list, 0x0072_f210, 0, 0x7fff_ffff);
-    list_box_item_change_filter(e, vendor_list, 0x0073_04b0);
+    e.call(
+        0x0073_14c0,
+        &args![vendor_list, 0x0072_f210, 0i32, 0x7fff_ffffi32],
+    );
+    e.call(0x0073_0bb0, &args![vendor_list, 0x0073_04b0u32]);
     e.vcall(base + VENDOR_ITEMS, 0x20, &args![0x0072_f070u32]);
     if e.get(this, BarterMenu::plbCurrListbox) == 0 && e.call(FLAG_004B71D0, &args![]).bool() {
         e.set(this, BarterMenu::plbCurrListbox, base + VENDOR_ITEMS);
     }
     if e.get(this, BarterMenu::plbCurrListbox) == 0 {
-        barter_menu_update_caps_labels(e, this);
+        e.call(0x0072_db60, &args![this]);
         return;
     }
     let current = e.get(this, BarterMenu::plbCurrListbox);
     if e.call(ITEM_CHANGE_NUM_UNFILTERED, &args![current]).u32() != 0 {
         let current = e.get(this, BarterMenu::plbCurrListbox);
-        list_box_item_change_restore_list_state(e, Ptr::new(current), 1);
+        e.call(0x0073_1360, &args![current, 1u8]);
     } else {
         e.set(this, BarterMenu::eFilterSound, -1);
         let tab = if e.get(this, BarterMenu::plbCurrListbox) != base + PLAYER_ITEMS {
@@ -1608,7 +1617,7 @@ pub fn fn_0072dc30(e: &mut Engine, this: Ptr<BarterMenu>, form: u32) {
         let current = e.get(this, BarterMenu::plbCurrListbox);
         if e.call(ITEM_CHANGE_NUM_UNFILTERED, &args![current]).u32() != 0 {
             let current = e.get(this, BarterMenu::plbCurrListbox);
-            list_box_item_change_restore_list_state(e, Ptr::new(current), 1);
+            e.call(0x0073_1360, &args![current, 1u8]);
         } else {
             let player_side =
                 u32::from(e.get(this, BarterMenu::plbCurrListbox) == base + PLAYER_ITEMS);
@@ -1624,7 +1633,7 @@ pub fn fn_0072dc30(e: &mut Engine, this: Ptr<BarterMenu>, form: u32) {
             }
         }
     }
-    barter_menu_update_caps_labels(e, this);
+    e.call(0x0072_db60, &args![this]);
 }
 
 // Translated from 0072e370 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2083,15 +2092,19 @@ pub fn barter_menu_get_transact_item(
 /// (of `GetSortValue`). Then `00707e10` with the item's name and the trait `0xfb0` set to
 /// 0.0. A 0x80-byte buffer on the stack.
 pub fn barter_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
-    let value = barter_menu_get_sort_value(e, tile, item).to_bits();
+    let value = e.call(0x0072_ed00, &args![tile, item]).f32().to_bits();
     let value = x87_quiet_bits(value);
     let selected = e.global::<u32>(IS_BARTER_SELECTED_TRAIT);
     let count = if !e.call(TILE_IS_TRUE, &args![tile, selected]).bool() {
         let me = barter_menu(e);
-        let mut transact = barter_menu_get_transact_item(e, me, me.addr() + ITEMS_TO_BUY, item);
+        let mut transact = e
+            .call(0x0072_f120, &args![me, me.addr() + ITEMS_TO_BUY, item])
+            .u32();
         if transact == 0 {
             let me = barter_menu(e);
-            transact = barter_menu_get_transact_item(e, me, me.addr() + ITEMS_TO_SELL, item);
+            transact = e
+                .call(0x0072_f120, &args![me, me.addr() + ITEMS_TO_SELL, item])
+                .u32();
         }
         let traded = if transact != 0 {
             typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, transact))
@@ -2201,11 +2214,11 @@ pub fn barter_menu_do_gamepad(
             if e.get(this, BarterMenu::plbCurrListbox) == base + PLAYER_ITEMS {
                 e.call(LIST_SAVE_STATE, &args![base + PLAYER_ITEMS]);
                 e.vcall(base, 0xc, &args![forward * 2 + 2, 0u32]);
-                list_box_item_change_restore_list_state(e, Ptr::new(base + PLAYER_ITEMS), 0);
+                e.call(0x0073_1360, &args![base + PLAYER_ITEMS, 0u8]);
             } else {
                 e.call(LIST_SAVE_STATE, &args![base + VENDOR_ITEMS]);
                 e.vcall(base, 0xc, &args![forward * 2 + 7, 0u32]);
-                list_box_item_change_restore_list_state(e, Ptr::new(base + VENDOR_ITEMS), 0);
+                e.call(0x0073_1360, &args![base + VENDOR_ITEMS, 0u8]);
             }
             handled = true;
         }
@@ -2215,12 +2228,12 @@ pub fn barter_menu_do_gamepad(
             } else {
                 (VENDOR_ITEMS, PLAYER_ITEMS, 1)
             };
-            if !list_box_item_change_is_enabled(e, Ptr::new(base + list))
+            if !e.call(0x0073_0e20, &args![base + list]).bool()
                 && e.call(LIST_ITEM_COUNT, &args![base + list]).u32() != 0
             {
                 e.call(LIST_SAVE_STATE, &args![base + other]);
                 e.vcall(base, 0x10, &args![side, 0u32]);
-                list_box_item_change_restore_list_state(e, Ptr::new(base + list), 1);
+                e.call(0x0073_1360, &args![base + list, 1u8]);
                 handled = true;
             }
         }
@@ -2272,7 +2285,7 @@ pub fn barter_menu_item_select_callback(e: &mut Engine, count: i32) {
         return;
     }
     let item = e.global::<u32>(BARTER_CURRENT_ITEM);
-    let value = barter_menu_get_sort_value(e, tile, item);
+    let value = e.call(0x0072_ed00, &args![tile, item]).f32();
     let me = barter_menu(e);
     let sign = if e.get(me, BarterMenu::plbCurrListbox) == me.addr() + PLAYER_ITEMS {
         1
@@ -2296,15 +2309,15 @@ pub fn barter_menu_item_select_callback(e: &mut Engine, count: i32) {
     let selected = e.global::<u32>(IS_BARTER_SELECTED_TRAIT);
     if e.call(TILE_IS_TRUE, &args![tile, selected]).bool() {
         let me = barter_menu(e);
-        barter_menu_remove_transact_item(e, me, count);
+        e.call(0x0072_fc30, &args![me, count]);
     } else {
         let me = barter_menu(e);
-        barter_menu_add_transact_item(e, me, count);
+        e.call(0x0072_faa0, &args![me, count]);
     }
     let item = e.global::<u32>(BARTER_CURRENT_ITEM);
     let object = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
     let me = barter_menu(e);
-    fn_0072dc30(e, me, object);
+    e.call(0x0072_dc30, &args![me, object]);
     let me = barter_menu(e).addr();
     let empty = typed_call!(
         leaf::FAMILY,
@@ -2344,7 +2357,7 @@ pub fn barter_menu_item_select_callback(e: &mut Engine, count: i32) {
     e.call(TILE_SET_INT, &args![menu_tile, which, arrow]);
     let vendor_caps = e.get(barter_menu(e), BarterMenu::iVendorCaps);
     let bounded = e.call(BOUND_004A8F20, &args![whole, vendor_caps]).i32();
-    let shown = fn_0072fa60(e, bounded);
+    let shown = e.call(0x0072_fa60, &args![bounded]).i32();
     // The frame below `EBP`: the buffer is at `EBP - 0x18`.
     e.with_stack(0x10, |e, buffer| {
         let buffer = buffer.addr();
@@ -2411,7 +2424,7 @@ fn transaction_list(e: &Engine, this: Ptr<BarterMenu>, adding: bool) -> u32 {
 pub fn barter_menu_add_transact_item(e: &mut Engine, this: Ptr<BarterMenu>, count: i32) {
     let list = transaction_list(e, this, true);
     let item = e.global::<u32>(BARTER_CURRENT_ITEM);
-    let entry = barter_menu_get_transact_item(e, this, list, item);
+    let entry = e.call(0x0072_f120, &args![this, list, item]).u32();
     let _entry_extra = if entry != 0 { first_extra(e, entry) } else { 0 };
     if entry != 0 {
         let total = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, entry))
@@ -2457,7 +2470,7 @@ pub fn barter_menu_add_transact_item(e: &mut Engine, this: Ptr<BarterMenu>, coun
 pub fn barter_menu_remove_transact_item(e: &mut Engine, this: Ptr<BarterMenu>, count: i32) {
     let list = transaction_list(e, this, false);
     let item = e.global::<u32>(BARTER_CURRENT_ITEM);
-    let entry = barter_menu_get_transact_item(e, this, list, item);
+    let entry = e.call(0x0072_f120, &args![this, list, item]).u32();
     let _entry_extra = first_extra(e, entry);
     let left = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, entry))
         .into_ret()
@@ -2705,7 +2718,7 @@ pub fn barter_menu_set_filter_mode_title(e: &mut Engine, this: Ptr<BarterMenu>, 
             let text = e.call(SETTING_STRING, &args![setting]).u32();
             e.call(COPY_TEXT, &args![buffer, 0x104u32, text]);
             if !foreign {
-                fn_00730490(e, buffer, 0x104);
+                e.call(0x0073_0490, &args![buffer, 0x104u32]);
             }
         };
         match mode {
@@ -2795,7 +2808,7 @@ pub fn fn_00730690(e: &mut Engine, now: u8) {
     if now != 0 {
         if barter_menu(e).addr() != 0 {
             let me = barter_menu(e);
-            fn_0072dc30(e, me, 0);
+            e.call(0x0072_dc30, &args![me, 0u32]);
         }
         e.set_global(REFRESH_REQUESTED_011D8FC0, 0u8);
     } else {
@@ -2813,7 +2826,7 @@ pub fn fn_00730690(e: &mut Engine, now: u8) {
 pub fn barter_menu_do_idle(e: &mut Engine, this: Ptr<BarterMenu>) {
     let base = this.addr();
     if e.global::<u8>(REFRESH_REQUESTED_011D8FC0) == 1 {
-        fn_00730690(e, 1);
+        e.call(0x0073_0690, &args![1u8]);
     }
     if e.global::<u8>(ITEM_ENTERED_0119FDB0) == 0 {
         return;
@@ -2915,7 +2928,7 @@ pub fn list_box_item_change_get_highlight_target(
         0x10 => page_step(e, this, false),
         _ => 0,
     };
-    let searching = list_box_item_change_is_enabled(e, this)
+    let searching = e.call(0x0073_0e20, &args![this]).bool()
         && step != 0
         && e.get(this, ListBox::usNextIndex) != 0;
     if searching {

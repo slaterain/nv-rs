@@ -265,7 +265,7 @@ pub fn fn_00cc2410(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_00cc23c0(e, Ptr::new(block))
+    Ptr::new(e.call(0x00cc_23c0, &args![block]).u32())
 }
 
 // Translated from 00cc2480 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -283,7 +283,7 @@ pub fn bhk_caching_shape_phantom_create_clone(
     e.call(CLONE_LOCK, &args![]);
     let block = e.call(OPERATOR_NEW, &args![0x18u32]).u32();
     let clone = if block != 0 {
-        fn_00cc23c0(e, Ptr::new(block))
+        Ptr::new(e.call(0x00cc_23c0, &args![block]).u32())
     } else {
         Ptr::new(0)
     };

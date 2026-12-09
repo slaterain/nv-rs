@@ -102,6 +102,8 @@ fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
 
 /// The world: the answers, the vtable, the globals and every double.
 fn world(e: &mut Engine) {
+    // The archetype getter is native now: a null setting reads the word at 0x98.
+    e.mem.map(0, 0x1000);
     e.mem.map(ANSWERS, 0x1000);
     e.mem.map(SEEN, 0x1000);
     e.mem.map(VTABLE, 0x1000);
@@ -237,13 +239,6 @@ fn world(e: &mut Engine) {
     });
     // The archetypes: a setting's (its word at +0x98, the case's for none), the creation and the
     // new effect's source (its word at +4).
-    e.register(0x0081_0fd0, |e, a| {
-        ret(if a[0] == 0 {
-            e.mem.u32(NULL_ARCHETYPE)
-        } else {
-            e.mem.u32(a[0] + 0x98)
-        })
-    });
     e.register(CREATE, |e, a| {
         e.mem.set_u32(SEEN + 0x200, a[0] ^ a[1] ^ a[2]);
         ret(e.mem.u32(CREATED))
@@ -757,6 +752,7 @@ fn magic_effect_archetypes_activate() {
         let setting = e.mem.alloc(0x100);
         e.mem.set_u32(setting + 0x98, c.word(1));
         e.mem.set_u32(NULL_ARCHETYPE, c.word(1));
+        e.mem.set_u32(0x98, c.word(1));
         let effect = e.mem.alloc(0x20);
         e.mem.set_u32(effect + 0x14, setting);
         let made = e.mem.alloc(0x20);

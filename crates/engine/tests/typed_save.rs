@@ -70,18 +70,12 @@ fn block(e: &mut Engine, size: u32, w: &[u32]) -> u32 {
 /// stored, logged; new item: a fresh 12-byte block, logged).
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x4000);
-    for page in [0x011c_3000, 0x011d_d000] {
+    for page in [0x011c_3000, 0x011d_d000, 0x011d_e000] {
         e.map(page, 0x1000);
     }
     e.mem.set_u32(DATA_HANDLER, 0x0123_4560);
-    e.register(APPEND, |e, a| {
-        log(e, 0x5570, a[0]);
-        let bytes = e.mem.u32(a[1]) & 0x00ff_ffff;
-        log(e, 0x5571, bytes);
-        log(e, 0x5572, a[2]);
-        log(e, 0x5573, a[3]);
-        ret(0)
-    });
+    let mode = e.mem.alloc(0x10);
+    e.mem.set_u32(0x011d_e134, mode);
     e.register(VT_FN + 4, |e, a| {
         log(e, 4, a[1]);
         ret(0)
@@ -391,7 +385,8 @@ fn save_form_id_world(e: &mut Engine, case: &Case) -> u32 {
     stand_ins(e);
     let map = form_id_map(e, 37, case.word(1), 9);
     with_game(e, map);
-    block(e, 0x14, &[0x0108_2324, 0, 0, 0, 0])
+    let data = e.mem.alloc(0x1000);
+    block(e, 0x14, &[0x0108_2324, data, 0x1000, 0, 0])
 }
 
 #[test]
@@ -785,6 +780,12 @@ mod references_map_tests {
         fn map_families(self) -> Diff;
         /// The families, the inputs and the setup of one comparison.
         fn over(self, inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) -> Diff;
+        /// [`Self::over`] without the save family, whose functions the world doubles instead.
+        fn over_without_save(
+            self,
+            inputs: &[Input],
+            setup: fn(&mut Engine, &Case) -> Vec<u32>,
+        ) -> Diff;
     }
 
     impl MapFamilies for Diff {
@@ -802,6 +803,27 @@ mod references_map_tests {
 
         fn over(self, inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) -> Diff {
             self.map_families().inputs(inputs).setup(setup)
+        }
+
+        /// [`Self::over`] without the save family, whose functions the world doubles instead.
+        fn over_without_save(
+            self,
+            inputs: &[Input],
+            setup: fn(&mut Engine, &Case) -> Vec<u32>,
+        ) -> Diff {
+            self.family(&engine_typed::dispatch::DISPATCH)
+                .family(&engine_typed::pathing::PATHING)
+                .family(&leaf::LEAVES)
+                .family(&engine_typed::ai::AI)
+                .family(&engine_typed::crt::CRT)
+                .family(&engine_typed::draw_f::DRAW_F)
+                .family(&engine_typed::extra_data::EXTRA_DATA)
+                .family(&engine_typed::game_update::GAME_UPDATE)
+                .family(&engine_typed::interface::INTERFACE)
+                .family(&engine_typed::scene::SCENE)
+                .ignore_calls(&IN_PLACE)
+                .inputs(inputs)
+                .setup(setup)
         }
     }
 
@@ -1301,7 +1323,7 @@ mod references_map_tests {
             0x0085_2e40,
             references_map::load_changed_reference(Ptr<_>, u32, u32)
         ))
-        .over(&[Input::Of(&IDS), Input::Of(&[0x3000, 0])], |e, case| {
+        .over_without_save(&[Input::Of(&IDS), Input::Of(&[0x3000, 0])], |e, case| {
             world(e);
             changes(e);
             vec![dirty(e, 0x40), case.word(0), case.word(1)]
@@ -1356,7 +1378,9 @@ mod references_map_tests {
             references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
         ))
         .family(&engine_typed::cell_refs::CELL_REFS)
-        .over(
+        // `LoadChangedReference` is load_changed_reference's own test, direct.
+        .goes_by_address(&[0x00852e40])
+        .over_without_save(
             &[
                 Input::Flag,
                 Input::Of(&[0, 1, 3, 10, NO_LIST]),
@@ -1369,4 +1393,768 @@ mod references_map_tests {
         .run()
         .assert_same();
     }
+}
+
+// ---- The save family's remaining natives ----
+
+/// A `Ret` holding only an `f64` in `ST0`.
+fn ret_st0(value: f64) -> Ret {
+    Ret {
+        st0: value,
+        ..Ret::default()
+    }
+}
+
+/// A double at `addr` that logs its first `n` words under `tag` (then `tag + 1`, ...) and answers
+/// `answer`.
+fn logging_at(e: &mut Engine, addr: u32, tag: u32, n: usize, answer: u32) {
+    e.register_double(addr, move |e, a| {
+        for (i, word) in a.iter().take(n).enumerate() {
+            log(e, tag + i as u32, *word);
+        }
+        ret(answer)
+    });
+}
+
+/// Leaves `Ret::default` at every address.
+fn quiet(e: &mut Engine, addresses: &[u32]) {
+    for address in addresses {
+        e.register(*address, |_, _| Ret::default());
+    }
+}
+
+/// The pages and the singleton pointers the save family's global data reads.
+fn save_world(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    for page in [
+        0x1000,
+        0x011c_3000,
+        0x011d_d000,
+        0x011d_e000,
+        0x011e_0000,
+        0x011f_1000,
+        0x0101_2000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u32(0x1000, 0);
+    let tes = e.mem.alloc(0x100);
+    let player = e.mem.alloc(0x100);
+    let handler = e.mem.alloc(0x300);
+    let manager = e.mem.alloc(0x10);
+    let save_load = e.mem.alloc(0x30);
+    e.mem.set_u32(0x011d_ea10, tes);
+    e.mem.set_u32(0x011d_ea3c, player);
+    e.mem.set_u32(0x011c_3f2c, handler);
+    e.mem.set_u32(0x011f_1958, manager);
+    e.mem.set_u32(0x011d_df38, save_load);
+}
+
+/// `SaveGameWarning` (cdecl, variadic): with a save/load game it hands the format and the argument
+/// list to `0084ab00`, without one it does nothing; the list is freed either way.
+#[test]
+fn defines_00845cc0_save_game_warning() {
+    Diff::new((0x0084_5cc0, save::defines::save_game_warning as AbiFn))
+        .inputs(&[Input::Flag, Input::Word, Input::Word])
+        .setup(|e, case| {
+            e.map(LOG, 0x100);
+            e.map(0x011d_d000, 0x1000);
+            e.mem
+                .set_u32(0x011d_df38, if case.word(0) == 0 { 0 } else { 0x011d_d100 });
+            e.register(0x0084_ab00, |e, a| {
+                log(e, 0xab00, a[0]);
+                log(e, 0xab01, a[1]);
+                log(e, 0xab02, e.mem.u32(a[2]));
+                log(e, 0xab03, e.mem.u32(a[2] + 4));
+                ret(0)
+            });
+            vec![0x0107_0000, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The print (variadic): the format and no value (a one-word list on the stack), then three values
+/// (a three-word list), and the print's `EAX` passes on.
+#[test]
+fn global_data_0084cbd0_print_entry() {
+    Diff::new((0x0084_cbd0, save::global_data::print_entry as AbiFn))
+        .inputs(&[Input::Of(&[0x0107_0000, 0xffff_ffff])])
+        .setup(|e, case| {
+            e.map(LOG, 0x100);
+            e.register(0x00ec_be60, |e, a| {
+                log(e, 0xbe60, a[0]);
+                ret(a[0] ^ 0x5a)
+            });
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new((0x0084_cbd0, save::global_data::print_entry as AbiFn))
+        .inputs(&[
+            Input::Of(&[0x0107_0000]),
+            Input::Word,
+            Input::Of(&[0, 0xffff_ffff]),
+            Input::Word,
+        ])
+        .setup(|e, case| {
+            e.map(LOG, 0x100);
+            e.register(0x00ec_be60, |e, a| {
+                log(e, 0xbe60, a[0]);
+                for i in 0..3 {
+                    log(e, 0xbe61 + i, e.mem.u32(a[1] + 4 * i));
+                }
+                ret(0)
+            });
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// `SaveGameWarningFunction`: the history at +0x1c gets the format and the argument list.
+#[test]
+fn game_0084ab00_save_game_warning_function() {
+    Diff::new(entry!(
+        0x0084ab00,
+        save::game::bgssaveloadgame_save_game_warning_function(Ptr, u32, u32)
+    ))
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        logging_at(e, 0x0084_e020, 0xe020, 3, 0);
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0x1c, case.word(0));
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `CancelInitPackageLocations`: the actor's form id (the leaf's word at +0xc) removed from the
+/// package location map at +0x34.
+#[test]
+fn game_0084a580_cancel_init_package_locations() {
+    Diff::new(entry!(
+        0x0084a580,
+        save::game::bgssaveloadgame_cancel_init_package_locations(Ptr, Ptr)
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        logging_at(e, 0x0040_5430, 0x5430, 2, 0);
+        let this = e.mem.alloc(0x40);
+        let actor = e.mem.alloc(0x10);
+        e.mem.set_u32(actor + 0xc, case.word(0));
+        vec![this, actor]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `QueueSubBuffer`: the map at +0x14 gets the three words.
+#[test]
+fn game_0084a810_queue_sub_buffer() {
+    Diff::new(entry!(
+        0x0084a810,
+        save::game::bgssaveloadgame_queue_sub_buffer(Ptr, u32, u32, u32)
+    ))
+    .inputs(&[Input::Word, Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        logging_at(e, 0x0086_52f0, 0x52f0, 4, 0);
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0x14, case.word(0));
+        vec![this, case.word(1), case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `AddChangedFormID`: the old id mapped to the new one, with a warning (and the old value read)
+/// when it was already mapped.
+#[test]
+fn game_0084aa30_add_changed_form_id() {
+    Diff::new(entry!(
+        0x0084aa30,
+        save::game::bgssaveloadgame_add_changed_form_id(Ptr, u32, u32)
+    ))
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        let found = case.word(0) & 1;
+        e.register_double(0x0085_3130, move |e, a| {
+            log(e, 0x3130, a[1]);
+            if found != 0 {
+                e.mem.set_u32(a[2], 0xdead_0000 ^ a[1]);
+            }
+            ret(found)
+        });
+        logging_at(e, 0x0084_4700, 0x4700, 3, 0);
+        logging_at(e, 0x0084_5cc0, 0x5cc0, 4, 0);
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0x18, 0x7000);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `QueueInitPackageLocations`: the actor's process value at slot 0xc is above 0.0 (or not, or a
+/// NaN) and the actor is put in the package location map under its form id.
+#[test]
+fn game_0084a520_queue_init_package_locations() {
+    const ZERO_DOUBLE: u32 = 0x0101_2060;
+    const VT: u32 = 0x00ff_3000;
+    Diff::new(entry!(
+        0x0084a520,
+        save::game::bgssaveloadgame_queue_init_package_locations(Ptr, Ptr)
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[
+        0,
+        0x3ff0_0000,
+        0x8000_0000,
+        0x7ff8_0000,
+        0xbf80_0000,
+    ])])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        e.map(0x0101_2000, 0x1000);
+        e.mem.set_u32(ZERO_DOUBLE, 0);
+        e.mem.set_u32(ZERO_DOUBLE + 4, 0);
+        logging_at(e, 0x0084_4700, 0x4700, 3, 0);
+        let process = e.mem.alloc(0x120);
+        let vtable = e.mem.alloc(0x20);
+        e.mem.set_u32(process + 0x100, vtable);
+        e.mem.set_u32(vtable + 0xc, VT + 0xc);
+        let value = f64::from_bits(u64::from(case.word(0)) << 32);
+        e.register_double(VT + 0xc, move |e, a| {
+            log(e, 0x100c, a[1]);
+            ret_st0(value)
+        });
+        e.register_double(0x0041_81e0, move |e, a| {
+            log(e, 0x81e0, a[0]);
+            ret(process)
+        });
+        let actor = e.mem.alloc(0x10);
+        e.mem.set_u32(actor + 0xc, 0x1234);
+        vec![e.mem.alloc(0x40), actor]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `SavePluginList`: the compiled file count as one byte and each file's name, through the save
+/// game buffer, then the buffer saved to the file and destroyed.
+#[test]
+fn game_00847590_save_plugin_list() {
+    Diff::new(entry!(
+        0x00847590,
+        save::game::bgssaveloadgame_save_plugin_list(Ptr, Ptr)
+    ))
+    .inputs(&[Input::Of(&[0, 1, 3]), Input::Word])
+    .setup(|e, case| {
+        e.map(LOG, 0x100);
+        e.map(0x011c_3000, 0x1000);
+        let count = case.word(0);
+        let buffer = e.mem.alloc(0x20);
+        let handler = e.mem.alloc(0x10);
+        e.mem.set_u32(0x011c_3f2c, handler);
+        e.register_double(0x0086_5bd0, move |e, a| {
+            log(e, 0x5bd0, a[0]);
+            e.mem.set_u32(a[0], 0x5b);
+            ret(buffer)
+        });
+        e.register_double(0x0051_f550, move |e, a| {
+            log(e, 0xf550, a[0]);
+            ret(count)
+        });
+        e.register(0x0086_5e50, |e, a| {
+            log(e, 0x5e50, a[0]);
+            log(e, 0x5e51, u32::from(e.mem.u8(a[1])));
+            log(e, 0x5e52, a[2]);
+            ret(0)
+        });
+        e.register(0x0046_5010, |e, a| {
+            log(e, 0x5010, a[1]);
+            ret(0x6000 + a[1])
+        });
+        e.register(0x0089_1170, |e, a| {
+            log(e, 0x1170, a[0]);
+            ret(0x6100 + a[0])
+        });
+        e.register(0x0086_5e70, |e, a| {
+            log(e, 0x5e70, a[1]);
+            ret(0)
+        });
+        e.register(0x0086_5c40, |e, a| {
+            log(e, 0x5c40, a[0]);
+            log(e, 0x5c41, a[1]);
+            ret(0)
+        });
+        e.register(0x0086_5c10, |e, a| {
+            log(e, 0x5c10, a[0]);
+            ret(0)
+        });
+        vec![e.mem.alloc(0x40), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `BGSSaveGameBuffer::SaveData` for a rotation: the quaternion `00a6df40` makes from the matrix
+/// on the stack, saved as 16 bytes through `00865e50`.
+#[test]
+fn savegame_buffer_00865ee0_save_data() {
+    Diff::new(entry!(
+        0x00865ee0,
+        save::savegame_buffer::bgs_save_game_buffer_save_data(Ptr, u32, u32, u32)
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(APPEND, |e, a| {
+            log(e, 0x5570, a[0]);
+            log(e, 0x5571, e.mem.u32(a[1]));
+            log(e, 0x5572, a[2]);
+            ret(0)
+        });
+        e.register(0x00a6_df40, |e, a| {
+            log(e, 0xdf40, a[1]);
+            for i in 0..4 {
+                e.mem.set_u32(a[0] + 4 * i, a[1] ^ (0x1111_1111 * (i + 1)));
+            }
+            Ret::default()
+        });
+        vec![e.mem.alloc(0x20), case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The world of the two `NiTMap` scalar deleting destructors: a map with a bucket table, the
+/// remove-all and the frees doubled.
+fn global_map_destructor_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    e.map(LOG, 0x100);
+    logging_at(e, 0x0043_8af0, 0x8af0, 1, 0);
+    logging_at(e, 0x00aa_10f0, 0x10f0, 1, 0);
+    logging_at(e, 0x0040_1030, 0x1030, 1, 0);
+    let this = e.mem.alloc(0x20);
+    let table = e.mem.alloc(0x10);
+    e.mem.set_u32(this + 8, table);
+    vec![this, case.word(0)]
+}
+
+/// `NiTMap<TESGlobal *,bool>`'s and its base's scalar deleting destructors: the map emptied, the
+/// table freed, and the block freed when bit 0 of the flags is set.
+#[test]
+fn global_map_scalar_deleting_destructors() {
+    Diff::new(entry!(
+        0x0084d270,
+        save::global_data::ni_t_map_global_bool_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
+    .setup(global_map_destructor_words)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0084d480,
+        save::global_data::ni_t_map_base_global_bool_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
+    .setup(global_map_destructor_words)
+    .run()
+    .assert_same();
+}
+
+/// The world of `UnloadForm`: the form's vtable and id, the game's two maps, an entry of the
+/// changes map, and a double for each callee whose answer a scenario picks.
+///
+/// The scenarios: 0 the load flag set without force (return); 1 with force but the data handler
+/// clearing (return); 2 `00849a90` says no (return); 3 no entry (return); 4 an entry with a stored
+/// buffer (warning); 5 remaining flags already known and cleared (return); 6 the same flags but
+/// not cleared (saved); 7 a reference kind 5 with a cell that passes the test; 8 kind 6 (the id
+/// also set in the references map); 9 kind 5 without a cell but with a worldspace; 10 kind 6 the
+/// same; 11 kind 5 with a cell that fails the test and no worldspace (warning); 12 a non-reference
+/// with no flags left.
+fn unload_form_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+    // (loading, force, clearing, can unload, entry, header flags, clear answer, kind, cell,
+    // cell test, worldspace)
+    let scenario = match case.word(0) {
+        0 => (1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0),
+        1 => (1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0),
+        2 => (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+        3 => (0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0),
+        4 => (0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0),
+        5 => (0, 0, 0, 1, 2, 1, 1, 0, 0, 0, 0),
+        6 => (0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0),
+        7 => (0, 0, 0, 1, 2, 0, 0, 5, 1, 1, 0),
+        8 => (0, 0, 0, 1, 2, 0, 0, 6, 1, 1, 0),
+        9 => (0, 0, 0, 1, 2, 0, 0, 5, 0, 0, 1),
+        10 => (0, 0, 0, 1, 2, 0, 0, 6, 0, 0, 1),
+        11 => (0, 0, 0, 1, 2, 0, 0, 5, 1, 0, 0),
+        _ => (0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0),
+    };
+    let (loading, force, clearing, can_unload, entry, header, clear, kind, cell, cell_test, world) =
+        scenario;
+    e.map(LOG, 0x100);
+    for page in [0x011c_3000, 0x011d_e000] {
+        e.map(page, 0x1000);
+    }
+    let handler = e.mem.alloc(0x10);
+    let manager = e.mem.alloc(0x10);
+    e.mem.set_u32(0x011c_3f2c, handler);
+    e.mem.set_u32(0x011d_e134, manager);
+    let header_word = e.mem.alloc(4);
+    e.mem.set_u32(header_word, header);
+    let entry_block = e.mem.alloc(0x10);
+    e.mem
+        .set_u32(entry_block, if header == 0 { 0 } else { 0x55 });
+    if entry == 1 {
+        e.mem.set_u32(entry_block + 4, 0x1234);
+    }
+    let this = e.mem.alloc(0x300);
+    let changes = e.mem.alloc(0x10);
+    let refs_map = e.mem.alloc(0x30);
+    e.mem.set_u32(this, changes);
+    e.mem.set_u32(this + 0x10, refs_map);
+    let vtable = e.mem.alloc(0x200);
+    e.register(0x00ff_4054, |e, a| {
+        log(e, 0x4054, a[0]);
+        ret(0)
+    });
+    e.register(0x00ff_4080, |e, a| {
+        log(e, 0x4080, a[0]);
+        ret(0)
+    });
+    e.register(0x00ff_4130, |e, a| {
+        log(e, 0x4130, a[0]);
+        ret(0x9000)
+    });
+    e.register(0x00ff_41f4, |e, a| {
+        log(e, 0x41f4, a[0]);
+        ret(0x9100)
+    });
+    for slot in [0x54u32, 0x80, 0x130, 0x1f4] {
+        e.mem.set_u32(vtable + slot, 0x00ff_4000 + slot);
+    }
+    let form = e.mem.alloc(0x20);
+    e.mem.set_u32(form, vtable);
+    e.mem.set_u32(form + 0xc, 0x321);
+
+    logging_at(e, 0x0040_4eb0, 0x4eb0, 2, 0);
+    logging_at(e, 0x0040_4ee0, 0x4ee0, 1, 0);
+    e.register_double(0x0042_ce10, move |e, a| {
+        log(e, 0xce10, a[0]);
+        ret(loading)
+    });
+    e.register_double(0x0042_26e0, move |e, a| {
+        log(e, 0x26e0, a[0]);
+        ret(clearing)
+    });
+    e.register_double(0x0084_9a90, move |e, a| {
+        log(e, 0x9a90, a[0]);
+        log(e, 0x9a91, a[1]);
+        ret(can_unload)
+    });
+    let entry_answer = if entry == 0 { 0 } else { entry_block };
+    e.register_double(0x009a_4250, move |e, a| {
+        log(e, 0x4250, a[0]);
+        log(e, 0x4251, a[1]);
+        ret(entry_answer)
+    });
+    logging_at(e, 0x0084_5cc0, 0x5cc0, 4, 0);
+    logging_at(e, 0x0086_59c0, 0x59c0, 1, 0);
+    logging_at(e, 0x0085_1110, 0x1110, 1, 7);
+    logging_at(e, 0x0040_1170, 0x1170, 1, 0x39);
+    logging_at(e, 0x0086_5ad0, 0x5ad0, 5, 0);
+    logging_at(e, 0x0050_f9c0, 0xf9c0, 2, 0);
+    e.register_double(0x0042_8110, move |e, a| {
+        log(e, 0x8110, a[0]);
+        e.mem.set_u32(a[1], header_word);
+        ret(header_word)
+    });
+    e.register(0x008c_71b0, |e, a| {
+        log(e, 0x71b0, a[1]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(0)
+    });
+    e.register_double(0x0084_5a80, move |e, a| {
+        log(e, 0x5a80, a[1]);
+        log(e, 0x5a81, a[2]);
+        ret(clear)
+    });
+    e.register_double(0x0084_eb80, move |e, a| {
+        log(e, 0xeb80, a[0]);
+        ret(kind)
+    });
+    logging_at(e, 0x0086_6570, 0x6570, 2, 0);
+    let cell_block = e.mem.alloc(0x10);
+    e.mem.set_u32(cell_block + 0xc, 0x456);
+    e.register_double(0x008d_6f30, move |e, a| {
+        log(e, 0x6f30, a[0]);
+        ret(if cell == 0 { 0 } else { cell_block })
+    });
+    let world_block = e.mem.alloc(0x10);
+    e.mem.set_u32(world_block + 0xc, 0x789);
+    e.register_double(0x0057_5d70, move |e, a| {
+        log(e, 0x5d70, a[0]);
+        ret(if world == 0 { 0 } else { world_block })
+    });
+    e.register_double(0x0042_5fd0, move |e, a| {
+        log(e, 0x5fd0, a[0]);
+        ret(cell_test)
+    });
+    logging_at(e, 0x0085_2c00, 0x2c00, 4, 0);
+    logging_at(e, 0x0084_4700, 0x4700, 3, 0);
+    logging_at(e, 0x0085_2950, 0x2950, 3, 0);
+    logging_at(e, 0x0086_5c10, 0x5c10, 1, 0);
+    vec![this, form, force]
+}
+
+#[test]
+fn game_00849730_unload_form() {
+    Diff::new(entry!(
+        0x00849730,
+        save::game::bgssaveloadgame_unload_form(Ptr, Ptr, bool)
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])])
+    .setup(unload_form_words)
+    .run()
+    .assert_same();
+}
+
+/// The doubles of one location save: the buffer's two writers, the `TES` getters, the player's
+/// world and position.
+fn location_doubles(e: &mut Engine) {
+    e.register(0x0086_5e50, |e, a| {
+        log(e, 0x5e50, e.mem.u32(a[1]));
+        log(e, 0x5e51, a[2]);
+        ret(0)
+    });
+    e.register(0x0086_5df0, |e, a| {
+        log(e, 0x5df0, a[1]);
+        ret(0)
+    });
+    e.register(0x004f_d3e0, |e, a| {
+        log(e, 0xd3e0, a[0]);
+        ret(0x5100)
+    });
+    e.register(0x0059_bb30, |e, a| {
+        log(e, 0xbb30, a[0]);
+        ret(0x5200)
+    });
+    e.register(0x0057_5d70, |_, _| ret(0));
+    e.register(0x008d_6f30, |_, _| ret(0x5300));
+    let position = e.mem.alloc(0xc);
+    for i in 0..3 {
+        e.mem.set_u32(position + 4 * i, 0x500 + i);
+    }
+    e.register_double(0x0043_6aa0, move |e, a| {
+        log(e, 0x6aa0, a[0]);
+        ret(position)
+    });
+    e.register(0x0078_d6b0, |e, a| {
+        log(e, 0xd6b0, a[0]);
+        Ret::default()
+    });
+}
+
+/// `SaveLocationData`: the handler's word at +0x208, the worldspace and `TES` words, the player's
+/// worldspace (or its saved form when it has none) and position, then the loading menu's save.
+#[test]
+fn global_data_0084c490_save_location_data() {
+    Diff::new(entry!(
+        0x0084c490,
+        save::global_data::bgs_save_load_global_data_save_location_data(u32)
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0, 0x6000]),
+        Input::Of(&[0, 0x6100]),
+        Input::Of(&[0, 0x6200]),
+    ])
+    .setup(|e, case| {
+        save_world(e);
+        let handler = e.mem.u32(0x011c_3f2c);
+        e.mem.set_u32(handler + 0x208, case.word(0));
+        location_doubles(e);
+        let world = case.word(1);
+        let player_world = case.word(2);
+        let saved = case.word(3);
+        e.register_double(0x004f_d3e0, move |e, a| {
+            log(e, 0xd3e0, a[0]);
+            ret(world)
+        });
+        e.register_double(0x0057_5d70, move |e, a| {
+            log(e, 0x5d70, a[0]);
+            ret(player_world)
+        });
+        e.register_double(0x008d_6f30, move |e, a| {
+            log(e, 0x6f30, a[0]);
+            ret(saved)
+        });
+        let buffer = e.mem.alloc(0x40);
+        vec![buffer]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The world of the global data dispatchers: every handler of the save and load matches doubled,
+/// the buffer functions, the lists walked empty, and the singletons.
+fn global_data_world(e: &mut Engine) {
+    save_world(e);
+    quiet(
+        e,
+        &[
+            0x004d_5fa0,
+            0x0045_9490,
+            0x0097_5840,
+            0x0099_32d0,
+            0x0070_66d0,
+            0x0063_eb70,
+            0x0066_e6d0,
+            0x0083_66e0,
+            0x0082_ec40,
+            0x0045_34f0,
+            0x004d_6020,
+            0x0045_95e0,
+            0x0097_5930,
+            0x0099_3440,
+            0x0070_6860,
+            0x0063_ecb0,
+            0x0066_e750,
+            0x0083_68b0,
+            0x0082_ec60,
+            0x0086_5f20,
+            0x0086_5ff0,
+            0x0086_4a60,
+            0x00aa_1070,
+            0x0040_3d30,
+            0x0043_8af0,
+            0x00aa_10f0,
+            0x004b_9ba0,
+            0x0040_5430,
+        ],
+    );
+    e.register(0x0046_dd00, |_, _| ret(0x6800));
+    e.register(0x0046_1190, |_, _| ret(0));
+    e.register(0x0043_b5d0, |_, _| ret(0));
+    logging_at(e, 0x0084_5cc0, 0x5cc0, 2, 0);
+    location_doubles(e);
+}
+
+/// `LoadGlobalData`: each type's handler called (the location, globals and effects loads run
+/// their bodies: one saved cell, empty lists), and an unknown type reported and answered false.
+#[test]
+fn global_data_0084be40_load_global_data() {
+    Diff::new(entry!(
+        0x0084be40,
+        save::global_data::bgs_save_load_global_data_load_global_data(u32, u32) -> bool
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1000, 99])])
+    .setup(|e, case| {
+        global_data_world(e);
+        // Type 1's location load: a cell (type 0x39) and the position saved for it.
+        let location = block(e, 0x10, &[0, 0, 0, 0]);
+        e.mem.set_u8(location + 4, 0x39);
+        let world = block(e, 0x10, &[0, 0, 0, 0]);
+        let mut data = std::rc::Rc::new(std::cell::RefCell::new(
+            vec![7u32, 3, 4, 10, 20, 30].into_iter(),
+        ));
+        let data = std::rc::Rc::get_mut(&mut data).unwrap().clone();
+        e.register_double(0x0086_4980, move |e, a| {
+            for i in 0..a[2] / 4 {
+                let w = data.borrow_mut().next().unwrap();
+                e.mem.set_u32(a[1] + 4 * i, w);
+            }
+            Ret::default()
+        });
+        let ids = std::rc::Rc::new(std::cell::RefCell::new(vec![world, location].into_iter()));
+        e.register_double(0x0086_48a0, move |_, _| {
+            ret(ids.borrow_mut().next().unwrap())
+        });
+        e.register(0x0048_39c0, |_, a| {
+            ret(if a[0] == 0x000d_a726 { 0 } else { a[0] })
+        });
+        e.register(0x00ec_43fb, |_, a| ret(a[0]));
+        e.register(0x0078_d770, |_, _| Ret::default());
+        e.register(0x0040_1170, |e, a| ret(u32::from(e.mem.u8(a[0] + 4))));
+        e.register(0x008d_6f30, |e, a| ret(e.mem.u32(0x1000) ^ a[0]));
+        e.register(0x0043_0830, |e, _| {
+            let at = e.mem.alloc(0xc);
+            for i in 0..3 {
+                e.mem.set_u32(at + 4 * i, 0x11 * (i as u32 + 1));
+            }
+            ret(at)
+        });
+        quiet(
+            e,
+            &[
+                0x0093_c200,
+                0x0093_cce0,
+                0x0093_db60,
+                0x0045_8200,
+                0x0070_37c0,
+                0x0061_cc40,
+                0x0045_2580,
+                0x0045_7d70,
+                0x0054_5cb0,
+                0x0054_ca90,
+                0x0045_4450,
+                0x0045_39a0,
+                0x0086_8d70,
+                0x00c4_59d0,
+                0x0095_f530,
+                0x0040_3df0,
+                0x00ec_8d08,
+                0x00ec_be60,
+                0x0040_6d90,
+                0x0040_8d60,
+                0x0058_6260,
+                0x0058_7510,
+                0x0058_5b30,
+                0x0046_1330,
+                0x0046_1c20,
+                0x0040_8da0,
+                0x0048_cee0,
+                0x00ec_7750,
+                0x0045_5600,
+            ],
+        );
+        e.register(0x0058_7510, |_, _| ret(0));
+        e.register(0x0058_6260, |_, _| ret(0));
+        e.register(0x0046_1c20, |_, a| {
+            ret(if a[4] == 1 { 0x0c00_0000 } else { 0 })
+        });
+        e.register(0x0054_5cb0, |_, _| ret(1));
+        vec![case.word(0), e.mem.alloc(0x40)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `SaveGlobalData`: each type's handler called (the location, globals and effects saves run
+/// their bodies: an empty list each), and an unknown type reported and answered false.
+#[test]
+fn global_data_0084bcd0_save_global_data() {
+    Diff::new(entry!(
+        0x0084bcd0,
+        save::global_data::bgs_save_load_global_data_save_global_data(u32, u32) -> bool
+    ))
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1000, 99])])
+    .setup(|e, case| {
+        global_data_world(e);
+        vec![case.word(0), e.mem.alloc(0x40)]
+    })
+    .run()
+    .assert_same();
 }

@@ -55,7 +55,7 @@ pub fn fn_00867de0(e: &mut Engine, this: Ptr<Calendar>) -> u32 {
 /// The day of the week: the whole days passed (`00867de0`) modulo 7, as an
 /// unsigned number.
 pub fn fn_00867ef0(e: &mut Engine, this: Ptr<Calendar>) -> u32 {
-    fn_00867de0(e, this) % 7
+    e.call(0x0086_7de0, &args![this]).u32() % 7
 }
 
 /// The days-passed global as a `float`: 1.0 when the calendar has none.
@@ -105,7 +105,7 @@ pub fn fn_00867ea0(e: &mut Engine, this: Ptr<Calendar>) -> f32 {
 /// comparisons are signed, and the weekday is always below 7, so the table
 /// is always used).
 pub fn fn_00867f10(e: &mut Engine, this: Ptr<Calendar>) -> u32 {
-    let weekday = fn_00867ef0(e, this) as i32;
+    let weekday = e.call(0x0086_7ef0, &args![this]).u32() as i32;
     if weekday != -1 && weekday < 7 {
         let setting = e
             .mem

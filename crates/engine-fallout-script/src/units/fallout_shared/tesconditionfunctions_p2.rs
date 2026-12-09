@@ -583,7 +583,7 @@ pub fn script_get_pc_misc_stat_condition_function(
     _param2: u32,
     result: Ptr,
 ) -> bool {
-    let value = fn_005a3370(e, index) as i32;
+    let value = e.call(0x005a_3370, &args![index]).u32() as i32;
     set_result(e, result, value as f64);
     if trace_enabled(e) {
         // "Player misc stat value %.02f"
@@ -745,7 +745,7 @@ pub fn script_is_in_dangerous_water_condition_function(
     set_result(e, result, 0.0);
     let actor = actor_of(e, reference);
     if !actor.is_null()
-        && fn_005a3740(e, actor) != 0
+        && e.call(0x005a_3740, &args![actor]).u8() != 0
         && !e
             .call(REF_GET_PARENT_CELL, &args![actor])
             .ptr::<()>()
@@ -784,7 +784,7 @@ pub fn fn_005a3760(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    if fn_005a3790(e, reference) {
+    if e.call(0x005a_3790, &args![reference]).bool() {
         set_result(e, result, 1.0);
     }
     true
@@ -1533,7 +1533,7 @@ pub fn fn_005a42b0(
             .vcall(actor.addr(), VSLOT_REF_COUNTED_OBJECT, &args![])
             .ptr::<()>();
         if !object.is_null() {
-            let value = fn_005a4320(e, object);
+            let value = e.call(0x005a_4320, &args![object]).u32();
             set_result(e, result, value as f64);
         }
     }
@@ -1634,7 +1634,7 @@ pub fn script_get_dialogue_emotion_condition_function(
     {
         let emotion = e.vcall(reference.addr(), VSLOT_EMOTION, &args![]).i32();
         set_result(e, result, emotion as f64);
-        if fn_005a4520(e, reference) == 0 {
+        if e.call(0x005a_4520, &args![reference]).u8() == 0 {
             set_minus_one(e, result);
         }
     }
@@ -1828,7 +1828,7 @@ pub fn script_get_player_teammate_count_condition_function(
 ) -> bool {
     set_result(e, result, 0.0);
     let player = e.global::<u32>(PLAYER);
-    let count = fn_005a4910(e, Ptr::new(player));
+    let count = e.call(0x005a_4910, &args![player]).u32();
     set_result(e, result, count as f64);
     if trace_enabled(e) {
         // "Player teammate count  >> %d"
@@ -1922,7 +1922,7 @@ pub fn script_get_minor_crime_count_condition_function(
     let actor = actor_of(e, reference);
     if !actor.is_null() {
         let count = if actor.addr() == e.global::<u32>(PLAYER) {
-            fn_005a4b40(e, actor)
+            e.call(0x005a_4b40, &args![actor]).i32()
         } else {
             e.call(ACTOR_GET_MINOR_CRIME_COUNT, &args![actor]).i32()
         };
@@ -1956,7 +1956,7 @@ pub fn script_get_major_crime_count_condition_function(
     let actor = actor_of(e, reference);
     if !actor.is_null() {
         let count = if actor.addr() == e.global::<u32>(PLAYER) {
-            fn_005a4c00(e, actor) as i32
+            e.call(0x005a_4c00, &args![actor]).u32() as i32
         } else {
             e.call(ACTOR_GET_MAJOR_CRIME_COUNT, &args![actor]).i32()
         };
@@ -2287,7 +2287,7 @@ pub fn script_get_concussed_condition_function(
 ) -> bool {
     set_result(e, result, 0.0);
     let actor = actor_of(e, reference);
-    if !actor.is_null() && fn_005a50e0(e) != 0 {
+    if !actor.is_null() && e.call(0x005a_50e0, &args![]).u8() != 0 {
         if e.call(
             ACTOR_PART_TEST_822CF0,
             &args![actor.addr() + 0x94, 0x21u32, 0u32],
@@ -2701,7 +2701,7 @@ pub fn script_get_actors_in_high_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    let count = fn_005a5b10(e, Ptr::new(ACTORS_IN_HIGH_OBJECT)) as i32;
+    let count = e.call(0x005a_5b10, &args![ACTORS_IN_HIGH_OBJECT]).u32() as i32;
     set_result(e, result, count as f64);
     if trace_enabled(e) {
         // "GetActorsInHigh >> %0.2f"
@@ -2728,7 +2728,7 @@ pub fn script_get_force_hit_reaction_condition_function(
 ) -> bool {
     let actor = actor_of(e, reference);
     if !actor.is_null() {
-        let value = fn_005a5bb0(e, actor);
+        let value = e.call(0x005a_5bb0, &args![actor]).u8();
         set_result(e, result, value as f64);
         if trace_enabled(e) {
             let value = e.mem.f64(result.addr());
@@ -2805,7 +2805,7 @@ pub fn fn_005a5d30(e: &mut Engine, _reference: u32, quest: Ptr, param2: u32, res
     if !quest.is_null() {
         let objective = e.call(QUEST_GET_OBJECTIVE, &args![quest, param2]).u32();
         if objective != 0 {
-            let done = fn_005a5dc0(e, Ptr::new(objective));
+            let done = e.call(0x005a_5dc0, &args![objective]).bool();
             set_result(e, result, if done { 1.0 } else { 0.0 });
             if trace_enabled(e) {
                 // "GetObjectiveCompleted >> %0.2f"
@@ -2830,7 +2830,7 @@ pub fn fn_005a5de0(e: &mut Engine, _reference: u32, quest: Ptr, param2: u32, res
     if !quest.is_null() {
         let objective = e.call(QUEST_GET_OBJECTIVE, &args![quest, param2]).u32();
         if objective != 0 {
-            let shown = fn_005a5e70(e, Ptr::new(objective)) as u8 != 0;
+            let shown = e.call(0x005a_5e70, &args![objective]).u8() != 0;
             set_result(e, result, if shown { 1.0 } else { 0.0 });
             if trace_enabled(e) {
                 // "GetObjectiveDisplayed >> %0.2f"
@@ -2859,7 +2859,7 @@ pub fn fn_005a5e90(e: &mut Engine, reference: Ptr, param1: u32, _param2: u32, re
     if !actor.is_null() && e.call(TAG_SKILL_TEST, &args![param1]).bool() {
         let player = e.global::<u32>(PLAYER);
         let class = e.call(PLAYER_GET_CLASS, &args![player]).u32();
-        if fn_005a5f40(e, Ptr::new(class), param1) {
+        if e.call(0x005a_5f40, &args![class, param1]).bool() {
             set_result(e, result, 1.0);
         }
     }
@@ -2914,7 +2914,7 @@ pub fn script_is_always_hardcore_conditional_function(
 ) -> bool {
     let player = e.global::<u32>(PLAYER);
     if player != 0 {
-        let value = fn_005a6050(e, Ptr::new(player));
+        let value = e.call(0x005a_6050, &args![player]).u8();
         set_result(e, result, value as f64);
     }
     if trace_enabled(e) {
@@ -2941,7 +2941,7 @@ pub fn script_challenge_locked_condition_function(
     result: Ptr,
 ) -> bool {
     if !param1.is_null() {
-        let value = fn_005a60d0(e, param1);
+        let value = e.call(0x005a_60d0, &args![param1]).u32();
         set_result(e, result, value as i32 as f64);
     }
     if trace_enabled(e) {

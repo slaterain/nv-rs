@@ -131,7 +131,7 @@ pub fn bhk_constraint_manager_get_info(e: &mut Engine, constraint_type: u32) -> 
 pub fn bhk_constraint_manager_clone(e: &mut Engine, data: Ptr, process: Ptr) -> Ptr {
     let scope = enter_scope(e);
     let constraint_type = e.vcall(data.addr(), 0x20, &args![]).u32();
-    let info = bhk_constraint_manager_get_info(e, constraint_type).addr();
+    let info = e.call(0x00cf_4840, &args![constraint_type]).u32();
     let mut clone = 0;
     if info != 0 {
         e.call(CINFO_SET_DATA, &args![info, data]);
@@ -170,7 +170,7 @@ pub fn bhk_constraint_manager_load_binary(e: &mut Engine, stream: Ptr) -> Ptr {
         e.mem.set_u32(input + 4, position.wrapping_add(read));
         e.mem.u32(type_slot)
     });
-    let info = bhk_constraint_manager_get_info(e, constraint_type).addr();
+    let info = e.call(0x00cf_4840, &args![constraint_type]).u32();
     let mut data = 0;
     if info != 0 {
         e.vcall(info, 8, &args![stream]);

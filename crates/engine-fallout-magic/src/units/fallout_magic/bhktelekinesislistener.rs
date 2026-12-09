@@ -90,11 +90,11 @@ pub fn bhk_telekinesis_listener_remove_telekinesis_listeners(e: &mut Engine, arg
     let owner = e.call(OWNER_004AE750, &args![argument]).u32();
     let mut index = 0i32;
     loop {
-        let array = fn_00807b50(e, owner);
+        let array = e.call(0x0080_7b50, &args![owner]).u32();
         if index >= e.call(ARRAY_COUNT_0096A350, &args![array]).i32() {
             break;
         }
-        let array = fn_00807b50(e, owner);
+        let array = e.call(0x0080_7b50, &args![owner]).u32();
         let slot = e.call(ARRAY_ELEMENT_00629AB0, &args![array, index]).u32();
         let element = e.mem.u32(slot);
         let listener = e
@@ -110,7 +110,7 @@ pub fn bhk_telekinesis_listener_remove_telekinesis_listeners(e: &mut Engine, arg
             )
             .u32();
         if listener != 0 {
-            bhk_telekinesis_listener_finish(e, Ptr::new(listener), owner);
+            e.call(0x0080_7a10, &args![listener, owner]);
             index = 0;
         }
         index = index.wrapping_add(1);

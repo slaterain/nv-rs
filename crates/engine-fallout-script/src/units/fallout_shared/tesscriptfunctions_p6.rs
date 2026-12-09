@@ -1213,7 +1213,7 @@ pub fn fn_005d26b0(e: &mut Engine, a: ScriptArgs) -> bool {
         let flag = (flag_value != 0) as u32;
         let base_form = e.call(GET_BASE_FORM_OF_REFERENCE, &args![actor]).u32();
         // The actor base data inside the base form, `+0x30` on PC.
-        let current = fn_005d2780(e, Ptr::new(base_form + 0x30)) as u32;
+        let current = e.call(0x005d_2780, &args![base_form + 0x30]).u8() as u32;
         if flag == current {
             let list = fn_005d43c0(e, actor);
             e.call(EXTRA_DATA_LIST_CLEAR, &args![list]);
@@ -1331,7 +1331,7 @@ pub fn script_is_in_dangerous_water_function(e: &mut Engine, a: ScriptArgs) -> b
 pub fn script_toggle_water_system(e: &mut Engine, _args: ScriptArgs) -> bool {
     let tes = e.global::<u32>(TES_SINGLETON);
     e.call(TES_GET_WATER_SYSTEM, &args![tes]);
-    if fn_005d2a40(e) != 0 {
+    if e.call(0x005d_2a40, &args![]).u8() != 0 {
         console_print(e, &args![MSG_WATER_SYSTEM_OFF]);
         let tes = e.global::<u32>(TES_SINGLETON);
         let water = e.call(TES_GET_WATER_SYSTEM, &args![tes]).u32();
@@ -1358,7 +1358,7 @@ pub fn fn_005d2a40(e: &mut Engine) -> u8 {
 pub fn fn_005d2a50(e: &mut Engine, _args: ScriptArgs) -> bool {
     let tes = e.global::<u32>(TES_SINGLETON);
     e.call(TES_GET_WATER_SYSTEM, &args![tes]);
-    if fn_005d2a40(e) != 0 {
+    if e.call(0x005d_2a40, &args![]).u8() != 0 {
         e.set_global(WATER_FLAG_011C7A64, 1u8);
     }
     true
@@ -1715,7 +1715,7 @@ fn time_water_generation(e: &mut Engine) {
         );
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words text, 0u32);
     });
-    if fn_005d2a40(e) == 0 {
+    if e.call(0x005d_2a40, &args![]).u8() == 0 {
         let tes = e.global::<u32>(TES_SINGLETON);
         let water_system = e.call(TES_GET_WATER_SYSTEM, &args![tes]).u32();
         e.call(WATER_SYSTEM_ENABLE, &args![water_system]);
@@ -1845,7 +1845,7 @@ pub fn fn_005d3b90(e: &mut Engine, a: ScriptArgs) -> bool {
             &args![owner, EVENT_CODE_1156, a.this_obj, f64::from(value)],
         );
     } else {
-        fn_005d3c20(e, a.this_obj, value);
+        e.call(0x005d_3c20, &args![a.this_obj, value]);
     }
     true
 }
@@ -1880,8 +1880,8 @@ pub fn fn_005d3c70(e: &mut Engine, entity: u32, block: Ptr) {
     let registered = e.call(LOOKUP_BY_KEY, &args![ENTITY_TABLE, key]).u32();
     if registered != 0 {
         let value = e.mem.f32(block.addr() + 0xc);
-        fn_005d3ce0(e, registered, value);
-        let object = fn_005d3d10(e, registered);
+        e.call(0x005d_3ce0, &args![registered, value]);
+        let object = e.call(0x005d_3d10, &args![registered]).u32();
         if object != 0 {
             let value = e.mem.f32(block.addr() + 0xc);
             e.vcall(object, PROXY_OBJECT_SLOT_C, &args![value]);
@@ -2114,7 +2114,7 @@ pub fn script_complete_all_quest_stages(e: &mut Engine, a: ScriptArgs) -> bool {
             e.call(QUEST_STAGE_SET_DONE, &args![stage, quest, 1u32]);
             stage_node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, stage_node));
         }
-        let mut target_node = fn_005d43e0(e, quest);
+        let mut target_node = e.call(0x005d_43e0, &args![quest]).u32();
         while target_node != 0 {
             if typed_call!(
                 leaf::FAMILY,
@@ -2228,9 +2228,9 @@ pub fn script_toggle_fog_of_war(e: &mut Engine, _args: ScriptArgs) -> bool {
 /// succeeds.
 pub fn fn_005d4580(e: &mut Engine, _args: ScriptArgs) -> bool {
     e.mem.set_u8(MAP_MENU_BUSY_FLAG, 1);
-    fn_005d45c0(e);
+    e.call(0x005d_45c0, &args![]);
     for _ in 0..0x19 {
-        fn_005d45e0(e);
+        e.call(0x005d_45e0, &args![]);
     }
     e.mem.set_u8(MAP_MENU_BUSY_FLAG, 0);
     true
@@ -2377,7 +2377,7 @@ pub fn fn_005d49c0(e: &mut Engine, a: ScriptArgs) -> bool {
         return false;
     };
     let flag = (value != 0) as u8;
-    fn_005d4a30(e, flag);
+    e.call(0x005d_4a30, &args![flag]);
     e.mem.set_u8(SWITCH_FLAG_005D49C0, flag);
     true
 }
