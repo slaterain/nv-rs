@@ -5,7 +5,6 @@
 //! [`Real`], so each rounds as the running thread's x87 does; the copies through the x87 stack are
 //! `x87_quiet_bits`, which quiets a signalling NaN as `FLD`/`FSTP` does.
 
-use crate::native::Real;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -40,15 +39,6 @@ const PARAM_SET_RENDER_STATE: u32 = 0x00b8_a8d0;
 /// The input and effect setters (`00ba3b10`, `00ba3c70`).
 const SET_INPUT: u32 = 0x00ba_3b10;
 const SET_EFFECT: u32 = 0x00ba_3c70;
-/// The current pass (`0126f74c`).
-const CURRENT_PASS: u32 = 0x0126_f74c;
-/// The fog byte (`011f91c4`), `GetFogProperty` (`00b55520`), the default float (`0108cb00`), the
-/// default colour (`011a9bd0`) and the eight floats set (`011fa280`).
-const FOG_KIND: u32 = 0x011f_91c4;
-const GET_FOG_PROPERTY: u32 = 0x00b5_5520;
-const DEFAULT_FLOAT: u32 = 0x0108_cb00;
-const DEFAULT_COLOR: u32 = 0x011a_9bd0;
-const FOG_CONSTANTS: u32 = 0x011f_a280;
 /// `ImageSpaceTexture::GetTexture` (`00ba3780`) and 2^32 as a `float` (`01099378`).
 const GET_TEXTURE: u32 = 0x00ba_3780;
 const TWO_TO_32: u32 = 0x0109_9378;
@@ -150,70 +140,6 @@ pub fn effect_setup(e: &mut Engine, this: Ptr, manager: u32, _unused_1: u32) {
     e.call(SET_INPUT, &args![base, 0u32, 1u32, 0u32]);
     let effect = e.mem.u32(e.mem.u32(manager + 8) + 0xc0);
     e.call(SET_EFFECT, &args![base, 0u32, effect, param, 0u32]);
-}
-
-// Typed from 00baa3f0
-/// `thiscall(property, pass)`: for passes 0x16 to 0x3d the word at +4 * pass + 0x14, for passes
-/// 0x25c to 0x287 the word at +4 * pass - 0x904 (both a table from +0x6c) becomes the current pass
-/// (`0126f74c`); other passes change nothing.
-pub fn select_pass(e: &mut Engine, this: Ptr, pass: u32) {
-    let slot = this.addr().wrapping_add(pass.wrapping_mul(4));
-    if pass.wrapping_sub(0x16) <= 0x27 {
-        let value = e.mem.u32(slot.wrapping_add(0x14));
-        e.mem.set_u32(CURRENT_PASS, value);
-    } else if pass.wrapping_sub(0x25c) <= 0x2b {
-        let value = e.mem.u32(slot.wrapping_sub(0x904));
-        e.mem.set_u32(CURRENT_PASS, value);
-    }
-}
-
-fn fog_body<R: Real>(e: &mut Engine) {
-    let kind = u32::from(e.mem.u8(FOG_KIND));
-    let fog = e.call(GET_FOG_PROPERTY, &args![kind]).u32();
-    let words: [u32; 8] = if fog != 0 {
-        let start = e.mem.u32(fog + 0x30);
-        let range = (R::load(start) - R::load(e.mem.u32(fog + 0x2c))).store();
-        let quiet =
-            |e: &Engine, offset: u32| engine_core::x87::x87_quiet_bits(e.mem.u32(fog + offset));
-        [
-            engine_core::x87::x87_quiet_bits(start),
-            range,
-            quiet(e, 0x60),
-            0,
-            quiet(e, 0x20),
-            quiet(e, 0x24),
-            quiet(e, 0x28),
-            0,
-        ]
-    } else {
-        let default = engine_core::x87::x87_quiet_bits(e.mem.u32(DEFAULT_FLOAT));
-        let color = |e: &Engine, index: u32| e.mem.u32(DEFAULT_COLOR + 4 * index);
-        [
-            default,
-            0,
-            0,
-            0,
-            color(e, 0),
-            color(e, 1),
-            color(e, 2),
-            color(e, 3),
-        ]
-    };
-    for (index, word) in words.iter().enumerate() {
-        e.mem.set_u32(FOG_CONSTANTS + 4 * index as u32, *word);
-    }
-}
-
-// Typed from 00baa430
-/// `thiscall(property, unread)`: the fog constants at `011fa280`. With a fog property: its +0x30,
-/// +0x30 - +0x2c, +0x60, 0, then its colour +0x20, +0x24, +0x28 and 0 (each copied through the
-/// x87 stack). Without one: the float at `0108cb00`, three 0 and the default colour's words.
-pub fn fog_constants(e: &mut Engine, _this: Ptr, _unused_0: u32) {
-    if crate::native::float_precision() {
-        fog_body::<f32>(e);
-    } else {
-        fog_body::<f64>(e);
-    }
 }
 
 // Typed from 00baa210

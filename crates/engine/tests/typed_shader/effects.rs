@@ -196,65 +196,6 @@ fn effects_setup() {
 }
 
 #[test]
-fn effects_select_pass() {
-    // The pass: in the first range, its bounds, in the second range, its bounds, between and past.
-    Diff::new(entry!(
-        0x00ba_a3f0,
-        shader::effects::select_pass(Ptr<_>, u32)
-    ))
-    .common()
-    .inputs(&[Input::Of(&[
-        0x15, 0x16, 0x3d, 0x3e, 0x25b, 0x25c, 0x287, 0x288, 0,
-    ])])
-    .setup(|e, case| {
-        world(e);
-        let o = e.mem.alloc(0x120);
-        for index in 0..0x2cu32 {
-            set(e, o + 0x6c + 4 * index, 0x100 + index);
-        }
-        vec![o, case.word(0)]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn effects_fog_constants() {
-    // With a fog property or without: the words it reads as floats, swept, under each thread's
-    // control word.
-    let inputs = [Input::Flag, Input::F32, Input::F32];
-    for control in [MAIN_THREAD, OTHER_THREADS] {
-        Diff::new(entry!(
-            0x00ba_a430,
-            shader::effects::fog_constants(Ptr<_>, u32)
-        ))
-        .common()
-        .control_words(&[control])
-        .allow_nan_payloads()
-        .inputs(&inputs)
-        .float_sweep(16)
-        .setup(|e, case| {
-            world(e);
-            if case.word(0) != 0 {
-                e.register(0x00b5_5520, |_, _| ret(FOG));
-                let words = [0x20u32, 0x24, 0x28, 0x2c, 0x30, 0x60];
-                for (k, offset) in words.iter().enumerate() {
-                    set(e, FOG + offset, case.f32(1 + k % 2).to_bits() ^ (k as u32));
-                }
-            } else {
-                set(e, 0x0108_cb00, case.f32(1).to_bits());
-                for index in 0..4u32 {
-                    set(e, 0x011a_9bd0 + 4 * index, case.f32(2).to_bits() ^ index);
-                }
-            }
-            vec![0, case.f32(2).to_bits()]
-        })
-        .run()
-        .assert_same();
-    }
-}
-
-#[test]
 fn effects_forward_to_effect_0() {
     // The array at +0xc; its effect 0's slot +0x18 is a stand-in answering 0.
     Diff::new((

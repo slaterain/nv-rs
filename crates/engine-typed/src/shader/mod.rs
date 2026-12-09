@@ -39,6 +39,7 @@ pub mod accumulator;
 pub mod batch;
 pub mod constants;
 pub mod creators;
+pub mod distant_tree;
 pub mod effects;
 pub mod geometry;
 pub mod layout;
@@ -47,6 +48,7 @@ pub mod misc;
 pub mod particle_property;
 pub mod shadow_maps;
 pub mod state;
+pub mod tall_grass;
 pub mod tasks;
 pub mod textures;
 
@@ -360,11 +362,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_a220, effects::effect_delete(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00ba_a140, effects::property_delete(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00ba_a240, effects::effect_setup(Ptr<_>, u32, u32)),
-        entry!(0x00ba_a3f0, effects::select_pass(Ptr<_>, u32)),
-        entry!(0x00ba_a430, effects::fog_constants(Ptr<_>, u32)),
         (0x00ba_a210, effects::forward_to_effect_0_entry as AbiFn),
         entry!(0x00ba_a330, effects::update_params(Ptr<_>, u32) -> bool),
         entry!(0x00ba_a3c0, effects::pass_each(Ptr<_>)),
+        // The tall grass shader property.
+        entry!(0x00ba_a630, tall_grass::tall_grass_get_rtti() -> Ptr<_>),
+        entry!(
+            0x00ba_a660,
+            tall_grass::tall_grass_initialize(Ptr<_>) -> bool
+        ),
+        entry!(
+            0x00ba_a640,
+            tall_grass::tall_grass_set_fields(Ptr<_>, u32, u8)
+        ),
+        entry!(
+            0x00ba_a700,
+            tall_grass::tall_grass_pass_word(Ptr<_>, u32, u32, u32, Ptr<_>, u32, u32, u32) -> u32
+        ),
+        // The distant tree shader property.
+        entry!(0x00bb_7200, distant_tree::get_rtti(Ptr<_>) -> u32),
+        entry!(0x00bb_7210, distant_tree::create_clone(Ptr<_>, u32) -> u32),
+        entry!(
+            0x00bb_7290,
+            distant_tree::fill_instance(Ptr<_>, u32, f32, f32, f32, f32, f32)
+        ),
+        entry!(0x00bb_7300, distant_tree::create_object() -> u32),
+        entry!(
+            0x00bb_7370,
+            distant_tree::delete_object(Ptr<_>, u8) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_73f0,
+            distant_tree::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00bb_74e0, distant_tree::get_viewer_strings(Ptr<_>, u32)),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
