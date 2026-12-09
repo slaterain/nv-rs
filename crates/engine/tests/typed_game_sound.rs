@@ -1337,3 +1337,145 @@ fn game_sound_00af1430() {
     .run()
     .assert_same();
 }
+
+/// A WinMM file handle.
+const WAVE_FILE: u32 = 0x77;
+
+/// A WinMM stand-in. `ANSWERS + 0xa0` says how many opens fail before one succeeds; `+0xa8` which
+/// step fails (1 no `RIFF`, 2 no `fmt `, 3 a short `fmt `, 4 not PCM, 5 no `smpl`, 6 the
+/// advance); `+0xac` the channels; `+0xb0` the data size. The buffer hands out 16 bytes of
+/// [`DATA`] at a time.
+fn winmm(e: &mut Engine) {
+    e.register(0x00fd_f318, |e, _| {
+        let left = e.mem.u32(ANSWERS + 0xa0);
+        if left == 0 {
+            return ret(WAVE_FILE);
+        }
+        e.mem.set_u32(ANSWERS + 0xa0, left - 1);
+        ret(0)
+    });
+    e.register(0x00fd_f31c, |e, a| {
+        let fail = e.mem.u32(ANSWERS + 0xa8);
+        let id = e.mem.u32(a[1]);
+        let missing = match (a[2], id) {
+            (0, _) => fail == 1,
+            (_, 0x2074_6d66) => fail == 2,
+            (_, 0x6c70_6d73) => fail == 5,
+            _ => false,
+        };
+        if missing {
+            return ret(0x109);
+        }
+        let size = match id {
+            0x2074_6d66 if fail == 3 => 0xe,
+            0x2074_6d66 => 0x10,
+            0x6174_6164 => e.mem.u32(ANSWERS + 0xb0),
+            _ => 0x3c,
+        };
+        e.mem.set_u32(a[1] + 4, size);
+        ret(0)
+    });
+    e.register(0x00fd_f320, |_, _| ret(0x1234_5601));
+    e.register(0x00fd_f324, |e, a| {
+        if a[2] == 0x10 {
+            let channels = e.mem.u32(ANSWERS + 0xac);
+            let tag = if e.mem.u32(ANSWERS + 0xa8) == 4 { 2 } else { 1 };
+            e.mem.set_u16(a[1], tag);
+            e.mem.set_u16(a[1] + 2, channels as u16);
+            e.mem.set_u32(a[1] + 4, 22050);
+            e.mem.set_u32(a[1] + 8, 22050 * 2 * channels);
+            e.mem.set_u16(a[1] + 0xc, 2 * channels as u16);
+            e.mem.set_u16(a[1] + 0xe, 16);
+        } else {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[1] + i, 0x40 + i as u8);
+            }
+        }
+        ret(a[2])
+    });
+    e.register(0x00fd_f328, |_, _| ret(0));
+    e.register(0x00fd_f32c, |e, a| {
+        e.mem.set_u32(a[1] + 0x1c, DATA);
+        e.mem.set_u32(a[1] + 0x20, DATA);
+        ret(0)
+    });
+    e.register(0x00fd_f330, |e, a| {
+        if e.mem.u32(ANSWERS + 0xa8) == 6 {
+            return ret(0x10c);
+        }
+        e.mem.set_u32(a[1] + 0x1c, DATA);
+        e.mem.set_u32(a[1] + 0x20, DATA + 0x10);
+        ret(0)
+    });
+}
+
+#[test]
+fn game_sound_00aeb270() {
+    Diff::new(entry!(0x00aeb270, game_sound::sound::open(Ptr) -> u32))
+        .family(&game_sound::GAME_SOUND)
+        .inputs(&[
+            Input::Of(&[
+                0,
+                1,
+                4,
+                0x10,
+                0x0200_0000,
+                0x0800_0000,
+                0x0010_0000,
+                0x0400_1002,
+            ]),
+            Input::Of(&[0, 1, 99]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+            Input::Of(&[1, 2]),
+            Input::Flag,
+            Input::Of(&[0x30, 0x2000]),
+        ])
+        .setup(|e, case| {
+            construction(e);
+            volume_constants(e);
+            e.mem.set_u64(0x0101_8a90, f64::from(0.2f32).to_bits());
+            reader_callees(e, 1, 0, 0);
+            winmm(e);
+            e.map(0x0109_3000, 0x1000);
+            e.map(0x0110_0000, 0x2000);
+            for i in 0..4 {
+                e.mem.set_u32(0x0109_3f04 + 4 * i, 0x1111_0000 + i);
+                e.mem.set_u32(0x0110_0fe4 + 4 * i, 0x3333_0000 + i);
+            }
+            for (at, text) in [
+                (0x010a_3d20u32, &b"Data\\Sound\\silent.wav"[..]),
+                (0x010a_3d3c, b"Data\\Sound\\voice.wav"),
+                (0x010a_3d68, b"Data\\Sound\\radio.wav"),
+            ] {
+                e.mem.set_cstr(at, text);
+            }
+            e.mem.set_u32(ANSWERS + 0xa0, case.word(1));
+            e.mem.set_u32(ANSWERS + 0xa8, case.word(2));
+            e.mem.set_u32(ANSWERS + 0xac, case.word(3));
+            e.mem.set_u32(ANSWERS + 0xb0, case.word(5));
+            e.mem.set_u32(MANAGER + 0x60, case.word(4));
+            e.mem.set_u32(SOUND, VTABLE);
+            e.mem.set_u32(SOUND + 8, case.word(0));
+            e.mem.set_u32(SOUND + 0x198, DEVICE);
+            e.mem.set_u32(SOUND + 0x1b4, PAGE + 0x7a00);
+            e.mem.set_cstr(SOUND + 0x36, b"Data\\Sound\\fx\\a.mp3");
+            e.map(0x0400_0000, 0x0002_0000);
+            e.mem.set_u32(ANSWERS + 0x5c, 0);
+            e.register(0x00aa_3e40, |e, _| {
+                let n = e.mem.u32(ANSWERS + 0x5c);
+                e.mem.set_u32(ANSWERS + 0x5c, n + 1);
+                ret(if n == 0 && e.mem.u32(SOUND + 8) & 0x0050_3804 != 0 {
+                    PAGE + 0x4000
+                } else {
+                    0x0400_0000
+                })
+            });
+            e.register(0x00aa_4060, |_, _| ret(0));
+            e.register(0x00ae_9c50, |_, a| ret(a[1] + 0x10));
+            e.register(0x00ae_9d50, |_, _| ret(0));
+            e.register(0x005b_5e40, |_, _| ret(0));
+            vec![SOUND]
+        })
+        .run()
+        .assert_same();
+}

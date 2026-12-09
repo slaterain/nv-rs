@@ -115,6 +115,35 @@ const IID_BUFFER_8: u32 = 0x0110_0f94;
 const IID_3D_BUFFER: u32 = 0x0110_0fb4;
 const IID_EFFECT: u32 = 0x0110_0fd4;
 const REVERB_GUID: u32 = 0x0110_1004;
+/// WinMM's imports (`mmioOpenA`, `mmioDescend`, `mmioClose`, `mmioRead`, `mmioAscend`,
+/// `mmioGetInfo`, `mmioAdvance`) and `MMIOERR_CHUNKNOTFOUND`.
+const MMIO_OPEN: u32 = 0x00fd_f318;
+const MMIO_DESCEND: u32 = 0x00fd_f31c;
+const MMIO_CLOSE: u32 = 0x00fd_f320;
+const MMIO_READ: u32 = 0x00fd_f324;
+const MMIO_ASCEND: u32 = 0x00fd_f328;
+const MMIO_GET_INFO: u32 = 0x00fd_f32c;
+const MMIO_ADVANCE: u32 = 0x00fd_f330;
+const CHUNK_NOT_FOUND: u32 = 0x109;
+/// `BSGameSound::CalculateHashes`, the placeholders for a missing file (the silent loop, the
+/// voice, the radio), the messages (file missing, forced to 2D, no `smpl` chunk), the HRTF
+/// algorithm's GUID and the double 0.2 (a widened float).
+const CALCULATE_HASHES: u32 = 0x00ae_9d50;
+const SILENT_LOOP: u32 = 0x010a_3d20;
+const MISSING_VOICE: u32 = 0x010a_3d3c;
+const MISSING_RADIO: u32 = 0x010a_3d68;
+const OPEN_FAILED: u32 = 0x010a_3d9c;
+const MULTI_CHANNEL: u32 = 0x010a_3cd0;
+const MISSING_SMPL: u32 = 0x010a_3c68;
+const HRTF_GUID: u32 = 0x0110_0fe4;
+const FIFTH: u32 = 0x0101_8a90;
+/// `Open`'s frame.
+const OPEN_FRAME: u32 = 0x1a0;
+/// The four-character codes: `"WAV "`'s I/O procedure, `fmt `, `data` and `smpl`.
+const FOURCC_WAV: u32 = 0x0056_4157;
+const FMT: u32 = 0x2074_6d66;
+const DATA: u32 = 0x6174_6164;
+const SMPL: u32 = 0x6c70_6d73;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -159,6 +188,12 @@ const BUFFER_DESC: u32 = 0x1a4;
 /// The reverb buffer's effect object and the sound's own environment.
 const REVERB_EFFECT: u32 = 0x1e0;
 const ENVIRONMENT_TYPE: u32 = 0x154;
+/// The loop points (`+0x174`, `+0x178`), the 3D algorithm's GUID (`+0x1b8`) and the buffer
+/// `CreateSoundBuffer` made (`+0x1cc`).
+const LOOP_START: u32 = 0x174;
+const LOOP_END: u32 = 0x178;
+const ALGORITHM_GUID: u32 = 0x1b8;
+const CREATED_BUFFER: u32 = 0x1cc;
 /// The `DSBUFFERDESC`'s flags and buffer size.
 const BUFFER_FLAGS: u32 = 0x1a8;
 const BUFFER_BYTES: u32 = 0x1ac;
@@ -1675,6 +1710,258 @@ fn make_second_buffer(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u8 
     1
 }
 
+/// Changes the sound's state flags.
+fn update_state(e: &mut Engine, this: Ptr, change: impl Fn(u32) -> u32) {
+    let flags = change(state(e, this));
+    set_state(e, this, flags);
+}
+
+/// Whether the sound loops or streams (type bit 0x10 or a streaming bit).
+fn loops_or_streams(e: &Engine, this: Ptr) -> bool {
+    field(e, this, SOUND_TYPE_FLAGS) & 0x10 != 0 || is_streaming(e, this)
+}
+
+fn opened(e: &mut Engine, this: Ptr, opened: u32) -> u32 {
+    e.call(SET_OPENED, &args![this, opened]).u32()
+}
+
+// Typed from 00aeb270
+/// `Open` (slot `0x24`). Sets state bit 0x1000; without a device the open fails. A sound with
+/// type bit 0x1000, 0x2000, 4, 0x400000, 0x100000 or 0x800 is first tried as an Ogg Vorbis
+/// stream. Otherwise the file is read as a wave through WinMM (see [`open_wave`]). Answers the
+/// opened step's answer, or 0 in `AL` (the rest from `mmioClose`) for a bad `fmt ` chunk. The
+/// `NV_AUDIO_CHECK` diagnostic takes no notes here.
+pub fn open(e: &mut Engine, this: Ptr) -> u32 {
+    update_state(e, this, |flags| flags | 0x1000);
+    if typed_call!(FAMILY, 0x00af_1ba0, ensure_device(e, this)) == 0 {
+        return opened(e, this, 0);
+    }
+    let wants_stream = field(e, this, SOUND_TYPE_FLAGS) & 0x0050_3804 != 0;
+    if wants_stream && typed_call!(FAMILY, 0x00ae_bff0, open_ogg(e, this)) as u8 != 0 {
+        return opened(e, this, 1);
+    }
+    e.with_stack(OPEN_FRAME, |e, frame| {
+        open_wave(e, this, |offset| frame.addr() + OPEN_FRAME - offset)
+    })
+}
+
+/// `strcpy_s` of a placeholder over `pFilename`, the hashes again, and `mmioOpenA` of it.
+fn reopen_as(e: &mut Engine, this: Ptr, replacement: u32, info: u32) -> u32 {
+    let filename = this.addr() + FILENAME;
+    e.call(STRCPY_S, &args![filename, 0x40u32, replacement]);
+    e.call(CALCULATE_HASHES, &args![this, 1u32]);
+    e.call(MMIO_OPEN, &args![filename, info, 0x10000u32]).u32()
+}
+
+fn set_algorithm(e: &mut Engine, this: Ptr, guid: u32) {
+    copy_guid(e, this.addr() + ALGORITHM_GUID, guid);
+}
+
+/// The wave part of [`open`], with its locals at `at(offset)`. A `.mp3` or `.ogg` name becomes
+/// `.wav`, opened with the I/O procedure (`00af0400`); a missing file is reported and replaced
+/// by the radio (types 0x400000/0x100000), voice (type 4) or, for a looping or streaming sound,
+/// the silent loop (the streaming bits cleared). The `RIFF`, `fmt ` (at least 16 bytes, PCM) and
+/// `data` chunks give the format, rates, size and duration; a multi-channel 3D sound becomes 2D
+/// (reported unless type bit 0x8000000). The buffer flags are 0x40 or 0x30010 (with the HRTF
+/// algorithm when the manager's `+0x60` is set), with 0x2a0. A sound that neither loops nor
+/// streams is padded: up to 250 ms when 150 ms or shorter (dropping flag 0x200), plus
+/// `min(1000 ms, max(500 ms, size * 0.2))`. The samples are copied byte by byte into a zeroed
+/// block; a streaming sound reads its loop points from the `smpl` chunk.
+fn open_wave(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u32 {
+    let filename = this.addr() + FILENAME;
+    let mut extension = e.call(STRSTR, &args![filename, MP3]).u32();
+    if extension == 0 {
+        extension = e.call(STRSTR, &args![filename, OGG]).u32();
+    }
+    if extension != 0 {
+        for (offset, byte) in [(1, b'w'), (2, b'a'), (3, b'v')] {
+            e.mem.set_u8(extension + offset, byte);
+        }
+    }
+    set_field(e, this, CREATED_BUFFER, 0);
+    let info = at(0xf0);
+    e.call(MEMSET, &args![info, 0u32, 0x48u32]);
+    e.mem.set_u32(info + 4, FOURCC_WAV);
+    e.mem.set_u32(info + 8, 0x00af_0400);
+    let mut file = e.call(MMIO_OPEN, &args![filename, info, 0x10000u32]).u32();
+    if file == 0 {
+        e.call(PRINT, &args![OPEN_FAILED, filename]);
+        let kind = field(e, this, SOUND_TYPE_FLAGS);
+        file = if kind & 0x50_0000 != 0 {
+            reopen_as(e, this, MISSING_RADIO, info)
+        } else if kind & 4 != 0 {
+            reopen_as(e, this, MISSING_VOICE, info)
+        } else if loops_or_streams(e, this) {
+            update_kind(e, this, |kind| kind & !0x0600_0000);
+            reopen_as(e, this, SILENT_LOOP, info)
+        } else {
+            0
+        };
+        if file == 0 {
+            return opened(e, this, 0);
+        }
+    }
+    let close = |e: &mut Engine| e.call(MMIO_CLOSE, &args![file, 0u32]).u32();
+    let riff = at(0x9c);
+    let chunk = at(0x38);
+    if e.call(MMIO_DESCEND, &args![file, riff, 0u32, 0u32]).u32() == CHUNK_NOT_FOUND {
+        close(e);
+        return opened(e, this, 0);
+    }
+    e.mem.set_u32(chunk, FMT);
+    let found = e
+        .call(MMIO_DESCEND, &args![file, chunk, riff, 0x10u32])
+        .u32();
+    if found == CHUNK_NOT_FOUND || e.mem.u32(chunk + 4) < 0x10 {
+        return close(e) & 0xffff_ff00;
+    }
+    let wave = at(0x14);
+    e.call(MMIO_READ, &args![file, wave, 0x10u32]);
+    if e.mem.u16(wave) != 1 {
+        return close(e) & 0xffff_ff00;
+    }
+    e.call(MMIO_ASCEND, &args![file, chunk, 0u32]);
+    e.mem.set_u32(chunk, DATA);
+    e.call(MMIO_DESCEND, &args![file, chunk, riff, 0x10u32]);
+    let data_size = e.mem.u32(chunk + 4);
+    set_field(e, this, DATA_BYTES, data_size);
+    set_field(e, this, SOUND_SIZE, data_size);
+    set_field(e, this, BUFFER_DESC, 0x24);
+    let kind = field(e, this, SOUND_TYPE_FLAGS);
+    if e.mem.u16(wave + 2) > 1 && (kind & 1 == 0 || kind & 2 != 0) {
+        update_kind(e, this, |kind| (kind | 1) & !2);
+        if field(e, this, SOUND_TYPE_FLAGS) & 0x0800_0000 == 0 {
+            e.call(PRINT, &args![MULTI_CHANNEL, filename]);
+        }
+    }
+    if field(e, this, SOUND_TYPE_FLAGS) & 1 != 0 {
+        set_field(e, this, BUFFER_FLAGS, 0x40);
+        set_algorithm(e, this, GUID_NULL);
+    } else {
+        set_field(e, this, BUFFER_FLAGS, 0x30010);
+        // The exe copies 0x18 words of the manager's settings (`+0x40`) and tests the ninth.
+        let manager = e.mem.u32(AUDIO_MANAGER);
+        let hrtf = e.mem.u32(manager.wrapping_add(0x60)) != 0;
+        set_algorithm(e, this, if hrtf { HRTF_GUID } else { GUID_NULL });
+    }
+    let flags = field(e, this, BUFFER_FLAGS) | 0x2a0;
+    set_field(e, this, BUFFER_FLAGS, flags);
+    set_field(e, this, BUFFER_BYTES, data_size);
+    let format = field(e, this, WAVE_FORMAT);
+    e.call(MEMCPY, &args![format, wave, 0x10u32]);
+    e.mem.set_u16(format + 0x10, 0);
+    let rate = e.mem.u16(format + 4);
+    e.mem.set_u16(this.addr() + SAMPLES_PER_SECOND, rate);
+    e.mem.set_u16(this.addr() + MOD_SAMPLES_PER_SECOND, rate);
+    let per_millisecond = (i32::from(rate) / 1000) as u32;
+    let bytes_per_sample = (i32::from(e.mem.u16(format + 0xe)) / 8) as u32;
+    let duration = data_size / bytes_per_sample / per_millisecond;
+    set_field(e, this, DURATION, duration);
+    let mut padding = 0u32;
+    if duration as i32 <= 0x96 && !loops_or_streams(e, this) {
+        let flags = field(e, this, BUFFER_FLAGS) & !0x200;
+        set_field(e, this, BUFFER_FLAGS, flags);
+        padding = 0xfa_u32
+            .wrapping_sub(duration)
+            .wrapping_mul(bytes_per_sample)
+            .wrapping_mul(per_millisecond);
+    }
+    if !loops_or_streams(e, this) {
+        let tail = if float_precision() {
+            tail_padding::<f32>(e, data_size, bytes_per_sample, per_millisecond)
+        } else {
+            tail_padding::<f64>(e, data_size, bytes_per_sample, per_millisecond)
+        };
+        padding = padding.wrapping_add(tail);
+    }
+    let total = data_size.wrapping_add(padding);
+    let samples = e.call(ALLOCATE, &args![MEMORY_MANAGER, total]).u32();
+    set_field(e, this, SAMPLE_DATA, samples);
+    if samples == 0 {
+        close(e);
+        return opened(e, this, 0);
+    }
+    e.call(MEMSET, &args![samples, 0u32, total]);
+    let reader = at(0x88);
+    e.call(MMIO_GET_INFO, &args![file, reader, 0u32]);
+    let mut index = 0u32;
+    while index < e.mem.u32(chunk + 4) {
+        if e.mem.u32(reader + 0x1c) == e.mem.u32(reader + 0x20)
+            && e.call(MMIO_ADVANCE, &args![file, reader, 0u32]).u32() != 0
+        {
+            close(e);
+            return opened(e, this, 0);
+        }
+        let next = e.mem.u32(reader + 0x1c);
+        let byte = e.mem.u8(next);
+        e.mem.set_u8(samples.wrapping_add(index), byte);
+        e.mem.set_u32(reader + 0x1c, next.wrapping_add(1));
+        index = index.wrapping_add(1);
+    }
+    let bytes = padding.wrapping_add(data_size);
+    for offset in [DATA_BYTES, BUFFER_BYTES, SOUND_SIZE] {
+        set_field(e, this, offset, bytes);
+    }
+    set_field(
+        e,
+        this,
+        DURATION,
+        bytes / bytes_per_sample / per_millisecond,
+    );
+    if is_streaming(e, this) {
+        e.call(MMIO_ASCEND, &args![file, chunk, 0u32]);
+        e.mem.set_u32(chunk, SMPL);
+        let found = e
+            .call(MMIO_DESCEND, &args![file, chunk, riff, 0x10u32])
+            .u32();
+        if found == CHUNK_NOT_FOUND {
+            e.mem.set_u32(chunk, FMT);
+            close(e);
+            e.call(PRINT, &args![MISSING_SMPL, filename]);
+            return opened(e, this, 0);
+        }
+        let sample_chunk = at(0x130);
+        e.call(MMIO_READ, &args![file, sample_chunk, 0x3cu32]);
+        let start = e.mem.u32(sample_chunk + 0x2c);
+        let end = e.mem.u32(sample_chunk + 0x30);
+        set_field(e, this, LOOP_START, start);
+        set_field(e, this, LOOP_END, end);
+    }
+    close(e);
+    opened(e, this, 1)
+}
+
+/// The tail padding: `min(1000 ms, max(500 ms, size * 0.2))` of samples, truncated by the 64-bit
+/// `FISTP` (its low word). The sizes come in by `FILD`, exact; the product rounds at the
+/// thread's precision (0.2 is a widened float, so the `f64` product is exact below 2^29 bytes).
+fn tail_padding<R: Real>(
+    e: &Engine,
+    size: u32,
+    bytes_per_sample: u32,
+    per_millisecond: u32,
+) -> u32 {
+    let samples = |milliseconds: u32| {
+        f64::from(
+            bytes_per_sample
+                .wrapping_mul(milliseconds)
+                .wrapping_mul(per_millisecond),
+        )
+    };
+    let (half_second, second) = (samples(500), samples(1000));
+    let scaled = R::narrow(f64::from(size) * double_at(e, FIFTH)).wide();
+    let at_least_half = if half_second < scaled {
+        scaled
+    } else {
+        half_second
+    };
+    let amount = if second <= at_least_half {
+        second
+    } else {
+        at_least_half
+    };
+    fistp_chop64(amount) as u32
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1712,5 +1999,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_bff0, open_ogg(Ptr) -> u32),
         entry!(0x00af_2230, close_callback(u32) -> i32),
         entry!(0x00af_1430, add_second_buffer(Ptr) -> u8),
+        entry!(0x00ae_b270, open(Ptr) -> u32),
     ]
 }
