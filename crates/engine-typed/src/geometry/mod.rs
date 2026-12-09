@@ -45,10 +45,12 @@ pub mod dismember;
 pub mod layout;
 pub mod lifecycle;
 pub mod morph;
+pub mod nimain_objects;
 pub mod pack;
 pub mod packed_agd;
 pub mod pick;
 pub mod tangent;
+pub mod vectors;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(23);
@@ -149,5 +151,28 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a7_f6e0, packed_agd::load_binary(Ptr<PackedAdditionalGeometryData>, Ptr)),
         entry!(0x00a7_f740, packed_agd::create_object() -> Ptr<PackedAdditionalGeometryData>),
         entry!(0x00a7_f780, packed_agd::get_viewer_strings(Ptr<PackedAdditionalGeometryData>, Ptr<NiTArray>)),
+        // The four-float value's arithmetic and comparisons.
+        entry!(0x00a6_db70, vectors::add(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00a6_dba0, vectors::subtract(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00a9_2660, vectors::equal(Ptr, Ptr) -> bool),
+        entry!(0x00a9_26b0, vectors::unequal(Ptr, Ptr) -> u32),
+        // The objects that are only a constructor, a destructor or a factory.
+        entry!(0x00a6_f000, nimain_objects::palette_create() -> u32),
+        entry!(0x00a6_fae0, nimain_objects::av_object_construct(Ptr) -> u32),
+        entry!(0x00a7_1ce0, nimain_objects::tri_strips_create() -> u32),
+        entry!(0x00a7_44a0, nimain_objects::tri_shape_construct(Ptr) -> Ptr),
+        entry!(0x00a7_44c0, nimain_objects::tri_shape_copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a7_44d0, nimain_objects::tri_shape_create_object() -> Ptr),
+        entry!(0x00a7_5dc0, nimain_objects::tri_strips_data_construct(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a7_5e20, nimain_objects::tri_strips_data_default(Ptr) -> Ptr),
+        entry!(0x00a8_0fa0, nimain_objects::collision_object_construct(Ptr) -> Ptr),
+        entry!(0x00a8_0fc0, nimain_objects::collision_object_destruct(Ptr)),
+        entry!(0x00a8_77a0, nimain_objects::screen_elements_create() -> Ptr),
+        entry!(0x00a8_9740, nimain_objects::tri_based_geom_construct(Ptr) -> Ptr),
+        entry!(0x00a8_9760, nimain_objects::tri_based_geom_destruct(Ptr)),
+        entry!(0x00a8_a920, nimain_objects::tri_based_geom_data_construct(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a8_a990, nimain_objects::tri_based_geom_data_destruct(Ptr)),
+        entry!(0x00a8_ff50, nimain_objects::screen_element_construct(Ptr) -> Ptr),
+        entry!(0x00a9_1fe0, nimain_objects::vector_extra_data_create() -> Ptr),
     ]
 }

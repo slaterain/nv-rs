@@ -16,6 +16,8 @@ use engine as _;
 
 #[path = "typed_geometry/dismember.rs"]
 mod dismember;
+#[path = "typed_geometry/nimain.rs"]
+mod nimain;
 #[path = "typed_geometry/packed_agd.rs"]
 mod packed_agd;
 use engine_core::prelude::*;
