@@ -1217,7 +1217,7 @@ pub fn tes_object_refr_set_3d(
             let cell = e.mem.u32(me + 0x40);
             if cell == 0 || !fn_00570ec0(e, Ptr::new(cell)) {
                 e.call(0x0097_49b0, &args![OBJECT_PROCESS_LISTS, me]);
-                if (fn_00570f60(e) as i32) > 0 {
+                if (e.call(0x0057_0f60, &[]).u32() as i32) > 0 {
                     e.call(0x008c_ddd0, &args![me, 1u32]);
                 }
             }
@@ -2146,7 +2146,7 @@ pub fn tes_object_refr_mark_as_picked_up(e: &mut Engine, this: Ptr<TESObjectREFR
         let dropper_extra = extra_list(e, dropper);
         e.call(0x0041_e0d0, &args![dropper_extra, me]);
     }
-    tes_object_refr_mark_as_deleted(e, this);
+    e.call(0x0057_2270, &args![this.addr()]);
 }
 
 // Translated from 00572270 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3612,7 +3612,7 @@ pub fn tes_object_refr_disable(e: &mut Engine, this: Ptr<TESObjectREFR>) {
             let actor = mobile;
             e.call(0x008c_2b60, &args![actor]);
             e.call(0x0082_4970, &args![actor + 0x94]);
-            if fn_00570f60(e) as i32 > 0 {
+            if e.call(0x0057_0f60, &[]).u32() as i32 > 0 {
                 e.call(0x008c_ddd0, &args![me, 1u32]);
             }
             let current_player = player(e);
@@ -3706,7 +3706,7 @@ pub fn tes_object_refr_disable(e: &mut Engine, this: Ptr<TESObjectREFR>) {
         let item = e.mem.u32(slot);
         let list = extra_list(e, item);
         e.call(0x0041_de40, &args![list, 0u32]);
-        tes_object_refr_mark_as_deleted(e, Ptr::new(item));
+        e.call(0x0057_2270, &args![item]);
         e.call(0x0063_f7b0, &args![dropped]);
     }
     e.call(0x0057_9ac0, &args![me, 0u32]);
