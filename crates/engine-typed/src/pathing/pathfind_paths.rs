@@ -20,6 +20,7 @@ use super::layout::{
     PathingSolution, SearchLocation, SimpleArray, TeleportPath,
 };
 use super::{float, pathbuilder, real, FAMILY, FLOAT_MAX};
+use crate::ai;
 use crate::culling::layout::NiPoint3;
 use crate::extra_data;
 use crate::forms;
@@ -151,8 +152,6 @@ const KEY_ARRAY_INSERT: u32 = 0x006d_b540;
 const KEY_ARRAY_DESTRUCT: u32 = 0x006d_b740;
 /// `ECX` = cover request: the address of `ActorLocation` (+0xE0, `009d9f40`).
 const COVER_ACTOR_LOCATION: u32 = 0x009d_9f40;
-/// `ECX` = cover request: its `fActorHeight` (+0x6C), in `ST0`.
-const COVER_ACTOR_HEIGHT: u32 = 0x009a_7c40;
 /// `ECX` = cover request: `fMaxCoverDistance` (+0xBC), in `ST0`.
 const COVER_MAX_DISTANCE: u32 = 0x0099_e040;
 /// `ECX` = cover request: `fMaxHeightChange` (+0xC4), in `ST0`.
@@ -1399,7 +1398,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
             super::navsearch::quantize_scaled(e, crouch_height, false, true)
         ) as u16;
         e.mem.set_u16(at(-0x94), crouch_class);
-        let actor_height = e.call(COVER_ACTOR_HEIGHT, &args![request]).f32();
+        let actor_height = typed_call!(
+            ai::FAMILY,
+            0x009a_7c40,
+            ai::combat_utilities::los::float_at_6c(e, request)
+        );
         #[allow(clippy::cast_possible_truncation)]
         let stand_class = typed_call!(
             FAMILY,

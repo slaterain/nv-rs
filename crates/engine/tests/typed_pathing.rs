@@ -1261,8 +1261,9 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
-            // The array clear the pathing family's typed calls reach is in the dispatch family.
-            .goes_by_address(&[0x0084_54f0])
+            // The array clear the pathing family's typed calls reach is in the dispatch family,
+            // and `float_at_6c` (`009a7c40`) is in the AI family.
+            .goes_by_address(&[0x0084_54f0, 0x009a_7c40])
             // The queues' lock-free callees (the thread interface, the compare-and-swap and the
             // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
             .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
@@ -6880,6 +6881,7 @@ fn ssl_copy_new() {
             e.mem.set_u32(other + 0xb4, max);
             vec![this, other]
         })
+        .goes_by_address(&[0x009a_7c40])
         .run()
         .assert_same();
     }
@@ -6897,6 +6899,7 @@ fn ssl_copy_to() {
                 safe_straight_line(e, 0),
             ]
         })
+        .goes_by_address(&[0x009a_7c40])
         .run()
         .assert_same();
 }
@@ -17541,6 +17544,7 @@ const NATIVES_BY_ADDRESS: &[u32] = &[
     0x0049_f1c0,
     0x0049_f1f0,
     0x004b_0460,
+    0x009a_7c40,
 ];
 
 /// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
