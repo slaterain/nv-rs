@@ -27,7 +27,7 @@ fn stub(e: &mut Engine, addrs: &[u32]) {
 #[test]
 fn thunk() {
     const TARGET: u32 = 0x008d_1130;
-    Diff::new(entry!(0x009c_6a20, run_009c6490::thunk_009c6a20(Ptr, u32) -> u32))
+    Diff::new(entry!(0x009c_6a20, run_009c6490::forward_deleting_destructor(Ptr, u32) -> u32))
         .family(&AI)
         .setup(|e, _| {
             e.register(TARGET, |_, a| ret(a[0]));
@@ -122,7 +122,7 @@ const HIT_COUNT: u32 = 0x0072_6070;
 const HIT_AT: u32 = 0x004a_46b0;
 const HIT_COPY: u32 = 0x0069_6c30;
 const COPY_POINT: u32 = 0x0045_8620;
-const COPY_POINT_004A3970: u32 = 0x004a_3970;
+const COPY_POINT_MODEL: u32 = 0x004a_3970;
 const SET_ACTION_FLAG: u32 = 0x005a_c750;
 const RAY_CONSTRUCT: u32 = 0x004a_3c20;
 const MATRIX_ROTATION: u32 = 0x004a_0c90;
@@ -174,7 +174,7 @@ fn doubles(e: &mut Engine) {
         e,
         &[
             COPY_POINT,
-            COPY_POINT_004A3970,
+            COPY_POINT_MODEL,
             SET_ACTION_FLAG,
             RAY_CONSTRUCT,
             MATRIX_ROTATION,
@@ -238,55 +238,59 @@ fn contact(e: &mut Engine) -> Contact {
     }
 }
 
-fn listener_diff() -> Diff {
+#[test]
+fn contact_listener_reports_the_contact() {
     Diff::new(entry!(
         0x009c_6490,
         run_009c6490::contact_listener(Ptr, u32, u32)
     ))
     .goes_by_address(&[SELF_GETTER, HIT_COUNT])
-}
-
-#[test]
-fn contact_listener_reports_the_contact() {
-    listener_diff()
-        .setup(|e, _| {
-            doubles(e);
-            let c = contact(e);
-            vec![c.listener, 0, c.hit]
-        })
-        .run()
-        .assert_same();
+    .setup(|e, _| {
+        doubles(e);
+        let c = contact(e);
+        vec![c.listener, 0, c.hit]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn contact_listener_flags_the_script_on_layer_0x17() {
-    listener_diff()
-        .setup(|e, _| {
-            doubles(e);
-            let c = contact(e);
-            e.mem.set_u32(c.body + 0x10, 0x18);
-            vec![c.listener, 0, c.hit]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x009c_6490,
+        run_009c6490::contact_listener(Ptr, u32, u32)
+    ))
+    .goes_by_address(&[SELF_GETTER, HIT_COUNT])
+    .setup(|e, _| {
+        doubles(e);
+        let c = contact(e);
+        e.mem.set_u32(c.body + 0x10, 0x18);
+        vec![c.listener, 0, c.hit]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn contact_listener_casts_a_ray_for_a_collision_box() {
-    listener_diff()
-        .inputs(&[Input::Of(&[0, 1])])
-        .setup(|e, case| {
-            doubles(e);
-            let c = contact(e);
-            e.mem.set_u32(c.body + 0x14, RTTI_COLLISION_BOX);
-            e.mem.set_u32(0x7e00, 0x6100);
-            e.mem.set_f32(0x7e80 + 0x10, 0.25);
-            e.mem.set_u32(0x7e80 + 0x50, 0x5550);
-            let hit = case.word(0) != 0;
-            // The ray's answer for this case: the fixture's 1 or a miss.
-            e.register_double(RAY_CAST, move |_, _| ret(u32::from(hit)));
-            vec![c.listener, 0, c.hit]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x009c_6490,
+        run_009c6490::contact_listener(Ptr, u32, u32)
+    ))
+    .goes_by_address(&[SELF_GETTER, HIT_COUNT])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        doubles(e);
+        let c = contact(e);
+        e.mem.set_u32(c.body + 0x14, RTTI_COLLISION_BOX);
+        e.mem.set_u32(0x7e00, 0x6100);
+        e.mem.set_f32(0x7e80 + 0x10, 0.25);
+        e.mem.set_u32(0x7e80 + 0x50, 0x5550);
+        let hit = case.word(0) != 0;
+        // The ray's answer for this case: the fixture's 1 or a miss.
+        e.register_double(RAY_CAST, move |_, _| ret(u32::from(hit)));
+        vec![c.listener, 0, c.hit]
+    })
+    .run()
+    .assert_same();
 }

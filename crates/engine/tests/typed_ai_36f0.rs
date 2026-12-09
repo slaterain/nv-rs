@@ -88,7 +88,7 @@ fn grenade_construct() {
 
 #[test]
 fn predicate() {
-    const OBJECT_00978F10: u32 = 0x0097_8f10;
+    const OBJECT_PREDICATE: u32 = 0x0097_8f10;
     Diff::new(entry!(0x009b_4d40, run_009b36f0::predicate(Ptr) -> bool))
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
@@ -99,7 +99,7 @@ fn predicate() {
             let this = e.mem.alloc(8);
             e.mem.set_u32(this, 0x0f00_0000);
             e.register_double(0x0f00_1318, move |_, _| ret(answer));
-            e.register_double(OBJECT_00978F10, move |_, _| ret(answer));
+            e.register_double(OBJECT_PREDICATE, move |_, _| ret(answer));
             vec![this]
         })
         .run()
@@ -226,37 +226,38 @@ fn particle_size() {
 }
 
 #[test]
-fn save_load_and_init_load() {
-    const PROJECTILE_SAVE_GAME: u32 = 0x009c_4ff0;
-    const LOAD_GAME_TARGET: u32 = 0x009c_52f0;
-    const SAVE_DATA: u32 = 0x0086_5e50;
-    const LOAD_DATA: u32 = 0x0086_4980;
-    const PROJECTILE_INIT_LOAD: u32 = 0x009c_58e0;
-    for which in 0..3u32 {
-        let entry = match which {
-            0 => entry!(0x009b_3eb0, run_009b36f0::save_game(Ptr, u32)),
-            1 => entry!(0x009b_3f00, run_009b36f0::load_game(Ptr, u32)),
-            _ => entry!(0x009b_3f50, run_009b36f0::init_load(Ptr, u32)),
-        };
-        Diff::new(entry)
-            .setup(move |e, _| {
-                stub(
-                    e,
-                    &[
-                        PROJECTILE_SAVE_GAME,
-                        LOAD_GAME_TARGET,
-                        SAVE_DATA,
-                        LOAD_DATA,
-                        PROJECTILE_INIT_LOAD,
-                    ],
-                );
-                let this = e.mem.alloc(0x160);
-                e.mem.write(this + 0x150, &[0xcd; 8]);
-                vec![this, 0x6000]
-            })
-            .run()
-            .assert_same();
-    }
+fn save_game() {
+    Diff::new(entry!(0x009b_3eb0, run_009b36f0::save_game(Ptr, u32)))
+        .setup(|e, _| {
+            stub(e, &[0x009c_4ff0, 0x0086_5e50]);
+            vec![e.mem.alloc(0x160), 0x6000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn load_game() {
+    Diff::new(entry!(0x009b_3f00, run_009b36f0::load_game(Ptr, u32)))
+        .setup(|e, _| {
+            stub(e, &[0x009c_52f0, 0x0086_4980]);
+            vec![e.mem.alloc(0x160), 0x6000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn init_load() {
+    Diff::new(entry!(0x009b_3f50, run_009b36f0::init_load(Ptr, u32)))
+        .setup(|e, _| {
+            stub(e, &[0x009c_58e0]);
+            let this = e.mem.alloc(0x160);
+            e.mem.write(this + 0x150, &[0xcd; 8]);
+            vec![this, 0x6000]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -346,32 +347,30 @@ fn multiply_vector() {
 }
 
 #[test]
-fn set_light_and_collision_step() {
-    const SET_LIGHT: u32 = 0x005726e0;
-    const PROJECTILE_009C43E0: u32 = 0x009c43e0;
-    const HAS_FLAG: u32 = 0x00444d00;
-    for which in 0..2u32 {
-        let entry = if which == 0 {
-            entry!(0x009b_46c0, run_009b36f0::set_light(Ptr))
-        } else {
-            entry!(0x009b_4700, run_009b36f0::collision_step(Ptr, u32, u8) -> u8)
-        };
-        Diff::new(entry)
-            .setup(move |e, _| {
-                stub(e, &[SET_LIGHT, 0x730c]);
-                e.register(HAS_FLAG, |_, _| ret(0));
-                e.register(0x71d0, |_, _| ret(0x0d00));
-                e.register(PROJECTILE_009C43E0, |_, _| ret(0x101));
-                let this = object(e, &[(0x1d0, 0x71d0), (0x30c, 0x730c)]);
-                if which == 0 {
-                    vec![this]
-                } else {
-                    vec![this, 7, 0x201]
-                }
-            })
-            .run()
-            .assert_same();
-    }
+fn set_light() {
+    Diff::new(entry!(0x009b_46c0, run_009b36f0::set_light(Ptr)))
+        .setup(|e, _| {
+            stub(e, &[0x0057_26e0]);
+            e.register(0x0044_4d00, |_, _| ret(0));
+            e.register(0x71d0, |_, _| ret(0x0d00));
+            let this = object(e, &[(0x1d0, 0x71d0)]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collision_step() {
+    Diff::new(entry!(0x009b_4700, run_009b36f0::collision_step(Ptr, u32, u8) -> u8))
+        .setup(|e, _| {
+            stub(e, &[0x730c]);
+            e.register(0x009c_43e0, |_, _| ret(0x101));
+            let this = object(e, &[(0x30c, 0x730c)]);
+            vec![this, 7, 0x201]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -766,12 +765,12 @@ fn ray_test() {
     const GET_CHAR_CONTROLLER: u32 = 0x0093_06d0;
     const SOURCE_OBJECT: u32 = 0x0087_4480;
     const NEXT_KEY: u32 = 0x005d_be10;
-    const RAY_VALUE_004A4240: u32 = 0x004a_4240;
+    const RAY_VALUE: u32 = 0x004a_4240;
     const SHOOTER: u32 = 0x0041_81e0;
-    const SHOOTER_VALUE_009A7C40: u32 = 0x009a_7c40;
-    const OWN_VALUE_00645CE0: u32 = 0x0064_5ce0;
-    const LENGTH_00979260: u32 = 0x0097_9260;
-    const LENGTH_00508070: u32 = 0x0050_8070;
+    const OWNER_FLOAT: u32 = 0x009a_7c40;
+    const OWN_VALUE: u32 = 0x0064_5ce0;
+    const LENGTH_TOTAL: u32 = 0x0097_9260;
+    const LENGTH_USED: u32 = 0x0050_8070;
     const POINT_SCALED: u32 = 0x0045_bb20;
     const POINT_ADD: u32 = 0x0043_9e90;
     const POINT_SUBTRACT: u32 = 0x0043_9ef0;
@@ -803,12 +802,12 @@ fn ray_test() {
             e.register(NODE_ITEM, |_, a| ret(a[0]));
             e.register(ARRAY_COUNT, |_, _| ret(0));
             e.register(0x0055_9450, |_, _| ret(0));
-            e.register(RAY_VALUE_004A4240, |_, _| st0(4.0));
+            e.register(RAY_VALUE, |_, _| st0(4.0));
             e.register(SHOOTER, |_, _| ret(0x55));
-            e.register(SHOOTER_VALUE_009A7C40, |_, _| st0(3.0));
-            e.register(OWN_VALUE_00645CE0, |_, _| st0(2.0));
-            e.register(LENGTH_00979260, |_, _| st0(10.0));
-            e.register(LENGTH_00508070, |_, _| st0(4.0));
+            e.register(OWNER_FLOAT, |_, _| st0(3.0));
+            e.register(OWN_VALUE, |_, _| st0(2.0));
+            e.register(LENGTH_TOTAL, |_, _| st0(10.0));
+            e.register(LENGTH_USED, |_, _| st0(4.0));
             e.register(POINT_SCALED, |_, a| ret(a[1]));
             e.register(POINT_ADD, |_, a| ret(a[1]));
             e.register(POINT_SUBTRACT, |_, a| ret(a[1]));

@@ -12,7 +12,6 @@
 //! built from two x87 angle steps (a rotation matrix and its product), each stored as a float
 //! at the running thread's precision. Main and the AI threads run it alike.
 
-use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -21,16 +20,16 @@ use engine_core::{args, typed_call, Engine};
 /// `009c6ba0` (`thiscall`, no stack word; engine map `VATS::ClearData`).
 const CLEAR_DATA: u32 = 0x009c_6ba0;
 /// `0045cec0` (`thiscall`, no stack word): the member destructor run on +0x34.
-const MEMBER_DESTRUCTOR_0045CEC0: u32 = 0x0045_cec0;
+const MEMBER_DESTRUCT: u32 = 0x0045_cec0;
 /// `0046ffb0` (`thiscall`, no stack word): the base destructor.
-const BASE_DESTRUCTOR_0046FFB0: u32 = 0x0046_ffb0;
+const VATS_BASE_DESTRUCT: u32 = 0x0046_ffb0;
 /// The base constructor `0096a2d0` (`this` only, plain `RET`).
-const BASE_CONSTRUCTOR_0096A2D0: u32 = 0x0096_a2d0;
+const VATS_BASE_CONSTRUCT: u32 = 0x0096_a2d0;
 /// `00633c90` and `0066b0d0` (each `this + 0x34` plus one stack word, `RET 4`).
-const MEMBER_CONSTRUCTOR_00633C90: u32 = 0x0063_3c90;
-const MEMBER_CONSTRUCTOR_0066B0D0: u32 = 0x0066_b0d0;
+const MEMBER_CONSTRUCT_A: u32 = 0x0063_3c90;
+const MEMBER_CONSTRUCT_B: u32 = 0x0066_b0d0;
 /// A global word the constructor clears (`.data`).
-const CLEARED_GLOBAL_011F21B8: u32 = 0x011f_21b8;
+const VATS_GLOBAL: u32 = 0x011f_21b8;
 
 /// `bhkUtilFunctions::GetNiAVObject` (`00c7fa90`) and `TESObjectREFR::FindReferenceFor3D`
 /// (`0056f930`), Xbox PDB: `cdecl`, one word each.
@@ -41,7 +40,7 @@ const MEMBER_AT_10: u32 = 0x0046_0140;
 /// `00458620` (unnamed, `tes`) and `004a3970` (unnamed, `bgsdecalmanager`):
 /// `cdecl` (destination, source); copy a point.
 const COPY_POINT: u32 = 0x0045_8620;
-const COPY_POINT_004A3970: u32 = 0x004a_3970;
+const COPY_POINT_MODEL: u32 = 0x004a_3970;
 /// `004b5950` / `004b5a80` (unnamed, `globalfunc`): `cdecl`, one word each; a collidable's
 /// object and its havok body.
 const COLLIDABLE_OBJECT: u32 = 0x004b_5950;
@@ -54,11 +53,11 @@ const SET_ACTION_FLAG: u32 = 0x005a_c750;
 /// `005d43c0` (unnamed): `thiscall`; the target's extra-data list.
 const EXTRA_LIST: u32 = 0x005d_43c0;
 /// `00476c90` (unnamed, `bgsdestructibleobjectform`): `thiscall`; a word.
-const PROJECTILE_00476C90: u32 = 0x0047_6c90;
+const PROJECTILE_WEAPON: u32 = 0x0047_6c90;
 /// `0043b300` (unnamed): `cdecl` (an `NiRTTI`, an object); whether the object is of that
 /// class. The `NiRTTI` at `0x01268444` (`bhkCollisionBox` by its static initializer's name).
 const IS_KIND_OF: u32 = 0x0043_b300;
-const RTTI_0X01268444: u32 = 0x0126_8444;
+const RTTI_BHK_COLLISION_BOX: u32 = 0x0126_8444;
 /// `FindFirstCollisionObject` (`004b5260`, Xbox PDB) and `006fa820` (its rigid body).
 const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
 const RIGID_BODY: u32 = 0x006f_a820;
@@ -90,7 +89,7 @@ const RAY_LENGTH: u32 = 0x0101_3974;
 /// Thunk: moves `this` back by 0x3e0 (`SUB ECX,0x3e0`) and jumps to `008d1130`. `008d1130`
 /// (`RET 4`) has the shape of a deleting destructor: it tests bit 0 of the flags word and
 /// returns the object pointer in `EAX`. The stack word is passed on unchanged.
-pub fn thunk_009c6a20(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+pub fn forward_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
     e.call(0x008d_1130, &args![this.addr().wrapping_sub(0x3e0), flags])
         .u32()
 }
@@ -103,13 +102,10 @@ pub fn thunk_009c6a20(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
 /// `+0x40` and `+0x44`. Returns `this`.
 pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(BASE_CONSTRUCTOR_0096A2D0, &args![this]);
-    e.call(
-        MEMBER_CONSTRUCTOR_00633C90,
-        &args![base.wrapping_add(0x34), 0u32],
-    );
+    e.call(VATS_BASE_CONSTRUCT, &args![this]);
+    e.call(MEMBER_CONSTRUCT_A, &args![base.wrapping_add(0x34), 0u32]);
     e.mem.set_u32(base.wrapping_add(0x8), 0);
-    e.set_global(CLEARED_GLOBAL_011F21B8, 0u32);
+    e.set_global(VATS_GLOBAL, 0u32);
     e.mem.set_u32(base.wrapping_add(0xc), 0);
     e.mem.set_u32(base.wrapping_add(0x10), 0);
     e.mem.set_f32(base.wrapping_add(0x14), 0.0);
@@ -117,10 +113,7 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     for offset in [0x1c, 0x20, 0x24, 0x28, 0x2c] {
         e.mem.set_u32(base.wrapping_add(offset), 0);
     }
-    e.call(
-        MEMBER_CONSTRUCTOR_0066B0D0,
-        &args![base.wrapping_add(0x34), 0u32],
-    );
+    e.call(MEMBER_CONSTRUCT_B, &args![base.wrapping_add(0x34), 0u32]);
     e.mem.set_u8(base.wrapping_add(0x38), 1);
     e.mem.set_u32(base.wrapping_add(0x3c), 0);
     e.mem.set_u32(base.wrapping_add(0x40), 0);
@@ -134,11 +127,8 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 /// member destructor `0045cec0` on +0x34 and the base destructor `0046ffb0` on `this`.
 pub fn destruct(e: &mut Engine, this: Ptr) {
     e.call(CLEAR_DATA, &args![this]);
-    e.call(
-        MEMBER_DESTRUCTOR_0045CEC0,
-        &args![this.addr().wrapping_add(0x34)],
-    );
-    e.call(BASE_DESTRUCTOR_0046FFB0, &args![this]);
+    e.call(MEMBER_DESTRUCT, &args![this.addr().wrapping_add(0x34)]);
+    e.call(VATS_BASE_DESTRUCT, &args![this]);
 }
 
 // Typed from 009c69e0
@@ -182,7 +172,7 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
         e.call(COPY_POINT, &args![point, source]);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, normal));
         let source = e.call(MEMBER_AT_10, &args![hit]).u32();
-        e.call(COPY_POINT_004A3970, &args![normal, source]);
+        e.call(COPY_POINT_MODEL, &args![normal, source]);
         let mut first = e.mem.u32(hit.wrapping_add(0x48));
         let second = e.mem.u32(hit.wrapping_add(0x4c));
         let object = e.call(COLLIDABLE_OBJECT, &args![first]).u32();
@@ -201,9 +191,9 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
             if flagged {
                 let list = e.call(EXTRA_LIST, &args![target]).u32();
                 e.call(SET_ACTION_FLAG, &args![projectile, list, 0x80u32]);
-                if e.call(PROJECTILE_00476C90, &args![projectile]).u32() != 0 {
+                if e.call(PROJECTILE_WEAPON, &args![projectile]).u32() != 0 {
                     let list = e.call(EXTRA_LIST, &args![target]).u32();
-                    let script = e.call(PROJECTILE_00476C90, &args![projectile]).u32();
+                    let script = e.call(PROJECTILE_WEAPON, &args![projectile]).u32();
                     e.call(SET_ACTION_FLAG, &args![script, list, 0x100u32]);
                 }
                 return;
@@ -211,7 +201,10 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
         }
         let mut skip = false;
         if body != 0 {
-            let mut special = e.call(IS_KIND_OF, &args![RTTI_0X01268444, body]).u8() != 0;
+            let mut special = e
+                .call(IS_KIND_OF, &args![RTTI_BHK_COLLISION_BOX, body])
+                .u8()
+                != 0;
             if !special {
                 let source = e.call(LAYER_SOURCE, &args![body, at(0x5c)]).u32();
                 special = e.call(LAYER, &args![source]).u32() == 0x1e;
@@ -295,7 +288,7 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
                             let sum = e.call(POINT_ADD, &args![start, at(0x578), along]).u32();
                             let words = e.mem.bytes(sum, 0xc);
                             e.mem.write(point, &words);
-                            e.call(COPY_POINT_004A3970, &args![normal, copy]);
+                            e.call(COPY_POINT_MODEL, &args![normal, copy]);
                             first = e.mem.u32(copy.wrapping_add(0x50));
                             let mut _shape_key = 0xffff_ffffu32;
                             let mut index = 0i32;

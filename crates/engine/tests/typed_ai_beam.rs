@@ -65,25 +65,33 @@ fn beam_impact() {
 }
 
 #[test]
-fn forwarders() {
-    const FIRST: u32 = 0x009c5870;
-    const SECOND: u32 = 0x009c58e0;
-    for (addr, callee) in [(0x009a_bef0, FIRST), (0x009a_bf10, SECOND)] {
-        let entry = if callee == FIRST {
-            entry!(0x009a_bef0, run_009ab9c0::forward_009abef0(Ptr, Ptr))
-        } else {
-            entry!(0x009a_bf10, run_009ab9c0::forward_009abf10(Ptr, Ptr))
-        };
-        let _ = addr;
-        Diff::new(entry)
-            .family(&AI)
-            .setup(move |e, _| {
-                e.register(callee, |_, _| Ret::default());
-                vec![0x1000, 0x2000]
-            })
-            .run()
-            .assert_same();
-    }
+fn forward_first() {
+    Diff::new(entry!(
+        0x009a_bef0,
+        run_009ab9c0::forward_projectile_first(Ptr, Ptr)
+    ))
+    .family(&AI)
+    .setup(|e, _| {
+        e.register(0x009c_5870, |_, _| Ret::default());
+        vec![0x1000, 0x2000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn forward_second() {
+    Diff::new(entry!(
+        0x009a_bf10,
+        run_009ab9c0::forward_projectile_second(Ptr, Ptr)
+    ))
+    .family(&AI)
+    .setup(|e, _| {
+        e.register(0x009c_58e0, |_, _| Ret::default());
+        vec![0x1000, 0x2000]
+    })
+    .run()
+    .assert_same();
 }
 
 /// The doubles of [`scale_geometry`]: local transform at `+0x40` (its scale at `+0x4c`), data

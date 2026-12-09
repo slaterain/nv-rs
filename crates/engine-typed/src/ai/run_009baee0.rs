@@ -31,8 +31,6 @@ const LOAD_FILE: u32 = 0x0044_7080;
 const CLONE: u32 = 0x00a5_d680;
 /// `0066b0d0` (`thiscall`, `RET 4`): stores the node in the holder at +0xc.
 const SET_NODE: u32 = 0x0066_b0d0;
-/// `00559450` (`thiscall`, no stack word): the node held at +0xc.
-const GET_NODE: u32 = 0x0055_9450;
 /// `0062bc10` (`cdecl`, one word; engine map `TESHavokUtilities::RemoveHavokFromSceneGraph`).
 const REMOVE_HAVOK: u32 = 0x0062_bc10;
 /// `009bb240` (`thiscall`, `RET 4`; engine map `MuzzleFlash::Position3D`).

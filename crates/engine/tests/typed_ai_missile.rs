@@ -152,32 +152,33 @@ fn hinge_constraint_cinfo_scalar_deleting_destructor() {
 }
 
 #[test]
-fn missile_save_and_load() {
-    const BASE_SAVE: u32 = 0x009c_4ff0;
-    const BASE_LOAD: u32 = 0x009c_52f0;
-    const SAVE_DATA: u32 = 0x0086_5e50;
-    const LOAD_DATA: u32 = 0x0086_4980;
-    for (addr, slot) in [(0x009b_aaa0, 0u32), (0x009b_aad0, 1u32)] {
-        let entry = if slot == 0 {
-            entry!(
-                0x009b_aaa0,
-                run_009ba550::missile_projectile_save_game(Ptr<MissileProjectile>, Ptr)
-            )
-        } else {
-            entry!(
-                0x009b_aad0,
-                run_009ba550::missile_projectile_load_game(Ptr<MissileProjectile>, Ptr)
-            )
-        };
-        Diff::new(entry)
-            .family(&AI)
-            .setup(move |e, _| {
-                stub(e, &[BASE_SAVE, BASE_LOAD, SAVE_DATA, LOAD_DATA]);
-                vec![e.new_object::<MissileProjectile>().addr(), 0x4000]
-            })
-            .run()
-            .assert_same();
-    }
+fn missile_save() {
+    Diff::new(entry!(
+        0x009b_aaa0,
+        run_009ba550::missile_projectile_save_game(Ptr<MissileProjectile>, Ptr)
+    ))
+    .family(&AI)
+    .setup(|e, _| {
+        stub(e, &[0x009c_4ff0, 0x0086_5e50]);
+        vec![e.new_object::<MissileProjectile>().addr(), 0x4000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn missile_load() {
+    Diff::new(entry!(
+        0x009b_aad0,
+        run_009ba550::missile_projectile_load_game(Ptr<MissileProjectile>, Ptr)
+    ))
+    .family(&AI)
+    .setup(|e, _| {
+        stub(e, &[0x009c_52f0, 0x0086_4980]);
+        vec![e.new_object::<MissileProjectile>().addr(), 0x4000]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]

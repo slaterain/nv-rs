@@ -27,19 +27,19 @@ use engine_core::{args, typed_call, Engine};
 
 /// `009c52f0` (named `Projectile::LoadGame` in the engine map): the base body the wrapper
 /// forwards to; `thiscall`, `this` plus one stack word (`RET 4`).
-const LOAD_GAME_TARGET_009C52F0: u32 = 0x009c_52f0;
+const PROJECTILE_LOAD_GAME_BASE: u32 = 0x009c_52f0;
 
-// Typed from 009b4cf0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4cf0
 /// Unnamed in the engine map (vtable words 0108c420, 0108eac0 and 0108f6d0): forwards `this`
 /// and one pointer to `009c52f0` (named `Projectile::LoadGame`; Xbox PDB
 /// `?LoadGame@Projectile@@UAAXPAVBGSLoadFormBuffer@@@Z`, void). Returns nothing.
 pub fn load_game_forward(e: &mut Engine, this: Ptr, buffer: Ptr) {
-    e.call(LOAD_GAME_TARGET_009C52F0, &args![this, buffer]);
+    e.call(PROJECTILE_LOAD_GAME_BASE, &args![this, buffer]);
 }
 
 /// `009bc470` (`ECX` = projectile; in `fallout/ai/combat/projectile` by
 /// the engine map).
-const PROJECTILE_009BC470: u32 = 0x009b_c470;
+const PROJECTILE_DESTRUCT: u32 = 0x009b_c470;
 /// `Projectile::Projectile` (engine map name of `009bbc70`; `ECX` = object,
 /// one byte word; `RET 4`).
 const PROJECTILE_CONSTRUCT: u32 = 0x009b_bc70;
@@ -50,15 +50,15 @@ const SET_FORM_TYPE: u32 = 0x004f_15a0;
 const GRENADE_VTABLE: u32 = 0x0108_f674;
 const GRENADE_VTABLE_18: u32 = 0x0108_f668;
 /// `00978f10` (`ECX` = object): a byte.
-const OBJECT_00978F10: u32 = 0x0097_8f10;
+const OBJECT_PREDICATE: u32 = 0x0097_8f10;
 
-// Typed from 009b3f80 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3f80
 /// Runs `009bc470` on `this`. The engine map gives it no name.
 pub fn base_destruct(e: &mut Engine, this: Ptr) {
-    e.call(PROJECTILE_009BC470, &args![this]);
+    e.call(PROJECTILE_DESTRUCT, &args![this]);
 }
 
-// Typed from 009b3fa0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3fa0
 // Translation incomplete: 009b3fa0 - the exception-unwinding frame (FS:[0]) is not translated.
 /// Constructs a `GrenadeProjectile` (the vtables it stores are that class's
 /// by RTTI; one byte word, `RET 4`): `Projectile::Projectile` with the
@@ -75,14 +75,14 @@ pub fn grenade_construct(e: &mut Engine, this: Ptr, flag: u8) -> Ptr {
     this
 }
 
-// Typed from 009b4d40 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4d40
 /// True when the object's virtual slot `0x318` or else `00978f10` reports
 /// true (each a byte). The engine map gives it no name.
 pub fn predicate(e: &mut Engine, this: Ptr) -> bool {
     if e.vcall(this.addr(), 0x318, &[]).bool() {
         return true;
     }
-    e.call(OBJECT_00978F10, &args![this]).bool()
+    e.call(OBJECT_PREDICATE, &args![this]).bool()
 }
 
 /// `00559450` (unnamed): `thiscall`, returns the word at `+0`.
@@ -138,9 +138,9 @@ const SET_FLAG: u32 = 0x005d_e0a0;
 /// `00444d00` (unnamed, `modelloader`): `thiscall`, one word (`RET 4`); a flag test.
 const HAS_FLAG: u32 = 0x0044_4d00;
 /// `004fd360`, `00975300`, `005de080` (unnamed): `thiscall` on the shooter; `bool`s.
-const SHOOTER_TEST_004FD360: u32 = 0x004f_d360;
-const SHOOTER_TEST_00975300: u32 = 0x0097_5300;
-const SHOOTER_TEST_005DE080: u32 = 0x005d_e080;
+const OWNER_TEST_A: u32 = 0x004f_d360;
+const OWNER_TEST_B: u32 = 0x0097_5300;
+const OWNER_TEST_C: u32 = 0x005d_e080;
 /// `009bda10` (unnamed, `projectile`): `thiscall`, no stack words.
 const PROJECTILE_INITIALIZE: u32 = 0x009b_da10;
 /// `00440d80` (unnamed, `modelloader`): `thiscall`; a `bool`.
@@ -174,8 +174,8 @@ const SHOOTER_FLOAT: u32 = 0x0045_cd80;
 /// float.
 const SETTING_FLOAT: u32 = 0x0040_3e20;
 /// The `Setting`s `grenade_update` reads (`0x011cee0c` and `0x011cf534`).
-const SETTING_011CEE0C: u32 = 0x011c_ee0c;
-const SETTING_011CF534: u32 = 0x011c_f534;
+const SETTING_LIMIT_A: u32 = 0x011c_ee0c;
+const SETTING_LIMIT_B: u32 = 0x011c_f534;
 /// `0084e3a0` (unnamed): `thiscall`; a word.
 /// The object (`0x011c3f2c`) whose `00469860` (`thiscall`, `RET 4`) is asked.
 const DATA_HANDLER: u32 = 0x011c_3f2c;
@@ -217,7 +217,7 @@ const ZERO_POINT: u32 = 0x011f_426c;
 /// `TESObjectREFR::SetLight` (`005726e0`, engine map; `RET 8`).
 const SET_LIGHT: u32 = 0x0057_26e0;
 /// `009c43e0` (unnamed, `projectile`): `thiscall`, two words (`RET 8`); a `bool`.
-const PROJECTILE_009C43E0: u32 = 0x009c_43e0;
+const PROJECTILE_COLLIDE: u32 = 0x009c_43e0;
 /// `0047c850` (unnamed): `thiscall` on the object at `0x011de45c`; a `bool`.
 const PAUSE_OWNER: u32 = 0x011d_e45c;
 const IS_PAUSED: u32 = 0x0047_c850;
@@ -258,8 +258,8 @@ const NORMALIZE: u32 = 0x0052_5340;
 /// point times the float.
 const FLOAT_TIMES_POINT: u32 = 0x004a_3760;
 /// `0069ef80`, `006d2c20` (unnamed): `thiscall` on the shooter; floats in `ST0`.
-const SHOOTER_VALUE_0069EF80: u32 = 0x0069_ef80;
-const SHOOTER_VALUE_006D2C20: u32 = 0x006d_2c20;
+const OWNER_SPEED: u32 = 0x0069_ef80;
+const OWNER_VALUE: u32 = 0x006d_2c20;
 /// `00810660` (unnamed, `magicballprojectile`): `thiscall`; a word.
 const CONTACT_NODE: u32 = 0x0081_0660;
 /// `TESObjectREFR::FindReferenceFor3D` (`0056f930`, Xbox PDB): `cdecl`, one word.
@@ -321,14 +321,14 @@ const RAY_SET_IGNORED: u32 = 0x0050_0a20;
 const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
 /// `004a4240`, `009a7c40`, `00645ce0` (unnamed): floats in `ST0` (no stack words; the
 /// second on the shooter, the third on `this`).
-const RAY_VALUE_004A4240: u32 = 0x004a_4240;
-const SHOOTER_VALUE_009A7C40: u32 = 0x009a_7c40;
-const OWN_VALUE_00645CE0: u32 = 0x0064_5ce0;
+const RAY_VALUE: u32 = 0x004a_4240;
+const OWNER_FLOAT: u32 = 0x009a_7c40;
+const OWN_VALUE: u32 = 0x0064_5ce0;
 /// `009c3f90` (unnamed, `projectile`): `cdecl`, ten words; fills the four ray ends.
 const RAY_ENDS: u32 = 0x009c_3f90;
 /// `00979260`, `00508070` (unnamed): `thiscall`; floats in `ST0`.
-const LENGTH_00979260: u32 = 0x0097_9260;
-const LENGTH_00508070: u32 = 0x0050_8070;
+const LENGTH_TOTAL: u32 = 0x0097_9260;
+const LENGTH_USED: u32 = 0x0050_8070;
 /// `004a3f70`, `004a3da0`, `007f68a0`, `004a3fb0` (unnamed): `thiscall`, one word each
 /// (`RET 4`); set the ray's filter, start, end and collector.
 const RAY_SET_FILTER: u32 = 0x004a_3f70;
@@ -359,7 +359,7 @@ const DEBUG_TIME_SETTING: u32 = 0x011f_210c;
 const TES: u32 = 0x011d_ea10;
 const ADD_TEMP_DEBUG_OBJECT: u32 = 0x0045_8e20;
 
-// Typed from 009b36f0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b36f0
 // Translation incomplete: 009b36f0 - the C++ exception-unwinding frame (FS:[0]) and the /GS cookie check (00ec408c) are not translated.
 /// Unnamed in the engine map (`ECX` only; a projectile's ray test): false without a cell
 /// world (`008d6f30`, `004543c0`). Otherwise casts four rays from the projectile's
@@ -452,10 +452,10 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
         }
         e.mem.set_u32(at(0x168), 4);
         e.call(VECTOR_CONSTRUCT, &args![ends, 0xcu32, 4u32, NODE_ITEM]);
-        let last = x87_store32(e.call(RAY_VALUE_004A4240, &[]).f64());
+        let last = x87_store32(e.call(RAY_VALUE, &[]).f64());
         let shooter = e.call(SHOOTER, &args![this]).u32();
-        let shooter_float = x87_store32(e.call(SHOOTER_VALUE_009A7C40, &args![shooter]).f64());
-        let own_float = x87_store32(e.call(OWN_VALUE_00645CE0, &args![this]).f64());
+        let shooter_float = x87_store32(e.call(OWNER_FLOAT, &args![shooter]).f64());
+        let own_float = x87_store32(e.call(OWN_VALUE, &args![this]).f64());
         let look = x87_store32(e.call(GET_LOOKING, &args![this]).f64());
         let facing = x87_store32(e.vcall(p, 0x2bc, &args![0u32]).f64());
         let x = e.mem.u32(position);
@@ -476,8 +476,8 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
                 last
             ],
         );
-        let full = e.call(LENGTH_00979260, &args![this]).f64();
-        let used = e.call(LENGTH_00508070, &args![this]).f64();
+        let full = e.call(LENGTH_TOTAL, &args![this]).f64();
+        let used = e.call(LENGTH_USED, &args![this]).f64();
         let length = x87_store32(x87_sub(full, used));
         let scaled = e
             .call(
@@ -544,7 +544,7 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
     })
 }
 
-// Typed from 009b3cb0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3cb0
 /// Unnamed in the engine map (`ECX` only): the word at `+0x11c` (`00559450`).
 pub fn ignored_object(e: &mut Engine, this: Ptr) -> u32 {
     typed_call!(
@@ -554,7 +554,7 @@ pub fn ignored_object(e: &mut Engine, this: Ptr) -> u32 {
     )
 }
 
-// Typed from 009b3cd0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3cd0
 /// Unnamed in the engine map (`thiscall`, `RET 0x18`): an impact on `target` (with the
 /// other five words). False unless `009c2c80` allows it (`target`, `fourth`, `this`, the
 /// shooter `004181e0`). When the impact list at `+0x88` (`008256d0`, `006815c0`,
@@ -598,7 +598,7 @@ pub fn impact(
         != 0
 }
 
-// Typed from 009b3da0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3da0
 /// Unnamed in the engine map (`cdecl`, one word): the size of the particles under `node`:
 /// for a `BSStripParticleSystem` (`0043b300`), the first non-zero size of its
 /// `NiPSysEmitter` modifiers (`00526ac0`); then the largest of that and its children's
@@ -645,7 +645,7 @@ pub fn particle_size(e: &mut Engine, node: u32) -> f32 {
     f32::from_bits(x87_quiet_bits(size))
 }
 
-// Typed from 009b3eb0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3eb0
 /// Unnamed in the engine map (`thiscall`, `RET 4`): `Projectile::SaveGame`, then the floats
 /// at `+0x150` and `+0x154` into `buffer` (`00865e50`).
 pub fn save_game(e: &mut Engine, this: Ptr, buffer: u32) {
@@ -655,17 +655,17 @@ pub fn save_game(e: &mut Engine, this: Ptr, buffer: u32) {
     e.call(SAVE_DATA, &args![buffer, p + 0x154, 4u32, 0u32]);
 }
 
-// Typed from 009b3f00 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3f00
 /// Unnamed in the engine map (`thiscall`, `RET 4`): `Projectile::LoadGame`, then the
 /// floats at `+0x150` and `+0x154` from `buffer` (`00864980`).
 pub fn load_game(e: &mut Engine, this: Ptr, buffer: u32) {
     let p = this.addr();
-    e.call(LOAD_GAME_TARGET_009C52F0, &args![this, buffer]);
+    e.call(PROJECTILE_LOAD_GAME_BASE, &args![this, buffer]);
     e.call(LOAD_DATA, &args![buffer, p + 0x150, 4u32]);
     e.call(LOAD_DATA, &args![buffer, p + 0x154, 4u32]);
 }
 
-// Typed from 009b3f50 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b3f50
 /// Unnamed in the engine map (`thiscall`, `RET 4`): `009c58e0` with `buffer`, then 0.0 in
 /// the floats at `+0x150` and `+0x154`.
 pub fn init_load(e: &mut Engine, this: Ptr, buffer: u32) {
@@ -675,7 +675,7 @@ pub fn init_load(e: &mut Engine, this: Ptr, buffer: u32) {
     e.mem.set_u32(p + 0x154, 0.0f32.to_bits());
 }
 
-// Typed from 009b4020 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4020
 // Translation incomplete: 009b4020 - the C++ exception-unwinding frame (FS:[0]) is not translated.
 /// `GrenadeProjectile`'s other constructor (unnamed in the engine map; `thiscall`,
 /// `RET 0x20`): the `Projectile` constructor `009bbef0` with the three words, the point
@@ -716,7 +716,7 @@ pub fn grenade_construct_with(
     this
 }
 
-// Typed from 009b40d0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b40d0
 /// Unnamed in the engine map (`ECX` only; a `GrenadeProjectile` function): sets its flags
 /// (`005de0a0`): 4; with flag 0x400 (`00444d00`) 2 set and 0x100 cleared, otherwise 0x100
 /// set; 0x2000 set when the shooter (`004181e0`) passes `004fd360` and fails both
@@ -731,11 +731,11 @@ pub fn grenade_set_flags(e: &mut Engine, this: Ptr) {
     }
     let shooter = e.call(SHOOTER, &args![this]).u32();
     let mut bounce = false;
-    if e.call(SHOOTER_TEST_004FD360, &args![shooter]).u8() != 0 {
+    if e.call(OWNER_TEST_A, &args![shooter]).u8() != 0 {
         let shooter = e.call(SHOOTER, &args![this]).u32();
-        if e.call(SHOOTER_TEST_00975300, &args![shooter]).u8() == 0 {
+        if e.call(OWNER_TEST_B, &args![shooter]).u8() == 0 {
             let shooter = e.call(SHOOTER, &args![this]).u32();
-            if e.call(SHOOTER_TEST_005DE080, &args![shooter]).u8() == 0 {
+            if e.call(OWNER_TEST_C, &args![shooter]).u8() == 0 {
                 bounce = true;
             }
         }
@@ -746,7 +746,7 @@ pub fn grenade_set_flags(e: &mut Engine, this: Ptr) {
     e.call(PROJECTILE_INITIALIZE, &args![this]);
 }
 
-// Typed from 009b41b0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b41b0
 // Translation incomplete: 009b41b0 - the C++ exception-unwinding frame (FS:[0]) is not translated.
 /// Unnamed in the engine map (`thiscall`, `RET 4`; a `GrenadeProjectile` update with the
 /// frame `time`): nothing when `00440d80` says so. Once older than 1.0 (`00885bd0`; the
@@ -809,20 +809,20 @@ pub fn grenade_update(e: &mut Engine, this: Ptr, time: f32) {
 
     let shooter = e.call(SHOOTER, &args![this]).u32();
     let mut limit_setting = None;
-    if e.call(SHOOTER_TEST_00975300, &args![shooter]).u8() != 0 {
+    if e.call(OWNER_TEST_B, &args![shooter]).u8() != 0 {
         let shooter = e.call(SHOOTER, &args![this]).u32();
         if e.call(SHOOTER_FLOAT, &args![shooter]).f64() > zero {
-            limit_setting = Some(SETTING_011CEE0C);
+            limit_setting = Some(SETTING_LIMIT_A);
         }
     }
     let limit_setting = match limit_setting {
         Some(setting) => setting,
         None => {
             let shooter = e.call(SHOOTER, &args![this]).u32();
-            if e.call(SHOOTER_TEST_005DE080, &args![shooter]).u8() != 0 {
-                SETTING_011CEE0C
+            if e.call(OWNER_TEST_C, &args![shooter]).u8() != 0 {
+                SETTING_LIMIT_A
             } else {
-                SETTING_011CF534
+                SETTING_LIMIT_B
             }
         }
     };
@@ -854,13 +854,13 @@ pub fn grenade_update(e: &mut Engine, this: Ptr, time: f32) {
     );
 }
 
-// Typed from 009b4440 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4440
 /// Unnamed in the engine map (`ECX` only): the word at `+0x100`.
 pub fn attached_reference(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.u32(this.addr() + 0x100)
 }
 
-// Typed from 009b4460 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4460
 // Translation incomplete: 009b4460 - the /GS cookie check (00ec408c) is not translated.
 /// Unnamed in the engine map (`thiscall`, `RET 0x18`; an impact of a `GrenadeProjectile`):
 /// while the array at `0x011f2250` holds 4 items, the node's rigid body (`0043b610`,
@@ -952,7 +952,7 @@ pub fn grenade_impact(
     true
 }
 
-// Typed from 009b4670 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4670
 // Translation incomplete: 009b4670 - the /GS cookie check (00ec408c) is not translated.
 /// Unnamed in the engine map (`thiscall`, `RET 4`): multiplies the 16-byte vector at
 /// `this` by the one at `other`, lane by lane (`MULPS`).
@@ -973,7 +973,7 @@ pub fn multiply_vector(e: &mut Engine, this: Ptr, other: u32) {
     }
 }
 
-// Typed from 009b46c0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b46c0
 /// Unnamed in the engine map (`ECX` only): `TESObjectREFR::SetLight` (`005726e0`) with the
 /// node (slot `+0x1d0`) and whether flag 0x200 (`00444d00`) is clear.
 pub fn set_light(e: &mut Engine, this: Ptr) {
@@ -982,18 +982,18 @@ pub fn set_light(e: &mut Engine, this: Ptr) {
     e.call(SET_LIGHT, &args![this, node, u32::from(clear)]);
 }
 
-// Typed from 009b4700 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4700
 /// Unnamed in the engine map (`thiscall`, `RET 8`): `009c43e0` with `first` and the byte
 /// `flag`, then slot `+0x30c`; returns `009c43e0`'s byte.
 pub fn collision_step(e: &mut Engine, this: Ptr, first: u32, flag: u8) -> u8 {
     let result = e
-        .call(PROJECTILE_009C43E0, &args![this, first, u32::from(flag)])
+        .call(PROJECTILE_COLLIDE, &args![this, first, u32::from(flag)])
         .u8();
     e.vcall(this.addr(), 0x30c, &[]);
     result
 }
 
-// Typed from 009b4740 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4740
 /// Unnamed in the engine map (`ECX` only; a `GrenadeProjectile` bounce): with an impact in
 /// the list at `+0x88` and the game not paused (`0047c850` on `0x011de45c`): moves the
 /// node (`00c69f50`; then its translation to the impact's point `+4` plus its normal
@@ -1072,13 +1072,13 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
         let words = e.mem.bytes(sum, 0xc);
         e.mem.write(velocity, &words);
         let shooter = e.call(SHOOTER, &args![this]).u32();
-        let speed = x87_store32(e.call(SHOOTER_VALUE_0069EF80, &args![shooter]).f64());
+        let speed = x87_store32(e.call(OWNER_SPEED, &args![shooter]).f64());
         e.call(SCALE_BY, &args![velocity, speed]);
         let zero = f64::from_bits(e.mem.u64(ZERO));
         let shooter = e.call(SHOOTER, &args![this]).u32();
-        if e.call(SHOOTER_VALUE_006D2C20, &args![shooter]).f64() > zero {
+        if e.call(OWNER_VALUE, &args![shooter]).f64() > zero {
             let shooter = e.call(SHOOTER, &args![this]).u32();
-            let extra = x87_store32(e.call(SHOOTER_VALUE_006D2C20, &args![shooter]).f64());
+            let extra = x87_store32(e.call(OWNER_VALUE, &args![shooter]).f64());
             e.call(SCALE_BY, &args![velocity, extra]);
         }
         e.call(ADD_VELOCITY, &args![node, velocity, 1u32]);
@@ -1097,7 +1097,7 @@ fn by_value_points(e: &mut Engine, words: [u32; 6], f: impl FnOnce(&mut Engine, 
     });
 }
 
-// Typed from 009b4950 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4950
 /// Unnamed in the engine map (`thiscall`, `RET 4`; a contact callback): the references of
 /// the contact's two collidables (`+0`, `+4`: `00624020`, `004b59f0`, `004b5a20`,
 /// `0044ddc0`, `TESObjectREFR::FindReferenceFor3D`). When the first reference's slot
@@ -1181,7 +1181,7 @@ pub fn contact_callback(e: &mut Engine, this: Ptr, contact: u32) {
     });
 }
 
-// Typed from 009b4bf0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4bf0
 /// Unnamed in the engine map (`thiscall`, `RET 0x1c`): with a contact node (`00810660`) on
 /// `object`, the projectile's slot `+0x32c` gets the node's reference
 /// (`TESObjectREFR::FindReferenceFor3D`), the addresses of the two points passed by value
@@ -1217,16 +1217,16 @@ pub fn contact_report(
     );
 }
 
-// Typed from 009b4c70 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4c70
 /// Unnamed in the engine map (`ECX` only): when the shooter (`004181e0`) passes
 /// `005de080`, or passes `00975300` with `0045cd80` above 0.0, sets the node's motion
 /// (`bhkWorld::SetMotion` with the node, 5, 1, 0, 1).
 pub fn set_motion_when_asked(e: &mut Engine, this: Ptr) {
     let shooter = e.call(SHOOTER, &args![this]).u32();
-    let mut set = e.call(SHOOTER_TEST_005DE080, &args![shooter]).u8() != 0;
+    let mut set = e.call(OWNER_TEST_C, &args![shooter]).u8() != 0;
     if !set {
         let shooter = e.call(SHOOTER, &args![this]).u32();
-        if e.call(SHOOTER_TEST_00975300, &args![shooter]).u8() != 0 {
+        if e.call(OWNER_TEST_B, &args![shooter]).u8() != 0 {
             let zero = f64::from_bits(e.mem.u64(ZERO));
             let shooter = e.call(SHOOTER, &args![this]).u32();
             set = e.call(SHOOTER_FLOAT, &args![shooter]).f64() > zero;
@@ -1238,7 +1238,7 @@ pub fn set_motion_when_asked(e: &mut Engine, this: Ptr) {
     }
 }
 
-// Typed from 009b4d10 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b4d10
 /// Unnamed in the engine map (`thiscall`, `RET 4`): `009c58e0` with `buffer`, then the
 /// byte at `+0x150` cleared.
 pub fn init_load_byte(e: &mut Engine, this: Ptr, buffer: u32) {

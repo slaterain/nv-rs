@@ -20,12 +20,12 @@ use engine_core::{args, typed_call, Engine};
 
 /// `009c5870` (unnamed in the engine map): the base body the wrapper forwards to;
 /// `thiscall`, `this` plus one stack word (`RET 4`).
-const FORWARD_TARGET_009C5870: u32 = 0x009c_5870;
+const PROJECTILE_LOAD_GAME: u32 = 0x009c_5870;
 /// `009c58e0` (unnamed in the engine map): the base body the wrapper forwards to;
 /// `thiscall`, `this` plus one stack word (`RET 4`).
-const FORWARD_TARGET_009C58E0: u32 = 0x009c_58e0;
+const PROJECTILE_INIT_LOAD: u32 = 0x009c_58e0;
 /// `004181e0` (unnamed, `extradatalist` per the engine map): `thiscall`, a word.
-const SHOOTER_OF_004181E0: u32 = 0x0041_81e0;
+const PROJECTILE_OWNER: u32 = 0x0041_81e0;
 /// `009c2c80` (unnamed, `projectile`): `cdecl`, four words; a `bool`.
 const IMPACT_ALLOWED: u32 = 0x009c_2c80;
 /// `00444d00` (unnamed, `modelloader`): `thiscall`, one word (`RET 4`); a `bool` (a
@@ -136,7 +136,7 @@ pub fn beam_impact(
     sixth: u32,
 ) -> bool {
     let p = this.addr();
-    let word = e.call(SHOOTER_OF_004181E0, &args![this]).u32();
+    let word = e.call(PROJECTILE_OWNER, &args![this]).u32();
     if e.call(IMPACT_ALLOWED, &args![first, fourth, this, word])
         .u8()
         == 0
@@ -172,16 +172,16 @@ pub fn beam_impact(
 /// Unnamed in the engine map (vtable words 0108c448, 0108eae8, 0108f378 and 0108f6f8):
 /// forwards `this` and one pointer to `009c5870` (`projectile` per the engine map), which
 /// calls `00932d60` and a virtual call on the word, then walks the list at `this+0x88`.
-pub fn forward_009abef0(e: &mut Engine, this: Ptr, argument: Ptr) {
-    e.call(FORWARD_TARGET_009C5870, &args![this, argument]);
+pub fn forward_projectile_first(e: &mut Engine, this: Ptr, argument: Ptr) {
+    e.call(PROJECTILE_LOAD_GAME, &args![this, argument]);
 }
 
 // Typed from 009abf10
 /// Unnamed in the engine map (vtable words 0108c434 and 0108ead4): forwards `this` and one
 /// pointer to `009c58e0` (`projectile` per the engine map), which calls `00932f60` and
 /// fills fields from the list at `this+0x88`.
-pub fn forward_009abf10(e: &mut Engine, this: Ptr, argument: Ptr) {
-    e.call(FORWARD_TARGET_009C58E0, &args![this, argument]);
+pub fn forward_projectile_second(e: &mut Engine, this: Ptr, argument: Ptr) {
+    e.call(PROJECTILE_INIT_LOAD, &args![this, argument]);
 }
 
 // Typed from 009aba90

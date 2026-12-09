@@ -19,79 +19,79 @@ use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
-const TEST_FLAGS_004FD420: u32 = 0x004f_d420;
-const OBJECT_004181E0: u32 = 0x0041_81e0;
-const CONVERT_004AE750: u32 = 0x004a_e750;
-const TEST_BIT_00444D00: u32 = 0x0044_4d00;
+const TEST_FLAGS: u32 = 0x004f_d420;
+const PROJECTILE_OWNER: u32 = 0x0041_81e0;
+const CHARACTER_PROXY: u32 = 0x004a_e750;
+const TEST_BIT: u32 = 0x0044_4d00;
 /// `fn_009b8900`'s callees: `0043b540` and `0043b4d0` (`thiscall`, no arguments), `008c71b0`
 /// (`thiscall` on a local, one word, answers the local), the test `009c2c80` (`cdecl`, four
 /// words) and `Projectile::AddImpact` (`009bf5a0`, `thiscall`, six words).
-const KIND_SOURCE_0043B540: u32 = 0x0043_b540;
-const KIND_LOCAL_008C71B0: u32 = 0x008c_71b0;
-const KIND_OF_0043B4D0: u32 = 0x0043_b4d0;
-const IMPACT_TEST_009C2C80: u32 = 0x009c_2c80;
+const NODE_LAYER_SOURCE: u32 = 0x0043_b540;
+const FILTER_LOCAL: u32 = 0x008c_71b0;
+const NODE_LAYER: u32 = 0x0043_b4d0;
+const IMPACT_ALLOWED: u32 = 0x009c_2c80;
 const PROJECTILE_ADD_IMPACT: u32 = 0x009b_f5a0;
 /// `fn_009b8a20`'s callees: `009b7c90` (`thiscall`, no arguments, answers a byte) and
 /// `009d9f00` (`thiscall`, no arguments, answers a word).
-const OBJECT_TEST_009B7C90: u32 = 0x009b_7c90;
-const TEST_009D9F00: u32 = 0x009d_9f00;
+const OWNER_FLAG_TEST: u32 = 0x009b_7c90;
+const SECOND_TEST: u32 = 0x009d_9f00;
 /// `fn_009b8b10`'s callees: the floats (ST0) `00979260`, `009669c0`, `00644660` and
 /// `00508070` (`thiscall`, no arguments), `00408840` (`cdecl`, `(float)`, ST0),
 /// `Projectile::ProcessImpacts` (`009c1b70`, answers a byte), the object at `011f2250` and
 /// its `00441110` / `007af430` getters and `009c8b90` / `009c8c40` setters (`(0)`), and the
 /// four per-state updates `009bc8f0`, `009b8c90`, `009b90b0`, `009ba660` (`thiscall`, no
 /// arguments). The `double` constants: 1/30 as a float (`0108fdd0`) and 0 (`01012060`).
-const VALUE_00979260: u32 = 0x0097_9260;
-const VALUE_009669C0: u32 = 0x0096_69c0;
-const VALUE_00644660: u32 = 0x0064_4660;
-const VALUE_00508070: u32 = 0x0050_8070;
-const FLOAT_OF_00408840: u32 = 0x0040_8840;
+const VALUE_TOTAL: u32 = 0x0097_9260;
+const VALUE_RATE: u32 = 0x0096_69c0;
+const VALUE_LIMIT: u32 = 0x0064_4660;
+const VALUE_USED: u32 = 0x0050_8070;
+const FLOAT_ROUNDED: u32 = 0x0040_8840;
 const PROJECTILE_PROCESS_IMPACTS: u32 = 0x009c_1b70;
-const HOLDER_011F2250: u32 = 0x011f_2250;
-const HOLDER_GET_00441110: u32 = 0x0044_1110;
-const HOLDER_SET_009C8B90: u32 = 0x009c_8b90;
-const HOLDER_SET_009C8C40: u32 = 0x009c_8c40;
-const STATE_1_UPDATE_009BC8F0: u32 = 0x009b_c8f0;
-const STATE_2_UPDATE_009B8C90: u32 = 0x009b_8c90;
-const STATE_3_UPDATE_009B90B0: u32 = 0x009b_90b0;
-const STATE_4_UPDATE_009BA660: u32 = 0x009b_a660;
+const PROJECTILE_HOLDER: u32 = 0x011f_2250;
+const HOLDER_GET_FIRST: u32 = 0x0044_1110;
+const HOLDER_SET_FIRST: u32 = 0x009c_8b90;
+const HOLDER_SET_SECOND: u32 = 0x009c_8c40;
+const STATE_1_UPDATE: u32 = 0x009b_c8f0;
+const STATE_2_UPDATE: u32 = 0x009b_8c90;
+const STATE_3_UPDATE: u32 = 0x009b_90b0;
+const STATE_4_UPDATE: u32 = 0x009b_a660;
 const ONE_THIRTIETH: u32 = 0x0108_fdd0;
 const ZERO: u32 = 0x0101_2060;
 /// The state word at +0x150.
 const STATE: u32 = 0x150;
 
-// Typed from 009b88e0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b88e0
 /// Unnamed in the map (`thiscall`, no arguments): `004fd420(0x800)` on `this`; answers what
 /// it leaves in EAX.
 pub fn flag_800(e: &mut Engine, this: Ptr) -> u32 {
-    e.call(TEST_FLAGS_004FD420, &args![this, 0x800u32]).u32()
+    e.call(TEST_FLAGS, &args![this, 0x800u32]).u32()
 }
 
-// Typed from 009ba350 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba350
 /// Unnamed in the map (`thiscall`, `(pointer)`): the word at `this + 0xC` becomes
 /// `004ae750` on `pointer`, or 0 for a null pointer.
 pub fn set_first_pointer(e: &mut Engine, this: Ptr, pointer: u32) {
     let value = if pointer == 0 {
         0
     } else {
-        e.call(CONVERT_004AE750, &args![pointer]).u32()
+        e.call(CHARACTER_PROXY, &args![pointer]).u32()
     };
     e.mem.set_u32(this.addr() + 0xc, value);
 }
 
-// Typed from 009ba390 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba390
 /// Unnamed in the map (`thiscall`, `(pointer)`): the word at `this + 0x10` becomes
 /// `004ae750` on `pointer`, or 0 for a null pointer.
 pub fn set_second_pointer(e: &mut Engine, this: Ptr, pointer: u32) {
     let value = if pointer == 0 {
         0
     } else {
-        e.call(CONVERT_004AE750, &args![pointer]).u32()
+        e.call(CHARACTER_PROXY, &args![pointer]).u32()
     };
     e.mem.set_u32(this.addr() + 0x10, value);
 }
 
-// Typed from 009ba320 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba320
 /// Unnamed in the map (`thiscall`, `(first, second)`; the decompiler's library match
 /// `CRect::MoveToXY` is wrong): `set_first_pointer(first)` and `set_second_pointer(second)`.
 pub fn set_two_pointers(e: &mut Engine, this: Ptr, first: u32, second: u32) {
@@ -99,7 +99,7 @@ pub fn set_two_pointers(e: &mut Engine, this: Ptr, first: u32, second: u32) {
     typed_call!(FAMILY, 0x009b_a390, set_second_pointer(e, this, second));
 }
 
-// Typed from 009b8a20 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b8a20
 /// Unnamed in the map (`thiscall`, no arguments): the state at +0x150 moves on: 3 becomes
 /// 4; otherwise, when the list at +0x88 is not empty, it becomes 1, then 3 when
 /// `009b7c90` answers true for the `004181e0` object, then 0 when bit 1 is set and bit 2 is
@@ -119,26 +119,24 @@ pub fn advance_state(e: &mut Engine, this: Ptr) {
         return;
     }
     e.mem.set_u32(state, 1);
-    let object = e.call(OBJECT_004181E0, &args![this]).u32();
-    if e.call(OBJECT_TEST_009B7C90, &args![object]).bool() {
+    let object = e.call(PROJECTILE_OWNER, &args![this]).u32();
+    if e.call(OWNER_FLAG_TEST, &args![object]).bool() {
         e.mem.set_u32(state, 3);
     }
-    if e.call(TEST_BIT_00444D00, &args![this, 1u32]).bool()
-        && !e.call(TEST_BIT_00444D00, &args![this, 2u32]).bool()
-    {
+    if e.call(TEST_BIT, &args![this, 1u32]).bool() && !e.call(TEST_BIT, &args![this, 2u32]).bool() {
         e.mem.set_u32(state, 0);
     }
-    if !e.call(TEST_BIT_00444D00, &args![this, 1u32]).bool() {
-        let object = e.call(OBJECT_004181E0, &args![this]).u32();
-        if e.call(TEST_FLAGS_004FD420, &args![object, 0x10u32]).bool()
-            || e.call(TEST_009D9F00, &args![this]).u32() != 0
+    if !e.call(TEST_BIT, &args![this, 1u32]).bool() {
+        let object = e.call(PROJECTILE_OWNER, &args![this]).u32();
+        if e.call(TEST_FLAGS, &args![object, 0x10u32]).bool()
+            || e.call(SECOND_TEST, &args![this]).u32() != 0
         {
             e.mem.set_u32(state, 2);
         }
     }
 }
 
-// Typed from 009b8900 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b8900
 /// Unnamed in the map (`thiscall`, six words): the impact is allowed when the list at +0x88
 /// is empty or its first item's byte at +0x28 is set. The fourth word's kind (via
 /// `0043b540`, `008c71b0` on a local and `0043b4d0`; 0 without it) is read. When allowed and
@@ -163,10 +161,10 @@ pub fn add_impact(
         e.mem.u8(record.wrapping_add(0x28)) != 0
     };
     let kind = if fourth != 0 {
-        let source = e.call(KIND_SOURCE_0043B540, &args![fourth]).u32();
+        let source = e.call(NODE_LAYER_SOURCE, &args![fourth]).u32();
         e.with_stack(4, |e, local| {
-            let filled = e.call(KIND_LOCAL_008C71B0, &args![local, source]).u32();
-            e.call(KIND_OF_0043B4D0, &args![filled]).u32()
+            let filled = e.call(FILTER_LOCAL, &args![local, source]).u32();
+            e.call(NODE_LAYER, &args![filled]).u32()
         })
     } else {
         0
@@ -174,9 +172,9 @@ pub fn add_impact(
     if !allowed {
         return false;
     }
-    let object = e.call(OBJECT_004181E0, &args![this]).u32();
+    let object = e.call(PROJECTILE_OWNER, &args![this]).u32();
     if !e
-        .call(IMPACT_TEST_009C2C80, &args![first, fourth, this, object])
+        .call(IMPACT_ALLOWED, &args![first, fourth, this, object])
         .bool()
     {
         return false;
@@ -198,7 +196,7 @@ pub fn add_impact(
     true
 }
 
-// Typed from 009b8b10 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b8b10
 /// Unnamed in the map (`thiscall`, no arguments): when the byte at +0x90 is clear and the
 /// list at +0x88 is not empty, the impacts are processed (`Projectile::ProcessImpacts`,
 /// its byte the answer) unless bit 1 (`00444d00`) is set and both the float `00644660` is
@@ -216,18 +214,18 @@ pub fn process_impacts(e: &mut Engine, this: Ptr) -> bool {
         )
     {
         let mut go = true;
-        if e.call(TEST_BIT_00444D00, &args![this, 1u32]).bool() {
-            let total = e.call(VALUE_00979260, &args![this]).f64();
-            let rate = e.call(VALUE_009669C0, &args![this]).f64();
+        if e.call(TEST_BIT, &args![this, 1u32]).bool() {
+            let total = e.call(VALUE_TOTAL, &args![this]).f64();
+            let rate = e.call(VALUE_RATE, &args![this]).f64();
             let scale = e.global::<f64>(ONE_THIRTIETH);
             let scaled = x87_quiet_bits(x87_store32(x87_mul(rate, scale)));
-            let step = e.call(FLOAT_OF_00408840, &args![scaled]).f64();
+            let step = e.call(FLOAT_ROUNDED, &args![scaled]).f64();
             let left = x87_store32(x87_sub(total, step));
-            let limit = e.call(VALUE_00644660, &args![this]).f64();
+            let limit = e.call(VALUE_LIMIT, &args![this]).f64();
             go = if limit <= e.global::<f64>(ZERO) {
                 true
             } else {
-                let bound = e.call(VALUE_00508070, &args![this]).f64();
+                let bound = e.call(VALUE_USED, &args![this]).f64();
                 x87_load32(left) < bound
             };
         }
@@ -236,22 +234,22 @@ pub fn process_impacts(e: &mut Engine, this: Ptr) -> bool {
         }
     }
     if processed {
-        if e.call(HOLDER_GET_00441110, &args![HOLDER_011F2250]).u32() == this.addr() {
-            e.call(HOLDER_SET_009C8B90, &args![HOLDER_011F2250, 0u32]);
+        if e.call(HOLDER_GET_FIRST, &args![PROJECTILE_HOLDER]).u32() == this.addr() {
+            e.call(HOLDER_SET_FIRST, &args![PROJECTILE_HOLDER, 0u32]);
         }
         if typed_call!(
             leaf::FAMILY,
             0x007a_f430,
-            leaf::word_at_20(e, HOLDER_011F2250)
+            leaf::word_at_20(e, PROJECTILE_HOLDER)
         ) == this.addr()
         {
-            e.call(HOLDER_SET_009C8C40, &args![HOLDER_011F2250, 0u32]);
+            e.call(HOLDER_SET_SECOND, &args![PROJECTILE_HOLDER, 0u32]);
         }
         let update = match e.mem.u32(this.addr() + STATE).wrapping_sub(1) {
-            0 => Some(STATE_1_UPDATE_009BC8F0),
-            1 => Some(STATE_2_UPDATE_009B8C90),
-            2 => Some(STATE_3_UPDATE_009B90B0),
-            3 => Some(STATE_4_UPDATE_009BA660),
+            0 => Some(STATE_1_UPDATE),
+            1 => Some(STATE_2_UPDATE),
+            2 => Some(STATE_3_UPDATE),
+            3 => Some(STATE_4_UPDATE),
             _ => None,
         };
         if let Some(update) = update {
@@ -269,15 +267,15 @@ const PAUSE_OWNER: u32 = 0x011d_e45c;
 const IS_PAUSED: u32 = 0x0047_c850;
 /// `FindFirstCollisionObject` (`004b5260`, Xbox PDB): `cdecl`, one word.
 const FIND_FIRST_COLLISION_OBJECT: u32 = 0x004b_5260;
-/// `00573ed0` (unnamed, `tesobjectrefr.cpp`): `thiscall`, one word (`RET 4`).
-const COLLISION_SET_00573ED0: u32 = 0x0057_3ed0;
-/// `00440460` / `0043fa80` / `00440490` (unnamed, `modelloader.cpp`): `thiscall`, one
+/// `00573ed0` (unnamed, `tesobjectrefr`): `thiscall`, one word (`RET 4`).
+const COLLISION_SET_REFERENCE: u32 = 0x0057_3ed0;
+/// `00440460` / `0043fa80` / `00440490` (unnamed, `modelloader`): `thiscall`, one
 /// word (`RET 4`): set a node's local translation (a point), rotation (a matrix) and scale
 /// (a float).
 const SET_LOCAL_TRANSLATE: u32 = 0x0044_0460;
 const SET_LOCAL_ROTATE: u32 = 0x0043_fa80;
 const SET_LOCAL_SCALE: u32 = 0x0044_0490;
-/// `0043d410` (unnamed, `modelloader.cpp`): `thiscall`, three words (`RET 0xc`);
+/// `0043d410` (unnamed, `modelloader`): `thiscall`, three words (`RET 0xc`);
 /// constructs a point.
 const POINT_CONSTRUCT: u32 = 0x0043_d410;
 /// `00a59c60` (unnamed): `thiscall`, one word (`RET 4`).
@@ -288,32 +286,32 @@ const NODE_SET_POINT: u32 = 0x00a5_9c60;
 const SET_MOTION: u32 = 0x00c6_a350;
 const UPDATE_POSITION: u32 = 0x00c6_9f50;
 const SET_COLLISION_KEY: u32 = 0x00c6_a3d0;
-const SET_COLLISION_00C6A0B0: u32 = 0x00c6_a0b0;
+const SET_COLLISION_FLAGS: u32 = 0x00c6_a0b0;
 /// `005dbe10` (unnamed): no words; the next key of a counter at `0x011b0808`.
 const NEXT_KEY: u32 = 0x005d_be10;
 /// The point `0x011f426c` (three words) the code copies as a zero point.
 const ZERO_POINT: u32 = 0x011f_426c;
-/// `009b7010` (unnamed, `hitdata.cpp`): `thiscall`, one word (`RET 4`): an out point; the
+/// `009b7010` (unnamed, `hitdata`): `thiscall`, one word (`RET 4`): an out point; the
 /// projectile's direction.
 const HIT_DIRECTION: u32 = 0x009b_7010;
-/// `004a3760` (unnamed, `bgsdecalmanager.cpp`): `cdecl` (out point, float, point): the
+/// `004a3760` (unnamed, `bgsdecalmanager`): `cdecl` (out point, float, point): the
 /// point times the float.
 const FLOAT_TIMES_POINT: u32 = 0x004a_3760;
 /// `-1.0` (`float`, `0x01012054`) and `2.0` (`float`, `0x010162c0`).
 const MINUS_ONE: u32 = 0x0101_2054;
 const TWO_FLOAT: u32 = 0x0101_62c0;
-/// `00525340` (unnamed, `tesobjectweap.cpp`): `cdecl`, one word; normalizes the point.
+/// `00525340` (unnamed, `tesobjectweap`): `cdecl`, one word; normalizes the point.
 const NORMALIZE: u32 = 0x0052_5340;
 /// `00439e90` / `00439ef0` / `0045bb20` (unnamed): `thiscall`, two words (`RET 8`): an out
 /// point and a point (sum, difference) or a float (scaled).
 const POINT_ADD: u32 = 0x0043_9e90;
 const POINT_SUBTRACT: u32 = 0x0043_9ef0;
 const POINT_SCALED: u32 = 0x0045_bb20;
-/// `00403e20` (unnamed, `effectitem.cpp`): `thiscall` on a `Setting`; the address of its
+/// `00403e20` (unnamed, `effectitem`): `thiscall` on a `Setting`; the address of its
 /// float. The `Setting`s at `0x011ce1dc` and `0x011ce1e8`.
 const SETTING_FLOAT: u32 = 0x0040_3e20;
-const SETTING_011CE1DC: u32 = 0x011c_e1dc;
-const SETTING_011CE1E8: u32 = 0x011c_e1e8;
+const SETTING_BOUNCE: u32 = 0x011c_e1dc;
+const SETTING_IMPALE: u32 = 0x011c_e1e8;
 /// `0069ef80` (unnamed): `thiscall` on the shooter; a float in `ST0`.
 const SHOOTER_SPEED: u32 = 0x0069_ef80;
 /// `00439180` (unnamed): `thiscall`, one float (`RET 4`); scales the point.
@@ -321,20 +319,20 @@ const SCALE_BY: u32 = 0x0043_9180;
 /// `TESHavokUtilities::AddVelocity` (`0062b8d0`, Xbox PDB) and `0062ba80` (unnamed, the
 /// same unit): `cdecl`, three words.
 const ADD_VELOCITY: u32 = 0x0062_b8d0;
-const ADD_VELOCITY_0062BA80: u32 = 0x0062_ba80;
+const ADD_ANGULAR_VELOCITY: u32 = 0x0062_ba80;
 /// `00461130` (unnamed): `thiscall`, returns `this + 0x68` (the node's world transform).
 const WORLD_TRANSFORM: u32 = 0x0046_1130;
 /// `NiMatrix3::Inverse` (`004b46a0`, the map's `Inverse_ov2`): `thiscall`, one word
 /// (`RET 4`): the out matrix.
 const MATRIX_INVERSE: u32 = 0x004b_46a0;
-/// `004b4500` (unnamed, `globalfunc.cpp`): `thiscall`, two words (`RET 8`): an out point
+/// `004b4500` (unnamed, `globalfunc`): `thiscall`, two words (`RET 8`): an out point
 /// and a point; the matrix times the point.
 const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
-/// `00408820` (unnamed, `effectsetting.cpp`): `cdecl`, one float; a float in `ST0`.
-const CALLEE_00408820: u32 = 0x0040_8820;
-/// `00631070` (unnamed, `teswaterlistener.cpp`): `cdecl`, one float; a float in `ST0`.
-const CALLEE_00631070: u32 = 0x0063_1070;
-/// `00416870` (unnamed, `extradatalist.cpp`): `thiscall`, three floats (`RET 0xc`);
+/// `00408820` (unnamed, `effectsetting`): `cdecl`, one float; a float in `ST0`.
+const FLOAT_ABS: u32 = 0x0040_8820;
+/// `00631070` (unnamed, `teswaterlistener`): `cdecl`, one float; a float in `ST0`.
+const FLOAT_SQUARE_ROOT: u32 = 0x0063_1070;
+/// `00416870` (unnamed, `extradatalist`): `thiscall`, three floats (`RET 0xc`);
 /// constructs a point.
 
 /// `Projectile` limb-cut state (`cut_limb`): the function-local `static float` at
@@ -347,7 +345,7 @@ const STATIC_GUARD: u32 = 0x011f_201c;
 fn impale_depth_word(e: &mut Engine) -> u32 {
     e.mem.u32(STATIC_FLOAT)
 }
-/// `0042ce10` (unnamed, `extradatalist.cpp`): `thiscall` on the object at `0x011ddf38`; a
+/// `0042ce10` (unnamed, `extradatalist`): `thiscall` on the object at `0x011ddf38`; a
 /// `bool`.
 const VATS_OWNER: u32 = 0x011d_df38;
 const VATS_TEST: u32 = 0x0042_ce10;
@@ -368,13 +366,13 @@ const DISMEMBER_EXTRA: u32 = 0x0042_e8c0;
 /// `index` (`RET 4`).
 /// The table of limb node names (`0x01196d6c`, one word per part).
 const LIMB_NAMES: u32 = 0x0119_6d6c;
-/// `00438170` / `004381b0` (unnamed, `extradataobjects.cpp`): construct (one word, `RET 4`)
+/// `00438170` / `004381b0` (unnamed, `extradataobjects`): construct (one word, `RET 4`)
 /// and destroy (`ECX` only) the fixed-string local.
 const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
 const FIXED_STRING_DESTRUCT: u32 = 0x0043_81b0;
 /// `008d01e0` (unnamed): `thiscall`; a float in `ST0` (the limb's scale).
 const NODE_SCALE: u32 = 0x008d_01e0;
-/// `004ad050` / `004ad240` (unnamed, `bipedanim.cpp`): `thiscall`, one float (`RET 4`);
+/// `004ad050` / `004ad240` (unnamed, `bipedanim`): `thiscall`, one float (`RET 4`);
 /// construct and set the cloning-process local. `004ad270` destroys it
 /// (`NiCloningProcess::~NiCloningProcess`, engine map).
 const CLONING_CONSTRUCT: u32 = 0x004a_d050;
@@ -382,10 +380,10 @@ const CLONING_SET: u32 = 0x004a_d240;
 const CLONING_DESTRUCT: u32 = 0x004a_d270;
 /// `NiObject::Clone` (`00a5d2c0`, Xbox PDB): `thiscall`, one word (`RET 4`).
 const CLONE: u32 = 0x00a5_d2c0;
-/// `008b6df0` (unnamed, `actor.cpp`): `thiscall`, one word (`RET 4`).
+/// `008b6df0` (unnamed, `actor`): `thiscall`, one word (`RET 4`).
 const ACTOR_HIDE_LIMB: u32 = 0x008b_6df0;
-/// `00450f90` (unnamed, `tes.cpp`): `thiscall`, one word (`RET 4`).
-const NODE_SET_00450F90: u32 = 0x0045_0f90;
+/// `00450f90` (unnamed, `tes`): `thiscall`, one word (`RET 4`).
+const NODE_SET_VALUE: u32 = 0x0045_0f90;
 /// `0043b480` / `0043b4a0` / `0045bc00` (unnamed): a node's child count, child `index`
 /// (`RET 4`) and whether child `index` is set (`RET 4`).
 const CHILD_COUNT: u32 = 0x0043_b480;
@@ -407,13 +405,13 @@ const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
 const SYNC_3D: u32 = 0x009b_f470;
 /// `00476a80` (unnamed): constructs a 0x34-byte transform local (`ECX` only).
 const TRANSFORM_CONSTRUCT: u32 = 0x0047_6a80;
-/// `008b42e0` (unnamed, `actor.cpp`): `thiscall`, one word (`RET 4`): the inverse into
+/// `008b42e0` (unnamed, `actor`): `thiscall`, one word (`RET 4`): the inverse into
 /// the out transform.
 const TRANSFORM_INVERT: u32 = 0x008b_42e0;
-/// `0062c250` (unnamed, `teshavokutilities.cpp`): `thiscall`, two words (`RET 8`): an out
+/// `0062c250` (unnamed, `teshavokutilities`): `thiscall`, two words (`RET 8`): an out
 /// transform and another; the product.
 const TRANSFORM_MULTIPLY: u32 = 0x0062_c250;
-/// `00a5b950` (unnamed, `niobjectnet.cpp`): `thiscall`, one word (`RET 4`).
+/// `00a5b950` (unnamed, `niobjectnet`): `thiscall`, one word (`RET 4`).
 const NODE_SET_KEY: u32 = 0x00a5_b950;
 /// `009b7cb0` (unnamed, `run_009b7a20`): no words; the word at `0x011c6278`.
 const GLOBAL_KEY: u32 = 0x009b_7cb0;
@@ -435,7 +433,7 @@ const RAY_SET_FILTER: u32 = 0x004a_3f70;
 const RAY_SET_COLLECTOR: u32 = 0x004a_3fb0;
 const COLLECTOR_CONSTRUCT: u32 = 0x004a_3a70;
 const COLLECTOR_DESTRUCT: u32 = 0x004a_3bc0;
-/// `009c5ba0` (unnamed, `projectile.cpp`): `cdecl`, four words; a `bool`.
+/// `009c5ba0` (unnamed, `projectile`): `cdecl`, four words; a `bool`.
 const RAY_CAST: u32 = 0x009c_5ba0;
 /// `008cdd90` (unnamed): `thiscall` on the ray; its hits holder, whose `00460140` member
 /// (`+0x10`) holds the hits (`00726070`: count; `004a46b0`: hit `index`, `RET 4`).
@@ -460,10 +458,10 @@ const RENORMALIZE: u32 = 0x00cb_2fc0;
 /// normalizes the vector.
 const VECTOR_FROM: u32 = 0x0055_3fc0;
 const VECTOR_NORMALIZE: u32 = 0x0062_aea0;
-/// `004a0bd0` (unnamed, `bgsdecalmanager.cpp`): `thiscall`, one word (`RET 4`): an out
+/// `004a0bd0` (unnamed, `bgsdecalmanager`): `thiscall`, one word (`RET 4`): an out
 /// point.
-const POINT_FROM_004A0BD0: u32 = 0x004a_0bd0;
-/// `00524c40` (unnamed, `tesobjectweap.cpp`): `thiscall`, two words (`RET 8`); the
+const POINT_FROM: u32 = 0x004a_0bd0;
+/// `00524c40` (unnamed, `tesobjectweap`): `thiscall`, two words (`RET 8`); the
 /// transform applied to a point.
 const TRANSFORM_POINT: u32 = 0x0052_4c40;
 /// `004a3e00` (unnamed): `cdecl` (vector, point).
@@ -493,15 +491,15 @@ const DEBUG_LINE: u32 = 0x004b_3890;
 const DEBUG_TIME_SETTING: u32 = 0x011f_210c;
 const TES: u32 = 0x011d_ea10;
 const ADD_TEMP_DEBUG_OBJECT: u32 = 0x0045_8e20;
-/// `00696c30` (unnamed, `navmesh_util.cpp`): `thiscall`, one word (`RET 4`); copies a hit
+/// `00696c30` (unnamed, `navmesh_util`): `thiscall`, one word (`RET 4`); copies a hit
 /// into the local (its collidable at `+0x50`).
 const HIT_COPY: u32 = 0x0069_6c30;
-/// `004b59f0` / `004b5a80` (unnamed, `globalfunc.cpp`): `cdecl`, one word each.
+/// `004b59f0` / `004b5a80` (unnamed, `globalfunc`): `cdecl`, one word each.
 const COLLIDABLE_OBJECT: u32 = 0x004b_59f0;
 const OBJECT_BODY: u32 = 0x004b_5a80;
 /// `TESObjectREFR::FindReferenceFor3D` (`0056f930`, Xbox PDB): `cdecl`, one word.
 const FIND_REFERENCE_FOR_3D: u32 = 0x0056_f930;
-/// `0043b4f0` (unnamed, `modelloader.cpp`): `thiscall`, one word (`RET 4`); then
+/// `0043b4f0` (unnamed, `modelloader`): `thiscall`, one word (`RET 4`); then
 /// `0043b4d0` gives the layer.
 const LAYER_SOURCE: u32 = 0x0043_b4f0;
 /// `00517630` (unnamed): `thiscall`; the body's motion type.
@@ -509,18 +507,18 @@ const MOTION_TYPE: u32 = 0x0051_7630;
 /// `MiddleHighProcess::GetCurrentFurniture` (`008d8b80`, engine map) and `008126e0`
 /// (unnamed, `RET 4`).
 const GET_CURRENT_FURNITURE: u32 = 0x008d_8b80;
-const SET_FURNITURE_008126E0: u32 = 0x0081_26e0;
+const SET_FURNITURE: u32 = 0x0081_26e0;
 /// `bhkCharacterController::SetPosition` (`00c6e390`, the map's `SetPosition_ov2`):
 /// `thiscall`, one word (`RET 4`).
 const SET_CONTROLLER_POSITION: u32 = 0x00c6_e390;
-/// `0053d280` (unnamed, `tesland.cpp`): `thiscall`, two words (`RET 8`): an out point and
+/// `0053d280` (unnamed, `tesland`): `thiscall`, two words (`RET 8`): an out point and
 /// a float; the point times the float.
 const POINT_SCALE_INTO: u32 = 0x0053_d280;
-/// `00cbe240` (unnamed, `hkphingeconstraintdata.cpp`): `thiscall`, four words (`RET 0x10`).
+/// `00cbe240` (unnamed, `hkphingeconstraintdata`): `thiscall`, four words (`RET 0x10`).
 const HINGE_SET_FRAMES: u32 = 0x00cb_e240;
 /// `bhkConstraint::Init` (`00c89dd0`, Xbox PDB): `thiscall`, one word (`RET 4`).
 const CONSTRAINT_INIT: u32 = 0x00c8_9dd0;
-/// `004b5120` (unnamed, `globalfunc.cpp`): the base constructor (`ECX` only).
+/// `004b5120` (unnamed, `globalfunc`): the base constructor (`ECX` only).
 const CONSTRAINT_BASE_CONSTRUCT: u32 = 0x004b_5120;
 /// The `bhkHingeConstraint` and `bhkConstraint` vtables (RTTI `.?AVbhkHingeConstraint@@`,
 /// `.?AVbhkConstraint@@`) and the two instance counters (`0x01268434`, `0x01268188`).
@@ -532,7 +530,7 @@ const CONSTRAINT_COUNT: u32 = 0x0126_8188;
 /// The ray filter word as both ray tests build it into `filter` (`008c71b0` with 0, then
 /// the controller's or layer 6 with the source's group or a new key).
 fn build_filter(e: &mut Engine, this: Ptr, filter: u32, controller_slot: u32, source_slot: u32) {
-    e.call(KIND_LOCAL_008C71B0, &args![filter, 0u32]);
+    e.call(FILTER_LOCAL, &args![filter, 0u32]);
     if e.call(GET_CHAR_CONTROLLER, &args![this]).u32() != 0 {
         let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).u32();
         let word = e
@@ -629,8 +627,8 @@ fn reflect_velocity(e: &mut Engine, this: Ptr, node: u32, impact: u32) {
             .u32();
         let words = e.mem.bytes(sum, 0xc);
         e.mem.write(velocity, &words);
-        let setting = e.call(SETTING_FLOAT, &args![SETTING_011CE1DC]).u32();
-        let shooter = e.call(OBJECT_004181E0, &args![this]).u32();
+        let setting = e.call(SETTING_FLOAT, &args![SETTING_BOUNCE]).u32();
+        let shooter = e.call(PROJECTILE_OWNER, &args![this]).u32();
         let speed = e.call(SHOOTER_SPEED, &args![shooter]).f64();
         let factor = x87_store32(x87_mul(speed, x87_m32(e.mem.u32(setting))));
         e.call(SCALE_BY, &args![velocity, x87_quiet_bits(factor)]);
@@ -638,7 +636,7 @@ fn reflect_velocity(e: &mut Engine, this: Ptr, node: u32, impact: u32) {
     });
 }
 
-// Typed from 009b8c90 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b8c90
 /// Unnamed in the map (`ECX` only; state 2 of the projectile update): with a node (slot
 /// `+0x1d0`) and an impact (the list at `+0x88`): releases the holder at `0x011f2250` when
 /// it holds `this` (`009c8c40` with 0), sets flag 4 (`005de0a0`), calls slot `+0x2a4`,
@@ -668,10 +666,10 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
     if typed_call!(
         leaf::FAMILY,
         0x007a_f430,
-        leaf::word_at_20(e, HOLDER_011F2250)
+        leaf::word_at_20(e, PROJECTILE_HOLDER)
     ) == p
     {
-        e.call(HOLDER_SET_009C8C40, &args![HOLDER_011F2250, 0u32]);
+        e.call(HOLDER_SET_SECOND, &args![PROJECTILE_HOLDER, 0u32]);
     }
     let node = e.vcall(p, 0x1d0, &[]).u32();
     let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, p + 0x88));
@@ -680,11 +678,11 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
     e.vcall(p, 0x2a4, &[]);
     let collision = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
     if collision != 0 {
-        e.call(COLLISION_SET_00573ED0, &args![collision, 1u32]);
+        e.call(COLLISION_SET_REFERENCE, &args![collision, 1u32]);
     }
     let pause_owner = e.mem.u32(PAUSE_OWNER);
     if e.call(IS_PAUSED, &args![pause_owner]).u8() == 0
-        && e.call(TEST_009D9F00, &args![this]).u32() == 0
+        && e.call(SECOND_TEST, &args![this]).u32() == 0
     {
         e.call(SET_LOCAL_TRANSLATE, &args![node, impact + 0x4]);
         e.with_stack(0xc, |e, point| {
@@ -695,7 +693,7 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
     e.call(SET_MOTION, &args![node, 1u32, 1u32, 0u32, 1u32]);
     let key = e.call(NEXT_KEY, &[]).u32();
     e.call(SET_COLLISION_KEY, &args![node, key, 1u32, 0u32]);
-    e.call(SET_COLLISION_00C6A0B0, &args![node, 1u32, 1u32, 0u32]);
+    e.call(SET_COLLISION_FLAGS, &args![node, 1u32, 1u32, 0u32]);
     let pause_owner = e.mem.u32(PAUSE_OWNER);
     if e.call(IS_PAUSED, &args![pause_owner]).u8() != 0 {
         return true;
@@ -718,15 +716,15 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
         e.call(MATRIX_INVERSE, &args![transform, inverse]);
         e.call(MATRIX_TIMES_POINT, &args![inverse, local, impact + 0x10]);
         let y = x87_quiet_bits(e.mem.u32(local + 4));
-        let first = e.call(CALLEE_00408820, &args![y]).f64();
+        let first = e.call(FLOAT_ABS, &args![y]).f64();
         let z = x87_quiet_bits(e.mem.u32(local + 8));
-        let second = e.call(CALLEE_00408820, &args![z]).f64();
+        let second = e.call(FLOAT_ABS, &args![z]).f64();
         // `FCOMP` of the second against the first, `TEST AH,0x5; JP`: on only when below.
         if second < first {
             let y = x87_quiet_bits(e.mem.u32(local + 4));
-            let again = e.call(CALLEE_00408820, &args![y]).f64();
+            let again = e.call(FLOAT_ABS, &args![y]).f64();
             let z = x87_quiet_bits(e.mem.u32(local + 8));
-            let water = e.call(CALLEE_00631070, &args![z]).f64();
+            let water = e.call(FLOAT_SQUARE_ROOT, &args![z]).f64();
             e.mem.set_u32(local + 8, x87_store32(x87_mul(water, again)));
         }
         e.mem.set_u32(local + 4, 0.0f32.to_bits());
@@ -744,10 +742,10 @@ pub fn bounce(e: &mut Engine, this: Ptr) -> bool {
             .u32();
         let words = e.mem.bytes(turned, 0xc);
         e.mem.write(spin, &words);
-        let setting = e.call(SETTING_FLOAT, &args![SETTING_011CE1DC]).u32();
+        let setting = e.call(SETTING_FLOAT, &args![SETTING_BOUNCE]).u32();
         let factor = x87_quiet_bits(e.mem.u32(setting));
         e.call(SCALE_BY, &args![spin, factor]);
-        e.call(ADD_VELOCITY_0062BA80, &args![node, spin, 1u32]);
+        e.call(ADD_ANGULAR_VELOCITY, &args![node, spin, 1u32]);
     });
     true
 }
@@ -762,7 +760,7 @@ enum CutEnd {
     GiveUp,
 }
 
-// Typed from 009b90b0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009b90b0
 // Translation incomplete: 009b90b0 - the C++ exception-unwinding frame (FS:[0]) and the /GS cookie check (00ec408c) are not translated.
 /// Unnamed in the map (`ECX` only; state 3 of the projectile update: a limb cut off by the
 /// impact). Keeps the `Setting` `0x011ce1e8`'s float in a function-local `static` on the
@@ -790,7 +788,7 @@ pub fn cut_limb(e: &mut Engine, this: Ptr) {
     if e.mem.u32(STATIC_GUARD) & 1 == 0 {
         let guard = e.mem.u32(STATIC_GUARD);
         e.mem.set_u32(STATIC_GUARD, guard | 1);
-        let value = e.call(SETTING_FLOAT, &args![SETTING_011CE1E8]).u32();
+        let value = e.call(SETTING_FLOAT, &args![SETTING_IMPALE]).u32();
         let value = x87_quiet_bits(e.mem.u32(value));
         e.mem.set_u32(STATIC_FLOAT, value);
     }
@@ -800,11 +798,11 @@ pub fn cut_limb(e: &mut Engine, this: Ptr) {
     match end {
         CutEnd::Done => {}
         CutEnd::Expire => {
-            e.call(STATE_1_UPDATE_009BC8F0, &args![this]);
+            e.call(STATE_1_UPDATE, &args![this]);
         }
         CutEnd::GiveUp => {
             e.mem.set_u32(p + STATE, 4);
-            e.call(STATE_4_UPDATE_009BA660, &args![this]);
+            e.call(STATE_4_UPDATE, &args![this]);
         }
     }
 }
@@ -911,7 +909,7 @@ fn cut_limb_body(e: &mut Engine, this: Ptr, in_vats: bool) -> CutEnd {
         let part = e.mem.u32(impact + 0x24);
         e.call(ACTOR_HIDE_LIMB, &args![actor, part]);
         let limb = clone;
-        e.call(NODE_SET_00450F90, &args![limb, 0u32]);
+        e.call(NODE_SET_VALUE, &args![limb, 0u32]);
         e.call(SET_LOCAL_SCALE, &args![limb, x87_quiet_bits(scale)]);
         let skin = e.vcall(limb, 0xc, &[]).u32();
         if skin != 0 {
@@ -991,7 +989,7 @@ fn cut_limb_body(e: &mut Engine, this: Ptr, in_vats: bool) -> CutEnd {
         e.mem.set_u8(impact + 0x28, 1);
         if stuck {
             if e.call(GET_CURRENT_FURNITURE, &args![this]).u32() != 0 {
-                e.call(SET_FURNITURE_008126E0, &args![this, 0u32]);
+                e.call(SET_FURNITURE, &args![this, 0u32]);
             }
             e.call(UPDATE_POSITION, &args![limb, 1u32, 1u32]);
             e.call(SET_MOTION, &args![limb, 4u32, 1u32, 1u32, 1u32]);
@@ -1027,9 +1025,9 @@ fn cut_limb_body(e: &mut Engine, this: Ptr, in_vats: bool) -> CutEnd {
             let group = e.call(FILTER_GROUP, &args![object]).u32();
             e.call(SET_COLLISION_KEY, &args![children, group, 1u32, 1u32]);
             e.call(SET_MOTION, &args![children, 1u32, 1u32, 1u32, 1u32]);
-            e.call(SET_COLLISION_00C6A0B0, &args![children, 1u32, 1u32, 0u32]);
+            e.call(SET_COLLISION_FLAGS, &args![children, 1u32, 1u32, 0u32]);
             let two = x87_quiet_bits(e.mem.u32(TWO_FLOAT));
-            let speed = x87_store32(e.call(VALUE_009669C0, &args![this]).f64());
+            let speed = x87_store32(e.call(VALUE_RATE, &args![this]).f64());
             let direction = e.call(HIT_DIRECTION, &args![this, at(0xce8)]).u32();
             let scaled = e
                 .call(POINT_SCALED, &args![direction, at(0xcdc), speed])
@@ -1039,10 +1037,10 @@ fn cut_limb_body(e: &mut Engine, this: Ptr, in_vats: bool) -> CutEnd {
             if typed_call!(
                 leaf::FAMILY,
                 0x007a_f430,
-                leaf::word_at_20(e, HOLDER_011F2250)
+                leaf::word_at_20(e, PROJECTILE_HOLDER)
             ) == p
             {
-                e.call(HOLDER_SET_009C8C40, &args![HOLDER_011F2250, 0u32]);
+                e.call(HOLDER_SET_SECOND, &args![PROJECTILE_HOLDER, 0u32]);
             }
         }
         e.call(CLONING_DESTRUCT, &args![cloning]);
@@ -1131,10 +1129,10 @@ fn hinge_and_test(
     );
     let hit_frame = at(0x690);
     let own_frame = at(0x6d0);
-    let converted = e.call(CONVERT_004AE750, &args![hit_body]).u32();
+    let converted = e.call(CHARACTER_PROXY, &args![hit_body]).u32();
     let transform = e.call(BODY_TRANSFORM, &args![converted]).u32();
     e.call(TRANSFORM_FROM, &args![hit_frame, transform]);
-    let converted = e.call(CONVERT_004AE750, &args![own_body]).u32();
+    let converted = e.call(CHARACTER_PROXY, &args![own_body]).u32();
     let transform = e.call(BODY_TRANSFORM, &args![converted]).u32();
     e.call(TRANSFORM_FROM, &args![own_frame, transform]);
     let rotation = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, hit_frame));
@@ -1156,9 +1154,7 @@ fn hinge_and_test(
     let words = e.mem.bytes(transform, 0x34);
     e.mem.write(node_transform, &words);
     let drop = x87_quiet_bits(impale_depth_word(e));
-    let pivot = e
-        .call(POINT_FROM_004A0BD0, &args![PIVOT_POINT, at(0x73c)])
-        .u32();
+    let pivot = e.call(POINT_FROM, &args![PIVOT_POINT, at(0x73c)]).u32();
     e.call(POINT_SCALED, &args![pivot, at(0x730), drop]);
     e.call(
         TRANSFORM_POINT,
@@ -1196,8 +1192,8 @@ fn hinge_and_test(
     );
     let filter = at(0x8b8);
     build_filter(e, this, filter, at(0x8bc), at(0x8c4));
-    let full = e.call(VALUE_00979260, &args![this]).f64();
-    let used = e.call(VALUE_00508070, &args![this]).f64();
+    let full = e.call(VALUE_TOTAL, &args![this]).f64();
+    let used = e.call(VALUE_USED, &args![this]).f64();
     let length = x87_store32(x87_sub(full, used));
     let end = at(0x8e0);
     e.call(POINT_SCALED, &args![direction, end, x87_quiet_bits(length)]);
@@ -1249,7 +1245,7 @@ fn hinge_and_test(
         let reference = e.call(FIND_REFERENCE_FOR_3D, &args![av_object]).u32();
         let layer = if body != 0 {
             let source = e.call(LAYER_SOURCE, &args![body, at(0xca0)]).u32();
-            e.call(KIND_OF_0043B4D0, &args![source]).u32()
+            e.call(NODE_LAYER, &args![source]).u32()
         } else {
             0
         };
@@ -1270,7 +1266,7 @@ fn hinge_and_test(
     stuck
 }
 
-// Typed from 009ba3d0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba3d0
 /// Unnamed in the map (`thiscall`, `RET 0x10`; the hinge-constraint info): with its data
 /// (`+4`), passes the four words to `00cbe240` (the hinge's frames and axes).
 pub fn hinge_set_frames(
@@ -1287,7 +1283,7 @@ pub fn hinge_set_frames(
     }
 }
 
-// Typed from 009ba410 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba410
 // Translation incomplete: 009ba410 - the C++ exception-unwinding frame (FS:[0]) is not translated.
 /// `bhkHingeConstraint`'s constructor (unnamed in the map; `thiscall`, `RET 4`): the base
 /// (`constraint_construct`), the vtable `0108fddc`, `bhkConstraint::Init` with `cinfo + 4` (null for
@@ -1302,7 +1298,7 @@ pub fn hinge_constraint_construct(e: &mut Engine, this: Ptr, cinfo: u32) -> Ptr 
     this
 }
 
-// Typed from 009ba4a0 (decompiled, FalloutNV.exe 1.4.0.525)
+// Typed from 009ba4a0
 /// `bhkConstraint`'s constructor (unnamed in the map; `ECX` only): `004b5120`, the vtable
 /// `0108febc`, and one more constraint counted at `0x01268188`. Returns `this`.
 pub fn constraint_construct(e: &mut Engine, this: Ptr) -> Ptr {

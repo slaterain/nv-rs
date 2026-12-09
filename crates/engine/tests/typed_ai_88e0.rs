@@ -62,26 +62,49 @@ fn flag_800() {
 }
 
 #[test]
-fn pointer_setters() {
-    const CONVERT: u32 = 0x004a_e750;
-    for which in 0..3u32 {
-        let entry = match which {
-            0 => entry!(0x009b_a350, run_009b88e0::set_first_pointer(Ptr, u32)),
-            1 => entry!(0x009b_a390, run_009b88e0::set_second_pointer(Ptr, u32)),
-            _ => entry!(0x009b_a320, run_009b88e0::set_two_pointers(Ptr, u32, u32)),
-        };
-        Diff::new(entry)
-            .goes_by_address(&[0x009b_a350, 0x009b_a390])
-            .inputs(&[Input::Of(&[0, 0x100, 0x200]), Input::Of(&[0, 0x300])])
-            .setup(move |e, case| {
-                e.register(CONVERT, |_, a| ret(a[0] + 1));
-                let this = e.mem.alloc(0x14);
-                let second = if which == 2 { case.word(1) } else { 0 };
-                vec![this, case.word(0), second]
-            })
-            .run()
-            .assert_same();
-    }
+fn set_first_pointer() {
+    Diff::new(entry!(
+        0x009b_a350,
+        run_009b88e0::set_first_pointer(Ptr, u32)
+    ))
+    .inputs(&[Input::Of(&[0, 0x100, 0x200])])
+    .setup(|e, case| {
+        e.register(0x004a_e750, |_, a| ret(a[0] + 1));
+        vec![e.mem.alloc(0x14), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_second_pointer() {
+    Diff::new(entry!(
+        0x009b_a390,
+        run_009b88e0::set_second_pointer(Ptr, u32)
+    ))
+    .inputs(&[Input::Of(&[0, 0x100, 0x200])])
+    .setup(|e, case| {
+        e.register(0x004a_e750, |_, a| ret(a[0] + 1));
+        vec![e.mem.alloc(0x14), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn set_two_pointers() {
+    Diff::new(entry!(
+        0x009b_a320,
+        run_009b88e0::set_two_pointers(Ptr, u32, u32)
+    ))
+    .goes_by_address(&[0x009b_a350, 0x009b_a390])
+    .inputs(&[Input::Of(&[0, 0x100, 0x200]), Input::Of(&[0, 0x300])])
+    .setup(|e, case| {
+        e.register(0x004a_e750, |_, a| ret(a[0] + 1));
+        vec![e.mem.alloc(0x14), case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
