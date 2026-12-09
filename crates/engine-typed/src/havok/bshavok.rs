@@ -68,8 +68,14 @@ pub(crate) fn havok_allocate(e: &mut Engine, size: u32) -> u32 {
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let allocator = e.mem.u32(router + 0x10);
     let block = e.vcall(allocator, 4, &args![size]).u32();
-    e.mem.set_u16(block + 4, size as u16);
+    e.mem.set_u16(block + 4, low_u16(size));
     block
+}
+
+/// The low 16 bits of a word (the size word a Havok block keeps at `+4`).
+#[allow(clippy::cast_possible_truncation)]
+fn low_u16(value: u32) -> u16 {
+    value as u16
 }
 
 /// Appends `text` to the viewer-string list: grows the list first when it is full.

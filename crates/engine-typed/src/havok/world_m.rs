@@ -112,13 +112,13 @@ pub fn wrap(e: &mut Engine, this: Ptr, vector: u32) {
 /// tolerance float at `01016248` (a NaN is not) the world's `00c66c00` is run on `(this,
 /// local copy)` and the answer is true; otherwise false.
 pub fn bounds(e: &mut Engine, this: Ptr, position: u32) -> bool {
-    let base: [f32; 4] =
-        std::array::from_fn(|lane| e.mem.f32(this.addr() + 0x60 + 4 * lane as u32));
-    let given: [f32; 4] = std::array::from_fn(|lane| e.mem.f32(position + 4 * lane as u32));
+    let base: [f32; 4] = [0u32, 4, 8, 12].map(|lane| e.mem.f32(this.addr() + 0x60 + lane));
+    let given: [f32; 4] = [0u32, 4, 8, 12].map(|lane| e.mem.f32(position + lane));
     let difference: [f32; 4] = std::array::from_fn(|lane| given[lane] - base[lane]);
-    let outside = (0..3).any(|lane| {
-        let magnitude = f32::from_bits(x87_quiet_bits(difference[lane].to_bits()) & 0x7fff_ffff);
-        let bound = x87_quiet(e.mem.f32(this.addr() + 0xb0 + 4 * lane as u32));
+    let outside = (0..3u32).any(|lane| {
+        let magnitude =
+            f32::from_bits(x87_quiet_bits(difference[lane as usize].to_bits()) & 0x7fff_ffff);
+        let bound = x87_quiet(e.mem.f32(this.addr() + 0xb0 + 4 * lane));
         bound <= magnitude
     });
     if !outside {
@@ -128,10 +128,11 @@ pub fn bounds(e: &mut Engine, this: Ptr, position: u32) -> bool {
         copy_vector(e, position, local.addr());
         wrap(e, this, local.addr());
         let tolerance = e.mem.f32(POSITION_TOLERANCE);
-        let farther = (0..3).any(|lane| {
+        let farther = (0..3u32).any(|lane| {
             let moved = e.mem.f32(local.addr() + 4 * lane) - base[lane as usize];
             let magnitude = f32::from_bits(moved.to_bits() & e.mem.u32(ABSOLUTE_MASK + 4 * lane));
-            !(magnitude <= tolerance)
+            // Not `<=`: a NaN counts as farther.
+            magnitude > tolerance || magnitude.is_nan()
         });
         if farther {
             e.call(WORLD_APPLY_POSITION, &args![this, local]);

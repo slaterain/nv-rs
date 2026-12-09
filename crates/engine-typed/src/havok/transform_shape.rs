@@ -17,7 +17,7 @@ use engine_core::x87::{x87_load32, x87_mul, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The jump target of `00c8bf40`.
-const JUMP_TARGET_00C8BF40: u32 = 0x00c8_4dc0;
+const SHAPE_IS_EQUAL: u32 = 0x00c8_4dc0;
 /// `operator new` (`00aa13e0`, cdecl, size).
 const OPERATOR_NEW: u32 = 0x00aa_13e0;
 /// The pooled allocator object at `011f6238` and its allocate method `(size)` (`00aa3e40`).
@@ -46,11 +46,6 @@ const REGISTER_STREAMABLES: u32 = 0x00aa_0ad0;
 /// unused by `LoadBinary`) and `GetObjectFromLinkID` (`00a63430`).
 const STREAM_UNNAMED_READ: u32 = 0x00a6_45b0;
 const STREAM_GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
-/// `bhkStream::Endian` (`00c8c020`, cdecl, one pointer), in this batch.
-const ENDIAN: u32 = 0x00c8_c020;
-/// `bhkMatrix3::Renormalize` (`00c8bf50`, `ECX` the matrix), run by `LoadBinary` on streams
-/// older than version 0x32.
-const RENORMALIZE: u32 = 0x00c8_bf50;
 /// The renormalizing helper `Renormalize` hands its stack copy of the three rows to
 /// (`00cb2fc0`, `ECX` = the block), and the vector copy (`004b4db0`, `ECX` = destination,
 /// one stack word: the source).
@@ -187,7 +182,7 @@ pub fn destructor(e: &mut Engine, this: Ptr) {
 /// `bhkTransformShape::IsEqual` (Xbox PDB): a 5-byte jump to `00c84dc0` (engine map:
 /// `bhkShape::IsEqual`), passing on `this` and its one argument; returns the target result.
 pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> u8 {
-    e.call(JUMP_TARGET_00C8BF40, &args![this, other]).u8()
+    e.call(SHAPE_IS_EQUAL, &args![this, other]).u8()
 }
 
 // Typed from 00c8bf50

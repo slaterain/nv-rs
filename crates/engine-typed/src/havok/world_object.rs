@@ -12,7 +12,7 @@ use engine_core::{args, Engine};
 
 /// The key used when the caller passes none (an address in `.data`, used as the key value
 /// itself).
-const DEFAULT_KEY_011F4280: u32 = 0x011f_4280;
+const DEFAULT_PROPERTY_KEY: u32 = 0x011f_4280;
 /// `00c6d840`: thiscall on the Havok world object, (output pair, key, flag) with `RET 0xc`;
 /// returns the output pair, whose first word is the value.
 const GET_PROPERTY: u32 = 0x00c6_d840;
@@ -356,7 +356,7 @@ pub fn link(e: &mut Engine, this: Ptr, flag: u32) {
 /// (`hkpWorldObject::removeProperty`, `00cd2a50`, `(out pair, key)`). Then, when `object` is
 /// not 0 and there is a Havok object, adds the property (`00cd2be0`, `(key, object, 0)`).
 pub fn set_av_object(e: &mut Engine, this: Ptr, object: u32, key: u32) {
-    let key = if key == 0 { DEFAULT_KEY_011F4280 } else { key };
+    let key = if key == 0 { DEFAULT_PROPERTY_KEY } else { key };
     let havok = e.mem.u32(this.addr() + 8);
     if havok != 0 {
         let count = e.mem.i32(havok + 0x7c);
@@ -383,7 +383,7 @@ pub fn set_av_object(e: &mut Engine, this: Ptr, object: u32, key: u32) {
 /// `+0x7c`, 0x10 bytes each, the key in the first word); when found, asks
 /// `00c6d840` for the property and returns its first word, otherwise 0.
 pub fn get_av_object(e: &mut Engine, this: Ptr, key: u32) -> u32 {
-    let key = if key == 0 { DEFAULT_KEY_011F4280 } else { key };
+    let key = if key == 0 { DEFAULT_PROPERTY_KEY } else { key };
     let world_object = e.mem.u32(this.addr() + 8);
     if world_object == 0 {
         return 0;

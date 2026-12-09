@@ -137,14 +137,11 @@ pub fn update(e: &mut Engine, this: Ptr, dt: f32) {
                 angle = x87_store32(x87_add(current, period));
             }
             let angle = x87_store32(x87_load32(angle));
-            for (lane, value) in [0.0f32, f32::from_bits(limited), 0.0, 0.0]
-                .into_iter()
-                .enumerate()
-            {
-                e.mem.set_f32(vector + 4 * lane as u32, value);
+            for (lane, value) in (0u32..).zip([0.0f32, f32::from_bits(limited), 0.0, 0.0]) {
+                e.mem.set_f32(vector + 4 * lane, value);
             }
-            for (lane, value) in [0.0f32, 0.0, 1.0, 0.0].into_iter().enumerate() {
-                e.mem.set_f32(axis + 4 * lane as u32, value);
+            for (lane, value) in (0u32..).zip([0.0f32, 0.0, 1.0, 0.0]) {
+                e.mem.set_f32(axis + 4 * lane, value);
             }
             e.call(ROTATION_SET_AXIS_ANGLE, &args![rotation, axis, angle]);
             e.call(VECTOR_SET_ROTATED_DIR, &args![rotated, rotation, vector]);

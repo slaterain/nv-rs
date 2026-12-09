@@ -4276,7 +4276,6 @@ fn havok_scene_object_of() {
         ])
         .setup(|e, c| {
             world(e);
-            e.register(0x00c8_5c80, any_slot);
             let area = e.mem.alloc(0x200);
             let collidable = area + 0x100;
             let offset = c.word(1);
@@ -17493,6 +17492,7 @@ fn havok_world_object_load_binary() {
             Input::Of(&[0, 1]),
             Input::Of(&[8, 9, 12]),
             Input::Of(&[0, 4]),
+            Input::Of(&[0x4028, 0x4028, 0x4008, 0x401d]),
         ])
         .setup(|e, c| {
             havok_allocator(e);
@@ -17500,7 +17500,7 @@ fn havok_world_object_load_binary() {
             e.register_double(WO_SERIALIZABLE_LOAD, |_, _| Ret::default());
             e.register_double(WO_SWAP_HK_ARRAY, |_, _| Ret::default());
             let cinfo = e.mem.alloc(0x40);
-            e.mem.set_u32(cinfo, 0x4028);
+            e.mem.set_u32(cinfo, c.word(3));
             e.mem.set_u32(cinfo + 0xc, 0x1111);
             e.mem.set_u32(cinfo + 0x10, 3);
             e.mem
