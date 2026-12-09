@@ -21,10 +21,7 @@ use super::{
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{
-    buffers,
-    helpers::{AnimIdle, Animation},
-};
+use engine_typed::animation::{buffers, helpers::Animation};
 
 /// The buffer's variable start (`00865f20`) and end (`00865ff0`), the load buffer's variable
 /// count (`00864a60`), form id (`008648a0`) and its found test (`008648e0`), the form index's
@@ -64,57 +61,57 @@ fn world_for(e: &mut Engine) {
     e.mem.set_u32(0x011d_df38, game);
     e.map(0x011d_8000, 0x2000);
     e.register(BUF + 0x8, |e, a| {
-        log_call(e, BUF + 0x8, &a);
+        log_call(e, BUF + 0x8, a);
         ret(e.mem.u32(BUFFER_OWNER))
     });
     e.register(BUF + 0xc, |e, a| {
-        log_call(e, BUF + 0xc, &a);
+        log_call(e, BUF + 0xc, a);
         ret(e.mem.u32(BUFFER_OWNER))
     });
     e.register(VT_FN + 0x4dc, |e, a| {
-        log_call(e, VT_FN + 0x4dc, &a);
+        log_call(e, VT_FN + 0x4dc, a);
         ret(0)
     });
     e.register(VT_FN + 0x454, |e, a| {
-        log_call(e, VT_FN + 0x454, &a);
+        log_call(e, VT_FN + 0x454, a);
         ret(e.mem.u32(PROCESS_BYTE_ANSWER))
     });
     e.register(VT_FN + 0x1cc, |e, a| {
-        log_call(e, VT_FN + 0x1cc, &a);
+        log_call(e, VT_FN + 0x1cc, a);
         ret(0)
     });
     e.register(VT_FN + 0x1d8, |e, a| {
-        log_call(e, VT_FN + 0x1d8, &a);
+        log_call(e, VT_FN + 0x1d8, a);
         ret(0)
     });
     e.register(VT_FN + 0x61c, |e, a| {
-        log_call(e, VT_FN + 0x61c, &a);
+        log_call(e, VT_FN + 0x61c, a);
         ret(0)
     });
     e.register(VT_FN + 0x3ec, |e, a| {
-        log_call(e, VT_FN + 0x3ec, &a);
+        log_call(e, VT_FN + 0x3ec, a);
         ret(0)
     });
     e.register(VT_FN + 0x22c, |e, a| {
-        log_call(e, VT_FN + 0x22c, &a);
+        log_call(e, VT_FN + 0x22c, a);
         ret(e.mem.u8(FLAG_22C_ANSWER) as u32)
     });
     e.register(VT_FN + 0x2e8, |e, a| {
-        log_call(e, VT_FN + 0x2e8, &a);
+        log_call(e, VT_FN + 0x2e8, a);
         ret(e.mem.u8(FLAG_2E8_ANSWER) as u32)
     });
     e.register(VT_FN + 0x1e8, |e, a| {
-        log_call(e, VT_FN + 0x1e8, &a);
+        log_call(e, VT_FN + 0x1e8, a);
         ret(e.mem.u32(BIPED_ANSWER))
     });
     // The variable's start returns the position its length will sit at; the end writes the
     // count there in the game's 1-to-3-byte encoding; the read takes it apart again.
     e.register(SAVE_BUFFER_START_VARIABLE, |e, a| {
-        log_call(e, SAVE_BUFFER_START_VARIABLE, &a);
+        log_call(e, SAVE_BUFFER_START_VARIABLE, a);
         ret(e.mem.u32(a[0] + 0x14))
     });
     e.register(SAVE_BUFFER_END_VARIABLE, |e, a| {
-        log_call(e, SAVE_BUFFER_END_VARIABLE, &a);
+        log_call(e, SAVE_BUFFER_END_VARIABLE, a);
         let count = a[1];
         let at = a[2];
         if count < 0x40 {
@@ -132,7 +129,7 @@ fn world_for(e: &mut Engine) {
         ret(0)
     });
     e.register(LOAD_BUFFER_VARIABLE, |e, a| {
-        log_call(e, LOAD_BUFFER_VARIABLE, &a);
+        log_call(e, LOAD_BUFFER_VARIABLE, a);
         idle_save::take_from_stream(e, a[0], VARIABLE_CELL, 1);
         let marker = e.mem.u8(VARIABLE_CELL) as u32;
         let extra = marker & 3;
@@ -147,14 +144,14 @@ fn world_for(e: &mut Engine) {
     });
     // The form ids travel as three bytes, highest byte first; the found test answers the cell.
     e.register(LOAD_BUFFER_FORM_ID, |e, a| {
-        log_call(e, LOAD_BUFFER_FORM_ID, &a);
+        log_call(e, LOAD_BUFFER_FORM_ID, a);
         idle_save::take_from_stream(e, a[0], VARIABLE_CELL, 3);
         let bytes = e.mem.u32(VARIABLE_CELL);
         let id = ((bytes & 0xff) << 16) | (bytes & 0xff00) | ((bytes >> 16) & 0xff);
         ret(id)
     });
     e.register(LOAD_BUFFER_FORM_ID_FOUND, |e, a| {
-        log_call(e, LOAD_BUFFER_FORM_ID_FOUND, &a);
+        log_call(e, LOAD_BUFFER_FORM_ID_FOUND, a);
         idle_save::take_from_stream(e, a[0], a[1], 3);
         let bytes = e.mem.u32(a[1]);
         let id = ((bytes & 0xff) << 16) | (bytes & 0xff00) | ((bytes >> 16) & 0xff);
@@ -162,16 +159,16 @@ fn world_for(e: &mut Engine) {
         ret(e.mem.u8(FORM_ID_FOUND) as u32)
     });
     e.register(APPEND, |e, a| {
-        log_call(e, APPEND, &a);
+        log_call(e, APPEND, a);
         idle_save::copy_to_stream(e, a[0], a[1], a[2]);
         ret(0)
     });
     e.register(SEQUENCE_SAVE_TO_BUFFER, |e, a| {
-        log_call(e, SEQUENCE_SAVE_TO_BUFFER, &a);
+        log_call(e, SEQUENCE_SAVE_TO_BUFFER, a);
         ret(0)
     });
     e.register(FIND_NEXT_COLLISION_OBJECT, |e, a| {
-        log_call(e, FIND_NEXT_COLLISION_OBJECT, &a);
+        log_call(e, FIND_NEXT_COLLISION_OBJECT, a);
         ret(0)
     });
 }

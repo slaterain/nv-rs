@@ -181,7 +181,7 @@ pub const RDATA_D000: u32 = 0x0101_d000;
 /// The stand-in vtables' base: past `.text`, one function per slot.
 pub const VT_FN: u32 = 0x00ff_2000;
 /// The `NiRefObject`'s destructor slot (the release's last vcall when the count reaches 0).
-pub const REF_OBJECT_DESTRUCTOR: u32 = 0x00cfc_c20;
+pub const REF_OBJECT_DESTRUCTOR: u32 = 0x00cf_cc20;
 /// The imports the reference counts go through.
 pub const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 pub const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;

@@ -44,41 +44,41 @@ const FLAG_22C_ANSWER: u32 = CTRL + 0x88;
 fn world_for(e: &mut Engine) {
     idle_save::world_for(e);
     e.register(VT_FN + 0x100, |e, a| {
-        log_call(e, VT_FN + 0x100, &a);
+        log_call(e, VT_FN + 0x100, a);
         ret(e.mem.u32(OWNER_HAS_PROCESS_ANSWER))
     });
     e.register(VT_FN + 0x34, |e, a| {
-        log_call(e, VT_FN + 0x34, &a);
+        log_call(e, VT_FN + 0x34, a);
         ret(0)
     });
     e.register(VT_FN + 0x22c, |e, a| {
-        log_call(e, VT_FN + 0x22c, &a);
+        log_call(e, VT_FN + 0x22c, a);
         ret(e.mem.u8(FLAG_22C_ANSWER) as u32)
     });
     e.register(ANIMATION_FORCE_SECTION, |e, a| {
-        log_call(e, ANIMATION_FORCE_SECTION, &a);
+        log_call(e, ANIMATION_FORCE_SECTION, a);
         e.mem
             .set_u32(a[0] + 0xe0 + 4 * a[1], e.mem.u32(FORCE_SECTION_ANSWER));
         ret(0)
     });
     e.register(ANIMATION_CLEAR_GROUP, |e, a| {
-        log_call(e, ANIMATION_CLEAR_GROUP, &a);
+        log_call(e, ANIMATION_CLEAR_GROUP, a);
         ret(0)
     });
     e.register(ANIMATION_KILL_GROUPS, |e, a| {
-        log_call(e, ANIMATION_KILL_GROUPS, &a);
+        log_call(e, ANIMATION_KILL_GROUPS, a);
         ret(0)
     });
     e.register(MANAGER_DEACTIVATE_ALL, |e, a| {
-        log_call(e, MANAGER_DEACTIVATE_ALL, &a);
+        log_call(e, MANAGER_DEACTIVATE_ALL, a);
         ret(0)
     });
     e.register(BIP_NODE_UPDATE_BIP_ONLY, |e, a| {
-        log_call(e, BIP_NODE_UPDATE_BIP_ONLY, &a);
+        log_call(e, BIP_NODE_UPDATE_BIP_ONLY, a);
         ret(0)
     });
     e.register(SAVE_GAME_CONSUME, |e, a| {
-        log_call(e, SAVE_GAME_CONSUME, &a);
+        log_call(e, SAVE_GAME_CONSUME, a);
         ret(0)
     });
 }

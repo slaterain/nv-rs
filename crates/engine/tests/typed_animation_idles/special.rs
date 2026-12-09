@@ -67,47 +67,47 @@ fn world_for(e: &mut Engine) {
     super::world_for(e);
     // The fixed string's c_str answers the name word it holds.
     e.register(FIXED_STRING_CSTR, |e, a| {
-        log_call(e, FIXED_STRING_CSTR, &a);
+        log_call(e, FIXED_STRING_CSTR, a);
         ret(e.mem.u32(a[0]))
     });
     // The sequence of the group answers its argument.
     e.register(SEQUENCE_OF_GROUP, |e, a| {
-        log_call(e, SEQUENCE_OF_GROUP, &a);
+        log_call(e, SEQUENCE_OF_GROUP, a);
         ret(a[0])
     });
     // The byte speed of a group, at +0x14 of it.
     e.register(GROUP_BYTE_SPEED, |e, a| {
-        log_call(e, GROUP_BYTE_SPEED, &a);
+        log_call(e, GROUP_BYTE_SPEED, a);
         ret(e.mem.u32(a[0] + 0x14) & 0xff)
     });
     // The weapon drawn flag of an actor, at +0x1f0 of it.
     e.register(ACTOR_IS_WEAPON_DRAWN, |e, a| {
-        log_call(e, ACTOR_IS_WEAPON_DRAWN, &a);
+        log_call(e, ACTOR_IS_WEAPON_DRAWN, a);
         ret(e.mem.u32(a[0] + 0x1f0))
     });
     // Starting an animation on an actor answers 0.
     e.register(ACTOR_START_ANIMATION, |e, a| {
-        log_call(e, ACTOR_START_ANIMATION, &a);
+        log_call(e, ACTOR_START_ANIMATION, a);
         ret(0)
     });
     // Clearing the group answers 0.
     e.register(ANIMATION_CLEAR_GROUP, |e, a| {
-        log_call(e, ANIMATION_CLEAR_GROUP, &a);
+        log_call(e, ANIMATION_CLEAR_GROUP, a);
         ret(0)
     });
     // The idle process's slot for the queue handoff.
     e.register(VT_FN + SLOT_PROCESS_SET_IDLE, |e, a| {
-        log_call(e, VT_FN + SLOT_PROCESS_SET_IDLE, &a);
+        log_call(e, VT_FN + SLOT_PROCESS_SET_IDLE, a);
         ret(0)
     });
     // The entry's slot for its held sequence, answering the test's cell.
     e.register(ENTRY_SEQUENCE, |e, a| {
-        log_call(e, ENTRY_SEQUENCE, &a);
+        log_call(e, ENTRY_SEQUENCE, a);
         ret(e.mem.u32(ENTRY_SEQUENCE_CELL))
     });
     // The vtable slot 0, which the map's destructor uses on a removed entry.
     e.register(VT_FN, |e, a| {
-        log_call(e, VT_FN, &a);
+        log_call(e, VT_FN, a);
         ret(0)
     });
     // The game's `remove at` of the controller manager's sequence array,
@@ -122,21 +122,21 @@ fn world_for(e: &mut Engine) {
     });
     // The string map's `remove at`, not reached with an empty name map.
     e.register(STRING_MAP_REMOVE_AT, |e, a| {
-        log_call(e, STRING_MAP_REMOVE_AT, &a);
+        log_call(e, STRING_MAP_REMOVE_AT, a);
         ret(0)
     });
     // The queue's log calls, standing in for the real ones.
     e.register(LOG_QUEUE_JUST_STARTED, |e, a| {
-        log_call(e, LOG_QUEUE_JUST_STARTED, &a);
+        log_call(e, LOG_QUEUE_JUST_STARTED, a);
         ret(0)
     });
     e.register(LOG_IDLE_FREE_JUST_STARTED, |e, a| {
-        log_call(e, LOG_IDLE_FREE_JUST_STARTED, &a);
+        log_call(e, LOG_IDLE_FREE_JUST_STARTED, a);
         ret(0)
     });
     // The simple list's push back, which parks a replay delay on the animation.
     e.register(SIMPLE_LIST_PUSH_BACK, |e, a| {
-        log_call(e, SIMPLE_LIST_PUSH_BACK, &a);
+        log_call(e, SIMPLE_LIST_PUSH_BACK, a);
         ret(0)
     });
 }
@@ -445,7 +445,7 @@ fn start_on_actor_sets_the_action_on_the_actor() {
     ))
     .runtime()
     .inputs(&[Input::Of(&[1])])
-    .setup(|e, case| {
+    .setup(|e, _| {
         world_for(e);
         let animation = animation_at(e);
         let actor = actor_at(e, animation);
@@ -485,7 +485,7 @@ fn start_moves_the_queued_idle_and_starts_it() {
     ))
     .runtime()
     .inputs(&[Input::Of(&[1])])
-    .setup(|e, case| {
+    .setup(|e, _| {
         world_for(e);
         let animation = animation_at(e);
         started_idle_world(e, animation, animation + 0x128);
@@ -503,7 +503,7 @@ fn start_parks_a_replay_delay_on_the_list() {
     ))
     .runtime()
     .inputs(&[Input::Of(&[1])])
-    .setup(|e, case| {
+    .setup(|e, _| {
         world_for(e);
         let animation = animation_at(e);
         started_idle_world(e, animation, animation + 0x128);

@@ -100,87 +100,87 @@ pub(super) fn world_for(e: &mut Engine) {
     // reader and the form id's read take the next word the same way, the read answering whether
     // the id was found.
     e.register(SAVE_WRITE, |e, a| {
-        log_call(e, SAVE_WRITE, &a);
+        log_call(e, SAVE_WRITE, a);
         copy_to_stream(e, a[0], a[1], a[2]);
         ret(0)
     });
     e.register(SAVE_FORM_ID, |e, a| {
-        log_call(e, SAVE_FORM_ID, &a);
+        log_call(e, SAVE_FORM_ID, a);
         copy_to_stream(e, a[0], a[1], a[2]);
         ret(0)
     });
     e.register(SAVE_READ, |e, a| {
-        log_call(e, SAVE_READ, &a);
+        log_call(e, SAVE_READ, a);
         take_from_stream(e, a[0], a[1], a[2]);
         ret(0)
     });
     e.register(LOAD_FORM_ID, |e, a| {
-        log_call(e, LOAD_FORM_ID, &a);
+        log_call(e, LOAD_FORM_ID, a);
         take_from_stream(e, a[0], a[1], a[2]);
         ret(e.mem.u8(FORM_ID_FOUND) as u32)
     });
     // The skip moves the position; the block test, the record and the save's byte answer from
     // their cells.
     e.register(SAVE_SKIP, |e, a| {
-        log_call(e, SAVE_SKIP, &a);
+        log_call(e, SAVE_SKIP, a);
         let position = e.mem.u32(a[0] + 0x14);
         e.mem.set_u32(a[0] + 0x14, position.wrapping_add(a[1]));
         ret(0)
     });
     e.register(SAVE_USES_BLOCKS, |e, a| {
-        log_call(e, SAVE_USES_BLOCKS, &a);
+        log_call(e, SAVE_USES_BLOCKS, a);
         ret(e.mem.u32(USES_BLOCKS_ANSWER))
     });
     e.register(SAVE_RECORD_READ, |e, a| {
-        log_call(e, SAVE_RECORD_READ, &a);
+        log_call(e, SAVE_RECORD_READ, a);
         ret(e.mem.u32(RECORD_ANSWER))
     });
     e.register(SAVE_BYTE_80, |e, a| {
-        log_call(e, SAVE_BYTE_80, &a);
+        log_call(e, SAVE_BYTE_80, a);
         ret(e.mem.u32(BYTE_80_ANSWER))
     });
     // The buffer forms' field write only moves the buffer's position; the read takes the next
     // word as the fields' bytes.
     e.register(SAVE_BUFFER_FIELD, |e, a| {
-        log_call(e, SAVE_BUFFER_FIELD, &a);
+        log_call(e, SAVE_BUFFER_FIELD, a);
         let position = e.mem.u32(a[0] + 0x14);
         e.mem.set_u32(a[0] + 0x14, position.wrapping_add(a[2]));
         ret(0)
     });
     e.register(LOAD_BUFFER_FIELD, |e, a| {
-        log_call(e, LOAD_BUFFER_FIELD, &a);
+        log_call(e, LOAD_BUFFER_FIELD, a);
         take_from_stream(e, a[0], a[1], a[2]);
         ret(0)
     });
     // The sequence's own save, load, size and base size, logged.
     e.register(SEQUENCE_SAVE_SIZE, |e, a| {
-        log_call(e, SEQUENCE_SAVE_SIZE, &a);
+        log_call(e, SEQUENCE_SAVE_SIZE, a);
         ret(e.mem.u32(SEQUENCE_SAVE_SIZE_ANSWER))
     });
     e.register(SEQUENCE_SAVE, |e, a| {
-        log_call(e, SEQUENCE_SAVE, &a);
+        log_call(e, SEQUENCE_SAVE, a);
         ret(0)
     });
     e.register(SEQUENCE_LOAD, |e, a| {
-        log_call(e, SEQUENCE_LOAD, &a);
+        log_call(e, SEQUENCE_LOAD, a);
         ret(0)
     });
     e.register(SEQUENCE_SAVE_BASE_SIZE, |e, a| {
-        log_call(e, SEQUENCE_SAVE_BASE_SIZE, &a);
+        log_call(e, SEQUENCE_SAVE_BASE_SIZE, a);
         ret(e.mem.u32(SEQUENCE_BASE_SIZE_ANSWER))
     });
     // The map entry's two slots: the sequence it holds and the index of a sequence in it.
     e.register(VT_FN + 0x10, |e, a| {
-        log_call(e, VT_FN + 0x10, &a);
+        log_call(e, VT_FN + 0x10, a);
         ret(e.mem.u32(ENTRY_SEQUENCE_ANSWER))
     });
     e.register(VT_FN + 0x18, |e, a| {
-        log_call(e, VT_FN + 0x18, &a);
+        log_call(e, VT_FN + 0x18, a);
         ret(e.mem.u32(ENTRY_INDEX_ANSWER))
     });
     // The actor's type name slot.
     e.register(VT_FN + 0x130, |e, a| {
-        log_call(e, VT_FN + 0x130, &a);
+        log_call(e, VT_FN + 0x130, a);
         ret(e.mem.u32(TYPE_NAME_ANSWER))
     });
 }
