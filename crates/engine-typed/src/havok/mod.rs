@@ -76,6 +76,7 @@ pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod bshavok;
 pub mod casts;
 pub mod filter;
 pub mod gsk;
@@ -114,6 +115,9 @@ pub mod motion;
 pub mod objects;
 pub mod shapes;
 pub mod solver;
+pub mod velocity_constraint_motor;
+pub mod water_phantom;
+pub mod wind_listener;
 pub mod world;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -584,6 +588,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00cf_43f0, velocity_constraint_motor::get_rtti() -> u32),
+        entry!(0x00cf_4400, velocity_constraint_motor::load_binary(Ptr, u32)),
+        entry!(0x00cf_4490, velocity_constraint_motor::save_binary(Ptr, u32)),
+        entry!(0x00cf_4520, velocity_constraint_motor::get_viewer_strings(u32, u32)),
+        entry!(0x00c9_e610, water_phantom::phantom_enter_event(u32, u32, u32, u32)),
+        entry!(0x00c9_e670, water_phantom::phantom_leave_event(u32, u32, u32)),
+        entry!(0x00c9_e700, water_phantom::cast_ray_with_collector(u32, u32, u32, u32)),
+        entry!(0x00c7_4570, wind_listener::update(Ptr, f32)),
+        entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr),
+        entry!(0x00c7_4780, wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr),
 
     ]
 }

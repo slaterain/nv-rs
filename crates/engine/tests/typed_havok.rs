@@ -21,7 +21,8 @@ use engine_typed::havok::{
     hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
     hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    maths, mopp, motion, objects, shapes, solver, velocity_constraint_motor, water_phantom,
+    wind_listener, world,
 };
 use std::cell::Cell;
 
@@ -15127,6 +15128,355 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
         e.mem.set_u32(this + 0x10, c.word(2));
         e.register(0x00d8_7800, dict_k_string_identity);
         vec![this, c.word(0), c.word(1), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bhkWindListener ----
+
+const WIND_STRENGTH: u32 = 0x0126_7c14;
+const WIND_PHASE: u32 = 0x0126_7c18;
+const WIND_STRENGTH_LIMIT: u32 = 0x011b_02dc;
+const WIND_ANGLE_PERIOD: u32 = 0x011b_02e0;
+const WIND_SECOND_SAMPLE: u32 = 0x0106_4f60;
+const WIND_TIME_DIVISOR: u32 = 0x010c_4b20;
+const WIND_QUARTER: u32 = 0x0102_90b0;
+const WIND_DESTRUCTOR_BODY: u32 = 0x0055_45f0;
+const WIND_MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
+const WIND_FTOL: u32 = 0x00ec_62c0;
+const WIND_SET_AXIS_ANGLE: u32 = 0x00cb_2e30;
+const WIND_NOISE: u32 = 0x0e00_0100;
+const WIND_MOTION_SLOT: u32 = 0x0e00_0300;
+
+#[test]
+fn havok_wind_listener_construct() {
+    Diff::new(entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr))
+        .hk()
+        .setup(|e, _| {
+            world(e);
+            let this = block(e, 0x20, &[0xeeee_eeee; 8]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wind_listener_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x00c7_4780,
+        wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0xfe, 0xff])])
+    .setup(|e, c| {
+        e.register(WIND_DESTRUCTOR_BODY, |_, _| Ret::default());
+        e.register(WIND_MEMORY_DEALLOCATE, |_, _| Ret::default());
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A wind listener whose noise slot answers 1.0 for the strength and 7.0 for the second sample,
+/// with `nodes` list entries (odd ones bodiless unless the case says otherwise), and the doubles
+/// the update calls. Answers the listener.
+fn wind_scene(e: &mut Engine, c: &Case, nodes: u32) -> u32 {
+    e.map(0x0100_0000, 0x0030_0000);
+    let strength = if c.word(0) != 0 { c.f32(5) } else { 0.0 };
+    let phase = match c.word(4) % 4 {
+        0 => 1.5f32,
+        1 => -20.0,
+        2 => 100.0,
+        _ => -0.0,
+    };
+    e.set_global(WIND_STRENGTH, strength);
+    e.set_global(WIND_PHASE, phase);
+    e.set_global(WIND_STRENGTH_LIMIT, 10.0f32);
+    e.set_global(WIND_ANGLE_PERIOD, 6.0f32);
+    e.set_global(WIND_SECOND_SAMPLE, 0.75f32);
+    e.set_global(WIND_TIME_DIVISOR, 0.5f64);
+    e.set_global(WIND_QUARTER, 0.25f64);
+    let listener_vtable = e.mem.alloc(0x100);
+    e.mem.set_u32(listener_vtable + 0x28, WIND_NOISE);
+    e.register(WIND_NOISE, |_, a| Ret {
+        st0: if f32::from_bits(a[0]) == 0.75 {
+            7.0
+        } else {
+            1.0
+        },
+        ..Ret::default()
+    });
+    e.register(WIND_FTOL, |_, a| {
+        let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        ret(value as i32 as u32)
+    });
+    e.register(WIND_SET_AXIS_ANGLE, |_, _| Ret::default());
+    e.register(WIND_MOTION_SLOT, |_, _| Ret::default());
+    let listener = e.mem.alloc(0x40);
+    e.mem.set_u32(listener, listener_vtable);
+    e.mem
+        .set_u8(listener + 8, if c.word(2) != 0 { 1 } else { 0 });
+    let mut node = listener + 0xc;
+    for n in 0..nodes {
+        let entry = e.mem.alloc(0x10);
+        let body = if c.word(3) != 0 || n % 2 == 0 {
+            let body = e.mem.alloc(0x300);
+            let motion_vtable = e.mem.alloc(0x100);
+            e.mem.set_u32(motion_vtable + 0x5c, WIND_MOTION_SLOT);
+            e.mem.set_u32(body + 0xe0, motion_vtable);
+            body
+        } else {
+            0
+        };
+        e.mem.set_u32(entry + 8, body);
+        e.mem.set_u32(node, entry);
+        if n + 1 < nodes {
+            let next = e.mem.alloc(0x10);
+            e.mem.set_u32(node + 4, next);
+            node = next;
+        }
+    }
+    listener
+}
+
+#[test]
+fn havok_wind_listener_update() {
+    Diff::new(entry!(0x00c7_4570, wind_listener::update(Ptr, f32)))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::F32Swept(0x3f80_0000),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::F32Swept(0x4000_0000),
+        ])
+        .max_cases(200)
+        .setup(|e, c| {
+            let listener = wind_scene(e, c, c.word(4) % 4);
+            vec![listener, bits(c, 1)]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- bhkVelocityConstraintMotor ----
+
+const MOTOR_BASE_LOAD: u32 = 0x00d8_6100;
+const MOTOR_BASE_SAVE: u32 = 0x00d8_6160;
+const MOTOR_VIEWER_STRING: u32 = 0x00a7_d330;
+const MOTOR_VIEWER_TYPE: u32 = 0x0126_8738;
+const MOTOR_READ: u32 = 0x0e01_0100;
+const MOTOR_WRITE: u32 = 0x0e01_0104;
+const MOTOR_ARRAY_GROW: u32 = 0x0096_ad30;
+const MOTOR_ARRAY_SET_AT: u32 = 0x0096_ae90;
+
+#[test]
+fn havok_motor_get_rtti() {
+    Diff::new(entry!(0x00cf_43f0, velocity_constraint_motor::get_rtti() -> u32))
+        .hk()
+        .run()
+        .assert_same();
+}
+
+/// A stream whose read file (`+0x24C`, function at `+8`) and write file (`+0x250`, function at
+/// `+0xC`) are different objects; the read double fills the buffer, both answer the size.
+fn motor_stream(e: &mut Engine) -> u32 {
+    e.register(MOTOR_BASE_LOAD, |_, _| Ret::default());
+    e.register(MOTOR_BASE_SAVE, |_, _| Ret::default());
+    e.register(MOTOR_READ, |e, a| {
+        e.mem.write(a[1], &vec![0x5a; a[2] as usize]);
+        Ret {
+            eax: a[2],
+            ..Ret::default()
+        }
+    });
+    e.register(MOTOR_WRITE, |_, a| Ret {
+        eax: a[2],
+        ..Ret::default()
+    });
+    let stream = e.mem.alloc(0x300);
+    let reader = e.mem.alloc(0x20);
+    e.mem.set_u32(reader + 8, MOTOR_READ);
+    let writer = e.mem.alloc(0x20);
+    e.mem.set_u32(writer + 0xc, MOTOR_WRITE);
+    e.mem.set_u32(stream + 0x24c, reader);
+    e.mem.set_u32(stream + 0x250, writer);
+    stream
+}
+
+#[test]
+fn havok_motor_load_binary() {
+    Diff::new(entry!(
+        0x00cf_4400,
+        velocity_constraint_motor::load_binary(Ptr, u32)
+    ))
+    .hk()
+    .setup(|e, _| {
+        let stream = motor_stream(e);
+        let motor = block(e, 0x40, &[0x1111_1111; 0x10]);
+        vec![motor, stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_motor_save_binary() {
+    Diff::new(entry!(
+        0x00cf_4490,
+        velocity_constraint_motor::save_binary(Ptr, u32)
+    ))
+    .hk()
+    .setup(|e, _| {
+        let stream = motor_stream(e);
+        let motor = block(e, 0x40, &[0x1111_1111; 0x10]);
+        vec![motor, stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_motor_get_viewer_strings() {
+    Diff::new(entry!(
+        0x00cf_4520,
+        velocity_constraint_motor::get_viewer_strings(u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 2, 4, 6])])
+    .setup(|e, c| {
+        world(e);
+        e.set_global(MOTOR_VIEWER_TYPE, 0x5eedu32);
+        e.register(MOTOR_VIEWER_STRING, |_, _| ret(0x7e57));
+        e.register(MOTOR_ARRAY_GROW, |_, _| Ret::default());
+        e.register(MOTOR_ARRAY_SET_AT, |_, _| Ret::default());
+        let list = e.mem.alloc(0x20);
+        e.mem.set_u16(list + 8, 4);
+        e.mem.set_u16(list + 0xa, c.word(0) as u16);
+        e.mem.set_u16(list + 0xe, 2);
+        vec![0x7777_0000, list]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bhkWaterPhantomCallbackShape ----
+
+const WATER_RESULT_FLAG: u32 = 0x0063_2c60;
+const WATER_SINK_SLOT_1C: u32 = 0x0e02_001c;
+const WATER_SINK_SLOT_20: u32 = 0x0e02_0020;
+const WATER_CAST_SLOT: u32 = 0x0e02_0020;
+const WATER_COLLECTOR_SLOT: u32 = 0x0e02_0100;
+
+/// A second collidable whose owner offset is -0x20, the owner's `+8` word pointing at a Havok
+/// world whose `+0x350` is a world object with an event sink at `+0x24`; the sink's vtable slots
+/// 0x1C and 0x20 are doubles. Answers `(other, sink)`.
+fn water_world(e: &mut Engine) -> (u32, u32) {
+    let table = e.mem.alloc(0x40);
+    e.register(WATER_SINK_SLOT_1C, |_, _| Ret::default());
+    e.register(WATER_SINK_SLOT_20, |_, _| Ret::default());
+    e.mem.set_u32(table + 0x1c, WATER_SINK_SLOT_1C);
+    e.mem.set_u32(table + 0x20, WATER_SINK_SLOT_20);
+    let sink = e.mem.alloc(0x10);
+    e.mem.set_u32(sink, table);
+    let world_object = e.mem.alloc(0x400);
+    e.mem.set_u32(world_object + 0x24, sink);
+    let havok_world = e.mem.alloc(0x400);
+    e.mem.set_u32(havok_world + 0x350, world_object);
+    let region = e.mem.alloc(0x40);
+    let other = region + 0x20;
+    e.mem.set_u32(region + 8, havok_world);
+    e.mem.set_i8(other + 0x10, -0x20);
+    (other, sink)
+}
+
+#[test]
+fn havok_water_phantom_enter_event() {
+    Diff::new(entry!(
+        0x00c9_e610,
+        water_phantom::phantom_enter_event(u32, u32, u32, u32)
+    ))
+    .hk()
+    .setup(|e, _| {
+        let (other, _) = water_world(e);
+        vec![0x7777_0000, 0x1111, other, 0x9999]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_water_phantom_leave_event() {
+    Diff::new(entry!(
+        0x00c9_e670,
+        water_phantom::phantom_leave_event(u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        let (other, _) = water_world(e);
+        let region = other - 0x20;
+        // The byte at +0x18 selects the flag clearing; the owner's +0xC points at a flagged
+        // object, or 0.
+        e.mem.set_u8(other + 0x18, c.word(0) as u8);
+        let flagged = e.mem.alloc(0x20);
+        e.mem.set_u32(flagged + 0x10, 0xffff_ffff);
+        let target = if c.word(0) == 2 { 0 } else { flagged };
+        e.mem.set_u32(region + 0xc, target);
+        vec![0x7777_0000, 0x2222, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_water_phantom_cast_ray_with_collector() {
+    Diff::new(entry!(
+        0x00c9_e700,
+        water_phantom::cast_ray_with_collector(u32, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        e.register(WATER_CAST_SLOT, |e, a| {
+            e.mem.set_u8(a[1], if a[0] % 2 == 0 { 1 } else { 0 });
+            Ret::default()
+        });
+        e.register(WATER_COLLECTOR_SLOT, |_, _| Ret::default());
+        e.register(WATER_RESULT_FLAG, |_, a| ret(a[1]));
+        let shape_table = e.mem.alloc(0x40);
+        e.mem.set_u32(shape_table + 0x20, WATER_CAST_SLOT);
+        let shape = e.mem.alloc(0x10);
+        e.mem.set_u32(shape, shape_table);
+        let entry = e.mem.alloc(0x20);
+        e.mem.set_u32(entry + 0xc, 0x1b);
+        e.mem.set_u32(entry + 0x10, shape);
+        let list = e.mem.alloc(0x10);
+        e.mem.set_u32(list, entry);
+        e.mem.set_u32(list + 8, 1);
+        let other = e.mem.alloc(0x20);
+        e.mem.set_u32(other + 0xc, list);
+        let collector_table = e.mem.alloc(0x10);
+        e.mem.set_u32(collector_table, WATER_COLLECTOR_SLOT);
+        let collector = e.mem.alloc(0x10);
+        e.mem.set_u32(collector, collector_table);
+        // The case breaks one condition at a time.
+        match c.word(0) {
+            1 => e.mem.set_u32(other + 0xc, 0),
+            2 => e.mem.set_u32(list + 8, 0),
+            3 => e.mem.set_u32(entry + 0xc, 0x1a),
+            _ => {}
+        }
+        if c.word(1) != 0 {
+            e.mem.set_u32(entry + 0x10, 0);
+        }
+        let tls = e.tls();
+        e.mem.set_u32(tls + 0x2b4, 0x33);
+        vec![0x7777_0000, c.word(0) * 2, other, collector]
     })
     .run()
     .assert_same();
