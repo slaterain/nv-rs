@@ -4,6 +4,9 @@
 //! `crates/engine-fallout-unplaced-b/src/units/unplaced/run_00aeabf0.rs`, whose comments say
 //! where each PC-only field was read.
 
+// NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 use super::FAMILY;
 use crate::native::{float_precision, round_to_24_bits, to_float, Real};
 use engine_core::ptr::Ptr;
@@ -16,7 +19,7 @@ const AUDIO_MANAGER: u32 = 0x011f_6d98;
 /// `memset` / `memcpy` (CRT, `cdecl`).
 const MEMSET: u32 = 0x00ec_61c0;
 const MEMCPY: u32 = 0x00ec_44d0;
-/// `BSGameSound`'s 3D tests (`bsgamesound.cpp`).
+/// `BSGameSound`'s 3D tests.
 const IS_3D: u32 = 0x00ae_9cf0;
 const IS_3D_OTHER: u32 = 0x00ae_9d10;
 /// `rand` (CRT).
@@ -353,7 +356,7 @@ pub fn emitter_position(e: &mut Engine, this: Ptr, result: Ptr) -> Ptr {
 // Typed from 00af1c00
 /// Fills `length` bytes of the buffer at `offset`: locks one region (`Lock`), copies
 /// `data + source` into it, or zeros when `source` is 0, and unlocks it. A failed lock answers 0.
-pub fn fill_buffer(
+pub fn fill_sound_buffer(
     e: &mut Engine,
     this: Ptr,
     data: u32,
@@ -508,7 +511,7 @@ fn refill_from_stream(e: &mut Engine, this: Ptr) {
         typed_call!(
             FAMILY,
             0x00af_1c00,
-            fill_buffer(e, this, 0, 0, bytes, first)
+            fill_sound_buffer(e, this, 0, 0, bytes, first)
         );
         let bytes = field(e, this, DATA_BYTES);
         let stream = field(e, this, STREAM);
@@ -519,7 +522,7 @@ fn refill_from_stream(e: &mut Engine, this: Ptr) {
         typed_call!(
             FAMILY,
             0x00af_1c00,
-            fill_buffer(e, this, 0, 0, length, first)
+            fill_sound_buffer(e, this, 0, 0, length, first)
         );
         let stream = field(e, this, STREAM);
         let second = e.mem.u32(stream + 0x1c);
@@ -527,7 +530,7 @@ fn refill_from_stream(e: &mut Engine, this: Ptr) {
         typed_call!(
             FAMILY,
             0x00af_1c00,
-            fill_buffer(e, this, 0, length, rest, second)
+            fill_sound_buffer(e, this, 0, length, rest, second)
         );
         let stream = field(e, this, STREAM);
         let length = e.mem.u32(stream + 8);
@@ -544,11 +547,13 @@ fn decibels<R: Real>(e: &Engine, log: u32) -> f64 {
 
 /// The second buffer's reverb level: `iReverbAttenuation / 100` stored as a `float`, times the
 /// reverb scale, truncated. The constants are whole numbers, exact as `float`s.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn reverb_level<R: Real>(e: &Engine, this: Ptr) -> i32 {
     let reverb = R::narrow(f64::from(e.mem.u16(this.addr() + REVERB_ATTENUATION)));
     let reverb = (reverb / R::narrow(double_at(e, HUNDRED))).store();
     let scaled = R::load(reverb) * R::narrow(double_at(e, REVERB_SCALE));
-    fistp_chop64(scaled.wide()) as i32
+    let chopped: i64 = fistp_chop64(scaled.wide());
+    chopped as i32
 }
 
 /// DirectSound's volume range: `[-10000, -1]`.
@@ -698,8 +703,9 @@ fn curve_level<R: Real>(e: &Engine, log: u32) -> f64 {
 /// `SetAttenuationCurve` (slot `0x60`, five words whose low halves are read): each non-zero
 /// point `v` becomes `log10(v / 100) * -2000` truncated, a zero one 5000; the levels go to
 /// `+0x20c` to `+0x214`.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 pub fn set_attenuation_curve(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32, d: u32, f: u32) {
-    for (index, value) in [a, b, c, d, f].into_iter().enumerate() {
+    for (offset, value) in [0u32, 2, 4, 6, 8].into_iter().zip([a, b, c, d, f]) {
         let value = value & 0xffff;
         let level = if value != 0 {
             let ratio = to_float(divide(f64::from(value), double_at(e, HUNDRED)));
@@ -713,8 +719,9 @@ pub fn set_attenuation_curve(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32, 
         } else {
             double_at(e, CURVE_ZERO)
         };
-        let at = this.addr() + ATTENUATION_CURVE + 2 * index as u32;
-        e.mem.set_u16(at, fistp_chop(level) as u16);
+        let at = this.addr() + ATTENUATION_CURVE + offset;
+        let chopped: i32 = fistp_chop(level);
+        e.mem.set_u16(at, chopped as u16);
     }
 }
 
@@ -727,9 +734,9 @@ pub fn seek(e: &mut Engine, this: Ptr, milliseconds: u32) {
     let thousand = double_at(e, THOUSAND);
     let duration = field(e, this, DURATION);
     if field(e, this, BUFFER) == 0 || milliseconds >= duration {
-        let duration = divide(f64::from(duration as i32), thousand);
+        let seconds = divide(f64::from(duration as i32), thousand);
         let position = divide(f64::from(milliseconds), thousand);
-        e.call(PRINT, &args![SEEK_WARNING, position, duration]);
+        e.call(PRINT, &args![SEEK_WARNING, position, seconds]);
         return;
     }
     e.with_stack(0x14, |e, local| {
@@ -921,6 +928,11 @@ pub fn decode(e: &mut Engine, this: Ptr, buffer: u32, length: u32) -> u32 {
 /// file's read function (`+8`) for `size * count` bytes, and its position (`+4`) moves on by what
 /// it read, which is the answer.
 pub fn read_callback(e: &mut Engine, buffer: u32, size: u32, count: u32, file: u32) -> u32 {
+    read_file(e, buffer, size, count, file)
+}
+
+/// The body of [`read_callback`], which `io_procedure` has inlined.
+fn read_file(e: &mut Engine, buffer: u32, size: u32, count: u32, file: u32) -> u32 {
     if file == 0 {
         return 0;
     }
@@ -985,9 +997,12 @@ fn construct_fields(e: &mut Engine, this: Ptr) {
     let format = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x12u32]).u32();
     set_field(e, this, WAVE_FORMAT, format);
     set_field(e, this, SAMPLE_DATA, 0);
-    for (index, level) in [0u16, 600, 1400, 2600, 5000].into_iter().enumerate() {
+    for (offset, level) in [0u32, 2, 4, 6, 8]
+        .into_iter()
+        .zip([0u16, 600, 1400, 2600, 5000])
+    {
         e.mem
-            .set_u16(this.addr() + ATTENUATION_CURVE + 2 * index as u32, level);
+            .set_u16(this.addr() + ATTENUATION_CURVE + offset, level);
     }
     set_field(e, this, STREAM, 0);
     set_field(e, this, OGG_READER, 0);
@@ -1069,7 +1084,7 @@ pub fn io_procedure(e: &mut Engine, info: u32, message: u32, first: u32, second:
             if file == 0 {
                 return 0x105;
             }
-            let result = read_callback(e, first, second, 1, file);
+            let result = read_file(e, first, second, 1, file);
             let offset = e.mem.u32(info + 0x2c);
             e.mem.set_u32(info + 0x2c, offset.wrapping_add(result));
             result
@@ -1278,6 +1293,7 @@ fn beam_point<R: Real>(e: &mut Engine, this: Ptr) -> [u32; 3] {
 /// the range is wider than 10 (and, for `near_only`, the listener nearer than 1.1 times
 /// `fMaxDist`), interpolated over the attenuation curve between the range's quarter points
 /// (truncated), else 0.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn distance_attenuation<R: Real>(e: &mut Engine, this: Ptr, distance: u32, near_only: bool) -> u16 {
     let max = R::load(field(e, this, MAX_DISTANCE));
     let min = R::load(field(e, this, MIN_DISTANCE));
@@ -1311,7 +1327,8 @@ fn distance_attenuation<R: Real>(e: &mut Engine, this: Ptr, distance: u32, near_
         let start = i32::from(e.mem.u16(base + 2 * point));
         let difference = i32::from(e.mem.u16(base + 2 * point + 2)) - start;
         let level = ratio * R::narrow(f64::from(difference)) + R::narrow(f64::from(start));
-        return fistp_chop(level.wide()) as u16;
+        let chopped: i32 = fistp_chop(level.wide());
+        return chopped as u16;
     }
     0
 }
@@ -1472,6 +1489,7 @@ fn update_kind(e: &mut Engine, this: Ptr, change: impl Fn(u32) -> u32) {
 /// duration is `size / (channels * 2) / (rate / 1000)`. The buffer flags are 0x40 (a 2D sound)
 /// for a 2D or multi-channel sound, else 0x30010, with 0x2a0. Answers the opened step's answer.
 /// The `NV_AUDIO_CHECK` diagnostic takes no notes here.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 pub fn open_ogg(e: &mut Engine, this: Ptr) -> u32 {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x2e0u32]).u32();
     let reader = if block != 0 {
@@ -1619,6 +1637,7 @@ pub fn add_second_buffer(e: &mut Engine, this: Ptr) -> u8 {
 }
 
 /// The buffer part of [`add_second_buffer`], with its locals at `at(offset)`.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn make_second_buffer(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u8 {
     let base = this.addr();
     let description = at(0x38);
@@ -1638,7 +1657,8 @@ fn make_second_buffer(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u8 
     } else {
         quarter
     };
-    let longer = (fistp_chop64(quarter) as u32).wrapping_add(bytes);
+    let chopped: i64 = fistp_chop64(quarter);
+    let longer = (chopped as u32).wrapping_add(bytes);
     e.mem.set_u32(description + 8, longer);
     copy_guid(e, description + 0x14, GUID_NULL);
     let format = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x12u32]).u32();
@@ -1763,7 +1783,7 @@ pub fn open(e: &mut Engine, this: Ptr) -> u32 {
         return opened(e, this, 0);
     }
     let wants_stream = field(e, this, SOUND_TYPE_FLAGS) & 0x0050_3804 != 0;
-    if wants_stream && typed_call!(FAMILY, 0x00ae_bff0, open_ogg(e, this)) as u8 != 0 {
+    if wants_stream && typed_call!(FAMILY, 0x00ae_bff0, open_ogg(e, this)) & 0xff != 0 {
         return opened(e, this, 1);
     }
     e.with_stack(OPEN_FRAME, |e, frame| {
@@ -1960,6 +1980,7 @@ fn open_wave(e: &mut Engine, this: Ptr, at: impl Fn(u32) -> u32) -> u32 {
 /// The tail padding: `min(1000 ms, max(500 ms, size * 0.2))` of samples, truncated by the 64-bit
 /// `FISTP` (its low word). The sizes come in by `FILD`, exact; the product rounds at the
 /// thread's precision (0.2 is a widened float, so the `f64` product is exact below 2^29 bytes).
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn tail_padding<R: Real>(
     e: &Engine,
     size: u32,
@@ -1985,11 +2006,12 @@ fn tail_padding<R: Real>(
     } else {
         at_least_half
     };
-    fistp_chop64(amount) as u32
+    let chopped: i64 = fistp_chop64(amount);
+    chopped as u32
 }
 
 fn failed(e: &mut Engine, this: Ptr) -> bool {
-    opened(e, this, 0) as u8 != 0
+    opened(e, this, 0) & 0xff != 0
 }
 
 /// Frees the sample data, when there is any, and clears the word.
@@ -2242,7 +2264,7 @@ pub fn update(e: &mut Engine, this: Ptr, _unused: u32) -> u8 {
     1
 }
 
-/// [`fill_buffer`] at the stream's written count (`+4`) and cursor (`+0x14`).
+/// [`fill_sound_buffer`] at the stream's written count (`+4`) and cursor (`+0x14`).
 fn stream_fill(e: &mut Engine, this: Ptr, length: u32, block: u32) {
     let stream = field(e, this, STREAM);
     let written = e.mem.u32(stream + 4);
@@ -2250,7 +2272,7 @@ fn stream_fill(e: &mut Engine, this: Ptr, length: u32, block: u32) {
     typed_call!(
         FAMILY,
         0x00af_1c00,
-        fill_buffer(e, this, written, at, length, block)
+        fill_sound_buffer(e, this, written, at, length, block)
     );
 }
 
@@ -2323,17 +2345,21 @@ fn update_stream(e: &mut Engine, this: Ptr) -> bool {
                     typed_call!(
                         FAMILY,
                         0x00af_1c00,
-                        fill_buffer(e, this, 0, 0, tail, tail_block)
+                        fill_sound_buffer(e, this, 0, 0, tail, tail_block)
                     );
                     let rest = field(e, this, DATA_BYTES).wrapping_sub(tail);
-                    typed_call!(FAMILY, 0x00af_1c00, fill_buffer(e, this, 0, tail, rest, 0));
+                    typed_call!(
+                        FAMILY,
+                        0x00af_1c00,
+                        fill_sound_buffer(e, this, 0, tail, rest, 0)
+                    );
                     e.mem.set_u32(field(e, this, STREAM), 6);
                     com(e, this, BUFFER, PLAY, &[0, 0, 0]);
                 } else {
                     typed_call!(
                         FAMILY,
                         0x00af_1c00,
-                        fill_buffer(e, this, 0, 0, bytes, tail_block)
+                        fill_sound_buffer(e, this, 0, 0, bytes, tail_block)
                     );
                     com(e, this, BUFFER, PLAY, &[0, 0, 1]);
                     let stream = field(e, this, STREAM);
@@ -2378,6 +2404,7 @@ fn update_stream(e: &mut Engine, this: Ptr) -> bool {
 /// the manager's clock (`+0x14`) since `iSynchStartTime`; past 50 ms of drift the cursor moves by
 /// the drift (clamped to the sound), unless that lands past 1.1 times the duration: then the
 /// sound stops (slot `0x38`) with a 100 ms clean-up delay, no start time and the bit dropped.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn update_synchronised(e: &mut Engine, this: Ptr) {
     if !e.vcall(this.addr(), 4, &[]).bool() || field(e, this, SOUND_TYPE_FLAGS) & 0x0100_0000 == 0 {
         return;
@@ -2405,8 +2432,10 @@ fn update_synchronised(e: &mut Engine, this: Ptr) {
         (e.mem.u32(cursor), e.mem.u32(format + 8))
     });
     let rate = divide(f64::from(average), double_at(e, THOUSAND));
-    let per_millisecond = e.call(FTOL2, &args![rate]).u32() as i32;
-    let played = fistp_chop64(divide(f64::from(cursor), rate)) as u32;
+    let answer: u32 = e.call(FTOL2, &args![rate]).u32();
+    let per_millisecond = answer as i32;
+    let chopped: i64 = fistp_chop64(divide(f64::from(cursor), rate));
+    let played = chopped as u32;
     let manager = e.mem.u32(AUDIO_MANAGER);
     let now = e.mem.u32(manager.wrapping_add(0x14));
     let elapsed = now.wrapping_sub(field(e, this, SYNCH_START_TIME));
@@ -2456,9 +2485,11 @@ fn create_buffer_message(result: u32) -> u32 {
 
 /// `nMod * nRate / nOldRate`: the modified rate keeps its ratio to the rate (the ratio stored as
 /// a `float`, the product truncated), at the thread's precision.
+#[allow(clippy::cast_possible_truncation)] // the exe keeps the low word (a 16-bit store, FISTP's low half)
 fn keep_ratio<R: Real>(modified: u16, old_rate: u16, rate: u16) -> u16 {
     let ratio = (R::narrow(f64::from(modified)) / R::narrow(f64::from(old_rate))).store();
-    fistp_chop((R::narrow(f64::from(rate)) * R::load(ratio)).wide()) as u16
+    let chopped: i32 = fistp_chop((R::narrow(f64::from(rate)) * R::load(ratio)).wide());
+    chopped as u16
 }
 
 // Typed from 00af0630
@@ -2657,7 +2688,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_13f0, set_inaudible(Ptr, u32)),
         entry!(0x00ae_fcf0, set_emitter_position(Ptr, f32, f32, f32)),
         entry!(0x00ae_fd20, emitter_position(Ptr, Ptr) -> Ptr),
-        entry!(0x00af_1c00, fill_buffer(Ptr, u32, u32, u32, u32) -> u8),
+        entry!(0x00af_1c00, fill_sound_buffer(Ptr, u32, u32, u32, u32) -> u8),
         entry!(0x00ae_d420, pause(Ptr) -> u32),
         entry!(0x00ae_d4c0, stop(Ptr) -> u32),
         entry!(0x00ae_d080, play(Ptr, u32) -> u32),

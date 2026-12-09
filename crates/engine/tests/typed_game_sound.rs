@@ -172,7 +172,7 @@ fn game_sound_00aefd20() {
 fn game_sound_00af1c00() {
     Diff::new(entry!(
         0x00af1c00,
-        game_sound::sound::fill_buffer(Ptr, u32, u32, u32, u32) -> u8
+        game_sound::sound::fill_sound_buffer(Ptr, u32, u32, u32, u32) -> u8
     ))
     .family(&game_sound::GAME_SOUND)
     .inputs(&[
