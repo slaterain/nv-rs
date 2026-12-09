@@ -108,6 +108,7 @@ pub mod process_lists;
 pub mod run_008c6e90;
 pub mod run_008d05c0;
 pub mod run_008d1b30;
+pub mod run_008d40e0;
 
 /// This family's bit: what each `typed_call!` of it names (39).
 pub const FAMILY: FamilyId = FamilyId::new(39);
@@ -218,6 +219,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_1cf0, run_008d1b30::value() -> f32),
         entry!(0x008d_1d00, run_008d1b30::time_left() -> f32),
         entry!(0x008d_1d10, run_008d1b30::set_values(f32, f32)),
+        entry!(0x008d_40e0, run_008d40e0::is_child(Ptr, u8) -> bool),
+        entry!(0x008d_41f0, run_008d40e0::flag_4_at_70(Ptr) -> bool),
+        entry!(0x008d_4210, run_008d40e0::fill_missing_nodes(Ptr)),
+        entry!(0x008d_4360, run_008d40e0::construct(Ptr) -> Ptr),
+        entry!(0x008d_4380, run_008d40e0::forward(Ptr)),
         entry!(0x0090_7430, middle_low_process::damage_mod_actor_value(Ptr, u32, u32, i32)),
         entry!(0x0090_74f0, low_process::damage_modifier(Ptr, u8) -> f64),
         entry!(0x0090_7460, low_process::damage_mod_actor_value(Ptr, u32, u32, f32)),
