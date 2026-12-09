@@ -136,6 +136,11 @@ pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod bgs_clip_rounds_form;
+pub mod bgs_default_object_manager;
+pub mod bgs_equip_type;
+pub mod bgs_idle_collection;
+pub mod bgs_idle_marker;
 pub mod conditions;
 pub mod debug_string;
 pub mod object;
@@ -762,6 +767,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0047_5100, bgs_clip_rounds_form::initialize_data_component(u32)),
+        entry!(0x0047_5120, bgs_clip_rounds_form::copy_component(u32, u32)),
+        entry!(0x0047_5170, bgs_clip_rounds_form::compare_component(u32, u32) -> bool),
+        entry!(0x0047_97e0, bgs_idle_collection::initialize_data_component(u32)),
+        entry!(0x0047_9810, bgs_idle_collection::clear_data_component(u32)),
+        entry!(0x0047_9850, bgs_idle_collection::copy_component(u32, u32)),
+        entry!(0x0047_9930, bgs_idle_collection::compare_component(u32, u32) -> bool),
+        entry!(0x0047_99f0, bgs_idle_collection::save(u32)),
+        entry!(0x0047_9b00, bgs_idle_collection::init_item(u32, u32)),
+        entry!(0x0047_9c40, bgs_idle_collection::load(u32, u32)),
+        entry!(0x0047_9e20, bgs_idle_collection::is_own_chunk(u32) -> bool),
+        entry!(0x0047_9e80, bgs_idle_collection::flags_bit_0(u32) -> u32),
+        entry!(0x0047_9ea0, bgs_idle_collection::remove_at(u32, u32)),
+        entry!(0x0047_9fb0, bgs_idle_collection::any_idle_usable(u32, u32, u32) -> bool),
+        entry!(0x0047_a030, bgs_idle_collection::get_idles_for_actor(u32, u32, u32, u32) -> u32),
+        entry!(0x005e_7ed0, bgs_idle_marker::save(u32)),
+        entry!(0x0047_9350, bgs_equip_type::save(u32)),
+        entry!(0x0047_9380, bgs_equip_type::copy_component(u32, u32)),
+        entry!(0x0047_93d0, bgs_equip_type::compare_component(u32, u32) -> bool),
+        entry!(0x0047_9430, bgs_equip_type::get_equip_type(u32) -> u32),
+        entry!(0x0047_9510, bgs_equip_type::default_menu_icon(i32) -> u32),
+        entry!(0x0047_9540, bgs_equip_type::get_equip_type_icon_filename(i32) -> u32),
+        entry!(0x0058_d680, bgs_default_object_manager::instance() -> u32),
+        entry!(0x0058_d710, bgs_default_object_manager::dispose()),
+        entry!(0x0058_d760, bgs_default_object_manager::constructor(engine_core::Ptr) -> Ptr),
+        entry!(0x0058_d7f0, bgs_default_object_manager::scalar_deleting_destructor(engine_core::Ptr, u32) -> Ptr),
+        entry!(0x0058_d820, bgs_default_object_manager::destructor_body(engine_core::Ptr)),
+        entry!(0x0058_d840, bgs_default_object_manager::clear(engine_core::Ptr)),
+        entry!(0x0058_d870, bgs_default_object_manager::save(engine_core::Ptr)),
+        entry!(0x0058_d920, bgs_default_object_manager::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_da10, bgs_default_object_manager::init_item(engine_core::Ptr)),
+        entry!(0x0058_db10, bgs_default_object_manager::get_default_object(u32) -> u32),
     ]
 }
 
