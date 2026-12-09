@@ -36,7 +36,7 @@
 
 use super::middle_low_process::{calendar_day, current_package, procedure};
 use super::{movement, FAMILY};
-use crate::{cell_refs, dispatch, extra_data, forms, slot_target};
+use crate::{animation, cell_refs, dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop, fistp_chop64, x87_add, x87_mul, x87_quiet_bits};
@@ -1188,7 +1188,11 @@ fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
     let process = process_of(e, actor);
     let lip_synch = lip_synch_of(e, process);
     let fraction = e.call(0x004d_50e0, &args![lip_synch, count]).f32();
-    e.call(0x0049_bdc0, &args![animation, fraction]);
+    typed_call!(
+        crate::animation::FAMILY,
+        0x0049_bdc0,
+        animation::bs_group::fn_0049bdc0(e, Ptr::new(animation), fraction)
+    );
     let process = process_of(e, actor);
     if lip_synch_of(e, process) != 0 {
         let process = process_of(e, actor);

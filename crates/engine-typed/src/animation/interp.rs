@@ -14,11 +14,12 @@
 //! and last index (+0x14); `NiFloatData`'s key count (+8), keys (+0xc), type (+0x10) and key size
 //! (+0x14).
 
+use super::FAMILY;
 use crate::anim_keys::{float_keys, pos_keys, rot_keys, runs_in_place};
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiTransformInterpolator`'s fields.
 const LAST_TIME: u32 = 0x8;
@@ -103,10 +104,23 @@ pub fn translate_keys(e: &mut Engine, this: Ptr, count: Ptr, kind: Ptr, size: Pt
 
 // Typed from 0058cb00
 /// The rotation keys (`thiscall(this, &count, &type, &size)`; the engine map's folded name
-/// `NiQuatTransform::SetTranslate`): with data its `u16` count at +8, type at +0x10 and size byte
-/// at +0x1c stored and its keys at +0x20 answered (`0058cb60` on the data); without, zeros.
+/// `NiQuatTransform::SetTranslate`): with data (+0x2c, read plain: the exe reads it through the
+/// leaf `00559450`, which runs in place, so the translation makes no call the exe's log lacks)
+/// its `u16` count at +8, type at +0x10 and size byte at +0x1c stored and its keys at +0x20
+/// answered (`0058cb60` on the data); without, zeros.
 pub fn rotate_keys(e: &mut Engine, this: Ptr, count: Ptr, kind: Ptr, size: Ptr) -> u32 {
-    get_keys(e, this, ROTATE_KEYS, count, kind, size)
+    let data = e.mem.u32(this.addr().wrapping_add(DATA));
+    if data == 0 {
+        e.mem.set_u32(count.addr(), 0);
+        e.mem.set_u32(kind.addr(), 0);
+        e.mem.set_u8(size.addr(), 0);
+        return 0;
+    }
+    typed_call!(
+        FAMILY,
+        0x0058_cb60,
+        super::sequence_map::transform_get(e, Ptr::new(data), count, kind, size)
+    )
 }
 
 // Typed from 00a3f9e0

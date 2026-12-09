@@ -63,7 +63,7 @@
 //! [`order_check`], not compared. Its first 200 differences are printed in detail.
 
 use crate::culling::layout::NiNode;
-use crate::{collision, culling, dispatch, scene, slot_target};
+use crate::{animation, collision, culling, dispatch, scene, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -120,7 +120,6 @@ const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 /// the actor's flag store (`00496960(actor, 0)`).
 const SHADOW_SCENE: u32 = 0x0045_0b80;
 const OBJECT_LIGHTING: u32 = 0x00b5_d9f0;
-const LIGHTING_DONE: u32 = 0x0049_6960;
 /// The world camera the face morphing measures from (`011d59ec`).
 const FACE_CAMERA: u32 = 0x011d_59ec;
 /// The thread block's update state word the collision objects read (`TLS + 0x2c0`).
@@ -398,7 +397,11 @@ fn update_object_lighting(e: &mut Engine, actor: u32) {
     let node = e.vcall(actor, SLOT_GET_NODE, &args![]).u32();
     let shadow_scene = e.call(SHADOW_SCENE, &args![0u32]).u32();
     e.call(OBJECT_LIGHTING, &args![shadow_scene, node, 0u32]);
-    e.call(LIGHTING_DONE, &args![actor, 0u32]);
+    typed_call!(
+        crate::animation::FAMILY,
+        0x0049_6960,
+        animation::helpers::actor_add_on_flag(e, Ptr::new(actor), 0u8)
+    );
 }
 
 /// The end of one actor of the serial loop: the lighting when the actor asks for it and the update

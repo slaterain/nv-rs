@@ -265,7 +265,7 @@ Files are under `crates/engine-fallout-cell/src/`.
 | Batch | Files | Left / at creation | Overridable | Earlier claim |
 | --- | --- | --- | ---: | --- |
 | cell-001 | `units/fallout_shared/animation.rs` 0048ee70-00496440 | 80 / 81 | 0 |  |
-| cell-002 | `units/fallout_shared/animation.rs` 00496470-00f39c20 | 80 / 80 | 0 |  |
+| cell-002 | `units/fallout_shared/animation.rs` 00496470-00f39c20 | done (0 / 80) | 0 |  |
 | cell-003 | `units/fallout_shared/bgsautowater.rs` | 36 / 36 | 0 |  |
 | cell-004 | `units/fallout_shared/bgsdecalmanager.rs` | 58 / 60 | 2 |  |
 | cell-005 | `units/fallout_shared/bgsprimitive.rs` | 58 / 58 | 0 |  |

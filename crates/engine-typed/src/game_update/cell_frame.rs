@@ -961,7 +961,8 @@ pub fn flags_set(e: &mut Engine, object: u32, set: u8, mask: u16) {
 }
 
 // Typed from 00495d20
-/// `NiControllerManager::GetSequenceAt`: the sequence array's (+0x34) element `index`, read through.
+/// `NiControllerManager::GetSequenceAt`: the sequence array's (+0x34) element `index`, read
+/// through (`00877a30` the element's address, then `00559450` the word there).
 pub fn manager_sequence_at(e: &mut Engine, manager: u32, index: u32) -> u32 {
     let array = manager.wrapping_add(MANAGER_SEQUENCES);
     let element = typed_call!(
@@ -969,7 +970,7 @@ pub fn manager_sequence_at(e: &mut Engine, manager: u32, index: u32) -> u32 {
         0x0087_7a30,
         leaf::array_element(e, array, index)
     );
-    e.mem.u32(element)
+    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, element))
 }
 
 // Typed from 00578a30
