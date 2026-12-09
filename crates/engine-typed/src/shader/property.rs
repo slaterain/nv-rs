@@ -405,3 +405,99 @@ pub fn take_texture(e: &mut Engine, this: Ptr, geometry: u32) -> bool {
     e.call(GEOMETRY_CALL, &args![geometry, object]);
     true
 }
+
+/// The constant names `CreateConstantMaps` points at and the globals they describe: the ambient
+/// colour (`010b8fe4`), eye position (`010b8fdc`), velocity (`0103c35c`), min (`010943dc`),
+/// max (`010943e0`), params (`010b8fd4`), camera up (`010b8fcc`), the world-view-projection
+/// transpose (`010a1e50`), and the two globals the map entries read: `012005e4`, `012005f0`.
+const AMBIENT_COLOR: u32 = 0x010b_8fe4;
+const EYE_POS: u32 = 0x010b_8fdc;
+const VELOCITY: u32 = 0x0103_c35c;
+const MIN: u32 = 0x0109_43dc;
+const MAX: u32 = 0x0109_43e0;
+const PARAMS: u32 = 0x010b_8fd4;
+const CAM_UP: u32 = 0x010b_8fcc;
+const WORLD_VIEW_PROJ_TRANSPOSE: u32 = 0x010a_1e50;
+const EYE_POS_GLOBAL: u32 = 0x0120_05e4;
+const CAM_UP_GLOBAL: u32 = 0x0120_05f0;
+/// The empty constant name (`01011584`), the constant map constructor (`00b7e330`).
+const EMPTY_NAME: u32 = 0x0101_1584;
+const CONSTANT_MAP_CONSTRUCT: u32 = 0x00b7_e330;
+
+/// One `0x10000006` entry: one register of 0xc bytes at `data`.
+fn point_entry(name: u32, register: u32, data: u32) -> [u32; 10] {
+    [
+        name,
+        0x1000_0006,
+        0,
+        register,
+        1,
+        EMPTY_NAME,
+        0xc,
+        4,
+        data,
+        0,
+    ]
+}
+
+/// One constant map of a shader's `CreateConstantMaps`: 0x44 bytes allocated, the map
+/// constructed in them with the shader's word +0x18 and `kind` (null when the allocation
+/// failed), assigned to the pointer at `this + slot`.
+fn make_constant_map(e: &mut Engine, this: u32, slot: u32, kind: u32) {
+    let block = e.call(0x00aa_13e0, &args![0x44u32]).u32();
+    let map = if block != 0 {
+        let renderer = e.mem.u32(this + 0x18);
+        e.call(CONSTANT_MAP_CONSTRUCT, &args![block, renderer, kind])
+            .u32()
+    } else {
+        0
+    };
+    assign_pointer(e, this + slot, map);
+}
+
+/// One constant entry: the map's vtable slot +8 (the map read through the pointer at
+/// `this + slot`) with the ten words.
+fn add_constant_entry(e: &mut Engine, this: u32, slot: u32, words: [u32; 10]) {
+    let map = e.mem.u32(this + slot);
+    e.vcall(map, 8, &words);
+}
+
+// Typed from 00bb0a80
+/// A vtable entry at `010b9050`... the precipitation shader's `CreateConstantMaps`, no stack
+/// words: when the pixel constant map (+0x30) is null, one of kind 2 is made with the ambient
+/// colour (register 0); when the vertex one (+0x34) is null, one of kind 0 is made with the
+/// world-view-projection transpose (0x20000009, 4) and six point entries (eye position 8,
+/// velocity 9, min 0xa, max 0xb, params 0xc, camera up 0xd), each 0xc bytes.
+pub fn create_constant_maps(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    if e.mem.u32(base + 0x30) == 0 {
+        make_constant_map(e, base, 0x30, 2);
+        add_constant_entry(e, base, 0x30, point_entry(AMBIENT_COLOR, 0, base + 0xa0));
+    }
+    if e.mem.u32(base + 0x34) == 0 {
+        make_constant_map(e, base, 0x34, 0);
+        let entries = [
+            [
+                WORLD_VIEW_PROJ_TRANSPOSE,
+                0x2000_0009,
+                0,
+                0,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ],
+            point_entry(EYE_POS, 8, EYE_POS_GLOBAL),
+            point_entry(VELOCITY, 9, base + 0x6c),
+            point_entry(MIN, 0xa, base + 0x78),
+            point_entry(MAX, 0xb, base + 0x84),
+            point_entry(PARAMS, 0xc, base + 0x90),
+            point_entry(CAM_UP, 0xd, CAM_UP_GLOBAL),
+        ];
+        for words in entries {
+            add_constant_entry(e, base, 0x34, words);
+        }
+    }
+}

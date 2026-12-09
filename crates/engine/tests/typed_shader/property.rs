@@ -392,3 +392,47 @@ fn property_take_texture_12e0() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn property_create_constant_maps() {
+    // The pixel map (+0x30) and the vertex map (+0x34): none or an old object; the allocation
+    // succeeds or fails.
+    Diff::new(entry!(
+        0x00bb_0a80,
+        shader::property::create_constant_maps(Ptr<_>)
+    ))
+    .common()
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.map(0x010b_8000, 0x1000);
+        e.map(0x010a_1000, 0x1000);
+        e.map(0x011f_9000, 0x1000);
+        const MAP_VTABLE: u32 = 0x0a03_0000;
+        e.map(MAP_VTABLE, 0x1000);
+        set(e, MAP_VTABLE + 8, super::VT_FN + 8);
+        e.register(super::VT_FN + 8, |_, _| Ret::default());
+        let construct_vtable = MAP_VTABLE;
+        e.register_double(0x00b7_e330, move |e, a| {
+            e.mem.set_u32(a[0], construct_vtable);
+            ret(a[0])
+        });
+        let fail = case.word(2) != 0;
+        e.register_double(0x00aa_13e0, move |e, a| {
+            ret(if fail { 0 } else { e.mem.alloc(a[0].max(4)) })
+        });
+        let this = property(e);
+        set(e, this + 0x18, 0x1234);
+        if case.word(0) != 0 {
+            let old = counted(e, 2);
+            set(e, this + 0x30, old);
+        }
+        if case.word(1) != 0 {
+            let old = counted(e, 2);
+            set(e, this + 0x34, old);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
