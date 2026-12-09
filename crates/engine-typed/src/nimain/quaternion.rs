@@ -65,6 +65,9 @@ fn dbl<R: Real>(e: &Engine, a: u32) -> R {
 /// The quaternion logarithm in precision `R`: the angle is pi for `W <= -1` (or NaN), 0 for
 /// `W >= 1`, `acos(W)` otherwise; the vector part is scaled by `angle / sin(angle)` (1 when
 /// `|sin| < 0.001`) and `W` becomes 0.
+// The exe's tests are x87 flag tests: unordered takes the same branch as below, which
+// `!(a > b)` says exactly.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn log_in<R: Real>(e: &mut Engine, result: u32, q: u32) {
     let w = spill(ld::<R>(e, q));
     let angle = if !(w > dbl::<R>(e, MINUS_ONE_DOUBLE)) {
@@ -184,6 +187,7 @@ pub fn intermediate(
 }
 
 /// `ToAngleAxis` in precision `R`.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // The exe's flag tests: unordered goes with below.
 fn to_angle_axis_in<R: Real>(e: &mut Engine, q: u32, angle: u32, axis: u32) {
     let y = ld::<R>(e, q + 8);
     let x = ld::<R>(e, q + 4);

@@ -11,11 +11,7 @@ use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::nimain::{particle_meshes_data, NIMAIN};
 
 const RTTI: u32 = 0x011f_5f0c;
-const PARTICLES_DATA_LOAD: u32 = 0x00a9_6cf0;
-const PARTICLES_DATA_SAVE: u32 = 0x00a9_7290;
-const PARTICLES_DATA_IS_EQUAL: u32 = 0x00a9_6a30;
 const PARTICLES_DATA_REMOVE: u32 = 0x00a9_64c0;
-const PARTICLES_DATA_VIEWER: u32 = 0x00a9_7420;
 const PARTICLES_DATA_CONSTRUCTOR: u32 = 0x00a9_63f0;
 const PARTICLES_DATA_DESTRUCTOR: u32 = 0x00a9_6800;
 const LINES_DATA_REGISTER: u32 = 0x00a8_a9b0;

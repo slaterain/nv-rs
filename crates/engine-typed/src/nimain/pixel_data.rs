@@ -82,7 +82,6 @@ const NAME_MIPMAP_LEVELS: u32 = 0x0109_dc70;
 const NAME_FACES: u32 = 0x0109_dc64;
 const NAME_TOTAL_SIZE: u32 = 0x0109_dc50;
 const NAME_FACE_SIZE: u32 = 0x0109_dc40;
-/// `NiPixelFormat::NiPixelFormat` (`00a7cca0`, `thiscall`).
 
 // Typed from 00a7be30
 /// Unnamed (cdecl, two words: width, height; the shape of
