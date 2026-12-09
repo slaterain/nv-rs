@@ -13,7 +13,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::distant_terrain::{layout::BGSTerrainManager, DISTANT_TERRAIN};
-use engine_typed::multibound::{self, getters, occlusion, pass, shape, sphere, GridCellArray, TES};
+use engine_typed::multibound::{self, getters, obb, occlusion, pass, shape, sphere, GridCellArray, TES};
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
@@ -903,6 +903,21 @@ fn sphere_vtable(e: &mut Engine, set_center: u32, q_type: u32) {
 /// length answer from it, at the running thread's precision as the exe's x87 does.
 fn point_stand_ins(e: &mut Engine) {
     e.map(0x0101_2000, 0x1000);
+    e.register(0x0043_9e90, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) + e.mem.f32(a[2] + 4 * i);
+            e.mem.set_f32(a[1] + 4 * i, v);
+        }
+        ret(a[1])
+    });
+    e.register(0x0043_9180, |e, a| {
+        let scale = f32::from_bits(a[1]);
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) * scale;
+            e.mem.set_f32(a[0] + 4 * i, v);
+        }
+        ret(a[0])
+    });
     e.register(0x0043_9ef0, |e, a| {
         for i in 0..3 {
             let v = e.mem.f32(a[0] + 4 * i) - e.mem.f32(a[2] + 4 * i);
@@ -1137,7 +1152,7 @@ fn multibound_sphere_bound_tests() {
         })
         .local_at(0x0043_9ef0, 1, 12)
         .local_at(0x0045_7990, 0, 12)
-        .goes_by_address(&[0x0043_9ef0, 0x0045_7990])
+        .goes_by_address(&[0x0043_9ef0, 0x0045_7990, 0x0043_9e90, 0x0043_9180])
         .run()
         .assert_same();
     // CheckBound against the other shapes: QType 1 and 2 (boxes' vertices), 3 (a sphere), and an
@@ -1147,16 +1162,26 @@ fn multibound_sphere_bound_tests() {
         .inputs(&[Input::Of(&[1, 2, 3, 5])])
         .setup(|e, case| {
             point_stand_ins(e);
+            e.map(0x011f_4000, 0x1000);
             sphere_vtable(e, 0, 0x7300_0003);
             let kind = case.word(0);
             let this = sphere_at(e, [0.0; 3], 2.0);
             let shape = if kind == 3 {
                 sphere_at(e, [1.0, 0.0, 0.0], 1.0)
             } else {
-                let s = block(e, 0x30, &[]);
+                let s = block(e, 0x48, &[]);
                 let vt = block(e, 0x90, &[]);
                 e.mem.set_u32(s, vt);
                 e.mem.set_u32(vt + 0x8c, 0x7300_0000 + kind);
+                if kind == 2 {
+                    // A real OBB: unit half extents, identity axis, at the origin.
+                    for i in 0..3 {
+                        e.mem.set_f32(s + 0x18 + 4 * i, 1.0);
+                    }
+                    for i in 0..9 {
+                        e.mem.set_f32(s + 0x24 + 4 * i, if i % 4 == 0 { 1.0 } else { 0.0 });
+                    }
+                }
                 s
             };
             e.register_double(0x7300_0001, move |_, _| ret(1));
@@ -1165,7 +1190,7 @@ fn multibound_sphere_bound_tests() {
             e.register_double(0x7300_0005, move |_, _| ret(5));
             // Both box vertex makers write eight vertices: near (within radius 2) or far.
             let far = kind == 2;
-            for maker in [0x00c3_9270u32, 0x00c3_7a00] {
+            for maker in [0x00c3_9270u32] {
                 e.register_double(maker, move |e, a| {
                     for v in 0..8 {
                         let base = a[1] + 12 * v;
@@ -1185,10 +1210,11 @@ fn multibound_sphere_bound_tests() {
         .local_at(0x0045_7990, 0, 12)
         .goes_by_address(&[
             0x00c3_9270,
-            0x00c3_7a00,
             0x0043_9ef0,
             0x0045_7990,
             0x004a_7290,
+            0x0043_9e90,
+            0x0043_9180,
         ])
         .run()
         .assert_same();
@@ -1233,9 +1259,455 @@ fn multibound_sphere_bound_tests() {
         })
         .local_at(0x0043_9ef0, 1, 12)
         .local_at(0x0045_7990, 0, 12)
-        .goes_by_address(&[0x0043_9ef0, 0x0045_7990])
+        .goes_by_address(&[0x0043_9ef0, 0x0045_7990, 0x0043_9e90, 0x0043_9180])
         .run()
         .assert_same();
+}
+
+/// An OBB (0x48 bytes) with `center`, `half` extents and the nine `axis` floats.
+fn obb_at(e: &mut Engine, center: [f32; 3], half: [f32; 3], axis: [f32; 9]) -> u32 {
+    let this = block(e, 0x48, &[]);
+    e.mem.set_u32(this, 0x0101_e9a4);
+    for (i, v) in center.iter().enumerate() {
+        e.mem.set_f32(this + 0xc + 4 * i as u32, *v);
+    }
+    for (i, v) in half.iter().enumerate() {
+        e.mem.set_f32(this + 0x18 + 4 * i as u32, *v);
+    }
+    for (i, v) in axis.iter().enumerate() {
+        e.mem.set_f32(this + 0x24 + 4 * i as u32, *v);
+    }
+    this
+}
+
+const IDENTITY_AXIS: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+
+/// The OBB's real vtable with its `QType` (0x8c), sphere `CheckBound` (0x98) and `GetNiBound`
+/// (0xa4) slots.
+fn obb_vtable(e: &mut Engine, q_type: u32, check_bound: u32, get_ni_bound: u32) {
+    let mut slots = vec![0u32; 0x2c];
+    slots[0x8c / 4] = q_type;
+    slots[0x98 / 4] = check_bound;
+    slots[0xa4 / 4] = get_ni_bound;
+    e.put_vtable(0x0101_e9a4, &slots);
+}
+
+#[test]
+fn multibound_obb_members() {
+    // LinkObject reaches the sphere file's shared body and the scene's empty.
+    Diff::new(entry!(0x00c3_6430, obb::link_object(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x1000])])
+        .setup(|e, case| {
+            e.register(0x00a8_9af0, |_, _| Ret::default());
+            vec![block(e, 0x48, &[]), case.word(0)]
+        })
+        .goes_by_address(&[0x00a8_9af0])
+        .run()
+        .assert_same();
+    // The constructor runs the AABB constructor and sets the OBB vtable.
+    Diff::new(entry!(0x00c3_6310, obb::construct(Ptr) -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.register(0x00c3_7ec0, |_, _| Ret::default());
+            vec![block(e, 0x48, &[])]
+        })
+        .run()
+        .assert_same();
+    // CreateClone allocates, constructs and copies.
+    Diff::new(entry!(0x00c3_6330, obb::create_clone(Ptr, Ptr) -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x77])])
+        .setup(|e, case| {
+            e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
+            e.register(0x00c3_7ec0, |_, _| Ret::default());
+            e.register(0x00c3_7f70, |_, _| Ret::default());
+            let this = obb_at(e, [1.0; 3], [2.0; 3], IDENTITY_AXIS);
+            vec![this, case.word(0)]
+        })
+        .goes_by_address(&[0x00aa_13e0])
+        .run()
+        .assert_same();
+    // CopyMembers moves the nine axis words after the AABB part.
+    Diff::new(entry!(0x00c3_63c0, obb::copy_members(Ptr, Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.register(0x00c3_7f70, |_, _| Ret::default());
+            let this = obb_at(e, [1.0; 3], [2.0; 3], [f32::from_bits(0x7f80_0001), 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+            let clone = obb_at(e, [9.0; 3], [9.0; 3], [0.0; 9]);
+            vec![this, clone, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    // The streaming slots.
+    for typed in [
+        entry!(0x00c3_6400, obb::load_binary(Ptr, Ptr)),
+        entry!(0x00c3_6480, obb::save_binary(Ptr, Ptr)),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 0x100])])
+            .setup(|e, case| {
+                for callee in [
+                    0x00c3_7fc0,
+                    0x00c3_8050,
+                    0x00a5_9a30,
+                    0x00a5_9a90,
+                ] {
+                    e.register(callee, |_, _| Ret::default());
+                }
+                vec![block(e, 0x48, &[]), case.word(0)]
+            })
+            .run()
+            .assert_same();
+    }
+    // RegisterStreamables normalizes the shape's byte.
+    Diff::new(entry!(0x00c3_6450, obb::register_streamables(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let answer = [0u32, 1, 0x100][case.word(0) as usize];
+            e.register_double(0x00a5_d2f0, move |_, _| answer.into_ret());
+            vec![block(e, 0x48, &[]), 0x2000]
+        })
+        .run()
+        .assert_same();
+    // IsEqual tests the matrix only after the box.
+    Diff::new(entry!(0x00c3_64b0, obb::is_equal(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let box_equal = case.word(0) != 0;
+            e.register_double(0x00c3_8090, move |_, _| u32::from(box_equal).into_ret());
+            e.register_double(0x004d_9ae0, |_, a| u32::from(a[1] == 0x224).into_ret());
+            let a = obb_at(e, [0.0; 3], [0.0; 3], IDENTITY_AXIS);
+            let b = obb_at(e, [0.0; 3], [0.0; 3], IDENTITY_AXIS);
+            vec![a, if case.word(0) == 2 { 0x200 } else { 0x200 + 0x24 }]
+        })
+        .run()
+        .assert_same();
+    // The factory.
+    Diff::new(entry!(0x00c3_6500, obb::create() -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x00c3_7ec0, |_, _| Ret::default());
+            let fails = case.word(0) == 0;
+            e.register_double(0x00aa_13e0, move |e, a| {
+                if fails {
+                    0u32.into_ret()
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            vec![]
+        })
+        .goes_by_address(&[0x00aa_13e0])
+        .run()
+        .assert_same();
+    // GetViewerStrings adds the type and the axis strings.
+    Diff::new(entry!(0x00c3_6580, obb::get_viewer_strings(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.map(0x0120_2000, 0x1000);
+            e.mem.set_u32(0x0120_2818, 0x4440);
+            for callee in [0x00c3_8220, 0x00a7_d330, 0x00a5_98f0, 0x0096_a610] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            vec![block(e, 0x48, &[]), 0x9000]
+        })
+        .local_at(0x0096_a610, 1, 4)
+        .run()
+        .assert_same();
+    // QType is 2.
+    Diff::new(entry!(0x00c3_65e0, obb::q_type(Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| vec![block(e, 0x48, &[])])
+        .run()
+        .assert_same();
+}
+
+/// The point and leaf helpers the OBB geometry runs, doubled: their own Diffs are elsewhere.
+const GEOMETRY_CALLEES: &[u32] = &[
+    0x00c3_9270,
+    0x004b_6190,
+    0x0049_da80,
+    0x0043_9e90,
+    0x0043_9ef0,
+    0x0043_9180,
+    0x0045_7990,
+    0x00ec_6cde,
+];
+
+fn geometry_stand_ins(e: &mut Engine) {
+    e.register(0x004b_6190, |e, a| {
+        let mut sum = 0.0f64;
+        for i in 0..3 {
+            sum += f64::from(e.mem.f32(a[0] + 4 * i)) * f64::from(e.mem.f32(a[1] + 4 * i));
+        }
+        Ret {
+            st0: sum,
+            ..Ret::default()
+        }
+    });
+    e.register(0x0049_da80, |e, a| {
+        let mut d = 0.0f64;
+        for i in 0..3 {
+            d += f64::from(e.mem.f32(a[0] + 4 * i)) * f64::from(e.mem.f32(a[1] + 4 * i));
+        }
+        d -= f64::from(e.mem.f32(a[0] + 0xc));
+        ret(if d > 0.0 { 2 } else if d < 0.0 { 1 } else { 0 })
+    });
+    e.register(0x0043_9e90, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) + e.mem.f32(a[2] + 4 * i);
+            e.mem.set_f32(a[1] + 4 * i, v);
+        }
+        ret(a[1])
+    });
+    e.register(0x0043_9ef0, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) - e.mem.f32(a[2] + 4 * i);
+            e.mem.set_f32(a[1] + 4 * i, v);
+        }
+        ret(a[1])
+    });
+    e.register(0x0043_9180, |e, a| {
+        let scale = f32::from_bits(a[1]);
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) * scale;
+            e.mem.set_f32(a[0] + 4 * i, v);
+        }
+        ret(a[0])
+    });
+    e.register(0x0045_7990, |e, a| {
+        let sum: f64 = (0..3)
+            .map(|i| f64::from(e.mem.f32(a[0] + 4 * i)).powi(2))
+            .sum();
+        Ret {
+            st0: sum.sqrt(),
+            ..Ret::default()
+        }
+    });
+    e.register(0x00ec_6cde, |_, a| {
+        let mut at = 0;
+        Ret {
+            st0: f64::take(a, &mut at).abs(),
+            ..Ret::default()
+        }
+    });
+}
+
+#[test]
+fn multibound_obb_geometry() {
+    // GetVertices: the axes from the box, scaled by the half extents, added or subtracted.
+    Diff::new(entry!(0x00c3_7a00, obb::get_vertices(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x0101_2000, 0x1000);
+            geometry_stand_ins(e);
+            let this = obb_at(
+                e,
+                [10.0, 20.0, 30.0],
+                [1.0, 2.0, 3.0],
+                [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+            );
+            vec![this, block(e, 96, &[])]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // GetPlanes fills the normals and constants from the axis columns and the centre.
+    Diff::new(entry!(0x00c3_7e00, obb::get_planes(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x0101_2000, 0x1000);
+            geometry_stand_ins(e);
+            e.mem.set_f32(0x011f_426c, 7.0);
+            e.mem.set_f32(0x011f_4270, 8.0);
+            e.mem.set_f32(0x011f_4274, 9.0);
+            let this = obb_at(e, [1.0, 2.0, 3.0], [0.0; 3], IDENTITY_AXIS);
+            vec![this, block(e, 48, &[])]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // GetNiBound: the centre and the half extents' length.
+    Diff::new(entry!(0x00c3_7110, obb::get_ni_bound(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            geometry_stand_ins(e);
+            let this = obb_at(e, [1.0, 2.0, 3.0], [3.0, 4.0, 0.0], IDENTITY_AXIS);
+            vec![this, block(e, 16, &[])]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // CheckBound against a bound sphere: inside, touching and apart, plus a NaN.
+    Diff::new(entry!(0x00c3_65f0, obb::check_bound(Ptr, Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x0101_2000, 0x1000);
+            geometry_stand_ins(e);
+            let this = obb_at(e, [0.0; 3], [1.0, 1.0, 1.0], IDENTITY_AXIS);
+            let sphere = block(e, 16, &[]);
+            let (x, r) = [
+                (0.5f32, 0.25f32),
+                (1.5, 1.0),
+                (5.0, 1.0),
+                (f32::NAN, 1.0),
+            ][case.word(0) as usize];
+            e.mem.set_f32(sphere, x);
+            e.mem.set_f32(sphere + 4, 0.0);
+            e.mem.set_f32(sphere + 8, 0.0);
+            e.mem.set_f32(sphere + 0xc, r);
+            vec![this, sphere]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // CheckBound against another shape: QType 1 (AABB vertices), 2 (OBB vertices), 3 (a bound) and
+    // an unknown type.
+    Diff::new(entry!(0x00c3_69b0, obb::check_bound_other(Ptr, Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[1, 2, 3, 5])])
+        .setup(|e, case| {
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x0101_2000, 0x1000);
+            geometry_stand_ins(e);
+            let kind = case.word(0);
+            obb_vtable(e, 0x7400_0000 + kind, 0x7400_0100, 0x7400_0200);
+            for k in 1..=5 {
+                e.register_double(0x7400_0000 + k, move |_, _| ret(k));
+            }
+            e.register_double(0x7400_0100, |_, _| ret(7));
+            e.register_double(0x7400_0200, |_, _| Ret::default());
+            let this = obb_at(e, [0.0; 3], [1.0, 1.0, 1.0], IDENTITY_AXIS);
+            let shape = block(e, 0x30, &[]);
+            let shape_vtable = block(e, 0xb0, &[]);
+            e.mem.set_u32(shape, shape_vtable);
+            if kind == 3 {
+                e.mem.set_u32(shape_vtable + 0x8c, 0x7400_0003);
+                e.mem.set_u32(shape_vtable + 0xa4, 0x7400_0200);
+            } else {
+                e.mem.set_u32(shape_vtable + 0x8c, 0x7400_0000 + kind);
+            }
+            e.register_double(0x00c3_9270, |e, a| {
+                for v in 0..8 {
+                    let at = a[1] + 12 * v;
+                    e.mem.set_f32(at, 0.5);
+                    e.mem.set_f32(at + 4, -0.5);
+                    e.mem.set_f32(at + 8, 0.25);
+                }
+                Ret::default()
+            });
+            let other = block(e, 0x10, &[]);
+            e.mem.set_u32(other + 0xc, shape);
+            vec![this, other]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // The frustum tests: the mask picks the planes, the planes decide the sides, the third half
+    // extent whether only odd vertices are tested.
+    for typed in [
+        entry!(0x00c3_6f20, obb::within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c3_7050, obb::completely_within_frustum(Ptr, Ptr) -> bool),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 1, 0b11, 0b111111]), Input::Flag])
+            .setup(|e, case| {
+                e.map(0x011f_4000, 0x1000);
+                e.map(0x0101_2000, 0x1000);
+                geometry_stand_ins(e);
+                let third = if case.word(1) == 0 { 1.0 } else { 0.0 };
+                let this = obb_at(e, [0.0; 3], [1.0, 1.0, third], IDENTITY_AXIS);
+                let frustum = block(e, 0x64, &[]);
+                e.mem.set_u32(frustum + 0x60, case.word(0));
+                // Plane 0 far outside (all vertices outside), plane 1 through the origin.
+                e.mem.set_f32(frustum, 1.0);
+                e.mem.set_f32(frustum + 0xc, -100.0);
+                e.mem.set_f32(frustum + 0x10, 1.0);
+                e.mem.set_f32(frustum + 0x1c, 0.0);
+                vec![this, frustum]
+            })
+            .goes_by_address(GEOMETRY_CALLEES)
+            .run()
+            .assert_same();
+    }
+    // QPointWithin uses the tolerance.
+    Diff::new(entry!(0x00c3_78c0, obb::q_point_within(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.map(0x011f_4000, 0x1000);
+            e.map(0x0101_6000, 0x1000);
+            e.set_global(0x0101_6408, 0.01f64);
+            geometry_stand_ins(e);
+            e.register(0x00a6_9940, |_, _| Ret::default());
+            let this = obb_at(e, [0.0; 3], [1.0, 1.0, 1.0], IDENTITY_AXIS);
+            let p = block(e, 12, &[]);
+            e.mem.set_f32(p, [0.0, 0.0, f32::NAN][case.word(0) as usize]);
+            e.mem.set_f32(p + 4, [1.005, 0.0, 0.0][case.word(0) as usize]);
+            e.mem.set_f32(p + 8, [0.0, 1.5, 0.0][case.word(0) as usize]);
+            vec![this, p]
+        })
+        .goes_by_address(GEOMETRY_CALLEES)
+        .run()
+        .assert_same();
+    // MakeDebugGeom fills the two geometries.
+    Diff::new(entry!(
+        0x00c3_7150,
+        obb::make_debug_geom(Ptr, Ptr, Ptr, u32, u32, u32, u32)
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        e.map(0x011f_4000, 0x1000);
+        e.map(0x0101_2000, 0x1000);
+        e.map(0x011a_9000, 0x1000);
+        geometry_stand_ins(e);
+        for i in 0..4u32 {
+            e.mem.set_u32(0x011a_9be0 + 4 * i, 0xc0 + i);
+        }
+        let geometry = |e: &mut Engine| {
+            let object = block(e, 0xc0, &[]);
+            let data = block(e, 0x44, &[]);
+            e.mem.set_u32(object + 0xb8, data);
+            for (field, size) in [(0x20u32, 36 * 12), (0x28, 36 * 16), (0x40, 24)] {
+                let block = block(e, size, &[]);
+                e.mem.set_u32(data + field, block);
+            }
+            object
+        };
+        let lines = geometry(e);
+        let triangles = geometry(e);
+        let list = block(e, 72, &[]);
+        e.register_double(0x00a7_b850, move |_, _| list.into_ret());
+        let this = obb_at(e, [10.0, 0.0, 0.0], [1.0, 1.0, 1.0], IDENTITY_AXIS);
+        let colors = if case.word(0) == 0 {
+            [0u32, 1, 2, 3]
+        } else {
+            [0xffff_ffff, 0, 0x8000_0000, 7]
+        };
+        vec![this, lines, triangles, colors[0], colors[1], colors[2], colors[3]]
+    })
+    .local_at(0x0043_9ef0, 1, 12)
+    .goes_by_address(GEOMETRY_CALLEES)
+    .run()
+    .assert_same();
 }
 
 /// The world types the tests name, so a layout change shows here.

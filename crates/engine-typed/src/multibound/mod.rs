@@ -12,7 +12,9 @@
 //! - [`getters`]: the small functions they call for each object, cell and water entry;
 //! - [`shape`]: `BSMultiBoundShape`'s constructor, deleting destructor, `GetRTTI` and the vtable
 //!   slots that forward to `NiObject`;
-//! - [`sphere`]: `BSMultiBoundSphere`'s members and the bound tests (frustum, point, other shapes).
+//! - [`sphere`]: `BSMultiBoundSphere`'s members and the bound tests (frustum, point, other shapes);
+//! - [`obb`]: `BSMultiBoundOBB`'s members, streaming, viewer strings and the box's bound and
+//!   frustum tests.
 //!
 //! What stays by address: the culling process's set-up, the terrain manager's calls (each once a
 //! frame), `BSMultiBoundNode::VisibleAgainstActiveOccluders`, the shadow scene node's candidate
@@ -31,6 +33,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod getters;
+pub mod obb;
 pub mod occlusion;
 pub mod pass;
 pub mod shape;
@@ -141,5 +144,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c5_0330, sphere::get_ni_bound(Ptr, Ptr)),
         entry!(0x00c5_0370, sphere::make_debug_geom(Ptr, Ptr, Ptr, u32, u32, u32, u32)),
         entry!(0x00c5_0380, sphere::q_point_within(Ptr, Ptr) -> bool),
+        entry!(0x00c3_6430, obb::link_object(Ptr, Ptr)),
+        entry!(0x00c3_6310, obb::construct(Ptr) -> Ptr),
+        entry!(0x00c3_6330, obb::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c3_63c0, obb::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00c3_6400, obb::load_binary(Ptr, Ptr)),
+        entry!(0x00c3_6450, obb::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00c3_6480, obb::save_binary(Ptr, Ptr)),
+        entry!(0x00c3_64b0, obb::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c3_6500, obb::create() -> Ptr),
+        entry!(0x00c3_6580, obb::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c3_65e0, obb::q_type(Ptr) -> u32),
+        entry!(0x00c3_65f0, obb::check_bound(Ptr, Ptr) -> u32),
+        entry!(0x00c3_69b0, obb::check_bound_other(Ptr, Ptr) -> u32),
+        entry!(0x00c3_6f20, obb::within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c3_7050, obb::completely_within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c3_7110, obb::get_ni_bound(Ptr, Ptr)),
+        entry!(0x00c3_7150, obb::make_debug_geom(Ptr, Ptr, Ptr, u32, u32, u32, u32)),
+        entry!(0x00c3_78c0, obb::q_point_within(Ptr, Ptr) -> bool),
+        entry!(0x00c3_7a00, obb::get_vertices(Ptr, Ptr)),
+        entry!(0x00c3_7e00, obb::get_planes(Ptr, Ptr)),
     ]
 }
