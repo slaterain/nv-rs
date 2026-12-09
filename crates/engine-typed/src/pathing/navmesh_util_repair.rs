@@ -58,8 +58,6 @@ const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 /// Unpacks the six edge bits the triangle flags hold for an edge (`this`, edge, out value,
 /// out flag, out flag).
 const UNPACK_EDGE_BITS: u32 = 0x0069_1040;
-/// `floor` of a `float` (cdecl, result in ST0).
-const FLOAT_FLOOR: u32 = 0x0040_6ce0;
 // The ray test of a point against a triangle: [`navmesh_util_query::fn_00697730`]. Appends a
 // triangle to a cell's list: [`navmesh_util_grid::grid_cell_insert`]. The 2D segment-crossing test
 // (cdecl, four points): [`navmesh_util_grid::segments_intersect_2d`].
@@ -111,7 +109,11 @@ fn write_point(e: &mut Engine, address: u32, point: [f32; 3]) {
 #[inline(always)]
 fn cell_index<R: Real>(e: &mut Engine, x: f32, min: f32, length: f32) -> u32 {
     let position = float((real::<R>(x) - real::<R>(min)) / real::<R>(length));
-    low_word(fistp_chop64(e.call(FLOAT_FLOOR, &args![position]).f64()))
+    low_word(fistp_chop64(f64::from(typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6ce0,
+        crate::crt::game_wrappers::floor_float(e, position)
+    ))))
 }
 
 // Typed from 006953b0

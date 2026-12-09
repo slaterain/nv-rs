@@ -45,14 +45,12 @@ const LOAD_INITIAL_DATA_STRUCT: u32 = 0x0084_e930;
 const INITIAL_DATA_TYPE_SIZE: u32 = 0x0084_e800;
 const LOAD_VARIABLE_SIZED_VALUE: u32 = 0x0084_6080;
 const LOOKUP_FORM: u32 = 0x0048_39c0;
-const FORM_GET_TYPE: u32 = 0x0040_1170;
 const CELL_DETACH_TIME: u32 = 0x0054_6af0;
 const CELL_FLAG_ZERO_TEST: u32 = 0x0042_5fd0;
 const CELL_DATA_X: u32 = 0x0054_4c30;
 const CELL_DATA_Y: u32 = 0x0054_4c60;
 const EXPIRY_LIMIT: u32 = 0x0052_6100;
 const PACK_GRID_COORDS: u32 = 0x0058_7410;
-const ROUND_TO_INT: u32 = 0x0040_6d90;
 const IS_DYNAMIC_FORM_ID: u32 = 0x0046_9860;
 const REFERENCE_PARENT_CELL: u32 = 0x008d_6f30;
 const REFERENCE_WORLD_SPACE: u32 = 0x0057_5d70;
@@ -118,7 +116,11 @@ fn expiry_key(e: &mut Engine, area: u32, x: u32, y: u32) -> (u32, u32) {
 }
 
 fn grid_of(e: &mut Engine, value: u32) -> u32 {
-    let rounded = e.call(ROUND_TO_INT, &args![f32::from_bits(value)]).i32();
+    let rounded = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d90,
+        crate::crt::game_wrappers::round_to_int(e, f32::from_bits(value))
+    );
     u32::from_ne_bytes((rounded >> 12).to_ne_bytes())
 }
 
@@ -188,7 +190,13 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
             }
         } else {
             let cell = e.call(LOOKUP_FORM, &args![key]).u32();
-            if cell != 0 && e.call(FORM_GET_TYPE, &args![cell]).u32() == 0x39 {
+            if cell != 0
+                && u32::from(typed_call!(
+                    crate::dispatch::FAMILY,
+                    0x0040_1170,
+                    crate::dispatch::form_words::byte_at_4(e, Ptr::new(cell))
+                )) == 0x39
+            {
                 detach_time = e.call(CELL_DETACH_TIME, &args![cell]).u32();
                 if !e.call(CELL_FLAG_ZERO_TEST, &args![cell]).bool() {
                     let world_space = typed_call!(
@@ -245,7 +253,11 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
         } else {
             let form = e.call(LOOKUP_FORM, &args![key]).u32();
             if form != 0 {
-                form_type = e.call(FORM_GET_TYPE, &args![form]).u32();
+                form_type = u32::from(typed_call!(
+                    crate::dispatch::FAMILY,
+                    0x0040_1170,
+                    crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+                ));
                 if e.vcall(form, FORM_SLOT_IS_REFERENCE, &args![]).bool() {
                     reference = form;
                 }
@@ -330,7 +342,13 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
                 e.call(MAP_REMOVE_AT, &args![references_map, key]);
                 let cell_id = e.mem.u32(second_init);
                 let cell = e.call(LOOKUP_FORM, &args![cell_id]).u32();
-                if cell != 0 && e.call(FORM_GET_TYPE, &args![cell]).u32() == 0x41 {
+                if cell != 0
+                    && u32::from(typed_call!(
+                        crate::dispatch::FAMILY,
+                        0x0040_1170,
+                        crate::dispatch::form_words::byte_at_4(e, Ptr::new(cell))
+                    )) == 0x41
+                {
                     typed_call!(
                         crate::save::FAMILY,
                         0x0085_2cd0,

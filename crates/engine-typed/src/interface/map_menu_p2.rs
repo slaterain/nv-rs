@@ -319,7 +319,6 @@ const AUDIO_GET_RADIO_VOLUME: u32 = 0x00ad_7ae0;
 const STRING_DESTRUCT: u32 = 0x0040_37d0;
 const STRING_FORMAT: u32 = 0x0040_6f60;
 const BUFFER_FORMAT: u32 = 0x0040_6d00;
-const BUFFER_COPY: u32 = 0x0040_6d30;
 const COMPARE: u32 = 0x0040_8b20;
 const PLAYER_MESSAGE: u32 = 0x0057_8870;
 const SET_TAB_KNOB_POSITION: u32 = 0x007f_a0f0;
@@ -1967,7 +1966,11 @@ pub fn fn_0079c0c0(e: &mut Engine, this: Ptr) {
     let pick = e.call(RANDOM, &args![]).u32() % 3;
     let name = WAVEFORM_NAMES[pick as usize];
     e.with_stack(0x40, |e, text| {
-        e.call(BUFFER_COPY, &args![text, 0x40u32, name]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d30,
+            crate::crt::game_wrappers::strcpy_s(e, text, 0x40u32, Ptr::new(name))
+        );
         set_text(e, map_tile(e, at, 16), 0xfd2, text.addr());
     });
     e.mem.set_f32(start, 0.0);

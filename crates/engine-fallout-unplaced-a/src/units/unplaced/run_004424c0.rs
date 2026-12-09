@@ -10,12 +10,13 @@ const WAIT_FOR_SINGLE_OBJECT: u32 = 0x0044_24e0;
 
 // Translated from 004424c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Waits on the object embedded at `this + 0xC`: `004424e0` with that
-/// address as `this`. Returns nothing.
-pub fn fn_004424c0(e: &mut Engine, this: Ptr) {
+/// address as `this`. Its `EAX` is the wait's (the exe ends on the call; `00866de0` returns it).
+pub fn fn_004424c0(e: &mut Engine, this: Ptr) -> u32 {
     e.call(
         WAIT_FOR_SINGLE_OBJECT,
         &args![this.addr().wrapping_add(0xc)],
-    );
+    )
+    .u32()
 }
 
 /// The counted semaphore's release (`00442550`, the platform's; `thiscall`, no stack words).
@@ -37,7 +38,7 @@ pub fn fn_00442530(e: &mut Engine, this: Ptr) -> u32 {
 /// This unit's translated functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
-        entry!(0x0044_24c0, fn_004424c0(Ptr)),
+        entry!(0x0044_24c0, fn_004424c0(Ptr) -> u32),
         entry!(0x0044_2510, fn_00442510(Ptr) -> u32),
         entry!(0x0044_2530, fn_00442530(Ptr) -> u32),
     ]
@@ -60,6 +61,13 @@ mod tests {
             .collect();
         assert_eq!(waits.len(), 1);
         assert_eq!(waits[0].1, vec![0x100c]);
+    }
+
+    #[test]
+    fn fn_004424c0_answers_the_wait_eax() {
+        let mut e = Engine::new();
+        e.register(WAIT_FOR_SINGLE_OBJECT, |_, _| 0x5a5a_0007u32.into_ret());
+        assert_eq!(e.call(0x0044_24c0, &args![0x1000u32]).u32(), 0x5a5a_0007);
     }
 }
 

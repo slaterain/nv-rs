@@ -40,6 +40,9 @@ const RTTI_BS_EXTRA_DATA: u32 = 0x0118_3b2c;
 const RTTI_TES_FORM: u32 = 0x0118_3028;
 const RTTI_TES_OBJECT_REFR: u32 = 0x0118_41cc;
 const RTTI_ACTOR: u32 = 0x0118_46d4;
+/// The `TESDataHandler` singleton and a package extra data's target (+0x14).
+const DATA_HANDLER: u32 = 0x011c_3f2c;
+const PACKAGE_TARGET: u32 = 0x14;
 const RTTI_TES_WORLD_SPACE: u32 = 0x0118_3fd0;
 const RTTI_TES_OBJECT_CELL: u32 = 0x0118_3fb4;
 const RTTI_TES_PACKAGE: u32 = 0x0118_46a0;
@@ -931,6 +934,215 @@ fn load_sequence(e: &mut Engine, this: u32) {
             );
         });
     }
+}
+
+/// The extra data types [`init_loaded`] fixes up: the package.
+const KIND_PACKAGE: u8 = 0x19;
+/// The flag of `flags` that fixes up the teleport extra data.
+const FIX_TELEPORT: u32 = 0x0002_0000;
+/// The first save version whose item dropper is saved as a reference of its own.
+const ITEM_DROPPER_VERSION: u8 = 0x46;
+/// A reference's slot that answers whether it is an actor's, and an object's slot run on it.
+const SLOT_IS_ACTOR: u32 = 0x100;
+const SLOT_158: u32 = 0x158;
+/// Callees by address: the teleport data's fix-up, the save version (`TESSaveLoadGame`), a simple
+/// list's head removal and its removal of an item.
+const TELEPORT_RESOLVE: u32 = 0x0043_a9f0;
+const SAVE_VERSION: u32 = 0x008d_f040;
+const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
+/// A reference's extra list (+0x44).
+const REFERENCE_EXTRA_LIST: u32 = 0x44;
+
+/// A list node's item and next, in place (`006815c0`, `00726070`).
+fn node_item(e: &Engine, node: u32) -> u32 {
+    word_at(e, node, 0)
+}
+
+fn node_next(e: &Engine, node: u32) -> u32 {
+    word_at(e, node, 4)
+}
+
+/// A node's item set from the word at `source` when that is not null (`00726c60`).
+fn node_store(e: &mut Engine, node: u32, source: u32) {
+    typed_call!(
+        crate::interface::FAMILY,
+        0x0072_6c60,
+        crate::interface::small_units::fn_00726c60(e, Ptr::new(node), source)
+    );
+}
+
+/// The save's version byte (`008df040`, by address on the global save-load object).
+fn save_version(e: &mut Engine) -> u8 {
+    let save = save_load(e);
+    e.call(SAVE_VERSION, &args![save]).u8()
+}
+
+// Typed from 00426020
+/// The fix-up of a list loaded from a save (four words, the second and fourth unread): the form ids
+/// its extra data hold turned into their forms. For an actor's reference (its slot 0x100), the
+/// package extra data's object (its slot 0x158 when the id is a created form's) and target, and the
+/// followers resolved to actors, an unresolved one removed in place; else with `flags & 0x20000`
+/// the teleport data's fix-up. Saves before version 0x46 resolve the dropped item list (a failed
+/// first item removed until the head holds one, a later one through the node before it); later
+/// saves the item dropper. Last, the head-track target. Six blocks the compiler guarded with
+/// `flags & 0` never run and are left out.
+pub fn init_loaded(
+    e: &mut Engine,
+    this: u32,
+    flags: u32,
+    _unused: u32,
+    reference: u32,
+    _extra: u32,
+) {
+    let is_actor = reference != 0 && e.vcall(reference, SLOT_IS_ACTOR, &args![]).u8() != 0;
+    if is_actor {
+        fix_package(e, this);
+        fix_followers_loaded(e, this);
+    } else if flags & FIX_TELEPORT != 0 {
+        let teleport = typed_call!(FAMILY, 0x0041_8460, access::teleport(e, this));
+        e.call(TELEPORT_RESOLVE, &args![teleport]);
+    }
+    if save_version(e) < ITEM_DROPPER_VERSION {
+        fix_dropped_items(e, this, reference);
+    }
+    if save_version(e) >= ITEM_DROPPER_VERSION {
+        let dropper = typed_call!(FAMILY, 0x0041_de00, links::item_dropper(e, this));
+        if dropper != 0 {
+            let form = form_as(e, dropper, RTTI_TES_OBJECT_REFR);
+            typed_call!(FAMILY, 0x0041_de40, links::add_dropped_item(e, this, form));
+            if form != 0 {
+                let list = reference_extra_list(form);
+                typed_call!(
+                    FAMILY,
+                    0x0041_e000,
+                    links::add_to_dropped_items(e, list, reference)
+                );
+            }
+        }
+    }
+    let target = typed_call!(
+        crate::dispatch::FAMILY,
+        0x0041_9ea0,
+        crate::dispatch::extra::head_track_target(e, Ptr::new(this))
+    );
+    if target != 0 {
+        let form = form_as(e, target, RTTI_TES_OBJECT_REFR);
+        typed_call!(FAMILY, 0x0041_9dc0, access::set_item_dropper(e, this, form));
+    }
+}
+
+/// A reference's extra list, in place (`005d43c0`'s `LEA EAX,[ECX+0x44]`).
+fn reference_extra_list(reference: u32) -> u32 {
+    reference.wrapping_add(REFERENCE_EXTRA_LIST)
+}
+
+/// [`init_loaded`]'s package extra data (type 0x19).
+fn fix_package(e: &mut Engine, this: u32) {
+    let package = typed_call!(
+        crate::dispatch::FAMILY,
+        0x0041_0220,
+        crate::dispatch::extra::get_extra_data(e, Ptr::new(this), KIND_PACKAGE)
+    )
+    .addr();
+    if package == 0 {
+        return;
+    }
+    let object = word_at(e, package, EXTRA_PAYLOAD);
+    let id = id_of(e, object);
+    let handler = e.mem.u32(DATA_HANDLER);
+    if typed_call!(
+        crate::save::FAMILY,
+        0x0046_9860,
+        crate::save::refs::is_created_id(e, Ptr::new(handler), id)
+    ) {
+        let object = word_at(e, package, EXTRA_PAYLOAD);
+        e.vcall(object, SLOT_158, &args![]);
+    }
+    let target = word_at(e, package, PACKAGE_TARGET);
+    if target != 0 {
+        let form = form_as(e, target, RTTI_TES_OBJECT_REFR);
+        e.mem.set_u32(package.wrapping_add(PACKAGE_TARGET), form);
+    }
+    let target = word_at(e, package, PACKAGE_TARGET);
+    let object = word_at(e, package, EXTRA_PAYLOAD);
+    typed_call!(
+        forms::FAMILY,
+        0x0067_77b0,
+        forms::package_place::calculate_procedure_type(e, object, target)
+    );
+}
+
+/// [`init_loaded`]'s followers: each resolved to an actor through a local, or removed (the walk
+/// stays on the node, which now holds the next item).
+fn fix_followers_loaded(e: &mut Engine, this: u32) {
+    let holder = typed_call!(
+        crate::dispatch::FAMILY,
+        0x0042_2700,
+        crate::dispatch::extra::followers(e, Ptr::new(this))
+    )
+    .addr();
+    if holder == 0 {
+        return;
+    }
+    let mut node = word_at(e, holder, EXTRA_PAYLOAD);
+    e.with_stack(4, |e, cast| {
+        let cast = cast.addr();
+        while node != 0 && !node_empty(e, node) {
+            e.mem.set_u32(cast, 0);
+            let item = node_item(e, node);
+            if item != 0 {
+                let actor = form_as(e, item, RTTI_ACTOR);
+                e.mem.set_u32(cast, actor);
+            }
+            if e.mem.u32(cast) == 0 {
+                e.call(LIST_REMOVE_HEAD, &args![node]);
+            } else {
+                node_store(e, node, cast);
+                node = node_next(e, node);
+            }
+        }
+    });
+}
+
+/// [`init_loaded`]'s dropped items of an old save: each resolved to a reference through a local and
+/// told about `reference`, or removed.
+fn fix_dropped_items(e: &mut Engine, this: u32, reference: u32) {
+    let mut node = typed_call!(FAMILY, 0x0041_df90, links::dropped_item_list(e, this));
+    let mut previous = 0u32;
+    e.with_stack(8, |e, locals| {
+        let cast = locals.addr();
+        let removed = cast.wrapping_add(4);
+        while node != 0 && !node_empty(e, node) {
+            let item = node_item(e, node);
+            e.mem.set_u32(cast, item);
+            if item != 0 {
+                let form = form_as(e, item, RTTI_TES_OBJECT_REFR);
+                e.mem.set_u32(cast, form);
+            }
+            if e.mem.u32(cast) != 0 {
+                node_store(e, node, cast);
+                let form = e.mem.u32(cast);
+                let list = reference_extra_list(form);
+                typed_call!(
+                    FAMILY,
+                    0x0041_de40,
+                    links::add_dropped_item(e, list, reference)
+                );
+                previous = node;
+                node = node_next(e, node);
+            } else if previous == 0 {
+                e.call(LIST_REMOVE_HEAD, &args![node]);
+                if node_empty(e, node) {
+                    node = 0;
+                }
+            } else {
+                e.mem.set_u32(removed, item);
+                e.call(LIST_REMOVE_ITEM, &args![previous, removed]);
+                node = node_next(e, previous);
+            }
+        }
+    });
 }
 
 #[cfg(test)]

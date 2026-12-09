@@ -7,8 +7,8 @@ use super::layout::{
 };
 use super::{double_global, float_global, low_word, real, FAMILY};
 use crate::culling::layout::NiPoint3;
-use crate::dispatch;
 use crate::native::{float_precision, Real};
+use crate::{dispatch, lockfree};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_quiet, x87_quiet_bits};
@@ -124,7 +124,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const NEXT_EDGE_SLOT: u32 = 0x0097_8bc0;
 const EDGE_ASSIGN: u32 = 0x006d_bbb0;
 const SOLUTION_NODE: u32 = 0x006e_8f40;
-const TAG_INIT: u32 = 0x0044_e010;
 /// The curve segment's parameter setter (`006e7c20`).
 const SET_PARAMETER: u32 = 0x006e_7c20;
 /// The curve segment's blend of its two position-and-tangent blocks into a point (`006e7d60`).
@@ -1510,7 +1509,11 @@ pub fn segment_point(e: &mut Engine, this: Ptr, out: Ptr, parameter: f32) -> Ptr
 /// mode byte.
 pub fn tagged_new(e: &mut Engine, this: Ptr, mode: u8, value: u32) -> Ptr {
     e.mem.set_u32(this.addr(), value);
-    e.call(TAG_INIT, &args![this, u32::from(mode)]);
+    typed_call!(
+        lockfree::FAMILY,
+        0x0044_e010,
+        lockfree::node::set_mark(e, this.cast(), mode != 0)
+    );
     this
 }
 

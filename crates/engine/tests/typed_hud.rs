@@ -586,7 +586,6 @@ fn compass_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     let target_list = list(e, &targets);
     e.register_double(0x0095_2ba0, move |_, _| ret(target_list));
     e.register_double(0x005c_bb70, |e, a| ret(e.mem.u32(a[0])));
-    e.register_double(0x0040_1170, |e, a| ret(u32::from(e.mem.u8(a[0] + 4))));
     let shown_byte = e.mem.alloc(4);
     e.mem.set_u8(shown_byte, 1);
     e.register_double(0x0040_8d60, move |_, _| ret(shown_byte));

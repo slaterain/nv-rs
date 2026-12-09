@@ -36,3 +36,20 @@ pub fn assign(e: &mut Engine, this: Ptr<Holder>, other: Ptr<Holder>) -> Ptr<Hold
     }
     this
 }
+
+// Typed from 0044e370
+/// A counted pointer made from a holder (`NiPointer<T>`'s copy constructor, one body for every `T`;
+/// `thiscall(source)`, answers `this`): the object copied and, if any, counted (`0092c870`).
+pub fn copy_pointer(e: &mut Engine, this: Ptr<Holder>, source: Ptr<Holder>) -> Ptr<Holder> {
+    let object = e.get(source, Holder::object);
+    e.set(this, Holder::object, object);
+    let held = e.get(this, Holder::object);
+    if !held.is_null() {
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0092_c870,
+            crate::cell_refs::queue::add_ref(e, held.addr())
+        );
+    }
+    this
+}

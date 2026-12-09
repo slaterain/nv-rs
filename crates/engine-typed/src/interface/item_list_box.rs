@@ -107,8 +107,6 @@ const ITEM_HAS_MODS: u32 = 0x004b_d820;
 const ITEM_CONSTRUCT: u32 = 0x0076_b630;
 const ITEM_COPY: u32 = 0x004b_c810;
 const STRING_LENGTH: u32 = 0x0044_a670;
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const MODDED_SUFFIX: u32 = 0x0103_45e8;
 /// The cast's source (`TESForm`) and targets (`TESFullName`, `TESHealthForm`) type descriptors.
@@ -784,16 +782,28 @@ pub fn fn_00719ef0(
                         let characters = name_characters(e, name);
                         let length = e.call(STRING_LENGTH, &args![characters]).u32();
                         let characters = name_characters(e, name);
-                        e.call(
-                            STRING_COPY,
-                            &args![buffer, length.wrapping_add(1), characters],
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d30,
+                            crate::crt::game_wrappers::strcpy_s(
+                                e,
+                                Ptr::new(buffer),
+                                length.wrapping_add(1),
+                                Ptr::new(characters)
+                            )
                         );
                         length
                     };
                     if e.call(ITEM_HAS_MODS, &args![item]).u8() != 0 {
-                        e.call(
-                            STRING_APPEND,
-                            &args![buffer, length.wrapping_add(2), MODDED_SUFFIX],
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d50,
+                            crate::crt::game_wrappers::strcat_s(
+                                e,
+                                Ptr::new(buffer),
+                                length.wrapping_add(2),
+                                Ptr::new(MODDED_SUFFIX)
+                            )
                         );
                     }
                     if split != 0 {

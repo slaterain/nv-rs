@@ -142,9 +142,8 @@ const STRING_SET: u32 = 0x0040_37f0;
 const STRING_CLEAR: u32 = 0x0040_37d0;
 const STRING_COPY: u32 = 0x0043_8470;
 const STRING_LENGTH: u32 = 0x0040_48e0;
-/// The `strcmp` and `strcpy_s` wrappers (`cdecl`).
+/// The `strcmp` wrapper (`cdecl`).
 const STRCMP: u32 = 0x0040_8b20;
-const STRCPY_S: u32 = 0x0040_6d30;
 /// The empty C string `ExtraActivateRef`'s constructor sets its text to.
 const EMPTY_STRING: u32 = 0x0101_1584;
 /// The rag doll data's destructor body and compare (`thiscall(data, other)`).
@@ -1425,7 +1424,11 @@ pub fn last_sequence_new(e: &mut Engine, this: u32, name: u32) -> u32 {
     let size = length.wrapping_add(1);
     let buffer = e.call(OPERATOR_NEW, &args![size]).u32();
     e.mem.set_u32(this.wrapping_add(EXTRA_PAYLOAD), buffer);
-    e.call(STRCPY_S, &args![buffer, size, name]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d30,
+        crate::crt::game_wrappers::strcpy_s(e, Ptr::new(buffer), size, Ptr::new(name))
+    );
     this
 }
 

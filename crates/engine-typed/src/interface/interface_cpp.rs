@@ -2117,8 +2117,6 @@ const HUD_HIDE_SUBTITLE: u32 = 0x0077_5920;
 /// `HUDMainMenu::SetRegionText` (Xbox PDB, `cdecl`): a pointer to a
 /// 0x10c-byte request (a word, a 260-byte text, a flag byte at `+0x108`).
 const HUD_SET_REGION_TEXT: u32 = 0x0077_28f0;
-/// `strcpy_s(buffer, size, text)` (`00406d30`, `cdecl`).
-const STRING_COPY_BOUNDED: u32 = 0x0040_6d30;
 /// `StartMenu::Create(first, second)` (Xbox PDB, `cdecl`).
 const START_MENU_CREATE: u32 = 0x007c_b7d0;
 /// `LockPickMenu::Create` (Xbox PDB, `cdecl`, three words).
@@ -2511,7 +2509,16 @@ pub fn fn_00705420(e: &mut Engine, region: u32, text_a: u32, text_b: u32, flag: 
                 if text_a == 0 {
                     e.mem.set_u8(buffer, 0);
                 } else {
-                    e.call(STRING_COPY_BOUNDED, &args![buffer, 0x104u32, text_a]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(buffer),
+                            0x104u32,
+                            Ptr::new(text_a)
+                        )
+                    );
                 }
                 e.call(HUD_SET_REGION_TEXT, &args![request]);
             });

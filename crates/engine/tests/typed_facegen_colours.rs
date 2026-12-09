@@ -40,6 +40,17 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::facegen::{self, colours, vectors};
 
+/// Natives of other families this file's typed code reaches with `typed_call!`; their own
+/// differential tests run them.
+const BATCH_NATIVES: &[u32] = &[
+    0x0040_6ce0,
+    0x0040_6d30,
+    0x0040_6d50,
+    0x0044_10f0,
+    0x0044_d670,
+    0x0044_d6c0,
+];
+
 /// The colour vector's constructor (`thiscall`) and its `_Buy` (`thiscall`: the element count).
 const VECTOR_CONSTRUCT: u32 = 0x0065_c750;
 const VECTOR_BUY: u32 = 0x0065_d0d0;
@@ -178,18 +189,21 @@ fn facegen_colours_sizes() {
     let raw = |e: &mut Engine, case: &Case| vec![raw_vector(e, case.word(0))];
     let kinds = [Input::Of(&[0, 1, 2, 3, 4, 5])];
     Diff::new(entry!(0x0064_dc30, colours::size(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&kinds)
         .setup(raw)
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_e300, colours::capacity(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&kinds)
         .setup(raw)
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_de90, colours::max_size(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
@@ -197,12 +211,14 @@ fn facegen_colours_sizes() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_e2d0, colours::allocator_max_size(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&kinds)
         .setup(raw)
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_db00, colours::is_empty(Ptr) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&kinds)
         .setup(raw)
@@ -213,6 +229,7 @@ fn facegen_colours_sizes() {
 #[test]
 fn facegen_colours_element() {
     Diff::new(entry!(0x0064_db20, colours::element(Ptr, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&[
             Input::Of(&[2, 0, 4]),
@@ -231,6 +248,7 @@ fn facegen_colours_element() {
 #[test]
 fn facegen_colours_assign() {
     Diff::new(entry!(0x0064_dcf0, colours::assign(Ptr, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .family(&leaf::LEAVES)
         .ignore_calls(&IN_PLACE)
@@ -262,6 +280,7 @@ fn facegen_colours_assign() {
 #[test]
 fn facegen_colours_resize_and_clear() {
     Diff::new(entry!(0x0064_db50, colours::resize_to(Ptr, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&[Input::Of(&[0, 2, 3, 5]), Input::Of(&[3, 0, 9])])
@@ -275,6 +294,7 @@ fn facegen_colours_resize_and_clear() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_db70, colours::clear(Ptr)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -311,6 +331,7 @@ fn facegen_colours_erase() {
         0x0064_dc50,
         colours::erase(Ptr, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
     .ignore_calls(&IN_PLACE)
@@ -375,6 +396,7 @@ fn facegen_colours_insert() {
         0x0064_df50,
         colours::insert_copies(Ptr, u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
     .ignore_calls(&IN_PLACE)
@@ -386,6 +408,7 @@ fn facegen_colours_insert() {
         0x0064_deb0,
         colours::insert(Ptr, u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
     .ignore_calls(&IN_PLACE)
@@ -431,6 +454,7 @@ fn facegen_colours_iterators() {
         vec![iterator(e, case.word(0))]
     };
     Diff::new(entry!(0x0064_dda0, colours::iterator_read(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .family(&leaf::LEAVES)
         .inputs(&kinds)
@@ -438,6 +462,7 @@ fn facegen_colours_iterators() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_ddf0, colours::iterator_step(Ptr) -> Ptr))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .family(&leaf::LEAVES)
         .inputs(&kinds)
@@ -445,6 +470,7 @@ fn facegen_colours_iterators() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_dbd0, colours::iterator_element(Ptr) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .family(&leaf::LEAVES)
         .inputs(&kinds)
@@ -455,6 +481,7 @@ fn facegen_colours_iterators() {
         0x0064_dbf0,
         colours::iterator_post_step(Ptr, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
     .inputs(&[kinds[0], Input::Of(&[0, 0x1234])])
@@ -474,11 +501,13 @@ fn facegen_colours_iterators() {
         vec![iterator]
     };
     Diff::new(entry!(0x0064_de50, colours::iterator_construct(Ptr) -> Ptr))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .setup(words)
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_de70, colours::iterator_base_construct(Ptr) -> Ptr))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .setup(words)
         .run()
@@ -498,6 +527,7 @@ const ALLOCATED: [u32; 5] = [0, 1, 5, 0x1000_0000, u32::MAX];
 #[test]
 fn facegen_colours_storage() {
     Diff::new(entry!(0x0064_df30, colours::allocate(Ptr, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&[Input::Of(&ALLOCATED)])
         .setup(|e, case: &Case| {
@@ -508,6 +538,7 @@ fn facegen_colours_storage() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_e430, colours::allocate_elements(u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&[Input::Of(&ALLOCATED), Input::Of(&[0, 7])])
         .setup(|e, case: &Case| {
@@ -519,6 +550,7 @@ fn facegen_colours_storage() {
         .assert_same();
     // A block of `operator new`'s, or none, with a count not read.
     Diff::new(entry!(0x0064_df10, colours::deallocate(Ptr, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&[Input::Flag, Input::Of(&[3, 0])])
         .setup(|e, case: &Case| {
@@ -603,6 +635,7 @@ fn facegen_colours_copies() {
     };
     let ignored = in_place_but(&IN_PLACE, 0x0064_e380);
     Diff::new(entry!(0x0064_e380, colours::copy(u32, u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&ignored)
         .inputs(&kinds)
@@ -614,6 +647,7 @@ fn facegen_colours_copies() {
         0x0064_e5a0,
         colours::copy_random_access(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -624,12 +658,14 @@ fn facegen_colours_copies() {
         0x0064_e7f0,
         colours::copy_loop(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .inputs(&kinds)
     .setup(six)
     .run()
     .assert_same();
     Diff::new(entry!(0x0064_e480, colours::ucopy(Ptr, u32, u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
@@ -645,6 +681,7 @@ fn facegen_colours_copies() {
         0x0064_e630,
         colours::uninitialized_copy(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -656,6 +693,7 @@ fn facegen_colours_copies() {
         0x0064_e840,
         colours::uninitialized_copy_dispatch(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -667,6 +705,7 @@ fn facegen_colours_copies() {
         0x0064_e920,
         colours::uninitialized_copy_checked(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -678,6 +717,7 @@ fn facegen_colours_copies() {
         0x0064_e9c0,
         colours::uninitialized_copy_loop(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -696,6 +736,7 @@ fn facegen_colours_backward_copies() {
         words
     };
     Diff::new(entry!(0x0064_e4e0, colours::copy_backward(u32, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
@@ -707,6 +748,7 @@ fn facegen_colours_backward_copies() {
         0x0064_e6c0,
         colours::copy_backward_dispatch(u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -718,6 +760,7 @@ fn facegen_colours_backward_copies() {
         0x0064_e860,
         colours::copy_backward_random_access(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&kinds)
@@ -728,6 +771,7 @@ fn facegen_colours_backward_copies() {
         0x0064_e980,
         colours::copy_backward_loop(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .inputs(&kinds)
     .setup(six)
@@ -761,6 +805,7 @@ fn fill_words(e: &mut Engine, kind: u32) -> Vec<u32> {
 fn facegen_colours_fills() {
     let kinds = [Input::Of(&[0, 1, 2, 3])];
     Diff::new(entry!(0x0064_e4b0, colours::fill_range(u32, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
@@ -768,6 +813,7 @@ fn facegen_colours_fills() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0064_e680, colours::fill_loop(u32, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .inputs(&kinds)
         .setup(|e, case: &Case| fill_words(e, case.word(0)))
@@ -808,6 +854,7 @@ fn facegen_colours_constructions() {
     ];
     let ufill = |inputs: &[Input]| {
         Diff::new(entry!(0x0064_e340, colours::ufill(Ptr, u32, u32, u32) -> u32))
+            .goes_by_address(BATCH_NATIVES)
             .family(&facegen::FACEGEN)
             .ignore_calls(&IN_PLACE)
             .inputs(inputs)
@@ -826,6 +873,7 @@ fn facegen_colours_constructions() {
         0x0064_e550,
         colours::uninitialized_fill_n(u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&inputs)
@@ -840,6 +888,7 @@ fn facegen_colours_constructions() {
         0x0064_e710,
         colours::fill_n_loop(u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&inputs)
@@ -851,6 +900,7 @@ fn facegen_colours_constructions() {
     .assert_same();
     let ignored = in_place_but(&IN_PLACE, 0x0064_e7d0);
     Diff::new(entry!(0x0064_e7d0, colours::construct(Ptr, u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&ignored)
         .inputs(&inputs[..2])
@@ -862,6 +912,7 @@ fn facegen_colours_constructions() {
         .assert_same();
     let ignored = in_place_but(&IN_PLACE, 0x0064_e8c0);
     Diff::new(entry!(0x0064_e8c0, colours::construct_at(u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&ignored)
         .inputs(&inputs[..2])
@@ -876,6 +927,7 @@ fn facegen_colours_destroys() {
     let inputs = [Input::Of(&[0x30, 0])];
     let ignored = in_place_but(&IN_PLACE, 0x0064_dee0);
     Diff::new(entry!(0x0064_dee0, colours::destroy(Ptr, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&ignored)
         .inputs(&inputs)
@@ -887,6 +939,7 @@ fn facegen_colours_destroys() {
         .assert_same();
     let ignored = in_place_but(&IN_PLACE, 0x0064_e3f0);
     Diff::new(entry!(0x0064_e3f0, colours::destroy_range(u32, u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .ignore_calls(&ignored)
         .inputs(&inputs)
@@ -901,6 +954,7 @@ fn facegen_colours_destroys() {
         0x0064_e600,
         colours::destroy_loop(u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .family(&facegen::FACEGEN)
     .ignore_calls(&ignored)
     .inputs(&inputs)
@@ -950,6 +1004,7 @@ fn six_vector(e: &mut Engine, state: u32, size: u32) -> u32 {
 #[test]
 fn facegen_six_vector_tidy() {
     Diff::new(entry!(0x0065_f430, vectors::tidy(Ptr)))
+        .goes_by_address(BATCH_NATIVES)
         .family(&facegen::FACEGEN)
         .family(&leaf::LEAVES)
         .ignore_calls(&TIDY_IGNORED)

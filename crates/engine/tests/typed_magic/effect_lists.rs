@@ -103,6 +103,16 @@ fn append(e: &mut Engine, list: u32, item: u32) {
 }
 
 /// The exe's pages and the stand-ins.
+/// The crt family's addresses: the tests that stand in its game wrappers (`00406cc0` to
+/// `00406d50`) send the family by address, its members running translated on both sides.
+fn crt_members() -> Vec<u32> {
+    (crt::CRT.funcs)().iter().map(|f| f.0).collect()
+}
+
+/// The actor value infos' table and how many of its entries the tests fill.
+const ACTOR_VALUE_INFOS: u32 = 0x011d_61c8;
+const ACTOR_VALUE_COUNT: u32 = 0x80;
+
 fn world(e: &mut Engine) {
     for page in [
         0x0101_2000,
@@ -301,16 +311,28 @@ fn world(e: &mut Engine) {
         put_string(e, a[0], b"v");
         ret(1)
     });
-    // The actor values: odd ones negate, their abbreviation is a pointer.
-    e.register(0x0040_6d70, |_, a| ret(u32::from(a[0] & (a[1] >> 9) != 0)));
+    // The actor values: odd ones negate (their info's flag word at +0x44 has 0x200; the magic
+    // family's `00406d70` reads it), their abbreviation is a pointer.
+    e.map(ACTOR_VALUE_INFOS & !0xfff, 0x1000);
+    let (even, odd) = (e.mem.alloc(0x48), e.mem.alloc(0x48));
+    e.mem.set_u32(even + 0x44, !0x200);
+    e.mem.set_u32(odd + 0x44, 0x200);
+    for index in 0..ACTOR_VALUE_COUNT {
+        let info = if index & 1 != 0 { odd } else { even };
+        e.mem.set_u32(ACTOR_VALUE_INFOS + 4 * index, info);
+    }
     e.register(0x0066_eb00, |_, a| ret(STRINGS + 0x800 + a[0]));
-    // The duration's whole part, as a float and as an integer.
-    e.register(0x0040_6cc0, |_, a| {
-        st0(f64::from(f32::from_bits(a[0])).trunc())
-    });
-    e.register(0x0040_6d90, |_, a| {
-        ret(engine_core::x87::fistp(f64::from(f32::from_bits(a[0]))) as u32)
-    });
+    // The duration's whole part (`00406cc0`, through the runtime's `floor`) and its rounding
+    // (`00406d90`) run as they are, the crt family's: `floor`'s constants where the exe has them
+    // (`__sse2_available`, on the mapped page at `01270a6c`, stays 0: its x87 body).
+    e.map(0x010f_1000, 0x1000);
+    e.map(0x011c_2000, 0x1000);
+    e.mem.set_u64(0x010f_1f30, 1.0f64.to_bits());
+    e.mem.set_u64(0x010f_1f40, 0x433);
+    e.mem.set_u64(0x010f_1f50, (-1.0f64).to_bits());
+    e.mem.set_u64(0x010f_1f60, (-0.0f64).to_bits());
+    e.mem.set_u64(0x010f_1f70, 0x7ff);
+    e.mem.set_u16(0x011c_2408, 0x173f);
     // The player's multipliers and the entry points (which double the float they are given). The
     // food multiplier takes -5 and 10 to -4.9999995 and 9.999999 at 24 bits but to -5 and 10 at 53
     // (a tie the float rounds to even), so `_ftol2` gives a different magnitude under each control
@@ -920,7 +942,7 @@ fn magic_effect_list_costliest_effect() {
         list::costliest_effect(Ptr<list::EffectItemList>, u32, u8) -> u32
     ))
     .magic()
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .inputs(&[
         Input::Of(WITHOUT_NULLS),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -943,7 +965,7 @@ fn magic_effect_list_associated_skill() {
         list::associated_skill(Ptr<list::EffectItemList>) -> u32
     ))
     .magic()
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .inputs(&[Input::Of(WITHOUT_NULLS)])
     .setup(|e, case| {
         let (_, list) = the_list(e, case);
@@ -985,8 +1007,8 @@ fn magic_effect_list_build_menu_string() {
         list::build_menu_string(Ptr<list::EffectItemList>, u32, u32)
     ))
     .magic()
-    .family(&crt::CRT)
-    .goes_by_address(&[0x007e_0b20, 0x0040_6de0])
+    .goes_by_address(&crt_members())
+    .goes_by_address(&[0x007e_0b20, 0x0040_6de0, 0x0040_6db0])
     .inputs(&[
         Input::Of(VARIANTS),
         Input::Of(&[0, 1]),

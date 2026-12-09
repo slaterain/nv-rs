@@ -51,7 +51,6 @@ const UNWRAP: u32 = 0x0043_b1d0;
 /// the message), `_CxxThrowException` (`00ec7894`: the object and its throw information) and
 /// `std::bad_alloc`'s throw information.
 const OPERATOR_NEW: u32 = 0x0040_1000;
-const BAD_ALLOC_CONSTRUCT: u32 = 0x0044_d6c0;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
 /// The string from a C string (`0044a4c0`, `thiscall`), `std::length_error`'s constructor
@@ -92,8 +91,6 @@ const BYTE_VECTOR_SIZE: u32 = 0x0065_cc50;
 /// fixture doubles under this family (so it stays a translation, as do the byte vector's
 /// constructor `00657b50` and release `00657f60` that fixture doubles too).
 const ALLOCATE_BYTE_ELEMENTS: u32 = 0x0065_fa30;
-/// The container proxy's allocation (`0044d670`, `cdecl`: count and hint).
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// The face-gen memory manager's free (`00aa4060`, `thiscall` on `011f6238`: the block).
 const MEMORY_MANAGER_FREE: u32 = 0x00aa_4060;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
@@ -614,7 +611,11 @@ pub fn destroy_range_b(e: &mut Engine, first: u32, last: u32, allocator: u32) {
 pub fn allocate_six_elements(e: &mut Engine, count: u32, _hint: u32) -> u32 {
     if count != 0 && u32::MAX / count < 6 {
         e.with_stack(0xc, |e, exception| {
-            e.call(BAD_ALLOC_CONSTRUCT, &args![exception, 0u32]);
+            let _: Ptr = typed_call!(
+                crate::lockfree::FAMILY,
+                0x0044_d6c0,
+                crate::lockfree::library::bad_alloc_construct(e, exception, 0)
+            );
             e.call(CXX_THROW_EXCEPTION, &args![exception, BAD_ALLOC_THROW_INFO]);
         });
     }
@@ -1599,7 +1600,7 @@ pub fn resize_morphs(e: &mut Engine, this: Ptr, count: u32) {
 /// `0044d670(1, 0)`, pointing back at the vector; 0 when the allocation fails) at +0, then `buy`
 /// of 0 elements.
 fn construct_with_proxy(e: &mut Engine, this: Ptr, buy: fn(&mut Engine, Ptr)) -> Ptr {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = typed_call!(crate::lockfree::FAMILY, 0x0044_d670, crate::lockfree::library::allocate_words(e, 1); words 1u32, 0u32);
     if proxy != 0 {
         e.mem.set_u32(proxy, this.addr());
     }

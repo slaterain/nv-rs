@@ -67,7 +67,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const LENGTH_ERROR: u32 = 0x0065_f640;
 /// `std::bad_alloc`'s constructor (`0044d6c0`, `thiscall`: the message, 0), its throw information
 /// (`01140ef8`) and `_CxxThrowException` (`00ec7894`, the object and the throw information).
-const BAD_ALLOC_CONSTRUCT: u32 = 0x0044_d6c0;
 const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// The allocator's `max_size` (`0064e2d0`), a constant.
@@ -435,7 +434,11 @@ pub fn allocate(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
 pub fn allocate_elements(e: &mut Engine, count: u32, _unused: u32) -> u32 {
     if count != 0 && u32::MAX / count < 0x10 {
         e.with_stack(0xc, |e, exception| {
-            e.call(BAD_ALLOC_CONSTRUCT, &args![exception, 0u32]);
+            let _: Ptr = typed_call!(
+                crate::lockfree::FAMILY,
+                0x0044_d6c0,
+                crate::lockfree::library::bad_alloc_construct(e, exception, 0)
+            );
             e.call(CXX_THROW_EXCEPTION, &args![exception, BAD_ALLOC_THROW_INFO]);
         });
         unreachable!("_CxxThrowException does not return (00ec7894)");

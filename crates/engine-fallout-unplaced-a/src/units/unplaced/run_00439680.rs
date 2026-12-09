@@ -99,15 +99,15 @@ pub fn fn_004396e0(e: &mut Engine, reference: Ptr) -> u32 {
         // The matrix buffer is a local of the frame, alive until the function returns.
         e.with_stack(0x24, |e, buffer| {
             let matrix = e.call(GET_ORIENTATION, &args![reference, buffer]).u32();
-            fn_004396b0(e, Ptr::new(shape), Ptr::new(matrix));
+            e.call(0x0043_96b0, &args![shape, matrix]);
         });
         let extent = e.call(GET_HALF_EXTENT, &args![reference]).u32();
-        fn_00439680(e, Ptr::new(shape), Ptr::new(extent));
+        e.call(0x0043_9680, &args![shape, extent]);
         shape
     } else {
         let shape = construct(e, 0x24, MULTI_BOUND_AABB);
         let extent = e.call(GET_HALF_EXTENT, &args![reference]).u32();
-        fn_00439680(e, Ptr::new(shape), Ptr::new(extent));
+        e.call(0x0043_9680, &args![shape, extent]);
         shape
     };
     let word = e.vcall(reference.addr(), 0x1f4, &args![]).u32();

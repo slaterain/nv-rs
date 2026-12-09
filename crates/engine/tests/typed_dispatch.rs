@@ -21,6 +21,9 @@ use engine_typed::scene::passes;
 
 // Batch 11 of the scene lane: the set-up's, the culling walk's and the scene update's small by-address
 // callees.
+// Batch unplaced-a-002: the small form functions and the string map at the start of the exe.
+#[path = "typed_dispatch/form_words.rs"]
+mod form_words;
 #[path = "typed_dispatch/scene_frame.rs"]
 mod scene_frame;
 // Batch 10 of the scene lane: the maths, the shared helpers, `GetExtraData` and SpeedTree's leaves.

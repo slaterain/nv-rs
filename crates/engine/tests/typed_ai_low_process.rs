@@ -425,6 +425,7 @@ const OWNER_DOUBLES_5: &[(u32, &[u32])] = &[
 /// The fifth part's typed callees of families its tests do not run (`00418b70`, the extra data
 /// list's package start location, under the start location's point).
 const BY_ADDRESS_5: &[u32] = &[
+    0x0040_1170,
     0x0041_8660,
     0x0042_1c30,
     0x0041_c8d0,

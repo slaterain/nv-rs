@@ -18,11 +18,9 @@ const QUEUE_BASE_CTOR: u32 = 0x0044_d7f0;
 const QUEUE_BASE_DTOR: u32 = 0x0044_b4b0;
 const REFS_LIST_CTOR: u32 = 0x0096_a2d0;
 const QUEUE_THREAD_INTERFACE: u32 = 0x0044_9f80;
-const QUEUE_INTERFACE_CTOR: u32 = 0x0044_cd00;
 const QUEUE_INTERFACE_MANAGER_CTOR: u32 = 0x006c_73b0;
 const QUEUE_INTERFACE_DESTROY: u32 = 0x006c_75c0;
 const QUEUE_INTERFACE_FREE_BATCH: u32 = 0x006c_7610;
-const QUEUE_MANAGER_RELEASE: u32 = 0x0044_e360;
 const SPIN_LOCK_LOCK: u32 = 0x0040_fbf0;
 const SPIN_LOCK_UNLOCK: u32 = 0x0040_fba0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -155,11 +153,18 @@ pub fn allocate_interface(e: &mut Engine, this: Ptr, index: u32) -> u32 {
             .mem
             .u32(this.addr() + P_REFERENCED_NODES)
             .wrapping_add(index.wrapping_shl(1).wrapping_mul(4));
-        e.call(
-            QUEUE_INTERFACE_CTOR,
-            &args![block, this.addr(), slots, slots.wrapping_add(4)],
-        )
-        .u32()
+        let made: Ptr<lockfree::layout::QueueInterface> = typed_call!(
+            lockfree::FAMILY,
+            0x0044_cd00,
+            lockfree::queue::construct_interface(
+                e,
+                Ptr::new(block),
+                this.cast(),
+                Ptr::new(slots),
+                Ptr::new(slots.wrapping_add(4))
+            )
+        );
+        made.addr()
     })
 }
 
@@ -365,7 +370,11 @@ pub fn interface_manager_dtor(e: &mut Engine, this: Ptr) {
     let entries = e.mem.u32(this.addr() + 8);
     e.call(OPERATOR_DELETE, &args![entries]);
     let word_at_4 = e.mem.u32(this.addr() + 4);
-    e.call(QUEUE_MANAGER_RELEASE, &args![word_at_4]);
+    typed_call!(
+        lockfree::FAMILY,
+        0x0044_e360,
+        lockfree::manager::tls_free(e, word_at_4)
+    );
 }
 
 // Typed from 006c7170

@@ -19,8 +19,6 @@ fn copy_float(e: &mut Engine, to: u32, from: u32) {
     e.mem.set_u32(to, x87_quiet_bits(e.mem.u32(from)));
 }
 
-/// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// State and exit callback for the static random generator in `00b40c80`.
 const RANDOM_STATIC: u32 = 0x011f_8f04;
 const RANDOM_GUARD: u32 = 0x011f_8f08;
@@ -734,7 +732,7 @@ fn set_bit_at(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index: u
 /// Stores the proxy (or zero) in the vector's first word and buys room for no elements
 /// (`00b41c80`). Returns `this`.
 pub fn construct_pair_vector(e: &mut Engine, this: Ptr) -> Ptr {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     let stored = if proxy == 0 {
         0
     } else {

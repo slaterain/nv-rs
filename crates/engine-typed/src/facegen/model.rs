@@ -190,9 +190,7 @@ const MESH_TIMER: (u32, u32) = (0x38, 0x11e);
 /// `0065a840`: the mesh's name (`006505d0`, `thiscall` on the model), `strcpy_s`, `strrchr`,
 /// `strcat_s` (`cdecl`), `".egt"`, the buffer's size and `0065c2c0` (`thiscall` on the model).
 const MESH_NAME: u32 = 0x0065_05d0;
-const STRCPY_S: u32 = 0x0040_6d30;
 const STRRCHR: u32 = 0x0040_ab30;
-const STRCAT_S: u32 = 0x0040_6d50;
 const EGT_EXTENSION: u32 = 0x0106_5b90;
 const NAME_BUFFER: u32 = 0x104;
 const LOAD_EGT_DATA: u32 = 0x0065_c2c0;
@@ -932,11 +930,24 @@ pub fn texture_from_mesh_name(e: &mut Engine, this: Ptr) {
     }
     e.with_stack(NAME_BUFFER, |e, buffer| {
         let buffer = buffer.addr();
-        e.call(STRCPY_S, &args![buffer, NAME_BUFFER, name]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d30,
+            crate::crt::game_wrappers::strcpy_s(e, Ptr::new(buffer), NAME_BUFFER, Ptr::new(name))
+        );
         let dot = e.call(STRRCHR, &args![buffer, u32::from(b'.')]).u32();
         if dot != 0 {
             e.mem.set_u8(dot, 0);
-            e.call(STRCAT_S, &args![buffer, NAME_BUFFER, EGT_EXTENSION]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x0040_6d50,
+                crate::crt::game_wrappers::strcat_s(
+                    e,
+                    Ptr::new(buffer),
+                    NAME_BUFFER,
+                    Ptr::new(EGT_EXTENSION)
+                )
+            );
             typed_call!(FAMILY, 0x0065_a760, load_texture_data(e, this, buffer));
             e.call(LOAD_EGT_DATA, &args![this]);
         }

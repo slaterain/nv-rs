@@ -16,7 +16,7 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::magic::{
     self, effect_setting as setting, effect_setting_collection as collection,
 };
-use engine_typed::{animation, crt, multibound, pathing};
+use engine_typed::{animation, crt, dispatch, multibound, pathing};
 
 use crate::rtti_records::Rtti;
 
@@ -477,6 +477,7 @@ impl Settings for Diff {
     fn settings(self) -> Diff {
         self.family(&magic::MAGIC)
             .family(&leaf::LEAVES)
+            .family(&dispatch::DISPATCH)
             .goes_by_address(FORMS_BY_ADDRESS)
             .max_calls(2_000)
     }
@@ -1340,4 +1341,62 @@ fn magic_create_default_effects() {
         })
         .run()
         .assert_same();
+}
+
+/// Where the save size's tests count `00403e60`'s calls.
+const FLAG_TESTS: u32 = PAGE + 0xf10;
+
+#[test]
+fn magic_save_size() {
+    // Save-game blocks or none; each list shape (the walk stops at a null item); the debug switch's
+    // byte clear or set; no record being saved, or one whose form is in the table.
+    Diff::new(entry!(0x0040_8c30, collection::save_size() -> u32))
+        .settings()
+        .family(&engine_typed::game_update::GAME_UPDATE)
+        .family(&multibound::MULTIBOUND)
+        .max_cases(2 * 5 * 2 * 2)
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Flag,
+            Input::Flag,
+        ])
+        .setup(|e, c| {
+            world(e);
+            e.map(0x011d_e000, 0x1000);
+            e.map(0x0120_2000, 0x1000);
+            let save = block_of_6b(e, 0x100);
+            e.mem.set_u32(0x011d_e45c, save);
+            let blocks = c.word(0);
+            e.register_double(0x0086_2110, move |_, _| ret(0x6b6b_6b00 | blocks));
+            e.register(0x0040_3e60, |e, a| {
+                let n = e.mem.u32(FLAG_TESTS);
+                e.mem.set_u32(FLAG_TESTS, n + 1);
+                logged(e, 0x3e60, a);
+                ret(0x6b6b_6b00 | (e.mem.u32(a[0] + 0x10) & 1))
+            });
+            list(e, EFFECT_SETTINGS, c.word(1));
+            e.mem.set_u8(0x011d_e4e8 + 4, c.word(2) as u8 * 0x6b);
+            if c.word(3) != 0 {
+                let form = effect(e, 0x0200_0abc, 5);
+                add_form(e, 0x0200_0abc, form);
+                let record = block_of_6b(e, 0x10);
+                e.mem.set_u32(record, 0x0200_0abc);
+                e.mem.set_u32(save + 0x88, record);
+            } else {
+                e.mem.set_u32(save + 0x88, 0);
+            }
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `n` bytes of `0x6b`.
+fn block_of_6b(e: &mut Engine, n: u32) -> u32 {
+    let at = e.mem.alloc(n);
+    for i in 0..n {
+        e.mem.set_u8(at + i, 0x6b);
+    }
+    at
 }

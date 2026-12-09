@@ -166,7 +166,6 @@ const VECTOR_DEALLOCATE: u32 = 0x0064_df10;
 /// The iterator category tag (`ECX` first, then the stack words) and `std::bad_alloc`'s
 /// constructor, `_CxxThrowException` and its type information.
 const ITERATOR_TAG: u32 = 0x0065_e750;
-const BAD_ALLOC_CONSTRUCT: u32 = 0x0044_d6c0;
 const THROW: u32 = 0x00ec_7894;
 const BAD_ALLOC_TYPE: u32 = 0x0114_0ef8;
 
@@ -1244,7 +1243,11 @@ pub fn part_destroy_range(e: &mut Engine, first: u32, last: u32, allocator: u32)
 pub fn part_allocate(e: &mut Engine, count: u32) -> u32 {
     if count != 0 && u32::MAX / count < PART {
         e.with_stack(0xc, |e, exception| {
-            e.call(BAD_ALLOC_CONSTRUCT, &args![exception, 0u32]);
+            let _: Ptr = typed_call!(
+                crate::lockfree::FAMILY,
+                0x0044_d6c0,
+                crate::lockfree::library::bad_alloc_construct(e, exception, 0)
+            );
             e.call(THROW, &args![exception, BAD_ALLOC_TYPE]);
         });
     }

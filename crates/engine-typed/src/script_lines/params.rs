@@ -13,8 +13,6 @@ use engine_core::{args, typed_call, Engine};
 
 /// The parameter types' table (8 bytes each: whether the type is a referenced object).
 const PARAMETER_TYPE_TABLE: u32 = 0x0118_cdd5;
-const FORM_TYPE_OF: u32 = 0x0040_1170;
-const FORM_FLAG_BIT_3: u32 = 0x0040_13e0;
 const MEMCPY: u32 = 0x0040_1460;
 const CONTAINER_CAN_HOLD_TYPE: u32 = 0x0048_1f30;
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
@@ -33,12 +31,20 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 
 #[inline]
 fn form_type(e: &mut Engine, form: u32) -> u32 {
-    u32::from(e.call(FORM_TYPE_OF, &args![form]).u8())
+    u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    ))
 }
 
 #[inline]
 fn compiled(e: &mut Engine, script: u32) -> bool {
-    e.call(FORM_FLAG_BIT_3, &args![script]).bool()
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_13e0,
+        crate::dispatch::form_words::flag_8(e, Ptr::new(script))
+    )
 }
 
 #[inline]

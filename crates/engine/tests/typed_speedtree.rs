@@ -43,6 +43,18 @@ use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
 use engine_typed::{crt, forms, scene};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_d670,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 // ---- The world ----
 
 /// The stand-ins' log and counters.
@@ -479,6 +491,7 @@ fn out_for(e: &mut Engine, which: u32, first: u32, second: u32, size: u32) -> u3
 fn speedtree_angle_between() {
     // The dot product of the vector and (1, 1, 1): below -1, above 1, in between, NaN.
     Diff::new(entry!(0x00b1_2720, branch::angle_between(Ptr, Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[&[Input::F32], &SWEPT[..2]]))
         .float_sweep(24)
@@ -495,6 +508,7 @@ fn speedtree_angle_between() {
 #[test]
 fn speedtree_normalize() {
     Diff::new(entry!(0x00b1_2790, branch::normalize(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[&[Input::F32], &SWEPT[..2]]))
         .float_sweep(32)
@@ -509,6 +523,7 @@ fn speedtree_normalize() {
 #[test]
 fn speedtree_cross() {
     Diff::new(entry!(0x00b1_2810, branch::cross(Ptr, Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT[..5]]))
         .float_sweep(32)
@@ -529,6 +544,7 @@ fn speedtree_vector_times_matrix() {
         0x00b1_2890,
         branch::vector_times_matrix(Ptr, Ptr, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[
         &[Input::Of(OUTS), Input::F32],
@@ -553,6 +569,7 @@ fn speedtree_matrix_times_vector() {
         0x00b1_2b50,
         branch::matrix_times_vector(Ptr, Ptr, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[
         &[Input::Of(OUTS), Input::F32],
@@ -577,6 +594,7 @@ fn speedtree_matrix_product() {
         0x00b1_2940,
         branch::matrix_product(Ptr, Ptr, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT, &SWEPT]))
     .float_sweep(32)
@@ -594,6 +612,7 @@ fn speedtree_matrix_product() {
 #[test]
 fn speedtree_identity_and_vertex() {
     Diff::new(entry!(0x00b1_2af0, branch::identity(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
@@ -603,6 +622,7 @@ fn speedtree_identity_and_vertex() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_30a0, branch::vertex_construct(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
@@ -616,6 +636,7 @@ fn speedtree_identity_and_vertex() {
 #[test]
 fn speedtree_rotate_yz() {
     Diff::new(entry!(0x00b1_2c00, branch::rotate_yz(Ptr, f32, f32)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[
             &[Input::F32, Input::F32Swept(0x4234_0000)],
@@ -634,6 +655,7 @@ fn speedtree_rotate_yz() {
 #[test]
 fn speedtree_rotate_y() {
     Diff::new(entry!(0x00b1_34d0, branch::rotate_y(Ptr, f32)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[&[Input::F32], &SWEPT]))
         .float_sweep(32)
@@ -652,6 +674,7 @@ fn speedtree_rotate_axis() {
         0x00b1_2d50,
         branch::rotate_axis(Ptr, f32, f32, f32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[&[Input::F32], &SWEPT[..3], &SWEPT]))
     .float_sweep(32)
@@ -670,6 +693,7 @@ fn speedtree_rotate_axis_from_identity() {
         0x00b1_2ec0,
         branch::rotate_axis_from_identity(Ptr, f32, f32, f32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[
         &[Input::F32Swept(0x4234_0000), Input::F32],
@@ -691,6 +715,7 @@ fn speedtree_interpolate_and_difference() {
         0x00b1_3000,
         branch::interpolate(Ptr, Ptr, Ptr, f32) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT[..6]]))
     .float_sweep(32)
@@ -707,6 +732,7 @@ fn speedtree_interpolate_and_difference() {
         0x00b1_3040,
         branch::difference_of(Ptr, Ptr, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[&[Input::Of(OUTS), Input::F32], &SWEPT[..5]]))
     .float_sweep(32)
@@ -724,6 +750,7 @@ fn speedtree_interpolate_and_difference() {
 #[test]
 fn speedtree_fast_length() {
     Diff::new(entry!(0x00b1_4230, branch::fast_length(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&inputs(&[&[Input::F32], &SWEPT[..2]]))
         .float_sweep(32)
@@ -743,6 +770,7 @@ fn rounding_normalize() {
     // each step and rounding once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_2790, branch::normalize(Ptr)))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -763,6 +791,7 @@ fn rounding_matrix_product() {
             0x00b1_2940,
             branch::matrix_product(Ptr, Ptr, Ptr) -> Ptr
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -804,6 +833,7 @@ fn rounding_rotate_axis_from_identity() {
             0x00b1_2ec0,
             branch::rotate_axis_from_identity(Ptr, f32, f32, f32, f32)
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -870,6 +900,7 @@ fn tree(e: &mut Engine, shape: u32) -> u32 {
 #[test]
 fn speedtree_construct() {
     Diff::new(entry!(0x00b1_0dc0, branch::construct(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -885,6 +916,7 @@ fn speedtree_construct() {
 #[test]
 fn speedtree_destruct() {
     Diff::new(entry!(0x00b1_0e90, branch::destruct(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -900,6 +932,7 @@ fn speedtree_collect_branches() {
     // The tree shapes (a null child stops the walk on its children's read, so shapes 0 and 1), and
     // the list with no room and with room.
     Diff::new(entry!(0x00b1_3820, branch::collect_branches(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 8])])
         .setup(|e, c| {
@@ -932,6 +965,7 @@ fn keyed_list(e: &mut Engine, keys: &[u32]) -> u32 {
 fn speedtree_int_ranges() {
     // Empty, one, three and forty keyed elements (the sort's insertion and partition paths).
     Diff::new(entry!(0x00b1_38c0, branch::whole_int_range(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 3, 40])])
         .setup(|e, c| {
@@ -949,6 +983,7 @@ fn speedtree_int_ranges() {
         0x00b1_6950,
         branch::int_range(u32, u32, u32, u32, u8) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, c| {
@@ -970,6 +1005,7 @@ fn speedtree_int_ranges() {
 #[test]
 fn speedtree_byte_vector_at() {
     Diff::new(entry!(0x00b1_5170, branch::byte_vector_at(Ptr, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 3, 4, 7, u32::MAX])])
         .setup(|e, c| {
@@ -986,6 +1022,7 @@ fn speedtree_byte_vector_at() {
 fn speedtree_vector_destructors() {
     // The children vector's destructor (with elements, empty).
     Diff::new(entry!(0x00b1_51a0, branch::destroy_vector(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -1002,12 +1039,14 @@ fn speedtree_vector_destructors() {
         .assert_same();
     // The flare vector's destructor and emptying (with storage, without).
     Diff::new(entry!(0x00b1_5210, branch::destroy_flare_vector(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(flare_vector)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_5600, branch::clear_flares(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(flare_vector)
@@ -1031,6 +1070,7 @@ fn flare_vector(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn speedtree_flare_vector_growth() {
     // `push_back` with room and without (an empty vector and a full one).
     Diff::new(entry!(0x00b1_5280, branch::push_flare(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1052,6 +1092,7 @@ fn speedtree_flare_vector_growth() {
         0x00b1_54d0,
         branch::insert_flare(Ptr, Ptr, u32, u32, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
@@ -1083,6 +1124,7 @@ fn speedtree_flare_vector_growth() {
 fn speedtree_int_vector_code() {
     // `push_back` with room and without.
     Diff::new(entry!(0x00b1_5390, branch::push_int(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1100,6 +1142,7 @@ fn speedtree_int_vector_code() {
         .assert_same();
     // `clear`, of an empty vector and of a full one.
     Diff::new(entry!(0x00b3_2350, branch::clear_ints(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -1130,6 +1173,7 @@ fn speedtree_parse_branch_parameter() {
     // An allocation that fails (`operator new` answering null), and one that works with the parsed
     // string inline or on the heap (the forms family's tidy frees it).
     Diff::new(entry!(0x00b1_3970, branch::parse_branch_parameter(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .family(&forms::FORMS)
         .ignore_calls(&FORMS_IN_PLACE)
@@ -1244,6 +1288,7 @@ fn textures() -> Vec<Vec<u32>> {
 fn speedtree_build_blossom_vectors() {
     // No textures, or the four; the index vectors empty or holding words already.
     Diff::new(entry!(0x00b1_3a40, branch::build_blossom_vectors(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, c| {
@@ -1271,6 +1316,7 @@ fn speedtree_is_blossom() {
     // The blossom level (0, 1 or 3); the node (none, a root, a branch two deep); the distance below
     // the percent or not (and NaN); the weighting against the draw.
     Diff::new(entry!(0x00b1_3b50, branch::is_blossom(Ptr, Ptr, f32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[
             Input::Of(&[0, 1, 3]),
@@ -1321,6 +1367,7 @@ fn speedtree_leaf_is_clear() {
         0x00b1_4280,
         branch::leaf_is_clear(Ptr, Ptr, u32, Ptr) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
@@ -1383,6 +1430,7 @@ fn rounding_leaf_is_clear() {
             0x00b1_4280,
             branch::leaf_is_clear(Ptr, Ptr, u32, Ptr) -> bool
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -1457,6 +1505,7 @@ fn speedtree_make_leaf() {
         0x00b1_3c10,
         branch::make_leaf(Ptr, Ptr, f32, Ptr, Ptr, Ptr, f32, i32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(LEAF_CASES),
@@ -1520,6 +1569,7 @@ fn speedtree_flare_influence() {
         0x00b1_4980,
         branch::flare_influence(Ptr, f32, f32) -> f32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(&[0x3f00_0000, 0x40a0_0000, 0x3dcc_cccd, NAN]),
@@ -1560,6 +1610,7 @@ fn rounding_flare_influence() {
             0x00b1_4980,
             branch::flare_influence(Ptr, f32, f32) -> f32
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -1580,6 +1631,7 @@ fn speedtree_wind_helpers() {
         0x00b1_4ae0,
         branch::wind_at_marker(Ptr, i32, f32, f32) -> f32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
@@ -1594,6 +1646,7 @@ fn speedtree_wind_helpers() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b1_4b10, branch::wind_blend(Ptr, f32, f32) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::F32, Input::F32Swept(0x3f4c_cccd)])
         .float_sweep(32)
@@ -1614,6 +1667,7 @@ fn rounding_wind_helpers() {
             0x00b1_4ae0,
             branch::wind_at_marker(Ptr, i32, f32, f32) -> f32
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -1624,6 +1678,7 @@ fn rounding_wind_helpers() {
         .run()
         .assert_same();
         Diff::new(entry!(0x00b1_4b10, branch::wind_blend(Ptr, f32, f32) -> f32))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -1639,6 +1694,7 @@ fn rounding_wind_helpers() {
 #[test]
 fn speedtree_random_between() {
     Diff::new(entry!(0x00b1_4e90, branch::random_between(f32, f32) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[
             Input::F32,
@@ -1659,6 +1715,7 @@ fn speedtree_random_between() {
 fn speedtree_blended_percent() {
     // No branch, a root, and chains of two and four.
     Diff::new(entry!(0x00b1_5110, branch::blended_percent(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::F32Swept(0x3f2a_aaab)])
         .float_sweep(24)
@@ -1680,6 +1737,7 @@ fn rounding_blended_percent() {
     // `(1 - p) * q + p` at the second link: 0x3f7a741a rounded each step, 0x3f7a741b once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_5110, branch::blended_percent(Ptr) -> f32))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -1731,6 +1789,7 @@ fn branch_with_vertices(e: &mut Engine, count: u32, lengths: &[u32]) -> u32 {
 fn speedtree_compute_volume() {
     // No vertex array, and one, two and four vertices.
     Diff::new(entry!(0x00b1_4b40, branch::compute_volume(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .family(&scene::SCENE)
         .inputs(&[Input::Of(&[0, 1, 2, 4])])
@@ -1749,6 +1808,7 @@ fn rounding_compute_volume() {
     // differently (0x40298d2a on main, 0x40298d29 off main).
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_4b40, branch::compute_volume(Ptr)))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .family(&scene::SCENE)
             .by(base)
@@ -1771,6 +1831,7 @@ fn speedtree_fill_branch() {
     // No vertex array, one vertex, and four with the length before the first running length,
     // inside, on one, and past the last (none above it).
     Diff::new(entry!(0x00b1_4be0, branch::fill_branch(Ptr, Ptr, f32)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[
             Input::Of(&[0, 1, 2, 4]),
@@ -1793,6 +1854,7 @@ fn rounding_fill_branch() {
     // `(length - lower) / (upper - lower)`: 0xc0a12b32 rounded each step, 0xc0a12b33 once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_4be0, branch::fill_branch(Ptr, Ptr, f32)))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -1818,6 +1880,7 @@ fn rounding_random_between() {
     // each step, 0xbe0e3512 once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_4e90, branch::random_between(f32, f32) -> f32))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -1896,6 +1959,7 @@ fn emit_ring_case(segments: &'static [u32]) {
         0x00b1_4450,
         branch::emit_ring(Ptr, Ptr, f32, f32, i32, Ptr, Ptr, f32, u32, f32, i32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(segments),
@@ -1981,6 +2045,7 @@ fn rounding_emit_ring() {
             0x00b1_4450,
             branch::emit_ring(Ptr, Ptr, f32, f32, i32, Ptr, Ptr, f32, u32, f32, i32)
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -2020,6 +2085,7 @@ fn geometry_with_coords(e: &mut Engine, count: u32) -> u32 {
 fn speedtree_emit_normals() {
     // One to three rings of one to four points (ring length 0 to 3), starting at offset 0 or 2.
     Diff::new(entry!(0x00b1_4ed0, branch::emit_normals(Ptr, Ptr, u16)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[1, 3]), Input::Of(&[0, 3]), Input::Of(&[0, 2])])
         .max_calls(100_000)
@@ -2121,6 +2187,7 @@ fn speedtree_build_flares() {
     // No flares, one, three; the start drawn near the period (so later angles wrap) or near zero;
     // the flare vector with room or without.
     Diff::new(entry!(0x00b1_4ca0, branch::build_flares(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[1, 9]), Input::Flag])
         .max_calls(100_000)
@@ -2156,6 +2223,7 @@ fn rounding_build_flares() {
     // and 0x40b57c03 once.
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_4ca0, branch::build_flares(Ptr, Ptr)))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -2176,6 +2244,7 @@ fn rounding_build_flares() {
 fn speedtree_build_strips() {
     // Cross-section segments 0 to 3; one to three vertices; detail level 0 or 1; starting offsets.
     Diff::new(entry!(0x00b1_35a0, branch::build_strips(Ptr, u16, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[
             Input::Of(&[0, 1, 3]),
@@ -2218,6 +2287,7 @@ fn speedtree_compute_bud() {
         0x00b1_3100,
         branch::compute_bud(Ptr, Ptr, f32, u32, Ptr, f32, Ptr, Ptr, Ptr, f32, i32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
@@ -2435,6 +2505,7 @@ fn compute_case(k: usize) {
         0x00b1_1050,
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[k..=k])])
@@ -2450,6 +2521,7 @@ fn speedtree_compute_trunk() {
         0x00b1_1050,
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[..1])])
@@ -2556,6 +2628,7 @@ fn speedtree_set_num_lod_levels() {
         0x00b2_fb30,
         indexedgeometry::set_num_lod_levels(Ptr, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
     // The row vector the resizes insert from and tidy: the translation builds it in its own frame
@@ -2584,6 +2657,7 @@ fn speedtree_transform_coords() {
         0x00b2_fc50,
         indexedgeometry::transform_coords(Ptr, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag, Input::Flag])
     .max_calls(100_000)
@@ -2612,6 +2686,7 @@ fn speedtree_add_strip() {
         0x00b2_fdc0,
         indexedgeometry::add_strip(Ptr, u16, u32, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag, Input::Of(&[0, 2]), Input::Of(&[2, 300])])
     .max_calls(100_000)
@@ -2632,6 +2707,7 @@ fn speedtree_colors() {
         0x00b3_0060,
         indexedgeometry::pack_color(Ptr, Ptr) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&inputs(&[&[Input::F32], &SWEPT[..2]]))
     .float_sweep(32)
@@ -2643,6 +2719,7 @@ fn speedtree_colors() {
     .assert_same();
     // Appended to the colours, with room and without.
     Diff::new(entry!(0x00b3_0020, indexedgeometry::add_color(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag, Input::F32Swept(0x3f2a_aaab)])
         .float_sweep(8)
@@ -2655,6 +2732,7 @@ fn speedtree_colors() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_2210, indexedgeometry::push_color(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -2680,6 +2758,7 @@ fn rounding_pack_color() {
             0x00b3_0060,
             indexedgeometry::pack_color(Ptr, Ptr) -> u32
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -2696,6 +2775,7 @@ fn rounding_pack_color() {
 fn speedtree_vertex_arrays() {
     // A position with weighting and wind method 1 or not.
     Diff::new(entry!(0x00b3_00c0, indexedgeometry::add_position(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Flag, Input::Of(&[1, 2]), Input::Of(COPY_FLOATS)])
         .setup(|e, c| {
@@ -2706,6 +2786,7 @@ fn speedtree_vertex_arrays() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_0190, indexedgeometry::add_normal(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(COPY_FLOATS)])
         .setup(|e, c| {
@@ -2716,12 +2797,14 @@ fn speedtree_vertex_arrays() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_05f0, indexedgeometry::add_tangent(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(COPY_FLOATS)])
         .setup(geometry_and_triple)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_0660, indexedgeometry::add_binormal(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(COPY_FLOATS)])
         .setup(geometry_and_triple)
@@ -2732,6 +2815,7 @@ fn speedtree_vertex_arrays() {
         0x00b3_04f0,
         indexedgeometry::add_tex_coord1(Ptr, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag, Input::Of(COPY_FLOATS)])
     .setup(|e, c| {
@@ -2744,6 +2828,7 @@ fn speedtree_vertex_arrays() {
     .assert_same();
     // The wind data: groups below, at and above the span.
     Diff::new(entry!(0x00b3_0560, indexedgeometry::add_wind(Ptr, f32, u8)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .inputs(&[Input::Of(COPY_FLOATS), Input::Of(&[0, 2, 3, 0xff])])
         .setup(|e, c| {
@@ -2770,6 +2855,7 @@ fn speedtree_add_tex_coords() {
         0x00b3_01f0,
         indexedgeometry::add_tex_coords(Ptr, Ptr, i16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[
         Input::Flag,
@@ -2803,6 +2889,7 @@ fn speedtree_levels_and_strips() {
         0x00b3_06d0,
         indexedgeometry::reset_strip_counter(Ptr, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(100_000)
@@ -2819,6 +2906,7 @@ fn speedtree_levels_and_strips() {
         0x00b3_0730,
         indexedgeometry::first_strip(Ptr, u16) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag])
     .max_calls(100_000)
@@ -2837,6 +2925,7 @@ fn speedtree_levels_and_strips() {
         0x00b3_1020,
         indexedgeometry::original_coords(Ptr, u32) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag, Input::Of(&[0, 2, 0x4000_0000])])
     .setup(|e, c| {
@@ -2915,6 +3004,7 @@ fn speedtree_compute_wind_effect() {
         0x00b3_0800,
         indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
     .max_calls(100_000)
@@ -2942,6 +3032,7 @@ fn rounding_compute_wind_effect() {
             0x00b3_0800,
             indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree()
         .by(base)
         .inputs(&[Input::Flag])
@@ -2988,6 +3079,7 @@ fn speedtree_matrix_product_nan_choice() {
         0x00b1_2940,
         branch::matrix_product(Ptr, Ptr, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree()
     .inputs(&[Input::Flag])
     .setup(|e, _| {
@@ -3012,6 +3104,7 @@ fn rounding_cross() {
     // other threads (rounded once, at the store).
     for base in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_2810, branch::cross(Ptr, Ptr, Ptr) -> Ptr))
+            .goes_by_address(LOCKFREE_HELPERS)
             .tree()
             .by(base)
             .inputs(&[Input::Flag])
@@ -3039,6 +3132,7 @@ fn rounding_cross() {
 #[test]
 fn crt_direct_normalize() {
     Diff::new(entry!(0x00b1_2790, branch::normalize(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree_crt()
         .inputs(&SWEPT[..3])
         .float_sweep(8)
@@ -3057,6 +3151,7 @@ fn crt_direct_pack_color() {
         0x00b3_0060,
         indexedgeometry::pack_color(Ptr, Ptr) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .inputs(&[
         Input::Of(&[0x3f2a_aaab, PACK_PARTS, 0xbf00_0000, 0x4040_0000]),
@@ -3075,6 +3170,7 @@ fn crt_direct_pack_color() {
 fn crt_direct_random_between() {
     // `rand` through `_getptd`'s thread data, from three states.
     Diff::new(entry!(0x00b1_4e90, branch::random_between(f32, f32) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree_crt()
         .inputs(&[
             Input::Of(&[1, 77, 0x1234_5678]),
@@ -3094,6 +3190,7 @@ fn crt_direct_random_between() {
 fn crt_direct_build_strips() {
     // `_ftol2` of the running position.
     Diff::new(entry!(0x00b1_35a0, branch::build_strips(Ptr, u16, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .tree_crt()
         .inputs(&[Input::Of(&[2, 3]), Input::Of(&[2, 3])])
         .max_calls(100_000)
@@ -3117,6 +3214,7 @@ fn crt_direct_emit_ring() {
         0x00b1_4450,
         branch::emit_ring(Ptr, Ptr, f32, f32, i32, Ptr, Ptr, f32, u32, f32, i32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .inputs(&[Input::Of(&[1, 2])])
     .max_calls(100_000)
@@ -3163,6 +3261,7 @@ fn crt_direct_transform_coords() {
         0x00b2_fc50,
         indexedgeometry::transform_coords(Ptr, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .inputs(&[Input::Flag])
     .max_calls(100_000)
@@ -3190,6 +3289,7 @@ fn crt_direct_compute_wind_effect() {
         0x00b3_0800,
         indexedgeometry::compute_wind_effect(Ptr, u16) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .max_calls(100_000)
@@ -3220,6 +3320,7 @@ fn crt_direct_make_leaf() {
         0x00b1_3c10,
         branch::make_leaf(Ptr, Ptr, f32, Ptr, Ptr, Ptr, f32, i32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .inputs(&[Input::Of(&[1, 4, SINGLE_BLOSSOM]), Input::Flag])
     .setup(|e, c| {
@@ -3256,6 +3357,7 @@ fn crt_direct_compute() {
         0x00b1_1050,
         branch::compute(Ptr, i32, f32, i32, Ptr, f32, f32, Ptr, Ptr, Ptr, Ptr, f32, i32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .tree_crt()
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&GROWS[..1])])

@@ -11,7 +11,7 @@ use super::{link, ret};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::enchantment_item::{self as ench, EnchantmentItem};
-use engine_typed::{ai, draw, forms, magic, scene};
+use engine_typed::{ai, dispatch, draw, forms, magic, scene};
 
 /// The C runtime's `operator delete` (`00401030`), which the scene family's list delete reaches
 /// through `typed_call!`; the C runtime's own tests run it, so here it goes by address.
@@ -69,6 +69,7 @@ impl Families for Diff {
             .family(&draw::DRAW)
             .family(&leaf::LEAVES)
             .family(&scene::SCENE)
+            .family(&dispatch::DISPATCH)
     }
     fn form_life(self) -> Diff {
         self.ench().ignore_calls(FORMS_IN_PLACE)
@@ -504,6 +505,7 @@ fn magic_enchantment_suits_form_biped_flag() {
     ))
     .family(&magic::MAGIC)
     .family(&ai::AI)
+    .family(&dispatch::DISPATCH)
     .family(&leaf::LEAVES)
     .goes_by_address(&[BIPED_FLAG])
     .inputs(&[
@@ -597,6 +599,7 @@ fn magic_enchantment_is_valid_effect_biped_flag() {
         ench::is_valid_effect_for_enchantment(u32, u32, u32) -> bool
     ))
     .family(&magic::MAGIC)
+    .family(&dispatch::DISPATCH)
     .family(&leaf::LEAVES)
     .goes_by_address(&[BIPED_FLAG])
     .inputs(&[

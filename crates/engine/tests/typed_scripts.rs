@@ -443,6 +443,8 @@ impl Common for Diff {
             .goes_by_address(&[0x005b_1120])
             // A reference's script variables, the cell references' (typed_cell_refs.rs).
             .goes_by_address(&[0x0056_73e0])
+            // The form type and its flag 8 test are the dispatch family's, stood in for here.
+            .goes_by_address(&[FORM_TYPE_OF, FORM_FLAG_BIT_3])
     }
 }
 
@@ -1089,6 +1091,7 @@ fn scripts_read_operand() {
     .goes_by_address(&[0x005b_1120])
     // A reference's script variables, the cell references' (typed_cell_refs.rs).
     .goes_by_address(&[0x0056_73e0])
+    .goes_by_address(&[FORM_TYPE_OF, FORM_FLAG_BIT_3])
     .inputs(&[
         Input::Of(operands),
         Input::Flag,

@@ -21,7 +21,6 @@ const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const OBSTACLE_ARRAY_EMPTY: u32 = 0x006c_6200;
-const FORM_TYPE: u32 = 0x0040_1170;
 const IS_SLIDING_DOOR: u32 = 0x0051_8080;
 const FORM_LOOKUP_BY_ID: u32 = 0x0048_39c0;
 const SETTING_VALUE_ADDRESS: u32 = 0x0040_8d60;
@@ -230,7 +229,12 @@ fn queue_recorded_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operation:
 /// that is not a sliding door (the form type is `0x1c` and `IsSlidingDoor` is false).
 fn is_ordinary_door(e: &mut Engine, reference: u32) -> Option<bool> {
     let form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
-    if e.call(FORM_TYPE, &args![form]).u32() == DOOR_FORM_TYPE {
+    if u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    )) == DOOR_FORM_TYPE
+    {
         return Some(!e.call(IS_SLIDING_DOOR, &args![form]).bool());
     }
     Some(false)

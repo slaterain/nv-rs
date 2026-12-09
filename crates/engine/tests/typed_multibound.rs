@@ -17,6 +17,10 @@ use engine_typed::multibound::{self, getters, occlusion, pass, GridCellArray, TE
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
+/// Natives of other families this file's typed code reaches with `typed_call!`; their own
+/// differential tests run them.
+const BATCH_NATIVES: &[u32] = &[0x0043_9920, 0x00aa_13e0];
+
 /// The scene family's functions this file's code calls typed (the scene lane's switched callers): by
 /// address to their translations here (`typed_dispatch`'s `scene_helpers` and `scene_frame` Diffs run
 /// them).
@@ -466,6 +470,7 @@ fn pass_inputs() -> Vec<Input> {
 #[test]
 fn multibound_add() {
     Diff::new(entry!(0x0045_b070, pass::add(Ptr<_>, u32)))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&pass_inputs())
         .max_cases(320)
@@ -484,6 +489,7 @@ fn multibound_remove() {
     let mut inputs = pass_inputs();
     inputs.extend([Input::Flag, Input::Flag]);
     Diff::new(entry!(0x0045_bc80, pass::remove(Ptr<_>, u8, u8)))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&inputs)
         .max_cases(320)
@@ -505,6 +511,7 @@ fn multibound_add_object() {
         0x00b5_bbe0,
         occlusion::add_object(Ptr<_>, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .common()
     // The culling family's box test, reached directly, makes its corners and plane distances in place.
     .ignore_calls(&[0x00c3_9270, 0x0049_da80])
@@ -555,6 +562,7 @@ fn multibound_add_object() {
 fn multibound_getters() {
     // The multibound of a node, its shape's result cleared.
     Diff::new(entry!(0x0066_29f0, getters::multibound_of(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -568,6 +576,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0052_8820, getters::clear_cull_result(Ptr<_>)))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -579,6 +588,7 @@ fn multibound_getters() {
         .assert_same();
     // A cell with loaded data or not; its lists 2 and 7, or another index.
     Diff::new(entry!(0x0054_5cb0, getters::cell_3d(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -588,6 +598,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0045_6fc0, getters::cell_child(Ptr<_>, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag, Input::Of(&[2, 7, 0, 8])])
         .setup(|e, case| {
@@ -602,6 +613,7 @@ fn multibound_getters() {
         0x004b_a490,
         getters::grid_cell(Ptr<GridCellArray>, u32, u32) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .common()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -612,6 +624,7 @@ fn multibound_getters() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0043_d4d0, getters::setting_value(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -622,6 +635,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0045_0b80, getters::shadow_scene_node(u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -632,6 +646,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0045_4b30, getters::portal_graph(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -642,6 +657,7 @@ fn multibound_getters() {
         .assert_same();
     // The scene node's child: below the count, at it, past it.
     Diff::new(entry!(0x0045_bc00, getters::node_child(Ptr<_>, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Of(&[0, 6, 7, 8, 9])])
         .setup(|e, case| {
@@ -651,6 +667,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x004f_d3e0, getters::world_space(Ptr<TES>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -660,6 +677,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0070_ec90, getters::word_at_64(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -669,6 +687,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x005a_8080, getters::address_3c(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Of(&[0, 0x1000])])
         .setup(|e, case| {
@@ -678,6 +697,7 @@ fn multibound_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0067_33e0, getters::word_at_48(Ptr<_>) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -691,6 +711,7 @@ fn multibound_getters() {
         0x007b_52d0,
         getters::next_position(Ptr<_>, Ptr<_>) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .common()
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -709,6 +730,7 @@ fn multibound_getters() {
         0x0063_17a0,
         getters::item_address(Ptr<_>, Ptr<_>) -> u32
     ))
+    .goes_by_address(BATCH_NATIVES)
     .common()
     .inputs(&[Input::Of(&[0, 0x1000, 0xffff_fffc])])
     .setup(|e, case| {
@@ -722,6 +744,7 @@ fn multibound_getters() {
         0x0045_bad0,
         getters::is_exactly(u32, Ptr<_>) -> bool
     ))
+    .goes_by_address(BATCH_NATIVES)
     .common()
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -736,6 +759,7 @@ fn multibound_getters() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0045_baf0, getters::rtti_is(Ptr<_>, u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .common()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -754,4 +778,119 @@ fn multibound_layouts() {
     assert_eq!(TES::pWorldSpace.off, 0x88);
     assert_eq!(<GridCellArray as engine_core::ptr::Layout>::SIZE, 0x14);
     assert_eq!(ShadowSceneNode::pBSPortalGraph.off, 0x1e0);
+}
+
+// ---- A reference's multibound room (`004396e0`) and its shape's setters ----
+
+/// The room test's stand-ins: the angles' address, `std::abs` (its float as it is), the allocator
+/// (a block of `0x6b`, or none with `fails`), the four constructors (they answer the block, a
+/// vtable whose slot 0xb8 logs), the orientation (fills the buffer), the half extent, the two
+/// setters; and the `double` 0.01.
+fn room_world(e: &mut Engine, angles: [u32; 3], fails: bool) -> u32 {
+    stand_ins(e);
+    e.map(0x0101_6000, 0x1000);
+    e.mem
+        .set_f64(0x0101_6408, f64::from_bits(0x3f84_7ae1_4000_0000));
+    let reference = object(e, 0x60, 0x6b6b_01f4);
+    words(e, reference + 0x24, &angles);
+    e.register(0x0043_0830, |_, a| ret(a[0] + 0x24));
+    e.register(0x0040_8840, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0])).abs(),
+        ..Ret::default()
+    });
+    e.register_double(0x00aa_13e0, move |e, a| {
+        if fails {
+            return ret(0);
+        }
+        let at = e.mem.alloc(a[0]);
+        for i in 0..a[0] {
+            e.mem.set_u8(at + i, 0x6b);
+        }
+        ret(at)
+    });
+    for ctor in [0x00c3_7ec0, 0x00c3_6310, 0x00c3_9640, 0x00c3_5e00] {
+        e.register(ctor, |e, a| {
+            let vt = e.mem.alloc(0xc0);
+            e.mem.set_u32(vt + 0xb8, VT_FN + 0xb8);
+            e.mem.set_u32(a[0], vt);
+            ret(a[0])
+        });
+    }
+    e.register(0x0056_fa00, |e, a| {
+        for i in 0..9 {
+            e.mem.set_u32(a[1] + 4 * i, 0x6b6b_0200 + i);
+        }
+        ret(a[1])
+    });
+    let extent = block(e, 0xc, &[0x6b6b_0100, 0x6b6b_0101, 0x6b6b_0102]);
+    e.register_double(0x0056_9880, move |_, _| ret(extent));
+    e.register(0x004a_ddc0, logged::<0xddc0>);
+    e.register(0x0043_9920, logged::<0x9920>);
+    reference
+}
+
+#[test]
+fn multibound_make_room() {
+    // Each angle below 0.01 (flat: the box is axis-aligned), the first, second or third not (or
+    // just at 0.01, or a NaN, or a negative one whose absolute value is not); a null reference; a
+    // failed allocation in the flat case.
+    const FLAT: u32 = 0x3c00_0000;
+    const LIMIT: u32 = 0x3c23_d70a;
+    let cases: &[[u32; 3]] = &[
+        [FLAT, FLAT, FLAT],
+        [ONE, FLAT, FLAT],
+        [FLAT, MINUS_ONE, FLAT],
+        [FLAT, FLAT, 0x7fc0_0000],
+        [LIMIT, FLAT, FLAT],
+        [0x7fa0_0001, FLAT, FLAT],
+    ];
+    let rows = |c: u32| cases[c as usize % cases.len()];
+    Diff::new(entry!(0x0043_96e0, getters::make_room(u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
+        .family(&multibound::MULTIBOUND)
+        // The reference's angles (`extra_data`) and the absolute value (`pathing`), stood in for.
+        .goes_by_address(&[0x0043_0830, 0x0040_8840])
+        .max_cases(3 * cases.len())
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Of(&[0, 1, 2])])
+        .setup(move |e, c| {
+            let reference = room_world(e, rows(c.word(0)), c.word(1) == 2);
+            vec![if c.word(1) == 1 { 0 } else { reference }]
+        })
+        .expect_stops(|c| c.word(1) == 2)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn multibound_set_center() {
+    Diff::new(entry!(0x0043_9680, getters::set_center(u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
+        .shape_setter()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn multibound_set_axes() {
+    Diff::new(entry!(0x0043_96b0, getters::set_axes(u32, u32)))
+        .goes_by_address(BATCH_NATIVES)
+        .shape_setter()
+        .run()
+        .assert_same();
+}
+
+/// The shape setters' shape.
+trait ShapeSetter {
+    fn shape_setter(self) -> Diff;
+}
+
+impl ShapeSetter for Diff {
+    /// The shape setters' world: a shape of `0x6b` and nine distinct source words.
+    fn shape_setter(self) -> Diff {
+        self.family(&multibound::MULTIBOUND).setup(|e, _| {
+            let shape = block(e, 0x48, &[0x6b6b_6b6b; 0x12]);
+            let source: Vec<u32> = (0..9).map(|i| 0x1234_0000 + i).collect();
+            vec![shape, block(e, 0x24, &source)]
+        })
+    }
 }

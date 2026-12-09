@@ -14,7 +14,7 @@
 
 use super::{effect_item_list, FAMILY};
 use crate::scene;
-use crate::{animation, crt, forms, image, multibound};
+use crate::{animation, crt, forms, game_update, image, multibound, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_quiet_bits, x87_store32};
@@ -135,8 +135,6 @@ const WARNING: u32 = 0x005b_5e40;
 /// `BSSimpleList`: adding an item (by its address) and counting the items.
 pub(super) const LIST_ADD: u32 = 0x005a_e3d0;
 const LIST_COUNT: u32 = 0x005a_e380;
-/// `InitItem`'s first test (`thiscall`, bool: true skips it all).
-const INIT_ITEM_SKIPPED: u32 = 0x0040_13e0;
 /// Whether any bit of `mask` is set in `data.iFlags` (+0x58): `0058cba0(effect, mask)`.
 pub(super) const TEST_DATA_FLAGS: u32 = 0x0058_cba0;
 /// The full name copied into a string (`004046b0(form, out)`), the string's destructor, the string
@@ -525,7 +523,11 @@ fn resolve_reference(
 /// none); then the light, the cast, bolt, hit and area sounds and the effect and enchant shaders
 /// (each looked up, cast and set, with its warning); then `00484ab0(effect, true)`.
 pub fn init_item(e: &mut Engine, this: Ptr<EffectSetting>) {
-    if e.call(INIT_ITEM_SKIPPED, &args![this]).bool() {
+    if typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_13e0,
+        crate::dispatch::form_words::flag_8(e, this.cast())
+    ) {
         return;
     }
     if !typed_call!(
@@ -964,10 +966,178 @@ pub fn str_cmp(e: &mut Engine, this: Ptr, other: Ptr, flag: bool) -> i32 {
     }
 }
 
+/// `__RTDynamicCast`'s type descriptors `.?AVTESForm@@` and `.?AVEffectSetting@@`.
+const TYPE_TES_FORM: u32 = 0x0118_3028;
+const TYPE_EFFECT_SETTING: u32 = 0x0118_37c4;
+/// The `TESDataHandler` singleton's pointer and `TESDataHandler::GetNextID` (Xbox PDB, `thiscall`,
+/// no stack word).
+const DATA_HANDLER: u32 = 0x011c_3f2c;
+const GET_NEXT_ID: u32 = 0x0046_9800;
+/// The form's vtable slot that takes the new id and a flag (`thiscall(id, flag)`), and the flag.
+const SLOT_SET_ID: u32 = 0x128;
+const SET_ID_FLAG: u32 = 1;
+/// The fields of `data_90`: two floats and a word.
+const FLOAT_90: u32 = 0x90;
+const FLOAT_94: u32 = 0x94;
+const WORD_98: u32 = 0x98;
+
+/// `thiscall` getter on `source` (its word in `EAX`) handed to the setter on `this`, both by
+/// address.
+fn copy_word(e: &mut Engine, this: Ptr<EffectSetting>, source: u32, getter: u32, setter: u32) {
+    let word = e.call(getter, &args![source]).u32();
+    e.call(setter, &args![this, word]);
+}
+
+/// `thiscall` getter on `source` (its float in `ST0`), stored as a float stack word (`FSTP dword
+/// [ESP]`), as its bits.
+fn float_of(e: &mut Engine, source: u32, getter: u32) -> u32 {
+    let value = e.call(getter, &args![source]).f64();
+    x87_store32(value)
+}
+
+// Typed from 00407600
+/// `EffectSetting`'s `Copy` slot (+0x108 of its vtable `01012834`; `thiscall`, `RET 4`): when
+/// `source` casts from `TESForm` to `EffectSetting`, `TESForm::CopyAllComponents` from `source`,
+/// then each field through a getter on the cast source and a setter on `this`, in the exe's order;
+/// last, when `this` is not temporary (`004077c0`) and its id (`0084e3a0`) is 0, a new id from the
+/// data handler through `this`'s slot +0x128 with the flag 1.
+pub fn copy_from(e: &mut Engine, this: Ptr<EffectSetting>, source: Ptr) {
+    let setting = typed_call!(
+        crt::FAMILY,
+        0x00ec_43fb,
+        crt::rtti::rt_dyn_cast(e, source.addr(), 0, TYPE_TES_FORM, TYPE_EFFECT_SETTING, 0)
+    );
+    if setting == 0 {
+        return;
+    }
+    typed_call!(
+        forms::FAMILY,
+        0x0048_51b0,
+        forms::tesform::copy_all_components(e, this.addr(), source.addr())
+    );
+    copy_word(e, this, setting, 0x0062_86d0, 0x005a_8060);
+    let value = float_of(e, setting, 0x0063_9b20);
+    e.call(0x004e_e4b0, &args![this, value]);
+    copy_word(e, this, setting, 0x0058_6150, 0x0081_0570);
+    let word = typed_call!(
+        multibound::FAMILY,
+        0x0070_ec90,
+        multibound::getters::word_at_64(e, Ptr::new(setting))
+    );
+    e.call(0x008d_8500, &args![this, word]);
+    let word = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, setting));
+    e.call(0x0040_7800, &args![this, word]);
+    let heading = typed_call!(
+        pathing::FAMILY,
+        0x006c_a4e0,
+        pathing::builder_accessors::initial_heading(e, setting)
+    );
+    let value = f32::from_bits(x87_store32(f64::from(heading)));
+    typed_call!(FAMILY, 0x0040_7860, set_float_90(e, this, value));
+    let value = f32::from_bits(float_of(e, setting, 0x0064_4930));
+    typed_call!(FAMILY, 0x0040_7880, set_float_94(e, this, value));
+    let value = f32::from_bits(float_of(e, setting, 0x009b_0bd0));
+    typed_call!(
+        pathing::FAMILY,
+        0x006d_3b00,
+        pathing::pathfind_request_fields::set_target_radius(e, Ptr::new(this.addr()), value)
+    );
+    let word = e.call(0x0081_0fd0, &args![setting]).u32();
+    typed_call!(FAMILY, 0x0040_78a0, set_word_98(e, this, word));
+    copy_word(e, this, setting, 0x005f_5f80, 0x009e_3360);
+    copy_word(e, this, setting, 0x004f_d380, 0x0057_bd60);
+    let word = typed_call!(FAMILY, 0x0040_7820, effect_shader(e, Ptr::new(setting)));
+    e.call(0x0044_2a80, &args![this, word]);
+    let word = typed_call!(FAMILY, 0x0040_7840, enchant_effect(e, Ptr::new(setting)));
+    e.call(0x004f_ebd0, &args![this, word]);
+    copy_word(e, this, setting, 0x004f_b070, 0x008a_c890);
+    copy_word(e, this, setting, 0x004f_d3c0, 0x004f_b090);
+    let word = typed_call!(
+        multibound::FAMILY,
+        0x004f_d3e0,
+        multibound::getters::world_space(e, Ptr::new(setting))
+    );
+    e.call(0x0085_7230, &args![this, word]);
+    copy_word(e, this, setting, 0x008c_e390, 0x008c_c6d0);
+    let counter_effects = typed_call!(
+        FAMILY,
+        0x0040_77e0,
+        counter_effects_of(e, Ptr::new(setting))
+    );
+    typed_call!(
+        FAMILY,
+        0x0040_8600,
+        set_counter_effects(e, this, counter_effects)
+    );
+    if typed_call!(
+        game_update::FAMILY,
+        0x0040_77c0,
+        game_update::changes::form_temporary(e, this.addr())
+    ) {
+        return;
+    }
+    if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this.addr())) != 0 {
+        return;
+    }
+    let handler = e.mem.u32(DATA_HANDLER);
+    let id = e.call(GET_NEXT_ID, &args![handler]).u32();
+    e.vcall(this.addr(), SLOT_SET_ID, &args![id, SET_ID_FLAG]);
+}
+
+// Typed from 004077e0
+/// `thiscall`: the address of the counter effects' list (+0xa0).
+pub fn counter_effects_of(_e: &mut Engine, this: Ptr<EffectSetting>) -> Ptr {
+    Ptr::new(this.addr().wrapping_add(COUNTER_EFFECTS))
+}
+
+// Typed from 00407820
+/// `thiscall`: the effect shader's word (+0x78).
+pub fn effect_shader(e: &mut Engine, this: Ptr<EffectSetting>) -> u32 {
+    e.get(this, EffectSetting::pEffectShader)
+}
+
+// Typed from 00407840
+/// `thiscall`: the enchant effect's word (+0x7c).
+pub fn enchant_effect(e: &mut Engine, this: Ptr<EffectSetting>) -> u32 {
+    e.get(this, EffectSetting::pEnchantEffect)
+}
+
+// Typed from 00407860
+/// `thiscall(value)`: the float at +0x90, copied through the x87 stack (a signalling NaN is stored
+/// quiet).
+pub fn set_float_90(e: &mut Engine, this: Ptr<EffectSetting>, value: f32) {
+    e.mem.set_u32(
+        this.addr().wrapping_add(FLOAT_90),
+        x87_quiet_bits(value.to_bits()),
+    );
+}
+
+// Typed from 00407880
+/// `thiscall(value)`: the float at +0x94, copied through the x87 stack.
+pub fn set_float_94(e: &mut Engine, this: Ptr<EffectSetting>, value: f32) {
+    e.mem.set_u32(
+        this.addr().wrapping_add(FLOAT_94),
+        x87_quiet_bits(value.to_bits()),
+    );
+}
+
+// Typed from 004078a0
+/// `thiscall(word)`: the word at +0x98.
+pub fn set_word_98(e: &mut Engine, this: Ptr<EffectSetting>, word: u32) {
+    e.mem.set_u32(this.addr().wrapping_add(WORD_98), word);
+}
+
 /// The unit's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0040_7300, save(Ptr<EffectSetting>)),
+        entry!(0x0040_7600, copy_from(Ptr<EffectSetting>, Ptr)),
+        entry!(0x0040_77e0, counter_effects_of(Ptr<EffectSetting>) -> Ptr),
+        entry!(0x0040_7820, effect_shader(Ptr<EffectSetting>) -> u32),
+        entry!(0x0040_7840, enchant_effect(Ptr<EffectSetting>) -> u32),
+        entry!(0x0040_7860, set_float_90(Ptr<EffectSetting>, f32)),
+        entry!(0x0040_7880, set_float_94(Ptr<EffectSetting>, f32)),
+        entry!(0x0040_78a0, set_word_98(Ptr<EffectSetting>, u32)),
         entry!(0x0040_78c0, swap_data(Ptr)),
         entry!(0x0040_7a90, swap_half(Ptr, u32)),
         entry!(0x0040_7ac0, load(Ptr<EffectSetting>, Ptr) -> bool),

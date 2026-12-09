@@ -27,8 +27,7 @@ const COPY_SOURCE: u32 = 0x0101_71a0;
 const COPY_LINE: u32 = 0x1fd;
 /// The bytes the lower-cased name gets on the stack (the exe's 1000, `004493e9`).
 const NAME_BUFFER: u32 = 1000;
-/// `strcpy_s` (`cdecl(destination, size, source)`) and the size the key copy gives it.
-const STRCPY_S: u32 = 0x0040_6d30;
+/// The size the key copy gives `strcpy_s`.
 const KEY_COPY_SIZE: u32 = 0x100;
 /// The hash's multiplier (`shl 5` plus itself, `00449782`).
 const HASH_MULTIPLIER: u32 = 0x21;
@@ -149,7 +148,11 @@ pub fn remove_lowercase(e: &mut Engine, this: Ptr<LockFreeMap>, text: u32) -> u8
 /// `RET 8`; `this` not read): `strcpy_s` of at most 0x100 bytes.
 pub fn copy_key_into(e: &mut Engine, _this: u32, source: u32, destination: u32) {
     let buffer = e.mem.u32(destination);
-    e.call(STRCPY_S, &args![buffer, KEY_COPY_SIZE, source]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d30,
+        crate::crt::game_wrappers::strcpy_s(e, Ptr::new(buffer), KEY_COPY_SIZE, Ptr::new(source))
+    );
 }
 
 // Typed from 004496d0

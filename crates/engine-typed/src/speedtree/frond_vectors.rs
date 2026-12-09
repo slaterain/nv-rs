@@ -13,9 +13,6 @@ use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-/// The proxy allocation of the checked-iterator `std::vector` constructors (`0044d670`,
-/// `cdecl`, `(1, 0)`).
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// The destructor the linker shares between the empty classes (`CVec`): it does nothing
 /// (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
@@ -427,7 +424,7 @@ pub fn insert_vertices(
 /// Allocates a checked-iterator proxy, stores its owner when non-null, and stores the proxy in
 /// the vector. The allocator word is unread. Returns `this`.
 pub fn construct_proxy(e: &mut Engine, this: Ptr, _unused_1: u32) -> Ptr {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     let stored = if proxy == 0 {
         0
     } else {

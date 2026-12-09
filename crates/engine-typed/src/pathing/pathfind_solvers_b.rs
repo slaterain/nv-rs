@@ -156,7 +156,12 @@ pub fn query_cell_form(
     if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, results)) < 0x20 {
         e.call(0x0084_b5c0, &args![results, 0x20u32]);
     }
-    let cell = if e.call(0x0040_1170, &args![form]).u32() == 0x41 {
+    let cell = if u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, form)
+    )) == 0x41
+    {
         e.call(0x005f_36f0, &args![form]).u32()
     } else {
         form.addr()

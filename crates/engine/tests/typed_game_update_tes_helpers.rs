@@ -61,7 +61,7 @@ const CELL_HAVOK_WORLD: u32 = 0x0041_b9a0;
 
 /// The callees that stand in, by index: stand-in `K` counts at `COUNTS + 4K` and answers
 /// `ANSWERS + 4K`.
-const STAND_INS: [u32; 24] = [
+const STAND_INS: [u32; 22] = [
     0x00fd_f05c, // EnterCriticalSection
     0x0082_f1f0, // the leave
     0x0045_1570,
@@ -76,8 +76,6 @@ const STAND_INS: [u32; 24] = [
     0x004b_ad40,
     0x0055_49d0,
     0x004b_ae20,
-    0x0040_6d30,
-    0x0040_6d50,
     0x00c6_7430,
     0x0045_4380,
     0x004b_aca0,
@@ -89,9 +87,12 @@ const STAND_INS: [u32; 24] = [
 ];
 const RESET_STEP_A: u32 = 4;
 const KEEPS_CELL: u32 = 5;
-const WATER_NODE: u32 = 19;
-const CELL_TOGGLE: u32 = 20;
-const HAVOK_WORLD: u32 = 21;
+const WATER_NODE: u32 = 17;
+const CELL_TOGGLE: u32 = 18;
+const HAVOK_WORLD: u32 = 19;
+const CELL_NODE: u32 = 20;
+/// The `.hkx` suffix the save appends.
+const HKX_SUFFIX: u32 = 0x0101_7cec;
 /// The grid's slot 8, registered here.
 const VT_SLOT_8: u32 = 0x00ff_4008;
 
@@ -155,7 +156,7 @@ fn world(e: &mut Engine, seed: u32) {
     macro_rules! register {
         ($($k:literal)*) => {$(e.register(STAND_INS[$k], stand_in::<$k>);)*};
     }
-    register!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23);
+    register!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21);
     for k in 0..STAND_INS.len() as u32 {
         answer(e, k, 0x5100_0000 + 0x100 * (seed & 0xff) + k);
     }
@@ -274,7 +275,7 @@ fn tes_node_updates() {
         .setup(|e, case| {
             world(e, case.word(0));
             e.mem.set_u8(BORDER_TOGGLE_B, case.word(0) as u8 & 1);
-            answer(e, 22, 0);
+            answer(e, CELL_NODE, 0);
             let cell = if case.word(1) != 0 {
                 let cell = patterned(e, 0xd0);
                 e.mem.set_u32(cell + 0xc4, 0);
@@ -474,16 +475,25 @@ fn world_owner(e: &mut Engine, seed: u32, kind: u32) {
 fn tes_save_world() {
     Diff::new(entry!(0x0045_6b10, tes_helpers::save_world(Ptr, u32)))
         .common()
+        // The path's copy and append (`00406d30`, `00406d50`) are the C runtime family's.
+        .family(&crt::CRT)
         .goes_by_address(&[CELL_HAVOK_WORLD])
-        .inputs(&[
-            Input::Of(SEEDS),
-            Input::Of(&[0, 1, 2]),
-            Input::Of(&[0, 0x0790_0000]),
-        ])
+        .inputs(&[Input::Of(SEEDS), Input::Of(&[0, 1, 2]), Input::Flag])
         .setup(|e, case| {
             world(e, case.word(0));
             world_owner(e, case.word(0), case.word(1));
-            vec![patterned(e, 0x10), case.word(2)]
+            if !e.mem.is_mapped(HKX_SUFFIX) {
+                e.map(HKX_SUFFIX & !0xfff, 0x1000);
+            }
+            e.mem.set_cstr(HKX_SUFFIX, b".hkx");
+            let name = if case.word(2) != 0 {
+                let name = e.mem.alloc(0x20);
+                e.mem.set_cstr(name, b"meshes\\havok\\world");
+                name
+            } else {
+                0
+            };
+            vec![patterned(e, 0x10), name]
         })
         .run()
         .assert_same();

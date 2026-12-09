@@ -127,7 +127,6 @@ const STAT_INCREMENT: u32 = 0x004d_5c60;
 const MARKER_HELPER: u32 = 0x0077_2aa0;
 const TARGET_LIST: u32 = 0x0095_2ba0;
 const TARGET_REFERENCE: u32 = 0x005c_bb70;
-const FORM_TYPE: u32 = 0x0040_1170;
 const CLAMP: u32 = 0x0040_ebd0;
 const TILE_MENU: u32 = 0x00a0_3c90;
 const MENU_SHOWN: u32 = 0x0059_bb30;
@@ -730,7 +729,12 @@ pub fn update_compass(
         let record = element_of(e, target_node);
         target_node = next_node(e, target_node);
         let target = e.call(TARGET_REFERENCE, &args![record]).u32();
-        let actor_marker = target != 0 && e.call(FORM_TYPE, &args![target]).u32() == 0x1c;
+        let actor_marker = target != 0
+            && u32::from(typed_call!(
+                crate::dispatch::FAMILY,
+                0x0040_1170,
+                crate::dispatch::form_words::byte_at_4(e, Ptr::new(target))
+            )) == 0x1c;
         if target == 0 {
             continue;
         }
