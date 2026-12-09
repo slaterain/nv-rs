@@ -30,6 +30,7 @@
 //! (`00b98320`), which the exe reloads through the x87 so that a signalling NaN comes out quiet
 //! (`x87_quiet_bits`, the one x87 helper left in the family).
 
+use engine_core::abi::Unread;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -37,9 +38,12 @@ use engine_core::{entry, AbiFn};
 pub mod accumulator;
 pub mod batch;
 pub mod constants;
+pub mod creators;
 pub mod geometry;
 pub mod layout;
 pub mod lighting;
+pub mod misc;
+pub mod particle_property;
 pub mod shadow_maps;
 pub mod state;
 pub mod tasks;
@@ -337,6 +341,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_2d40, tasks::semaphore_holder_new(Ptr<_>) -> Ptr<_>),
         entry!(0x00ba_2d70, tasks::semaphore_holder_destroy(Ptr<_>) -> u32),
         entry!(0x00ba_2d80, tasks::stop_threads(Ptr<_>)),
+        entry!(0x00ba_3750, misc::set_borrowed_byte(Ptr<_>, u32)),
+        entry!(0x00ba_3760, misc::set_word_at_c(Ptr<_>, u32)),
+        entry!(0x00bb_7160, misc::shader_property_save_binary(Ptr<_>, u32)),
+        entry!(
+            0x00ba_6ce0,
+            particle_property::set_geometry(Ptr<_>, u32) -> bool
+        ),
+        entry!(
+            0x00ba_6cf0,
+            particle_property::shift_birth_times(Ptr<_>, f32)
+        ),
+        // The shader manager's creators and the pass-on slots.
+        entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
+        entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
+        entry!(0x00ba_8a70, creators::link_object(Ptr<_>, u32)),
+        entry!(
+            0x00ba_8a80,
+            creators::register_streamables(Ptr<_>, u32) -> u32
+        ),
+        entry!(
+            0x00ba_8a90,
+            creators::get_render_passes(
+                Ptr<_>,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+            ) -> u32
+        ),
+        entry!(0x00ba_8aa0, creators::copy_to(Ptr<_>, u32)),
         entry!(0x00ba_3030, tasks::task_destroy(Ptr)),
         entry!(0x00ba_30e0, tasks::task_new(Ptr) -> Ptr),
         entry!(0x00ba_30f0, tasks::set_thread_stage(Ptr, i32, u32)),
