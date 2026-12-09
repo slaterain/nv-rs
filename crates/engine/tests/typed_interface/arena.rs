@@ -689,6 +689,15 @@ pub trait InArena {
         callees: &'static [u32],
         plain: &[u32],
     ) -> Diff;
+    /// [`InArena::in_arena`] with `after` run on the built world, given the case's argument
+    /// words: to put sane values in the fields of the object a case passes.
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
 }
 
 impl InArena for Diff {
@@ -703,7 +712,7 @@ impl InArena for Diff {
         plain: &[u32],
         without: &'static [u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, None, true)
+        arena_diff(self, args, callees, plain, without, None, true, None)
     }
 
     fn in_arena_and(
@@ -714,7 +723,16 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], Some((extra, put)), true)
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            &[],
+            Some((extra, put)),
+            true,
+            None,
+        )
     }
 
     fn in_arena_without_and(
@@ -734,6 +752,7 @@ impl InArena for Diff {
             without,
             Some((extra, put)),
             true,
+            None,
         )
     }
 
@@ -743,7 +762,17 @@ impl InArena for Diff {
         callees: &'static [u32],
         plain: &[u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], None, false)
+        arena_diff(self, args, callees, plain, &[], None, false, None)
+    }
+
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, true, Some(after))
     }
 }
 
@@ -759,6 +788,7 @@ fn arena_diff(
     without: &'static [u32],
     extra: Option<Extra>,
     ignoring: bool,
+    after: Option<fn(&mut Engine, &[u32])>,
 ) -> Diff {
     let mut inputs = vec![Input::Of(SEEDS)];
     inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
@@ -794,9 +824,14 @@ fn arena_diff(
             if let Some((_, put)) = extra {
                 put(e, case.word(1 + args.len()));
             }
-            args.iter()
+            let words: Vec<u32> = args
+                .iter()
                 .enumerate()
                 .map(|(i, a)| values(*a)[case.word(i + 1) as usize])
-                .collect()
+                .collect();
+            if let Some(after) = after {
+                after(e, &words);
+            }
+            words
         })
 }

@@ -14,23 +14,13 @@ use engine_core::Ptr;
 
 /// The addresses this module does in place (their calls are left out of the differential tests).
 pub const IN_PLACE: &[u32] = &[
-    0x0040_37b0, // BSString's constructor
-    0x0040_3d30, // memset
-    0x0040_3ddf, // a list box's item count
-    0x0040_8da0, // a string's text
-    0x0043_c4b0, // the default texture setting
-    0x0045_bb80, // the world translation of a node
-    0x0048_3710, // an empty destructor
     0x004b_7210, // the manager singleton
     0x0055_9450, // the word at +0
-    0x005a_e380, // a list's count
-    0x0063_17a0, // a list node's item address
     0x0068_15c0, // a word's own address
     0x0072_6070, // the word at +4
-    0x0073_ac90, // a list's first data slot
-    0x007b_52d0, // a list node's next
-    0x0096_11e0, // the word at +0x18
-    0x00a1_c4a0, // the Menu base constructor
+    0x0045_cd60, // the manager's word at +0x28
+    0x0082_56d0, // the words at +4 and +0 are both zero
+    0x0096_a2d0, // an 8-byte list's constructor
 ];
 
 /// `RouletteMenu::pMe` and the statics beside it (`pCasinoData`, `pCasino`), the model node and
@@ -46,6 +36,8 @@ const MODEL_LOADER: u32 = 0x011c_3b3c;
 /// The menu's vtable (`01075f7c`).
 const ROULETTE_MENU_VTABLE: u32 = 0x0107_5f7c;
 
+/// The bet and chip trait (`011da86c`).
+const BET_TRAIT: u32 = 0x011d_a86c;
 /// `RouletteMenu` fields (Xbox PDB names, the PC code's offsets): `pTiles` (+0x2c, eleven),
 /// `eRouletteState` (+0x28), `uiPrevIdleTick` (+0x58), `betTileInfoArray` (+0x5c, 0x9f records of
 /// 0x64 bytes), `iNumberStrip` (+0x3e7c), `pBetList` (+0x3e78), the table, grid and cursor
@@ -80,6 +72,21 @@ const SPIN_ANIM_INDEX: u32 = 0x4008;
 const LUCKY: u32 = 0x400d;
 const UNLUCKY: u32 = 0x400e;
 
+/// The menu's state, the chip stack's model index and bet, the valid and special radii
+/// and the wheel's number strip.
+const STATE: u32 = 0x28;
+const NEXT_MODEL_INDEX: u32 = 0x3fe0;
+const NUM_BETS_SET: u32 = 0x3fe4;
+const CURRENT_BET: u32 = 0x3fe8;
+const TOTAL_BET: u32 = 0x3fec;
+const CHIP_COUNT: u32 = 0x3ff0;
+const MAX_BET: u32 = 0x4000;
+const CURSOR_X: u32 = 0x3fd4;
+const CURSOR_Y: u32 = 0x3fd8;
+const VALID_RADIUS: u32 = 0x3f94;
+const SPECIAL_RADIUS: u32 = 0x3f98;
+const NUMBER_STRIP: u32 = 0x3e7c;
+
 /// `MemoryManager` free (`00401030`, `cdecl`).
 const FREE: u32 = 0x0040_1030;
 /// `00969b20` on the player, `00b5d180` and `00572160` on scene nodes, the bet list's node
@@ -92,6 +99,42 @@ const LIST_FREE_NODES: u32 = 0x0047_0470;
 const LIST_DELETE: u32 = 0x0047_02f0;
 const VECTOR_DESTRUCT: u32 = 0x00ec_5fce;
 const MENU_DESTRUCT: u32 = 0x00a1_c520;
+/// `Tile::SetFloat` reached from the tile alpha helper.
+const TILE_ALPHA_SLOT: u32 = 0xfa9;
+/// `Tile::Poke` (`00a01290`, `RET 8`), `Tile::SetInt`-like `00700320` (`RET 8`),
+/// `0043b4a0` (`RET 4`: a node's child), a list's first data slot (`0073ac90`), a node's
+/// item slot (`006317a0`) and its next (`007b52d0`), the last three done in place.
+const TILE_POKE: u32 = 0x00a0_1290;
+const TILE_SET_INT: u32 = 0x0070_0320;
+const NODE_CHILD: u32 = 0x0043_b4a0;
+/// The cursor fade the close and the idle restore (`01023cd8`) and the hidden tile alpha
+/// (`0101e704`).
+const CURSOR_FADE: u32 = 0x0102_3cd8;
+const HIDDEN_ALPHA: u32 = 0x0101_e704;
+/// The chip stack's height step (`01070e78`), the wheel's angle step and scale
+/// (`01076360`, `01023128`), the identity matrix (`011a9448`) and the wheel node's name
+/// (`01076348`).
+const CHIP_STEP: u32 = 0x0107_0e78;
+const WHEEL_STEP: u32 = 0x0107_6360;
+const WHEEL_SCALE: u32 = 0x0102_3128;
+const IDENTITY_MATRIX: u32 = 0x011a_9448;
+const WHEEL_NODE_NAME: u32 = 0x0107_6348;
+/// `004a0c90` (`RET 4`: a rotation by an angle), `0043fa80` (`RET 4`: the rotation set) and
+/// `004aae30` (`cdecl`: a child by name).
+const ROTATION: u32 = 0x004a_0c90;
+const SET_ROTATION: u32 = 0x0043_fa80;
+const GET_OBJECT_BY_NAME: u32 = 0x004a_ae30;
+/// `0045bb80` (a node's world translation) and `00439ef0` (`RET 8`: the point difference),
+/// `00457990` (`ST0`: a point's length).
+const WORLD_TRANSLATE: u32 = 0x0045_bb80;
+const POINT_SUBTRACT: u32 = 0x0043_9ef0;
+const POINT_LENGTH: u32 = 0x0045_7990;
+/// `BSAudio` (`00453a70`), `GetSoundHandleByName` (`00ad7550`, `RET 0xc`) and
+/// `BSSoundHandle::Play` (`00ad8830`, `RET 4`).
+const GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
+const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
+/// The menu sounds (`.rdata`): bet, remove, change, spin, win, invalid and refuse.
+const SOUND_BET: u32 = 0x0107_6324;
 const MODEL_LOADER_RELEASE: u32 = 0x0045_a5e0;
 /// The CRT string helpers: `strcpy_s` (`00406d30`), `strlen` (`0044a670`).
 const STRCPY_S: u32 = 0x0040_6d30;
@@ -311,6 +354,74 @@ fn both_words_zero(e: &Engine, list: u32) -> bool {
     e.mem.u32(list.wrapping_add(4)) == 0 && e.mem.u32(list) == 0
 }
 
+/// The open roulette menu (`pMe`).
+fn roulette_menu(e: &Engine) -> u32 {
+    e.global(ROULETTE_MENU)
+}
+
+/// `betTileInfoArray[index]`'s address.
+fn bet_tile(this: u32, index: u32) -> u32 {
+    this.wrapping_add(BET_TILES)
+        .wrapping_add(index.wrapping_mul(BET_TILE_SIZE))
+}
+
+/// The x (+0x10) and y (+0x14) of bet tile record `index`.
+fn bet_x(this: u32, index: u32) -> u32 {
+    bet_tile(this, index).wrapping_add(0x10)
+}
+
+/// A menu sound by name: `BSAudio::QInstance`, `GetSoundHandleByName(&handle, name, 0x121)`,
+/// `Play(0)` and the handle destroyed (an empty destructor).
+fn play_sound(e: &mut Engine, name: u32) {
+    e.with_stack(0xc, |e, handle| {
+        // `00453a70`: the audio instance, the word at `011f6d98`.
+        let audio = e.mem.u32(in_place::AUDIO_INSTANCE);
+        let found = e
+            .call(
+                GET_SOUND_HANDLE_BY_NAME,
+                &args![audio, handle, name, 0x121u32],
+            )
+            .u32();
+        e.call(SOUND_HANDLE_PLAY, &args![found, 0u32]);
+    });
+}
+
+/// `SetTileTextAlpha(index, alpha)` on the open menu with the `float` at an address (loaded
+/// with `FLD`).
+fn tile_alpha(e: &mut Engine, index: u32, alpha_at: u32) {
+    let alpha = x87_quiet_bits(e.global::<u32>(alpha_at));
+    let menu = Ptr::new(roulette_menu(e));
+    roulette_menu_set_tile_text_alpha(e, menu, index, alpha);
+}
+
+/// `Tile::Poke(trait, 1.0)` then `SetInt(trait, value)` on the open menu's tile at an offset
+/// (each read of the menu as the code does it).
+fn show_number(e: &mut Engine, offset: u32, trait_at: u32, value: u32) {
+    let trait_id = e.global::<u32>(trait_at);
+    let tile = e.mem.u32(roulette_menu(e).wrapping_add(offset));
+    e.call(TILE_POKE, &args![tile, trait_id, 1.0f32.to_bits()]);
+    let trait_id = e.global::<u32>(trait_at);
+    let tile = e.mem.u32(roulette_menu(e).wrapping_add(offset));
+    e.call(TILE_SET_INT, &args![tile, trait_id, value]);
+}
+
+/// Child `index` of the model node (`0043b4a0`).
+fn model_child(e: &mut Engine, index: u32) -> u32 {
+    let node = model(e);
+    e.call(NODE_CHILD, &args![node, index]).u32()
+}
+
+/// A point from (0.0, 0, 0) (`0043d410`) given to `00a59c60` of a model child.
+fn reset_child_translate(e: &mut Engine, index: u32) {
+    e.with_stack(0xc, |e, point| {
+        let made = e
+            .call(POINT_CONSTRUCT, &args![point, 0.0f32.to_bits(), 0u32, 0u32])
+            .u32();
+        let child = model_child(e, index);
+        e.call(SET_TRANSLATE_FROM_POINT, &args![child, made]);
+    });
+}
+
 /// The shadow model's path: the bet model's path copied into `buffer` (0x104 bytes) and
 /// the part from the first `'.'` (signed bytes compared with 0x2e, the length re-read with
 /// `strlen` each step) replaced with `"_Shadow.NIF"` (`strcpy_s(.., 0xf, ..)`); false when
@@ -447,6 +558,401 @@ pub fn fn_007bf480(e: &mut Engine, this: Ptr, index: u32) {
     }
 }
 
+// Translated from 007b9480
+/// `RouletteMenu::Close` (Xbox PDB; no arguments): with an open roulette menu, the cursor
+/// tile's `0xfa9` gets the `float` at `01023cd8` and the menu's state becomes 5.
+pub fn roulette_menu_close(e: &mut Engine) {
+    let menu = roulette_menu(e);
+    if menu == 0 {
+        return;
+    }
+    let fade = x87_quiet_bits(e.global::<u32>(CURSOR_FADE));
+    set_cursor_fade(e, fade);
+    e.mem.set_u32(menu.wrapping_add(STATE), 5);
+}
+
+// Translated from 007bf390
+/// `RouletteMenu::GetBetIndex` (Xbox PDB; `thiscall`): the first of the 0x90 inside bets
+/// whose position is within the valid radius of the cursor (the cursor's +0x8c point minus
+/// the record's, `00457990`; on when the radius is not below the distance), else the first
+/// outside bet (0x90 to 0x9e) within its special radius; 0x9f when none.
+pub fn roulette_menu_get_bet_index(e: &mut Engine, this: Ptr) -> u32 {
+    let base = this.addr();
+    let distance = |e: &mut Engine, index: u32| {
+        e.with_stack(0xc, |e, difference| {
+            let cursor = e.mem.u32(base.wrapping_add(CURSOR_GEOMETRY));
+            let point = e.call(WORLD_TRANSLATE, &args![cursor]).u32();
+            e.call(
+                POINT_SUBTRACT,
+                &args![point, difference, bet_x(base, index)],
+            );
+            let length = e.call(POINT_LENGTH, &args![difference]).f64();
+            x87_load32(x87_store32(length))
+        })
+    };
+    let mut index = 0u32;
+    while index < 0x90 {
+        let length = distance(e, index);
+        // `FLD radius; FCOMPP; TEST AH,1; JNZ`: goes on while below (or unordered).
+        let radius = x87_load32(e.mem.u32(base.wrapping_add(VALID_RADIUS)));
+        if !(radius < length || radius.is_nan() || length.is_nan()) {
+            break;
+        }
+        index += 1;
+    }
+    if index == 0x90 {
+        while index < BET_TILE_COUNT {
+            let length = distance(e, index);
+            // `+0x3d58 + index * 4`: `fSpecialRadius[index - 0x90]`.
+            let radius = x87_load32(
+                e.mem
+                    .u32(base.wrapping_add(SPECIAL_RADIUS + 4 * (index - 0x90))),
+            );
+            if !(radius < length || radius.is_nan() || length.is_nan()) {
+                break;
+            }
+            index += 1;
+        }
+    }
+    index
+}
+
+// Translated from 007bf570
+/// `RouletteMenu::ShiftWheelTexture` (Xbox PDB; `RET 4`, a number): the number's place on
+/// the strip counted from its end (38 minus the first index holding it, or 0 when none),
+/// plus 5, 3 or 10 for spin animations 0, 1 and 2, times the `double` at `01076360` and
+/// the one at `01023128` (each product kept as a `double`, then a `float`) is the angle
+/// of a rotation (`004a0c90` on a copy of the identity at `011a9448`) set on the wheel node
+/// (`01076348`) when the table has it.
+pub fn roulette_menu_shift_wheel_texture(e: &mut Engine, this: Ptr, number: u32) {
+    let base = this.addr();
+    let step = x87_load64(e.global::<u64>(WHEEL_STEP));
+    let mut index = 0u32;
+    while (index as i32) < 0x26 {
+        if e.mem.u32(base.wrapping_add(NUMBER_STRIP + 4 * index)) == number {
+            break;
+        }
+        index += 1;
+    }
+    let mut count = 0x26i32.wrapping_sub(index as i32);
+    match e.mem.u32(base.wrapping_add(SPIN_ANIM_INDEX)) as i32 {
+        0 => count = count.wrapping_add(5),
+        1 => count = count.wrapping_add(3),
+        2 => count = count.wrapping_add(10),
+        _ => {}
+    }
+    let product = x87_mul(f64::from(count), step);
+    let scale: f64 = e.global(WHEEL_SCALE);
+    let angle = x87_mul(x87_load64(product.to_bits()), scale);
+    let angle = x87_store32(x87_load64(angle.to_bits()));
+    e.with_stack(0x24, |e, matrix| {
+        for word in 0..9u32 {
+            let value = e.global::<u32>(IDENTITY_MATRIX + 4 * word);
+            e.mem.set_u32(matrix.addr() + 4 * word, value);
+        }
+        e.call(ROTATION, &args![matrix, x87_quiet_bits(angle)]);
+        let table = e.mem.u32(base.wrapping_add(TABLE_GEOMETRY));
+        let wheel = e
+            .call(GET_OBJECT_BY_NAME, &args![table, WHEEL_NODE_NAME])
+            .u32();
+        if wheel != 0 {
+            e.call(SET_ROTATION, &args![wheel, matrix]);
+        }
+    });
+}
+
+// Translated from 007bf710
+/// `RouletteMenu::SetTileTextAlpha` (Xbox PDB; `RET 8`: a tile index and a `float`): every
+/// child of the open menu's tile (the list at +4: the first node `00559450`, each node's
+/// tile `006317a0`, the next `007b52d0`, while the list's first slot `0073ac90` holds one)
+/// gets `0xfa9` set to the value.
+pub fn roulette_menu_set_tile_text_alpha(e: &mut Engine, _this: Ptr, index: u32, alpha: u32) {
+    let menu = roulette_menu(e);
+    let parent = tile(e, menu, index);
+    let mut node = e.mem.u32(parent.wrapping_add(4));
+    let list = tile(e, menu, index).wrapping_add(4);
+    while node != 0 && list != 0 {
+        let head = e.mem.u32(list).wrapping_add(8);
+        if e.mem.u32(head) == 0 {
+            break;
+        }
+        let child = e.mem.u32(node.wrapping_add(8));
+        e.call(
+            TILE_SET_FLOAT,
+            &args![child, TILE_ALPHA_SLOT, x87_quiet_bits(alpha), 1u32],
+        );
+        node = if node != 0 { e.mem.u32(node) } else { 0 };
+    }
+}
+
+// Translated from 007bf840
+/// `RouletteMenu::SetBetChip` (Xbox PDB; `thiscall`): the chip stack height for the
+/// current bet (1 below 5, then 10, 25, 40, 70, 100, 250, 500 and 1000 step it up to 10)
+/// times the `double` at `01070e78` raises the next model (`iNextModelIndex` into the
+/// geometry from +0x3f14) at its own x and y; its shadow (+0x3f3c) goes to that x and y at
+/// 0.0; the model node to the origin.
+pub fn roulette_menu_set_bet_chip(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let bet = e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32;
+    let height = if bet < 5 {
+        1
+    } else if bet < 10 {
+        2
+    } else if bet < 0x19 {
+        3
+    } else if bet < 0x28 {
+        4
+    } else if bet < 0x46 {
+        5
+    } else if bet < 0x64 {
+        6
+    } else if bet < 0xfa {
+        7
+    } else if bet < 0x1f4 {
+        8
+    } else if bet < 0x3e8 {
+        9
+    } else {
+        10
+    };
+    let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+    let node = e.mem.u32(
+        base.wrapping_add(TABLE_GEOMETRY)
+            .wrapping_add(next.wrapping_mul(4)),
+    );
+    let translate = e.call(LOCAL_TRANSLATE, &args![node]).u32();
+    let x = e.mem.u32(translate);
+    let y = e.mem.u32(translate.wrapping_add(4));
+    let step: f64 = e.global(CHIP_STEP);
+    let z = x87_store32(x87_mul(f64::from(height), step));
+    let node = e.mem.u32(
+        base.wrapping_add(TABLE_GEOMETRY)
+            .wrapping_add(next.wrapping_mul(4)),
+    );
+    set_translate(e, node, x87_quiet_bits(x), x87_quiet_bits(y), z);
+    let shadow = e
+        .mem
+        .u32(base.wrapping_add(0x3f3c).wrapping_add(next.wrapping_mul(4)));
+    set_translate(
+        e,
+        shadow,
+        x87_quiet_bits(x),
+        x87_quiet_bits(y),
+        0.0f32.to_bits(),
+    );
+    reset_model_translate(e);
+}
+
+// Translated from 007bed70
+/// `RouletteMenu::SetBet` (Xbox PDB; `RET 4`, a bet tile index): refused (false) with ten
+/// bets, an index outside 0 to 0x9e, no current bet or a bet already on that index.
+/// Otherwise (a point and the record's position copied into unused locals) a 0xc-byte bet
+/// (zeroed with `memset`) holds the current bet, the index and the next model index and is
+/// added to the bet list (`00726c60` when the list is missing or empty, else appended);
+/// the chip is set, the counts and total advance, the bet sound plays; the next model
+/// index wraps from 0xd to 3 and moves on past chips still on the table (`007bf530`) while
+/// fewer than ten bets are set. Under ten bets and the maximum total the next chip and
+/// its shadow go to the cursor (model child 2) and the chip is set. A bet past the chips
+/// is cut to them (the bet tile poked and shown, tile 6 hidden). Returns true.
+pub fn roulette_menu_set_bet(e: &mut Engine, this: Ptr, index: u32) -> bool {
+    let base = this.addr();
+    let index_signed = index as i32;
+    if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) >= 10
+        || !(0..0x9f).contains(&index_signed)
+        || e.mem.u32(base.wrapping_add(CURRENT_BET)) == 0
+    {
+        return false;
+    }
+    let mut node = e.mem.u32(base.wrapping_add(BET_LIST));
+    while node != 0 && e.mem.u32(node) != 0 {
+        let bet = e.mem.u32(node);
+        if e.mem.u32(bet.wrapping_add(4)) == index {
+            return false;
+        }
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    e.with_stack(0x1c, |e, frame| {
+        e.call(POINT_CONSTRUCT, &args![frame, 0.0f32.to_bits(), 0u32, 0u32]);
+        let position = bet_x(base, index);
+        for word in 0..3u32 {
+            let value = e.mem.u32(position + 4 * word);
+            e.mem.set_u32(frame.addr() + 0xc + 4 * word, value);
+        }
+        let bet_slot = frame.addr() + 0x18;
+        let block = e.call(0x0040_1000, &args![0xcu32]).u32();
+        let bet = if block != 0 {
+            for offset in 0..0xcu32 {
+                e.mem.set_u8(block.wrapping_add(offset), 0);
+            }
+            block
+        } else {
+            0
+        };
+        e.mem.set_u32(bet_slot, bet);
+        let current = e.mem.u32(base.wrapping_add(CURRENT_BET));
+        e.mem.set_u32(bet, current);
+        e.mem.set_u32(bet.wrapping_add(4), index);
+        let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+        e.mem.set_u32(bet.wrapping_add(8), next);
+        let list = e.mem.u32(base.wrapping_add(BET_LIST));
+        if list == 0 || both_words_zero(e, list) {
+            let value = e.mem.u32(bet_slot);
+            if value != 0 {
+                e.mem.set_u32(list, value);
+            }
+        } else {
+            e.call(0x005a_e3d0, &args![list, bet_slot]);
+        }
+    });
+    typed_call!(
+        super::FAMILY,
+        0x007b_f840,
+        roulette_menu_set_bet_chip(e, this)
+    );
+    let count = e.mem.u32(base.wrapping_add(NUM_BETS_SET)).wrapping_add(1);
+    e.mem.set_u32(base.wrapping_add(NUM_BETS_SET), count);
+    let next = e
+        .mem
+        .u32(base.wrapping_add(NEXT_MODEL_INDEX))
+        .wrapping_add(1);
+    e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), next);
+    let total = e
+        .mem
+        .u32(base.wrapping_add(TOTAL_BET))
+        .wrapping_add(e.mem.u32(base.wrapping_add(CURRENT_BET)));
+    e.mem.set_u32(base.wrapping_add(TOTAL_BET), total);
+    play_sound(e, SOUND_BET);
+    if e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX)) >= 0xd {
+        e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), 3);
+    }
+    loop {
+        let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+        if typed_call!(super::FAMILY, 0x007b_f530, fn_007bf530(e, this, next))
+            || e.mem.u32(base.wrapping_add(NUM_BETS_SET)) >= 10
+        {
+            break;
+        }
+        let next = e
+            .mem
+            .u32(base.wrapping_add(NEXT_MODEL_INDEX))
+            .wrapping_add(1);
+        e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), next);
+        if e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX)) >= 0xd {
+            e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), 3);
+        }
+    }
+    if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) < 10
+        && e.mem.u32(base.wrapping_add(TOTAL_BET)) < e.mem.u32(base.wrapping_add(MAX_BET))
+    {
+        let cursor = model_child(e, 2);
+        let translate = e.call(LOCAL_TRANSLATE, &args![cursor]).u32();
+        let x = e.mem.u32(translate);
+        let y = e.mem.u32(translate.wrapping_add(4));
+        for offset in [0u32, 10] {
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            let node = model_child(e, next.wrapping_add(offset));
+            set_translate(
+                e,
+                node,
+                x87_quiet_bits(x),
+                x87_quiet_bits(y),
+                0.0f32.to_bits(),
+            );
+        }
+        typed_call!(
+            super::FAMILY,
+            0x007b_f840,
+            roulette_menu_set_bet_chip(e, this)
+        );
+    }
+    if e.mem
+        .u32(base.wrapping_add(TOTAL_BET))
+        .wrapping_add(e.mem.u32(base.wrapping_add(CURRENT_BET)))
+        > e.mem.u32(base.wrapping_add(CHIP_COUNT))
+    {
+        let bet = e
+            .mem
+            .u32(base.wrapping_add(CHIP_COUNT))
+            .wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)));
+        e.mem.set_u32(base.wrapping_add(CURRENT_BET), bet);
+        show_number(e, TILES, BET_TRAIT, bet);
+        tile_alpha(e, 6, HIDDEN_ALPHA);
+    }
+    true
+}
+
+// Translated from 007bf150
+/// `RouletteMenu::RemoveBet` (Xbox PDB; `RET 4`, a bet tile index): false outside 0 to 0x9e
+/// or without a bet on that index. Otherwise the bet's amount leaves the total, its chip
+/// goes back (`007bf480`); with ten bets set its model becomes the next one, the chip is
+/// set and the chip and its shadow go to the cursor position (`fxTranslate`,
+/// `fyTranslate`; the chip at its own height, the shadow at 0.0) and the origin
+/// translation; the count drops and the first list item is removed (`0063f7b0` on the
+/// node) and freed. Returns true.
+pub fn roulette_menu_remove_bet(e: &mut Engine, this: Ptr, index: u32) -> bool {
+    let base = this.addr();
+    let index_signed = index as i32;
+    if !(0..0x9f).contains(&index_signed) {
+        return false;
+    }
+    let mut node = e.mem.u32(base.wrapping_add(BET_LIST));
+    while node != 0 && e.mem.u32(node) != 0 {
+        let bet = e.mem.u32(node);
+        if e.mem.u32(bet.wrapping_add(4)) == index {
+            let bet = e.mem.u32(node);
+            let total = e
+                .mem
+                .u32(base.wrapping_add(TOTAL_BET))
+                .wrapping_sub(e.mem.u32(bet));
+            e.mem.set_u32(base.wrapping_add(TOTAL_BET), total);
+            let bet = e.mem.u32(node);
+            let model_index = e.mem.u32(bet.wrapping_add(8));
+            typed_call!(
+                super::FAMILY,
+                0x007b_f480,
+                fn_007bf480(e, this, model_index)
+            );
+            if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) == 10 {
+                let bet = e.mem.u32(node);
+                let model_index = e.mem.u32(bet.wrapping_add(8));
+                e.mem
+                    .set_u32(base.wrapping_add(NEXT_MODEL_INDEX), model_index);
+                typed_call!(
+                    super::FAMILY,
+                    0x007b_f840,
+                    roulette_menu_set_bet_chip(e, this)
+                );
+                let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+                let chip = model_child(e, next);
+                let translate = e.call(LOCAL_TRANSLATE, &args![chip]).u32();
+                let height = x87_quiet_bits(e.mem.u32(translate.wrapping_add(8)));
+                let fx = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_X)));
+                let fy = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Y)));
+                let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+                let chip = model_child(e, next);
+                set_translate(e, chip, fx, fy, height);
+                let fx = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_X)));
+                let fy = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Y)));
+                let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+                let shadow = model_child(e, next.wrapping_add(10));
+                set_translate(e, shadow, fx, fy, 0.0f32.to_bits());
+                let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+                reset_child_translate(e, next);
+                let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+                reset_child_translate(e, next.wrapping_add(10));
+            }
+            let count = e.mem.u32(base.wrapping_add(NUM_BETS_SET)).wrapping_sub(1);
+            e.mem.set_u32(base.wrapping_add(NUM_BETS_SET), count);
+            let item = e.mem.u32(node);
+            e.call(0x0063_f7b0, &args![node]);
+            e.call(FREE, &args![item]);
+            return true;
+        }
+        node = e.mem.u32(node.wrapping_add(4));
+    }
+    false
+}
+
 /// This file's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -463,9 +969,19 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007b_c830, fn_007bc830(Ptr) -> bool),
         entry!(0x007b_ed00, roulette_menu_do_enter(Ptr, u32, u32)),
         entry!(0x007b_ed30, roulette_menu_do_leave(Ptr, u32, u32)),
+        entry!(0x007b_9480, roulette_menu_close()),
+        entry!(0x007b_ed70, roulette_menu_set_bet(Ptr, u32) -> bool),
+        entry!(0x007b_f150, roulette_menu_remove_bet(Ptr, u32) -> bool),
+        entry!(0x007b_f390, roulette_menu_get_bet_index(Ptr) -> u32),
         entry!(0x007b_f480, fn_007bf480(Ptr, u32)),
         entry!(0x007b_f530, fn_007bf530(Ptr, u32) -> bool),
         entry!(0x007b_f670, fn_007bf670(Ptr)),
+        entry!(0x007b_f570, roulette_menu_shift_wheel_texture(Ptr, u32)),
+        entry!(
+            0x007b_f710,
+            roulette_menu_set_tile_text_alpha(Ptr, u32, u32)
+        ),
         entry!(0x007b_f7a0, roulette_menu_reset_bet_chips(Ptr)),
+        entry!(0x007b_f840, roulette_menu_set_bet_chip(Ptr)),
     ]
 }

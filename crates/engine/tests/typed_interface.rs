@@ -12634,10 +12634,25 @@ fn repair_update_diff() {
 
 /// The callees of [`interface::roulette_menu`]'s natives: a logging stand-in in these tests.
 const ROULETTE_CALLEES: &[u32] = &[
-    0x00401030, 0x00406d30, 0x0043c490, 0x0043d410, 0x0044a670, 0x00450b80, 0x0045a5e0, 0x0045cec0,
-    0x0046ffb0, 0x00470470, 0x004702f0, 0x004bc1f0, 0x00504e00, 0x00572160, 0x0066b0d0, 0x00944460,
-    0x00969b20, 0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00b5d180, 0x00ec5fce,
+    0x00401030, 0x00406d30, 0x0043b4a0, 0x0043c490, 0x0043d410, 0x0043fa80, 0x00439ef0, 0x0044a670,
+    0x00450b80, 0x00457990, 0x0045a5e0, 0x0045bb80, 0x0045cec0, 0x0046ffb0, 0x00470470, 0x004702f0,
+    0x004a0c90, 0x004aae30, 0x004bc1f0, 0x00504e00, 0x00572160, 0x0066b0d0, 0x00700320, 0x00944460,
+    0x00969b20, 0x00a01290, 0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180,
+    0x00ec5fce,
 ];
+
+/// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
+/// geometry arrays and the chip stack are walked as the menu walks them.
+fn put_roulette_menu(e: &mut Engine, words: &[u32]) {
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x3fe0, 3); // iNextModelIndex
+    e.mem.set_u32(menu + 0x3fe8, 0x2a); // iCurrentBet
+    e.mem.set_u32(menu + 0x3ff0, 0x64); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x64); // iMaxBet
+    e.mem.set_u32(menu + 0x4004, 7); // iResultValue
+    e.mem.set_u32(menu + 0x4008, 1); // iSpinAnimIndex
+}
 
 #[test]
 fn roulette_get_class_diff() {
@@ -12778,6 +12793,111 @@ fn roulette_fn_007bf670_diff() {
         interface::roulette_menu::fn_007bf670(Ptr)
     ))
     .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+/// The bet list and the counters `SetBet` and `RemoveBet` walk: a short list of two bets, the
+/// first on tile 4, the second on tile 5.
+fn put_roulette_bets(e: &mut Engine, words: &[u32]) {
+    let menu = words[0];
+    put_roulette_menu(e, words);
+    let first = arena::object(6);
+    let second = arena::object(7);
+    e.mem.set_u32(menu + 0x3e78, first);
+    e.mem.set_u32(first, arena::object(8));
+    e.mem.set_u32(first + 4, second);
+    e.mem.set_u32(second, 0);
+    e.mem.set_u32(second + 4, 0);
+    e.mem.set_u32(arena::object(8) + 4, 4);
+    e.mem.set_u32(arena::object(8) + 8, 3);
+    e.mem.set_u32(second + 8, 4);
+}
+
+#[test]
+fn roulette_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9480,
+        interface::roulette_menu::roulette_menu_close()
+    ))
+    .in_arena(&[], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_bet_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed70,
+        interface::roulette_menu::roulette_menu_set_bet(Ptr, u32) -> bool
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::Small],
+        ROULETTE_CALLEES,
+        &[0x007b_f530, 0x007b_f840],
+        put_roulette_bets,
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_remove_bet_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f150,
+        interface::roulette_menu::roulette_menu_remove_bet(Ptr, u32) -> bool
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::Small],
+        ROULETTE_CALLEES,
+        &[0x007b_f480, 0x007b_f840],
+        put_roulette_bets,
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_get_bet_index_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f390,
+        interface::roulette_menu::roulette_menu_get_bet_index(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Object], ROULETTE_CALLEES, &[])
+    .max_calls(2000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_shift_wheel_texture_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f570,
+        interface::roulette_menu::roulette_menu_shift_wheel_texture(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_tile_text_alpha_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f710,
+        interface::roulette_menu::roulette_menu_set_tile_text_alpha(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_bet_chip_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f840,
+        interface::roulette_menu::roulette_menu_set_bet_chip(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_roulette_menu)
     .run()
     .assert_same();
 }
