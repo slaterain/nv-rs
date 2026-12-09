@@ -80,6 +80,7 @@ pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod hit_caster;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
@@ -107,14 +108,17 @@ pub mod hkpworld_h;
 pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
+pub mod island_activation;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
 pub mod motion;
 pub mod objects;
+pub mod run_0061fba0;
 pub mod shapes;
 pub mod solver;
 pub mod world;
+pub mod zone_target;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -584,6 +588,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
-
+        entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fc10, run_0061fba0::zone_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fc50, run_0061fba0::zone_entry_destroy(Ptr)),
+        entry!(0x0062_0130, zone_target::remove_target(Ptr, Ptr)),
+        entry!(0x0061_ff30, zone_target::set_current_target(Ptr, Ptr)),
+        entry!(0x0062_0110, zone_target::listener_destructor_body(Ptr)),
+        entry!(0x0061_fc70, zone_target::zone_entry_add_target(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fd70, zone_target::zone_entry_add_target_derived(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fe70, zone_target::zone_entry_derived_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fea0, zone_target::release_entries(Ptr)),
+        entry!(0x0061_fef0, zone_target::next_entry(Ptr) -> u32),
+        entry!(0x0061_ffb0, zone_target::listener_construct(Ptr) -> Ptr),
+        entry!(0x0061_ffe0, zone_target::small_entry_create(Ptr, u32, u32) -> u32),
+        entry!(0x0062_0060, zone_target::create_target_entry(Ptr, u32, u32) -> u32),
+        entry!(0x0062_00e0, zone_target::listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_01c0, zone_target::clear_targets(Ptr)),
+        entry!(0x0062_6d20, hit_caster::hit_caster_add(Ptr, u32)),
+        entry!(0x0062_41e0, island_activation::island_activation_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }

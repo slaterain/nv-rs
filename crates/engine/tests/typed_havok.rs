@@ -14,14 +14,16 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
+use engine_core::typed::leaf;
 use engine_typed::havok::{
-    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a,
-    hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a, hkdataobjectdict_b,
-    hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
-    hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
-    hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
-    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hit_caster,
+    hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
+    hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e,
+    hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
+    hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
+    hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
+    island_activation, keyframe, maths, mopp, motion, objects, run_0061fba0, shapes, solver, world,
+    zone_target,
 };
 use std::cell::Cell;
 
@@ -15127,6 +15129,403 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
         e.mem.set_u32(this + 0x10, c.word(2));
         e.register(0x00d8_7800, dict_k_string_identity);
         vec![this, c.word(0), c.word(1), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- engine-fallout-env, the Havok glue units (env-007) ----
+
+#[test]
+fn havok_env_target_entry_construct() {
+    Diff::new(entry!(
+        0x0061_fba0,
+        run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 0x50, &[0x5555_5555; 20]);
+        e.register(0x0062_0720, |_, _| Ret::default());
+        e.register(0x0053_8f40, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_zone_entry_construct() {
+    Diff::new(entry!(
+        0x0061_fc10,
+        run_0061fba0::zone_entry_construct(Ptr, u32, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.register(0x0062_0720, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_zone_entry_destroy() {
+    Diff::new(entry!(0x0061_fc50, run_0061fba0::zone_entry_destroy(Ptr)))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(this + 0x14, 0);
+            e.register(0x0087_e9b0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_remove_target() {
+    Diff::new(entry!(0x0062_0130, zone_target::remove_target(Ptr, Ptr)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 8, &[0x5555_5555; 2]);
+            let target = block(e, 8, &[c.word(0), 0x7777_7777]);
+            let first = block(e, 8, &[0x1111_1111; 2]);
+            let second = block(e, 8, &[0x2222_2222; 2]);
+            e.mem.set_u32(this + 4, first);
+            e.register_double(0x0062_0180, move |_, a| match a[0] {
+                x if x == first => second.into_ret(),
+                _ => Ret::default(),
+            });
+            e.register(0x0062_06d0, |_, _| Ret::default());
+            vec![this, target]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_set_current_target() {
+    Diff::new(entry!(
+        0x0061_ff30,
+        zone_target::set_current_target(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem
+            .set_u32(this + 0x14, if c.word(0) == 0 { 0 } else { 0x5000 });
+        let target = block(e, 0x20, &[0x9999_9999; 8]);
+        e.register(0x0062_07a0, |_, a| (a[1] & 0x1000).into_ret());
+        e.register(0x0087_e9b0, |_, _| Ret::default());
+        vec![this, target]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_listener_destructor_body() {
+    Diff::new(entry!(
+        0x0062_0110,
+        zone_target::listener_destructor_body(Ptr)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        let node = block(e, 8, &[0x1111_1111; 2]);
+        e.mem.set_u32(this + 4, node);
+        e.register_double(0x0062_0180, move |_, a| match a[0] {
+            x if x == node => (node + 4).into_ret(),
+            _ => Ret::default(),
+        });
+        e.register(0x0062_0230, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_zone_entry_add_target() {
+    Diff::new(entry!(
+        0x0061_fc70,
+        zone_target::zone_entry_add_target(Ptr, u32, u32, u32) -> u32
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        let head = if c.word(0) & 1 == 0 {
+            0
+        } else {
+            block(e, 0x20, &[0x7777_7777; 8])
+        };
+        e.mem.set_u32(this + 0x14, head);
+        // Some keys are already in the list, the others are not.
+        e.register(0x0057_b730, |_, a| {
+            ret(if a[1] & 1 == 0 { 0 } else { 0x7000 })
+        });
+        e.register(0x0055_3300, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0062_0760, |_, _| Ret::default());
+        e.register(0x006e_cd40, |_, _| Ret::default());
+        e.register(0x0062_0720, |_, _| Ret::default());
+        e.register(0x0053_8f40, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_zone_entry_add_target_derived() {
+    Diff::new(entry!(
+        0x0061_fd70,
+        zone_target::zone_entry_add_target_derived(Ptr, u32, u32, u32) -> u32
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        let head = if c.word(0) & 1 == 0 {
+            0
+        } else {
+            block(e, 0x20, &[0x7777_7777; 8])
+        };
+        e.mem.set_u32(this + 0x14, head);
+        e.register(0x0057_b730, |_, a| {
+            ret(if a[1] & 1 == 0 { 0 } else { 0x7000 })
+        });
+        e.register(0x0055_3300, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0062_0760, |_, _| Ret::default());
+        e.register(0x006e_cd40, |_, _| Ret::default());
+        e.register(0x0062_0720, |_, _| Ret::default());
+        e.register(0x0053_8f40, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_zone_entry_derived_construct() {
+    Diff::new(entry!(
+        0x0061_fe70,
+        zone_target::zone_entry_derived_construct(Ptr, u32, u32) -> Ptr
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.register(0x0062_0720, |_, _| Ret::default());
+        e.register(0x0053_8f40, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_release_entries() {
+    Diff::new(entry!(0x0061_fea0, zone_target::release_entries(Ptr)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            let second = block(e, 0x20, &[0x7777_7777; 8]);
+            let first = block(e, 0x20, &[0x1111_1111; 8]);
+            // next_entry reads +0x14 of the node: the next node plus 0x10, or 0x10 for none.
+            e.mem.set_u32(first + 0x14, second + 0x10);
+            e.mem.set_u32(second + 0x14, 0x10);
+            e.mem.set_u32(this + 0x14, first);
+            e.register(0x0087_e9b0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_next_entry() {
+    Diff::new(entry!(0x0061_fef0, zone_target::next_entry(Ptr) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(this + 0x10, 0x2222_2222);
+            e.mem.set_u32(this + 0x14, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_listener_construct() {
+    Diff::new(entry!(0x0061_ffb0, zone_target::listener_construct(Ptr) -> Ptr))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 8, &[0x5555_5555; 2]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_small_entry_create() {
+    Diff::new(entry!(
+        0x0061_ffe0,
+        zone_target::small_entry_create(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        let allocate = c.word(0) != 0;
+        e.register_double(0x0040_1000, move |e, a| {
+            if allocate {
+                e.mem.alloc(a[0]).into_ret()
+            } else {
+                Ret::default()
+            }
+        });
+        e.register(0x0062_0720, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(0) + 3]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_create_target_entry() {
+    Diff::new(entry!(
+        0x0062_0060,
+        zone_target::create_target_entry(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        let allocate = c.word(0) != 0;
+        e.register_double(0x0055_3300, move |e, a| {
+            if allocate {
+                e.mem.alloc(a[0]).into_ret()
+            } else {
+                Ret::default()
+            }
+        });
+        e.register(0x0062_0720, |_, _| Ret::default());
+        e.register(0x0053_8f40, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(0) + 3]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_listener_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_00e0,
+        zone_target::listener_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_0110])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, _| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        e.mem.set_u32(this + 4, 0);
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, 1]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_clear_targets() {
+    Diff::new(entry!(0x0062_01c0, zone_target::clear_targets(Ptr)))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 8, &[0x5555_5555; 2]);
+            let node = block(e, 8, &[0x1111_1111; 2]);
+            e.mem.set_u32(this + 4, node);
+            e.register_double(0x0062_0180, move |_, a| match a[0] {
+                x if x == node => (node + 4).into_ret(),
+                _ => Ret::default(),
+            });
+            e.register(0x0062_0230, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_hit_caster_add() {
+    Diff::new(entry!(0x0062_6d20, hit_caster::hit_caster_add(Ptr, u32)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            world(e);
+            let caster = block(e, 0x3b0, &[0x5555_5555; 0xec]);
+            let phantom = if c.word(0) == 0 {
+                0
+            } else {
+                object(e, 0x10, &[], &[])
+            };
+            e.mem.set_u32(caster + 0x3a0, phantom);
+            e.register(0x00ca_bb00, |_, _| 0xff58_ad56u32.into_ret());
+            e.register(0x00c6_8e30, |_, _| Ret::default());
+            vec![caster, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_island_activation_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_41e0,
+        island_activation::island_activation_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 8, &[c.word(0), 0x7777_7777]);
+        e.register(0x0062_4210, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
     })
     .run()
     .assert_same();
