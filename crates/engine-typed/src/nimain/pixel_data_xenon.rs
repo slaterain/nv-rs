@@ -1,23 +1,9 @@
 //! `NiPixelData::AllocateData` (the Xenon unit): one allocation for the pixels and the width,
 //! height and offset tables.
 
-use engine_core::layout;
+use super::layout::NiPixelData;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, AbiFn, Engine};
-
-layout! {
-    /// `NiPixelData` (Xbox PDB), 0x74 bytes: the fields this unit touches.
-    pub struct NiPixelData: 0x74 {
-        /// `m_pucPixels` (Xbox PDB).
-        0x50 m_pucPixels: u32,
-        /// `m_puiWidth` (Xbox PDB).
-        0x54 m_puiWidth: u32,
-        /// `m_puiHeight` (Xbox PDB).
-        0x58 m_puiHeight: u32,
-        /// `m_puiOffsetInBytes` (Xbox PDB).
-        0x5c m_puiOffsetInBytes: u32,
-    }
-}
 
 /// `00aa1070`: the cdecl allocation (one word).
 const ALLOCATE: u32 = 0x00aa_1070;

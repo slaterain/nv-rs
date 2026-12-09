@@ -17,6 +17,8 @@ mod particles;
 mod particles_data;
 #[path = "typed_nimain/persistent_src_texture_renderer_data.rs"]
 mod persistent_src_texture_renderer_data;
+#[path = "typed_nimain/pixel_data.rs"]
+mod pixel_data;
 #[path = "typed_nimain/pixel_data_xenon.rs"]
 mod pixel_data_xenon;
 #[path = "typed_nimain/pixel_format.rs"]
@@ -31,3 +33,5 @@ mod point3_xenon;
 mod point_light;
 #[path = "typed_nimain/property.rs"]
 mod property;
+#[path = "typed_nimain/quaternion.rs"]
+mod quaternion;

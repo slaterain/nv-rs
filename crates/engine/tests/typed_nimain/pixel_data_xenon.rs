@@ -4,7 +4,7 @@
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::MAIN_THREAD;
-use engine_typed::nimain::{pixel_data_xenon, NIMAIN};
+use engine_typed::nimain::{layout, pixel_data_xenon, NIMAIN};
 
 const ALLOCATE: u32 = 0x00aa_1070;
 
@@ -12,7 +12,7 @@ const ALLOCATE: u32 = 0x00aa_1070;
 fn pixel_data_allocate_data() {
     Diff::new(entry!(
         0x00a8_f010,
-        pixel_data_xenon::allocate_data(Ptr<pixel_data_xenon::NiPixelData>, u32, u32, u32)
+        pixel_data_xenon::allocate_data(Ptr<layout::NiPixelData>, u32, u32, u32)
     ))
     .family(&NIMAIN)
     .control_words(&[MAIN_THREAD])

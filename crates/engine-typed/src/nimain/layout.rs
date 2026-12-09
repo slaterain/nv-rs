@@ -2,6 +2,7 @@
 //! stream, the 3-D maths types and the pixel format.
 
 use crate::image;
+use engine_core::layout;
 
 image! {
     /// `NiObject` (Xbox PDB), 8 bytes: the vtable and the reference count.
@@ -61,3 +62,32 @@ image! {
 /// Offset of `NiPixelFormat::m_akComponents` (Xbox PDB) and the size of one `NiComponentSpec`.
 pub const COMPONENTS: u32 = 0x14;
 pub const COMPONENT_SIZE: u32 = 0xc;
+
+layout! {
+    /// `NiPixelData` (Xbox PDB), 0x74 bytes (the sized delete frees 0x74); the PC code uses
+    /// the same offsets.
+    pub struct NiPixelData: 0x74 {
+        /// `m_kPixelFormat` (Xbox PDB): an `NiPixelFormat` of 0x44 bytes.
+        0x08 m_kPixelFormat: u32,
+        /// `m_spPalette` (Xbox PDB).
+        0x4c m_spPalette: u32,
+        /// `m_pucPixels` (Xbox PDB).
+        0x50 m_pucPixels: u32,
+        /// `m_puiWidth` (Xbox PDB).
+        0x54 m_puiWidth: u32,
+        /// `m_puiHeight` (Xbox PDB).
+        0x58 m_puiHeight: u32,
+        /// `m_puiOffsetInBytes` (Xbox PDB).
+        0x5c m_puiOffsetInBytes: u32,
+        /// `m_uiMipmapLevels` (Xbox PDB).
+        0x60 m_uiMipmapLevels: u32,
+        /// `m_uiPixelStride` (Xbox PDB).
+        0x64 m_uiPixelStride: u32,
+        /// `m_uiRevID` (Xbox PDB).
+        0x68 m_uiRevID: u32,
+        /// `m_uiFaces` (Xbox PDB).
+        0x6c m_uiFaces: u32,
+        /// `bNoConvert` (Xbox PDB).
+        0x70 bNoConvert: u8,
+    }
+}
