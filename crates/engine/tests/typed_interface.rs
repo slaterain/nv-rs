@@ -12629,3 +12629,166 @@ fn repair_update_diff() {
     .run()
     .assert_same();
 }
+
+// ---- roulette_menu: the roulette menu unit ------------------------------------------------------
+
+/// The callees of [`interface::roulette_menu`]'s natives: a logging stand-in in these tests.
+const ROULETTE_CALLEES: &[u32] = &[
+    0x00401030, 0x00406d30, 0x0043c490, 0x0043d410, 0x0044a670, 0x00450b80, 0x0045a5e0, 0x0045cec0,
+    0x0046ffb0, 0x00470470, 0x004702f0, 0x004bc1f0, 0x00504e00, 0x00572160, 0x0066b0d0, 0x00944460,
+    0x00969b20, 0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00b5d180, 0x00ec5fce,
+];
+
+#[test]
+fn roulette_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f30,
+        interface::roulette_menu::roulette_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f40,
+        interface::roulette_menu::roulette_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f70,
+        interface::roulette_menu::roulette_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], ROULETTE_CALLEES, &[0x007b_9020])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007b8fa0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8fa0,
+        interface::roulette_menu::fn_007b8fa0(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007b9000_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9000,
+        interface::roulette_menu::fn_007b9000(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9020,
+        interface::roulette_menu::fn_007b9020(Ptr)
+    ))
+    .in_arena(&[Arg::Object], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bc820_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c820,
+        interface::roulette_menu::fn_007bc820() -> u32
+    ))
+    .in_arena(&[], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bc830_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c830,
+        interface::roulette_menu::fn_007bc830(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed00,
+        interface::roulette_menu::roulette_menu_do_enter(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed30,
+        interface::roulette_menu::roulette_menu_do_leave(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf480_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f480,
+        interface::roulette_menu::fn_007bf480(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf530_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f530,
+        interface::roulette_menu::fn_007bf530(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf670_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f670,
+        interface::roulette_menu::fn_007bf670(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_reset_bet_chips_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f7a0,
+        interface::roulette_menu::roulette_menu_reset_bet_chips(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}

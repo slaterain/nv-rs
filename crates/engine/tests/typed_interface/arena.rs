@@ -637,6 +637,10 @@ const OTHER_FAMILIES: &[u32] = &[
     0x00a0_1440,
     0x00a5_9c60,
     0x0072_6070,
+    0x0045_cd60,
+    0x0055_9450,
+    0x0068_15c0,
+    0x0082_56d0,
     0x00ec_68e4,
 ];
 
@@ -776,6 +780,7 @@ fn arena_diff(
             .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
             .ignore_calls(engine_typed::interface::interface_ranges::IN_PLACE)
             .ignore_calls(engine_typed::interface::repair_services_menu::IN_PLACE)
+            .ignore_calls(engine_typed::interface::roulette_menu::IN_PLACE)
     } else {
         diff
     };
