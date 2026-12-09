@@ -1594,3 +1594,91 @@ fn game_sound_00aec530() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn game_sound_00aee580() {
+    Diff::new(entry!(
+        0x00aee580,
+        game_sound::sound::update(Ptr, u32) -> u8
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0x0200_0000, 0x0400_0000, 0x0100_0000, 0]),
+        Input::Flag,
+        Input::Of(&[1, 2, 4, 5, 6]),
+        Input::Of(&[0x10, 0x30, 0x08]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 56, 1000, 2100, 5000]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        sound_constants(e);
+        volume_callees(e);
+        e.map(0x0102_9000, 0x1000);
+        e.mem.set_u64(0x0102_90f8, f64::from(1.1f32).to_bits());
+        e.mem.set_u32(SOUND, VTABLE);
+        e.mem.set_u32(SOUND + 8, case.word(0));
+        e.mem.set_u32(
+            SOUND + 0x10,
+            if case.word(5) & 2 != 0 { 0x10_0000 } else { 0 },
+        );
+        e.mem.set_u32(SOUND + 0x19c, BUFFER);
+        e.mem.set_u32(SOUND + 0x198, DEVICE);
+        e.mem.set_u32(SOUND + 0x1dc, 0x80);
+        e.mem.set_u32(SOUND + 0x14, 2000);
+        e.mem.set_u32(SOUND + 0x15c, 0);
+        let stream = PAGE + 0x7200;
+        e.mem.set_u32(SOUND + 0x228, stream);
+        let (intro, middle, tail) = if case.word(4) != 0 {
+            (0x100, 0x18, 0x400)
+        } else {
+            (0x20, 0x40, 0x30)
+        };
+        for (word, value) in [
+            (0, case.word(2)),
+            (4, 0x8),
+            (8, intro),
+            (0xc, middle),
+            (0x10, tail),
+            (0x14, 0x10),
+            (0x18, DATA),
+            (0x1c, DATA + 0x10),
+            (0x20, DATA + 0x20),
+        ] {
+            e.mem.set_u32(stream + word, value);
+        }
+        e.mem.set_u32(MANAGER + 0x1c, case.word(5) & 1);
+        e.mem.set_u32(MANAGER + 0x14, case.word(6));
+        e.mem.set_u32(ANSWERS + 0xc0, case.word(1));
+        e.mem.set_u32(ANSWERS + 0xc4, case.word(1));
+        e.mem.set_u32(ANSWERS + 0xc8, case.word(3));
+        e.mem.set_u32(ANSWERS + 0xcc, 44100);
+        answers(e, 0, 0);
+        e.register(STUBS + 4, |e, _| ret(e.mem.u32(ANSWERS + 0xc0)));
+        e.register(STUBS + 0x24, |e, a| {
+            let status = e.mem.u32(ANSWERS + 0xc4);
+            e.mem.set_u32(a[1], status);
+            ret(0)
+        });
+        e.register(STUBS + 0x10, |e, a| {
+            let cursor = e.mem.u32(ANSWERS + 0xc8);
+            e.mem.set_u32(a[1], cursor);
+            if a[2] != 0 {
+                e.mem.set_u32(a[2], cursor + 0x20);
+            }
+            ret(0)
+        });
+        e.register(STUBS + 0x14, |e, a| {
+            let average = e.mem.u32(ANSWERS + 0xcc);
+            e.mem.set_u32(a[1] + 8, average);
+            ret(0)
+        });
+        for slot in [0x30u32, 0x38, 0x40] {
+            e.register(STUBS + slot, |_, _| ret(0));
+        }
+        vec![SOUND, 0]
+    })
+    .run()
+    .assert_same();
+}

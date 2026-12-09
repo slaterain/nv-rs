@@ -171,6 +171,9 @@ const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
 const DURATION: u32 = 0x14;
+/// `iSynchStartTime` (`+0x15c`) and `iCleanupDelayInMS` (`+0x160`).
+const SYNCH_START_TIME: u32 = 0x15c;
+const CLEANUP_DELAY: u32 = 0x160;
 /// `uiSamplesPerSecond` (`+0x34`) and `iModSamplesPerSecond` (`+0x15a`), 16-bit.
 const SAMPLES_PER_SECOND: u32 = 0x34;
 const MOD_SAMPLES_PER_SECOND: u32 = 0x15a;
@@ -237,6 +240,8 @@ const READER_OPEN: u32 = 0x2dc;
 // `IDirectSoundBuffer` slots.
 const GET_FORMAT: u32 = 0x14;
 const LOCK: u32 = 0x2c;
+const GET_CURRENT_POSITION: u32 = 0x10;
+const GET_STATUS: u32 = 0x24;
 const PLAY: u32 = 0x30;
 const SET_CURRENT_POSITION: u32 = 0x34;
 const RELEASE: u32 = 0x8;
@@ -2190,6 +2195,243 @@ fn prepare_effect(e: &mut Engine, this: Ptr) {
     com(e, this, EFFECT, 0xc, &[base + EFFECT_PARAMETERS]);
 }
 
+/// A product at the thread's precision (rounded to 24 bits on main).
+fn multiply(a: f64, b: f64) -> f64 {
+    let p = a * b;
+    if float_precision() {
+        round_to_24_bits(p)
+    } else {
+        p
+    }
+}
+
+// Typed from 00aee580
+/// `Update` (slot `0x44`; its word is not read; answer in `AL`). With a buffer and a device, the
+/// buffer's status sets or clears state bit 0x20; a playing streaming sound feeds its buffer
+/// ([`update_stream`], which can answer 0 at once), any other is kept in step with the manager
+/// ([`update_synchronised`]). `UpdateEmitterPosition` (slot `0x40`) runs last; the answer is 1.
+pub fn update(e: &mut Engine, this: Ptr, _unused: u32) -> u8 {
+    if field(e, this, BUFFER) != 0 && field(e, this, DIRECT_SOUND) != 0 {
+        let status = e.with_stack(4, |e, status| {
+            com(e, this, BUFFER, GET_STATUS, &[status.addr()]);
+            e.mem.u32(status.addr())
+        });
+        update_state(e, this, |flags| {
+            if status & 1 != 0 {
+                flags | 0x20
+            } else {
+                flags & !0x20
+            }
+        });
+        let streaming = e.vcall(this.addr(), 4, &[]).bool()
+            && is_streaming(e, this)
+            && field(e, this, STREAM) != 0;
+        if streaming {
+            if !update_stream(e, this) {
+                return 0;
+            }
+        } else {
+            update_synchronised(e, this);
+        }
+    }
+    e.vcall(this.addr(), 0x40, &[]);
+    1
+}
+
+/// [`fill_buffer`] at the stream's written count (`+4`) and cursor (`+0x14`).
+fn stream_fill(e: &mut Engine, this: Ptr, length: u32, block: u32) {
+    let stream = field(e, this, STREAM);
+    let written = e.mem.u32(stream + 4);
+    let at = e.mem.u32(stream + 0x14);
+    typed_call!(
+        FAMILY,
+        0x00af_1c00,
+        fill_buffer(e, this, written, at, length, block)
+    );
+}
+
+/// The streaming feed: from the stream's cursor to the play cursor (to the buffer's end when the
+/// play cursor wrapped; nothing when it did not move: false). State 1 copies the intro until it
+/// is done (then state 2), state 2 the loop (wrapping round it). State 4 restarts from the tail
+/// for type bit 0x2000000 (state 6, or 5 when the tail fills the buffer; false) or stops into
+/// state 3 for 0x4000000. State 5 copies the tail until it is done, then stops into state 6
+/// and clears state bits 0x20 and 0x40. The stream's cursor becomes the play cursor (0 after a
+/// wrap).
+fn update_stream(e: &mut Engine, this: Ptr) -> bool {
+    let cursor = e.with_stack(8, |e, cursors| {
+        let play = cursors.addr();
+        com(e, this, BUFFER, GET_CURRENT_POSITION, &[play, play + 4]);
+        e.mem.u32(play)
+    });
+    let stream = field(e, this, STREAM);
+    let at = e.mem.u32(stream + 0x14);
+    let wrapped = at > cursor;
+    let mut count = if wrapped {
+        field(e, this, DATA_BYTES).wrapping_sub(at)
+    } else if at < cursor {
+        cursor - at
+    } else {
+        return false;
+    };
+    let left = |e: &Engine, size: u32| e.mem.u32(stream + size).wrapping_sub(e.mem.u32(stream + 4));
+    match e.mem.u32(stream) {
+        1 => {
+            let block = e.mem.u32(stream + 0x18);
+            if count < left(e, 8) {
+                stream_fill(e, this, count, block);
+                let written = e.mem.u32(stream + 4).wrapping_add(count);
+                e.mem.set_u32(stream + 4, written);
+            } else {
+                stream_fill(e, this, left(e, 8), block);
+                e.mem.set_u32(stream + 4, 0);
+                e.mem.set_u32(stream, 2);
+            }
+        }
+        2 if e.mem.u32(stream + 0xc) != 0 => {
+            let mut rest = 0u32;
+            let overflow = count > left(e, 0xc);
+            if overflow {
+                rest = count.wrapping_sub(left(e, 0xc));
+                count = left(e, 0xc);
+            }
+            let block = e.mem.u32(stream + 0x1c);
+            stream_fill(e, this, count, block);
+            let written = e.mem.u32(stream + 4).wrapping_add(count) % e.mem.u32(stream + 0xc);
+            e.mem.set_u32(stream + 4, written);
+            if overflow {
+                let at = e.mem.u32(stream + 0x14).wrapping_add(count);
+                e.mem.set_u32(stream + 0x14, at);
+                let block = e.mem.u32(stream + 0x1c);
+                stream_fill(e, this, rest, block);
+                e.mem.set_u32(stream + 4, rest);
+            }
+        }
+        4 => {
+            let kind = field(e, this, SOUND_TYPE_FLAGS);
+            if kind & 0x0200_0000 != 0 {
+                e.mem.set_u32(stream + 4, 0);
+                let tail = e.mem.u32(stream + 0x10);
+                let tail_block = e.mem.u32(stream + 0x20);
+                let bytes = field(e, this, DATA_BYTES);
+                com(e, this, BUFFER, STOP, &[]);
+                com(e, this, BUFFER, SET_CURRENT_POSITION, &[0]);
+                if bytes > tail {
+                    typed_call!(
+                        FAMILY,
+                        0x00af_1c00,
+                        fill_buffer(e, this, 0, 0, tail, tail_block)
+                    );
+                    let rest = field(e, this, DATA_BYTES).wrapping_sub(tail);
+                    typed_call!(FAMILY, 0x00af_1c00, fill_buffer(e, this, 0, tail, rest, 0));
+                    e.mem.set_u32(field(e, this, STREAM), 6);
+                    com(e, this, BUFFER, PLAY, &[0, 0, 0]);
+                } else {
+                    typed_call!(
+                        FAMILY,
+                        0x00af_1c00,
+                        fill_buffer(e, this, 0, 0, bytes, tail_block)
+                    );
+                    com(e, this, BUFFER, PLAY, &[0, 0, 1]);
+                    let stream = field(e, this, STREAM);
+                    e.mem.set_u32(stream, 5);
+                    let written = e.mem.u32(stream + 4).wrapping_add(bytes);
+                    e.mem.set_u32(stream + 4, written);
+                }
+                let stream = field(e, this, STREAM);
+                e.mem.set_u32(stream + 0x14, 0);
+                return false;
+            }
+            if kind & 0x0400_0000 != 0 {
+                e.mem.set_u32(stream, 3);
+                com(e, this, BUFFER, STOP, &[]);
+                com(e, this, BUFFER, PLAY, &[0, 0, 0]);
+            }
+        }
+        5 => {
+            let block = e.mem.u32(stream + 0x20);
+            if count < left(e, 0x10) {
+                stream_fill(e, this, count, block);
+                let written = e.mem.u32(stream + 4).wrapping_add(count);
+                e.mem.set_u32(stream + 4, written);
+            } else {
+                com(e, this, BUFFER, STOP, &[]);
+                stream_fill(e, this, left(e, 0x10), block);
+                com(e, this, BUFFER, PLAY, &[0, 0, 0]);
+                e.mem.set_u32(stream, 6);
+                update_state(e, this, |flags| flags & !0x60);
+            }
+        }
+        _ => {}
+    }
+    e.mem
+        .set_u32(stream + 0x14, if wrapped { 0 } else { cursor });
+    true
+}
+
+/// For a playing sound with type bit 0x1000000: pauses (slot `0x34`, state bit 0x100000) or
+/// resumes (slot `0x30`) with the manager's pause flag (`+0x1c` bit 0). Unpaused, its play
+/// position in milliseconds (`cursor / (nAvgBytesPerSec / 1000)`, truncated) is compared with
+/// the manager's clock (`+0x14`) since `iSynchStartTime`; past 50 ms of drift the cursor moves by
+/// the drift (clamped to the sound), unless that lands past 1.1 times the duration: then the
+/// sound stops (slot `0x38`) with a 100 ms clean-up delay, no start time and the bit dropped.
+fn update_synchronised(e: &mut Engine, this: Ptr) {
+    if !e.vcall(this.addr(), 4, &[]).bool() || field(e, this, SOUND_TYPE_FLAGS) & 0x0100_0000 == 0 {
+        return;
+    }
+    let manager = e.mem.u32(AUDIO_MANAGER);
+    let paused = e.mem.u32(manager.wrapping_add(0x1c)) & 1 != 0;
+    let held = state(e, this) & 0x10_0000 != 0;
+    if !held && paused {
+        update_state(e, this, |flags| flags | 0x10_0000);
+        e.vcall(this.addr(), 0x34, &[]);
+    } else if held && !paused {
+        update_state(e, this, |flags| flags & !0x10_0000);
+        e.vcall(this.addr(), 0x30, &[0]);
+    }
+    if state(e, this) & 0x10_0000 != 0 {
+        return;
+    }
+    let (cursor, average) = e.with_stack(0x18, |e, locals| {
+        let format = locals.addr();
+        let cursor = format + 0x14;
+        e.call(MEMSET, &args![format, 0u32, 0x12u32]);
+        e.mem.set_u32(cursor, 0);
+        com(e, this, BUFFER, GET_CURRENT_POSITION, &[cursor, 0]);
+        com(e, this, BUFFER, GET_FORMAT, &[format, 0x12, 0]);
+        (e.mem.u32(cursor), e.mem.u32(format + 8))
+    });
+    let rate = divide(f64::from(average), double_at(e, THOUSAND));
+    let per_millisecond = e.call(FTOL2, &args![rate]).u32() as i32;
+    let played = fistp_chop64(divide(f64::from(cursor), rate)) as u32;
+    let manager = e.mem.u32(AUDIO_MANAGER);
+    let now = e.mem.u32(manager.wrapping_add(0x14));
+    let elapsed = now.wrapping_sub(field(e, this, SYNCH_START_TIME));
+    let drift = elapsed.wrapping_sub(played) as i32;
+    if drift <= 0x32 && drift.wrapping_neg() <= 0x32 {
+        return;
+    }
+    let target = drift
+        .wrapping_mul(per_millisecond)
+        .wrapping_add(cursor as i32);
+    let length = (field(e, this, DURATION) as i32).wrapping_mul(per_millisecond);
+    let limit = multiply(f64::from(length), double_at(e, NEAR_ONLY_LIMIT));
+    if limit < f64::from(target) {
+        set_field(e, this, CLEANUP_DELAY, 100);
+        set_field(e, this, SYNCH_START_TIME, 0);
+        update_kind(e, this, |kind| kind & !0x0100_0000);
+        e.vcall(this.addr(), 0x38, &[]);
+        return;
+    }
+    let target = if target > length {
+        length
+    } else if target < 0 {
+        0
+    } else {
+        target
+    };
+    com(e, this, BUFFER, SET_CURRENT_POSITION, &[target as u32]);
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -2229,5 +2471,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_1430, add_second_buffer(Ptr) -> u8),
         entry!(0x00ae_b270, open(Ptr) -> u32),
         entry!(0x00ae_c530, prepare(Ptr) -> bool),
+        entry!(0x00ae_e580, update(Ptr, u32) -> u8),
     ]
 }
