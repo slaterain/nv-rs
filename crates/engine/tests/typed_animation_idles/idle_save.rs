@@ -48,13 +48,13 @@ const SEQUENCE_SAVE_BASE_SIZE: u32 = 0x004e_faa0;
 const READS_POINTER: u32 = CTRL + 0x60;
 const READ_INDEX: u32 = CTRL + 0x64;
 const ENTRY_SEQUENCE_ANSWER: u32 = CTRL + 0x68;
-const ENTRY_INDEX_ANSWER: u32 = CTRL + 0x6c;
+pub(super) const ENTRY_INDEX_ANSWER: u32 = CTRL + 0x6c;
 const TYPE_NAME_ANSWER: u32 = CTRL + 0x70;
 /// The diagnostics setting's byte, at the redirected setting object's +4.
-const DIAGNOSTICS_BYTE: u32 = 0x0123_4594;
+pub(super) const DIAGNOSTICS_BYTE: u32 = 0x0123_4594;
 
 /// Copies `size` bytes from `at` to the save's stream position, then moves the position.
-fn copy_to_stream(e: &mut Engine, save: u32, at: u32, size: u32) {
+pub(super) fn copy_to_stream(e: &mut Engine, save: u32, at: u32, size: u32) {
     let position = e.mem.u32(save + 0x14);
     for k in 0..size {
         e.mem.set_u8(position + k, e.mem.u8(at + k));
@@ -62,28 +62,35 @@ fn copy_to_stream(e: &mut Engine, save: u32, at: u32, size: u32) {
     e.mem.set_u32(save + 0x14, position.wrapping_add(size));
 }
 
-/// Writes the low `size` bytes of the reads list's next word to `at`, then moves the save's
-/// position by `size`.
-fn take_from_stream(e: &mut Engine, save: u32, at: u32, size: u32) {
-    let index = e.mem.u32(READ_INDEX);
-    let word = e.mem.u32(e.mem.u32(READS_POINTER) + 4 * index);
-    e.mem.set_u32(READ_INDEX, index + 1);
-    for k in 0..size {
-        e.mem.set_u8(at + k, (word >> (8 * k)) as u8);
+/// Writes the low `size` bytes of the reads list's next words to `at` (a read of more than 4
+/// bytes takes more than one word), then moves the save's position by `size`.
+pub(super) fn take_from_stream(e: &mut Engine, save: u32, at: u32, size: u32) {
+    let mut index = e.mem.u32(READ_INDEX);
+    let base = e.mem.u32(READS_POINTER);
+    let mut done = 0u32;
+    while done < size {
+        let word = e.mem.u32(base + 4 * index);
+        index += 1;
+        let take = (size - done).min(4);
+        for k in 0..take {
+            e.mem.set_u8(at + done + k, (word >> (8 * k)) as u8);
+        }
+        done += take;
     }
+    e.mem.set_u32(READ_INDEX, index);
     let position = e.mem.u32(save + 0x14);
     e.mem.set_u32(save + 0x14, position.wrapping_add(size));
 }
 
 /// The world for the save tests: the base world, the save game's stream position, the reads list
 /// and the save stand-ins.
-fn world_for(e: &mut Engine) {
+pub(super) fn world_for(e: &mut Engine) {
     super::world_for(e);
     // The save game's object: its position word at +0x14 starts inside the stream's page.
     let save = e.mem.u32(SAVE_GAME_OBJECT);
     e.mem.set_u32(save + 0x14, SAVE_STREAM + 0x100);
     // The reads the load stand-ins hand out, empty until a test fills the list.
-    let reads = e.mem.alloc(0x40);
+    let reads = e.mem.alloc(0x60);
     e.mem.set_u32(READS_POINTER, reads);
     e.mem.set_u32(READ_INDEX, 0);
     // The writer and the form id's write copy their bytes to the position and move it; the
@@ -176,20 +183,20 @@ fn world_for(e: &mut Engine) {
 }
 
 /// The save game's object, its position started inside the stream's page.
-fn save_game_at(e: &mut Engine) -> u32 {
+pub(super) fn save_game_at(e: &mut Engine) -> u32 {
     let save = e.mem.u32(SAVE_GAME_OBJECT);
     e.mem.set_u32(save + 0x14, SAVE_STREAM + 0x100);
     save
 }
 
 /// Fills the reads list with `reads` and resets the index.
-fn reads(e: &mut Engine, list: &[u32]) {
+pub(super) fn reads(e: &mut Engine, list: &[u32]) {
     words(e, e.mem.u32(READS_POINTER), list);
     e.mem.set_u32(READ_INDEX, 0);
 }
 
 /// The map of 5 buckets (its vtable the executable's) holding one entry at `key`.
-fn map_at(e: &mut Engine, key: u32, entry: u32) -> u32 {
+pub(super) fn map_at(e: &mut Engine, key: u32, entry: u32) -> u32 {
     const MAP_VTABLE: u32 = 0x0101_ded0;
     const SEQUENCE_MAP_SLOTS: [u32; 7] = [
         0x0049_c080,
@@ -212,7 +219,7 @@ fn map_at(e: &mut Engine, key: u32, entry: u32) -> u32 {
 }
 
 /// The entry the map holds: a stand-in vtable, whose slots answer the two cells.
-fn entry_at(e: &mut Engine) -> u32 {
+pub(super) fn entry_at(e: &mut Engine) -> u32 {
     let entry = dirty(e, 0x20);
     let vt = vtable(e, 0x20);
     e.mem.set_u32(entry, vt);
@@ -221,7 +228,7 @@ fn entry_at(e: &mut Engine) -> u32 {
 
 /// The KF model an idle holds: the group at +8, the two counts the releases move above their
 /// destructor.
-fn kf_model_at(e: &mut Engine, group: u32) -> u32 {
+pub(super) fn kf_model_at(e: &mut Engine, group: u32) -> u32 {
     let kf = dirty(e, 0x20);
     e.mem.set_u32(kf + 8, group);
     e.mem.set_u32(kf + 0xc, 2);
