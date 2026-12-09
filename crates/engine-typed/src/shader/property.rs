@@ -17,8 +17,8 @@ use super::FAMILY;
 /// The current pass (`012005e0`).
 const PASS: u32 = 0x0120_05e0;
 /// The records answered: `012005c0` and `012005fc`.
-const RECORD_012005C0: u32 = 0x0120_05c0;
-const RTTI_012005FC: u32 = 0x0120_05fc;
+const PASS_RECORD: u32 = 0x0120_05c0;
+const PROPERTY_RTTI: u32 = 0x0120_05fc;
 /// The base property's constructor (`00ba8e50`), copy (`00ba8b10`) and destructor body
 /// (`00baa0e0`); this property's vtable (`010b9008`).
 const SHADER_PROPERTY_CONSTRUCT: u32 = 0x00ba_8e50;
@@ -75,7 +75,7 @@ pub fn start_pass(e: &mut Engine, this: Ptr) {
 // Typed from 00bb0540
 /// A vtable entry at `010b8e88` (`ECX` unread): answers the address `012005c0`.
 pub fn record_c0(_e: &mut Engine, _this: Ptr) -> Ptr {
-    Ptr::new(RECORD_012005C0)
+    Ptr::new(PASS_RECORD)
 }
 
 // Typed from 00bb0cf0
@@ -89,7 +89,7 @@ pub fn set_clamp_d3d(e: &mut Engine, this: Ptr, value: u32) {
 // Typed from 00bb0d10
 /// A vtable entry at `010b9010` (`ECX` unread): answers the address `012005fc`.
 pub fn rtti(_e: &mut Engine, _this: Ptr) -> Ptr {
-    Ptr::new(RTTI_012005FC)
+    Ptr::new(PROPERTY_RTTI)
 }
 
 // Typed from 00bb0d20

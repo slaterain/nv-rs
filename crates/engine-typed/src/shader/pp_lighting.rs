@@ -22,8 +22,8 @@ const NI_NEW: u32 = 0x00aa_13e0;
 const OWN_PASS: u32 = 0x100;
 /// The base methods the jumps reach: `00b68dc0`, `00b667e0`, `PostLinkObject` (`00b68fe0`)
 /// and `GetViewerStrings` (`00b690d0`).
-const PP_LIGHTING_00B68DC0: u32 = 0x00b6_8dc0;
-const PP_LIGHTING_00B667E0: u32 = 0x00b6_67e0;
+const PP_LIGHTING_SET_STATE: u32 = 0x00b6_8dc0;
+const PP_LIGHTING_TEST_GEOMETRY: u32 = 0x00b6_67e0;
 const PP_LIGHTING_POST_LINK_OBJECT: u32 = 0x00b6_8fe0;
 /// The pass list's maker (`00ba97b0`) at +0x50, and `RenderPassArray::Add` (`00ba9ee0`).
 const CHECK_CREATE_PASSES: u32 = 0x00ba_97b0;
@@ -45,13 +45,13 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 // Typed from 00bb44f0
 /// A vtable entry: a jump to `00b68dc0` with the same `this` and word.
 pub fn jump_68dc0(e: &mut Engine, this: Ptr, word: u32) {
-    e.call(PP_LIGHTING_00B68DC0, &args![this, word]);
+    e.call(PP_LIGHTING_SET_STATE, &args![this, word]);
 }
 
 // Typed from 00bb4500
 /// A vtable entry: a jump to `00b667e0` with the same `this` and word; answers its bool.
 pub fn jump_667e0(e: &mut Engine, this: Ptr, word: u32) -> bool {
-    e.call(PP_LIGHTING_00B667E0, &args![this, word]).bool()
+    e.call(PP_LIGHTING_TEST_GEOMETRY, &args![this, word]).bool()
 }
 
 // Typed from 00bb4510
