@@ -698,8 +698,8 @@ pub fn fn_009a4c70(e: &mut Engine, this: Ptr<CombatThreat>, result: Ptr, other: 
         e.call(
             AVOID_NODE_FROM_SEGMENT,
             &args![result, predicted, far, radius, cost],
-        )
-        .ptr()
+        );
+        result
     })
 }
 
@@ -1295,6 +1295,7 @@ pub fn fn_009a5a70(e: &mut Engine, this: Ptr<CombatThreatMap>, buffer: Ptr) {
             // `00537e90` stores the form ID in the threat's first word.
             e.call(0x0053_7e90, &args![threat, id]);
             e.call(THREAT_LOAD, &args![threat, buffer]);
+            let id = e.mem.u32(form_id.addr());
             if id != 0 {
                 e.call(MAP_SET_AT, &args![this, id, threat]);
             } else if threat != 0 {
@@ -2417,12 +2418,24 @@ mod tests {
         );
         let threat = scoring_threat(&mut e, 0.5);
         let result = e.mem.alloc(0x24);
-        e.call(0x009a4c70, &args![threat, result, 0u32]);
+        assert_eq!(
+            e.call(0x009a4c70, &args![threat, result, 0u32]).u32(),
+            result
+        );
         assert_eq!(vector(&e, result), [9.5, 0.0, 0.0]);
         assert_eq!(vector(&e, result + 0xc), [17.5, 0.0, 0.0]);
         assert_eq!(e.mem.f32(result + 0x18), 2.0);
         assert_eq!(e.mem.f32(result + 0x1c), 2.0);
         assert_eq!(e.mem.u32(result + 0x20), 1);
+
+        // Even when 009a4e30 returns something other than `this`, 009a4c70 returns `result`.
+        e.register(AVOID_NODE_FROM_SEGMENT, |_, a| {
+            a[0].wrapping_add(0x24).into_ret()
+        });
+        assert_eq!(
+            e.call(0x009a4c70, &args![threat, result, 0u32]).u32(),
+            result
+        );
     }
 
     #[test]

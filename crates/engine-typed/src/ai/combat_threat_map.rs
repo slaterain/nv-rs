@@ -265,9 +265,8 @@ fn for_each_entry(
                     Ptr::new(value),
                 )
             );
-            let k = e.mem.u32(key);
             let v = e.mem.u32(value);
-            body(e, k, v);
+            body(e, key, v);
         }
     });
 }
@@ -933,7 +932,7 @@ pub fn remove_expired(e: &mut Engine, this: Ptr<CombatThreatMap>) {
         &args![this.byte_add(CombatThreatMap::lock.off)],
     );
     let now = f32::from_bits(x87_quiet_bits(current_time_bits(e)));
-    for_each_entry(e, this.cast(), first, true, |e, key, threat| {
+    for_each_entry(e, this.cast(), first, true, |e, key_slot, threat| {
         if threat != 0
             && typed_call!(
                 FAMILY,
@@ -946,6 +945,7 @@ pub fn remove_expired(e: &mut Engine, this: Ptr<CombatThreatMap>) {
                 0x009a_51b0,
                 threat_scalar_destruct(e, Ptr::new(threat), 1)
             );
+            let key = e.mem.u32(key_slot);
             typed_call!(FAMILY, 0x0040_5430, remove_at(e, this.cast(), key));
         }
     });
@@ -1445,8 +1445,9 @@ pub fn save_game(e: &mut Engine, this: Ptr<CombatThreatMap>, buffer: Ptr) {
         0x004b_9ba0,
         scene::maths::map_first(e, this.cast())
     );
-    for_each_entry(e, this.cast(), first, false, |e, key, threat| {
+    for_each_entry(e, this.cast(), first, false, |e, key_slot, threat| {
         if threat != 0 {
+            let key = e.mem.u32(key_slot);
             typed_call!(
                 save::FAMILY,
                 0x0086_5db0,
@@ -1483,6 +1484,7 @@ pub fn load_game(e: &mut Engine, this: Ptr<CombatThreatMap>, buffer: Ptr) {
                 0x009a_4ef0,
                 threat_load(e, Ptr::new(threat), buffer)
             );
+            let id = e.mem.u32(form_id.addr());
             if id != 0 {
                 typed_call!(
                     save::FAMILY,
@@ -1545,7 +1547,7 @@ pub fn init_load_game(e: &mut Engine, this: Ptr<CombatThreatMap>, argument: u32)
         0x004b_9ba0,
         scene::maths::map_first(e, this.cast())
     );
-    for_each_entry(e, this.cast(), first, false, |e, key, threat| {
+    for_each_entry(e, this.cast(), first, false, |e, key_slot, threat| {
         if threat != 0 {
             typed_call!(
                 FAMILY,
@@ -1558,6 +1560,7 @@ pub fn init_load_game(e: &mut Engine, this: Ptr<CombatThreatMap>, argument: u32)
                     0x009a_51b0,
                     threat_scalar_destruct(e, Ptr::new(threat), 1)
                 );
+                let key = e.mem.u32(key_slot);
                 typed_call!(FAMILY, 0x0040_5430, remove_at(e, this.cast(), key));
             }
         }

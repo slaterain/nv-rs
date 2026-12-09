@@ -15,6 +15,8 @@ const LOG: u32 = 0x0300_0000;
 const SEED_SLOT: u32 = 0x0300_3f00;
 const MUTATE_TABLE_SLOT: u32 = 0x0300_3f04;
 const CALL_SEQ_SLOT: u32 = 0x0300_3f08;
+const AGE_SLOT: u32 = 0x0300_3f18;
+const FORM_ID_SLOT: u32 = 0x0300_3f20;
 
 /// Global constants and settings read by the executable.
 const ZERO_DOUBLE: u32 = 0x0101_2060;
@@ -331,7 +333,8 @@ fn install_vector_math(e: &mut Engine) {
         e.mem.set_u32(a[0] + 0x18, x87_quiet_bits(a[2]));
         e.mem.set_u32(a[0] + 0x1c, x87_quiet_bits(a[3]));
         e.mem.set_u32(a[0] + 0x20, 0);
-        ret(a[0])
+        // Distinct from `this` so `009a4c70` proves it returns its `result` parameter (`009a4e25`).
+        ret(a[0].wrapping_add(0x24))
     });
 }
 
@@ -720,17 +723,17 @@ fn threat_score_branches_and_rounding() {
     .control_words(&ROUNDING_BY_THREAD)
     .float_sweep(32)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
         Input::Of(&[
+            0x42c8_0000, // 100.0 (in window — first so every mode hits scoring)
             0xbf80_0000, // -1.0 (negative time skips window)
             0x8000_0000, // -0.0
             0x0000_0000, // 0.0 (boundary)
-            0x42c8_0000, // 100.0 (in window)
             0x447a_0000, // 1000.0 (out of window)
             0x7fc0_0000, // QNaN
             0x7f80_0001, // SNaN
         ]),
-        Input::Of(&[0x3f80_0001, 0x4000_0000, 0x0000_0000]),
+        Input::F32Swept(0x3f80_0001),
         Input::Of(&[0x3f80_0000, 0x7f80_0002]),
     ])
     .setup(|e, c| {
@@ -747,27 +750,18 @@ fn threat_score_branches_and_rounding() {
         });
         setting_slot(e, SETTING_SPEED_SCALE, 2.0);
         setting_slot(e, SETTING_FALLOFF_SCALE, 3.0);
+        let swept = c.f32(2);
         let (pt, vel, rad, extra) = match c.word(0) {
             0 => ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 2.0, 1.0), // inside predicted
             1 => ([2.0, 0.0, 0.0], [0.0, 0.0, 0.0], 2.0, 0.0), // dist == reach^2
             2 => ([10.0, 1.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // segment interior
-            3 => ([5.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot == 0 boundary
+            3 => ([3.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot == 0 boundary
             4 => ([2.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot < 0 (behind)
-            5 => ([50.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot > x^2 (beyond)
-            6 => ([1.0, 1.0 / 2048.0, 0.0], [0.0, 0.0, 0.0], 1.0, f32::EPSILON), // 24b vs 53b
-            _ => (
-                [1.0, 2.0, 3.0],
-                [4.0, 0.0, 0.0],
-                2.0,
-                f32::from_bits(c.word(2)),
-            ), // swept
+            5 => ([37.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot == seg_len_sq boundary
+            6 => ([50.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot > seg_len_sq (beyond)
+            7 => ([1.0, 1.0 / 2048.0, 0.0], [0.0, 0.0, 0.0], 1.0, f32::EPSILON), // 24b vs 53b
+            _ => ([1.0, 2.0, 3.0], [4.0, 0.0, 0.0], 2.0, swept), // swept extra reach
         };
-        let extra = if c.word(0) == 7 {
-            f32::from_bits(c.word(2))
-        } else {
-            extra
-        };
-        e.mem.set_u32(0x0300_3f10, extra.to_bits());
         let reference = new_ref(e, 7, [0.0, 0.0, 0.0], 0x900, 0, 0);
         let threat = new_threat(e, reference, rad, 10.0, 200.0, 2.5, vel, 100.0);
         let p = e.mem.alloc(12);
@@ -788,11 +782,15 @@ fn threat_linear_velocity_all_paths() {
     // `actor_frame::process_char_controller` (`008d8480`) reads `+0x138` in place on the typed side.
     .ignore_calls(&[0x0055_9450])
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
         Input::Of(&[0, 1]), // process uses char_controller fast-path 0x008d8480 vs vcall
     ])
     .setup(|e, c| {
         base_world(e, c.word(0));
+        e.register(0x0043_5e00, |e, _| Ret {
+            st0: e.mem.f64(AGE_SLOT),
+            ..Ret::default()
+        });
         e.register(0x0044_4d00, |e, a| {
             ret(u32::from(e.mem.u32(a[0] + 0x18) != 0 && a[1] == 8))
         });
@@ -817,13 +815,17 @@ fn threat_linear_velocity_all_paths() {
         e.register(VT_PROCESS_CTRL, |e, a| ret(e.mem.u32(a[0] + 0x138)));
 
         let mode = c.word(0);
-        let stamp = match mode {
-            0 => 99.8f32,         // age 0.2 < AGE_LIMIT (cache hit)
-            1 => 100.0 - 0.33f32, // exact AGE_LIMIT (cache miss)
-            2 => f32::NAN,        // NaN age (cache miss)
-            _ => 10.0f32,         // old cache
+        let age_limit = f64::from(0.33f32);
+        let age = match mode {
+            0 => 0.2,                                     // cache hit (< limit)
+            1 => f64::from_bits(age_limit.to_bits() - 1), // 1 ULP below 01026998 (hit)
+            2 => age_limit,                               // exact 01026998 (miss)
+            3 => f64::from_bits(age_limit.to_bits() + 1), // 1 ULP above 01026998 (miss)
+            4 => f64::NAN,                                // NaN age (miss)
+            _ => 90.0,                                    // stale cache
         };
-        let proc_ptr = if mode == 4 || mode == 5 {
+        e.mem.set_f64(AGE_SLOT, age);
+        let proc_ptr = if mode == 6 || mode == 7 {
             let p = dirty(e, 0x140);
             let pvt = e.mem.alloc(0x290);
             e.mem.set_u32(
@@ -835,7 +837,7 @@ fn threat_linear_velocity_all_paths() {
                 },
             );
             e.mem.set_u32(p, pvt);
-            let ctrl = if mode == 4 {
+            let ctrl = if mode == 6 {
                 let ct = dirty(e, 8);
                 e.mem.set_u32(ct, 11);
                 ct
@@ -851,14 +853,16 @@ fn threat_linear_velocity_all_paths() {
         let col = dirty(e, 8);
         let body = dirty(e, 8);
         e.mem.set_u32(body, 42);
-        e.mem.set_u32(col + 4, if mode == 6 { body } else { 0 });
-        e.mem.set_u32(node, col);
-        let obj3d = if mode == 3 {
+        // mode 8: cast yields `body`; mode 11: non-null collision whose cast returns null.
+        e.mem.set_u32(col + 4, if mode == 8 { body } else { 0 });
+        // mode 10: null collision keeps pre-cached body; modes 8/11 pass non-null collision.
+        e.mem.set_u32(node, if mode == 10 { 0 } else { col });
+        let obj3d = if mode == 5 {
             0
         } else {
             let o = dirty(e, 4);
             e.mem
-                .set_u32(o, if mode == 6 || mode == 7 { node } else { 0 });
+                .set_u32(o, if matches!(mode, 8..=11) { node } else { 0 });
             o
         };
         let reference = new_ref(
@@ -866,14 +870,16 @@ fn threat_linear_velocity_all_paths() {
             1,
             [0.0; 3],
             obj3d,
-            u32::from(mode == 4 || mode == 5),
+            u32::from(mode == 6 || mode == 7),
             proc_ptr,
         );
-        e.mem.set_u32(reference + 0x18, u32::from(mode == 5));
-        let threat = new_threat(e, reference, 2.0, 0.0, 0.0, 1.0, [4.0, 5.0, 6.0], stamp);
-        if mode == 7 {
+        e.mem.set_u32(reference + 0x18, u32::from(mode == 7));
+        let threat = new_threat(e, reference, 2.0, 0.0, 0.0, 1.0, [4.0, 5.0, 6.0], 10.0);
+        if mode == 9 {
             e.mem.set_u32(threat + 0x18, obj3d); // unchanged 3D object skips lookup
             e.mem.set_u32(threat + 0x1c, body);
+        } else if matches!(mode, 10 | 11) {
+            e.mem.set_u32(threat + 0x1c, body); // pre-cached body under changed 3D object
         }
         let out = dirty(e, 12);
         vec![threat, out]
@@ -1264,6 +1270,7 @@ fn map_queries_and_save_load() {
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0xbf80_0000, 0x40a0_0000, 0x7fc0_0000]),
         Input::Of(&[0x4120_0000, 0x4248_0000, 0x7fc0_0000]),
+        Input::F32Swept(0x3f80_0000),
     ])
     .setup(|e, c| {
         base_world(e, c.word(0));
@@ -1292,7 +1299,7 @@ fn map_queries_and_save_load() {
             0.0f32.to_bits(),
             0x55,
             c.word(1),
-            1.0f32.to_bits(),
+            c.f32(3).to_bits(),
             c.word(2),
             0.0f32.to_bits(),
         ]
@@ -1312,7 +1319,7 @@ fn map_queries_and_save_load() {
     .ctm()
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[0xbf80_0000, 0x4000_0000]),
     ])
     .setup(|e, c| {
@@ -1327,25 +1334,35 @@ fn map_queries_and_save_load() {
         e.register(0x0099_89d0, |e, _| {
             ret(u32::from(e.mem.u32(SEED_SLOT) == 1))
         });
-        e.register(0x00aa_13e0, |e, a| ret(dirty(e, a[0].max(4))));
+        e.register(0x00aa_13e0, |e, a| {
+            log(e, 0x00aa_13e0, a[0]);
+            ret(if matches!(e.mem.u32(SEED_SLOT), 4 | 5) {
+                0
+            } else {
+                dirty(e, a[0].max(4))
+            })
+        });
         e.register(0x006e_3850, |e, a| {
             e.mem.set_u32(a[0] + 4, 0);
             e.mem.set_u32(a[0] + 8, 0);
             ret(a[0])
         });
         e.register(0x0090_5450, |e, a| {
-            let slot = dirty(e, 0x24);
-            for off in (0..0x24u32).step_by(4) {
-                e.mem.set_u32(slot + off, e.mem.u32(a[1] + off));
+            log(e, 0x0090_5450, a[0]);
+            if a[0] != 0 {
+                let slot = dirty(e, 0x24);
+                for off in (0..0x24u32).step_by(4) {
+                    e.mem.set_u32(slot + off, e.mem.u32(a[1] + off));
+                }
+                e.mem.set_u32(a[0] + 4, slot);
+                e.mem.set_u32(a[0] + 8, e.mem.u32(a[0] + 8) + 1);
             }
-            e.mem.set_u32(a[0] + 4, slot);
-            e.mem.set_u32(a[0] + 8, e.mem.u32(a[0] + 8) + 1);
             Ret::default()
         });
         let map = match mode {
             0 | 1 => new_custom_map(e, 2, &[]),
-            2 => {
-                // Both below min 0.5 -> fallback picks stronger `t2`.
+            2 | 5 => {
+                // Both below min 0.5 -> fallback picks stronger `t2` (mode 5 fails alloc).
                 let r1 = new_ref(e, 1, [0.0; 3], 0, 0, 0);
                 let r2 = new_ref(e, 2, [0.0; 3], 0, 0, 0);
                 let t1 = new_threat(e, r1, 2.0, 0.0, 200.0, 0.2, [0.0; 3], 100.0);
@@ -1353,9 +1370,10 @@ fn map_queries_and_save_load() {
                 new_custom_map(e, 2, &[(1, t1), (2, t2)])
             }
             _ => {
+                // Two distinct threats strictly above floor 0.5 reuse one array (mode 4 fails alloc).
                 let r1 = new_ref(e, 1, [0.0; 3], 0, 0, 0);
                 let r2 = new_ref(e, 2, [0.0; 3], 0, 0, 0);
-                let t1 = new_threat(e, r1, 2.0, 0.0, 200.0, 0.5, [0.0; 3], 100.0);
+                let t1 = new_threat(e, r1, 2.0, 0.0, 200.0, 0.7, [0.0; 3], 100.0);
                 let t2 = new_threat(e, r2, 2.0, 0.0, 200.0, 0.9, [0.0; 3], 100.0);
                 new_custom_map(e, 2, &[(1, t1), (2, t2)])
             }
@@ -1411,16 +1429,30 @@ fn map_queries_and_save_load() {
         combat_threat_map::load_game(Ptr<combat_threat_map::CombatThreatMap>, Ptr)
     ))
     .ctm()
-    .inputs(&[Input::Of(&[0, 2])])
+    .inputs(&[Input::Of(&[0, 2, 3])])
     .setup(|e, c| {
         base_world(e, c.word(0));
         install_custom_map(e, false);
         e.mem.set_u32(CALL_SEQ_SLOT, 0);
-        e.register(0x0086_4a60, |e, _| ret(e.mem.u32(SEED_SLOT)));
+        e.register(0x0086_4a60, |e, _| {
+            ret(if e.mem.u32(SEED_SLOT) == 0 { 0 } else { 2 })
+        });
         e.register(0x0086_48e0, |e, a| {
             let seq = e.mem.u32(CALL_SEQ_SLOT);
             e.mem.set_u32(CALL_SEQ_SLOT, seq + 1);
-            e.mem.set_u32(a[1], if seq == 0 { 0x100 } else { 0 });
+            e.mem.set_u32(FORM_ID_SLOT, a[1]);
+            let id = if e.mem.u32(SEED_SLOT) == 3 {
+                if seq == 0 {
+                    0x100
+                } else {
+                    0x200
+                }
+            } else if seq == 0 {
+                0x100
+            } else {
+                0
+            };
+            e.mem.set_u32(a[1], id);
             Ret::default()
         });
         e.register(0x0053_7e90, |e, a| {
@@ -1435,6 +1467,16 @@ fn map_queries_and_save_load() {
         });
         e.register(0x009a_5ff0, |e, a| {
             e.mem.set_f32(a[0], 4.0);
+            // Mode 3 mutates `&form_id` during `threat_load` to verify `id` is reloaded (`009a5b2a`).
+            if e.mem.u32(SEED_SLOT) == 3 {
+                let slot = e.mem.u32(FORM_ID_SLOT);
+                let new_id = if e.mem.u32(CALL_SEQ_SLOT) == 1 {
+                    0x101
+                } else {
+                    0
+                };
+                e.mem.set_u32(slot, new_id);
+            }
             Ret::default()
         });
         vec![new_custom_map(e, 2, &[]), 0x7777]
