@@ -904,6 +904,18 @@ pub fn path_location_resolve_nav_mesh_info(
     this: Ptr<PathingLocation>,
     arg: u32,
 ) -> bool {
+    resolve_nav_mesh_info(e, this, arg, false)
+}
+
+/// The body of [`path_location_resolve_nav_mesh_info`]; with `unresolved_without_candidate`
+/// (the host's crash fix, [`path_location_resolve_nav_mesh_info_or_unresolved`]) the last
+/// fallback with no candidate without bounds returns false instead of taking index -1.
+fn resolve_nav_mesh_info(
+    e: &mut Engine,
+    this: Ptr<PathingLocation>,
+    arg: u32,
+    unresolved_without_candidate: bool,
+) -> bool {
     if e.call(FLAGS_BLOCK_RESOLVING, &args![this]).bool() {
         return false;
     }
@@ -1035,6 +1047,9 @@ pub fn path_location_resolve_nav_mesh_info(
         path_location_set_chosen_by_position(e, this, 1);
         true
     } else {
+        if unresolved_without_candidate && without_bounds == NOT_FOUND {
+            return false;
+        }
         let chosen = array_pointer(e, list, without_bounds);
         set_word(e, this, NAV_MESH, chosen);
         set_word(e, this, NAV_MESHES, 0);
@@ -1050,61 +1065,16 @@ pub fn path_location_resolve_nav_mesh_info(
 /// candidate without bounds is still -1 (set at `006dda93` and `006ddaa1`) and goes unchecked to
 /// the array (`006ddb91`): the word before the list's data becomes the navmesh info (in play the
 /// array's capacity, read through by `006dd6a0`). Here such a location is left as it is, its list
-/// kept and no navmesh info stored, and the answer is false, as when `006a9520` says to give up.
-/// `006d6f80` then goes on to `ResolveToClosestNavmeshAndTriangle` (`006ddc00`), which sets the
-/// location up again from its cell and worldspace. Every other location goes to the translation.
+/// kept and no navmesh info stored (nothing before that fallback writes to it), and the answer is
+/// false, as when `006a9520` says to give up. `006d6f80` then goes on to
+/// `ResolveToClosestNavmeshAndTriangle` (`006ddc00`), which sets the location up again from its
+/// cell and worldspace. Every other path is the translation's, call for call.
 pub fn path_location_resolve_nav_mesh_info_or_unresolved(
     e: &mut Engine,
     this: Ptr<PathingLocation>,
     arg: u32,
 ) -> bool {
-    if has_no_fallback(e, this) {
-        return false;
-    }
-    path_location_resolve_nav_mesh_info(e, this, arg)
-}
-
-/// Whether [`path_location_resolve_nav_mesh_info`] would take its last fallback with no candidate
-/// without bounds: its tests, in its order, without its writes. `006a9520` is left out: when it
-/// says to give up the answer is false and nothing is written either way.
-fn has_no_fallback(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
-    if word(e, this, NAV_MESH) != 0 {
-        return false;
-    }
-    let list = word(e, this, NAV_MESHES);
-    if list == 0 {
-        return false;
-    }
-    let cell = path_location_get_cell(e, this);
-    if !cell.is_null() && e.call(CELL_IS_KIND, &args![cell]).bool() {
-        return false;
-    }
-    let mut closest_distance: f32 = e.global(FLOAT_MAX);
-    for index in 0..array_count(e, list) {
-        let candidate = array_pointer(e, list, index);
-        if e.call(INFO_IS_DISABLED, &args![candidate]).bool() {
-            continue;
-        }
-        let bounds = e.call(INFO_BOUNDS, &args![candidate]).u32();
-        if bounds == 0
-            || e.call(BOUNDS_CONTAIN, &args![bounds, position(this)])
-                .bool()
-        {
-            return false;
-        }
-        let distance = e.with_stack(12, |e, offset| {
-            e.call(
-                BOUNDS_OFFSET_TO,
-                &args![bounds, offset.addr(), position(this)],
-            );
-            e.call(POINT_SQUARED_LENGTH, &args![offset.addr()]).f32()
-        });
-        if distance < closest_distance {
-            closest_distance = distance;
-        }
-    }
-    let far: f64 = e.global(FAR_DISTANCE);
-    (closest_distance as f64) >= far
+    resolve_nav_mesh_info(e, this, arg, true)
 }
 
 // Translated from 006ddbe0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2939,11 +2909,52 @@ mod tests {
         assert_eq!(word(&e, l, NAV_MESHES), list);
         assert_eq!(e.get(l, PathingLocation::uiFlags), 0);
         assert_eq!(e.get(l, PathingLocation::usTriangle), NO_TRIANGLE);
-        // A candidate without bounds is the translation's fallback, as without the fix.
+        // A candidate without bounds is the translation's fallback, with the same calls.
+        let (unfixed, fixed) = (valid_fallback(false), valid_fallback(true));
+        assert_eq!(unfixed, fixed);
+        assert!(unfixed.0 && unfixed.1);
+        assert_eq!(unfixed.2[0], FLAGS_BLOCK_RESOLVING);
+    }
+
+    /// The fallback to a candidate without bounds, with the crash fix registered or not: the
+    /// answer, whether that candidate was taken, and the calls the scan makes, by address.
+    fn valid_fallback(fixed: bool) -> (bool, bool, Vec<u32>) {
+        let mut e = engine();
+        if fixed {
+            let (at, f) = entry!(
+                0x006d_d6f0,
+                path_location_resolve_nav_mesh_info_or_unresolved(
+                    Ptr<PathingLocation>,
+                    u32,
+                ) -> bool
+            );
+            e.register(at, f);
+        }
+        let calls: Rc<RefCell<Vec<u32>>> = Rc::default();
+        let doubles: [(u32, fn(&mut Engine, &[u32]) -> Ret); 8] = [
+            (FLAGS_BLOCK_RESOLVING, |_, _| ret(0)),
+            (ARRAY_COUNT, count_double),
+            (ARRAY_ELEMENT, element_double),
+            (INFO_IS_DISABLED, is_disabled_double),
+            (INFO_BOUNDS, bounds_of_double),
+            (BOUNDS_CONTAIN, bounds_contain_double),
+            (BOUNDS_OFFSET_TO, bounds_offset_double),
+            (POINT_SQUARED_LENGTH, squared_length_double),
+        ];
+        for (addr, double) in doubles {
+            let log = calls.clone();
+            e.register_double(addr, move |e, a| {
+                log.borrow_mut().push(addr);
+                double(e, a)
+            });
+        }
+        let (list, l) = far_bounded_candidates(&mut e);
         let without_bounds = info(&mut e, 0, 0, 0);
         e.mem.set_u32(list + 0x10, without_bounds);
-        assert!(e.call(0x006d_d6f0, &args![l, 0u32]).bool());
-        assert_eq!(word(&e, l, NAV_MESH), without_bounds);
+        let resolved = e.call(0x006d_d6f0, &args![l, 0u32]).bool();
+        let taken = word(&e, l, NAV_MESH) == without_bounds;
+        let calls = calls.borrow().clone();
+        (resolved, taken, calls)
     }
 
     #[test]
