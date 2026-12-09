@@ -13,7 +13,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::distant_terrain::{layout::BGSTerrainManager, DISTANT_TERRAIN};
-use engine_typed::multibound::{self, getters, occlusion, pass, shape, GridCellArray, TES};
+use engine_typed::multibound::{self, getters, occlusion, pass, shape, sphere, GridCellArray, TES};
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
@@ -876,6 +876,364 @@ fn multibound_shape() {
             stand_ins(e);
             vec![]
         })
+        .run()
+        .assert_same();
+}
+
+/// A sphere (0x1c bytes) at `center` with `radius`.
+fn sphere_at(e: &mut Engine, center: [f32; 3], radius: f32) -> u32 {
+    let s = block(e, 0x1c, &[]);
+    e.mem.set_u32(s, 0x0101_ea8c);
+    for (i, v) in center.iter().enumerate() {
+        e.mem.set_f32(s + 0xc + 4 * i as u32, *v);
+    }
+    e.mem.set_f32(s + 0x18, radius);
+    s
+}
+
+/// The sphere's real vtable (0101ea8c) with its `QType` (0x8c) and `SetCenter` (0xb8) slots.
+fn sphere_vtable(e: &mut Engine, set_center: u32, q_type: u32) {
+    let mut slots = vec![0u32; 0x40];
+    slots[0xb8 / 4] = set_center;
+    slots[0x8c / 4] = q_type;
+    e.put_vtable(0x0101_ea8c, &slots);
+}
+
+/// The point arithmetic the sphere tests reach: subtraction writes the offset, length and squared
+/// length answer from it, at the running thread's precision as the exe's x87 does.
+fn point_stand_ins(e: &mut Engine) {
+    e.map(0x0101_2000, 0x1000);
+    e.register(0x0043_9ef0, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) - e.mem.f32(a[2] + 4 * i);
+            e.mem.set_f32(a[1] + 4 * i, v);
+        }
+        ret(a[1])
+    });
+    e.register(0x0045_7990, |e, a| {
+        let sum: f64 = (0..3)
+            .map(|i| f64::from(e.mem.f32(a[0] + 4 * i)).powi(2))
+            .sum();
+        Ret {
+            st0: sum.sqrt(),
+            ..Ret::default()
+        }
+    });
+    e.register(0x004a_7290, |e, a| {
+        let sum: f64 = (0..3)
+            .map(|i| f64::from(e.mem.f32(a[0] + 4 * i)).powi(2))
+            .sum();
+        Ret {
+            st0: sum,
+            ..Ret::default()
+        }
+    });
+}
+
+#[test]
+fn multibound_sphere_forwarders_and_members() {
+    const SLOT_SET_CENTER: u32 = 0x7200_0000;
+    // The two LinkObject forwarders reach the shape's shared body, which reaches the scene's empty.
+    for typed in [
+        entry!(0x00c3_8000, sphere::link_object_a(Ptr, Ptr)),
+        entry!(0x00c4_fc50, sphere::link_object_b(Ptr, Ptr)),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 0x1000])])
+            .setup(|e, case| {
+                e.register(0x00a8_9af0, |_, _| Ret::default());
+                vec![block(e, 0x1c, &[]), case.word(0)]
+            })
+            .goes_by_address(&[0x00a8_9af0])
+            .run()
+            .assert_same();
+    }
+    // The constructor runs the shape's and sets the sphere's vtable.
+    Diff::new(entry!(0x00c4_fb10, sphere::construct(Ptr) -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.register(0x00a5_d3a0, |_, _| Ret::default());
+            vec![block(e, 0x1c, &[])]
+        })
+        .run()
+        .assert_same();
+    // The two register-streamables slots normalize the shape's byte.
+    for typed in [
+        entry!(0x00c3_8020, sphere::register_streamables_a(Ptr, Ptr) -> bool),
+        entry!(0x00c4_fc70, sphere::register_streamables_b(Ptr, Ptr) -> bool),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 1, 2])])
+            .setup(|e, case| {
+                let answer = [0u32, 1, 0x100][case.word(0) as usize];
+                e.register_double(0x00a5_d2f0, move |_, _| answer.into_ret());
+                vec![block(e, 0x1c, &[]), 0x2000]
+            })
+            .run()
+            .assert_same();
+    }
+    // CreateClone allocates, constructs, copies the members and calls the clone's slot 0xbc.
+    Diff::new(entry!(0x00c4_fb30, sphere::create_clone(Ptr, Ptr) -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x55])])
+        .setup(|e, case| {
+            sphere_vtable(e, SLOT_SET_CENTER, 0);
+            e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
+            e.register(0x00a5_d3a0, |_, _| Ret::default());
+            e.register(0x00a5_d450, |_, _| Ret::default());
+            e.register(SLOT_SET_CENTER, |_, _| Ret::default());
+            let this = sphere_at(e, [1.0, 2.0, 3.0], f32::from_bits(0x7f80_0001));
+            vec![this, case.word(0)]
+        })
+        .goes_by_address(&[0x00aa_13e0])
+        .run()
+        .assert_same();
+    // CopyMembers: the shape's copy, the clone's SetCenter with this centre, the radius copy.
+    Diff::new(entry!(0x00c4_fbc0, sphere::copy_members(Ptr, Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            sphere_vtable(e, SLOT_SET_CENTER, 0);
+            e.register(0x00a5_d450, |_, _| Ret::default());
+            e.register(SLOT_SET_CENTER, |_, _| Ret::default());
+            let this = sphere_at(e, [1.0, 2.0, 3.0], f32::from_bits(0x7fc0_1234));
+            let clone = sphere_at(e, [9.0; 3], 0.5);
+            e.mem.set_u32(this + 8, case.word(0));
+            vec![this, clone, 0x4000]
+        })
+        .run()
+        .assert_same();
+    // The streaming slots.
+    for typed in [
+        entry!(0x00c4_fc10, sphere::load_binary(Ptr, Ptr)),
+        entry!(0x00c4_fca0, sphere::save_binary(Ptr, Ptr)),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 0x100])])
+            .setup(|e, case| {
+                for callee in [
+                    0x00a5_d610,
+                    0x00a5_d2f0,
+                    0x00a89af0,
+                    0x00a59be0,
+                    0x00a69780,
+                    0x00a26df0,
+                    0x00a3da50,
+                ] {
+                    e.register(callee, |_, _| Ret::default());
+                }
+                vec![block(e, 0x1c, &[]), case.word(0)]
+            })
+            .goes_by_address(&[0x00a89af0])
+            .run()
+            .assert_same();
+    }
+    // IsEqual: the shape's answer, then the centres and the radius (a NaN is never equal).
+    Diff::new(entry!(0x00c4_fce0, sphere::is_equal(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, case| {
+            let shape = case.word(0) != 0;
+            e.register_double(0x00a5_d470, move |_, _| u32::from(shape).into_ret());
+            let a = sphere_at(e, [1.0, 2.0, 3.0], 4.0);
+            let b = sphere_at(e, [1.0, 2.0, 3.0], 4.0);
+            match case.word(0) {
+                2 => e.mem.set_f32(b + 0x10, 2.5),
+                3 => e.mem.set_f32(b + 0x18, f32::NAN),
+                4 => e.mem.set_f32(b + 0x18, 5.0),
+                _ => {}
+            }
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+    // The stream creator: allocation fails or not.
+    Diff::new(entry!(0x00c4_fdb0, sphere::create() -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x00a5_d3a0, |_, _| Ret::default());
+            let fails = case.word(0) == 0;
+            e.register_double(0x00aa_13e0, move |e, a| {
+                if fails {
+                    0u32.into_ret()
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            vec![]
+        })
+        .goes_by_address(&[0x00aa_13e0])
+        .run()
+        .assert_same();
+    // GetViewerStrings: each string added through a local word.
+    Diff::new(entry!(0x00c4_fe30, sphere::get_viewer_strings(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            e.map(0x0120_3000, 0x1000);
+            e.mem.set_u32(0x0120_3108, 0x77);
+            e.register(0x00a5_d6e0, |_, _| Ret::default());
+            e.register(0x00a7_d330, |_, _| ret(0x11));
+            e.register(0x00a5_9af0, |_, _| ret(0x22));
+            e.register(0x00a7_d550, |_, _| ret(0x33));
+            e.register(0x0096_a610, |_, _| Ret::default());
+            vec![sphere_at(e, [0.0; 3], 2.5), 0x9000]
+        })
+        .local_at(0x0096_a610, 1, 4)
+        .run()
+        .assert_same();
+    // QType is 3.
+    Diff::new(entry!(0x00c4_fec0, sphere::q_type(Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| vec![block(e, 0x20, &[])])
+        .run()
+        .assert_same();
+    // GetNiBound copies the centre and the radius.
+    Diff::new(entry!(0x00c5_0330, sphere::get_ni_bound(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            vec![
+                sphere_at(e, [1.0, 2.0, 3.0], f32::from_bits(0x7f80_0001)),
+                block(e, 0x10, &[]),
+            ]
+        })
+        .run()
+        .assert_same();
+    // MakeDebugGeom does nothing.
+    Diff::new(entry!(
+        0x00c5_0370,
+        sphere::make_debug_geom(Ptr, Ptr, Ptr, u32, u32, u32, u32)
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Flag])
+    .setup(|_e, _| vec![0x1000, 0x2000, 0x3000, 1, 2, 3, 4])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn multibound_sphere_bound_tests() {
+    // CheckBound against a bound sphere: the centres' distance against this radius minus or plus
+    // the other's.
+    Diff::new(entry!(0x00c4_fed0, sphere::check_bound(Ptr, Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            point_stand_ins(e);
+            let this = sphere_at(e, [1.0, 0.0, 0.0], [4.0, 2.0, 0.5, f32::NAN][case.word(0) as usize]);
+            let other = block(e, 0x10, &[]);
+            e.mem.set_f32(other, 0.0);
+            e.mem.set_f32(other + 4, 0.0);
+            e.mem.set_f32(other + 8, 0.0);
+            e.mem.set_f32(other + 0xc, [1.0, 1.5, 9.0, f32::NAN][case.word(0) as usize]);
+            vec![this, other]
+        })
+        .local_at(0x0043_9ef0, 1, 12)
+        .local_at(0x0045_7990, 0, 12)
+        .goes_by_address(&[0x0043_9ef0, 0x0045_7990])
+        .run()
+        .assert_same();
+    // CheckBound against the other shapes: QType 1 and 2 (boxes' vertices), 3 (a sphere), and an
+    // unknown type.
+    Diff::new(entry!(0x00c4_ff60, sphere::check_bound_other(Ptr, Ptr) -> u32))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[1, 2, 3, 5])])
+        .setup(|e, case| {
+            point_stand_ins(e);
+            sphere_vtable(e, 0, 0x7300_0003);
+            let kind = case.word(0);
+            let this = sphere_at(e, [0.0; 3], 2.0);
+            let shape = if kind == 3 {
+                sphere_at(e, [1.0, 0.0, 0.0], 1.0)
+            } else {
+                let s = block(e, 0x30, &[]);
+                let vt = block(e, 0x90, &[]);
+                e.mem.set_u32(s, vt);
+                e.mem.set_u32(vt + 0x8c, 0x7300_0000 + kind);
+                s
+            };
+            e.register_double(0x7300_0001, move |_, _| ret(1));
+            e.register_double(0x7300_0002, move |_, _| ret(2));
+            e.register_double(0x7300_0003, move |_, _| ret(3));
+            e.register_double(0x7300_0005, move |_, _| ret(5));
+            // Both box vertex makers write eight vertices: near (within radius 2) or far.
+            let far = kind == 2;
+            for maker in [0x00c3_9270u32, 0x00c3_7a00] {
+                e.register_double(maker, move |e, a| {
+                    for v in 0..8 {
+                        let base = a[1] + 12 * v;
+                        let x = if far { 3.0 } else { 0.5 };
+                        e.mem.set_f32(base, x);
+                        e.mem.set_f32(base + 4, 0.0);
+                        e.mem.set_f32(base + 8, 0.0);
+                    }
+                    Ret::default()
+                });
+            }
+            let other = block(e, 0x10, &[]);
+            e.mem.set_u32(other + 0xc, shape);
+            vec![this, other]
+        })
+        .local_at(0x0043_9ef0, 1, 12)
+        .local_at(0x0045_7990, 0, 12)
+        .goes_by_address(&[
+            0x00c3_9270,
+            0x00c3_7a00,
+            0x0043_9ef0,
+            0x0045_7990,
+            0x004a_7290,
+        ])
+        .run()
+        .assert_same();
+    // The frustum tests: the mask picks the planes, WhichSide answers per plane.
+    for typed in [
+        entry!(0x00c5_0210, sphere::within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c5_02a0, sphere::completely_within_frustum(Ptr, Ptr) -> bool),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 1, 2, 0b101, 0b111111])])
+            .setup(|e, case| {
+                let frustum = block(e, 0x64, &[]);
+                e.mem.set_u32(frustum + 0x60, case.word(0));
+                e.register_double(0x004b_6100, move |_, a| {
+                    // Side 1 on the first plane, 2 on the second, 0 elsewhere.
+                    let side = if a[1] == frustum {
+                        1
+                    } else if a[1] == frustum + 0x10 {
+                        2
+                    } else {
+                        0
+                    };
+                    ret(side)
+                });
+                vec![sphere_at(e, [1.0, 2.0, 3.0], 4.0), frustum]
+            })
+            .local_at(0x004b_6100, 0, 16)
+            .run()
+            .assert_same();
+    }
+    // QPointWithin: the radius against the distance to the point.
+    Diff::new(entry!(0x00c5_0380, sphere::q_point_within(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            point_stand_ins(e);
+            let this = sphere_at(e, [0.0; 3], [1.0, 1.5, f32::NAN][case.word(0) as usize]);
+            let point = block(e, 12, &[]);
+            e.mem.set_f32(point, 1.0);
+            vec![this, point]
+        })
+        .local_at(0x0043_9ef0, 1, 12)
+        .local_at(0x0045_7990, 0, 12)
+        .goes_by_address(&[0x0043_9ef0, 0x0045_7990])
         .run()
         .assert_same();
 }

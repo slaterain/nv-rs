@@ -11,7 +11,8 @@
 //! - [`occlusion`]: the shadow scene node's test of one multibound node (`00b5bbe0`);
 //! - [`getters`]: the small functions they call for each object, cell and water entry;
 //! - [`shape`]: `BSMultiBoundShape`'s constructor, deleting destructor, `GetRTTI` and the vtable
-//!   slots that forward to `NiObject`.
+//!   slots that forward to `NiObject`;
+//! - [`sphere`]: `BSMultiBoundSphere`'s members and the bound tests (frustum, point, other shapes).
 //!
 //! What stays by address: the culling process's set-up, the terrain manager's calls (each once a
 //! frame), `BSMultiBoundNode::VisibleAgainstActiveOccluders`, the shadow scene node's candidate
@@ -33,6 +34,7 @@ pub mod getters;
 pub mod occlusion;
 pub mod pass;
 pub mod shape;
+pub mod sphere;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(22);
@@ -119,5 +121,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c4_fab0, shape::get_viewer_strings(Ptr<BSMultiBoundShape>, Ptr)),
         entry!(0x00c4_fad0, shape::scalar_deleting_destructor(Ptr<BSMultiBoundShape>, u32) -> Ptr),
         entry!(0x00c4_fb00, shape::get_rtti() -> u32),
+        entry!(0x00c3_8000, sphere::link_object_a(Ptr, Ptr)),
+        entry!(0x00c4_fc50, sphere::link_object_b(Ptr, Ptr)),
+        entry!(0x00c4_fb10, sphere::construct(Ptr) -> Ptr),
+        entry!(0x00c3_8020, sphere::register_streamables_a(Ptr, Ptr) -> bool),
+        entry!(0x00c4_fb30, sphere::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c4_fbc0, sphere::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00c4_fc10, sphere::load_binary(Ptr, Ptr)),
+        entry!(0x00c4_fc70, sphere::register_streamables_b(Ptr, Ptr) -> bool),
+        entry!(0x00c4_fca0, sphere::save_binary(Ptr, Ptr)),
+        entry!(0x00c4_fce0, sphere::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c4_fdb0, sphere::create() -> Ptr),
+        entry!(0x00c4_fe30, sphere::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c4_fec0, sphere::q_type(Ptr) -> u32),
+        entry!(0x00c4_fed0, sphere::check_bound(Ptr, Ptr) -> u32),
+        entry!(0x00c4_ff60, sphere::check_bound_other(Ptr, Ptr) -> u32),
+        entry!(0x00c5_0210, sphere::within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c5_02a0, sphere::completely_within_frustum(Ptr, Ptr) -> bool),
+        entry!(0x00c5_0330, sphere::get_ni_bound(Ptr, Ptr)),
+        entry!(0x00c5_0370, sphere::make_debug_geom(Ptr, Ptr, Ptr, u32, u32, u32, u32)),
+        entry!(0x00c5_0380, sphere::q_point_within(Ptr, Ptr) -> bool),
     ]
 }
