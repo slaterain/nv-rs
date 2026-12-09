@@ -175,9 +175,21 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
         match at {
             CONTROLS_POLL => controls_poll(e),
             LIST_REMOVE_FIRST => list_remove_first(e),
+            LIST_COUNT => list_count_small(e),
             _ => stand_in(e, at),
         }
     }
+}
+
+/// `005ae380` (a list's item count): a small count, so a loop that walks the list a count of
+/// times ends after a few rounds instead of counting down a stand-in's arbitrary word.
+const LIST_COUNT: u32 = 0x005a_e380;
+
+fn list_count_small(e: &mut Engine) {
+    e.register_double(LIST_COUNT, |e, words| {
+        log(e, LIST_COUNT, words);
+        3u32.into_ret()
+    });
 }
 
 /// [`seeded_bytes`]'s four blocks.
@@ -447,6 +459,8 @@ pub enum Arg {
     Object,
     /// Small numbers (a group, an index, a page, a healing option, a key): 0 to 5, 10 and -1.
     Small,
+    /// A small element count: 0 to 5 (a loop over it runs a few times).
+    Count,
     /// The fade object's six groups.
     Group,
     /// Two active effects of the status effect world (objects 50 and 51).
@@ -503,6 +517,7 @@ const LIST_NODES: [u32; 5] = [
 const CODES: [u32; 3] = [CODE + 0x40, 0, CODE + 0x84];
 const OBJECTS_ONE: [u32; 1] = [ARENA + 3 * OBJECT];
 const SMALL: [u32; 8] = [0, 1, 2, 3, 4, 5, 0xa, 0xffff_ffff];
+const COUNTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const GROUPS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const EFFECTS: [u32; 2] = [ARENA + 50 * OBJECT, ARENA + 51 * OBJECT];
 const STATS_IDS: [u32; 9] = [0x1c, 0x1d, 0x1e, 0x35, 0x37, 0x39, 0x1b, 0x36, 0];
@@ -544,6 +559,7 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::Code => &CODES,
         Arg::Object => &OBJECTS_ONE,
         Arg::Small => &SMALL,
+        Arg::Count => &COUNTS,
         Arg::ActorValue => &ACTOR_VALUES,
         Arg::StatsId => &STATS_IDS,
         Arg::ClickId => &CLICK_IDS,
@@ -660,6 +676,14 @@ pub trait InArena {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff;
+    /// [`InArena::in_arena`] without the in-place call lists: for a native whose own address is
+    /// one of them (the top-level call would be dropped from the translation's side only).
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff;
 }
 
 impl InArena for Diff {
@@ -674,7 +698,7 @@ impl InArena for Diff {
         plain: &[u32],
         without: &'static [u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, None)
+        arena_diff(self, args, callees, plain, without, None, true)
     }
 
     fn in_arena_and(
@@ -685,7 +709,7 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], Some((extra, put)))
+        arena_diff(self, args, callees, plain, &[], Some((extra, put)), true)
     }
 
     fn in_arena_without_and(
@@ -697,7 +721,24 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            Some((extra, put)),
+            true,
+        )
+    }
+
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, false)
     }
 }
 
@@ -712,24 +753,32 @@ fn arena_diff(
     plain: &[u32],
     without: &'static [u32],
     extra: Option<Extra>,
+    ignoring: bool,
 ) -> Diff {
     let mut inputs = vec![Input::Of(SEEDS)];
     inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
     if let Some((list, _)) = extra {
         inputs.push(Input::Of(list));
     }
-    diff.family(&engine_typed::interface::INTERFACE)
-        .translation_calls_plainly(plain)
-        .ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
-        .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
-        .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
-        .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
-        .ignore_calls(without)
+    let diff = diff
+        .family(&engine_typed::interface::INTERFACE)
+        .translation_calls_plainly(plain);
+    let diff = if ignoring {
+        diff.ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
+            .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
+            .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
+            .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
+            .ignore_calls(engine_typed::interface::interface_ranges::IN_PLACE)
+            .ignore_calls(engine_typed::interface::repair_services_menu::IN_PLACE)
+    } else {
+        diff
+    };
+    diff.ignore_calls(without)
         .goes_by_address(OTHER_FAMILIES)
         .inputs(&inputs)
         .max_cases(24)

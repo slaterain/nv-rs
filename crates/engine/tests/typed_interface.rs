@@ -245,10 +245,8 @@ const CALLEES: &[u32] = &[
     0x006f_48b0,
     0x006f_4930,
     0x006f_fe10,
-    0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
-    0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
     0x0070_9fd0,
@@ -308,16 +306,12 @@ const CALLEES: &[u32] = &[
     0x0072_d250,
     0x0073_0690,
     0x0073_14c0,
-    0x0073_15e0,
     0x0073_3500,
-    0x0073_acb0,
     0x0073_ad50,
     0x0073_b7e0,
     0x0074_0f30,
-    0x0075_3230,
     0x0075_3420,
     0x0075_4690,
-    0x0075_4b40,
     0x0075_4cf0,
     0x0075_77f0,
     0x0075_7b70,
@@ -326,8 +320,6 @@ const CALLEES: &[u32] = &[
     0x0075_b310,
     0x0075_b750,
     0x0075_c280,
-    0x0075_f070,
-    0x0076_17a0,
     0x0076_1a20,
     0x0076_24c0,
     0x0076_3ff0,
@@ -370,9 +362,7 @@ const CALLEES: &[u32] = &[
     0x0078_3310,
     0x0078_3440,
     0x0078_46a0,
-    0x0078_4a40,
     0x0078_4c80,
-    0x0078_8440,
     0x0078_8cc0,
     0x0078_a260,
     0x0078_d930,
@@ -382,14 +372,12 @@ const CALLEES: &[u32] = &[
     0x0079_dbb0,
     0x007a_22d0,
     0x007a_7eb0,
-    0x007a_8a10,
     0x007a_8ba0,
     0x007a_8e60,
     0x007a_a480,
     0x007a_a530,
     0x007a_a5c0,
     0x007a_a6b0,
-    0x007a_b690,
     0x007a_c1f0,
     0x007a_c730,
     0x007b_3fa0,
@@ -397,8 +385,6 @@ const CALLEES: &[u32] = &[
     0x007b_5400,
     0x007b_5520,
     0x007b_6fb0,
-    0x007b_7400,
-    0x007b_7570,
     0x007b_8d30,
     0x007b_bcf0,
     0x007b_fb30,
@@ -11858,6 +11844,776 @@ fn map_menu_fn_007a19a0_diff() {
         interface::map_menu_p3::fn_007a19a0(Ptr, u32)
     ))
     .in_map_world(&[Arg::Object, Arg::Object], &[0], 200)
+    .run()
+    .assert_same();
+}
+
+// ---- interface_ranges: the unnamed run_* ranges of the interface unit --------------------------
+
+/// The callees of [`interface::interface_ranges`]' natives: a logging stand-in in these tests.
+const RANGES_CALLEES: &[u32] = &[
+    0x00401030, 0x00408a80, 0x00414430, 0x004459e0, 0x00458080, 0x0045a5e0, 0x0045cec0, 0x0045cfb0,
+    0x00481090, 0x004839c0, 0x0048f200, 0x004bddd0, 0x004bf220, 0x004bf4b0, 0x004c69f0, 0x004de490,
+    0x004ede70, 0x00575610, 0x0057bd10, 0x005ae3d0, 0x005f36f0, 0x0066b0d0, 0x006d2c40, 0x006ffe10,
+    0x00759f20, 0x007613f0, 0x00761470, 0x007642f0, 0x0076bda0, 0x00786bb0, 0x0078b9b0, 0x007ab7c0,
+    0x007ab9a0, 0x007e6320, 0x007fad10, 0x0083e590, 0x008454f0, 0x0096afc0, 0x00a00940, 0x00ec43fb,
+    0x00ec5fce, 0x00ec782f,
+];
+
+#[test]
+fn ranges_fn_007001f0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_01f0, interface::interface_ranges::fn_007001f0(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700270_diff() {
+    Diff::new(engine_core::entry!(0x0070_0270, interface::interface_ranges::fn_00700270(Ptr, u32) -> bool))
+        .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007002a0_diff() {
+    Diff::new(engine_core::entry!(0x0070_02a0, interface::interface_ranges::fn_007002a0(Ptr, u32) -> bool))
+        .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007002d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_02d0, interface::interface_ranges::fn_007002d0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700300_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_0300, interface::interface_ranges::fn_00700300(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700480_diff() {
+    Diff::new(engine_core::entry!(0x0070_0480, interface::interface_ranges::fn_00700480(Ptr, u32, u32) -> Ptr))
+        .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], RANGES_CALLEES, &[0x0070_0560])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007004b0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_04b0, interface::interface_ranges::fn_007004b0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_04e0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007004e0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_04e0,
+        interface::interface_ranges::fn_007004e0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700500_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_0500,
+        interface::interface_ranges::fn_00700500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700530_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_0530, interface::interface_ranges::fn_00700530(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_0500])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700560_diff() {
+    Diff::new(engine_core::entry!(0x0070_0560, interface::interface_ranges::fn_00700560(Ptr, u16, u16) -> Ptr))
+        .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007005d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_05d0, interface::interface_ranges::fn_007005d0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700650_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_0650,
+        interface::interface_ranges::fn_00700650(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00701500_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1500,
+        interface::interface_ranges::fn_00701500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00701520_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1520,
+        interface::interface_ranges::fn_00701520(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007021b0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_21b0, interface::interface_ranges::fn_007021b0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Object, Arg::Word], RANGES_CALLEES, &[0x0070_2220])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00702220_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_2220,
+        interface::interface_ranges::fn_00702220(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704370_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_4370, interface::interface_ranges::fn_00704370(Ptr) -> u32),
+    )
+    .in_arena_unignored(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007043c0_diff() {
+    Diff::new(engine_core::entry!(0x0070_43c0, interface::interface_ranges::fn_007043c0() -> bool))
+        .in_arena(&[], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007043d0_diff() {
+    Diff::new(engine_core::entry!(0x0070_43d0, interface::interface_ranges::fn_007043d0() -> u8))
+        .in_arena(&[], RANGES_CALLEES, &[0x0070_4400])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704400_diff() {
+    Diff::new(engine_core::entry!(0x0070_4400, interface::interface_ranges::fn_00704400() -> u8))
+        .in_arena(&[], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704420_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4420,
+        interface::interface_ranges::fn_00704420(u8)
+    ))
+    .in_arena(&[Arg::Byte], RANGES_CALLEES, &[0x0070_4450])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704450_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4450,
+        interface::interface_ranges::fn_00704450(u8)
+    ))
+    .in_arena(&[Arg::Byte], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704470_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4470,
+        interface::interface_ranges::fn_00704470(u32)
+    ))
+    .in_arena(&[Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00705fc0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_5fc0, interface::interface_ranges::fn_00705fc0(Ptr, u32) -> u32),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00706060_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_6060, interface::interface_ranges::fn_00706060(Ptr) -> f32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007060a0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_60a0, interface::interface_ranges::fn_007060a0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_60d0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007060d0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_60d0,
+        interface::interface_ranges::fn_007060d0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00709f00_diff() {
+    Diff::new(engine_core::entry!(0x0070_9f00, interface::interface_ranges::fn_00709f00(Ptr, u32, u8) -> Ptr))
+        .in_arena(&[Arg::Object, Arg::Word, Arg::Byte], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00709f80_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_9f80, interface::interface_ranges::fn_00709f80(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0072ce90_diff() {
+    Diff::new(engine_core::entry!(
+        0x0072_ce90,
+        interface::interface_ranges::fn_0072ce90(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007315e0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_15e0, interface::interface_ranges::fn_007315e0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[0x0073_16d0, 0x0073_16f0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007316d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_16d0, interface::interface_ranges::fn_007316d0(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007316f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0073_16f0,
+        interface::interface_ranges::fn_007316f0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073ac90_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_ac90, interface::interface_ranges::fn_0073ac90(Ptr) -> u32),
+    )
+    .in_arena_unignored(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073acb0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_acb0, interface::interface_ranges::fn_0073acb0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073b6e0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_b6e0, interface::interface_ranges::fn_0073b6e0(u32, u32) -> i32),
+    )
+    .in_arena(&[Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00753230_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_3230, interface::interface_ranges::fn_00753230(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00754b40_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_4b40, interface::interface_ranges::fn_00754b40(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00759eb0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_9eb0, interface::interface_ranges::fn_00759eb0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0075f070_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_f070, interface::interface_ranges::fn_0075f070(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00761630_diff() {
+    Diff::new(engine_core::entry!(
+        0x0076_1630,
+        interface::interface_ranges::fn_00761630(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Count], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007617a0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0076_17a0, interface::interface_ranges::fn_007617a0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007653f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0076_53f0,
+        interface::interface_ranges::fn_007653f0(Ptr, Ptr, u32, i32)
+    ))
+    .in_arena(
+        &[Arg::Ptr, Arg::Ptr, Arg::Code, Arg::Small],
+        RANGES_CALLEES,
+        &[],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007832a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_32a0,
+        interface::interface_ranges::fn_007832a0(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00784a40_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_4a40, interface::interface_ranges::fn_00784a40(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00788390_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_8390,
+        interface::interface_ranges::fn_00788390(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00788440_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_8440, interface::interface_ranges::fn_00788440(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Object], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0078d900_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_d900, interface::interface_ranges::fn_0078d900(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007a8790_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_8790,
+        interface::interface_ranges::fn_007a8790(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Code], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007a8a10_diff() {
+    Diff::new(
+        engine_core::entry!(0x007a_8a10, interface::interface_ranges::fn_007a8a10(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007ab670_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b670,
+        interface::interface_ranges::fn_007ab670(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007ab690_diff() {
+    Diff::new(
+        engine_core::entry!(0x007a_b690, interface::interface_ranges::fn_007ab690(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- repair_services_menu: the repair services menu -------------------------------------------
+
+/// The callees of [`interface::repair_services_menu`]' natives: a logging stand-in in these
+/// tests.
+const REPAIR_CALLEES: &[u32] = &[
+    0x00401000, 0x00401030, 0x00404010, 0x00406d00, 0x00406d30, 0x00406d50, 0x00408b20, 0x00410360,
+    0x00412380, 0x004126c0, 0x00418770, 0x00419970, 0x00419ad0, 0x00419f80, 0x00480d90, 0x00480db0,
+    0x00481f10, 0x004872e0, 0x004873d0, 0x0048e8a0, 0x004bcdb0, 0x004bcf00, 0x004bd510, 0x004bda70,
+    0x004bddd0, 0x004bde40, 0x004be060, 0x004be200, 0x004bf220, 0x004bfba0, 0x005ae3d0, 0x005b5e40,
+    0x0061a2d0, 0x006450f0, 0x00646360, 0x00648230, 0x0066ef20, 0x00730810, 0x007308e0, 0x007314c0,
+    0x0075a0d0, 0x00763ff0, 0x007640a0, 0x00891d70, 0x008924e0, 0x00905330, 0x00a011b0, 0x00a01230,
+    0x00a01290, 0x00a012d0, 0x00a01350, 0x00a01530, 0x00a01860, 0x00a01b00, 0x00a03c90, 0x00a03da0,
+    0x00a03eb0, 0x00a1c520, 0x00a1d910, 0x00a1dc20, 0x00a1dc70, 0x00ad7550, 0x00ad8830, 0x00ec43fb,
+    0x00ec62c0,
+];
+
+#[test]
+fn repair_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0075_4c00,
+        interface::repair_services_menu::repair_services_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7400,
+        interface::repair_services_menu::repair_services_menu_repair_services_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_74c0,
+        interface::repair_services_menu::repair_services_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_74d0,
+        interface::repair_services_menu::repair_services_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], REPAIR_CALLEES, &[0x007b_7500])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7500,
+        interface::repair_services_menu::fn_007b7500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7570,
+        interface::repair_services_menu::repair_services_menu_create(u32) -> u32
+    ))
+    .in_arena(
+        &[Arg::Word],
+        REPAIR_CALLEES,
+        &[0x007b_7890, 0x007b_78a0, 0x007b_8b30],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_fn_007b7890_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7890,
+        interface::repair_services_menu::fn_007b7890() -> u32
+    ))
+    .in_arena(&[], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_fn_007b78a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_78a0,
+        interface::repair_services_menu::fn_007b78a0(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_78e0,
+        interface::repair_services_menu::repair_services_menu_close()
+    ))
+    .in_arena(&[], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7920,
+        interface::repair_services_menu::repair_services_menu_init_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_filter_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7b40,
+        interface::repair_services_menu::repair_services_menu_filter_func(u32) -> bool
+    ))
+    .in_arena(&[Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_compare_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7c40,
+        interface::repair_services_menu::fn_007b7c40(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7d80,
+        interface::repair_services_menu::repair_services_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena(
+        &[Arg::Ptr, Arg::Int, Arg::Word],
+        REPAIR_CALLEES,
+        &[0x007b_7f70, 0x007b_8b30, 0x007b_78e0],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7f70,
+        interface::repair_services_menu::repair_services_menu_repair_item(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_all_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_82c0,
+        interface::repair_services_menu::repair_services_menu_repair_all_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[0x007b_7f70])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_82f0,
+        interface::repair_services_menu::repair_services_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8ae0,
+        interface::repair_services_menu::repair_services_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8b30,
+        interface::repair_services_menu::repair_services_menu_update(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
     .run()
     .assert_same();
 }
