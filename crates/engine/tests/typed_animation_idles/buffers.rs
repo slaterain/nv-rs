@@ -15,15 +15,15 @@
 //! process's reload, byte, biped, notify, refresh and set-held slots are logged stand-ins; the
 //! process's held phase and object answer the root world's cells.
 
+use super::idle_save;
 use super::{
     dirty, idle_at, log_call, ret, vtable, Runtime, CTRL, FORM_ID_FOUND, SAVE_STREAM, VT_FN,
 };
-use super::idle_save;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::animation::{
-    helpers::{AnimIdle, Animation},
     buffers,
+    helpers::{AnimIdle, Animation},
 };
 
 /// The buffer's variable start (`00865f20`) and end (`00865ff0`), the load buffer's variable
@@ -286,8 +286,8 @@ fn load_from_buffer_of_an_empty_animation() {
         idle_save::reads(
             e,
             &[
-                0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888, 0x9999, 0, 0, 0,
-                0, 0, 0, 0xffff, 0x00ff, 0x00ff,
+                0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888, 0x9999, 0, 0, 0, 0,
+                0, 0, 0xffff, 0x00ff, 0x00ff,
             ],
         );
         vec![animation, buffer_at(e)]

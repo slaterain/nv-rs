@@ -21,7 +21,10 @@ use super::{
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{helpers::{AnimIdle, Animation}, idle_save};
+use engine_typed::animation::{
+    helpers::{AnimIdle, Animation},
+    idle_save,
+};
 
 /// The save game's writer, reader and skip (`008579b0`, `008579e0`, `00857bd0`), the form id
 /// write and read (`00857a10`, `00857aa0`), the block test (`00862110`), the record being
@@ -754,6 +757,3 @@ fn load_of_a_block_checks_its_tag_and_length() {
     .run()
     .assert_same();
 }
-
-
-

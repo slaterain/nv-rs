@@ -6,8 +6,8 @@
 
 use super::{
     actor_at, animation_at, block, dirty, idle_at, idle_form_at, log_call, ret, text, vtable,
-    Runtime, ADD_ANIMATION_ANSWER, ANIM_ACTION, CTRL, IDLE_FORM_BYTE_ANSWER,
-    IDLE_FORM_WORD_ANSWER, IDLE_SEQUENCE_ANSWER, START_GROUP_ANSWER, VATS_OBJECT, VT_FN,
+    Runtime, ADD_ANIMATION_ANSWER, ANIM_ACTION, CTRL, IDLE_FORM_BYTE_ANSWER, IDLE_FORM_WORD_ANSWER,
+    IDLE_SEQUENCE_ANSWER, START_GROUP_ANSWER, VATS_OBJECT, VT_FN,
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
@@ -66,121 +66,79 @@ const SEQUENCE_MAP_SLOTS: [u32; 7] = [
 fn world_for(e: &mut Engine) {
     super::world_for(e);
     // The fixed string's c_str answers the name word it holds.
-    e.register(
-        FIXED_STRING_CSTR,
-        |e, a| {
-            log_call(e, FIXED_STRING_CSTR, &a);
-            ret(e.mem.u32(a[0]))
-        },
-    );
+    e.register(FIXED_STRING_CSTR, |e, a| {
+        log_call(e, FIXED_STRING_CSTR, &a);
+        ret(e.mem.u32(a[0]))
+    });
     // The sequence of the group answers its argument.
-    e.register(
-        SEQUENCE_OF_GROUP,
-        |e, a| {
-            log_call(e, SEQUENCE_OF_GROUP, &a);
-            ret(a[0])
-        },
-    );
+    e.register(SEQUENCE_OF_GROUP, |e, a| {
+        log_call(e, SEQUENCE_OF_GROUP, &a);
+        ret(a[0])
+    });
     // The byte speed of a group, at +0x14 of it.
-    e.register(
-        GROUP_BYTE_SPEED,
-        |e, a| {
-            log_call(e, GROUP_BYTE_SPEED, &a);
-            ret(e.mem.u32(a[0] + 0x14) & 0xff)
-        },
-    );
+    e.register(GROUP_BYTE_SPEED, |e, a| {
+        log_call(e, GROUP_BYTE_SPEED, &a);
+        ret(e.mem.u32(a[0] + 0x14) & 0xff)
+    });
     // The weapon drawn flag of an actor, at +0x1f0 of it.
-    e.register(
-        ACTOR_IS_WEAPON_DRAWN,
-        |e, a| {
-            log_call(e, ACTOR_IS_WEAPON_DRAWN, &a);
-            ret(e.mem.u32(a[0] + 0x1f0))
-        },
-    );
+    e.register(ACTOR_IS_WEAPON_DRAWN, |e, a| {
+        log_call(e, ACTOR_IS_WEAPON_DRAWN, &a);
+        ret(e.mem.u32(a[0] + 0x1f0))
+    });
     // Starting an animation on an actor answers 0.
-    e.register(
-        ACTOR_START_ANIMATION,
-        |e, a| {
-            log_call(e, ACTOR_START_ANIMATION, &a);
-            ret(0)
-        },
-    );
+    e.register(ACTOR_START_ANIMATION, |e, a| {
+        log_call(e, ACTOR_START_ANIMATION, &a);
+        ret(0)
+    });
     // Clearing the group answers 0.
-    e.register(
-        ANIMATION_CLEAR_GROUP,
-        |e, a| {
-            log_call(e, ANIMATION_CLEAR_GROUP, &a);
-            ret(0)
-        },
-    );
+    e.register(ANIMATION_CLEAR_GROUP, |e, a| {
+        log_call(e, ANIMATION_CLEAR_GROUP, &a);
+        ret(0)
+    });
     // The idle process's slot for the queue handoff.
-    e.register(
-        VT_FN + SLOT_PROCESS_SET_IDLE,
-        |e, a| {
-            log_call(e, VT_FN + SLOT_PROCESS_SET_IDLE, &a);
-            ret(0)
-        },
-    );
+    e.register(VT_FN + SLOT_PROCESS_SET_IDLE, |e, a| {
+        log_call(e, VT_FN + SLOT_PROCESS_SET_IDLE, &a);
+        ret(0)
+    });
     // The entry's slot for its held sequence, answering the test's cell.
-    e.register(
-        ENTRY_SEQUENCE,
-        |e, a| {
-            log_call(e, ENTRY_SEQUENCE, &a);
-            ret(e.mem.u32(ENTRY_SEQUENCE_CELL))
-        },
-    );
+    e.register(ENTRY_SEQUENCE, |e, a| {
+        log_call(e, ENTRY_SEQUENCE, &a);
+        ret(e.mem.u32(ENTRY_SEQUENCE_CELL))
+    });
     // The vtable slot 0, which the map's destructor uses on a removed entry.
-    e.register(
-        VT_FN,
-        |e, a| {
-            log_call(e, VT_FN, &a);
-            ret(0)
-        },
-    );
+    e.register(VT_FN, |e, a| {
+        log_call(e, VT_FN, &a);
+        ret(0)
+    });
     // The game's `remove at` of the controller manager's sequence array,
     // copied from the controller manager tests.
-    e.register(
-        ARRAY_REMOVE_AT,
-        |e, a| {
-            let storage = e.mem.u32(a[0] + 4);
-            let element = e.mem.u32(storage + 4 * a[2]);
-            e.mem.set_u32(storage + 4 * a[2], 0);
-            e.mem.set_u32(a[1], element);
-            e.mem.set_u32(element + 4, e.mem.u32(element + 4) + 1);
-            ret(0)
-        },
-    );
+    e.register(ARRAY_REMOVE_AT, |e, a| {
+        let storage = e.mem.u32(a[0] + 4);
+        let element = e.mem.u32(storage + 4 * a[2]);
+        e.mem.set_u32(storage + 4 * a[2], 0);
+        e.mem.set_u32(a[1], element);
+        e.mem.set_u32(element + 4, e.mem.u32(element + 4) + 1);
+        ret(0)
+    });
     // The string map's `remove at`, not reached with an empty name map.
-    e.register(
-        STRING_MAP_REMOVE_AT,
-        |e, a| {
-            log_call(e, STRING_MAP_REMOVE_AT, &a);
-            ret(0)
-        },
-    );
+    e.register(STRING_MAP_REMOVE_AT, |e, a| {
+        log_call(e, STRING_MAP_REMOVE_AT, &a);
+        ret(0)
+    });
     // The queue's log calls, standing in for the real ones.
-    e.register(
-        LOG_QUEUE_JUST_STARTED,
-        |e, a| {
-            log_call(e, LOG_QUEUE_JUST_STARTED, &a);
-            ret(0)
-        },
-    );
-    e.register(
-        LOG_IDLE_FREE_JUST_STARTED,
-        |e, a| {
-            log_call(e, LOG_IDLE_FREE_JUST_STARTED, &a);
-            ret(0)
-        },
-    );
+    e.register(LOG_QUEUE_JUST_STARTED, |e, a| {
+        log_call(e, LOG_QUEUE_JUST_STARTED, &a);
+        ret(0)
+    });
+    e.register(LOG_IDLE_FREE_JUST_STARTED, |e, a| {
+        log_call(e, LOG_IDLE_FREE_JUST_STARTED, &a);
+        ret(0)
+    });
     // The simple list's push back, which parks a replay delay on the animation.
-    e.register(
-        SIMPLE_LIST_PUSH_BACK,
-        |e, a| {
-            log_call(e, SIMPLE_LIST_PUSH_BACK, &a);
-            ret(0)
-        },
-    );
+    e.register(SIMPLE_LIST_PUSH_BACK, |e, a| {
+        log_call(e, SIMPLE_LIST_PUSH_BACK, &a);
+        ret(0)
+    });
 }
 
 /// A sequence object whose name and array size are 0, with the reference count
@@ -222,11 +180,7 @@ fn flag_object_at(e: &mut Engine, set: bool) -> u32 {
 /// Writes the map's vtables, copied from the executable's, over the base slots.
 fn map_vtables(e: &mut Engine) {
     e.map(0x0101_d000, 0x1000);
-    super::words(
-        e,
-        MAP_VTABLE,
-        &SEQUENCE_MAP_SLOTS,
-    );
+    super::words(e, MAP_VTABLE, &SEQUENCE_MAP_SLOTS);
 }
 
 /// A map of 5 buckets holding `entries`, its vtable the executable's, its
@@ -516,7 +470,7 @@ fn start_gives_up_on_a_queued_idle_not_loaded() {
         world_for(e);
         let animation = animation_at(e);
         let idle = idle_at(e, 0, 0, 0, 0);
-            e.mem.set_u32(animation + 0x128, idle);
+        e.mem.set_u32(animation + 0x128, idle);
         vec![animation]
     })
     .run()
@@ -600,7 +554,11 @@ fn done_playing_answers_the_current_idles_sequence() {
             let idle = idle_at(e, 1, 0, 0, 0);
             e.mem.set_u32(animation + 0x128, idle);
         } else if case.word(0) == 2 {
-            let sequence = if case.word(1) != 0 { block(e, 0x48, &[]) } else { 0 };
+            let sequence = if case.word(1) != 0 {
+                block(e, 0x48, &[])
+            } else {
+                0
+            };
             e.mem.set_u32(IDLE_SEQUENCE_ANSWER, sequence);
             let idle = idle_at(e, case.word(2), 0, 0, 0);
             e.mem.set_u32(animation + 0x124, idle);
@@ -628,7 +586,7 @@ fn free_without_a_model_removes_a_held_nothing() {
         let map = map_at(e, &[]);
         e.mem.set_u32(animation + 0xdc, map);
         let idle = idle_at(e, 1, 0, 0, 0);
-            e.mem.set_u32(animation + 0x124, idle);
+        e.mem.set_u32(animation + 0x124, idle);
         e.mem.set_u32(IDLE_SEQUENCE_ANSWER, 0);
         vec![animation, animation + 0x124]
     })
@@ -821,7 +779,7 @@ fn idle_free_frees_the_current_idle_at_once() {
         let map = map_at(e, &[]);
         e.mem.set_u32(animation + 0xdc, map);
         let idle = idle_at(e, 1, 0, 0, 0);
-            e.mem.set_u32(animation + 0x124, idle);
+        e.mem.set_u32(animation + 0x124, idle);
         e.mem.set_u32(IDLE_SEQUENCE_ANSWER, 0);
         vec![animation, case.word(0), case.word(1)]
     })
@@ -890,7 +848,8 @@ fn working_answers_whether_an_idle_uses_the_form() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         world_for(e);
-        e.mem.set_u32(VATS_OBJECT + 8, u32::from(case.word(0) == 4) * 4);
+        e.mem
+            .set_u32(VATS_OBJECT + 8, u32::from(case.word(0) == 4) * 4);
         let animation = animation_at(e);
         let form = block(e, 4, &[]);
         let other = block(e, 4, &[]);
@@ -912,9 +871,10 @@ fn working_answers_whether_an_idle_uses_the_form() {
             }
             3 | 4 => {
                 let idle = idle_at(e, 1, 0, 0, 0);
-                e.mem.set_u32(idle + 0x2c, if case.word(0) == 3 { form } else { other });
+                e.mem
+                    .set_u32(idle + 0x2c, if case.word(0) == 3 { form } else { other });
                 let seq = block(e, 0x48, &[]);
-            e.mem.set_u32(IDLE_SEQUENCE_ANSWER, seq);
+                e.mem.set_u32(IDLE_SEQUENCE_ANSWER, seq);
                 e.mem.set_u32(animation + 0x12c, idle);
             }
             _ => {}
@@ -941,11 +901,11 @@ fn working_ov2_answers_which_idle_holds_the_sequence() {
         match case.word(0) {
             0 => {
                 let idle = idle_at(e, 1, 0, 0, 0);
-            e.mem.set_u32(animation + 0x124, idle);
+                e.mem.set_u32(animation + 0x124, idle);
             }
             1 => {
                 let idle = idle_at(e, 1, 0, 0, 0);
-            e.mem.set_u32(animation + 0x12c, idle);
+                e.mem.set_u32(animation + 0x12c, idle);
             }
             _ => {}
         }
@@ -979,7 +939,7 @@ fn working_ov3_answers_whether_an_idle_is_free() {
             0 => {}
             4 => {
                 let idle = idle_at(e, 1, 0, 0, 0);
-            e.mem.set_u32(animation + 0x128, idle);
+                e.mem.set_u32(animation + 0x128, idle);
             }
             _ => {
                 let idle = idle_at(e, case.word(0), 0, 0, 0);

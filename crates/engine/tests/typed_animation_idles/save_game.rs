@@ -13,17 +13,14 @@
 //! force of a section, the group clear and kill, the manager's deactivate-all, the bip update
 //! and the arbitrary-byte consumer stand in, logging their calls.
 
+use super::idle_save;
 use super::{
     actor_at, dirty, idle_at, log_call, ret, vtable, Runtime, BYTE_80_ANSWER, CTRL,
     SEQUENCE_SAVE_SIZE_ANSWER, USES_BLOCKS_ANSWER, VT_FN,
 };
-use super::idle_save;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{
-    helpers::Animation,
-    save_game,
-};
+use engine_typed::animation::{helpers::Animation, save_game};
 
 /// The group clear (`00496080`), the group kill (`00496280`), the force of a section
 /// (`004955c0`), the manager's deactivate-all (`0048fef0`), the bip update (`004efe80`) and the
@@ -60,7 +57,8 @@ fn world_for(e: &mut Engine) {
     });
     e.register(ANIMATION_FORCE_SECTION, |e, a| {
         log_call(e, ANIMATION_FORCE_SECTION, &a);
-        e.mem.set_u32(a[0] + 0xe0 + 4 * a[1], e.mem.u32(FORCE_SECTION_ANSWER));
+        e.mem
+            .set_u32(a[0] + 0xe0 + 4 * a[1], e.mem.u32(FORCE_SECTION_ANSWER));
         ret(0)
     });
     e.register(ANIMATION_CLEAR_GROUP, |e, a| {
@@ -282,8 +280,22 @@ fn load_game_of_a_block() {
         idle_save::reads(
             e,
             &[
-                0x424c_4f4b, 50, 0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0, 0x424c_4f4b, 6, 0,
-                0x424c_4f4b, 6, 0, 0, 0,
+                0x424c_4f4b,
+                50,
+                0x1111,
+                0x2222,
+                0x3333,
+                0x4444,
+                0x5555,
+                0,
+                0x424c_4f4b,
+                6,
+                0,
+                0x424c_4f4b,
+                6,
+                0,
+                0,
+                0,
             ],
         );
         let animation = animation_for(e);
@@ -397,19 +409,16 @@ fn save_animation_writes_the_length_then_the_animation() {
 /// game consume that many bytes into the destination.
 #[test]
 fn load_of_a_length_consumes_the_bytes() {
-    Diff::new(entry!(
-        0x0049_ab00,
-        save_game::fn_0049ab00(Ptr, u32)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0, 0x20])])
-    .setup(|e, case| {
-        world_for(e);
-        idle_save::save_game_at(e);
-        idle_save::reads(e, &[case.word(0)]);
-        let destination = dirty(e, 0x20);
-        vec![destination, 0]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_ab00, save_game::fn_0049ab00(Ptr, u32)))
+        .runtime()
+        .inputs(&[Input::Of(&[0, 0x20])])
+        .setup(|e, case| {
+            world_for(e);
+            idle_save::save_game_at(e);
+            idle_save::reads(e, &[case.word(0)]);
+            let destination = dirty(e, 0x20);
+            vec![destination, 0]
+        })
+        .run()
+        .assert_same();
 }

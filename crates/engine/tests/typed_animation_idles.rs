@@ -670,7 +670,6 @@ mod save_game;
 #[path = "typed_animation_idles/buffers.rs"]
 mod buffers;
 
-
 // The `BSAnimGroupSequence` wrapper's basics and the animation's small tail.
 #[path = "typed_animation_idles/bs_group.rs"]
 mod bs_group;
