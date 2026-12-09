@@ -223,19 +223,3 @@ mod tests {
         assert!(calls_to(&log, REMOVE_HAVOK).is_empty());
     }
 }
-
-#[cfg(test)]
-mod debug_tests {
-    use super::*;
-
-    #[test]
-    fn debug_call_log() {
-        let mut e = Engine::new();
-        e.register(HAS_FLAG, |_, _| 1u32.into_ret());
-        let this = e.mem.alloc(0x18);
-        e.mem.set_u32(this + 0x14, 0x5000);
-        e.call_log = Some(vec![]);
-        e.call(0x009b_aee0, &args![this]);
-        panic!("{:x?}", e.call_log.take().unwrap());
-    }
-}
