@@ -21,8 +21,8 @@ use engine_typed::havok::{
     hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
     hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, velocity_constraint_motor, water_phantom,
-    wheel_constraint, wind_listener, world, world_m,
+    maths, mopp, motion, objects, shapes, solver, unary_action, velocity_constraint_motor,
+    water_phantom, wheel_constraint, wind_listener, world, world_m,
 };
 use std::cell::Cell;
 
@@ -15937,4 +15937,280 @@ fn havok_wheel_constraint_save_binary() {
         })
         .run()
         .assert_same();
+}
+
+// ---- bhkUnaryAction ----
+
+const UA_VTABLE: u32 = 0x0102_009c;
+const UA_COUNT: u32 = 0x0126_8118;
+const UA_ACTION_DESTRUCT: u32 = 0x00c8_7970;
+const UA_ACTION_COPY_CINFO: u32 = 0x00c8_79e0;
+const UA_ACTION_GET_VIEWER: u32 = 0x00c8_7be0;
+const UA_SERIALIZABLE_KILL: u32 = 0x00c8_76a0;
+const UA_SERIALIZABLE_COPY: u32 = 0x00c8_7600;
+const UA_SERIALIZABLE_LOAD: u32 = 0x00c8_7650;
+const UA_SERIALIZABLE_LINK: u32 = 0x00c8_7670;
+const UA_SERIALIZABLE_SAVE: u32 = 0x00c8_7850;
+const UA_STREAM_READ: u32 = 0x00a6_45b0;
+const UA_STREAM_LINK: u32 = 0x00a6_3430;
+const UA_MAP_LOOKUP: u32 = 0x00a5_3c30;
+const UA_BASE_EQUAL: u32 = 0x00ba_87d0;
+const UA_WORLD_ADD: u32 = 0x00c6_b3c0;
+const UA_OSTREAM_CONSTRUCT: u32 = 0x00cc_0500;
+const UA_OSTREAM_APPEND: u32 = 0x00cc_01c0;
+const UA_OSTREAM_DESTRUCT: u32 = 0x00cc_00e0;
+const UA_ERROR_HANDLER: u32 = 0x0126_8360;
+const UA_VIEWER_TEXT: u32 = 0x00a7_d5e0;
+const UA_VIEWER: u32 = 0x00a7_d330;
+const UA_FORMAT: u32 = 0x0040_6d00;
+const UA_CLASS_TEXT: u32 = 0x0126_811c;
+const UA_SLOT_B4: u32 = 0x0e04_0100;
+
+/// An action whose slot `0xB4` answers its `+0xC` as the cinfo, with a Havok action whose
+/// target entity (`+0x18`) is `entity`. Answers `(this, cinfo, havok action)`.
+fn unary_action(e: &mut Engine, entity: u32) -> (u32, u32, u32) {
+    let this = object(e, 0x100, &[(0xb4, UA_SLOT_B4)], &[0; 8]);
+    e.register_double(UA_SLOT_B4, |e, a| ret(e.mem.u32(a[0] + 0xc)));
+    let cinfo = e.mem.alloc(0x40);
+    e.mem.set_u32(this + 0xc, cinfo);
+    let havok = e.mem.alloc(0x40);
+    e.mem.set_u32(havok + 0x18, entity);
+    e.mem.set_u32(this + 8, havok);
+    (this, cinfo, havok)
+}
+
+#[test]
+fn havok_unary_action_destructor() {
+    Diff::new(entry!(0x00c8_6720, unary_action::destructor(Ptr)))
+        .hk()
+        .setup(|e, _| {
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(UA_COUNT, 9);
+            e.register_double(UA_SERIALIZABLE_KILL, |_, _| Ret::default());
+            e.register_double(UA_ACTION_DESTRUCT, |_, _| Ret::default());
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_load_binary() {
+    Diff::new(entry!(0x00c8_6790, unary_action::load_binary(Ptr, u32)))
+        .hk()
+        .setup(|e, _| {
+            e.register_double(UA_STREAM_READ, |_, _| Ret::default());
+            e.register_double(UA_SERIALIZABLE_LOAD, |_, _| Ret::default());
+            let (this, cinfo, _) = unary_action(e, 0);
+            e.mem.set_u32(cinfo + 4, 0x7777);
+            vec![this, 0x3000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_fill_cinfo() {
+    Diff::new(entry!(0x00c8_67d0, unary_action::fill_cinfo(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            e.register_double(UA_ACTION_COPY_CINFO, |_, _| Ret::default());
+            let entity = if c.word(0) != 0 { 0x5555 } else { 0 };
+            let (this, _, _) = unary_action(e, entity);
+            let cinfo = e.mem.alloc(0x40);
+            vec![this, cinfo]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_copy_members() {
+    Diff::new(entry!(
+        0x00c8_6800,
+        unary_action::copy_members(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        e.register_double(UA_SERIALIZABLE_COPY, |_, _| Ret::default());
+        let (this, cinfo, _) = unary_action(e, 0);
+        let process = block(e, 0x20, &[0x3333, 0, 0x7777, 0]);
+        let mode = c.word(0);
+        if mode != 3 {
+            let entity = e.mem.alloc(0x20);
+            let object = e.mem.alloc(0x20);
+            e.mem.set_u32(entity + 0xc, object);
+            e.mem.set_u32(cinfo + 4, entity);
+            let found = e.mem.alloc(0x20);
+            e.mem.set_u32(found + 8, 0xfa11);
+            e.register_double(UA_MAP_LOOKUP, move |e, a| match mode {
+                0 => {
+                    e.mem.set_u32(a[2], found);
+                    ret(1)
+                }
+                1 => Ret::default(),
+                _ => ret(1),
+            });
+        }
+        vec![this, 0x9999, process]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_unary_action_link_object() {
+    Diff::new(entry!(0x00c8_6870, unary_action::link_object(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            e.register_double(UA_SERIALIZABLE_LINK, |_, _| Ret::default());
+            let linked = e.mem.alloc(0x20);
+            e.mem.set_u32(linked + 8, 0xbee);
+            let answers = if c.word(0) != 0 { linked } else { 0 };
+            e.register_double(UA_STREAM_LINK, move |_, _| ret(answers));
+            let (this, cinfo, _) = unary_action(e, 0);
+            e.mem.set_u32(cinfo + 4, 0x1234);
+            vec![this, 0x5000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_save_binary() {
+    Diff::new(entry!(0x00c8_68b0, unary_action::save_binary(Ptr, u32)))
+        .hk()
+        .setup(|e, _| {
+            e.register_double(UA_SERIALIZABLE_SAVE, |_, _| Ret::default());
+            let stream = object(e, 0x100, &[(0x30, 0x0e04_0200)], &[]);
+            e.register_double(0x0e04_0200, |_, _| Ret::default());
+            let entity = e.mem.alloc(0x20);
+            e.mem.set_u32(entity + 0xc, 0xc0de);
+            let (this, _, _) = unary_action(e, entity);
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_is_equal() {
+    Diff::new(entry!(0x00c8_68f0, unary_action::is_equal(Ptr, Ptr) -> bool))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            let base = c.word(0) != 0;
+            e.register_double(UA_BASE_EQUAL, move |_, _| ret(u32::from(base)));
+            let (this, _, _) = unary_action(e, 0x1111);
+            let (other, _, _) = unary_action(e, 0x2222);
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_process_entity() {
+    Diff::new(entry!(0x00c8_6940, unary_action::process_entity(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            world(e);
+            let mode = c.word(0);
+            let target = object(
+                e,
+                0x100,
+                &[
+                    (0x94, 0x0e04_0300),
+                    (0x9c, 0x0e04_0304),
+                    (0xc8, 0x0e04_0308),
+                ],
+                &[0; 8],
+            );
+            e.mem
+                .set_u8(target + 0x10, if mode & 2 != 0 { 0x10 } else { 0 });
+            e.register_double(0x0e04_0300, move |_, _| ret(u32::from(mode & 1 != 0)));
+            e.register_double(0x0e04_0304, |_, _| Ret::default());
+            e.register_double(0x0e04_0308, |_, _| Ret::default());
+            let handler = object(e, 0x20, &[(0xc, 0x0e04_0400)], &[]);
+            e.register_double(0x0e04_0400, |_, _| Ret::default());
+            e.set_global(UA_ERROR_HANDLER, handler);
+            e.register_double(UA_OSTREAM_CONSTRUCT, |_, _| Ret::default());
+            e.register_double(UA_OSTREAM_APPEND, |_, _| Ret::default());
+            e.register_double(UA_OSTREAM_DESTRUCT, |_, _| Ret::default());
+            let (this, _, _) = unary_action(e, 0);
+            let entity = e.mem.u32(e.mem.u32(this + 8) + 0x18);
+            let _ = entity;
+            // Point the action's target entity at the target object.
+            let havok = e.mem.u32(this + 8);
+            let holder = e.mem.alloc(0x20);
+            e.mem.set_u32(holder + 0xc, target);
+            e.mem.set_u32(havok + 0x18, holder);
+            let world_block = block(e, 0x40, &[0; 0x10]);
+            e.mem
+                .set_u32(world_block + 0x18, if mode & 1 != 0 { 1 } else { 0 });
+            vec![this, world_block]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_add() {
+    Diff::new(entry!(0x00c8_6ab0, unary_action::add(Ptr, Ptr) -> bool))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            let mode = c.word(0);
+            let this = object(
+                e,
+                0x100,
+                &[(0x94, 0x0e04_0500), (0xa0, 0x0e04_0504)],
+                &[0; 8],
+            );
+            let havok = e.mem.alloc(0x40);
+            e.mem.set_u32(this + 8, havok);
+            e.register_double(0x0e04_0500, move |_, _| ret(if mode == 1 { 5 } else { 6 }));
+            e.register_double(0x0e04_0504, |_, _| Ret::default());
+            e.register_double(UA_WORLD_ADD, |_, _| Ret::default());
+            let world_block = block(e, 0x40, &[0; 0x10]);
+            e.mem.set_u32(world_block + 8, 5);
+            let world = if mode == 0 { 0 } else { world_block };
+            let this = if mode == 3 { 0 } else { this };
+            vec![this, world]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_unary_action_get_viewer_strings() {
+    Diff::new(entry!(
+        0x00c8_6b80,
+        unary_action::get_viewer_strings(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 4, 6])])
+    .setup(|e, c| {
+        world(e);
+        e.register_double(UA_ACTION_GET_VIEWER, |_, _| Ret::default());
+        e.register_double(UA_VIEWER, |_, _| ret(0x7e57));
+        e.register_double(UA_FORMAT, |_, _| Ret::default());
+        e.register_double(UA_VIEWER_TEXT, |_, a| ret(0x9000 + a[0]));
+        e.register_double(0x0096_ad30, |_, _| Ret::default());
+        e.register_double(0x0096_ae90, |_, _| Ret::default());
+        e.mem.set_u32(UA_CLASS_TEXT, 0x1234);
+        let (this, _, _) = unary_action(e, 0x5555);
+        let list = e.mem.alloc(0x20);
+        e.mem.set_u16(list + 8, 4);
+        e.mem.set_u16(list + 0xa, c.word(0) as u16);
+        e.mem.set_u16(list + 0xe, 2);
+        vec![this, list]
+    })
+    .run()
+    .assert_same();
 }

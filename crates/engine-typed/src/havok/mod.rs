@@ -115,6 +115,7 @@ pub mod motion;
 pub mod objects;
 pub mod shapes;
 pub mod solver;
+pub mod unary_action;
 pub mod velocity_constraint_motor;
 pub mod water_phantom;
 pub mod wheel_constraint;
@@ -590,6 +591,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00c8_6720, unary_action::destructor(Ptr)),
+        entry!(0x00c8_6790, unary_action::load_binary(Ptr, u32)),
+        entry!(0x00c8_67d0, unary_action::fill_cinfo(Ptr, u32)),
+        entry!(0x00c8_6800, unary_action::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_6870, unary_action::link_object(Ptr, u32)),
+        entry!(0x00c8_68b0, unary_action::save_binary(Ptr, u32)),
+        entry!(0x00c8_68f0, unary_action::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6940, unary_action::process_entity(Ptr, u32)),
+        entry!(0x00c8_6ab0, unary_action::add(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6b80, unary_action::get_viewer_strings(Ptr, u32)),
         entry!(0x00cc_5090, wheel_constraint::destruct(Ptr)),
         entry!(0x00cc_5100, wheel_constraint::get_rtti() -> u32),
         entry!(0x00cc_5110, wheel_constraint::scalar_deleting_destructor(Ptr, u32) -> Ptr),
