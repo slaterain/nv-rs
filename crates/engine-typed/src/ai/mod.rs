@@ -99,6 +99,7 @@ pub mod actor_step;
 pub mod actor_steps;
 pub mod actor_update;
 pub mod base_process;
+pub mod combat_utilities;
 pub mod low_process;
 pub mod middle_low_process;
 pub mod mobile_object;
@@ -123,7 +124,7 @@ pub static AI: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x0040_1280, base_process::empty_name(Ptr) -> u32),
         entry!(0x0086_7d60, middle_low_process::calendar_day(Ptr) -> u32),
         entry!(0x008c_5e70, actor_package::destroy_data(Ptr)),
@@ -577,5 +578,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_0660, actor_steps::modifier_value(Ptr, u8, u32) -> f32),
         entry!(0x008c_4090, actor_steps::target_process_slot_3b8(Ptr) -> u32),
         entry!(0x008c_4420, actor_steps::caster_process_slot_3c8(Ptr) -> u32),
-    ]
+    ];
+    all.extend(combat_utilities::funcs());
+    all
 }

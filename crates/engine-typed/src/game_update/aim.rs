@@ -25,7 +25,7 @@
 
 use super::{readers, FAMILY};
 use crate::forms;
-use crate::{dispatch, draw, pathing};
+use crate::{ai, dispatch, draw, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_mul, x87_store32};
@@ -101,7 +101,6 @@ const PICK: u32 = 0x0045_8420;
 const REFERENCE_FOR_3D: u32 = 0x0056_f930;
 const ASSIGN: u32 = 0x0066_b0d0;
 const SCREEN_Y: u32 = 0x0079_2760;
-const SCREEN_X: u32 = 0x009a_9350;
 const WINDOW_RAY: u32 = 0x00a7_1080;
 const CAST_RAY: u32 = 0x008c_fbc0;
 const BODY_PART_INDEX: u32 = 0x008b_3ef0;
@@ -296,7 +295,11 @@ fn window_ray(e: &mut Engine, origin: u32, direction: u32) {
     let y = e.call(SCREEN_Y, &args![screen]).f32();
     let y = float_to_int(e, y);
     let screen = e.mem.u32(PLATFORM_SWAP_WORD);
-    let x = e.call(SCREEN_X, &args![screen]).f32();
+    let x = typed_call!(
+        ai::FAMILY,
+        0x009a_9350,
+        ai::combat_utilities::sectors::float_at_38(e, Ptr::new(screen))
+    );
     let x = float_to_int(e, x);
     let holder = e.mem.u32(WORLD_ROOT);
     let camera = e.mem.u32(holder.wrapping_add(0xac));

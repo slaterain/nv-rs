@@ -3005,6 +3005,8 @@ const PW_IN_PLACE: &[u32] = &[
 const PW_OTHER: &[u32] = &[
     // The reference's scale, the cell references'.
     0x0056_7400,
+    // The AI family's float getter at +0x38 (`aim` reads the screen's x).
+    0x009a_9350,
     // Whether an effect on the player harms its health.
     0x0082_2e00,
     // The player's steps' (batch 4).

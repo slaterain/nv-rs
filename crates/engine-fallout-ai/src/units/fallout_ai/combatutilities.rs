@@ -13,6 +13,7 @@
 
 #[allow(unused_imports)]
 use crate::prelude::*;
+use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_store32, x87_sub};
 
 // ---- callees outside this unit ----------------------------------------------------------------
 
@@ -151,12 +152,17 @@ fn parity_even(status: u8, mask: u8) -> bool {
 
 /// `FLD dword [address]`.
 fn load_f32(e: &Engine, address: u32) -> f64 {
-    e.mem.f32(address) as f64
+    x87_load32(e.mem.u32(address))
+}
+
+/// Memory `dword` operand (`fadd/fsub/fmul/fdiv dword [address]`, without SNaN quieting).
+fn m32(e: &Engine, address: u32) -> f64 {
+    x87_m32(e.mem.u32(address))
 }
 
 /// `FSTP dword [address]` of an x87 value.
 fn store_f32(e: &mut Engine, address: u32, value: f64) {
-    e.mem.set_f32(address, value as f32);
+    e.mem.set_u32(address, x87_store32(value));
 }
 
 /// Copies a float with `FLD` / `FSTP`.
@@ -181,7 +187,7 @@ fn setting_f32(e: &mut Engine, setting: u32) -> f64 {
 
 /// A float the game pushes as an argument after `FSTP dword [ESP]`.
 fn float_arg(value: f64) -> f32 {
-    value as f32
+    f32::from_bits(x87_store32(value))
 }
 
 fn is_actor(e: &mut Engine, reference: Ptr) -> bool {
@@ -551,9 +557,9 @@ fn wrap_angle(e: &mut Engine, address: u32) {
     let two_pi: f64 = e.global(DOUBLE_TWO_PI);
     let angle = load_f32(e, address);
     if !parity_even(fcom(angle, minus_pi), 0x41) {
-        store_f32(e, address, angle + two_pi);
+        store_f32(e, address, x87_add(angle, two_pi));
     } else if fcom(angle, pi) & 0x41 == 0 {
-        store_f32(e, address, angle - two_pi);
+        store_f32(e, address, x87_sub(angle, two_pi));
     }
 }
 
@@ -567,7 +573,7 @@ fn setting_u32(e: &mut Engine, setting: u32) -> u32 {
 /// computes it before storing it as a float.
 fn projectile_gravity(e: &mut Engine, projectile: Ptr) -> f64 {
     let gravity = e.call(PROJECTILE_GRAVITY, &args![projectile]).f64();
-    gravity * load_f32(e, GRAVITY_FACTOR)
+    x87_mul(gravity, m32(e, GRAVITY_FACTOR))
 }
 
 /// `result = base + direction * factor` through the game's point helpers
@@ -632,14 +638,16 @@ fn projectile_los_segment(
         let player: u32 = e.global(PLAYER_CHARACTER);
         if selected == 0 || selected == player || selected == attacker.addr() {
             let fraction_bits = x87_quiet_bits(e.mem.u32(fraction));
-            combat_utilities_add_los_debug_geomtry(
-                e,
-                Ptr::new(start),
-                Ptr::new(end),
-                hit,
-                f32::from_bits(fraction_bits),
-                Ptr::NULL,
-                Ptr::NULL,
+            e.call(
+                0x009a_9f20,
+                &args![
+                    Ptr::<()>::new(start),
+                    Ptr::<()>::new(end),
+                    hit,
+                    f32::from_bits(fraction_bits),
+                    Ptr::<()>::NULL,
+                    Ptr::<()>::NULL
+                ],
             );
         }
     }
@@ -651,9 +659,9 @@ fn projectile_los_segment(
 fn raised_position(e: &mut Engine, result: Ptr, reference: Ptr) -> Ptr {
     let position = e.vcall(reference.addr(), 0x1f4, &[]).u32();
     let point = PointArg::load(e, position);
-    let raise = combat_utilities_get_attacker_firing_z_offset(e, reference, false);
-    let z = (raise as f64 + f32::from_bits(point.0[2]) as f64) as f32;
-    PointArg([point.0[0], point.0[1], z.to_bits()]).store(e, result.addr());
+    let raise = e.call(0x009a_7fa0, &args![reference, false]).f64();
+    let z = x87_store32(x87_add(raise, x87_m32(point.0[2])));
+    PointArg([point.0[0], point.0[1], z]).store(e, result.addr());
     result
 }
 
@@ -672,15 +680,15 @@ fn assign_sectors(e: &mut Engine, entries: u32, count: u32, mask: &mut u32, flag
         let entry = entries + index * 0x18;
         if (e.mem.u8(entry + 0x15) != 0) == flagged {
             let own = e.mem.i8(entry + 0x14);
-            let sector = fn_009a98a0(e, *mask, own);
+            let sector = e.call(0x009a_98a0, &args![*mask, own]).i32() as i8;
             if sector != -1 {
-                *mask = fn_009a9940(e, *mask, sector);
+                *mask = e.call(0x009a_9940, &args![*mask, sector]).u32();
                 let mut angle = f32::from_bits(x87_quiet_bits(e.mem.u32(entry + 0x10)));
                 if sector != own {
-                    angle = fn_009a99f0(e, sector);
+                    angle = float_arg(e.call(0x009a_99f0, &args![sector]).f64());
                 }
                 let controller = e.mem.u32(entry);
-                fn_009a9f00(e, Ptr::new(controller), angle);
+                e.call(0x009a_9f00, &args![Ptr::<()>::new(controller), angle]);
             }
         }
         index += 1;
@@ -740,7 +748,7 @@ pub fn combat_utilities_get_distance_between_facing_actors(
                 if !level_check {
                     break 'facing;
                 }
-                let height_difference = load_f32(e, local(0x30)) - load_f32(e, local(0x18));
+                let height_difference = x87_sub(load_f32(e, local(0x30)), m32(e, local(0x18)));
                 let height_difference = float_arg(height_difference);
                 let height_difference = e.call(FLOAT_ABS, &args![height_difference]).f64();
                 let slope = setting_f32(e, SETTING_AI_COMBAT_SLOPE_DIFFERENCE);
@@ -750,19 +758,19 @@ pub fn combat_utilities_get_distance_between_facing_actors(
             }
             e.mem.set_f32(local(0x30), 0.0);
             e.mem.set_f32(local(0x18), 0.0);
-            let attacker_z = load_f32(e, local(0x24));
-            let target_z = load_f32(e, local(0x3c));
+            let attacker_z = m32(e, local(0x24));
+            let target_z = m32(e, local(0x3c));
             let top = e.vcall(attacker.addr(), 0x1dc, &args![local(0x70)]).u32();
-            let attacker_top = load_f32(e, top + 8) + attacker_z;
+            let attacker_top = x87_add(load_f32(e, top + 8), attacker_z);
             store_f32(e, local(0x54), attacker_top);
             let bottom = e.vcall(attacker.addr(), 0x1d8, &args![local(0x7c)]).u32();
-            let attacker_bottom = load_f32(e, bottom + 8) + attacker_z;
+            let attacker_bottom = x87_add(load_f32(e, bottom + 8), attacker_z);
             store_f32(e, local(0x4c), attacker_bottom);
             let top = e.vcall(target.addr(), 0x1dc, &args![local(0x88)]).u32();
-            let target_top = load_f32(e, top + 8) + target_z;
+            let target_top = x87_add(load_f32(e, top + 8), target_z);
             store_f32(e, local(0x50), target_top);
             let bottom = e.vcall(target.addr(), 0x1d8, &args![local(0x94)]).u32();
-            let target_bottom = load_f32(e, bottom + 8) + target_z;
+            let target_bottom = x87_add(load_f32(e, bottom + 8), target_z);
             store_f32(e, local(0x48), target_bottom);
             let attacker_top = load_f32(e, local(0x54));
             let attacker_bottom = load_f32(e, local(0x4c));
@@ -783,9 +791,12 @@ pub fn combat_utilities_get_distance_between_facing_actors(
             e.mem.set_f32(local(0x64), flat);
             copy_f32(e, local(0x64), local(0x8));
         }
-        let extents = combat_utilities_get_attacker_target_extent_sum(e, attacker, target);
-        e.mem.set_f32(local(0x4), extents);
-        (load_f32(e, local(0x8)) - load_f32(e, local(0x4))) as f32
+        let extents = e.call(0x009a_6770, &args![attacker, target]).f64();
+        store_f32(e, local(0x4), extents);
+        f32::from_bits(x87_store32(x87_sub(
+            load_f32(e, local(0x8)),
+            m32(e, local(0x4)),
+        )))
     })
 }
 
@@ -800,28 +811,31 @@ pub fn combat_utilities_get_attacker_target_extent_sum(
     target: Ptr,
 ) -> f32 {
     e.with_stack(0x18, |e, buffers| {
-        let mut sum = if is_actor(e, attacker) {
-            e.call(ACTOR_GET_FORWARD_LENGTH, &args![attacker]).f32()
+        let mut sum_bits = if is_actor(e, attacker) {
+            x87_store32(e.call(ACTOR_GET_FORWARD_LENGTH, &args![attacker]).f64())
         } else {
             let bound = e
                 .vcall(attacker.addr(), 0x1dc, &args![buffers.addr()])
                 .u32();
             let scale = e.call(REFR_GET_SCALE, &args![attacker]).f64();
-            (scale * load_f32(e, bound + 4)) as f32
+            x87_store32(x87_mul(scale, m32(e, bound + 4)))
         };
         if !target.is_null() {
-            sum = if is_actor(e, target) {
+            sum_bits = if is_actor(e, target) {
                 let length = e.call(ACTOR_GET_FORWARD_LENGTH, &args![target]).f64();
-                (length + sum as f64) as f32
+                x87_store32(x87_add(length, x87_m32(sum_bits)))
             } else {
                 let bound = e
                     .vcall(target.addr(), 0x1dc, &args![buffers.addr() + 0xc])
                     .u32();
                 let scale = e.call(REFR_GET_SCALE, &args![target]).f64();
-                (scale * load_f32(e, bound + 4) + sum as f64) as f32
+                x87_store32(x87_add(
+                    x87_mul(scale, m32(e, bound + 4)),
+                    x87_m32(sum_bits),
+                ))
             };
         }
-        sum
+        f32::from_bits(x87_quiet_bits(sum_bits))
     })
 }
 
@@ -833,17 +847,18 @@ pub fn combat_utilities_compute_face_target_distance(
     e: &mut Engine,
     attacker: Ptr,
     target: Ptr,
-    mut reach: f32,
+    reach: f32,
 ) -> f32 {
-    let extents = combat_utilities_get_attacker_target_extent_sum(e, attacker, target);
+    let extents_bits = x87_store32(e.call(0x009a_6770, &args![attacker, target]).f64());
     let minus_one: f64 = e.global(DOUBLE_MINUS_ONE);
-    if !parity_even(fcom(reach as f64, minus_one), 0x44) {
-        let weapon = e.call(ACTOR_GET_CURRENT_WEAPON, &args![attacker]).ptr();
-        reach = combat_utilities_get_weapon_reach(e, attacker, weapon);
+    let mut reach_bits = reach.to_bits();
+    if !parity_even(fcom(x87_load32(reach_bits), minus_one), 0x44) {
+        let weapon: Ptr = e.call(ACTOR_GET_CURRENT_WEAPON, &args![attacker]).ptr();
+        reach_bits = x87_store32(e.call(0x009a_69c0, &args![attacker, weapon]).f64());
     }
     let half: f64 = e.global(DOUBLE_HALF);
-    let distance = (reach as f64 * half) as f32;
-    let distance = (distance as f64 + extents as f64) as f32;
+    let distance_bits = x87_store32(x87_mul(x87_load32(reach_bits), half));
+    let distance = float_arg(x87_add(x87_load32(distance_bits), x87_m32(extents_bits)));
     e.call(FLOAT_MAX, &args![distance, 0.0f32]).f32()
 }
 
@@ -875,10 +890,13 @@ pub fn combat_utilities_compute_face_target_location(
         };
         let process = e.vcall(actor.addr(), 0x428, &[]).ptr::<()>();
         let mut turned = false;
-        if !process.is_null() && !target_actor.is_null() && fn_009a9a20(e, target_actor, actor) {
-            let angle = e.call(PROCESS_ANGLE_8E26A0, &args![process]).f32();
+        if !process.is_null()
+            && !target_actor.is_null()
+            && e.call(0x009a_9a20, &args![target_actor, actor]).bool()
+        {
+            let angle_bits = x87_store32(e.call(PROCESS_ANGLE_8E26A0, &args![process]).f64());
             let to_radians: f64 = e.global(DOUBLE_DEGREES_TO_RADIANS);
-            let radians = float_arg(angle as f64 * to_radians);
+            let radians = float_arg(x87_mul(x87_load32(angle_bits), to_radians));
             e.call(SIN_COS, &args![radians, direction, direction + 4]);
             turned = true;
         }
@@ -887,7 +905,7 @@ pub fn combat_utilities_compute_face_target_location(
             e.call(POINT_SUBTRACT, &args![position, unused, from]);
             e.call(POINT_UNITIZE, &args![unused]);
         }
-        let distance = combat_utilities_compute_face_target_distance(e, actor, target, reach);
+        let distance = float_arg(e.call(0x009a_6830, &args![actor, target, reach]).f64());
         e.call(POINT_SCALE, &args![direction, distance]);
         e.call(POINT_ADD, &args![from, result, direction]);
         result
@@ -900,18 +918,18 @@ pub fn combat_utilities_compute_face_target_location(
 /// with a weapon whose flag `006450c0` is clear, 128; otherwise
 /// `CombatFormulas::CalcWeaponReach` of the weapon's float `006447f0`.
 pub fn combat_utilities_get_weapon_reach(e: &mut Engine, actor: Ptr, weapon: Ptr) -> f32 {
-    let scale = e.call(REFR_GET_SCALE, &args![actor]).f32() as f64;
+    let scale_bits = x87_store32(e.call(REFR_GET_SCALE, &args![actor]).f64());
     if weapon.is_null() {
         let reach = e.vcall(actor.addr(), 0x380, &[]).f64();
-        return (reach * scale) as f32;
+        return float_arg(x87_mul(reach, x87_m32(scale_bits)));
     }
     if !e.call(WEAPON_FLAG_6450C0, &args![weapon]).bool() {
         let default_reach: f64 = e.global(DOUBLE_128);
-        return (scale * default_reach) as f32;
+        return float_arg(x87_mul(x87_load32(scale_bits), default_reach));
     }
     let value = e.call(WEAPON_VALUE_6447F0, &args![weapon]).f64();
     let reach = e.call(CALC_WEAPON_REACH, &args![float_arg(value)]).f64();
-    (reach * scale) as f32
+    float_arg(x87_mul(reach, x87_m32(scale_bits)))
 }
 
 // Translated from 009a6a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -928,7 +946,7 @@ pub fn fn_009a6a40(e: &mut Engine, group: i32) -> f32 {
         _ => SETTING_COMBAT_HIT_CONE_ANGLE,
     };
     let value = e.call(SETTING_VALUE, &args![setting]).u32();
-    e.mem.f32(value)
+    f32::from_bits(x87_quiet_bits(e.mem.u32(value)))
 }
 
 // Translated from 009a6ae0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1005,22 +1023,25 @@ pub fn fn_009a6ae0(e: &mut Engine, actor: Ptr, target: Ptr, angle_out: Ptr) -> b
             }
         }
         let heading = e.vcall(actor.addr(), 0x2bc, &args![0u32]).f64();
-        let difference = float_arg(heading + load_f32(e, local(0x8)) - load_f32(e, local(0x24)));
+        let difference = float_arg(x87_sub(
+            x87_add(heading, m32(e, local(0x8))),
+            m32(e, local(0x24)),
+        ));
         let difference = e.call(FLOAT_ABS, &args![difference]).f64();
         let to_degrees: f64 = e.global(DOUBLE_RADIANS_TO_DEGREES);
-        store_f32(e, local(0x20), difference * to_degrees);
+        store_f32(e, local(0x20), x87_mul(difference, to_degrees));
         let half_turn: f64 = e.global(DOUBLE_180);
         if fcom(load_f32(e, local(0x20)), half_turn) & 0x41 == 0 {
             let full_turn: f64 = e.global(DOUBLE_360);
-            let folded = float_arg(load_f32(e, local(0x20)) - full_turn);
+            let folded = float_arg(x87_sub(load_f32(e, local(0x20)), full_turn));
             let folded = e.call(FLOAT_ABS_2, &args![folded]).f32();
             e.mem.set_f32(local(0x20), folded);
         }
         e.mem.set_f32(local(0x4), 0.0);
         let player: u32 = e.global(PLAYER_CHARACTER);
         if actor.addr() == player {
-            let cone = fn_009a6a40(e, group as i32);
-            e.mem.set_f32(local(0x4), cone);
+            let cone = e.call(0x009a_6a40, &args![group as i32]).f64();
+            store_f32(e, local(0x4), cone);
         } else {
             let value = e
                 .call(SETTING_VALUE, &args![SETTING_COMBAT_HIT_CONE_ANGLE])
@@ -1031,7 +1052,7 @@ pub fn fn_009a6ae0(e: &mut Engine, actor: Ptr, target: Ptr, angle_out: Ptr) -> b
         let near: f64 = e.global(DOUBLE_128);
         if !parity_even(fcom(distance, near), 0x05) {
             let three: f64 = e.global(DOUBLE_3);
-            store_f32(e, local(0x4), load_f32(e, local(0x4)) * three);
+            store_f32(e, local(0x4), x87_mul(load_f32(e, local(0x4)), three));
         }
         let angle = load_f32(e, local(0x20));
         if fcom(load_f32(e, local(0x4)), angle) & 0x01 == 0 {
@@ -1043,7 +1064,11 @@ pub fn fn_009a6ae0(e: &mut Engine, actor: Ptr, target: Ptr, angle_out: Ptr) -> b
                     &args![SETTING_COMBAT_DEAD_ACTOR_HIT_CONE_MULT],
                 )
                 .u32();
-            store_f32(e, local(0x4), load_f32(e, local(0x4)) * load_f32(e, value));
+            store_f32(
+                e,
+                local(0x4),
+                x87_mul(load_f32(e, local(0x4)), m32(e, value)),
+            );
             if fcom(load_f32(e, local(0x4)), angle) & 0x01 == 0 {
                 inside = true;
             }
@@ -1072,10 +1097,10 @@ pub fn combat_utilities_is_target_within_firing_arc(
         let local = |offset: u32| frame.addr() + 0x24 - offset;
         let angles = local(0xc);
         let target = PointArg::load(e, point.addr());
-        combat_utilities_get_angle_to_projected_point(e, Ptr::new(angles), actor, target);
+        e.call(0x009a_88e0, &args![Ptr::<()>::new(angles), actor, target]);
         let two_pi: f64 = e.global(DOUBLE_TWO_PI);
         let half: f64 = e.global(DOUBLE_HALF);
-        if !parity_even(fcom(horizontal_arc as f64, two_pi), 0x05) {
+        if !parity_even(fcom(x87_load32(horizontal_arc.to_bits()), two_pi), 0x05) {
             let heading = e.call(MOBILE_GET_ACTUAL_HEADING, &args![actor]).f32();
             e.mem.set_f32(local(0x18), heading);
             let z = e.mem.f32(local(0x4));
@@ -1088,11 +1113,16 @@ pub fn combat_utilities_is_target_within_firing_arc(
                 .f64();
             let difference = e.call(FLOAT_ABS_2, &args![float_arg(difference)]).f32();
             e.mem.set_f32(local(0x14), difference);
-            if fcom(difference as f64, horizontal_arc as f64 * half) & 0x41 == 0 {
+            if fcom(
+                load_f32(e, local(0x14)),
+                x87_mul(x87_load32(horizontal_arc.to_bits()), half),
+            ) & 0x41
+                == 0
+            {
                 return false;
             }
         }
-        if !parity_even(fcom(vertical_arc as f64, two_pi), 0x05) {
+        if !parity_even(fcom(x87_load32(vertical_arc.to_bits()), two_pi), 0x05) {
             let looking = e.call(MOBILE_GET_LOOKING, &args![actor]).f32();
             e.mem.set_f32(local(0x24), looking);
             let x = e.mem.f32(local(0xc));
@@ -1105,7 +1135,12 @@ pub fn combat_utilities_is_target_within_firing_arc(
                 .f64();
             let difference = e.call(FLOAT_ABS_2, &args![float_arg(difference)]).f32();
             e.mem.set_f32(local(0x20), difference);
-            if fcom(difference as f64, vertical_arc as f64 * half) & 0x41 == 0 {
+            if fcom(
+                load_f32(e, local(0x20)),
+                x87_mul(x87_load32(vertical_arc.to_bits()), half),
+            ) & 0x41
+                == 0
+            {
                 return false;
             }
         }
@@ -1196,7 +1231,7 @@ pub fn combat_utilities_calculate_projectile_los(
             let offset = local(0x440);
             e.call(POINT_SUBTRACT, &args![to_arg, offset, from_arg]);
             let length = e.call(POINT_LENGTH, &args![offset]).f64();
-            store_f32(e, local(0x444), load_f32(e, local(0x438)) / length);
+            store_f32(e, local(0x444), x87_div(m32(e, local(0x438)), length));
             let sine = e.mem.f32(local(0x444));
             let pitch = e.call(ASIN, &args![sine]).f32();
             e.mem.set_f32(local(0x448), pitch);
@@ -1214,14 +1249,13 @@ pub fn combat_utilities_calculate_projectile_los(
             }
             let count = setting_u32(e, SETTING_BALLISTIC_PROJECTILE_PATH_PICK_SEGMENTS);
             e.mem.set_u32(segments, count);
-            let step = load_f32(e, local(0x44c)) / count as f64;
+            let step = x87_div(m32(e, local(0x44c)), count as f64);
             store_f32(e, local(0x464), step);
-            let step = load_f32(e, local(0x464));
             let yaw = e.mem.f32(local(0x450));
             let sine = e.call(TRIG_4E44B0, &args![yaw]).f64();
-            store_f32(e, local(0x468), sine * step);
+            store_f32(e, local(0x468), x87_mul(sine, m32(e, local(0x464))));
             let cosine = e.call(TRIG_4E4470, &args![yaw]).f64();
-            store_f32(e, local(0x46c), cosine * step);
+            store_f32(e, local(0x46c), x87_mul(cosine, m32(e, local(0x464))));
             let pitch = e.mem.f32(local(0x448));
             let tangent = e.call(TRIG_57DD70, &args![pitch]).f32();
             e.mem.set_f32(local(0x470), tangent);
@@ -1234,19 +1268,23 @@ pub fn combat_utilities_calculate_projectile_los(
                 let n = index.wrapping_add(1);
                 e.mem.set_u32(reached, n);
                 from.store(e, end);
-                let distance = n as f64 * load_f32(e, local(0x464));
+                let distance = x87_mul(n as f64, m32(e, local(0x464)));
                 store_f32(e, local(0x484), distance);
                 let t = load_f32(e, local(0x484));
+                let t_m = m32(e, local(0x484));
                 let g = load_f32(e, local(0x2c));
                 let v = load_f32(e, local(0x454));
-                let c = load_f32(e, local(0x474));
-                let rise = t * load_f32(e, local(0x470)) - g * t * t / (v * v * c * c * two);
+                let v_m = m32(e, local(0x454));
+                let c_m = m32(e, local(0x474));
+                let num = x87_mul(x87_mul(g, t_m), t_m);
+                let denom = x87_mul(x87_mul(x87_mul(x87_mul(v, v_m), c_m), c_m), two);
+                let rise = x87_sub(x87_mul(t, m32(e, local(0x470))), x87_div(num, denom));
                 store_f32(e, local(0x488), rise);
-                let x = n as f64 * load_f32(e, local(0x468)) + load_f32(e, end);
+                let x = x87_add(x87_mul(n as f64, m32(e, local(0x468))), m32(e, end));
                 store_f32(e, end, x);
-                let y = n as f64 * load_f32(e, local(0x46c)) + load_f32(e, end + 4);
+                let y = x87_add(x87_mul(n as f64, m32(e, local(0x46c))), m32(e, end + 4));
                 store_f32(e, end + 4, y);
-                let z = load_f32(e, end + 8) + load_f32(e, local(0x488));
+                let z = x87_add(load_f32(e, end + 8), m32(e, local(0x488)));
                 store_f32(e, end + 8, z);
                 hit = projectile_los_segment(
                     e,
@@ -1291,7 +1329,10 @@ pub fn combat_utilities_calculate_projectile_los(
                     copy_f32(e, fraction, fraction_out.addr());
                 } else {
                     let before = e.mem.u32(reached).wrapping_sub(1);
-                    let total = load_f32(e, fraction) / count as f64 + before as f64 / count as f64;
+                    let total = x87_add(
+                        x87_div(m32(e, fraction), count as f64),
+                        x87_div(before as f64, count as f64),
+                    );
                     store_f32(e, fraction_out.addr(), total);
                 }
             }
@@ -1326,29 +1367,36 @@ pub fn combat_utilities_check_projectile_arc(
         let local = |offset: u32| frame.addr() + 0x30 - offset;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, local(0x18)));
         if from.is_null() {
-            let location =
-                combat_utilities_get_attacker_firing_location(e, Ptr::new(local(0x30)), attacker);
+            let location: Ptr = e
+                .call(0x009a_8050, &args![Ptr::<()>::new(local(0x30)), attacker])
+                .ptr();
             PointArg::load(e, location.addr()).store(e, local(0x18));
         } else {
             PointArg::load(e, from.addr()).store(e, local(0x18));
         }
-        combat_utilities_get_target_firing_location(e, Ptr::new(local(0x24)), target, 2);
-        combat_utilities_get_target_velocity(e, Ptr::new(local(0xc)), target);
+        e.call(
+            0x009a_8600,
+            &args![Ptr::<()>::new(local(0x24)), target, 2u32],
+        );
+        e.call(0x009a_8660, &args![Ptr::<()>::new(local(0xc)), target]);
         let start = PointArg::load(e, local(0x18));
         let target_location = PointArg::load(e, local(0x24));
         let velocity = PointArg::load(e, local(0xc));
-        combat_utilities_check_projectile_arc_ov2(
-            e,
-            attacker,
-            target,
-            projectile,
-            start,
-            target_location,
-            velocity,
-            high_arc,
-            out,
-            f32::from_bits(x87_quiet_bits(threshold.to_bits())),
+        e.call(
+            0x009a_7670,
+            &args![
+                attacker,
+                target,
+                projectile,
+                start,
+                target_location,
+                velocity,
+                high_arc,
+                out,
+                f32::from_bits(x87_quiet_bits(threshold.to_bits())),
+            ],
         )
+        .bool()
     })
 }
 
@@ -1382,16 +1430,16 @@ pub fn combat_utilities_check_projectile_arc_ov2(
     }
     e.with_stack(0x38, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x38 - offset;
-        let mut threshold = threshold;
+        let mut threshold_bits = threshold.to_bits();
         let minus_one: f64 = e.global(DOUBLE_MINUS_ONE);
-        if !parity_even(fcom(threshold as f64, minus_one), 0x44) {
+        if !parity_even(fcom(x87_load32(threshold_bits), minus_one), 0x44) {
             let value = e
                 .call(
                     SETTING_VALUE,
                     &args![SETTING_GRENADE_THROW_HIT_FRACTION_THRESHOLD],
                 )
                 .u32();
-            threshold = f32::from_bits(x87_quiet_bits(e.mem.u32(value)));
+            threshold_bits = x87_quiet_bits(e.mem.u32(value));
         }
         let fraction = local(0x8);
         let hit_reference = local(0x4);
@@ -1399,37 +1447,44 @@ pub fn combat_utilities_check_projectile_arc_ov2(
         e.mem.set_u32(hit_reference, 0);
         let gravity = projectile_gravity(e, projectile);
         store_f32(e, local(0xc), gravity);
-        let gravity = e.mem.f32(local(0xc));
+        let gravity_val = load_f32(e, local(0xc));
+        let gravity_arg = float_arg(gravity_val);
         let zero: f64 = e.global(DOUBLE_ZERO);
-        if !parity_even(fcom(gravity as f64, zero), 0x44) {
+        if !parity_even(fcom(gravity_val, zero), 0x44) {
             let high = e.mem.u8(high_arc.addr()) != 0;
             let speed = e.call(PROJECTILE_SPEED, &args![projectile]).f32();
             let projected = local(0x1c);
-            combat_utilities_get_projected_point_for_target_ov4(
-                e,
-                Ptr::new(projected),
-                from,
-                target_location,
-                velocity,
-                speed,
-                gravity,
-                high,
+            e.call(
+                0x009a_8f00,
+                &args![
+                    Ptr::<()>::new(projected),
+                    from,
+                    target_location,
+                    velocity,
+                    speed,
+                    gravity_arg,
+                    high,
+                ],
             );
             let aim = PointArg::load(e, projected);
-            let blocked = combat_utilities_calculate_projectile_los(
-                e,
-                attacker,
-                projectile,
-                0.0,
-                from,
-                aim,
-                Ptr::NULL,
-                Ptr::new(hit_reference),
-                Ptr::new(fraction),
-            );
+            let blocked = e
+                .call(
+                    0x009a_6e90,
+                    &args![
+                        attacker,
+                        projectile,
+                        0.0f32,
+                        from,
+                        aim,
+                        Ptr::<()>::NULL,
+                        Ptr::<()>::new(hit_reference),
+                        Ptr::<()>::new(fraction),
+                    ],
+                )
+                .bool();
             if blocked
                 && e.mem.u32(hit_reference) != target.addr()
-                && fcom(threshold as f64, load_f32(e, fraction)) & 0x41 == 0
+                && fcom(x87_load32(threshold_bits), load_f32(e, fraction)) & 0x41 == 0
             {
                 return false;
             }
@@ -1456,34 +1511,43 @@ pub fn combat_utilities_check_projectile_arc_ov2(
                 e.mem.set_f32(local(0x38), 1.0);
             }
             let speed = e.call(PROJECTILE_SPEED, &args![projectile]).f64();
-            store_f32(e, local(0x34), speed * load_f32(e, local(0x38)));
+            store_f32(e, local(0x34), x87_mul(speed, m32(e, local(0x38))));
             let speed = e.mem.f32(local(0x34));
             let projected = local(0x2c);
-            combat_utilities_get_projected_point_for_target_ov4(
-                e,
-                Ptr::new(projected),
-                from,
-                target_location,
-                velocity,
-                speed,
-                gravity,
-                high,
+            e.call(
+                0x009a_8f00,
+                &args![
+                    Ptr::<()>::new(projected),
+                    from,
+                    target_location,
+                    velocity,
+                    speed,
+                    gravity_arg,
+                    high,
+                ],
             );
             let aim = PointArg::load(e, projected);
-            let blocked = combat_utilities_calculate_projectile_los(
-                e,
-                attacker,
-                projectile,
-                speed,
-                from,
-                aim,
-                Ptr::NULL,
-                Ptr::new(hit_reference),
-                Ptr::new(fraction),
-            );
+            let blocked = e
+                .call(
+                    0x009a_6e90,
+                    &args![
+                        attacker,
+                        projectile,
+                        speed,
+                        from,
+                        aim,
+                        Ptr::<()>::NULL,
+                        Ptr::<()>::new(hit_reference),
+                        Ptr::<()>::new(fraction),
+                    ],
+                )
+                .bool();
             if !blocked
                 || e.mem.u32(hit_reference) == target.addr()
-                || !parity_even(fcom(threshold as f64, load_f32(e, fraction)), 0x05)
+                || !parity_even(
+                    fcom(x87_load32(threshold_bits), load_f32(e, fraction)),
+                    0x05,
+                )
             {
                 aim.store(e, out.addr());
                 return true;
@@ -1522,12 +1586,12 @@ pub fn combat_utilities_calculate_los(
         let start = local(0x24);
         let end = local(0x30);
         PointArg::load(e, from.addr()).store(e, start);
-        let raise = combat_utilities_get_attacker_firing_z_offset(e, attacker, true);
-        store_f32(e, start + 8, raise as f64 + load_f32(e, start + 8));
+        let raise = e.call(0x009a_7fa0, &args![attacker, true]).f64();
+        store_f32(e, start + 8, x87_add(raise, m32(e, start + 8)));
         PointArg::load(e, to.addr()).store(e, end);
         if !target.is_null() {
-            let raise = combat_utilities_get_target_firing_z_offset(e, target, 2, true);
-            store_f32(e, end + 8, raise as f64 + load_f32(e, end + 8));
+            let raise = e.call(0x009a_8460, &args![target, 2u32, true]).f64();
+            store_f32(e, end + 8, x87_add(raise, m32(e, end + 8)));
         }
         let pick = local(0xe0);
         let filter = local(0xe4);
@@ -1541,7 +1605,10 @@ pub fn combat_utilities_calculate_los(
             e.mem.set_u32(filter, value);
         }
         let collector = local(0x170);
-        fn_009a7bc0(e, Ptr::new(collector), layer, Ptr::new(filter));
+        e.call(
+            0x009a_7bc0,
+            &args![Ptr::<()>::new(collector), layer, Ptr::<()>::new(filter)],
+        );
         e.call(PICK_DATA_SET_RAY_COLLECTOR, &args![pick, collector]);
         let word = e
             .call(REFR_COLLISION_FILTER, &args![attacker, local(0x174)])
@@ -1584,7 +1651,7 @@ pub fn fn_009a7bc0(e: &mut Engine, this: Ptr, layer: u32, filter: Ptr) -> Ptr {
 /// The float at +0x6c (thiscall; `fn_009a7f00` reads it from a projectile
 /// as the range it returns for one without an arc).
 pub fn fn_009a7c40(e: &mut Engine, this: Ptr) -> f32 {
-    e.mem.f32(this.addr() + 0x6c)
+    f32::from_bits(x87_quiet_bits(e.mem.u32(this.addr() + 0x6c)))
 }
 
 // Translated from 009a7c60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1602,27 +1669,50 @@ pub fn fn_009a7c60(
     gravity: f32,
     high: bool,
 ) -> f32 {
-    let (distance, height, speed, gravity) =
-        (distance as f64, height as f64, speed as f64, gravity as f64);
+    let distance_bits = distance.to_bits();
+    let height_bits = height.to_bits();
+    let speed_bits = speed.to_bits();
+    let gravity_bits = gravity.to_bits();
     let two: f64 = e.global(DOUBLE_TWO);
-    let speed_squared = (speed * speed) as f32 as f64;
-    let discriminant = (speed_squared * speed_squared
-        - (gravity * distance * distance + height * two * speed_squared) * gravity)
-        as f32;
+    let speed_sq_bits = x87_store32(x87_mul(x87_load32(speed_bits), x87_m32(speed_bits)));
+    let s4 = x87_mul(x87_load32(speed_sq_bits), x87_m32(speed_sq_bits));
+    let g_d2 = x87_mul(
+        x87_mul(x87_load32(gravity_bits), x87_m32(distance_bits)),
+        x87_m32(distance_bits),
+    );
+    let h_2_s2 = x87_mul(
+        x87_mul(x87_load32(height_bits), two),
+        x87_m32(speed_sq_bits),
+    );
+    let rhs = x87_mul(x87_add(g_d2, h_2_s2), x87_m32(gravity_bits));
+    let discriminant_bits = x87_store32(x87_sub(s4, rhs));
     let zero: f64 = e.global(DOUBLE_ZERO);
-    if fcom(discriminant as f64, zero) & 0x41 != 0 {
+    if fcom(x87_load32(discriminant_bits), zero) & 0x41 != 0 {
         let quarter: f64 = e.global(DOUBLE_QUARTER);
-        return (load_f32(e, FLOAT_PI) * quarter) as f32;
+        return float_arg(x87_mul(load_f32(e, FLOAT_PI), quarter));
     }
-    let root = e.call(MATH_4579E0, &args![discriminant]).f32() as f64;
-    let low = ((speed_squared - root) / (distance * gravity)) as f32;
-    let high_root = ((speed_squared + root) / (distance * gravity)) as f32;
+    let root_bits = x87_store32(
+        e.call(
+            MATH_4579E0,
+            &args![f32::from_bits(x87_quiet_bits(discriminant_bits))],
+        )
+        .f64(),
+    );
+    let denom = x87_mul(x87_load32(distance_bits), x87_m32(gravity_bits));
+    let low = float_arg(x87_div(
+        x87_sub(x87_load32(speed_sq_bits), x87_m32(root_bits)),
+        denom,
+    ));
+    let high_root = float_arg(x87_div(
+        x87_add(x87_load32(speed_sq_bits), x87_m32(root_bits)),
+        denom,
+    ));
     let slope = if high {
         e.call(FLOAT_MAX, &args![low, high_root]).f32()
     } else {
         e.call(FLOAT_MIN, &args![low, high_root]).f32()
     };
-    e.call(MATH_755660, &args![slope]).f32()
+    float_arg(e.call(MATH_755660, &args![slope]).f64())
 }
 
 // Translated from 009a7d50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1643,12 +1733,13 @@ pub fn fn_009a7d50(
         let distance = e.call(POINT_LENGTH, &args![point]).f32();
         let zero: f64 = e.global(DOUBLE_ZERO);
         let mut speed = speed;
-        if !parity_even(fcom(speed as f64, zero), 0x44) {
+        if !parity_even(fcom(x87_load32(speed.to_bits()), zero), 0x44) {
             speed = e.call(PROJECTILE_VALUE_9669C0, &args![projectile]).f32();
         }
-        let base = e.call(PROJECTILE_BASE_4181E0, &args![projectile]).ptr();
-        let gravity = projectile_gravity(e, base) as f32;
-        fn_009a7c60(e, distance, height, speed, gravity, high)
+        let base: Ptr = e.call(PROJECTILE_BASE_4181E0, &args![projectile]).ptr();
+        let gravity = float_arg(projectile_gravity(e, base));
+        e.call(0x009a_7c60, &args![distance, height, speed, gravity, high])
+            .f32()
     })
 }
 
@@ -1657,7 +1748,10 @@ pub fn fn_009a7d50(
 /// used, the horizontal part of the launch speed).
 pub fn fn_009a7dd0(e: &mut Engine, distance: f32, angle: f32, speed: f32) -> f32 {
     let factor = e.call(0x005b_9e80, &args![angle]).f64();
-    (distance as f64 / (factor * speed as f64)) as f32
+    float_arg(x87_div(
+        x87_m32(distance.to_bits()),
+        x87_mul(factor, x87_m32(speed.to_bits())),
+    ))
 }
 
 // Translated from 009a7e00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1687,28 +1781,32 @@ pub fn combat_utilities_compute_projectile_time(
         let mut speed = speed;
         let mut time_speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
         let zero: f64 = e.global(DOUBLE_ZERO);
-        if !parity_even(fcom(speed as f64, zero), 0x44) {
+        if !parity_even(fcom(x87_load32(speed.to_bits()), zero), 0x44) {
             time_speed = e.call(PROJECTILE_SPEED, &args![projectile]).f32();
         }
         let gravity = e.call(PROJECTILE_GRAVITY, &args![projectile]).f64();
         if !parity_even(fcom(gravity, zero), 0x44) {
             let distance = e.call(POINT_LENGTH, &args![offset]).f64();
-            return (distance / speed as f64) as f32;
+            return float_arg(x87_div(distance, x87_m32(speed.to_bits())));
         }
-        if high && !parity_even(fcom(speed as f64, zero), 0x44) {
+        if high && !parity_even(fcom(x87_load32(speed.to_bits()), zero), 0x44) {
             let value = e
                 .call(
                     SETTING_VALUE,
                     &args![SETTING_GRENADE_HIGH_ARC_SPEED_PERCENTAGE],
                 )
                 .u32();
-            speed = (speed as f64 * load_f32(e, value)) as f32;
+            speed = float_arg(x87_mul(x87_load32(speed.to_bits()), m32(e, value)));
         }
         let height = f32::from_bits(x87_quiet_bits(e.mem.u32(local(0x4))));
         let distance = e.call(POINT_LENGTH_XY, &args![offset]).f32();
-        let gravity = projectile_gravity(e, projectile) as f32;
-        let angle = fn_009a7c60(e, distance, height, speed, gravity, false);
-        fn_009a7dd0(e, distance, angle, time_speed)
+        let gravity = float_arg(projectile_gravity(e, projectile));
+        let angle = float_arg(
+            e.call(0x009a_7c60, &args![distance, height, speed, gravity, false])
+                .f64(),
+        );
+        e.call(0x009a_7dd0, &args![distance, angle, time_speed])
+            .f32()
     })
 }
 
@@ -1718,21 +1816,25 @@ pub fn combat_utilities_compute_projectile_time(
 /// otherwise `speed^2 / (gravity * 011f1c00)`, with the projectile's speed
 /// (`0069ef80`) when `speed` is 0.
 pub fn fn_009a7f00(e: &mut Engine, projectile: Ptr, speed: f32) -> f32 {
-    let range = fn_009a7c40(e, projectile);
-    if fn_009a7f80(e, projectile) {
+    let range = float_arg(e.call(0x009a_7c40, &args![projectile]).f64());
+    if e.call(0x009a_7f80, &args![projectile]).bool() {
         return range;
     }
-    let gravity = e.call(PROJECTILE_GRAVITY, &args![projectile]).f32();
+    let gravity_bits = x87_store32(e.call(PROJECTILE_GRAVITY, &args![projectile]).f64());
     let zero: f64 = e.global(DOUBLE_ZERO);
-    if !parity_even(fcom(gravity as f64, zero), 0x41) {
+    if !parity_even(fcom(x87_load32(gravity_bits), zero), 0x41) {
         return range;
     }
-    let gravity = (gravity as f64 * load_f32(e, GRAVITY_FACTOR)) as f32;
+    let gravity_bits = x87_store32(x87_mul(x87_load32(gravity_bits), m32(e, GRAVITY_FACTOR)));
     let mut speed = speed;
-    if !parity_even(fcom(speed as f64, zero), 0x44) {
-        speed = e.call(PROJECTILE_SPEED, &args![projectile]).f32();
+    if !parity_even(fcom(x87_load32(speed.to_bits()), zero), 0x44) {
+        speed = float_arg(e.call(PROJECTILE_SPEED, &args![projectile]).f64());
     }
-    (speed as f64 * speed as f64 / gravity as f64) as f32
+    let speed_bits = speed.to_bits();
+    float_arg(x87_div(
+        x87_mul(x87_load32(speed_bits), x87_m32(speed_bits)),
+        x87_m32(gravity_bits),
+    ))
 }
 
 // Translated from 009a7f80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1759,9 +1861,9 @@ pub fn combat_utilities_get_attacker_firing_z_offset(
         } else {
             e.call(ACTOR_GET_HEIGHT, &args![reference]).f32()
         };
-        let height = f32::from_bits(x87_quiet_bits(height.to_bits()));
+        let height_bits = x87_quiet_bits(height.to_bits());
         let three_quarters: f64 = e.global(DOUBLE_THREE_QUARTERS);
-        return (height as f64 * three_quarters) as f32;
+        return float_arg(x87_mul(x87_load32(height_bits), three_quarters));
     }
     e.with_stack(0x18, |e, buffers| {
         let top = e
@@ -1771,7 +1873,10 @@ pub fn combat_utilities_get_attacker_firing_z_offset(
             .vcall(reference.addr(), 0x1d8, &args![buffers.addr() + 0xc])
             .u32();
         let half: f64 = e.global(DOUBLE_HALF);
-        ((load_f32(e, top + 8) - load_f32(e, bottom + 8)) * half) as f32
+        float_arg(x87_mul(
+            x87_sub(load_f32(e, top + 8), m32(e, bottom + 8)),
+            half,
+        ))
     })
 }
 
@@ -1856,35 +1961,39 @@ pub fn combat_utilities_get_back_projected_attacker_firing_location(
     e.with_stack(0x74, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x74 - offset;
         let location = local(0xc);
-        combat_utilities_get_attacker_firing_location(e, Ptr::new(location), attacker);
+        e.call(0x009a_8050, &args![Ptr::<()>::new(location), attacker]);
         if is_actor(e, attacker) {
             let position = e.vcall(attacker.addr(), 0x1f4, &[]).u32();
             let origin = local(0x4c);
             PointArg::load(e, position).store(e, origin);
-            let heading = e.vcall(attacker.addr(), 0x2bc, &args![0u32]).f32();
+            let heading_bits = x87_store32(e.vcall(attacker.addr(), 0x2bc, &args![0u32]).f64());
             e.mem.set_f32(local(0x2c), 0.0);
             e.mem.set_f32(local(0x58), 0.0);
             let half_pi: f64 = e.global(DOUBLE_HALF_PI);
-            let side = float_arg(heading as f64 + half_pi);
+            let side = float_arg(x87_add(x87_load32(heading_bits), half_pi));
             e.call(SIN_COS, &args![side, local(0x2c), local(0x58)]);
             let axis = local(0x54);
             let axis_x = e.mem.f32(local(0x2c));
             let axis_y = e.mem.f32(local(0x58));
             e.call(POINT2_SET, &args![axis, axis_x, axis_y]);
             let offset = local(0x38);
-            let offset_x = float_arg(load_f32(e, location) - load_f32(e, origin));
-            let offset_y = float_arg(load_f32(e, location + 4) - load_f32(e, origin + 4));
+            let offset_x = float_arg(x87_sub(load_f32(e, location), m32(e, origin)));
+            let offset_y = float_arg(x87_sub(load_f32(e, location + 4), m32(e, origin + 4)));
             e.call(POINT2_SET, &args![offset, offset_x, offset_y]);
             let along = e.call(POINT2_DOT, &args![offset, axis]).f32();
             e.mem.set_f32(local(0x14), along);
             let back = local(0x28);
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, back));
-            let along = load_f32(e, local(0x14));
-            store_f32(e, back, load_f32(e, axis) * along + load_f32(e, origin));
+            let along = m32(e, local(0x14));
+            store_f32(
+                e,
+                back,
+                x87_add(x87_mul(load_f32(e, axis), along), m32(e, origin)),
+            );
             store_f32(
                 e,
                 back + 4,
-                load_f32(e, axis + 4) * along + load_f32(e, origin + 4),
+                x87_add(x87_mul(load_f32(e, axis + 4), along), m32(e, origin + 4)),
             );
             let looking = e.call(MOBILE_GET_LOOKING, &args![attacker]).f32();
             e.mem.set_f32(local(0x30), looking);
@@ -1892,20 +2001,22 @@ pub fn combat_utilities_get_back_projected_attacker_firing_location(
             e.mem.set_f32(local(0x18), 0.0);
             e.call(SIN_COS, &args![looking, local(0x40), local(0x18)]);
             let moved = local(0x20);
-            let moved_x = float_arg(load_f32(e, location) - load_f32(e, back));
-            let moved_y = float_arg(load_f32(e, location + 4) - load_f32(e, back + 4));
+            let moved_x = float_arg(x87_sub(load_f32(e, location), m32(e, back)));
+            let moved_y = float_arg(x87_sub(load_f32(e, location + 4), m32(e, back + 4)));
             e.call(POINT2_SET, &args![moved, moved_x, moved_y]);
             let distance = e.call(POINT_LENGTH_XY, &args![moved]).f32();
             e.mem.set_f32(local(0x5c), distance);
-            let rise =
-                load_f32(e, local(0x5c)) * load_f32(e, local(0x40)) / load_f32(e, local(0x18));
+            let rise = x87_div(
+                x87_mul(load_f32(e, local(0x5c)), m32(e, local(0x40))),
+                m32(e, local(0x18)),
+            );
             store_f32(e, local(0x3c), rise);
             copy_f32(e, back, location);
             copy_f32(e, back + 4, location + 4);
             store_f32(
                 e,
                 location + 8,
-                load_f32(e, location + 8) + load_f32(e, local(0x3c)),
+                x87_add(load_f32(e, location + 8), m32(e, local(0x3c))),
             );
         }
         PointArg::load(e, location).store(e, result.addr());
@@ -1935,9 +2046,9 @@ pub fn combat_utilities_get_target_firing_z_offset(
             let bottom = e
                 .vcall(reference.addr(), 0x1d8, &args![buffers.addr() + 0xc])
                 .u32();
-            let span = load_f32(e, top + 8) - load_f32(e, bottom + 8);
+            let span = x87_sub(load_f32(e, top + 8), m32(e, bottom + 8));
             let scale = e.call(REFR_GET_SCALE, &args![reference]).f64();
-            (scale * span * half) as f32
+            float_arg(x87_mul(x87_mul(scale, span), half))
         });
     }
     let sneaking = e.call(ACTOR_FLAG_4997B0, &args![reference]).bool() && !standing;
@@ -1947,28 +2058,28 @@ pub fn combat_utilities_get_target_firing_z_offset(
     } else {
         e.call(ACTOR_GET_HEIGHT, &args![reference]).f32()
     };
-    let height = f32::from_bits(x87_quiet_bits(height.to_bits())) as f64;
+    let height = x87_load32(height.to_bits());
     if e.vcall(reference.addr(), 0x230, &[]).bool()
         || e.call(ACTOR_FLAG_579670, &args![reference]).bool()
         || e.vcall(reference.addr(), 0x22c, &args![0u32]).bool()
     {
         let tenth: f64 = e.global(DOUBLE_TENTH);
-        return (height * tenth) as f32;
+        return float_arg(x87_mul(height, tenth));
     }
     // The compiler's switch: a jump table at `009a85f0` for 0..=3.
     match mode {
         0 => {
             let quarter: f64 = e.global(DOUBLE_QUARTER);
-            (height * quarter) as f32
+            float_arg(x87_mul(height, quarter))
         }
-        1 | 3 => (height * half) as f32,
+        1 | 3 => float_arg(x87_mul(height, half)),
         2 => {
             let factor: f64 = if sneaking {
                 e.global(DOUBLE_NINE_TENTHS)
             } else {
                 e.global(DOUBLE_THREE_QUARTERS)
             };
-            (height * factor) as f32
+            float_arg(x87_mul(height, factor))
         }
         _ => 0.0,
     }
@@ -1986,9 +2097,9 @@ pub fn combat_utilities_get_target_firing_location(
 ) -> Ptr {
     let position = e.call(REFR_POSITION_436AA0, &args![target]).u32();
     let point = PointArg::load(e, position);
-    let raise = combat_utilities_get_target_firing_z_offset(e, target, mode, false);
-    let z = (raise as f64 + f32::from_bits(point.0[2]) as f64) as f32;
-    PointArg([point.0[0], point.0[1], z.to_bits()]).store(e, result.addr());
+    let raise = e.call(0x009a_8460, &args![target, mode, false]).f64();
+    let z = x87_store32(x87_add(raise, x87_m32(point.0[2])));
+    PointArg([point.0[0], point.0[1], z]).store(e, result.addr());
     result
 }
 
@@ -2030,19 +2141,14 @@ pub fn combat_utilities_get_angle_to_projected_target(
     e.with_stack(0x24, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x24 - offset;
         let location = local(0xc);
-        combat_utilities_get_attacker_firing_location(e, Ptr::new(location), attacker);
+        e.call(0x009a_8050, &args![Ptr::<()>::new(location), attacker]);
         let angles = local(0x18);
         let from = PointArg::load(e, location);
         let speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
         let gravity = f32::from_bits(x87_quiet_bits(gravity.to_bits()));
-        combat_utilities_get_angle_to_projected_target_ov2(
-            e,
-            Ptr::new(angles),
-            from,
-            target,
-            speed,
-            gravity,
-            mode,
+        e.call(
+            0x009a_87f0,
+            &args![Ptr::<()>::new(angles), from, target, speed, gravity, mode,],
         );
         let own = e.call(REFR_ANGLE_430830, &args![attacker]).u32();
         let relative = e
@@ -2077,24 +2183,29 @@ pub fn combat_utilities_get_angle_to_projected_target_ov2(
     }
     e.with_stack(0x24, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x24 - offset;
-        combat_utilities_get_target_velocity(e, Ptr::new(local(0x24)), target);
-        combat_utilities_get_target_firing_location(e, Ptr::new(local(0xc)), target, mode);
+        e.call(0x009a_8660, &args![Ptr::<()>::new(local(0x24)), target]);
+        e.call(
+            0x009a_8600,
+            &args![Ptr::<()>::new(local(0xc)), target, mode],
+        );
         let velocity = PointArg::load(e, local(0x24));
         let location = PointArg::load(e, local(0xc));
         let speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
         let gravity = f32::from_bits(x87_quiet_bits(gravity.to_bits()));
-        combat_utilities_get_projected_point_for_target_ov4(
-            e,
-            Ptr::new(local(0x18)),
-            from,
-            location,
-            velocity,
-            speed,
-            gravity,
-            false,
+        e.call(
+            0x009a_8f00,
+            &args![
+                Ptr::<()>::new(local(0x18)),
+                from,
+                location,
+                velocity,
+                speed,
+                gravity,
+                false,
+            ],
         );
         let projected = PointArg::load(e, local(0x18));
-        combat_utilities_get_angle_to_projected_point_ov2(e, result, from, projected);
+        e.call(0x009a_8af0, &args![result, from, projected]);
         result
     })
 }
@@ -2111,12 +2222,14 @@ pub fn combat_utilities_get_angle_to_projected_point(
 ) -> Ptr {
     e.with_stack(0x1c, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x1c - offset;
-        combat_utilities_get_attacker_firing_location(e, Ptr::new(local(0xc)), attacker);
+        e.call(0x009a_8050, &args![Ptr::<()>::new(local(0xc)), attacker]);
         e.mem.set_f32(local(0x10), 0.0);
-        let raised = fn_009a8250(e, Ptr::new(local(0x1c)), attacker);
+        let raised: Ptr = e
+            .call(0x009a_8250, &args![Ptr::<()>::new(local(0x1c)), attacker])
+            .ptr();
         let raised = PointArg::load(e, raised.addr());
         let from = PointArg::load(e, local(0xc));
-        fn_009a8970(e, result, from, raised, 0, point);
+        e.call(0x009a_8970, &args![result, from, raised, 0u32, point]);
         result
     })
 }
@@ -2135,22 +2248,10 @@ pub fn fn_009a8970(
     _unused_8: u32,
     point: PointArg,
 ) -> Ptr {
-    let same_x = !parity_even(
-        fcom(
-            f32::from_bits(origin.0[0]) as f64,
-            f32::from_bits(from.0[0]) as f64,
-        ),
-        0x44,
-    );
-    let same_y = !parity_even(
-        fcom(
-            f32::from_bits(origin.0[1]) as f64,
-            f32::from_bits(from.0[1]) as f64,
-        ),
-        0x44,
-    );
+    let same_x = !parity_even(fcom(x87_load32(origin.0[0]), x87_load32(from.0[0])), 0x44);
+    let same_y = !parity_even(fcom(x87_load32(origin.0[1]), x87_load32(from.0[1])), 0x44);
     if same_x && same_y {
-        return combat_utilities_get_angle_to_projected_point_ov2(e, result, from, point);
+        return e.call(0x009a_8af0, &args![result, from, point]).ptr();
     }
     e.with_stack(0x30 + 0x18, |e, frame| {
         let local = |offset: u32| frame.addr() + 0x30 - offset;
@@ -2163,18 +2264,19 @@ pub fn fn_009a8970(
         let squared = e.call(POINT_LENGTH_SQUARED, &args![offset]).f32();
         e.mem.set_f32(local(0x10), squared);
         let zero: f64 = e.global(DOUBLE_ZERO);
-        if parity_even(fcom(squared as f64, zero), 0x44) {
+        if parity_even(fcom(x87_load32(squared.to_bits()), zero), 0x44) {
             let minimum = load_f32(e, MIN_PROJECTION_DISTANCE);
-            if !parity_even(fcom(squared as f64, minimum * minimum), 0x05) {
+            let min_sq = x87_mul(minimum, m32(e, MIN_PROJECTION_DISTANCE));
+            if !parity_even(fcom(load_f32(e, local(0x10)), min_sq), 0x05) {
                 let length = e.call(MATH_4579E0, &args![squared]).f32();
                 e.mem.set_f32(local(0x14), length);
-                let factor = float_arg(minimum / length as f64);
+                let factor = float_arg(x87_div(minimum, m32(e, local(0x14))));
                 let pushed = add_scaled(e, origin_arg, offset, factor, local(0x20), local(0x2c));
                 PointArg::load(e, pushed).store(e, point_arg);
             }
         }
         let point = PointArg::load(e, point_arg);
-        combat_utilities_get_angle_to_projected_point_ov2(e, result, from, point)
+        e.call(0x009a_8af0, &args![result, from, point]).ptr()
     })
 }
 
@@ -2203,7 +2305,7 @@ pub fn combat_utilities_get_angle_to_projected_point_ov2(
         store_f32(
             e,
             local(0x28),
-            load_f32(e, local(0x1c)) / load_f32(e, local(0x20)),
+            x87_div(load_f32(e, local(0x1c)), m32(e, local(0x20))),
         );
         let sine = e.mem.f32(local(0x28));
         let pitch = e.call(ASIN, &args![sine]).f32();
@@ -2267,7 +2369,7 @@ pub fn combat_utilities_get_projected_point_for_target(
     } else {
         let explosion = e.call(PROJECTILE_EXPLOSION, &args![projectile]).u32();
         let mut fast = true;
-        if !fn_009a7f80(e, projectile) {
+        if !e.call(0x009a_7f80, &args![projectile]).bool() {
             let projectile_speed = e.call(PROJECTILE_SPEED, &args![projectile]).f64();
             let limit = setting_f32(e, SETTING_COMBAT_SPLASH_DAMAGE_MAX_SPEED);
             fast = !parity_even(fcom(limit, projectile_speed), 0x05);
@@ -2287,14 +2389,16 @@ pub fn combat_utilities_get_projected_point_for_target(
     e.with_stack(0x18, |e, frame| {
         let location = frame.addr();
         let velocity = frame.addr() + 0xc;
-        combat_utilities_get_target_firing_location(e, Ptr::new(location), target, mode);
-        combat_utilities_get_target_velocity(e, Ptr::new(velocity), target);
+        e.call(0x009a_8600, &args![Ptr::<()>::new(location), target, mode]);
+        e.call(0x009a_8660, &args![Ptr::<()>::new(velocity), target]);
         let location = PointArg::load(e, location);
         let velocity = PointArg::load(e, velocity);
         let speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
-        combat_utilities_get_projected_point_for_target_ov3(
-            e, result, attacker, location, velocity, from, projectile, speed, high,
+        e.call(
+            0x009a_8df0,
+            &args![result, attacker, location, velocity, from, projectile, speed, high,],
         )
+        .ptr()
     })
 }
 
@@ -2316,9 +2420,11 @@ pub fn combat_utilities_get_projected_point_for_target_ov2(
     let still = PointArg::load(e, ZERO_POINT);
     let location = PointArg::load(e, point.addr());
     let speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
-    combat_utilities_get_projected_point_for_target_ov3(
-        e, result, attacker, location, still, from, projectile, speed, high,
+    e.call(
+        0x009a_8df0,
+        &args![result, attacker, location, still, from, projectile, speed, high,],
     )
+    .ptr()
 }
 
 // Translated from 009a8df0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2339,7 +2445,7 @@ pub fn combat_utilities_get_projected_point_for_target_ov3(
     speed: f32,
     high: bool,
 ) -> Ptr {
-    if fn_009a7f80(e, projectile) {
+    if e.call(0x009a_7f80, &args![projectile]).bool() {
         target_location.store(e, result.addr());
         return result;
     }
@@ -2348,29 +2454,33 @@ pub fn combat_utilities_get_projected_point_for_target_ov3(
         let start = local(0x10);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, start));
         if from.is_null() {
-            let location =
-                combat_utilities_get_attacker_firing_location(e, Ptr::new(local(0x1c)), attacker);
+            let location: Ptr = e
+                .call(0x009a_8050, &args![Ptr::<()>::new(local(0x1c)), attacker])
+                .ptr();
             PointArg::load(e, location.addr()).store(e, start);
         } else {
             PointArg::load(e, from.addr()).store(e, start);
         }
-        let gravity = projectile_gravity(e, projectile) as f32;
+        let gravity = float_arg(projectile_gravity(e, projectile));
         let zero: f64 = e.global(DOUBLE_ZERO);
         let mut speed = f32::from_bits(x87_quiet_bits(speed.to_bits()));
-        if !parity_even(fcom(speed as f64, zero), 0x44) {
+        if !parity_even(fcom(x87_load32(speed.to_bits()), zero), 0x44) {
             speed = e.call(PROJECTILE_SPEED, &args![projectile]).f32();
         }
         let from = PointArg::load(e, start);
-        combat_utilities_get_projected_point_for_target_ov4(
-            e,
-            result,
-            from,
-            target_location,
-            velocity,
-            speed,
-            gravity,
-            high,
+        e.call(
+            0x009a_8f00,
+            &args![
+                result,
+                from,
+                target_location,
+                velocity,
+                speed,
+                gravity,
+                high,
+            ],
         )
+        .ptr()
     })
 }
 
@@ -2405,10 +2515,10 @@ pub fn combat_utilities_get_projected_point_for_target_ov4(
         velocity.store(e, velocity_arg);
         let mut iterations = setting_u32(e, SETTING_AIMING_NUM_ITERATIONS) as i32;
         let zero: f64 = e.global(DOUBLE_ZERO);
-        let still = velocity.0.iter().all(|word| {
-            let component = f32::from_bits(*word) as f64;
-            !parity_even(fcom(component, zero), 0x44)
-        });
+        let still = velocity
+            .0
+            .iter()
+            .all(|word| !parity_even(fcom(x87_load32(*word), zero), 0x44));
         if still {
             iterations = 1;
         }
@@ -2417,7 +2527,7 @@ pub fn combat_utilities_get_projected_point_for_target_ov4(
         target_location.store(e, guess);
         let one: f64 = e.global(DOUBLE_ONE);
         let far: f64 = e.global(DOUBLE_8192);
-        if !parity_even(fcom(gravity as f64, zero), 0x44) {
+        if !parity_even(fcom(x87_load32(gravity.to_bits()), zero), 0x44) {
             // No gravity: straight flight.
             e.mem.set_f32(local(0x18), 0.0);
             let mut index: i32 = 0;
@@ -2426,11 +2536,11 @@ pub fn combat_utilities_get_projected_point_for_target_ov4(
                 e.call(POINT_SUBTRACT, &args![guess, offset, from_arg]);
                 let distance = e.call(POINT_LENGTH, &args![offset]).f32();
                 e.mem.set_f32(local(0x18), distance);
-                let distance = distance as f64;
+                let distance = x87_load32(distance.to_bits());
                 if !parity_even(fcom(distance, one), 0x05) || fcom(distance, far) & 0x41 == 0 {
                     break;
                 }
-                store_f32(e, local(0x8), distance / speed as f64);
+                store_f32(e, local(0x8), x87_div(distance, x87_m32(speed.to_bits())));
                 let time = e.mem.f32(local(0x8));
                 let moved = add_scaled(e, target_arg, velocity_arg, time, local(0x5c), local(0x68));
                 PointArg::load(e, moved).store(e, guess);
@@ -2449,18 +2559,21 @@ pub fn combat_utilities_get_projected_point_for_target_ov4(
                 let distance = e.call(POINT_LENGTH, &args![offset]).f32();
                 e.mem.set_f32(local(0x38), distance);
                 let height = load_f32(e, local(0x40));
-                let distance = distance as f64;
+                let distance_x87 = x87_load32(distance.to_bits());
                 if fcom(height, far) & 0x41 == 0
-                    || !parity_even(fcom(distance, one), 0x05)
-                    || fcom(distance, far) & 0x41 == 0
+                    || !parity_even(fcom(distance_x87, one), 0x05)
+                    || fcom(distance_x87, far) & 0x41 == 0
                 {
                     break;
                 }
                 let distance = e.mem.f32(local(0x38));
                 let height = e.mem.f32(local(0x40));
-                let angle = fn_009a7c60(e, distance, height, speed, gravity, high);
+                let angle = float_arg(
+                    e.call(0x009a_7c60, &args![distance, height, speed, gravity, high])
+                        .f64(),
+                );
                 e.mem.set_f32(local(0x3c), angle);
-                let time = fn_009a7dd0(e, distance, angle, speed);
+                let time = float_arg(e.call(0x009a_7dd0, &args![distance, angle, speed]).f64());
                 e.mem.set_f32(local(0x8), time);
                 let moved = add_scaled(e, target_arg, velocity_arg, time, local(0x74), local(0x80));
                 PointArg::load(e, moved).store(e, guess);
@@ -2473,7 +2586,7 @@ pub fn combat_utilities_get_projected_point_for_target_ov4(
             e.mem.set_f32(local(0x38), distance);
             let angle = e.mem.f32(local(0x3c));
             let tangent = e.call(TRIG_57DD70, &args![angle]).f64();
-            let z = tangent * load_f32(e, local(0x38)) + load_f32(e, from_arg + 8);
+            let z = x87_add(x87_mul(tangent, m32(e, local(0x38))), x87_m32(from.0[2]));
             store_f32(e, guess + 8, z);
         }
         PointArg::load(e, guess).store(e, result.addr());
@@ -2505,15 +2618,20 @@ pub fn combat_utilities_compute_optimal_weapon_ranges(
     copy_f32(e, FLOAT_1024, optimal);
     let object: Ptr = e.call(CONTROLLER_980070, &args![controller]).ptr();
     let scale_by_object = |e: &mut Engine| {
-        let factor = fn_009a9350(e, object) as f64;
-        store_f32(e, minimum, factor * load_f32(e, minimum));
+        let factor = e.call(0x009a_9350, &args![object]).f64();
+        store_f32(e, minimum, x87_mul(factor, m32(e, minimum)));
         let factor = e.call(VALUE_508050, &args![object]).f64();
-        store_f32(e, optimal, factor * load_f32(e, optimal));
+        store_f32(e, optimal, x87_mul(factor, m32(e, optimal)));
     };
     if weapon.is_null() {
         scale_by_object(e);
-        let mult = setting_f32(e, SETTING_COMBAT_ABSOLUTE_MAX_RANGE_MULT);
-        store_f32(e, maximum, load_f32(e, optimal) * mult);
+        let mult_ptr = e
+            .call(
+                SETTING_VALUE,
+                &args![SETTING_COMBAT_ABSOLUTE_MAX_RANGE_MULT],
+            )
+            .u32();
+        store_f32(e, maximum, x87_mul(load_f32(e, optimal), m32(e, mult_ptr)));
         return;
     }
     let value = e.call(WEAPON_VALUE_4A0DB0, &args![weapon]).f32();
@@ -2523,16 +2641,26 @@ pub fn combat_utilities_compute_optimal_weapon_ranges(
     if !e.call(WEAPON_FLAG_647790, &args![weapon]).bool() {
         scale_by_object(e);
     }
-    let mult = setting_f32(e, SETTING_COMBAT_ABSOLUTE_MAX_RANGE_MULT);
-    store_f32(e, maximum, load_f32(e, optimal) * mult);
+    let mult_ptr = e
+        .call(
+            SETTING_VALUE,
+            &args![SETTING_COMBAT_ABSOLUTE_MAX_RANGE_MULT],
+        )
+        .u32();
+    store_f32(e, maximum, x87_mul(load_f32(e, optimal), m32(e, mult_ptr)));
     let actor = e.call(CONTROLLER_ACTOR, &args![controller]).u32();
     let projectile: Ptr = e.call(WEAPON_PROJECTILE, &args![weapon, actor]).ptr();
     if projectile.is_null() {
         return;
     }
-    let range = fn_009a7f00(e, projectile, 0.0);
-    let mult = setting_f32(e, SETTING_COMBAT_PROJECTILE_MAX_RANGE_OPTIMAL_MULT);
-    let limit = float_arg(range as f64 * mult);
+    let range = float_arg(e.call(0x009a_7f00, &args![projectile, 0.0f32]).f64());
+    let mult_ptr = e
+        .call(
+            SETTING_VALUE,
+            &args![SETTING_COMBAT_PROJECTILE_MAX_RANGE_OPTIMAL_MULT],
+        )
+        .u32();
+    let limit = float_arg(x87_mul(x87_load32(range.to_bits()), m32(e, mult_ptr)));
     let current = e.mem.f32(optimal);
     let value = e.call(FLOAT_MIN, &args![current, limit]).f32();
     e.mem.set_f32(optimal, value);
@@ -2547,7 +2675,7 @@ pub fn combat_utilities_compute_optimal_weapon_ranges(
         e.mem.set_f32(minimum, value);
     }
     let gap: f64 = e.global(DOUBLE_256);
-    let limit = float_arg(load_f32(e, optimal) - gap);
+    let limit = float_arg(x87_sub(load_f32(e, optimal), gap));
     let current = e.mem.f32(minimum);
     let value = e.call(FLOAT_MIN, &args![current, limit]).f32();
     e.mem.set_f32(minimum, value);
@@ -2559,7 +2687,7 @@ pub fn combat_utilities_compute_optimal_weapon_ranges(
 // Translated from 009a9350 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The float at +0x38 (thiscall).
 pub fn fn_009a9350(e: &mut Engine, this: Ptr) -> f32 {
-    e.mem.f32(this.addr() + 0x38)
+    f32::from_bits(x87_quiet_bits(e.mem.u32(this.addr() + 0x38)))
 }
 
 // Translated from 009a9370 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2572,13 +2700,15 @@ pub fn combat_utilities_calculate_cover_positions(
     left: Ptr,
     right: Ptr,
 ) {
-    fn_009a93a0(
-        e,
-        controller,
-        Ptr::new(cover.addr().wrapping_add(0x14)),
-        Ptr::new(cover.addr().wrapping_add(0x70)),
-        left,
-        right,
+    e.call(
+        0x009a_93a0,
+        &args![
+            controller,
+            Ptr::<()>::new(cover.addr().wrapping_add(0x14)),
+            Ptr::<()>::new(cover.addr().wrapping_add(0x70)),
+            left,
+            right,
+        ],
     );
 }
 
@@ -2588,7 +2718,7 @@ pub fn combat_utilities_calculate_cover_positions(
 pub fn fn_009a93a0(e: &mut Engine, controller: Ptr, edge: Ptr, info: Ptr, left: Ptr, right: Ptr) {
     let actor = e.call(CONTROLLER_ACTOR, &args![controller]).u32();
     let radius = e.call(ACTOR_GET_RADIUS, &args![actor]).f32();
-    fn_009a93e0(e, radius, edge, info, left, right);
+    e.call(0x009a_93e0, &args![radius, edge, info, left, right]);
 }
 
 // Translated from 009a93e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2610,7 +2740,11 @@ pub fn fn_009a93e0(e: &mut Engine, radius: f32, edge: Ptr, info: Ptr, left: Ptr,
         let local = |offset: u32| frame.addr() + 0xac - offset;
         let edge = edge.addr();
         let sixteen: f64 = e.global(DOUBLE_16);
-        store_f32(e, local(0x14), radius as f64 + sixteen);
+        store_f32(
+            e,
+            local(0x14),
+            x87_add(x87_load32(radius.to_bits()), sixteen),
+        );
         copy_f32(e, FLOAT_64, local(0x10));
         copy_f32(e, FLOAT_128, local(0x34));
         let back = local(0x20);
@@ -2618,8 +2752,8 @@ pub fn fn_009a93e0(e: &mut Engine, radius: f32, edge: Ptr, info: Ptr, left: Ptr,
         e.call(POINT_TIMES, &args![edge + 0x40, back, back_factor]);
         let side = local(0xc);
         e.call(POINT_CROSS, &args![edge + 0x40, side, UP_VECTOR]);
-        let width = fn_009a95f0(e, info);
-        e.mem.set_f32(local(0x30), width);
+        let width = e.call(0x009a_95f0, &args![info]).f64();
+        store_f32(e, local(0x30), width);
         let width = e.mem.f32(local(0x30));
         let base = local(0x2c);
         let moved = add_scaled(e, edge + 0x28, side, width, local(0x40), local(0x4c));
@@ -2666,9 +2800,14 @@ pub fn fn_009a93e0(e: &mut Engine, radius: f32, edge: Ptr, info: Ptr, left: Ptr,
 pub fn fn_009a95f0(e: &mut Engine, this: Ptr) -> f32 {
     let two: f64 = e.global(DOUBLE_TWO);
     let base = this.addr();
-    let value =
-        (e.mem.u8(base + 2) as f64 / two + e.mem.u8(base + 3) as f64) * e.mem.u8(base) as f64;
-    value as f32
+    let value = x87_mul(
+        x87_add(
+            x87_div(e.mem.u8(base + 2) as f64, two),
+            e.mem.u8(base + 3) as f64,
+        ),
+        e.mem.u8(base) as f64,
+    );
+    float_arg(value)
 }
 
 // Translated from 009a9630 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2726,7 +2865,7 @@ pub fn combat_utilities_is_dangerous_explosion(e: &mut Engine, explosion: Ptr) -
     }
     let damage = e.call(EXPLOSION_DAMAGE, &args![explosion]).f32();
     let minimum = setting_f32(e, SETTING_DANGEROUS_PROJECTILE_EXPLOSION_DAMAGE);
-    if fcom(minimum, damage as f64) & 0x41 == 0 {
+    if fcom(minimum, x87_load32(damage.to_bits())) & 0x41 == 0 {
         return false;
     }
     let radius = e.call(EXPLOSION_GET_RADIUS, &args![explosion]).f32();
@@ -2741,7 +2880,7 @@ pub fn combat_utilities_is_dangerous_explosion(e: &mut Engine, explosion: Ptr) -
         .call(EXPLOSION_FORMULA_6479A0, &args![radius, damage, setting])
         .f32();
     let minimum = setting_f32(e, SETTING_DANGEROUS_PROJECTILE_EXPLOSION_RADIUS);
-    fcom(minimum, reach as f64) & 0x41 != 0
+    fcom(minimum, x87_load32(reach.to_bits())) & 0x41 != 0
 }
 
 // Translated from 009a97b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2768,11 +2907,13 @@ pub fn fn_009a9800(e: &mut Engine, mask: u32, sector: i8) -> bool {
     }
     let mut step: i32 = 1;
     while step <= e.global::<i32>(SECTOR_SPREAD) {
-        let before = fn_009a97b0(e, sector, step.wrapping_neg() as i8);
+        let before = e
+            .call(0x009a_97b0, &args![sector, step.wrapping_neg() as i8])
+            .i32() as i8;
         if sector_bit(before) & mask != 0 {
             return true;
         }
-        let after = fn_009a97b0(e, sector, step as i8);
+        let after = e.call(0x009a_97b0, &args![sector, step as i8]).i32() as i8;
         if sector_bit(after) & mask != 0 {
             return true;
         }
@@ -2788,12 +2929,14 @@ pub fn fn_009a9800(e: &mut Engine, mask: u32, sector: i8) -> bool {
 pub fn fn_009a98a0(e: &mut Engine, mask: u32, sector: i8) -> i8 {
     let mut step: i32 = 0;
     while step < e.global::<i32>(SECTOR_COUNT) / 2 {
-        let after = fn_009a97b0(e, sector, step as i8);
-        if !fn_009a9800(e, mask, after) {
+        let after = e.call(0x009a_97b0, &args![sector, step as i8]).i32() as i8;
+        if !e.call(0x009a_9800, &args![mask, after]).bool() {
             return after;
         }
-        let before = fn_009a97b0(e, sector, step.wrapping_neg() as i8);
-        if !fn_009a9800(e, mask, before) {
+        let before = e
+            .call(0x009a_97b0, &args![sector, step.wrapping_neg() as i8])
+            .i32() as i8;
+        if !e.call(0x009a_9800, &args![mask, before]).bool() {
             return before;
         }
         step += 1;
@@ -2808,9 +2951,11 @@ pub fn fn_009a9940(e: &mut Engine, mask: u32, sector: i8) -> u32 {
     let mut mask = mask | sector_bit(sector);
     let mut step: i32 = 1;
     while step <= e.global::<i32>(SECTOR_SPREAD) {
-        let before = fn_009a97b0(e, sector, step.wrapping_neg() as i8);
+        let before = e
+            .call(0x009a_97b0, &args![sector, step.wrapping_neg() as i8])
+            .i32() as i8;
         mask |= sector_bit(before);
-        let after = fn_009a97b0(e, sector, step as i8);
+        let after = e.call(0x009a_97b0, &args![sector, step as i8]).i32() as i8;
         mask |= sector_bit(after);
         step += 1;
     }
@@ -2823,7 +2968,10 @@ pub fn fn_009a9940(e: &mut Engine, mask: u32, sector: i8) -> u32 {
 pub fn fn_009a99d0(e: &mut Engine, degrees: f32) -> i32 {
     let full_turn: f64 = e.global(DOUBLE_360);
     let count: i32 = e.global(SECTOR_COUNT);
-    let value = degrees as f64 / full_turn * count as f64;
+    let value = x87_mul(
+        x87_div(x87_load32(degrees.to_bits()), full_turn),
+        count as f64,
+    );
     e.call(FTOL, &args![value]).i32()
 }
 
@@ -2832,7 +2980,7 @@ pub fn fn_009a99d0(e: &mut Engine, degrees: f32) -> i32 {
 pub fn fn_009a99f0(e: &mut Engine, sector: i8) -> f32 {
     let full_turn: f64 = e.global(DOUBLE_360);
     let count: i32 = e.global(SECTOR_COUNT);
-    (sector as f64 * full_turn / count as f64) as f32
+    float_arg(x87_div(x87_mul(sector as f64, full_turn), count as f64))
 }
 
 // Translated from 009a9a20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2849,7 +2997,7 @@ pub fn fn_009a9a20(e: &mut Engine, target: Ptr, actor: Ptr) -> bool {
     if target.is_null() {
         return false;
     }
-    const FRAME: u32 = 0x660;
+    const FRAME: u32 = 0x65c;
     e.with_stack(FRAME, |e, frame| {
         let local = |offset: u32| frame.addr() + FRAME - offset;
         let mut found = false;
@@ -2898,9 +3046,9 @@ pub fn fn_009a9a20(e: &mut Engine, target: Ptr, actor: Ptr) -> bool {
                     .u32();
                 let angle = e.call(GET_Z_ANGLE_FROM_VECTOR, &args![offset]).f64();
                 let to_degrees: f64 = e.global(DOUBLE_RADIANS_TO_DEGREES);
-                store_f32(e, entry + 0x10, angle * to_degrees);
+                store_f32(e, entry + 0x10, x87_mul(angle, to_degrees));
                 let degrees = e.mem.f32(entry + 0x10);
-                let sector = fn_009a99d0(e, degrees);
+                let sector = e.call(0x009a_99d0, &args![degrees]).i32();
                 e.mem.set_u8(entry + 0x14, sector as u8);
                 if e.call(CONTROLLER_4FD3E0, &args![controller]).u32() != 0 {
                     let object = e.call(CONTROLLER_4FD3E0, &args![controller]).u32();
