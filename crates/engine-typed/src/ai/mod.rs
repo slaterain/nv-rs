@@ -107,6 +107,7 @@ pub mod movement_step;
 pub mod process_lists;
 pub mod run_009ab9c0;
 pub mod run_009b30b0;
+pub mod run_009b36f0;
 pub mod run_009b7a20;
 pub mod run_009b88e0;
 pub mod run_009ba550;
@@ -657,6 +658,36 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009b_8a20, run_009b88e0::advance_state(Ptr)),
         entry!(0x009b_8900, run_009b88e0::add_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
         entry!(0x009b_8b10, run_009b88e0::process_impacts(Ptr) -> bool),
+        entry!(0x009b_4cf0, run_009b36f0::load_game_forward(Ptr, Ptr)),
+        entry!(0x009b_3f80, run_009b36f0::base_destruct(Ptr)),
+        entry!(0x009b_3fa0, run_009b36f0::grenade_construct(Ptr, u8) -> Ptr),
+        entry!(0x009b_4d40, run_009b36f0::predicate(Ptr) -> bool),
+        entry!(0x009b_36f0, run_009b36f0::ray_test(Ptr) -> bool),
+        entry!(0x009b_3cb0, run_009b36f0::ignored_object(Ptr) -> u32),
+        entry!(0x009b_3cd0, run_009b36f0::impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x009b_3da0, run_009b36f0::particle_size(u32) -> f32),
+        entry!(0x009b_3eb0, run_009b36f0::save_game(Ptr, u32)),
+        entry!(0x009b_3f00, run_009b36f0::load_game(Ptr, u32)),
+        entry!(0x009b_3f50, run_009b36f0::init_load(Ptr, u32)),
+        entry!(
+            0x009b_4020,
+            run_009b36f0::grenade_construct_with(Ptr, u32, u32, u32, u32, u32, u32, f32, f32) -> Ptr
+        ),
+        entry!(0x009b_40d0, run_009b36f0::grenade_set_flags(Ptr)),
+        entry!(0x009b_41b0, run_009b36f0::grenade_update(Ptr, f32)),
+        entry!(0x009b_4440, run_009b36f0::attached_reference(Ptr) -> u32),
+        entry!(0x009b_4460, run_009b36f0::grenade_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x009b_4670, run_009b36f0::multiply_vector(Ptr, u32)),
+        entry!(0x009b_46c0, run_009b36f0::set_light(Ptr)),
+        entry!(0x009b_4700, run_009b36f0::collision_step(Ptr, u32, u8) -> u8),
+        entry!(0x009b_4740, run_009b36f0::bounce(Ptr) -> bool),
+        entry!(0x009b_4950, run_009b36f0::contact_callback(Ptr, u32)),
+        entry!(
+            0x009b_4bf0,
+            run_009b36f0::contact_report(Ptr, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(0x009b_4c70, run_009b36f0::set_motion_when_asked(Ptr)),
+        entry!(0x009b_4d10, run_009b36f0::init_load_byte(Ptr, u32)),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
