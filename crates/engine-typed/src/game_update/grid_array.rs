@@ -30,11 +30,7 @@ const ABS: u32 = 0x00ec_7d40;
 /// The scalar deleting destructor: the destructor body, then the object freed (`00401030`) when
 /// bit 0 of `flags` is set. Returns `this`.
 pub fn grid_array_scalar_deleting_destructor(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    typed_call!(
-        FAMILY,
-        0x004b_9e50,
-        grid_array_destructor_body(e, this)
-    );
+    typed_call!(FAMILY, 0x004b_9e50, grid_array_destructor_body(e, this));
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -80,16 +76,10 @@ pub fn grid_array_detach_all(e: &mut Engine, this: u32) {
 /// `(x, y)` and the current centre (read through the two word getters `00726070` and `0044ddc0`);
 /// true when either difference is non-zero.
 pub fn grid_array_set_center(e: &mut Engine, this: u32, x: i32, y: i32) -> bool {
-    let dx = x.wrapping_sub(typed_call!(
-        leaf::FAMILY,
-        0x0072_6070,
-        leaf::word_at_4(e, this)
-    ) as i32);
-    let dy = y.wrapping_sub(typed_call!(
-        leaf::FAMILY,
-        0x0044_ddc0,
-        leaf::word_at_8(e, this)
-    ) as i32);
+    let dx =
+        x.wrapping_sub(typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this)) as i32);
+    let dy =
+        y.wrapping_sub(typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, this)) as i32);
     e.vcall(this, SLOT_SHIFT, &args![dx, dy]);
     dx != 0 || dy != 0
 }
@@ -110,7 +100,8 @@ pub fn grid_array_shift(e: &mut Engine, this: u32, dx: i32, dy: i32) {
     e.mem
         .set_i32(this.wrapping_add(CENTER_Y), center_y.wrapping_add(dy));
     let dimension = |e: &Engine| e.mem.u32(this.wrapping_add(DIMENSION));
-    if e.call(ABS, &args![dx]).u32() >= dimension(e) || e.call(ABS, &args![dy]).u32() >= dimension(e)
+    if e.call(ABS, &args![dx]).u32() >= dimension(e)
+        || e.call(ABS, &args![dy]).u32() >= dimension(e)
     {
         e.vcall(this, SLOT_DETACH_ALL, &[]);
         return;
