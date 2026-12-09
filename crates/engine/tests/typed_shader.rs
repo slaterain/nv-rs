@@ -25,6 +25,8 @@ use engine_typed::shader::{
 };
 use engine_typed::{crt, culling, pathing, render};
 
+#[path = "typed_shader/bs_shader.rs"]
+mod bs_shader;
 #[path = "typed_shader/creators.rs"]
 mod creators;
 #[path = "typed_shader/distant_tree.rs"]

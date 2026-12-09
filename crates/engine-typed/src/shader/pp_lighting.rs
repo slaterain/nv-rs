@@ -252,3 +252,28 @@ pub fn setup_geometry(e: &mut Engine, this: Ptr, geometry: u32) -> bool {
     }
     set_up != 0
 }
+
+/// `BSShaderPPLightingProperty::GetViewerStrings` (`00b690d0`), `NiGetViewerString`
+/// (`00a7d330`) and the string array's grow (`0096ad30`) and set (`0096ae90`).
+const PP_LIGHTING_VIEWER_STRINGS: u32 = 0x00b6_90d0;
+const VIEWER_STRING: u32 = 0x00a7_d330;
+const ARRAY_SET_SIZE: u32 = 0x0096_ad30;
+const ARRAY_SET_AT: u32 = 0x0096_ae90;
+
+// Typed from 00bb5fa0
+/// `GetViewerStrings`, one word (the string array; `this` only passed in `ECX`): the base's
+/// viewer strings run, then the class name is added at the array's end (grown first when full).
+pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: u32) {
+    e.call(PP_LIGHTING_VIEWER_STRINGS, &args![this, strings]);
+    let rtti = e.mem.u32(RTTI);
+    let string = e.call(VIEWER_STRING, &args![rtti]).u32();
+    let index = u32::from(e.mem.u16(strings + 0xa));
+    if index >= u32::from(e.mem.u16(strings + 8)) {
+        let grow = u32::from(e.mem.u16(strings + 0xe));
+        e.call(ARRAY_SET_SIZE, &args![strings, grow.wrapping_add(index)]);
+    }
+    e.with_stack(4, |e, element| {
+        e.mem.set_u32(element.addr(), string);
+        e.call(ARRAY_SET_AT, &args![strings, index, element.addr()]);
+    });
+}

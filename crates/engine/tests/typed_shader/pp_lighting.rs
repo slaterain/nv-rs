@@ -261,3 +261,40 @@ fn pp_lighting_more_slots() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn pp_lighting_viewer_strings() {
+    // The array's size against its capacity: room or full.
+    Diff::new(entry!(
+        0x00bb_5fa0,
+        shader::pp_lighting::get_viewer_strings(Ptr<_>, u32)
+    ))
+    .common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.map(0x0120_0000, 0x1000);
+        set(e, 0x0120_07b0, 0x0102_0000);
+        e.register(0x00b6_90d0, |_, _| Ret::default());
+        e.register(0x00a7_d330, |_, a| ret(a[0] + 1));
+        e.register(0x0096_ad30, |e, a| {
+            e.mem.set_u16(a[0] + 8, a[1] as u16);
+            Ret::default()
+        });
+        e.register(0x0096_ae90, |e, a| {
+            let value = e.mem.u32(a[2]);
+            let base = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(base + 4 * a[1], value);
+            Ret::default()
+        });
+        let strings = e.mem.alloc(0x10);
+        e.mem.set_u16(strings + 8, 4);
+        e.mem
+            .set_u16(strings + 0xa, if case.word(0) != 0 { 4 } else { 1 });
+        e.mem.set_u16(strings + 0xe, 4);
+        let base = e.mem.alloc(0x40);
+        set(e, strings + 4, base);
+        vec![0x900, strings]
+    })
+    .run()
+    .assert_same();
+}

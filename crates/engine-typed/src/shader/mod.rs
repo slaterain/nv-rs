@@ -37,6 +37,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod accumulator;
 pub mod batch;
+pub mod bs_shader;
 pub mod constants;
 pub mod creators;
 pub mod distant_tree;
@@ -458,6 +459,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00bb_0e90, property::get_reference(Ptr<_>) -> u32),
         entry!(0x00bb_0ea0, property::delete_object(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00bb_0ed0, property::copy_into(Ptr<_>, u32, u32)),
+        // The precipitation shader and two small shader slots (run_00bb04b0).
+        entry!(0x00bb_04b0, bs_shader::shader_construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0660, bs_shader::make_shader_1e() -> Ptr<_>),
+        entry!(0x00bb_0550, bs_shader::shader_destroy(Ptr<_>)),
+        entry!(0x00bb_09b0, bs_shader::shader_release(Ptr<_>) -> bool),
+        entry!(0x00bb_0a50, bs_shader::shader_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(
+            0x00bb_1390,
+            bs_shader::set_global_floats(f32, f32, f32, f32)
+        ),
+        entry!(0x00bb_1a70, bs_shader::start_pass_384(Ptr<_>)),
         // The PP lighting property's derived class (run_00bb4520).
         entry!(0x00bb_44f0, pp_lighting::jump_68dc0(Ptr<_>, u32)),
         entry!(0x00bb_4500, pp_lighting::jump_667e0(Ptr<_>, u32) -> bool),
@@ -467,6 +479,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00bb_45c0, pp_lighting::rtti(Ptr<_>) -> Ptr<_>),
         entry!(0x00bb_45d0, pp_lighting::create_object() -> u32),
         entry!(0x00bb_5c90, pp_lighting::setup_passes(Ptr<_>, u32) -> u32),
+        entry!(0x00bb_5fa0, pp_lighting::get_viewer_strings(Ptr<_>, u32)),
         entry!(
             0x00bb_4540,
             pp_lighting::construct_with_object(Ptr<_>, u32) -> Ptr<_>
