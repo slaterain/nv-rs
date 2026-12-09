@@ -185,8 +185,8 @@ pub const REF_OBJECT_DESTRUCTOR: u32 = 0x00cfc_c20;
 /// The imports the reference counts go through.
 pub const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 pub const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
-/// The zero vector the accumulators reset to (the executable's `011a9ea0`).
-pub const ZERO_VECTOR: u32 = 0x011a_9ea0;
+/// The zero vector the accumulators reset to (the executable's `011f426c`).
+pub const ZERO_VECTOR: u32 = 0x011f_426c;
 
 /// What every test adds: the families the idle functions reach and the stand-ins' addresses.
 pub trait Common {
@@ -274,7 +274,7 @@ pub fn idle_world(e: &mut Engine) {
     // the `NiRefObject`'s), the zero vector, the float and double constants.
     words(e, VTABLE_ANIM_IDLE, &[0x0049_6980, REF_OBJECT_DESTRUCTOR]);
     words(e, VTABLE_REF_OBJECT, &[0x0049_68e0, REF_OBJECT_DESTRUCTOR]);
-    words(e, ZERO_VECTOR, &[0, 0x3f80_0000, 0]);
+    words(e, ZERO_VECTOR, &[0, 0, 0]);
     // The import table: each slot its own address, so the indirect calls land on the
     // registered stand-ins below.
     for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
@@ -465,6 +465,11 @@ pub fn runtime_stand_ins(e: &mut Engine) {
 // The map the animation keeps its sequences in (`pAnimSequenceMap`).
 #[path = "typed_animation_idles/sequence_map.rs"]
 mod sequence_map;
+
+// The helpers this batch owns: the accumulator reset, the two transform invalidations, the
+// map entry's group, the smallest parent value, the manager, the add-on flag and hand-off.
+#[path = "typed_animation_idles/helpers.rs"]
+mod helpers;
 
 // The idle runtime: `idle`, then `idle_save`, `special`, `clear`, `save_game`, `bs_group` and
 // `buffers`, over the world below.
