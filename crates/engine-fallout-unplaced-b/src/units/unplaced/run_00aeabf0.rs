@@ -281,7 +281,7 @@ pub fn fn_00aeafb0(e: &mut Engine, this: Ptr) {
     if field(e, this, OGG_READER) != 0 {
         let reader = field(e, this, OGG_READER);
         if reader != 0 {
-            fn_00af1d80(e, Ptr::new(reader));
+            e.call(0x00af_1d80, &args![reader]);
             e.call(FREE, &args![MEMORY_MANAGER, reader]);
         }
         set_field(e, this, OGG_READER, 0);
@@ -293,7 +293,7 @@ pub fn fn_00aeafb0(e: &mut Engine, this: Ptr) {
 /// The scalar deleting destructor of `BSWin32GameSound` (vtable slot 0, `RET 4`): the destructor
 /// body (`00aeafb0`) and, for bit 0 of `flags`, the memory manager's free. Returns `this`.
 pub fn fn_00af1cc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00aeafb0(e, this);
+    e.call(0x00ae_afb0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![MEMORY_MANAGER, this]);
     }
@@ -1102,7 +1102,7 @@ fn open_padding(e: &mut Engine, this: Ptr, bytes_per_sample: u32, per_millisecon
 pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x2e0u32]).u32();
     let reader = if block != 0 {
-        fn_00af1d20(e, Ptr::new(block)).addr()
+        e.call(0x00af_1d20, &args![block]).u32()
     } else {
         0
     };
@@ -1112,7 +1112,7 @@ pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     if fn_00af1e00(e, reader, this.addr().wrapping_add(FILENAME)) == 0 {
         let reader = field(e, this, OGG_READER);
         if reader != 0 {
-            fn_00af1d80(e, Ptr::new(reader));
+            e.call(0x00af_1d80, &args![reader]);
             e.call(FREE, &args![MEMORY_MANAGER, reader]);
         }
         set_field(e, this, OGG_READER, 0);
@@ -1183,7 +1183,7 @@ pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     let reader = field(e, this, OGG_READER);
     let data = field(e, this, SAMPLE_DATA);
     let bytes = field(e, this, BUFFER_BYTES);
-    fn_00af2100(e, Ptr::new(reader), data, bytes);
+    e.call(0x00af_2100, &args![reader, data, bytes]);
     if flags8(e, this) & 1 != 0 || channels(e, this) > 1 {
         set_field(e, this, BUFFER_FLAGS, 0x40);
         update_flags8(e, this, |flags| flags & 0xffff_fffd);

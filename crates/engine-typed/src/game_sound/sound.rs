@@ -50,6 +50,18 @@ const FAR_DISTANCE: u32 = 0x010a_3dcc;
 const NEAR_DISTANCE: u32 = 0x010a_3e58;
 /// DirectSound's quietest volume (`DSBVOLUME_MIN`), in hundredths of a decibel.
 const SILENT: i32 = -10000;
+/// The memory manager the sound allocates from and frees to, and its free.
+const MEMORY_MANAGER: u32 = 0x011f_6238;
+const FREE: u32 = 0x00aa_4060;
+/// `BSWin32GameSound`'s vtable and `BSGameSound`'s destructor.
+const VTABLE: u32 = 0x010a_3bf4;
+const GAME_SOUND_DESTRUCTOR: u32 = 0x00ae_93f0;
+/// How many second buffers are alive (the destructors count it down).
+const SECOND_BUFFERS: u32 = 0x011f_7128;
+/// `fseek` (CRT) and `ov_read` / `ov_clear` (the Ogg Vorbis import thunks).
+const FSEEK: u32 = 0x00ec_b65a;
+const OV_READ: u32 = 0x00ee_8204;
+const OV_CLEAR: u32 = 0x00ee_81e6;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -66,7 +78,6 @@ const DURATION: u32 = 0x14;
 const MAX_DISTANCE: u32 = 0x13c;
 const MIN_DISTANCE: u32 = 0x140;
 const SOUND_SIZE: u32 = 0x14c;
-const MOD_SAMPLES_PER_SECOND: u32 = 0x15a;
 
 // `BSWin32GameSound`'s own fields.
 /// The `IDirectSound8` the sound was made with.
@@ -82,21 +93,30 @@ const ATTENUATION_CURVE: u32 = 0x20c;
 /// The emitter position (`NiPoint3`) and whether it was set (a byte).
 const POSITION: u32 = 0x218;
 const POSITION_SET: u32 = 0x224;
+/// The format block (`WAVEFORMATEX`) and the sample data, from the memory manager.
+const WAVE_FORMAT: u32 = 0x1b4;
+const SAMPLE_DATA: u32 = 0x1c8;
+/// Another buffer, released with the others.
+const BUFFER_1D8: u32 = 0x1d8;
 /// The sample data's size in bytes (the buffer's length).
 const DATA_BYTES: u32 = 0x1dc;
 /// The streaming state: its state number (`+0`), the bytes queued (`+4`), the stream's length
 /// (`+8`) and its two blocks (`+0x18`, `+0x1c`).
 const STREAM: u32 = 0x228;
+/// The Ogg Vorbis reader (0x2e0 bytes: the `OggVorbis_File`, then its file at `+0x2d0` and
+/// whether it is open at `+0x2dc`).
+const OGG_READER: u32 = 0x22c;
+const READER_FILE: u32 = 0x2d0;
+const READER_OPEN: u32 = 0x2dc;
 
 // `IDirectSoundBuffer` slots.
 const GET_FORMAT: u32 = 0x14;
-const GET_FREQUENCY: u32 = 0x20;
 const LOCK: u32 = 0x2c;
 const PLAY: u32 = 0x30;
 const SET_CURRENT_POSITION: u32 = 0x34;
+const RELEASE: u32 = 0x8;
 const STOP: u32 = 0x48;
 const SET_VOLUME: u32 = 0x3c;
-const SET_FREQUENCY: u32 = 0x44;
 // `IDirectSound3DBuffer` slots.
 const SET_MAX_DISTANCE: u32 = 0x40;
 const SET_MIN_DISTANCE: u32 = 0x44;
@@ -564,46 +584,6 @@ pub fn set_attenuation_curve(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32, 
     }
 }
 
-/// `iModSamplesPerSecond * ratio` at the thread's precision, truncated to 64 bits.
-fn frequency<R: Real>(rate: u16, ratio: f32) -> i64 {
-    fistp_chop64((R::narrow(f64::from(rate)) * R::load(ratio.to_bits())).wide())
-}
-
-// Typed from 00af01e0
-/// `SetFrequency` (slot `0x64`): `iModSamplesPerSecond * ratio` truncated (its low word, unsigned),
-/// clamped to `[100, 200000]`, goes to the buffer's `SetFrequency` when there are a buffer and a
-/// device. Answers whether that succeeded.
-pub fn set_frequency(e: &mut Engine, this: Ptr, ratio: f32) -> u32 {
-    let rate = e.mem.u16(this.addr() + MOD_SAMPLES_PER_SECOND);
-    let product = if float_precision() {
-        frequency::<f32>(rate, ratio)
-    } else {
-        frequency::<f64>(rate, ratio)
-    };
-    let hertz = (product as u32).clamp(100, 200_000);
-    let mut result = E_FAIL;
-    if has_buffer(e, this) {
-        result = com(e, this, BUFFER, SET_FREQUENCY, &[hertz]);
-    }
-    u32::from((result as i32) >= 0)
-}
-
-// Typed from 00af0290
-/// `GetFrequency` (slot `0x68`, in `ST0`): the buffer's frequency over `iModSamplesPerSecond`,
-/// stored as a `float`; 1.0 without a buffer and a device or when the call fails.
-pub fn frequency_ratio(e: &mut Engine, this: Ptr) -> f64 {
-    let ratio = e.with_stack(4, |e, local| {
-        let hertz = local.addr();
-        if !has_buffer(e, this) || (com(e, this, BUFFER, GET_FREQUENCY, &[hertz]) as i32) < 0 {
-            return 1.0f32;
-        }
-        let value = f64::from(e.mem.u32(hertz));
-        let rate = f64::from(e.mem.u16(this.addr() + MOD_SAMPLES_PER_SECOND));
-        to_float(divide(value, rate))
-    });
-    f64::from(ratio)
-}
-
 // Typed from 00af0320
 /// `Seek` (slot `0x6c`, milliseconds). Without a buffer, or at or past the duration, prints the
 /// seek warning with both in seconds. Otherwise the position becomes
@@ -634,6 +614,217 @@ pub fn seek(e: &mut Engine, this: Ptr, milliseconds: u32) {
     });
 }
 
+/// Releases the COM object at `this + offset` until its count reaches 0, then clears the field.
+fn release_all(e: &mut Engine, this: Ptr, offset: u32) {
+    while com(e, this, offset, RELEASE, &[]) != 0 {}
+    set_field(e, this, offset, 0);
+}
+
+/// Frees `block` to the memory manager.
+fn free(e: &mut Engine, block: u32) {
+    e.call(FREE, &args![MEMORY_MANAGER, block]);
+}
+
+// Typed from 00aeafb0
+/// The destructor body: the vtable is stored, the buffer, the 3D buffer, the second buffer
+/// (counted down once) and `+0x1d8` are released, the format block, the sample data and the
+/// streaming state (its blocks at `+0x18`, `+0x20` and `+0x1c` first) freed, the Ogg reader
+/// destroyed and freed, and `BSGameSound`'s destructor runs. The translation's
+/// `NV_AUDIO_CHECK` diagnostic (not exe behaviour) takes no notes here: to use it, turn this
+/// family off.
+pub fn destroy(e: &mut Engine, this: Ptr) {
+    set_field(e, this, 0, VTABLE);
+    for offset in [BUFFER, BUFFER_3D] {
+        if field(e, this, offset) != 0 {
+            release_all(e, this, offset);
+        }
+    }
+    if field(e, this, SECOND_BUFFER) != 0 {
+        let count = e.mem.u32(SECOND_BUFFERS);
+        e.mem.set_u32(SECOND_BUFFERS, count.wrapping_sub(1));
+        release_all(e, this, SECOND_BUFFER);
+    }
+    if field(e, this, BUFFER_1D8) != 0 {
+        release_all(e, this, BUFFER_1D8);
+    }
+    for offset in [WAVE_FORMAT, SAMPLE_DATA] {
+        let block = field(e, this, offset);
+        if block != 0 {
+            free(e, block);
+            set_field(e, this, offset, 0);
+        }
+    }
+    let stream = field(e, this, STREAM);
+    if stream != 0 {
+        for inner in [0x18, 0x20, 0x1c] {
+            let block = e.mem.u32(stream + inner);
+            if block != 0 {
+                free(e, block);
+            }
+        }
+        free(e, stream);
+    }
+    let reader = field(e, this, OGG_READER);
+    if reader != 0 {
+        typed_call!(FAMILY, 0x00af_1d80, destroy_reader(e, Ptr::new(reader)));
+        free(e, reader);
+        set_field(e, this, OGG_READER, 0);
+    }
+    e.call(GAME_SOUND_DESTRUCTOR, &args![this]);
+}
+
+// Typed from 00af1cc0
+/// The scalar deleting destructor (slot 0): the destructor body and, for bit 0 of `flags`, the
+/// memory manager's free. Returns `this`.
+pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x00ae_afb0, destroy(e, this));
+    if flags & 1 != 0 {
+        free(e, this.addr());
+    }
+    this
+}
+
+// Typed from 00af1af0
+/// Lets go of the second buffer (counted down, stopped and released) and of `+0x1d8`.
+pub fn release_second_buffers(e: &mut Engine, this: Ptr) {
+    if field(e, this, SECOND_BUFFER) != 0 {
+        let count = e.mem.u32(SECOND_BUFFERS);
+        e.mem.set_u32(SECOND_BUFFERS, count.wrapping_sub(1));
+        com(e, this, SECOND_BUFFER, STOP, &[]);
+        release_all(e, this, SECOND_BUFFER);
+    }
+    if field(e, this, BUFFER_1D8) != 0 {
+        release_all(e, this, BUFFER_1D8);
+    }
+}
+
+// Typed from 00aefd90
+/// Slot `0x58`: does nothing with its three words.
+pub fn ignore_three(_e: &mut Engine, _this: Ptr, _a: u32, _b: u32, _c: u32) {}
+
+/// The Ogg seek callbacks' body (`cdecl`: file, a 64-bit offset whose high word is not read,
+/// origin): -1 for no file, otherwise `fseek`'s answer.
+fn seek_file(e: &mut Engine, file: u32, offset: u32, origin: u32) -> i32 {
+    if file == 0 {
+        return -1;
+    }
+    e.call(FSEEK, &[file, offset, origin]).i32()
+}
+
+// Typed from 00aeabf0
+/// A seek callback (in the tables at `011acc1c` and `011acc2c`).
+pub fn seek_callback(e: &mut Engine, file: u32, offset: u32, _high: u32, origin: u32) -> i32 {
+    seek_file(e, file, offset, origin)
+}
+
+// Typed from 00af1cf0
+/// The same seek callback, a second copy (in the tables at `011acc7c` and `011acc8c`).
+pub fn seek_callback_2(e: &mut Engine, file: u32, offset: u32, _high: u32, origin: u32) -> i32 {
+    seek_file(e, file, offset, origin)
+}
+
+// Typed from 00af1d20
+/// The Ogg reader's constructor: everything cleared (the `OggVorbis_File`, its file, the open
+/// byte and the two words after the file). Returns `this`.
+pub fn construct_reader(e: &mut Engine, this: Ptr) -> Ptr {
+    set_field(e, this, 0x2d4, 0);
+    set_field(e, this, 0x2d8, 0);
+    e.call(MEMSET, &args![this, 0u32, 0x2d0u32]);
+    e.mem.set_u8(this.addr() + READER_OPEN, 0);
+    set_field(e, this, READER_FILE, 0);
+    this
+}
+
+// Typed from 00af1d80
+/// The Ogg reader's destructor body: an open stream is cleared (`ov_clear`), and its file is
+/// deleted (slot 0 with 1) and cleared. The `NV_AUDIO_CHECK` diagnostic takes no notes here.
+pub fn destroy_reader(e: &mut Engine, this: Ptr) {
+    if e.mem.u8(this.addr() + READER_OPEN) != 0 {
+        e.call(OV_CLEAR, &args![this]);
+    }
+    let file = field(e, this, READER_FILE);
+    if file != 0 {
+        e.vcall(file, 0, &[1]);
+        set_field(e, this, READER_FILE, 0);
+    }
+}
+
+// Typed from 00af2100
+/// Decodes the reader's stream into `buffer` (`ov_read`, 16-bit little-endian signed samples)
+/// until more than `length` bytes are done; a read of 0 ends it. Returns the bytes done. (A
+/// stream that gives nothing from the start loops for ever, as in the exe.)
+pub fn decode(e: &mut Engine, this: Ptr, buffer: u32, length: u32) -> u32 {
+    let mut length = length;
+    e.with_stack(4, |e, section| {
+        let mut done = 0u32;
+        while done <= length {
+            let at = buffer.wrapping_add(done);
+            let read = e
+                .call(
+                    OV_READ,
+                    &args![
+                        this,
+                        at,
+                        length.wrapping_sub(done),
+                        0u32,
+                        2u32,
+                        1u32,
+                        section
+                    ],
+                )
+                .u32();
+            done = done.wrapping_add(read);
+            if read == 0 {
+                length = 0;
+            }
+        }
+        done
+    })
+}
+
+// Typed from 00af2180
+/// The Ogg read callback (`cdecl`: buffer, size, count, file): 0 without a file; otherwise the
+/// file's read function (`+8`) for `size * count` bytes, and its position (`+4`) moves on by what
+/// it read, which is the answer.
+pub fn read_callback(e: &mut Engine, buffer: u32, size: u32, count: u32, file: u32) -> u32 {
+    if file == 0 {
+        return 0;
+    }
+    e.with_stack(4, |e, one| {
+        e.mem.set_u32(one.addr(), 1);
+        let read = e.mem.u32(file + 8);
+        let bytes = size.wrapping_mul(count);
+        let result = e.call(read, &args![file, buffer, bytes, one, 1u32]).u32();
+        let position = e.mem.u32(file + 4);
+        e.mem.set_u32(file + 4, position.wrapping_add(result));
+        result
+    })
+}
+
+// Typed from 00af2200
+/// The Ogg seek callback for the reader's file (`cdecl`: file, a 64-bit offset whose high word is
+/// not read, whence): -1 without a file; otherwise the file's seek (slot `0x14`), and 0.
+pub fn seek_reader_file(e: &mut Engine, file: u32, offset: u32, _high: u32, whence: u32) -> u32 {
+    if file == 0 {
+        return u32::MAX;
+    }
+    e.vcall(file, 0x14, &[offset, whence]);
+    0
+}
+
+// Typed from 00af2290
+/// The Ogg tell callback (`cdecl`, file): 0 without a file, else its position (`+0x38`, or
+/// `+0x150` when that is -1).
+pub fn tell_callback(e: &mut Engine, file: u32) -> u32 {
+    if file == 0 {
+        return 0;
+    }
+    match e.mem.u32(file + 0x38) {
+        u32::MAX => e.mem.u32(file + 0x150),
+        position => position,
+    }
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -649,8 +840,18 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_d660, set_volume(Ptr, f32) -> u8),
         entry!(0x00ae_fda0, set_min_max(Ptr, f32, f32)),
         entry!(0x00ae_ff60, set_attenuation_curve(Ptr, u32, u32, u32, u32, u32)),
-        entry!(0x00af_01e0, set_frequency(Ptr, f32) -> u32),
-        entry!(0x00af_0290, frequency_ratio(Ptr) -> f64),
         entry!(0x00af_0320, seek(Ptr, u32)),
+        entry!(0x00ae_afb0, destroy(Ptr)),
+        entry!(0x00af_1cc0, delete(Ptr, u32) -> Ptr),
+        entry!(0x00af_1af0, release_second_buffers(Ptr)),
+        entry!(0x00ae_fd90, ignore_three(Ptr, u32, u32, u32)),
+        entry!(0x00ae_abf0, seek_callback(u32, u32, u32, u32) -> i32),
+        entry!(0x00af_1cf0, seek_callback_2(u32, u32, u32, u32) -> i32),
+        entry!(0x00af_1d20, construct_reader(Ptr) -> Ptr),
+        entry!(0x00af_1d80, destroy_reader(Ptr)),
+        entry!(0x00af_2100, decode(Ptr, u32, u32) -> u32),
+        entry!(0x00af_2180, read_callback(u32, u32, u32, u32) -> u32),
+        entry!(0x00af_2200, seek_reader_file(u32, u32, u32, u32) -> u32),
+        entry!(0x00af_2290, tell_callback(u32) -> u32),
     ]
 }

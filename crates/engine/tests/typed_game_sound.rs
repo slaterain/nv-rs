@@ -469,70 +469,6 @@ fn game_sound_00aeff60() {
 }
 
 #[test]
-fn game_sound_00af01e0() {
-    Diff::new(entry!(
-        0x00af01e0,
-        game_sound::sound::set_frequency(Ptr, f32) -> u32
-    ))
-    .family(&game_sound::GAME_SOUND)
-    .inputs(&[
-        Input::F32,
-        Input::Of(&[0, 1, 3]),
-        Input::Of(&[0, 22050, 44100, 65535]),
-    ])
-    .setup(|e, case| {
-        buffers(
-            e,
-            &Case(vec![
-                Value::Word(case.word(1)),
-                Value::Word(0),
-                Value::Word(0),
-            ]),
-        );
-        e.mem.set_u16(SOUND + 0x15a, case.word(2) as u16);
-        e.register(STUBS + 0x44, |e, _| ret(e.mem.u32(ANSWERS)));
-        vec![SOUND, case.f32(0).to_bits()]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn game_sound_00af0290() {
-    Diff::new(entry!(
-        0x00af0290,
-        game_sound::sound::frequency_ratio(Ptr) -> f64
-    ))
-    .family(&game_sound::GAME_SOUND)
-    .inputs(&[
-        Input::Of(&[0, 1, 3]),
-        Input::Of(&[0, 0x8000_4005]),
-        Input::Of(&[0, 11025, 44100, 0xffff_ffff, 16_777_217]),
-        Input::Of(&[0, 22050, 7]),
-    ])
-    .setup(|e, case| {
-        buffers(
-            e,
-            &Case(vec![
-                Value::Word(case.word(0)),
-                Value::Word(0),
-                Value::Word(case.word(1)),
-            ]),
-        );
-        e.mem.set_u32(ANSWERS + 0x20, case.word(2));
-        e.register(STUBS + 0x20, |e, a| {
-            let hertz = e.mem.u32(ANSWERS + 0x20);
-            e.mem.set_u32(a[1], hertz);
-            ret(e.mem.u32(ANSWERS))
-        });
-        e.mem.set_u16(SOUND + 0x15a, case.word(3) as u16);
-        vec![SOUND]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
 fn game_sound_00af0320() {
     Diff::new(entry!(0x00af0320, game_sound::sound::seek(Ptr, u32)))
         .family(&game_sound::GAME_SOUND)
@@ -565,4 +501,314 @@ fn game_sound_00af0320() {
         })
         .run()
         .assert_same();
+}
+
+/// The COM release (slot 8): counts the object's word at `+4` down and answers what is left.
+fn release(e: &mut Engine, a: &[u32]) -> Ret {
+    let left = e.mem.u32(a[0] + 4).saturating_sub(1);
+    e.mem.set_u32(a[0] + 4, left);
+    ret(left)
+}
+
+/// The destructors' callees: the release, the memory manager's free, `BSGameSound`'s destructor,
+/// `ov_clear` and a file's delete (slot 0 of the shared vtable).
+fn teardown(e: &mut Engine) {
+    world(e);
+    e.map(0x011f_7000, 0x1000);
+    e.mem.set_u32(0x011f_7128, 5);
+    e.register(STUBS + 0x08, release);
+    e.register(STUBS, |_, _| ret(0));
+    e.register(0x00aa_4060, |_, _| ret(0));
+    e.register(0x00ae_93f0, |_, _| ret(0));
+    e.register(0x00ee_81e6, |_, _| ret(0));
+}
+
+/// A sound with what `present` asks for: bit 0 the buffer, 1 the 3D buffer, 2 the second buffer,
+/// 3 `+0x1d8`, 4 the format and sample blocks, 5 the stream, 6 the Ogg reader (open, with a file).
+fn full_sound(e: &mut Engine, present: u32) {
+    for (bit, offset, object) in [
+        (1u32, 0x19cu32, BUFFER),
+        (2, 0x1d4, DEVICE),
+        (4, 0x1a0, SECOND_BUFFER),
+        (8, 0x1d8, PAGE + 0x1300),
+    ] {
+        if present & bit != 0 {
+            e.mem.set_u32(SOUND + offset, object);
+            e.mem.set_u32(object, VTABLE);
+            e.mem.set_u32(object + 4, 1 + bit % 3);
+        }
+    }
+    if present & 0x10 != 0 {
+        e.mem.set_u32(SOUND + 0x1b4, PAGE + 0x7000);
+        e.mem.set_u32(SOUND + 0x1c8, PAGE + 0x7100);
+    }
+    if present & 0x20 != 0 {
+        let stream = PAGE + 0x7200;
+        e.mem.set_u32(SOUND + 0x228, stream);
+        e.mem.set_u32(stream + 0x18, PAGE + 0x7300);
+        e.mem.set_u32(stream + 0x1c, 0);
+        e.mem.set_u32(stream + 0x20, PAGE + 0x7400);
+    }
+    if present & 0x40 != 0 {
+        let reader = PAGE + 0x4000;
+        e.mem.set_u32(SOUND + 0x22c, reader);
+        e.mem.set_u8(reader + 0x2dc, 1);
+        e.mem.set_u32(reader + 0x2d0, PAGE + 0x1400);
+        e.mem.set_u32(PAGE + 0x1400, VTABLE);
+    }
+}
+
+#[test]
+fn game_sound_00aeafb0() {
+    Diff::new(entry!(0x00aeafb0, game_sound::sound::destroy(Ptr)))
+        .family(&game_sound::GAME_SOUND)
+        .inputs(&[Input::Of(&[0, 0x7f, 0x15, 0x6a, 0x40, 0x20])])
+        .setup(|e, case| {
+            teardown(e);
+            full_sound(e, case.word(0));
+            vec![SOUND]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_sound_00af1cc0() {
+    Diff::new(entry!(
+        0x00af1cc0,
+        game_sound::sound::delete(Ptr, u32) -> Ptr
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[Input::Of(&[0, 0x7f]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        teardown(e);
+        full_sound(e, case.word(0));
+        vec![SOUND, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af1af0() {
+    Diff::new(entry!(
+        0x00af1af0,
+        game_sound::sound::release_second_buffers(Ptr)
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[Input::Of(&[0, 4, 8, 0xc, 0x7f])])
+    .setup(|e, case| {
+        teardown(e);
+        full_sound(e, case.word(0));
+        vec![SOUND]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00aefd90() {
+    Diff::new(entry!(
+        0x00aefd90,
+        game_sound::sound::ignore_three(Ptr, u32, u32, u32)
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        world(e);
+        vec![SOUND, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `fseek`: answers the origin plus the offset.
+fn fseek(e: &mut Engine) {
+    e.register(0x00ec_b65a, |_, a| ret(a[1].wrapping_add(a[2])));
+}
+
+#[test]
+fn game_sound_00aeabf0() {
+    Diff::new(entry!(
+        0x00aeabf0,
+        game_sound::sound::seek_callback(u32, u32, u32, u32) -> i32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, PAGE + 0x1500]),
+        Input::Word,
+        Input::Word,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        fseek(e);
+        (0..4).map(|i| case.word(i)).collect()
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af1cf0() {
+    Diff::new(entry!(
+        0x00af1cf0,
+        game_sound::sound::seek_callback_2(u32, u32, u32, u32) -> i32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, PAGE + 0x1500]),
+        Input::Word,
+        Input::Word,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        fseek(e);
+        (0..4).map(|i| case.word(i)).collect()
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af1d20() {
+    Diff::new(entry!(
+        0x00af1d20,
+        game_sound::sound::construct_reader(Ptr) -> Ptr
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .setup(|e, _| {
+        world(e);
+        for i in 0..0x2e0 / 4 {
+            e.mem.set_u32(PAGE + 0x4000 + 4 * i, 0xa5a5_0000 | i);
+        }
+        e.register(0x00ec_61c0, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            ret(a[0])
+        });
+        vec![PAGE + 0x4000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af1d80() {
+    Diff::new(entry!(0x00af1d80, game_sound::sound::destroy_reader(Ptr)))
+        .family(&game_sound::GAME_SOUND)
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            teardown(e);
+            let reader = PAGE + 0x4000;
+            e.mem.set_u8(reader + 0x2dc, case.word(0) as u8);
+            if case.word(1) != 0 {
+                e.mem.set_u32(reader + 0x2d0, PAGE + 0x1400);
+                e.mem.set_u32(PAGE + 0x1400, VTABLE);
+            }
+            vec![reader]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn game_sound_00af2100() {
+    Diff::new(entry!(
+        0x00af2100,
+        game_sound::sound::decode(Ptr, u32, u32) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[1, 0x10, 0x40, 0x41]),
+        Input::Of(&[0x10, 0x30, 0x7]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        // `ov_read` gives up to the word at `ANSWERS + 0x40` bytes a call, then 0 once it has
+        // given 0x80 in all.
+        e.mem.set_u32(ANSWERS + 0x40, case.word(1));
+        e.register(0x00ee_8204, |e, a| {
+            let given = e.mem.u32(ANSWERS + 0x44);
+            let n = e.mem.u32(ANSWERS + 0x40).min(a[2]).min(0x80 - given);
+            for i in 0..n {
+                e.mem.set_u8(a[1] + i, (given + i) as u8);
+            }
+            e.mem.set_u32(ANSWERS + 0x44, given + n);
+            ret(n)
+        });
+        vec![PAGE + 0x4000, REGION, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af2180() {
+    Diff::new(entry!(
+        0x00af2180,
+        game_sound::sound::read_callback(u32, u32, u32, u32) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 3, 0x10]),
+        Input::Of(&[0, PAGE + 0x1500]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        let file = PAGE + 0x1500;
+        e.mem.set_u32(file + 4, 0x100);
+        e.mem.set_u32(file + 8, STUBS + 0x200);
+        e.register(STUBS + 0x200, |e, a| ret(a[2] / 2 + e.mem.u32(a[3])));
+        vec![REGION, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af2200() {
+    Diff::new(entry!(
+        0x00af2200,
+        game_sound::sound::seek_reader_file(u32, u32, u32, u32) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, PAGE + 0x1500]),
+        Input::Word,
+        Input::Word,
+        Input::Of(&[0, 2]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        e.mem.set_u32(PAGE + 0x1500, VTABLE);
+        e.register(STUBS + 0x14, |_, _| ret(7));
+        (0..4).map(|i| case.word(i)).collect()
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00af2290() {
+    Diff::new(entry!(
+        0x00af2290,
+        game_sound::sound::tell_callback(u32) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, PAGE + 0x1500]),
+        Input::Of(&[0, 0x1234, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        e.mem.set_u32(PAGE + 0x1500 + 0x38, case.word(1));
+        e.mem.set_u32(PAGE + 0x1500 + 0x150, 0x4321);
+        vec![case.word(0)]
+    })
+    .run()
+    .assert_same();
 }

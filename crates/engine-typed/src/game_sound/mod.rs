@@ -1,8 +1,14 @@
 //! The game sound family: `BSWin32GameSound`, the DirectSound side of each game sound (the Xbox
 //! PDB source unit `(unplaced)/run_00aeabf0`, translated in
-//! `engine-fallout-unplaced-b/src/units/unplaced/run_00aeabf0.rs`): its destructor, the play,
-//! pause and stop, the volume, frequency, pan and distance setters, the 3D position, the buffer
-//! locks and the wave and Ogg Vorbis readers ([`sound`]).
+//! `engine-fallout-unplaced-b/src/units/unplaced/run_00aeabf0.rs`): its destructors, the play,
+//! pause, stop and seek, the volume, attenuation and distance setters, the 3D position, the
+//! buffer fill and the wave and Ogg Vorbis readers ([`sound`]). `SetFrequency` (`00af01e0`) and
+//! `GetFrequency` (`00af0290`) stay translations: JIP LN NVSE replaces them
+//! (`overridable.tsv`).
+//!
+//! The translation also feeds `NV_AUDIO_CHECK`, a diagnostic of nv-rs's that follows each sound
+//! and its Ogg reader (not exe behaviour). The native functions take no notes for it: to use the
+//! check, turn this family off (`NV_TYPED=game_sound:off`).
 //!
 //! The functions run on the main thread and on the audio thread, so the row says
 //! [`Threads::Both`]. Most of them are integer, flag and COM work; where the exe computes with the
