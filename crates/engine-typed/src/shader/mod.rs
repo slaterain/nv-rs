@@ -333,6 +333,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // accumulator, counters and field of view, the accumulator's lists.
         entry!(0x00ba_2f30, tasks::start_threads(Ptr)),
         entry!(0x00ba_2fa0, tasks::wait_threads(Ptr)),
+        entry!(0x00ba_2d30, tasks::holder_slot_call(Ptr<_>) -> u32),
+        entry!(0x00ba_2d40, tasks::semaphore_holder_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_2d70, tasks::semaphore_holder_destroy(Ptr<_>) -> u32),
+        entry!(0x00ba_2d80, tasks::stop_threads(Ptr<_>)),
         entry!(0x00ba_3030, tasks::task_destroy(Ptr)),
         entry!(0x00ba_30e0, tasks::task_new(Ptr) -> Ptr),
         entry!(0x00ba_30f0, tasks::set_thread_stage(Ptr, i32, u32)),
