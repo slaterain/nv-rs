@@ -459,6 +459,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00bb_0e90, property::get_reference(Ptr<_>) -> u32),
         entry!(0x00bb_0ea0, property::delete_object(Ptr<_>, u32) -> Ptr<_>),
         entry!(0x00bb_0ed0, property::copy_into(Ptr<_>, u32, u32)),
+        entry!(
+            0x00bb_0fc0,
+            property::rebuild_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00bb_1080, property::create_clone(Ptr<_>, u32) -> u32),
+        entry!(0x00bb_1160, property::get_viewer_strings(Ptr<_>, u32)),
+        entry!(0x00bb_12e0, property::take_texture(Ptr<_>, u32) -> bool),
         // The precipitation shader and two small shader slots (run_00bb04b0).
         entry!(0x00bb_04b0, bs_shader::shader_construct(Ptr<_>) -> Ptr<_>),
         entry!(0x00bb_0660, bs_shader::make_shader_1e() -> Ptr<_>),

@@ -212,3 +212,196 @@ pub fn copy_into(e: &mut Engine, this: Ptr, target: u32, word: u32) {
     let value = e.mem.u32(base + ShaderProperty::word_94.off);
     e.mem.set_u32(target + ShaderProperty::word_94.off, value);
 }
+
+/// The thread block's allocation context word (+0x2b4), set while a function makes its parts.
+const TLS_CONTEXT: u32 = 0x2b4;
+/// `BSShaderProperty::GetViewerStrings` (`00ba9890`) and the viewer-string makers: `00a7d330`
+/// (a name), `00a7d4d0` (a label and an int), `00a7d550` (a float), `00a7d5a0` (a pointer),
+/// `00a7d5e0` (a text), `00a7d370` (a label and a flag) and `00a7db60` (a label and a word);
+/// the array's grow (`0096ad30`) and set (`0096ae90`); the texture name (`00c4bb40`).
+const GET_VIEWER_STRINGS: u32 = 0x00ba_9890;
+const VIEWER_STRING: u32 = 0x00a7_d330;
+const VIEWER_STRING_INT: u32 = 0x00a7_d4d0;
+const VIEWER_STRING_TEXT: u32 = 0x00a7_d5e0;
+const VIEWER_STRING_POINTER: u32 = 0x00a7_d5a0;
+const VIEWER_STRING_FLAG: u32 = 0x00a7_d370;
+const VIEWER_STRING_WORD: u32 = 0x00a7_db60;
+const ARRAY_SET_SIZE: u32 = 0x0096_ad30;
+const ARRAY_SET_AT: u32 = 0x0096_ae90;
+const TEXTURE_NAME: u32 = 0x00c4_bb40;
+/// The labels: the word at +0x60's, the reference's, the flag's and the +0x98's.
+const LABEL_60: u32 = 0x010b_90ec;
+const LABEL_REFERENCE: u32 = 0x010a_e79c;
+const LABEL_FLAG: u32 = 0x010a_e344;
+const LABEL_98: u32 = 0x010b_90dc;
+/// `00654640` and `RenderPassArray::Add` (`00ba9ee0`).
+const GEOMETRY_CALL: u32 = 0x0065_4640;
+const RENDER_PASS_ARRAY_ADD: u32 = 0x00ba_9ee0;
+/// An `NiPointer` assignment: nothing when the slot already holds the object; else the old one
+/// released, the slot set and the new object's count incremented.
+fn assign_pointer(e: &mut Engine, slot: u32, object: u32) {
+    let old = e.mem.u32(slot);
+    if old == object {
+        return;
+    }
+    if old != 0 {
+        release_reference(e, old);
+    }
+    e.mem.set_u32(slot, object);
+    if object != 0 {
+        e.call(INTERLOCKED_INCREMENT, &args![object.wrapping_add(4)]);
+    }
+}
+
+/// Adds `text` at the end of the viewer-string array, grown first when full.
+fn add_viewer_string(e: &mut Engine, strings: u32, text: u32) {
+    let index = u32::from(e.mem.u16(strings + 0xa));
+    if index >= u32::from(e.mem.u16(strings + 8)) {
+        let grow = u32::from(e.mem.u16(strings + 0xe));
+        e.call(ARRAY_SET_SIZE, &args![strings, grow.wrapping_add(index)]);
+    }
+    e.with_stack(4, |e, element| {
+        e.mem.set_u32(element.addr(), text);
+        e.call(ARRAY_SET_AT, &args![strings, index, element.addr()]);
+    });
+}
+
+/// The allocation context set around `body`, put back after.
+fn in_context<R>(e: &mut Engine, context: u32, body: impl FnOnce(&mut Engine) -> R) -> R {
+    let tls = e.tls();
+    let saved = e.mem.u32(tls + TLS_CONTEXT);
+    e.mem.set_u32(tls + TLS_CONTEXT, context);
+    let result = body(e);
+    e.mem.set_u32(tls + TLS_CONTEXT, saved);
+    result
+}
+
+// Typed from 00bb0fc0
+/// A vtable entry at `010b90a8`, six words (a geometry, a key, an unread word, a high key, two
+/// unread words): with the allocation context at 0x29, when the key differs from +0x38, the
+/// render-pass array is made, emptied, given pass 0x2cf for the geometry and `high << 8 | key`
+/// stored at +0x38. Answers the array at +0x3c.
+pub fn rebuild_passes(
+    e: &mut Engine,
+    this: Ptr,
+    geometry: u32,
+    key: u32,
+    _unused_2: u32,
+    high: u32,
+    _unused_4: u32,
+    _unused_5: u32,
+) -> u32 {
+    let base = this.addr();
+    in_context(e, 0x29, |e| {
+        if e.mem.u32(base + 0x38) != key {
+            typed_call!(
+                FAMILY,
+                0x00ba_95e0,
+                super::accumulator::check_create_pass_array(e, Ptr::new(base), 1)
+            );
+            let array = e.mem.u32(base + 0x3c);
+            e.mem.set_u32(array + 0x10, 0);
+            let array = e.mem.u32(base + 0x3c);
+            e.call(
+                RENDER_PASS_ARRAY_ADD,
+                &args![array, geometry, 0x2cfu32, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32],
+            );
+            e.mem.set_u32(base + 0x38, (high << 8) | key);
+        }
+        e.mem.u32(base + 0x3c)
+    })
+}
+
+// Typed from 00bb1080
+/// A vtable entry at `010b9050`, one word (the clone's process): with the allocation context at
+/// 0x29, allocates 0xa0 bytes; when that succeeds, runs the base constructor on them, stores 0.0
+/// at +0x68, the vtable, clears +0x60, +0x90, +0x9c, sets +0x98 to 1 and +0x1c to 0x12. Then
+/// this property is copied into it (a null block is passed as it is). Answers the new property.
+pub fn create_clone(e: &mut Engine, this: Ptr, word: u32) -> u32 {
+    in_context(e, 0x29, |e| {
+        let block = e.call(0x00aa_13e0, &args![0xa0u32]).u32();
+        if block != 0 {
+            e.call(SHADER_PROPERTY_CONSTRUCT, &args![block]);
+            e.mem.set_u32(block + ShaderProperty::float_68.off, 0);
+            e.mem.set_u32(block, PROPERTY_VTABLE);
+            e.mem.set_u32(block + ShaderProperty::word_60.off, 0);
+            e.mem.set_u32(block + ShaderProperty::reference.off, 0);
+            e.mem.set_u32(block + ShaderProperty::flag_98.off, 1);
+            e.mem.set_u32(block + ShaderProperty::word_9c.off, 0);
+            e.mem.set_u32(block + 0x1c, 0x12);
+        }
+        typed_call!(FAMILY, 0x00bb_0ed0, copy_into(e, this, block, word));
+        block
+    })
+}
+
+// Typed from 00bb1160
+/// A vtable entry at `010b9068`: `GetViewerStrings`, one word (the string array). After the
+/// base's strings it adds: the class name, the word at +0x60, the reference's texture name (or
+/// the reference as a pointer), a flag when the vtable +0xcc answers 0, and the word at +0x98.
+pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: u32) {
+    let base = this.addr();
+    e.call(GET_VIEWER_STRINGS, &args![base, strings]);
+    let rtti = e.mem.u32(PROPERTY_RTTI);
+    let string = e.call(VIEWER_STRING, &args![rtti]).u32();
+    add_viewer_string(e, strings, string);
+    let value = e.mem.u32(base + ShaderProperty::word_60.off);
+    let string = e.call(VIEWER_STRING_INT, &args![LABEL_60, value]).u32();
+    add_viewer_string(e, strings, string);
+    let reference = e.mem.u32(base + ShaderProperty::reference.off);
+    if reference != 0 {
+        let name = e.call(TEXTURE_NAME, &args![reference]).u32();
+        let string = if name != 0 {
+            e.call(VIEWER_STRING_TEXT, &args![LABEL_REFERENCE, name])
+                .u32()
+        } else {
+            let reference = e.mem.u32(base + ShaderProperty::reference.off);
+            e.call(VIEWER_STRING_POINTER, &args![LABEL_REFERENCE, reference])
+                .u32()
+        };
+        add_viewer_string(e, strings, string);
+    }
+    if e.vcall(base, 0xcc, &args![]).u32() == 0 {
+        let string = e.call(VIEWER_STRING_FLAG, &args![LABEL_FLAG, 1u32]).u32();
+        add_viewer_string(e, strings, string);
+    }
+    let value = e.mem.u32(base + ShaderProperty::flag_98.off);
+    let string = e.call(VIEWER_STRING_WORD, &args![LABEL_98, value]).u32();
+    add_viewer_string(e, strings, string);
+}
+
+// Typed from 00bb12e0
+/// A vtable entry at `010b90a4`, one word (a geometry): the geometry's +0x9c block (its
+/// properties updated first when the address is null, then read as it is); its +0x14 object
+/// (null: answers false). The reference at +0x90 takes the texture (+8) of the first entry of
+/// that object's +0x20 array (null when there is none); the vtable +0xd0 gets bits 12..13 of
+/// that entry's `u16` +4 (3 without an entry); `00654640(geometry, object)`. Answers true.
+pub fn take_texture(e: &mut Engine, this: Ptr, geometry: u32) -> bool {
+    let base = this.addr();
+    let block = geometry.wrapping_add(0x9c);
+    if block == 0 {
+        typed_call!(
+            crate::scene::FAMILY,
+            0x00a5_a040,
+            crate::scene::properties::update_properties(e, Ptr::new(geometry))
+        );
+    }
+    let object = e.mem.u32(block.wrapping_add(0x14));
+    if object == 0 {
+        return false;
+    }
+    let entries = e.mem.u32(object + 0x20);
+    let entry = e.mem.u32(entries);
+    let texture = if entry != 0 { e.mem.u32(entry + 8) } else { 0 };
+    assign_pointer(e, base + ShaderProperty::reference.off, texture);
+    let entries = e.mem.u32(object + 0x20);
+    let entry = e.mem.u32(entries);
+    let mode = if entry != 0 {
+        (u32::from(e.mem.u16(entry + 4)) >> 12) & 3
+    } else {
+        3
+    };
+    e.vcall(base, 0xd0, &args![mode]);
+    e.call(GEOMETRY_CALL, &args![geometry, object]);
+    true
+}

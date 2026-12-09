@@ -13,9 +13,10 @@ use engine_typed::shader;
 
 const OBJECT: u32 = 0x0a00_0000;
 const EXTRA: u32 = 0x0a01_0000;
+const STRINGS: u32 = 0x0a02_0000;
 
 fn pages(e: &mut Engine) {
-    for page in [0x0120_0000, 0x011f_6000, OBJECT, EXTRA] {
+    for page in [0x0120_0000, 0x011f_6000, OBJECT, EXTRA, STRINGS] {
         e.map(page, 0x1000);
     }
     e.map(OBJECT, 0x2000);
@@ -247,6 +248,146 @@ fn property_destroy_and_copy() {
         set(e, this + 0x60, 0x1234);
         set(e, this + 0x94, 0x5678);
         vec![this, target, 0x99]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn property_rebuild_passes() {
+    // The key and the high key; whether the pass array starts made.
+    Diff::new(entry!(
+        0x00bb_0fc0,
+        shader::property::rebuild_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 4, 5]), Input::Of(&[0, 2]), Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.map(0x011f_6000, 0x1000);
+        let tls = e.tls();
+        set(e, tls + 0x2b4, 7);
+        e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
+        e.register(0x00ba_94b0, |_, a| ret(a[0]));
+        e.register(0x00ba_9ee0, |_, _| Ret::default());
+        let this = property(e);
+        set(e, this + 0x38, case.word(0));
+        if case.word(2) != 0 {
+            let array = e.mem.alloc(0x20);
+            set(e, array + 0x10, 1);
+            set(e, this + 0x3c, array);
+        }
+        vec![this, 0x900, case.word(0), 0, case.word(1), 0, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn property_create_clone_1080() {
+    // The allocation succeeds or fails; the word.
+    Diff::new(entry!(
+        0x00bb_1080,
+        shader::property::create_clone(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .translation_calls_plainly(&[0x00bb_0ed0])
+    .inputs(&[Input::Flag, Input::Of(&[0, 0x55])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.map(0, 0x1000);
+        let tls = e.tls();
+        set(e, tls + 0x2b4, 7);
+        let block = if case.word(0) != 0 { OBJECT } else { 0 };
+        e.register_double(0x00aa_13e0, move |_, _| ret(block));
+        let this = property(e);
+        set(e, this + 0x90, 0);
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn property_viewer_strings_1160() {
+    // The reference none / set; the vtable +0xcc answer zero or not; the array full or not.
+    Diff::new(entry!(
+        0x00bb_1160,
+        shader::property::get_viewer_strings(Ptr<_>, u32)
+    ))
+    .common()
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        set(e, 0x0120_05fc, 0x5fc);
+        e.register(0x00ba_9890, |_, _| Ret::default());
+        e.register(0x00a7_d330, |_, _| ret(0x1001));
+        e.register(0x00a7_d4d0, |_, _| ret(0x1002));
+        e.register(0x00a7_d5e0, |_, _| ret(0x1003));
+        e.register(0x00a7_d5a0, |_, _| ret(0x1004));
+        e.register(0x00a7_d370, |_, _| ret(0x1005));
+        e.register(0x00a7_db60, |_, _| ret(0x1006));
+        e.register(0x0096_ad30, |_, _| Ret::default());
+        e.register(0x0096_ae90, |_, _| Ret::default());
+        let name = if case.word(0) != 0 { 0x2000 } else { 0 };
+        e.register_double(0x00c4_bb40, move |_, _| ret(name));
+        let this = property(e);
+        if case.word(0) != 0 {
+            set(e, this + 0x90, EXTRA);
+        }
+        let answer = if case.word(1) != 0 { 0 } else { 1 };
+        e.register_double(super::VT_FN + 0xcc, move |_, _| ret(answer));
+        let strings = e.mem.alloc(0x10);
+        e.mem
+            .set_u16(strings + 8, if case.word(2) != 0 { 4 } else { 1 });
+        e.mem.set_u16(strings + 0xa, 4);
+        e.mem.set_u16(strings + 0xe, 4);
+        set(e, strings + 4, STRINGS);
+        vec![this, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn property_take_texture_12e0() {
+    // The geometry's block (a real one, or the wrapping address), the object's entry none or
+    // one, with a texture or without.
+    Diff::new(entry!(
+        0x00bb_12e0,
+        shader::property::take_texture(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .goes_by_address(&[0x00a5_a040])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        e.register(0x00a5_a040, |_, _| Ret::default());
+        e.register(0x0065_4640, |_, _| Ret::default());
+        let this = property(e);
+        e.register(super::VT_FN + 0xd0, |_, _| Ret::default());
+        let geometry = if case.word(0) == 2 {
+            0xffff_ff64
+        } else {
+            e.mem.alloc(0xc0)
+        };
+        if geometry != 0xffff_ff64 {
+            let block = e.mem.alloc(0x20);
+            if case.word(1) != 0 {
+                let object = e.mem.alloc(0x30);
+                let entries = e.mem.alloc(8);
+                set(e, object + 0x20, entries);
+                if case.word(1) == 2 {
+                    let entry = e.mem.alloc(0x10);
+                    e.mem.set_u16(entry + 4, 0x2fff);
+                    set(e, entry + 8, EXTRA);
+                    set(e, entries, entry);
+                }
+                set(e, block + 0x14, object);
+            }
+            set(e, geometry + 0x9c, block);
+        }
+        vec![this, geometry]
     })
     .run()
     .assert_same();
