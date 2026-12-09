@@ -14,10 +14,10 @@ use super::FAMILY;
 /// copied to +0xa0 (`011a9b7c`, `011a9b80`, `011a9b84`).
 const BS_SHADER_CONSTRUCT: u32 = 0x00be_2200;
 const SHADER_VTABLE: u32 = 0x010b_8e80;
-const WORDS_011A9B7C: u32 = 0x011a_9b7c;
+const SHADER_DEFAULT_WORDS: u32 = 0x011a_9b7c;
 /// `BSShader::~BSShader` (`00be0f10`), `00be0870` and the Ni free (`00aa1460`).
 const BS_SHADER_DESTRUCT: u32 = 0x00be_0f10;
-const RELEASE_00BE0870: u32 = 0x00be_0870;
+const SHADER_RELEASE: u32 = 0x00be_0870;
 const NI_FREE: u32 = 0x00aa_1460;
 /// The precipitation shader's global vertex shaders (`012005d0`, four pointers), pixel shaders
 /// (`012005c8`, two) and pass (`012005e0`).
@@ -34,10 +34,10 @@ const DECLARATION_CREATE: u32 = 0x00e7_6700;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const RENDERER: u32 = 0x011f_9508;
 /// The four globals `set_global_floats` writes.
-const STORED_01200658: u32 = 0x0120_0658;
-const STORED_01200668: u32 = 0x0120_0668;
-const SUM_01200608: u32 = 0x0120_0608;
-const SUM_0120060C: u32 = 0x0120_060c;
+const FLOAT_STORE_FIRST: u32 = 0x0120_0658;
+const FLOAT_STORE_SECOND: u32 = 0x0120_0668;
+const FLOAT_SUM_FIRST: u32 = 0x0120_0608;
+const FLOAT_SUM_SECOND: u32 = 0x0120_060c;
 
 /// A reference-counted object released: `InterlockedDecrement` on its count at +4, and deleted
 /// through its vtable slot +4 when that answers 0.
@@ -100,7 +100,7 @@ pub fn shader_construct(e: &mut Engine, this: Ptr) -> Ptr {
         e.mem.set_u32(base + offset, 0);
     }
     for index in 0..3u32 {
-        let word = e.mem.u32(WORDS_011A9B7C + 4 * index);
+        let word = e.mem.u32(SHADER_DEFAULT_WORDS + 4 * index);
         e.mem.set_u32(base + 0xa0 + 4 * index, word);
     }
     e.mem.set_u8(base + 0x24, 1);
@@ -157,7 +157,7 @@ pub fn shader_destroy(e: &mut Engine, this: Ptr) {
 /// A vtable slot (+0x4c), no stack words: runs `00be0870`, clears the global shaders and the
 /// global pass, and answers what `00be0870` answered.
 pub fn shader_release(e: &mut Engine, this: Ptr) -> bool {
-    let result = e.call(RELEASE_00BE0870, &args![this]).bool();
+    let result = e.call(SHADER_RELEASE, &args![this]).bool();
     clear_globals(e);
     result
 }
@@ -178,25 +178,25 @@ pub fn shader_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// the last two added to the floats at `01200608` and `0120060c`.
 pub fn set_global_floats(e: &mut Engine, first: f32, second: f32, third: f32, fourth: f32) {
     e.mem.set_u32(
-        STORED_01200658,
+        FLOAT_STORE_FIRST,
         engine_core::x87::x87_quiet_bits(first.to_bits()),
     );
     e.mem.set_u32(
-        STORED_01200668,
+        FLOAT_STORE_SECOND,
         engine_core::x87::x87_quiet_bits(second.to_bits()),
     );
     let sum = engine_core::x87::x87_add(
-        engine_core::x87::x87_load32(e.mem.u32(SUM_01200608)),
+        engine_core::x87::x87_load32(e.mem.u32(FLOAT_SUM_FIRST)),
         engine_core::x87::x87_m32(third.to_bits()),
     );
     e.mem
-        .set_u32(SUM_01200608, engine_core::x87::x87_store32(sum));
+        .set_u32(FLOAT_SUM_FIRST, engine_core::x87::x87_store32(sum));
     let sum = engine_core::x87::x87_add(
-        engine_core::x87::x87_load32(e.mem.u32(SUM_0120060C)),
+        engine_core::x87::x87_load32(e.mem.u32(FLOAT_SUM_SECOND)),
         engine_core::x87::x87_m32(fourth.to_bits()),
     );
     e.mem
-        .set_u32(SUM_0120060C, engine_core::x87::x87_store32(sum));
+        .set_u32(FLOAT_SUM_SECOND, engine_core::x87::x87_store32(sum));
 }
 
 // Typed from 00bb1a70

@@ -279,70 +279,65 @@ fn effects_pass_each() {
         .assert_same();
 }
 
+/// The effect and the words of a set-inputs call: the index, `arity` textures, `arity`
+/// filters.
+fn set_inputs_world(e: &mut Engine, case: &Case, arity: u32) -> Vec<u32> {
+    world(e);
+    let effect = e.mem.alloc(0x58);
+    let mut words = vec![effect, case.word(0)];
+    for i in 0..arity {
+        words.push(case.word(1) + i);
+    }
+    for i in 0..arity {
+        words.push(0x100 - i);
+    }
+    words
+}
+
 #[test]
 fn effects_set_inputs() {
     // The index; the words with the allocation's block.
     let inputs = [Input::Of(&[0, 1, 2]), Input::Of(&[0x1111, 0x2222])];
-    for (typed, arity) in [
-        (
-            entry!(
-                0x00ba_3b10,
-                shader::effects::set_one_input(Ptr<_>, u32, u32, u32)
-            ),
-            1u32,
-        ),
-        (
-            entry!(
-                0x00ba_3b50,
-                shader::effects::set_two_inputs(Ptr<_>, u32, u32, u32, u32, u32)
-            ),
-            2,
-        ),
-        (
-            entry!(
-                0x00ba_3ba0,
-                shader::effects::set_three_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32)
-            ),
-            3,
-        ),
-        (
-            entry!(
-                0x00ba_3c00,
-                shader::effects::set_four_inputs(
-                    Ptr<_>,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                    u32,
-                )
-            ),
-            4,
-        ),
-    ] {
-        Diff::new(typed)
-            .common()
-            .goes_by_address(&[0x00ba_3aa0])
-            .inputs(&inputs)
-            .setup(move |e, case| {
-                world(e);
-                let effect = e.mem.alloc(0x58);
-                let mut words = vec![effect, case.word(0)];
-                for i in 0..arity {
-                    words.push(case.word(1) + i);
-                }
-                for i in 0..arity {
-                    words.push(0x100 - i);
-                }
-                words
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(
+        0x00ba_3b10,
+        shader::effects::set_one_input(Ptr<_>, u32, u32, u32)
+    ))
+    .common()
+    .goes_by_address(&[0x00ba_3aa0])
+    .inputs(&inputs)
+    .setup(|e, case| set_inputs_world(e, case, 1))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ba_3b50,
+        shader::effects::set_two_inputs(Ptr<_>, u32, u32, u32, u32, u32)
+    ))
+    .common()
+    .goes_by_address(&[0x00ba_3aa0])
+    .inputs(&inputs)
+    .setup(|e, case| set_inputs_world(e, case, 2))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ba_3ba0,
+        shader::effects::set_three_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32)
+    ))
+    .common()
+    .goes_by_address(&[0x00ba_3aa0])
+    .inputs(&inputs)
+    .setup(|e, case| set_inputs_world(e, case, 3))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ba_3c00,
+        shader::effects::set_four_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32, u32, u32)
+    ))
+    .common()
+    .goes_by_address(&[0x00ba_3aa0])
+    .inputs(&inputs)
+    .setup(|e, case| set_inputs_world(e, case, 4))
+    .run()
+    .assert_same();
     // Three arrays, each with index and the three stack words.
     Diff::new(entry!(
         0x00ba_3c70,
