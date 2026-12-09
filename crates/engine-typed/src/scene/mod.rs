@@ -118,6 +118,7 @@ pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod speedtree;
+pub mod bsninode;
 pub mod string_maps;
 pub mod tree_art;
 pub mod tree_collision;
@@ -303,6 +304,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c4_4ea0, classes::temp_update_rigid(Ptr<NiNode>, u32, u32)),
         entry!(0x00b4_e1d0, classes::fade_node_rtti(Ptr) -> u32),
         entry!(0x00a5_c000, node::set_controllers(Ptr, u32)),
+        // BSNiNode: its constructor, clone and destructor, and the constructor that rebuilds it from
+        // another node.
+        entry!(0x00c5_f570, bsninode::construct(Ptr<NiNode>) -> Ptr),
+        entry!(0x00c5_f5a0, bsninode::reparent_skin_instances(Ptr<NiNode>, Ptr, Ptr)),
+        entry!(0x00c5_f680, bsninode::build_from_source(Ptr<NiNode>, Ptr, bool) -> Ptr),
+        entry!(0x00c5_faa0, bsninode::destruct(Ptr<NiNode>)),
+        entry!(0x00c5_fac0, bsninode::create_clone(Ptr<NiNode>, u32) -> Ptr),
+        entry!(0x00c5_fb60, bsninode::copy_members(Ptr<NiNode>, Ptr<NiNode>, u32)),
+        entry!(0x00c5_fb80, bsninode::name_with_suffix(Ptr, u32)),
+        entry!(0x00c5_fc20, bsninode::scalar_deleting_destructor(Ptr<NiNode>, u32) -> Ptr),
+        entry!(0x00c5_fc60, bsninode::get_rtti(Ptr<NiNode>) -> u32),
         // The SpeedTree trees' update: the node's passes, timer, setters and getters, the model's level of
         // detail, the manager's switches, the cull flag.
         entry!(0x0066_c070, trees::update_selected(Ptr<NiNode>, Ptr, u32)),
