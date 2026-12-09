@@ -13,7 +13,8 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::distant_terrain::{layout::BGSTerrainManager, DISTANT_TERRAIN};
-use engine_typed::multibound::{self, getters, obb, occlusion, pass, shape, sphere, GridCellArray, TES};
+use engine_typed::multibound::{self, getters, node, obb, occlusion, pass, shape, sphere, GridCellArray, TES};
+use engine_typed::scene;
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
 
@@ -157,7 +158,6 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x00b5_f170, logged::<0x06>);
     e.register(0x0058_6170, logged::<0x07>);
-    e.register(0x00c4_7150, logged::<0x0a>);
     e.register(0x0045_bc60, logged::<0x0b>);
     e.register(0x0045_bc40, logged::<0x0c>);
     e.register(0x0056_c7f0, logged::<0x0d>);
@@ -174,6 +174,10 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0045_c4e0, logged::<0x14>);
     e.register(0x0051_4f30, logged::<0x16>);
     e.register(0x004f_9bf0, logged::<0x17>);
+    // The frustum planes' constructor and an occlusion plane's fill of them, which the
+    // occluder test runs.
+    e.register(0x0045_c620, logged::<0x18>);
+    e.register(0x00c3_3870, logged::<0x19>);
     for s in (0..VT_SLOTS).step_by(4) {
         e.register(VT_FN + s, any_slot);
     }
@@ -534,7 +538,6 @@ fn multibound_add_object() {
             );
         }
         let s = scene(e, 9, case.word(5), 0);
-        set_logged_answer(e, 0x0a, case.word(6));
         // The process: its planes (a plane through the origin facing x, and its opposite) and active
         // mask, the mode word after it.
         let p = block(e, 0xa0, &[]);
@@ -865,7 +868,7 @@ fn multibound_shape() {
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![a_shape(e), case.word(0)]
     })
-    .goes_by_address(&[0x00aa_1460])
+    .goes_by_address(&[0x00aa_1460, 0x0066_b0d0, 0x00c5_faa0])
     .run()
     .assert_same();
     // GetRTTI is the class's constant RTTI address.
@@ -1383,7 +1386,7 @@ fn multibound_obb_members() {
             e.register_double(0x00c3_8090, move |_, _| u32::from(box_equal).into_ret());
             e.register_double(0x004d_9ae0, |_, a| u32::from(a[1] == 0x224).into_ret());
             let a = obb_at(e, [0.0; 3], [0.0; 3], IDENTITY_AXIS);
-            let b = obb_at(e, [0.0; 3], [0.0; 3], IDENTITY_AXIS);
+            let _b = obb_at(e, [0.0; 3], [0.0; 3], IDENTITY_AXIS);
             vec![a, if case.word(0) == 2 { 0x200 } else { 0x200 + 0x24 }]
         })
         .run()
@@ -1706,6 +1709,346 @@ fn multibound_obb_geometry() {
     })
     .local_at(0x0043_9ef0, 1, 12)
     .goes_by_address(GEOMETRY_CALLEES)
+    .run()
+    .assert_same();
+}
+
+/// The multi-bound vtable's `CreateClone` slot (0x48) the member copy calls.
+fn multi_bound_vtable(e: &mut Engine) {
+    let mut slots = vec![0u32; 0x50];
+    slots[0x48 / 4] = 0x8600;
+    e.put_vtable(0x7100_0000, &slots);
+    e.register(0x8600, |_, _| Ret::default());
+}
+
+/// The `NiPointer` assignment (native in the scene family): its words stored, with the empty
+/// name's page the scene's code reads.
+fn pointer_assign_stand_in(e: &mut Engine) {
+    e.map(0x0109_b000, 0x1000);
+    e.register(0x0066_b0d0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+}
+
+#[test]
+fn multibound_node_members() {
+    // The constructors: every callee is a stand-in; the pointer assignment stores.
+    for typed in [
+        entry!(0x00c4_6970, node::construct(Ptr) -> Ptr),
+        entry!(0x00c4_6a40, node::construct_with_word(Ptr, u32) -> Ptr),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Flag, Input::Of(&[0, 0x1000])])
+            .setup(|e, case| {
+                e.map(0x0109_b000, 0x1000);
+                e.map(0x011f_4000, 0x1000);
+                e.register(0x00c5_f570, |_, a| ret(a[0]));
+                e.register(0x00c5_f680, |_, a| ret(a[0]));
+                e.register(0x0066_b0d0, |e, a| {
+                    e.mem.set_u32(a[0], a[1]);
+                    Ret::default()
+                });
+                e.register(0x00fd_f1c0, |_, _| Ret::default());
+                let this = block(e, 0xb4, &[]);
+                e.mem.set_u32(this + 0xac, case.word(0));
+                e.mem.set_u32(this + 0x30, 0x55);
+                vec![this, case.word(1)]
+            })
+            .goes_by_address(&[0x00c5_f570, 0x00c5_f680, 0x0066_b0d0])
+            .run()
+            .assert_same();
+    }
+    // The destructor drops the multi-bound and runs the BSNiNode destructor.
+    Diff::new(entry!(0x00c4_6af0, node::destruct(Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            pointer_assign_stand_in(e);
+            e.register(0x00fd_f1c4, |e, a| {
+                let n = e.mem.u32(a[0]).wrapping_sub(1);
+                e.mem.set_u32(a[0], n);
+                ret(n)
+            });
+            e.register(0x00c5_faa0, |_, _| Ret::default());
+            let this = block(e, 0xb4, &[]);
+            let held = block(e, 0x10, &[]);
+            e.mem.set_u32(held, 0x7000);
+            e.mem.set_u32(held + 4, case.word(0));
+            e.mem.set_u32(this + 0xac, held);
+            vec![this]
+        })
+        .goes_by_address(&[0x00c5_faa0, 0x0066_b0d0])
+        .run()
+        .assert_same();
+    // CreateClone: allocation, construction, copy.
+    Diff::new(entry!(0x00c4_6ba0, node::create_clone(Ptr, Ptr) -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x4000])])
+        .setup(|e, case| {
+            e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
+            e.register(0x00fd_f1c0, |_, _| Ret::default());
+            e.register(0x00c5_f570, |_, a| ret(a[0]));
+            e.register(0x00c5_fb60, |_, _| Ret::default());
+            pointer_assign_stand_in(e);
+            let this = block(e, 0xb4, &[]);
+            multi_bound_vtable(e);
+            let bound = block(e, 0x10, &[]);
+            e.mem.set_u32(bound, 0x7100_0000);
+            e.mem.set_u32(this + 0xac, bound);
+            e.mem.set_u32(this + 0xb0, 2);
+            vec![this, case.word(0)]
+        })
+        .goes_by_address(&[0x0066_b0d0, 0x00c5_f570, 0x00c5_fb60, 0x00aa_13e0])
+        .run()
+        .assert_same();
+    // CopyMembers.
+    Diff::new(entry!(0x00c4_6c30, node::copy_members(Ptr, Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x4000])])
+        .setup(|e, case| {
+            e.register(0x00c5_fb60, |_, _| Ret::default());
+            pointer_assign_stand_in(e);
+            multi_bound_vtable(e);
+            let this = block(e, 0xb4, &[]);
+            let clone = block(e, 0xb4, &[]);
+            let bound = block(e, 0x60, &[]);
+            e.mem.set_u32(bound, 0x7100_0000);
+            e.mem.set_u32(this + 0xac, bound);
+            e.mem.set_u32(this + 0xb0, 2);
+            vec![this, clone, case.word(0)]
+        })
+        .goes_by_address(&[0x0066_b0d0, 0x00c5_fb60])
+    .run()
+        .assert_same();
+    // The streaming slots.
+    for typed in [
+        entry!(0x00c4_6ca0, node::load_binary(Ptr, Ptr)),
+        entry!(0x00c4_6d60, node::save_binary(Ptr, Ptr)),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 0x5000])])
+            .setup(|e, case| {
+                for callee in [0x00a5_dd40, 0x00a5_e880, 0x00a6_45b0] {
+                    e.register(callee, |_, _| Ret::default());
+                }
+                let this = block(e, 0xb4, &[]);
+                let bound = block(e, 0x10, &[]);
+                e.mem.set_u32(this + 0xac, bound);
+                let stream = block(e, 0x40, &[]);
+                let vt = block(e, 0x40, &[]);
+                e.mem.set_u32(stream, vt);
+                e.mem.set_u32(vt + 0x30, 0x8700);
+                e.register(0x8700, |_, _| Ret::default());
+                vec![this, stream]
+            })
+            .run()
+            .assert_same();
+    }
+    // LinkObject assigns the stream's object to the multi-bound.
+    Diff::new(entry!(0x00c4_6cd0, node::link_object(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 0x5000])])
+        .setup(|e, case| {
+            e.register(0x00a5_e9d0, |_, _| Ret::default());
+            e.register(0x00a6_3430, |_, _| ret(0x7777));
+            pointer_assign_stand_in(e);
+            vec![block(e, 0xb4, &[]), case.word(0)]
+        })
+        .goes_by_address(&[0x0066_b0d0, 0x00c5_fb60])
+    .run()
+        .assert_same();
+    // RegisterStreamables normalizes the base's byte and passes the multi-bound on.
+    Diff::new(entry!(0x00c4_6d10, node::register_streamables(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let answer = [0u32, 1, 0x100][case.word(0) as usize];
+            e.register_double(0x00a5_e5b0, move |_, _| answer.into_ret());
+            let this = block(e, 0xb4, &[]);
+            let bound = block(e, 0x10, &[]);
+            let vt = block(e, 0x60, &[]);
+            e.mem.set_u32(bound, vt);
+            e.mem.set_u32(vt + 0x54, 0x8800);
+            e.register(0x8800, |_, _| Ret::default());
+            e.mem.set_u32(this + 0xac, bound);
+            vec![this, 0x5000]
+        })
+        .run()
+        .assert_same();
+    // IsEqual replaces the base's answer by the multi-bounds' comparison.
+    Diff::new(entry!(0x00c4_6da0, node::is_equal(Ptr, Ptr) -> bool))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.register(0x00a5_e600, |_, _| 1u32.into_ret());
+            let a = block(e, 0xb4, &[]);
+            let b = block(e, 0xb4, &[]);
+            e.mem.set_u32(a + 0xac, case.word(0));
+            e.mem.set_u32(b + 0xac, if case.word(0) == 2 { 5 } else { 5 });
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+    // The factory.
+    Diff::new(entry!(0x00c4_6df0, node::create() -> Ptr))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x00fd_f1c0, |_, _| Ret::default());
+            e.register(0x0066_b0d0, |_, _| Ret::default());
+            e.register(0x00c5_f570, |_, a| ret(a[0]));
+            let fails = case.word(0) == 0;
+            e.register_double(0x00aa_13e0, move |e, a| {
+                if fails {
+                    0u32.into_ret()
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            vec![]
+        })
+        .goes_by_address(&[0x00c5_f570, 0x0066_b0d0, 0x00aa_13e0])
+        .run()
+        .assert_same();
+    // GetViewerStrings: the class name and the mode name.
+    Diff::new(entry!(0x00c4_6e70, node::get_viewer_strings(Ptr, Ptr)))
+        .family(&multibound::MULTIBOUND)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.map(0x0120_2000, 0x1000);
+            e.mem.set_u32(0x0120_2e74, 0x0102_0300);
+            e.register(0x00a5_ea70, |_, _| Ret::default());
+            e.register(0x00a7_d330, |_, a| ret(a[0] + 1));
+            e.register(0x00a7_d5e0, |_, a| ret(a[1] + 2));
+            e.register(0x0096_a610, |_, _| Ret::default());
+            let this = block(e, 0xb4, &[]);
+            let bound = block(e, 0x10, &[]);
+            let shape = block(e, 0x10, &[]);
+            let vt = block(e, 0x70, &[]);
+            e.mem.set_u32(shape, vt);
+            e.mem.set_u32(vt + 0x60, 0x8900);
+            e.register(0x8900, |_, _| Ret::default());
+            e.mem.set_u32(this + 0xac, bound);
+            e.mem.set_u32(bound + 0xc, if case.word(0) == 2 { 0 } else { shape });
+            e.mem.set_u32(this + 0xb0, case.word(0));
+            vec![this, 0x9000]
+        })
+        .local_at(0x0096_a610, 1, 4)
+        .run()
+        .assert_same();
+    // The nearest multi-bound node up the parents: the found node is asked twice.
+    Diff::new(entry!(0x00c4_74a0, node::nearest_multi_bound_node(Ptr) -> Ptr))
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let vt = block(e, 0x20, &[]);
+            e.mem.set_u32(vt + 8, 0x8200);
+            e.register_double(0x8200, |e, a| {
+                if e.mem.u32(a[0] + 0x10) != 0 {
+                    ret(0x0120_2e74)
+                } else {
+                    ret(0)
+                }
+            });
+            let child = block(e, 0x20, &[]);
+            let parent = block(e, 0x20, &[]);
+            let root = block(e, 0x20, &[]);
+            for o in [child, parent, root] {
+                e.mem.set_u32(o, vt);
+                e.mem.set_u32(o + 0x18, 0);
+                e.mem.set_u32(o + 0x10, 0);
+            }
+            e.mem.set_u32(child + 0x18, parent);
+            e.mem.set_u32(parent + 0x18, root);
+            if case.word(0) != 2 {
+                e.mem.set_u32(root + 0x10, 1);
+            }
+            if case.word(0) == 0 {
+                e.mem.set_u32(parent + 0x10, 1);
+            }
+            vec![child]
+        })
+        .run()
+        .assert_same();
+    // The shape checks answer the callee's word.
+    for typed in [
+        entry!(0x00c4_7530, node::q_point_within(Ptr, Ptr) -> u32),
+        entry!(0x00c4_7570, node::check_bound(Ptr, Ptr) -> u32),
+        entry!(0x00c4_75c0, node::check_bound_ov2(Ptr, Ptr) -> u32),
+    ] {
+        Diff::new(typed)
+            .family(&multibound::MULTIBOUND)
+            .inputs(&[Input::Of(&[0, 1])])
+            .setup(|e, case| {
+                let shape = block(e, 0x40, &[]);
+                let vt = block(e, 0x120, &[]);
+                e.mem.set_u32(shape, vt);
+                for slot in [0x8c, 0x98, 0x94] {
+                    e.mem.set_u32(vt + slot, 0x8400 + slot);
+                }
+                e.register_double(0x848c, |_, _| ret(0x1234_5601));
+                e.register_double(0x8498, |_, a| ret(a[1] + 1));
+                e.register_double(0x8494, |_, a| ret(a[1] + 2));
+                let this = block(e, 0xb4, &[]);
+                let bound = block(e, 0x10, &[]);
+                let bound_vt = block(e, 0x90, &[]);
+                e.mem.set_u32(bound, bound_vt);
+                e.mem.set_u32(bound_vt + 0x8c, 0x848c);
+                e.mem.set_u32(bound + 0xc, shape);
+                e.mem.set_u32(this + 0xac, bound);
+                vec![this, case.word(0)]
+            })
+            .run()
+            .assert_same();
+    }
+    // The deleting destructor frees 0xb4 bytes only with bit 0.
+    Diff::new(entry!(
+        0x00c4_7610,
+        node::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        e.register(0x0066_b0d0, |_, _| Ret::default());
+        e.register(0x00c5_faa0, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![block(e, 0xb4, &[]), case.word(0)]
+    })
+    .goes_by_address(&[0x00aa_1460, 0x0066_b0d0, 0x00c5_faa0])
+    .run()
+    .assert_same();
+    // The occluder test: the mode words, the shape's answer and the planes.
+    Diff::new(entry!(
+        0x00c4_7150,
+        node::visible_against_active_occluders(Ptr, u32, u32, u32, Ptr, Ptr) -> bool
+    ))
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 3, 4]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        e.register(0x0045_c620, |_, _| Ret::default());
+        e.register(0x00c3_3870, |_, _| Ret::default());
+        let shape = block(e, 0x24, &[]);
+        let vt = block(e, 0xb0, &[]);
+        e.mem.set_u32(shape, vt);
+        let answer = case.word(1);
+        e.register_double(0x8500, move |_, _| answer.into_ret());
+        e.mem.set_u32(vt + 0xa0, 0x8500);
+        let this = block(e, 0xb4, &[]);
+        let bound = block(e, 0x10, &[]);
+        e.mem.set_u32(bound + 0xc, shape);
+        e.mem.set_u32(this + 0xac, bound);
+        let culler = block(e, 0xa0, &[]);
+        e.mem.set_u32(culler + 0x90, case.word(0));
+        let occluder = if case.word(2) == 0 { 0 } else { block(e, 0x44, &[]) };
+        vec![this, 1, 2, 3, culler, occluder]
+    })
+    .local_at(0x0045_c620, 0, 0x6c)
     .run()
     .assert_same();
 }

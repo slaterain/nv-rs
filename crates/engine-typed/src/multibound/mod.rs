@@ -14,7 +14,8 @@
 //!   slots that forward to `NiObject`;
 //! - [`sphere`]: `BSMultiBoundSphere`'s members and the bound tests (frustum, point, other shapes);
 //! - [`obb`]: `BSMultiBoundOBB`'s members, streaming, viewer strings and the box's bound and
-//!   frustum tests.
+//!   frustum tests;
+//! - [`node`]: `BSMultiBoundNode`'s members, shape checks and occluder test.
 //!
 //! What stays by address: the culling process's set-up, the terrain manager's calls (each once a
 //! frame), `BSMultiBoundNode::VisibleAgainstActiveOccluders`, the shadow scene node's candidate
@@ -33,6 +34,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod getters;
+pub mod node;
 pub mod obb;
 pub mod occlusion;
 pub mod pass;
@@ -164,5 +166,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c3_78c0, obb::q_point_within(Ptr, Ptr) -> bool),
         entry!(0x00c3_7a00, obb::get_vertices(Ptr, Ptr)),
         entry!(0x00c3_7e00, obb::get_planes(Ptr, Ptr)),
+        entry!(0x00c4_6970, node::construct(Ptr) -> Ptr),
+        entry!(0x00c4_6a40, node::construct_with_word(Ptr, u32) -> Ptr),
+        entry!(0x00c4_6af0, node::destruct(Ptr)),
+        entry!(0x00c4_6ba0, node::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c4_6c30, node::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00c4_6ca0, node::load_binary(Ptr, Ptr)),
+        entry!(0x00c4_6cd0, node::link_object(Ptr, Ptr)),
+        entry!(0x00c4_6d10, node::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00c4_6d60, node::save_binary(Ptr, Ptr)),
+        entry!(0x00c4_6da0, node::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c4_6df0, node::create() -> Ptr),
+        entry!(0x00c4_6e70, node::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c4_7150, node::visible_against_active_occluders(Ptr, u32, u32, u32, Ptr, Ptr) -> bool),
+        entry!(0x00c4_74a0, node::nearest_multi_bound_node(Ptr) -> Ptr),
+        entry!(0x00c4_7530, node::q_point_within(Ptr, Ptr) -> u32),
+        entry!(0x00c4_7570, node::check_bound(Ptr, Ptr) -> u32),
+        entry!(0x00c4_75c0, node::check_bound_ov2(Ptr, Ptr) -> u32),
+        entry!(0x00c4_7610, node::scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }
