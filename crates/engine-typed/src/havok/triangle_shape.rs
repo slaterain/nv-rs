@@ -284,7 +284,7 @@ pub fn create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) -> u32 {
 /// `+0xC` back to the pool at `011f6238` (`00aa4060`) and clears `+0xC`.
 pub fn free_cinfo(e: &mut Engine, this: Ptr, flag: u32) {
     let saved = enter_scope(e);
-    if flag as u8 != 0 {
+    if flag & 0xff != 0 {
         let cinfo = e.mem.u32(this.addr() + 0xc);
         e.call(POOL_FREE, &args![POOL, cinfo]);
         e.mem.set_u32(this.addr() + 0xc, 0);

@@ -15484,7 +15484,6 @@ fn havok_water_phantom_cast_ray_with_collector() {
 
 // ---- bhkWorldM ----
 
-const WORLD_M_VTABLE: u32 = 0x010c_69f4;
 const WORLD_M_CONSTRUCT: u32 = 0x00c6_9010;
 const WORLD_M_DESTRUCT: u32 = 0x00c6_aca0;
 const WORLD_M_GET_VIEWER_STRINGS: u32 = 0x00c6_9240;
@@ -15493,13 +15492,10 @@ const WORLD_M_APPLY_POSITION: u32 = 0x00c6_6c00;
 const WORLD_M_ABSOLUTE_MASK: u32 = 0x0101_7d10;
 const WORLD_M_POSITION_TOLERANCE: u32 = 0x0101_6248;
 const WORLD_M_CLASS_NAME_POINTER: u32 = 0x0126_81e8;
-const WORLD_M_NAME_FIRST: u32 = 0x010c_6adc;
-const WORLD_M_NAME_SECOND: u32 = 0x010c_6ad0;
 const WORLD_M_VECTOR_TO_POINT: u32 = 0x0045_8620;
 const WORLD_M_NI_GET: u32 = 0x00a7_d330;
 const WORLD_M_NI_POINT3_GET: u32 = 0x00a5_9af0;
 const WORLD_M_ARRAY_GROW: u32 = 0x0096_ad30;
-const WORLD_M_ARRAY_SET_AT: u32 = 0x0096_ae90;
 
 #[test]
 fn havok_world_m_get_rtti() {
@@ -15605,8 +15601,8 @@ fn havok_world_m_bounds() {
                 _ => [7.0, 1.0, 1.0, 0.0],
             };
             if c.word(0) < 3 {
-                for lane in 0..4 {
-                    e.mem.set_f32(position + 4 * lane as u32, fixed[lane]);
+                for (lane, value) in fixed.into_iter().enumerate() {
+                    e.mem.set_f32(position + 4 * lane as u32, value);
                 }
             }
             vec![this, position]
@@ -15626,8 +15622,7 @@ fn havok_world_m_get_viewer_strings() {
             e.register(WORLD_M_VECTOR_TO_POINT, |_, _| Ret::default());
             e.register(WORLD_M_NI_GET, |_, _| ret(0x7000));
             e.register(WORLD_M_NI_POINT3_GET, |_, a| ret(0x8000 + a[1]));
-            let grow = e.register(WORLD_M_ARRAY_GROW, |_, _| Ret::default());
-            let _ = grow;
+            e.register(WORLD_M_ARRAY_GROW, |_, _| Ret::default());
             e.register(0x0096_ae90, |_, _| Ret::default());
             e.mem.set_u32(WORLD_M_CLASS_NAME_POINTER, 0x1234);
             let this = block(e, 0x100, &[0; 0x40]);
@@ -15643,22 +15638,8 @@ fn havok_world_m_get_viewer_strings() {
 
 // ---- bhkWheelConstraint ----
 
-const WHEEL_VTABLE: u32 = 0x010c_9a14;
 const WHEEL_COUNT: u32 = 0x0126_85e8;
-const WHEEL_CINFO_BLOCK_VTABLE: u32 = 0x010c_9af0;
 const WHEEL_DATA_CONSTRUCT: u32 = 0x00d4_edc0;
-const WHEEL_STREAMED_FIELDS: [(u32, u32); 10] = [
-    (0x20, 0x40),
-    (0x60, 0x40),
-    (0xd0, 0x30),
-    (0x100, 0x30),
-    (0x140, 0x10),
-    (0x150, 0x10),
-    (0xa4, 4),
-    (0xa8, 4),
-    (0xb0, 4),
-    (0xb4, 4),
-];
 const CONSTRAINT_CONSTRUCT: u32 = 0x00c8_7c30;
 const CONSTRAINT_COUNT: u32 = 0x0126_8188;
 const CONSTRAINT_HEAP_ALLOCATE: u32 = 0x00aa_13e0;
@@ -15944,7 +15925,6 @@ fn havok_wheel_constraint_save_binary() {
 
 // ---- bhkUnaryAction ----
 
-const UA_VTABLE: u32 = 0x0102_009c;
 const UA_COUNT: u32 = 0x0126_8118;
 const UA_ACTION_DESTRUCT: u32 = 0x00c8_7970;
 const UA_ACTION_COPY_CINFO: u32 = 0x00c8_79e0;
@@ -16220,7 +16200,6 @@ fn havok_unary_action_get_viewer_strings() {
 
 // ---- bhkTriangleShape ----
 
-const TS_VTABLE: u32 = 0x010c_a3f4;
 const TS_COUNT_TRIANGLE: u32 = 0x0126_8660;
 const TS_COUNT_SHAPE: u32 = 0x0126_80f8;
 const TS_COUNT_SPHERE_REP: u32 = 0x0126_8274;
@@ -16235,7 +16214,6 @@ const TS_COPY_VECTOR: u32 = 0x004b_4db0;
 const TS_REMOVE_REFERENCE: u32 = 0x00c9_05b0;
 const TS_VIEWER_STRING: u32 = 0x00a7_d330;
 const TS_CLASS_TEXT: u32 = 0x0126_8664;
-const TS_HK_TRIANGLE_VTABLE: u32 = 0x010c_749c;
 const TS_DEFAULT_RADIUS: u32 = 0x010c_72bc;
 const TS_HK_DEFAULT_RADIUS: u32 = 0x011b_153c;
 const TS_OPERATOR_NEW: u32 = 0x00aa_13e0;
@@ -16245,7 +16223,6 @@ const TS_CLONE_LOCK: u32 = 0x00c8_76f0;
 const TS_CLONE_UNLOCK: u32 = 0x00c8_7700;
 const TS_POOL_ALLOCATE: u32 = 0x00aa_3e40;
 const TS_POOL_FREE: u32 = 0x00aa_4060;
-const TS_POOL: u32 = 0x011f_6238;
 const TS_SIZED_DELETE: u32 = 0x00aa_1460;
 const TS_SLOT_B4: u32 = 0x0e05_0100;
 const TS_SLOT_C4: u32 = 0x0e05_0101;
@@ -16615,7 +16592,6 @@ fn havok_triangle_shape_get_viewer_strings() {
 
 // ---- bhkTriSampledHeightFieldBvTreeShape ----
 
-const HF_VTABLE: u32 = 0x0104_dac4;
 const HF_COUNT_TRI: u32 = 0x0126_834c;
 const HF_COUNT_SHAPE: u32 = 0x0126_80f8;
 const HF_COUNT_BV_TREE: u32 = 0x0126_82cc;
@@ -16625,7 +16601,6 @@ const HF_BASE_COPY_MEMBERS: u32 = 0x00ca_4e50;
 const HF_BASE_LOAD: u32 = 0x00ca_4ec0;
 const HF_BASE_SAVE: u32 = 0x00ca_4f80;
 const HF_BASE_GET_VIEWER: u32 = 0x00ca_5190;
-const HF_CHILD_SOURCE: u32 = 0x00d2_6450;
 const HF_CINFO_CONSTRUCT: u32 = 0x0062_2490;
 const HF_REMOVE_REFERENCE: u32 = 0x00c9_05b0;
 const HF_HK_HEIGHT_FIELD_CONSTRUCT: u32 = 0x00d2_48a0;
@@ -16634,7 +16609,6 @@ const HF_HK_TREE_CONSTRUCT: u32 = 0x00d2_6b50;
 const HF_FLOAT_TO_INT: u32 = 0x00ec_62c0;
 const HF_VIEWER_STRING: u32 = 0x00a7_d330;
 const HF_CLASS_TEXT: u32 = 0x0126_8350;
-const HF_HK_HEIGHT_FIELD_VTABLE: u32 = 0x010c_853c;
 const HF_COLLECTION_FLOAT: u32 = 0x0101_6248;
 const HF_ONE_DOUBLE: u32 = 0x0101_2070;
 const HF_ZERO: u32 = 0x0101_1d78;
@@ -16869,11 +16843,18 @@ fn hf_collide(e: &mut Engine, c: &Case) -> Vec<u32> {
         }
     }
     let count = if c.word(1) & 1 != 0 { 2 } else { 1 };
+    // The sphere's x and z: the swept floats, or exactly on the grid's edge (index 9 of 10).
+    let (x, z) = match c.word(4) {
+        1 => (9.5f32, 5.5f32),
+        2 => (3.5, 9.5),
+        3 => (9.5, 9.5),
+        _ => (c.f32(2), c.f32(3)),
+    };
     let spheres = e.mem.alloc(0x20);
     for n in 0..count {
-        e.mem.set_f32(spheres + 0x10 * n, c.f32(2));
+        e.mem.set_f32(spheres + 0x10 * n, x);
         e.mem.set_f32(spheres + 0x10 * n + 4, 0.5);
-        e.mem.set_f32(spheres + 0x10 * n + 8, c.f32(3));
+        e.mem.set_f32(spheres + 0x10 * n + 8, z);
         e.mem.set_f32(spheres + 0x10 * n + 0xc, 0.25);
     }
     let input = e.mem.alloc(8);
@@ -16898,9 +16879,10 @@ fn havok_hf_collide_spheres() {
         Input::Of(&[0, 1, 2, 3]),
         Input::F32Swept(0x4060_0000),
         Input::F32Swept(0x40b0_0000),
+        Input::Of(&[0, 1, 2, 3]),
     ])
     .max_cases(200)
-    .setup(|e, c| hf_collide(e, c))
+    .setup(hf_collide)
     .run()
     .assert_same();
 }
@@ -17058,7 +17040,6 @@ fn havok_hf_get_viewer_strings() {
 
 // ---- bhkWorldObject ----
 
-const WO_SERIALIZABLE_VTABLE: u32 = 0x0103_0394;
 const WO_SERIALIZABLE_COUNT: u32 = 0x0126_810c;
 const WO_SERIALIZABLE_DESTRUCT: u32 = 0x00c8_77b0;
 const WO_SERIALIZABLE_KILL: u32 = 0x00c8_76a0;
@@ -17079,24 +17060,19 @@ const WO_RTTI_LINKED_SECOND: u32 = 0x0126_82dc;
 const WO_MOPP_CONSTRUCT: u32 = 0x00cc_a4e0;
 const WO_STREAM_PREPARE: u32 = 0x00a6_45b0;
 const WO_SWAP_HK_ARRAY: u32 = 0x00cf_0930;
-const WO_DISPLAY_SIZE: u32 = 0xac;
 const WO_DISPLAY_CONSTRUCT: u32 = 0x00a5_ecb0;
 const WO_STRING_CREATE: u32 = 0x00a5_b690;
 const WO_SET_NAME: u32 = 0x00a5_b950;
-const WO_DISPLAY_NAME: u32 = 0x010c_4420;
 const WO_EMPTY_STRING: u32 = 0x0109_b220;
 const WO_FILTER_COLOR: u32 = 0x00c8_4470;
 const WO_FILTER_VIEWER: u32 = 0x00c8_49b0;
 const WO_CLASS_NAME: u32 = 0x0126_8110;
-const WO_LINKED_FORMAT: u32 = 0x010c_59e4;
-const WO_LINKED_NAME: u32 = 0x0105_c390;
 const WO_NI_VIEWER: u32 = 0x00a7_d330;
 const WO_NI_VIEWER_TEXT: u32 = 0x00a7_d5e0;
 const WO_FORMAT_TEXT: u32 = 0x0040_6d00;
 const WO_INTERLOCKED_INC: u32 = 0x00fd_f1c0;
 const WO_INTERLOCKED_DEC: u32 = 0x00fd_f1c4;
 const WO_HEAP_ALLOCATE: u32 = 0x00aa_13e0;
-const WO_GET_PROPERTY: u32 = 0x00c6_d840;
 const WO_REMOVE_PROPERTY: u32 = 0x00cd_2a50;
 const WO_ADD_PROPERTY: u32 = 0x00cd_2be0;
 
@@ -17453,8 +17429,7 @@ fn havok_world_object_create_display_geometry() {
             e.mem.set_u32(node + 8, 5);
             node
         } else {
-            let node = e.mem.alloc(0x20);
-            node
+            e.mem.alloc(0x20)
         };
         vec![this, node]
     })
@@ -17601,9 +17576,7 @@ fn havok_world_object_get_viewer_strings() {
 
 // ---- bhkTransformShape ----
 
-const TR_VTABLE: u32 = 0x0106_6d44;
 const TR_COUNT_TRANSFORM: u32 = 0x0126_81b0;
-const TR_COUNT_SHAPE: u32 = 0x0126_80f8;
 const TR_SERIALIZABLE_KILL: u32 = 0x00c8_76a0;
 const TR_SHAPE_DESTRUCT: u32 = 0x00c8_4c50;
 const TR_JUMP_TARGET: u32 = 0x00c8_4dc0;
@@ -17624,8 +17597,6 @@ const TR_SHAPE_LINK: u32 = 0x00c8_4e50;
 const TR_SHAPE_GET_VIEWER: u32 = 0x00c8_51c0;
 const TR_DEFAULT_TRANSFORM: u32 = 0x0126_8370;
 const TR_CLASS_TEXT: u32 = 0x0126_81b4;
-const TR_POSITION_NAME: u32 = 0x010c_6050;
-const TR_ROTATION_NAME: u32 = 0x010c_604c;
 const TR_MATRIX_TO_ROTATION: u32 = 0x0062_4b10;
 const TR_COPY_POINT: u32 = 0x0045_8620;
 const TR_HK_TRANSFORM_CONSTRUCT: u32 = 0x00cf_5990;
@@ -17635,14 +17606,12 @@ const TR_NODE_CONSTRUCT: u32 = 0x00a5_ecb0;
 const TR_FIXED_STRING_CREATE: u32 = 0x00a5_b690;
 const TR_SET_NAME: u32 = 0x00a5_b950;
 const TR_EMPTY_FIXED_STRING: u32 = 0x0109_b220;
-const TR_NODE_NAME: u32 = 0x010c_3f4c;
 const TR_INTERLOCKED_INC: u32 = 0x00fd_f1c0;
 const TR_INTERLOCKED_DEC: u32 = 0x00fd_f1c4;
 const TR_VIEWER_STRING: u32 = 0x00a7_d330;
 const TR_POINT3_VIEWER: u32 = 0x00a5_9af0;
 const TR_MATRIX3_VIEWER: u32 = 0x00a5_98f0;
 const TR_POOL_ALLOCATE: u32 = 0x00aa_3e40;
-const TR_POOL: u32 = 0x011f_6238;
 const TR_CLONE_LOCK: u32 = 0x00c8_76f0;
 const TR_CLONE_UNLOCK: u32 = 0x00c8_7700;
 const TR_SLOT_B4: u32 = 0x0e08_00b4;

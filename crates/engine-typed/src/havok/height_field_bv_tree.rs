@@ -160,9 +160,10 @@ fn read_vec4(e: &Engine, address: u32) -> Vec4 {
     ]
 }
 
-fn write_vec4(e: &mut Engine, address: u32, value: Vec4) {
-    for (index, lane) in value.into_iter().enumerate() {
-        e.mem.set_u32(address + 4 * index as u32, lane);
+fn write_vec4(e: &mut Engine, mut address: u32, value: Vec4) {
+    for lane in value {
+        e.mem.set_u32(address, lane);
+        address += 4;
     }
 }
 
@@ -479,7 +480,7 @@ pub fn create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) -> u32 {
 /// `+0xC`.
 pub fn kill_cinfo(e: &mut Engine, this: Ptr, flag: u32) {
     let saved = enter_scope(e);
-    if flag as u8 != 0 {
+    if flag & 0xff != 0 {
         let cinfo = e.mem.u32(this.addr() + 0xc);
         if cinfo != 0 {
             let heap = allocator(e);

@@ -448,7 +448,7 @@ pub fn release_child(e: &mut Engine, this: Ptr) {
 /// reference count (`+4`, `InterlockedIncrement`) of the child's Havok object (when it
 /// exists), otherwise releases it (`00c8c770`); then `bhkShape::Link` with the same word.
 pub fn link(e: &mut Engine, this: Ptr, flag: u32) {
-    if flag as u8 != 0 {
+    if flag & 0xff != 0 {
         let child = child_object(e, this);
         if child != 0 {
             e.call(INTERLOCKED_INCREMENT, &args![child + 4]);
@@ -519,9 +519,10 @@ pub fn create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) -> u32 {
     e.mem.set_u8(created.addr(), missing as u8);
     if missing {
         let raw = e.call(POOL_ALLOCATE, &args![POOL, 0x60u32]).u32();
-        let adjust = 0x10 - (raw as u8 & 0xf);
-        let aligned = raw.wrapping_add(adjust as u32);
-        e.mem.set_u8(aligned.wrapping_sub(1), adjust);
+        let adjust = 0x10 - (raw & 0xf);
+        let aligned = raw.wrapping_add(adjust);
+        #[allow(clippy::cast_possible_truncation)] // The alignment is 1 to 16.
+        e.mem.set_u8(aligned.wrapping_sub(1), adjust as u8);
         let cinfo = e.call(CINFO_CONSTRUCT, &args![aligned]).u32();
         let has_shape = e.mem.u32(this.addr() + 8) != 0;
         e.mem.set_u32(this.addr() + 0xc, cinfo);

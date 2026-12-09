@@ -329,7 +329,7 @@ pub fn release_linked(e: &mut Engine, this: Ptr) {
 /// object's `+0xC`; with it clear, runs virtual slot 0xA0, `00c85b00` and stores 0 there
 /// instead. Then `bhkRefObject::Link` (`00c87c90`) on `(this, flag word)`.
 pub fn link(e: &mut Engine, this: Ptr, flag: u32) {
-    let owner = if flag as u8 != 0 {
+    let owner = if flag & 0xff != 0 {
         let linked = linked_object(e, this.addr());
         if linked != 0 {
             e.call(INTERLOCKED_INCREMENT, &args![linked + 4]);
@@ -423,7 +423,7 @@ pub fn set_filter_group(e: &mut Engine, this: Ptr, group: u32) {
 /// when there is a Havok object, then runs virtual slot 0xC4 of `this`.
 pub fn set_filter_flag(e: &mut Engine, this: Ptr, flag: u32) {
     let current = filter_word(e, this.addr());
-    let value = if flag as u8 == 0 {
+    let value = if flag & 0xff == 0 {
         current | 0x4000
     } else {
         current & 0xffff_bfff
