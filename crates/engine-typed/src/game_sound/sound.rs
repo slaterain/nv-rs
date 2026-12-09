@@ -1485,6 +1485,18 @@ pub fn open_ogg(e: &mut Engine, this: Ptr) -> u32 {
     e.call(SET_OPENED, &args![this, 1u32]).u32()
 }
 
+// Typed from 00af2230
+/// A close callback for a file (`cdecl`; no caller or vtable entry in the exe): -1 for no
+/// file; otherwise `BSFile::Close`, its deleting destructor (slot 0 with 1), and 0.
+pub fn close_callback(e: &mut Engine, file: u32) -> i32 {
+    if file == 0 {
+        return -1;
+    }
+    e.call(CLOSE_FILE, &args![file]);
+    e.vcall(file, 0, &[1]);
+    0
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1520,5 +1532,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_f090, place(Ptr, f32, f32, f32)),
         entry!(0x00ae_d990, update_position(Ptr)),
         entry!(0x00ae_bff0, open_ogg(Ptr) -> u32),
+        entry!(0x00af_2230, close_callback(u32) -> i32),
     ]
 }

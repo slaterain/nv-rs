@@ -1235,3 +1235,22 @@ fn game_sound_00aebff0() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn game_sound_00af2230() {
+    Diff::new(entry!(
+        0x00af2230,
+        game_sound::sound::close_callback(u32) -> i32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[Input::Of(&[0, PAGE + 0x1700])])
+    .setup(|e, case| {
+        world(e);
+        e.mem.set_u32(PAGE + 0x1700, VTABLE);
+        e.register(0x00af_fd10, |_, _| ret(0));
+        e.register(STUBS, |_, a| ret(a[0]));
+        vec![case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
