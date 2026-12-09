@@ -40,7 +40,7 @@ const MAGIC_PROJECTILE_DESTRUCT: u32 = 0x0081_de70;
 /// (the destructor body), freeing the memory (`00401030`) when bit 0 of `flags` is set.
 /// Returns `this`.
 pub fn fn_0081db60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0081db90(e, this);
+    e.call(0x0081_db90, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

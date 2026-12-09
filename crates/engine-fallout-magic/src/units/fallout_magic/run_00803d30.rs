@@ -92,7 +92,7 @@ pub fn fn_00803d30(
         && node != 0
         && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
     {
-        fn_00803e80(e, this, 0x80);
+        e.call(0x0080_3e80, &args![this, 0x80u32]);
     }
     this
 }
@@ -148,7 +148,7 @@ const FREE: u32 = 0x0040_1030;
 /// flags): runs the destructor body (`00803ed0`) and frees `this`
 /// (`00401030`) when bit 0 of the flags is set. Returns `this`.
 pub fn fn_00803ea0(e: &mut Engine, this: Ptr<ActiveEffect>, flags: u32) -> Ptr<ActiveEffect> {
-    fn_00803ed0(e, this);
+    e.call(0x0080_3ed0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
