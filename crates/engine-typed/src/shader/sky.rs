@@ -260,6 +260,7 @@ pub fn setup_geometry(e: &mut Engine, _unused_this: Ptr, geometry: u32) -> bool 
 /// 0x23a, 2 and 4 give 0x239, every other value 0x23c). Then, unless the byte at `011f941e` is
 /// set, types 0, 3 and 4 add a second pass: 0x2d3, 0x2d4 and 0x2d5. Answers the array (+0x3c,
 /// read again).
+#[allow(clippy::too_many_arguments)]
 pub fn get_render_passes(
     e: &mut Engine,
     this: Ptr,

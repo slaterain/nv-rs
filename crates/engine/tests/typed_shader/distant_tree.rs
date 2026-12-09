@@ -58,39 +58,46 @@ fn distant_tree_rtti() {
     .assert_same();
 }
 
+/// The clone and create world: the allocation (a block or none), the constructor and the
+/// member copy stood in.
+fn clone_world(e: &mut Engine, case: &Case) {
+    world(e);
+    let block = if case.word(0) != 0 { OBJECT } else { 0 };
+    e.register_double(0x00aa_13e0, move |_, a| {
+        ret(if block == 0 { 0 } else { a[0] })
+    });
+    e.register(0x00bb_7170, |_, a| ret(a[0]));
+    e.register(0x00ba_8b10, |_, _| Ret::default());
+}
+
 #[test]
 fn distant_tree_clone_and_create() {
-    // The allocation succeeds or fails; the clone's constructor answers the block.
-    for create in [0x00bb_7210u32, 0x00bb_7300] {
-        let typed: (u32, AbiFn) = if create == 0x00bb_7210 {
-            entry!(
-                0x00bb_7210,
-                shader::distant_tree::create_clone(Ptr<_>, u32) -> u32
-            )
-        } else {
-            entry!(0x00bb_7300, shader::distant_tree::create_object() -> u32)
-        };
-        Diff::new(typed)
-            .common()
-            .inputs(&[Input::Flag])
-            .setup(move |e, case| {
-                world(e);
-                let block = if case.word(0) != 0 { OBJECT } else { 0 };
-                e.register_double(0x00aa_13e0, move |_, a| {
-                    ret(if block == 0 { 0 } else { a[0] })
-                });
-                e.register(0x00bb_7170, |_, a| ret(a[0]));
-                e.register(0x00ba_8b10, |_, _| Ret::default());
-                let this = e.mem.alloc(0x68);
-                if create == 0x00bb_7210 {
-                    vec![this, 0x55]
-                } else {
-                    Vec::new()
-                }
-            })
-            .run()
-            .assert_same();
-    }
+    // The allocation succeeds or fails.
+    Diff::new(entry!(
+        0x00bb_7210,
+        shader::distant_tree::create_clone(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        clone_world(e, case);
+        let this = e.mem.alloc(0x68);
+        vec![this, 0x55]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00bb_7300,
+        shader::distant_tree::create_object() -> u32
+    ))
+    .common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        clone_world(e, case);
+        Vec::new()
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]

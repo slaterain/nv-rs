@@ -47,6 +47,7 @@ pub fn register_streamables(e: &mut Engine, this: Ptr, stream: u32) -> u32 {
 
 // Typed from 00ba8a90
 /// `thiscall(object, six unread words)`: `GetRenderPasses`'s empty answer, 0.
+#[allow(clippy::too_many_arguments)]
 pub fn get_render_passes(
     _e: &mut Engine,
     _this: Ptr,

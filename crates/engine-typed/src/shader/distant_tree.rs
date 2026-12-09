@@ -88,6 +88,7 @@ fn copy(bits: u32) -> u32 {
 /// Six words (an instance index, the position, an angle and a scale): fills instance `index` of
 /// `pInstancesA` with the position, the scale (+0xc), and the angle's cosine (+0x10) and sine
 /// (+0x14) from the C runtime, each stored as a float.
+#[allow(clippy::too_many_arguments)]
 pub fn fill_instance(
     e: &mut Engine,
     this: Ptr,
@@ -156,6 +157,7 @@ fn alpha_body<R: Real>(e: &mut Engine, geometry: u32, fade: u32) -> u32 {
 /// byte +6 cleared) and is answered. Otherwise, when the key (`state << 8 | word`) differs from
 /// the last state, the pass list is made, emptied and given pass 0x236 (its first pass's byte +6
 /// set to 10), and the key kept; the pass list is answered.
+#[allow(clippy::too_many_arguments)]
 pub fn get_render_passes(
     e: &mut Engine,
     this: Ptr,

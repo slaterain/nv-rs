@@ -269,6 +269,52 @@ fn sky_property_clone() {
 }
 
 #[test]
+fn sky_property_copy_members() {
+    // The blend texture and base map old values none / same / other.
+    Diff::new(entry!(
+        0x00ba_e980,
+        shader::sky_property::copy_members(Ptr<_>, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        stand_ins(e);
+        let this = property(e);
+        let clone = property(e);
+        let shared = e.mem.alloc(0x10);
+        set(e, shared + 4, 2);
+        for (index, at) in [0x80u32, 0x70].into_iter().enumerate() {
+            let source = match case.word(index) {
+                0 => 0,
+                1 => shared,
+                _ => {
+                    let other = e.mem.alloc(0x10);
+                    set(e, other + 4, 1);
+                    other
+                }
+            };
+            set(e, this + at, source);
+            let target = match case.word(index) {
+                0 => 0,
+                1 => shared,
+                _ => {
+                    let other = e.mem.alloc(0x10);
+                    set(e, other + 4, 3);
+                    other
+                }
+            };
+            set(e, clone + at, target);
+        }
+        set(e, this + 0x84, 0x7f80_0001);
+        set(e, this + 0x8c, 4);
+        set(e, this + 0x7c, 7);
+        vec![this, clone, 0x44]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn sky_property_load_save() {
     // The stream word read: a word the reader answers; the cloud type.
     Diff::new(entry!(

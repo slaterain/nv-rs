@@ -198,23 +198,20 @@ fn effects_setup() {
 #[test]
 fn effects_forward_to_effect_0() {
     // The array at +0xc; its effect 0's slot +0x18 is a stand-in answering 0.
-    Diff::new((
-        0x00ba_a210,
-        shader::effects::forward_to_effect_0_entry as AbiFn,
-    ))
-    .common()
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        world(e);
-        let o = e.mem.alloc(0x30);
-        let list = e.mem.alloc(4);
-        let target = effect(e, 8);
-        set(e, list, target);
-        set(e, o + 0xc, list);
-        vec![o]
-    })
-    .run()
-    .assert_same();
+    Diff::new((0x00ba_a210, shader::effects::forward_to_effect_0 as AbiFn))
+        .common()
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            world(e);
+            let o = e.mem.alloc(0x30);
+            let list = e.mem.alloc(4);
+            let target = effect(e, 8);
+            set(e, list, target);
+            set(e, o + 0xc, list);
+            vec![o]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]

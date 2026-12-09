@@ -55,6 +55,7 @@ pub fn tall_grass_set_fields(e: &mut Engine, this: Ptr, value: u32, flag: u8) {
 // Typed from 00baa700
 /// Slot 21 of the class's vtable, seven words of which only the fourth is read: the object at
 /// +0x1c gets its slot +0x24 with that word's +0x10. Answers 0.
+#[allow(clippy::too_many_arguments)]
 pub fn tall_grass_pass_word(
     e: &mut Engine,
     this: Ptr,

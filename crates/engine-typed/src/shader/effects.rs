@@ -106,7 +106,7 @@ pub fn effect_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// free when bit 0 of `flags` is set. Answers `this`.
 pub fn property_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00ba_a0e0, property_destroy(e, this));
-    if flags as u8 & 1 != 0 {
+    if super::low8(flags) & 1 != 0 {
         e.call(FREE_SIZED, &args![this, 0x60u32]);
     }
     this
@@ -144,16 +144,11 @@ pub fn effect_setup(e: &mut Engine, this: Ptr, manager: u32, _unused_1: u32) {
 
 // Typed from 00baa210
 /// Slot 6 of the effect's vtable: a tail jump to slot 6 (+0x18) of effect 0 of the array at +0xc;
-/// its registers are this function's result.
-pub fn forward_to_effect_0(e: &mut Engine, this: Ptr) -> engine_core::abi::Ret {
+/// its registers are this function's result. The uniform form takes `this`.
+pub fn forward_to_effect_0(e: &mut Engine, a: &[u32]) -> engine_core::abi::Ret {
+    let this: Ptr = Ptr::new(a[0]);
     let effect = e.mem.u32(e.mem.u32(this.addr() + 0xc));
     e.vcall(effect, 0x18, &args![])
-}
-
-/// The uniform-form entry of [`forward_to_effect_0`]: `this`; the tail call's registers pass
-/// through.
-pub fn forward_to_effect_0_entry(e: &mut Engine, a: &[u32]) -> engine_core::abi::Ret {
-    forward_to_effect_0(e, Ptr::new(a[0]))
 }
 
 /// `1 / size`, the size read unsigned (`FILD`, plus 2^32 when negative), stored as a `float`:
