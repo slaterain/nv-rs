@@ -37,6 +37,8 @@ mod misc;
 mod particle_property;
 #[path = "typed_shader/sky.rs"]
 mod sky;
+#[path = "typed_shader/sky_property.rs"]
+mod sky_property;
 #[path = "typed_shader/tall_grass.rs"]
 mod tall_grass;
 #[path = "typed_shader/tasks.rs"]

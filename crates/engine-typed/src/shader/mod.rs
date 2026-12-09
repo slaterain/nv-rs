@@ -48,6 +48,7 @@ pub mod misc;
 pub mod particle_property;
 pub mod shadow_maps;
 pub mod sky;
+pub mod sky_property;
 pub mod state;
 pub mod tall_grass;
 pub mod tasks;
@@ -407,6 +408,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ba_e7b0,
             sky::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
         ),
+        // The sky shader property's own methods.
+        entry!(0x00ba_ea50, sky_property::load_binary(Ptr<_>, u32)),
+        entry!(0x00ba_eb80, sky_property::construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_ec70, sky_property::get_rtti(Ptr<_>) -> u32),
+        entry!(0x00ba_ec90, sky_property::destroy(Ptr<_>)),
+        entry!(0x00ba_ee40, sky_property::create_object() -> u32),
+        entry!(
+            0x00ba_eeb0,
+            sky_property::delete_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(0x00ba_e980, sky_property::copy_members(Ptr<_>, u32, u32)),
+        entry!(0x00ba_eb00, sky_property::save_binary(Ptr<_>, u32)),
+        entry!(0x00ba_ec80, sky_property::set_clamp_mode(Ptr<_>, u32)),
+        entry!(0x00ba_edc0, sky_property::create_clone(Ptr<_>, u32) -> u32),
+        entry!(0x00ba_eee0, sky_property::get_viewer_strings(Ptr<_>, u32)),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
