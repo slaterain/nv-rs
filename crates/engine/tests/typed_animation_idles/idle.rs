@@ -12,135 +12,13 @@
 //! anim action, the two-byte strings and the log, each logged with its words.
 
 use super::{
-    block, dirty, idle_world, log_call, ret, runtime_stand_ins, Runtime, ADD_ANIMATION_ANSWER,
-    ADD_ON_ANSWER, ANIM_ACTION, ANIM_OBJECT, GATE_OBJECT, HELD_ANSWER, IDLE_FORM_BYTE_ANSWER,
-    IDLE_FORM_WORD_ANSWER, IDLE_SEQUENCE_ANSWER, LOAD_IDLE_KF_ANSWER, LOAD_KF_ANSWER,
-    START_GROUP_ANSWER, VTABLE_ANIM_IDLE, VT_FN,
+    actor_at, animation_at, block, dirty, idle_at, idle_form_at, loaded_world, vtable, world_for,
+    Runtime, ADD_ANIMATION_ANSWER, ANIM_ACTION, GATE_OBJECT, HELD_ANSWER, IDLE_FORM_BYTE_ANSWER,
+    IDLE_FORM_WORD_ANSWER, IDLE_SEQUENCE_ANSWER, START_GROUP_ANSWER, VTABLE_ANIM_IDLE,
 };
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::animation::idle;
-
-/// The actor's vtable slot the tests answer: the animation (+0x1e4).
-const SLOT_ACTOR_ANIMATION: u32 = 0x1e4;
-/// The process's slot the anim action getter vcalls (+0x3e4) and the held object's (+0x3e8).
-const SLOT_PROCESS_ACTION: u32 = 0x3e4;
-const SLOT_PROCESS_HELD_OBJECT: u32 = 0x3e8;
-/// The name slot of an `NiObjectNET` (+0x14) and a parent's detach child (+0xe8).
-const SLOT_MODEL_NAME: u32 = 0x14;
-const SLOT_DETACH_CHILD: u32 = 0xe8;
-/// The add-on's kind-of slots (`ShadowSceneNode::RemoveObject` asks).
-const SLOT_IS_NODE: u32 = 0xc;
-const SLOT_IS_TRISHAPE: u32 = 0x1c;
-
-/// A stand-in vtable of `slots` bytes at a fresh block, every slot its `VT_FN` answer.
-fn vtable(e: &mut Engine, slots: u32) -> u32 {
-    let vt = e.mem.alloc(slots.max(4));
-    for slot in (0..slots).step_by(4) {
-        e.mem.set_u32(vt + slot, VT_FN + slot);
-    }
-    vt
-}
-
-/// The vtable slots' answers: the actor's animation (the word after its slot at +0x1e8), the
-/// process's anim action, a name (the word at +4), a detach, the kind-of tests of an add-on
-/// (the node and the tri-shape, both no), and the process's held object, each logged.
-fn vtable_answers(e: &mut Engine) {
-    e.register(VT_FN + SLOT_ACTOR_ANIMATION, |e, a| {
-        log_call(e, VT_FN + SLOT_ACTOR_ANIMATION, a);
-        ret(e.mem.u32(a[0] + 0x1e8))
-    });
-    e.register(VT_FN + SLOT_PROCESS_ACTION, |e, a| {
-        log_call(e, VT_FN + SLOT_PROCESS_ACTION, a);
-        ret(e.mem.u32(ANIM_ACTION))
-    });
-    e.register(VT_FN + SLOT_MODEL_NAME, |e, a| {
-        log_call(e, VT_FN + SLOT_MODEL_NAME, a);
-        ret(e.mem.u32(a[0] + 4))
-    });
-    e.register(VT_FN + SLOT_DETACH_CHILD, |e, a| {
-        log_call(e, VT_FN + SLOT_DETACH_CHILD, a);
-        ret(0)
-    });
-    e.register(VT_FN + SLOT_IS_NODE, |e, a| {
-        log_call(e, VT_FN + SLOT_IS_NODE, a);
-        ret(0)
-    });
-    e.register(VT_FN + SLOT_IS_TRISHAPE, |e, a| {
-        log_call(e, VT_FN + SLOT_IS_TRISHAPE, a);
-        ret(0)
-    });
-    e.register(VT_FN + SLOT_PROCESS_HELD_OBJECT, |e, a| {
-        log_call(e, VT_FN + SLOT_PROCESS_HELD_OBJECT, a);
-        ret(e.mem.u32(HELD_ANSWER))
-    });
-}
-
-/// An actor whose vtable answers the animation slot with `animation`, its process at +0x68
-/// whose vtable answers the anim action slot.
-fn actor_at(e: &mut Engine, animation: u32) -> u32 {
-    let vt = vtable(e, 0x240);
-    let process_vt = vtable(e, 0x400);
-    let actor = e.mem.alloc(0x240);
-    e.mem.set_u32(actor, vt);
-    e.mem.set_u32(actor + 0x1e8, animation);
-    let process = e.mem.alloc(0x400);
-    e.mem.set_u32(process, process_vt);
-    e.mem.set_u32(actor + 0x68, process);
-    actor
-}
-
-/// The idle form: an embedded name object at +0x18 (its vtable pointer sits at +0x18 itself,
-/// the exe's `mov eax,[form+0x18]; mov edx,[eax+0x14]; call edx` with `this = form+0x18`),
-/// whose name slot answers with the word at +4.
-fn idle_form_at(e: &mut Engine, name: u32) -> u32 {
-    let vt = vtable(e, 0x20);
-    let form = e.mem.alloc(0x40);
-    e.mem.set_u32(form + 0x18, vt);
-    e.mem.set_u32(form + 0x1c, name);
-    form
-}
-
-/// An `Animation` whose manager at +0xd8 holds the palette at +0x78, for the add-ons' palette
-/// adds.
-fn animation_at(e: &mut Engine) -> u32 {
-    let animation = e.mem.alloc(0x13c);
-    let manager = e.mem.alloc(0x80);
-    let palette = e.mem.alloc(0x10);
-    e.mem.set_u32(animation + 0xd8, manager);
-    e.mem.set_u32(manager + 0x78, palette);
-    animation
-}
-
-/// The world the idle tests share: the pages, the stand-ins and the vtable answers, and the
-/// constructor's answers left clear (no KF, no animation objects, no add-ons).
-fn world_for(e: &mut Engine) {
-    idle_world(e);
-    runtime_stand_ins(e);
-    vtable_answers(e);
-}
-
-/// The idle form's and the loader's answers: two animation objects, an add-on and a KF model,
-/// each with the counts its releases decrement (above the destructor's slot).
-fn loaded_world(e: &mut Engine, kf: u32) -> (u32, u32, u32, u32, u32, u32) {
-    let vt = vtable(e, 0x20);
-    let object_a = e.mem.alloc(0x40);
-    let object_b = e.mem.alloc(0x40);
-    let add_on = e.mem.alloc(0x20);
-    let kf_model = e.mem.alloc(0x20);
-    let name = e.mem.alloc(0x10);
-    e.mem.set_u32(object_a, vt);
-    e.mem.set_u32(object_b, vt);
-    e.mem.set_u32(add_on + 4, 2);
-    e.mem.set_u32(kf_model + 0xc, 2);
-    e.mem.set_u32(kf_model + 0x10, 2);
-    e.mem.set_u32(ANIM_OBJECT, object_a);
-    e.mem.set_u32(ANIM_OBJECT + 4, object_b);
-    e.mem.set_u32(ADD_ON_ANSWER, add_on);
-    e.mem.set_u32(LOAD_KF_ANSWER, kf);
-    e.mem.set_u32(LOAD_IDLE_KF_ANSWER, kf);
-    (object_a, object_b, add_on, kf_model, name, kf)
-}
 
 // ---- The constructor ----
 
@@ -229,20 +107,6 @@ fn constructor_without_an_actor() {
 }
 
 // ---- The destructor, the deleting destructors and the state moves ----
-
-/// An idle whose members are known: the state `flags`, the play type `play`, the actor
-/// `actor`, the sequence `sequence`, everything else nil (the unread members stay dirty).
-fn idle_at(e: &mut Engine, flags: u32, play: u32, sequence: u32, actor: u32) -> u32 {
-    let idle = dirty(e, 0x38);
-    for at in (0x8..0x38).step_by(4) {
-        e.mem.set_u32(idle + at, 0);
-    }
-    e.mem.set_u32(idle + 0x8, flags);
-    e.mem.set_u32(idle + 0xc, play);
-    e.mem.set_u32(idle + 0x18, sequence);
-    e.mem.set_u32(idle + 0x34, actor);
-    idle
-}
 
 /// Destroys an idle whose members are all nil: the detach's loop skips both add-on slots,
 /// the state is 1 so the loader does not drop the idle, and the actor is nil so the anim

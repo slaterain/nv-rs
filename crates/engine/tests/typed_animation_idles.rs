@@ -266,15 +266,21 @@ pub fn idle_world(e: &mut Engine) {
         (0x011f_9000, 0x1000),
         (0x0120_2000, 0x1000),
         (0x0123_4000, 0x1000),
+        (0x0102_4000, 0x1000),
         (0x00fd_f000, 0x1000),
     ] {
         e.map(page, size);
     }
     // The executable's data the typed code reads: the vtables (the `AnimIdle`'s two slots and
-    // the `NiRefObject`'s), the zero vector, the float and double constants.
+    // the `NiRefObject`'s), the zero vector, the float and double constants: the unset float
+    // (`01015f5c`), the negative FLT_MAX double (`010241b0`) the sequence update's unset tests
+    // read, and the 1000.0 the time scales' milliseconds divide by (`01017b70`).
     words(e, VTABLE_ANIM_IDLE, &[0x0049_6980, REF_OBJECT_DESTRUCTOR]);
     words(e, VTABLE_REF_OBJECT, &[0x0049_68e0, REF_OBJECT_DESTRUCTOR]);
     words(e, ZERO_VECTOR, &[0, 0, 0]);
+    e.mem.set_u32(0x0101_5f5c, 0xff7f_ffff);
+    e.mem.set_u64(0x0102_41b0, f64::from(f32::MIN).to_bits());
+    e.mem.set_f64(0x0101_7b70, 1000.0);
     // The import table: each slot its own address, so the indirect calls land on the
     // registered stand-ins below.
     for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
@@ -462,6 +468,178 @@ pub fn runtime_stand_ins(e: &mut Engine) {
     });
 }
 
+// The objects the idle runtime's tests build: stand-in vtables, actors with their processes,
+// idle forms, animations with their managers and palettes, and the idles themselves.
+
+/// The actor's vtable slot the tests answer: the animation (+0x1e4).
+pub const SLOT_ACTOR_ANIMATION: u32 = 0x1e4;
+/// The process's slot the anim action getter vcalls (+0x3e4) and the held object's (+0x3e8).
+pub const SLOT_PROCESS_ACTION: u32 = 0x3e4;
+pub const SLOT_PROCESS_HELD_OBJECT: u32 = 0x3e8;
+/// The name slot of an `NiObjectNET` (+0x14) and a parent's detach child (+0xe8).
+pub const SLOT_MODEL_NAME: u32 = 0x14;
+pub const SLOT_DETACH_CHILD: u32 = 0xe8;
+/// The add-on's kind-of slots (`ShadowSceneNode::RemoveObject` asks).
+pub const SLOT_IS_NODE: u32 = 0xc;
+pub const SLOT_IS_TRISHAPE: u32 = 0x1c;
+
+/// A stand-in vtable of `slots` bytes at a fresh block, every slot its `VT_FN` answer.
+pub fn vtable(e: &mut Engine, slots: u32) -> u32 {
+    let vt = e.mem.alloc(slots.max(4));
+    for slot in (0..slots).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+    }
+    vt
+}
+
+/// The vtable slots' answers: the actor's animation (the word after its slot at +0x1e8), the
+/// process's anim action, a name (the word at +4), a detach, the kind-of tests of an add-on
+/// (the node and the tri-shape, both no), and the process's held object, each logged.
+pub fn vtable_answers(e: &mut Engine) {
+    e.register(VT_FN + SLOT_ACTOR_ANIMATION, |e, a| {
+        log_call(e, VT_FN + SLOT_ACTOR_ANIMATION, a);
+        ret(e.mem.u32(a[0] + 0x1e8))
+    });
+    e.register(VT_FN + SLOT_PROCESS_ACTION, |e, a| {
+        log_call(e, VT_FN + SLOT_PROCESS_ACTION, a);
+        ret(e.mem.u32(ANIM_ACTION))
+    });
+    e.register(VT_FN + SLOT_MODEL_NAME, |e, a| {
+        log_call(e, VT_FN + SLOT_MODEL_NAME, a);
+        ret(e.mem.u32(a[0] + 4))
+    });
+    e.register(VT_FN + SLOT_DETACH_CHILD, |e, a| {
+        log_call(e, VT_FN + SLOT_DETACH_CHILD, a);
+        ret(0)
+    });
+    e.register(VT_FN + SLOT_IS_NODE, |e, a| {
+        log_call(e, VT_FN + SLOT_IS_NODE, a);
+        ret(0)
+    });
+    e.register(VT_FN + SLOT_IS_TRISHAPE, |e, a| {
+        log_call(e, VT_FN + SLOT_IS_TRISHAPE, a);
+        ret(0)
+    });
+    e.register(VT_FN + SLOT_PROCESS_HELD_OBJECT, |e, a| {
+        log_call(e, VT_FN + SLOT_PROCESS_HELD_OBJECT, a);
+        ret(e.mem.u32(HELD_ANSWER))
+    });
+}
+
+/// An actor whose vtable answers the animation slot with `animation`, its process at +0x68
+/// whose vtable answers the anim action slot.
+pub fn actor_at(e: &mut Engine, animation: u32) -> u32 {
+    let vt = vtable(e, 0x240);
+    let process_vt = vtable(e, 0x400);
+    let actor = e.mem.alloc(0x240);
+    e.mem.set_u32(actor, vt);
+    e.mem.set_u32(actor + 0x1e8, animation);
+    let process = e.mem.alloc(0x400);
+    e.mem.set_u32(process, process_vt);
+    e.mem.set_u32(actor + 0x68, process);
+    actor
+}
+
+/// The idle form: an embedded name object at +0x18 (its vtable pointer sits at +0x18 itself,
+/// the exe's `mov eax,[form+0x18]; mov edx,[eax+0x14]; call edx` with `this = form+0x18`),
+/// whose name slot answers with the word at +4.
+pub fn idle_form_at(e: &mut Engine, name: u32) -> u32 {
+    let vt = vtable(e, 0x20);
+    let form = e.mem.alloc(0x40);
+    e.mem.set_u32(form + 0x18, vt);
+    e.mem.set_u32(form + 0x1c, name);
+    form
+}
+
+/// An `Animation` whose manager at +0xd8 holds the palette at +0x78, for the add-ons' palette
+/// adds.
+pub fn animation_at(e: &mut Engine) -> u32 {
+    let animation = e.mem.alloc(0x13c);
+    let manager = e.mem.alloc(0x80);
+    let palette = e.mem.alloc(0x10);
+    e.mem.set_u32(animation + 0xd8, manager);
+    e.mem.set_u32(manager + 0x78, palette);
+    animation
+}
+
+/// The world the idle tests share: the pages, the stand-ins and the vtable answers, and the
+/// constructor's answers left clear (no KF, no animation objects, no add-ons).
+pub fn world_for(e: &mut Engine) {
+    idle_world(e);
+    runtime_stand_ins(e);
+    vtable_answers(e);
+}
+
+/// The C runtime's exit path, for a test whose flow reaches `atexit`: the lock table's
+/// sections (`_lock` and `_unlock` enter and leave one, so `__mtinitlocknum` never runs),
+/// the imports the sections go through, the thread's FLS getter (its block's cached
+/// `EncodePointer` and `DecodePointer` at +0x1f8 and +0x1fc are nil, so the pointers the
+/// exit table stores pass unchanged) and the exit table with the `_msize` its first entry
+/// asks.
+pub fn exit_path(e: &mut Engine) {
+    e.map(0x011c_2000, 0x1000);
+    for n in 0..0x24u32 {
+        e.mem.set_u32(0x011c_28a8 + 8 * n, 0x0e00_0000 + 0x20 * n);
+    }
+    e.register(0x00fd_f05c, |e, a| {
+        log(e, 0xf05c, a[0]);
+        ret(0)
+    });
+    e.register(0x00fd_f100, |e, a| {
+        log(e, 0xf100, a[0]);
+        ret(0)
+    });
+    e.register(0x00fd_f044, |_, _| ret(0x0e7f_0000));
+    let block = e.mem.alloc(0x200);
+    e.register_double(0x0e7f_0000, move |e, _| {
+        log(e, 0x1165, 0);
+        ret(block)
+    });
+    let table = e.mem.alloc(0x80);
+    e.mem.set_u32(0x0127_1a8c, table);
+    e.mem.set_u32(0x0127_1a88, table);
+    e.register(0x00ec_d31f, |e, a| {
+        log(e, 0xd31f, a[0]);
+        ret(0x80)
+    });
+}
+
+/// The idle form's and the loader's answers: two animation objects, an add-on and a KF model,
+/// each with the counts its releases decrement (above the destructor's slot).
+pub fn loaded_world(e: &mut Engine, kf: u32) -> (u32, u32, u32, u32, u32, u32) {
+    let vt = vtable(e, 0x20);
+    let object_a = e.mem.alloc(0x40);
+    let object_b = e.mem.alloc(0x40);
+    let add_on = e.mem.alloc(0x20);
+    let kf_model = e.mem.alloc(0x20);
+    let name = e.mem.alloc(0x10);
+    e.mem.set_u32(object_a, vt);
+    e.mem.set_u32(object_b, vt);
+    e.mem.set_u32(add_on + 4, 2);
+    e.mem.set_u32(kf_model + 0xc, 2);
+    e.mem.set_u32(kf_model + 0x10, 2);
+    e.mem.set_u32(ANIM_OBJECT, object_a);
+    e.mem.set_u32(ANIM_OBJECT + 4, object_b);
+    e.mem.set_u32(ADD_ON_ANSWER, add_on);
+    e.mem.set_u32(LOAD_KF_ANSWER, kf);
+    e.mem.set_u32(LOAD_IDLE_KF_ANSWER, kf);
+    (object_a, object_b, add_on, kf_model, name, kf)
+}
+
+/// An idle whose members are known: the state `flags`, the play type `play`, the sequence
+/// `sequence`, the actor `actor`, everything else nil (the unread members stay dirty).
+pub fn idle_at(e: &mut Engine, flags: u32, play: u32, sequence: u32, actor: u32) -> u32 {
+    let idle = dirty(e, 0x38);
+    for at in (0x8..0x38).step_by(4) {
+        e.mem.set_u32(idle + at, 0);
+    }
+    e.mem.set_u32(idle + 0x8, flags);
+    e.mem.set_u32(idle + 0xc, play);
+    e.mem.set_u32(idle + 0x18, sequence);
+    e.mem.set_u32(idle + 0x34, actor);
+    idle
+}
+
 // The map the animation keeps its sequences in (`pAnimSequenceMap`).
 #[path = "typed_animation_idles/sequence_map.rs"]
 mod sequence_map;
@@ -480,3 +658,7 @@ mod clear;
 // `buffers`, over the world below.
 #[path = "typed_animation_idles/idle.rs"]
 mod idle;
+
+// The `BSAnimGroupSequence` wrapper's basics and the animation's small tail.
+#[path = "typed_animation_idles/bs_group.rs"]
+mod bs_group;
