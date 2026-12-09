@@ -46,6 +46,7 @@ pub mod layout;
 pub mod lighting;
 pub mod misc;
 pub mod particle_property;
+pub mod property;
 pub mod shadow_maps;
 pub mod sky;
 pub mod sky_property;
@@ -424,6 +425,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_ec80, sky_property::set_clamp_mode(Ptr<_>, u32)),
         entry!(0x00ba_edc0, sky_property::create_clone(Ptr<_>, u32) -> u32),
         entry!(0x00ba_eee0, sky_property::get_viewer_strings(Ptr<_>, u32)),
+        // The shader property's own slots (run_00bb04b0).
+        entry!(0x00bb_0490, property::start_pass(Ptr<_>)),
+        entry!(0x00bb_0540, property::record_c0(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0cf0, property::set_clamp_d3d(Ptr<_>, u32)),
+        entry!(0x00bb_0d10, property::rtti(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0d20, property::get_word_94(Ptr<_>) -> u32),
+        entry!(0x00bb_0d30, property::set_word_94(Ptr<_>, u32)),
+        entry!(
+            0x00bb_0d40,
+            property::construct(Ptr<_>, u32, u32, u32, u32, u32, u32, u32) -> Ptr<_>
+        ),
+        entry!(0x00bb_0de0, property::destroy(Ptr<_>)),
+        entry!(0x00bb_0e90, property::get_reference(Ptr<_>) -> u32),
+        entry!(0x00bb_0ea0, property::delete_object(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00bb_0ed0, property::copy_into(Ptr<_>, u32, u32)),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
