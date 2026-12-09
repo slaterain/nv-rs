@@ -105,6 +105,7 @@ pub mod mobile_object;
 pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
+pub mod run_008c6e90;
 
 /// This family's bit: what each `typed_call!` of it names (39).
 pub const FAMILY: FamilyId = FamilyId::new(39);
@@ -146,6 +147,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_6b00, actor_package::flag(Ptr, u32) -> u32),
         entry!(0x008c_6b20, actor_package::finish_load_game(Ptr, Ptr)),
         entry!(0x008c_6c80, actor_package::revert(Ptr, u32)),
+        entry!(0x008c_6e90, run_008c6e90::construct(Ptr) -> Ptr),
+        entry!(0x008c_6eb0, run_008c6e90::reset(Ptr)),
+        entry!(0x008c_6f00, run_008c6e90::set_entry(Ptr, i32, f32)),
         entry!(0x008d_02d0, base_process::last_time_detected(Ptr, u32, u32) -> f32),
         entry!(0x008d_02f0, base_process::false_6(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
         entry!(0x008d_0300, base_process::false_2(Ptr, u32, u32) -> bool),

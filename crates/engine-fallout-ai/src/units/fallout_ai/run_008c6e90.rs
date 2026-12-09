@@ -25,7 +25,7 @@ pub fn fn_008c6eb0(e: &mut Engine, this: Ptr) {
 /// Unnamed in the engine map: the table's constructor: resets it
 /// (`008c6eb0`) and returns `this`.
 pub fn fn_008c6e90(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_008c6eb0(e, this);
+    e.call(0x008c_6eb0, &args![this]);
     this
 }
 
