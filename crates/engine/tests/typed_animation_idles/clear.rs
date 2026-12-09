@@ -271,39 +271,36 @@ fn text(e: &mut Engine, s: &str) -> u32 {
 /// the queued models are released twice each, the list emptied.
 #[test]
 fn clear_blend_interps_walks_the_manager_and_the_queue() {
-    Diff::new(entry!(
-        0x0049_9080,
-        clear::clear_blend_interps(Ptr<_>)
-    ))
-    .runtime()
-    .translation_calls_plainly(&[0x0065_3290])
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, case| {
-        world_for(e);
-        let (animation, manager) = match case.word(0) {
-            0 => (animation_at(e, 0, 0), 0),
-            _ => {
-                let group = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, 0, 0);
-                // A sequence of another kind: its own run-time type, not derived from the
-                // group sequence's.
-                let other = sequence_at(e, RTTI_PALETTE_KIND, 0, 0);
-                let manager = manager_at(e, &[group, other], 0);
-                let node2 = block(e, 8, &[0, 0]);
-                let model_b = dirty(e, 0x10);
-                let animation = animation_at(e, manager, 0);
-                // The queued models: two nodes, the first the animation's own list.
-                let model_a = dirty(e, 0x10);
-                e.mem.set_u32(animation + 0x104, model_a);
-                e.mem.set_u32(animation + 0x108, node2);
-                e.mem.set_u32(node2, model_b);
-                (animation, manager)
-            }
-        };
-        let _ = manager;
-        vec![animation]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_9080, clear::clear_blend_interps(Ptr<_>)))
+        .runtime()
+        .translation_calls_plainly(&[0x0065_3290])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            world_for(e);
+            let (animation, manager) = match case.word(0) {
+                0 => (animation_at(e, 0, 0), 0),
+                _ => {
+                    let group = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, 0, 0);
+                    // A sequence of another kind: its own run-time type, not derived from the
+                    // group sequence's.
+                    let other = sequence_at(e, RTTI_PALETTE_KIND, 0, 0);
+                    let manager = manager_at(e, &[group, other], 0);
+                    let node2 = block(e, 8, &[0, 0]);
+                    let model_b = dirty(e, 0x10);
+                    let animation = animation_at(e, manager, 0);
+                    // The queued models: two nodes, the first the animation's own list.
+                    let model_a = dirty(e, 0x10);
+                    e.mem.set_u32(animation + 0x104, model_a);
+                    e.mem.set_u32(animation + 0x108, node2);
+                    e.mem.set_u32(node2, model_b);
+                    (animation, manager)
+                }
+            };
+            let _ = manager;
+            vec![animation]
+        })
+        .run()
+        .assert_same();
 }
 
 // ---- The controllers' interpolators ----
@@ -377,37 +374,34 @@ fn clear_controllers_interpolators_walks_the_node_and_its_children() {
 /// without, prepared and re-aimed) and every slot's sequence activated.
 #[test]
 fn reload_targets_reaims_the_manager_sequences() {
-    Diff::new(entry!(
-        0x0049_9240,
-        clear::reload_targets(Ptr<_>, u8)
-    ))
-    .runtime()
-    .translation_calls_plainly(&[0x0065_3290])
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 0])])
-    .setup(|e, case| {
-        world_for(e);
-        let animation = match case.word(0) {
-            0 => animation_at(e, 0, 0),
-            _ => {
-                // The palette (its kind cast), the root with the two controllers and the
-                // sequence (its name starts with `__`, so the attach is skipped).
-                let palette = rtti_object(e, 0x20, RTTI_PALETTE_KIND);
-                let first = controller_at(e, RTTI_CONTROLLER_FIRST);
-                let second = controller_at(e, RTTI_CONTROLLER_SECOND);
-                e.mem.set_u32(first + 0x30, second);
-                let root = node_at(e, first, &[]);
-                let name = text(e, "__skipped");
-                let sequence = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, name, 7);
-                let manager = manager_at(e, &[sequence], palette);
-                let animation = animation_at(e, manager, root);
-                e.mem.set_u32(animation + 0xe0, sequence);
-                animation
-            }
-        };
-        vec![animation, case.word(1) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_9240, clear::reload_targets(Ptr<_>, u8)))
+        .runtime()
+        .translation_calls_plainly(&[0x0065_3290])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 0])])
+        .setup(|e, case| {
+            world_for(e);
+            let animation = match case.word(0) {
+                0 => animation_at(e, 0, 0),
+                _ => {
+                    // The palette (its kind cast), the root with the two controllers and the
+                    // sequence (its name starts with `__`, so the attach is skipped).
+                    let palette = rtti_object(e, 0x20, RTTI_PALETTE_KIND);
+                    let first = controller_at(e, RTTI_CONTROLLER_FIRST);
+                    let second = controller_at(e, RTTI_CONTROLLER_SECOND);
+                    e.mem.set_u32(first + 0x30, second);
+                    let root = node_at(e, first, &[]);
+                    let name = text(e, "__skipped");
+                    let sequence = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, name, 7);
+                    let manager = manager_at(e, &[sequence], palette);
+                    let animation = animation_at(e, manager, root);
+                    e.mem.set_u32(animation + 0xe0, sequence);
+                    animation
+                }
+            };
+            vec![animation, case.word(1) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }
 
 // ---- The blend out ----
@@ -417,21 +411,18 @@ fn reload_targets_reaims_the_manager_sequences() {
 /// not drawn, so no start).
 #[test]
 fn blend_out_without_a_sequence_clears_the_slot() {
-    Diff::new(entry!(
-        0x0049_94f0,
-        clear::blend_out(Ptr<_>, i32, u8)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0]), Input::Of(&[0x14]), Input::Of(&[0])])
-    .setup(|e, case| {
-        world_for(e);
-        let actor = actor_at(e, 0);
-        let animation = animation_at(e, 0, 0);
-        e.mem.set_u32(animation + 4, actor);
-        vec![animation, case.word(1), case.word(2) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_94f0, clear::blend_out(Ptr<_>, i32, u8)))
+        .runtime()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0x14]), Input::Of(&[0])])
+        .setup(|e, case| {
+            world_for(e);
+            let actor = actor_at(e, 0);
+            let animation = animation_at(e, 0, 0);
+            e.mem.set_u32(animation + 4, actor);
+            vec![animation, case.word(1), case.word(2) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Blends slot 4 out with the weapon drawn: the time comes from the settings and the group's
@@ -440,34 +431,36 @@ fn blend_out_without_a_sequence_clears_the_slot() {
 /// anim action 2): with a held sequence the held path, without it the plain 0x11.
 #[test]
 fn blend_out_with_the_weapon_drawn_starts_the_action() {
-    Diff::new(entry!(
-        0x0049_94f0,
-        clear::blend_out(Ptr<_>, i32, u8)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[1]), Input::Of(&[4]), Input::Of(&[1]), Input::Of(&[1, 0])])
-    .setup(|e, case| {
-        world_for(e);
-        e.mem.set_f32(SETTING_BLEND_TIME, 2.0);
-        e.mem.set_f32(SETTING_MOVEMENT_SCALE, 2.0);
-        words(e, DOUBLE_THIRTY, &[0, 0x403e_0000]);
-        let actor = actor_at(e, 1);
-        e.mem.set_u32(ANIM_ACTION, 2);
-        let sequence = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, 0, 0);
-        // The held answer is the sequence itself when the case holds one (its group kind at
-        // +0x10 feeds the anim action), nil otherwise.
-        let held = if case.word(3) != 0 { sequence } else { 0 };
-        e.mem.set_u32(HELD_ANSWER, held);
-        e.mem.set_u32(sequence + 0x14, 30);
-        let animation = animation_at(e, 0, 0);
-        e.mem.set_u32(animation + 4, actor);
-        e.mem.set_u32(animation + 0xf0, sequence);
-        if held != 0 {
-            // The held sequence stands for its own group: its kind word at +0x10.
-            e.mem.set_u16(held + 0x10, 3);
-        }
-        vec![animation, case.word(1), case.word(2) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_94f0, clear::blend_out(Ptr<_>, i32, u8)))
+        .runtime()
+        .inputs(&[
+            Input::Of(&[1]),
+            Input::Of(&[4]),
+            Input::Of(&[1]),
+            Input::Of(&[1, 0]),
+        ])
+        .setup(|e, case| {
+            world_for(e);
+            e.mem.set_f32(SETTING_BLEND_TIME, 2.0);
+            e.mem.set_f32(SETTING_MOVEMENT_SCALE, 2.0);
+            words(e, DOUBLE_THIRTY, &[0, 0x403e_0000]);
+            let actor = actor_at(e, 1);
+            e.mem.set_u32(ANIM_ACTION, 2);
+            let sequence = sequence_at(e, RTTI_ANIM_GROUP_SEQUENCE, 0, 0);
+            // The held answer is the sequence itself when the case holds one (its group kind at
+            // +0x10 feeds the anim action), nil otherwise.
+            let held = if case.word(3) != 0 { sequence } else { 0 };
+            e.mem.set_u32(HELD_ANSWER, held);
+            e.mem.set_u32(sequence + 0x14, 30);
+            let animation = animation_at(e, 0, 0);
+            e.mem.set_u32(animation + 4, actor);
+            e.mem.set_u32(animation + 0xf0, sequence);
+            if held != 0 {
+                // The held sequence stands for its own group: its kind word at +0x10.
+                e.mem.set_u16(held + 0x10, 3);
+            }
+            vec![animation, case.word(1), case.word(2) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }

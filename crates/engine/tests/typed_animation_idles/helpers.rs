@@ -91,40 +91,34 @@ fn reset_accum_root_translate_copies_the_zero_vector() {
 /// nothing.
 #[test]
 fn rotation_invalidate_stores_the_lowest_float_when_asked() {
-    Diff::new(entry!(
-        0x0049_6470,
-        helpers::rotation_invalidate(Ptr, u8)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
-    .setup(|e, case| {
-        world_for(e);
-        let transform = dirty(e, 0x20);
-        e.mem.set_f32(transform + 4, 1.0);
-        vec![transform, case.word(0) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_6470, helpers::rotation_invalidate(Ptr, u8)))
+        .runtime()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
+        .setup(|e, case| {
+            world_for(e);
+            let transform = dirty(e, 0x20);
+            e.mem.set_f32(transform + 4, 1.0);
+            vec![transform, case.word(0) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Marks a `NiQuatTransform`'s scale (+0x1c) invalid when `valid` is 0; a `valid` of 1 leaves
 /// it.
 #[test]
 fn scale_invalidate_stores_the_lowest_float_when_asked() {
-    Diff::new(entry!(
-        0x0049_64a0,
-        helpers::scale_invalidate(Ptr, u8)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
-    .setup(|e, case| {
-        world_for(e);
-        let transform = dirty(e, 0x20);
-        e.mem.set_f32(transform + 0x1c, 1.0);
-        vec![transform, case.word(0) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_64a0, helpers::scale_invalidate(Ptr, u8)))
+        .runtime()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
+        .setup(|e, case| {
+            world_for(e);
+            let transform = dirty(e, 0x20);
+            e.mem.set_f32(transform + 0x1c, 1.0);
+            vec![transform, case.word(0) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }
 
 // ---- The animation group of a map entry ----
@@ -235,64 +229,55 @@ fn lowest_parent_value_walks_the_parents() {
 /// The controller manager an animation holds: the word its `NiPointer` at +0xd8 carries.
 #[test]
 fn manager_of_reads_the_manager_pointer() {
-    Diff::new(entry!(
-        0x0049_6940,
-        helpers::manager_of(Ptr<_>) -> u32
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, case| {
-        world_for(e);
-        let animation = dirty(e, 0x13c);
-        let manager = match case.word(0) {
-            0 => 0,
-            _ => dirty(e, 0x80),
-        };
-        e.mem.set_u32(animation + 0xd8, manager);
-        vec![animation]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_6940, helpers::manager_of(Ptr<_>) -> u32))
+        .runtime()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            world_for(e);
+            let animation = dirty(e, 0x13c);
+            let manager = match case.word(0) {
+                0 => 0,
+                _ => dirty(e, 0x80),
+            };
+            e.mem.set_u32(animation + 0xd8, manager);
+            vec![animation]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Stores the value in the byte at +0x14e of an actor.
 #[test]
 fn actor_add_on_flag_stores_the_byte() {
-    Diff::new(entry!(
-        0x0049_6960,
-        helpers::actor_add_on_flag(Ptr, u8)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0]), Input::Of(&[0, 7, 0xff])])
-    .setup(|e, case| {
-        world_for(e);
-        vec![dirty(e, 0x150), case.word(1) as u8 as u32]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_6960, helpers::actor_add_on_flag(Ptr, u8)))
+        .runtime()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 7, 0xff])])
+        .setup(|e, case| {
+            world_for(e);
+            vec![dirty(e, 0x150), case.word(1) as u8 as u32]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Hands the add-on to the animation's root node when there is one (`pAnimRoot`, +8); with no
 /// root the add is skipped.
 #[test]
 fn add_on_removed_hands_the_object_to_the_root() {
-    Diff::new(entry!(
-        0x0049_bd90,
-        helpers::add_on_removed(Ptr<_>, Ptr)
-    ))
-    .runtime()
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
-    .setup(|e, case| {
-        world_for(e);
-        let animation = dirty(e, 0x13c);
-        let object = dirty(e, 0x20);
-        let root = match case.word(0) {
-            0 => 0,
-            _ => dirty(e, 0x40),
-        };
-        e.mem.set_u32(animation + 8, root);
-        vec![animation, object]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0049_bd90, helpers::add_on_removed(Ptr<_>, Ptr)))
+        .runtime()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0])])
+        .setup(|e, case| {
+            world_for(e);
+            let animation = dirty(e, 0x13c);
+            let object = dirty(e, 0x20);
+            let root = match case.word(0) {
+                0 => 0,
+                _ => dirty(e, 0x40),
+            };
+            e.mem.set_u32(animation + 8, root);
+            vec![animation, object]
+        })
+        .run()
+        .assert_same();
 }
