@@ -15,7 +15,9 @@
 //! - [`sphere`]: `BSMultiBoundSphere`'s members and the bound tests (frustum, point, other shapes);
 //! - [`obb`]: `BSMultiBoundOBB`'s members, streaming, viewer strings and the box's bound and
 //!   frustum tests;
-//! - [`node`]: `BSMultiBoundNode`'s members, shape checks and occluder test.
+//! - [`node`]: `BSMultiBoundNode`'s members, shape checks and occluder test;
+//! - [`room`]: `BSMultiBoundRoom`'s members, its visibility and bound passes and the light
+//!   array's allocator bits.
 //!
 //! What stays by address: the culling process's set-up, the terrain manager's calls (each once a
 //! frame), `BSMultiBoundNode::VisibleAgainstActiveOccluders`, the shadow scene node's candidate
@@ -26,9 +28,9 @@
 //! stack, which quiets a signalling NaN under any control word), so the row is [`Threads::Both`]:
 //! nothing here depends on the control word.
 
+use crate::culling::layout::BSMultiBoundShape;
 use crate::image;
 use crate::shader::layout::ShadowSceneNode;
-use crate::culling::layout::BSMultiBoundShape;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -38,6 +40,7 @@ pub mod node;
 pub mod obb;
 pub mod occlusion;
 pub mod pass;
+pub mod room;
 pub mod shape;
 pub mod sphere;
 
@@ -184,5 +187,27 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c4_7570, node::check_bound(Ptr, Ptr) -> u32),
         entry!(0x00c4_75c0, node::check_bound_ov2(Ptr, Ptr) -> u32),
         entry!(0x00c4_7610, node::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c3_9640, room::construct(Ptr) -> Ptr),
+        entry!(0x00c3_9770, room::destruct(Ptr)),
+        entry!(0x00c3_9890, room::on_visible(Ptr, Ptr)),
+        entry!(0x00c3_9a80, room::add_occluder(Ptr, u32)),
+        entry!(0x00c3_9ad0, room::remove_occluder(Ptr, u32)),
+        entry!(0x00c3_9b00, room::q_point_within(Ptr, Ptr) -> bool),
+        entry!(0x00c3_9bb0, room::check_bound(Ptr, Ptr) -> u32),
+        entry!(0x00c3_9c80, room::check_bound_ov2(Ptr, Ptr) -> u32),
+        entry!(0x00c3_9d50, room::update_world_bound(Ptr)),
+        entry!(0x00c3_a080, room::slot_48(Ptr, u32) -> u32),
+        entry!(0x00c3_a090, room::slot_5c(Ptr, Ptr) -> u32),
+        entry!(0x00c3_a0c0, room::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c3_a100, room::slot_50(Ptr, u32)),
+        entry!(0x00c3_a110, room::slot_4c(Ptr, u32)),
+        entry!(0x00c3_a120, room::slot_58(Ptr, u32)),
+        entry!(0x00c3_a130, room::slot_54(Ptr, u32) -> bool),
+        entry!(0x00c3_a620, room::light_array_destruct(Ptr)),
+        entry!(0x00c3_a6a0, room::light_array_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c3_a140, room::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c3_a610, room::get_rtti(Ptr) -> u32),
+        entry!(0x00c3_a640, room::allocate(Ptr, u32) -> u32),
+        entry!(0x00c3_a670, room::reallocate(Ptr, u32, u32) -> u32),
     ]
 }
