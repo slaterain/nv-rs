@@ -12,7 +12,19 @@
 //! - [`run`]: `Script::Run` and the run manager every script run goes through, a fresh runner, and
 //!   the locals' variable set, action flags' clear and set, and the action lookup, and the two
 //!   folded getters every run and line reads: the script's header (`this + 0x18`, `00500940`) and
-//!   the frame timer's elapsed seconds (the float at +0xc, `0084d030`).
+//!   the frame timer's elapsed seconds (the float at +0xc, `0084d030`);
+//! - [`run_manager`]: the run manager's profiler, console echo, error report, error code, clear
+//!   and script variable swap and load;
+//! - [`condition`], [`quest`], [`quest_records`] and [`quest_stages`]: a condition list and its
+//!   items (set-up, values, save and load, evaluation), a quest's record code and stage members,
+//!   and a quest stage item's record code;
+//! - [`vats`] and [`script_args`]: the VATS value command and its condition function, and the
+//!   eight-word argument block of a script command body;
+//! - [`messages`]: the message-box commands (`ShowMessage` and its formatter, the box's answer
+//!   callback and reset, the answer reader) and [`race`]: `TESRace`'s constructor, destructor
+//!   and data slots;
+//! - [`dialogue`]: the dialogue commands (`SayTo`, `Say`, `ResetAI`, `EvaluatePackage`), the
+//!   player command beside them and a dialogue item's deleting destructor.
 //!
 //! What stays by address: the tokenizer (`00593870`; a built-in of it reaches every caller there),
 //! the operand reader (`005ac7a0`, a script or frame function of `overridable.tsv`), the CRT's
