@@ -109,8 +109,11 @@ const CALLEES: &[u32] = &[
     0x0047_0470,
     0x0047_6b20,
     0x0047_7ba0,
+    0x0047_9430,
+    0x0047_9540,
     0x0047_e040,
     0x0047_e0e0,
+    0x0048_1090,
     0x0048_3710,
     0x0048_39c0,
     0x0048_3a00,
@@ -121,9 +124,9 @@ const CALLEES: &[u32] = &[
     0x0049_5460,
     0x0049_ed90,
     0x004a_0370,
-    0x004a_8f20,
     0x004a_03c0,
     0x004a_4040,
+    0x004a_8f20,
     0x004a_d050,
     0x004a_d270,
     0x004b_5550,
@@ -139,12 +142,19 @@ const CALLEES: &[u32] = &[
     0x004b_d740,
     0x004b_d820,
     0x004b_da70,
+    0x004b_ddd0,
     0x004b_e060,
     0x004b_e2d0,
     0x004b_e330,
     0x004b_e380,
     0x004b_f220,
+    0x004b_f330,
+    0x004b_f4b0,
     0x004b_f630,
+    0x004b_f660,
+    0x004b_f800,
+    0x004c_0bf0,
+    0x004c_69f0,
     0x004c_8f30,
     0x004c_a330,
     0x004d_e490,
@@ -252,6 +262,7 @@ const CALLEES: &[u32] = &[
     0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
+    0x0070_52f0,
     0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
@@ -292,6 +303,7 @@ const CALLEES: &[u32] = &[
     0x0071_7600,
     0x0071_78a0,
     0x0071_7990,
+    0x0071_7a40,
     0x0071_7e30,
     0x0071_81d0,
     0x0071_8630,
@@ -453,11 +465,15 @@ const CALLEES: &[u32] = &[
     0x0087_f6c0,
     0x0087_f9f0,
     0x0088_c650,
+    0x0088_c790,
+    0x008a_7570,
+    0x008a_ded0,
     0x008c_7aa0,
     0x008c_c6d0,
     0x0090_5330,
     0x0090_5820,
     0x0093_be30,
+    0x0095_0030,
     0x0095_2ba0,
     0x0095_2d60,
     0x0095_2e60,
@@ -11899,7 +11915,11 @@ fn quantity_menu_create_diff() {
         0x007a_ba00,
         interface::quantity_menu::quantity_menu_create(i32, u32, u32) -> u32
     ))
-    .in_arena(&[Arg::Int, Arg::Word, Arg::Word], CALLEES, &[0x007a_bda0, 0x007a_bdb0])
+    .in_arena(
+        &[Arg::Int, Arg::Word, Arg::Word],
+        CALLEES,
+        &[0x007a_bda0, 0x007a_bdb0],
+    )
     .max_cases(32)
     .run()
     .assert_same();
@@ -12016,6 +12036,112 @@ fn player_name_entry_menu_do_idle_diff() {
         interface::player_name_entry_menu::player_name_entry_menu_do_idle(Ptr)
     ))
     .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The hot keys wheel ----
+
+#[test]
+fn hotkeys_wheel_initialize_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1610,
+        interface::hotkeys_wheel::hotkeys_wheel_initialize(Ptr, Ptr)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_get_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1740,
+        interface::hotkeys_wheel::hotkeys_wheel_get_visible(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_set_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1760,
+        interface::hotkeys_wheel::hotkeys_wheel_set_visible(Ptr, bool)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Byte], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_update_hotkey_list_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_17b0,
+        interface::hotkeys_wheel::hotkeys_wheel_update_hotkey_list(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_fn_007019e0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_19e0,
+        interface::hotkeys_wheel::fn_007019e0(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_move_highlight_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1bd0,
+        interface::hotkeys_wheel::hotkeys_wheel_move_highlight(Ptr, i32) -> i32
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_highlight_hotkey_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1e00,
+        interface::hotkeys_wheel::hotkeys_wheel_highlight_hotkey(Ptr, i32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_fn_00701e80_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1e80,
+        interface::hotkeys_wheel::fn_00701e80(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_is_d_pad_pressed_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_2140,
+        interface::hotkeys_wheel::hotkeys_wheel_is_d_pad_pressed() -> bool
+    ))
+    .in_arena(&[], CALLEES, &[])
     .run()
     .assert_same();
 }
