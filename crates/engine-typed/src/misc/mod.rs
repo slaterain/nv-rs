@@ -18,7 +18,7 @@ pub mod runs;
 pub mod unloaded;
 
 /// This family's bit: what each `typed_call!` of it names.
-pub const FAMILY: FamilyId = FamilyId::new(55);
+pub const FAMILY: FamilyId = FamilyId::new(56);
 
 /// `NV_TYPED=misc`. Native code, so on by its differential tests and planted mutants unless
 /// `NV_TYPED` says otherwise.
