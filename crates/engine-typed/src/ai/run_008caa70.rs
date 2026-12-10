@@ -8,7 +8,7 @@
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_load32, x87_quiet_bits, x87_store32};
+use engine_core::x87::{x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// `0044fae0`: the base constructor of the object at `008caab0`.
@@ -465,4 +465,453 @@ pub fn bounce(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
     copy_words(e, record + COLLISION_VELOCITY, ZERO_POINT, 3);
     take_controller_velocity(e, this);
     e.mem.set_u32(at + STATE, 1);
+}
+
+/// The settings the bounce reads: `00403e20` gives the address of a `Setting`'s value; the
+/// bounce speed and spin settings at `011ce1dc` and `011cedac`.
+const SETTING_VALUE: u32 = 0x0040_3e20;
+const SETTING_BOUNCE_SPEED: u32 = 0x011c_e1dc;
+const SETTING_BOUNCE_SPIN: u32 = 0x011c_edac;
+
+/// The save/load game object (`011de45c`) and its test (`0047c850`).
+const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
+const SAVE_LOAD_TEST: u32 = 0x0047_c850;
+
+/// `double` 0.0, 2.0 at `01012060` and `01011590`, and `float` -1.0, 2.0 at `01012054`,
+/// `010162c0`.
+const DOUBLE_ZERO: u32 = 0x0101_2060;
+const FLOAT_MINUS_ONE: u32 = 0x0101_2054;
+const FLOAT_TWO: u32 = 0x0101_62c0;
+
+/// The node update `0043d410` fills and `00a59c60` runs; the node's translate, rotate and
+/// scale setters `00440460`, `0043fa80`, `00440490`.
+const UPDATE_DATA: u32 = 0x0043_d410;
+const NODE_UPDATE: u32 = 0x00a5_9c60;
+const NODE_SET_TRANSLATE: u32 = 0x0044_0460;
+const NODE_SET_ROTATE: u32 = 0x0043_fa80;
+const NODE_SET_SCALE: u32 = 0x0044_0490;
+/// `mobileObject_RemoveHavokFromWorld`-style helpers the handler calls: `0062bc10` on the node,
+/// `00450b80(0)` (the shadow scene node), `00b5b1c0` and `00b5eeb0` (attach and detach),
+/// `00573ed0` (wake a collision object).
+const REMOVE_FROM_WORLD: u32 = 0x0062_bc10;
+const SHADOW_SCENE: u32 = 0x0045_0b80;
+const ATTACH: u32 = 0x00b5_b1c0;
+const DETACH: u32 = 0x00b5_eeb0;
+const WAKE_OBJECT: u32 = 0x0057_3ed0;
+/// `009cdae0` and `008d01e0` (the 3D's speed, native in [`super::run_008cfbc0`]): the two scales
+/// the hit actor is scaled by.
+const NODE_SCALE_A: u32 = 0x009c_dae0;
+/// `005b5e40`: prints the message whose address it gets.
+const PRINT_MESSAGE: u32 = 0x005b_5e40;
+/// The messages at `01085c5c`, `01085c90` and `01085cf0`.
+const MESSAGE_NO_COLLISION_DATA: u32 = 0x0108_5c5c;
+const MESSAGE_NO_ACTOR: u32 = 0x0108_5c90;
+const MESSAGE_NO_REFERENCE: u32 = 0x0108_5cf0;
+
+/// `bhkWorld::SetMotion` (`00c6a350`).
+const SET_MOTION: u32 = 0x00c6_a350;
+/// `bhkWorld::RemoveObjects` (`00c69ee0`): `(node, word, word)`.
+const REMOVE_OBJECTS: u32 = 0x00c6_9ee0;
+/// `005ae3d0` (adds an item to the list `004610f0` gives).
+const ADD_LIST_ITEM: u32 = 0x005a_e3d0;
+
+/// The filter helpers: `0043b4f0` (a body's filter word into `out`), `004a3a20` (its upper
+/// half), `00622290` (build one), `0043b4d0` (its low 7 bits), `004a39f0` (set them),
+/// `00626cb0` (set a body's filter), `00810f90` (another field of it).
+const BODY_GET_FILTER: u32 = 0x0043_b4f0;
+const FILTER_HIGH_HALF: u32 = 0x004a_3a20;
+const MAKE_FILTER: u32 = 0x0062_2290;
+const FILTER_LOW_BITS: u32 = 0x0043_b4d0;
+const FILTER_SET_LOW_BITS: u32 = 0x004a_39f0;
+const BODY_SET_FILTER: u32 = 0x0062_6cb0;
+const FILTER_OTHER_FIELD: u32 = 0x0081_0f90;
+/// `0062ab20`: a rigid body's dynamic mass.
+const DYNAMIC_MASS: u32 = 0x0062_ab20;
+/// `0062a7e0`: applies a velocity to a bone.
+const APPLY_VELOCITY: u32 = 0x0062_a7e0;
+
+/// `00575830`: sets a reference's location.
+const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
+
+/// The vector helpers of the bounce: `004a3760` (scale into), `00525340` (normalize),
+/// `00439ef0` (subtract), `0063c8a0` (reflect), `005615d0` (set a body's linear velocity),
+/// `004b46a0` (a matrix's inverse), `00408820` (|x|), `00631070` (sign), `00416870` (a
+/// point3 constructor) and `00561630` (set a body's angular velocity).
+const SCALE_INTO: u32 = 0x004a_3760;
+const NORMALIZE: u32 = 0x0052_5340;
+const POINT_SUBTRACT: u32 = 0x0043_9ef0;
+const REFLECT: u32 = 0x0063_c8a0;
+const SET_LINEAR_VELOCITY: u32 = 0x0056_15d0;
+const MATRIX_INVERSE: u32 = 0x004b_46a0;
+const ABSOLUTE: u32 = 0x0040_8820;
+const SIGN: u32 = 0x0063_1070;
+const SET_ANGULAR_VELOCITY: u32 = 0x0056_1630;
+
+/// `__RTDynamicCast` and the descriptors of `TESObjectREFR` and `Actor`.
+const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const REFERENCE_TYPE: u32 = 0x0118_41cc;
+const ACTOR_TYPE: u32 = 0x0118_46d4;
+
+// Typed from 008cd210
+/// Applies the collision record: without one, false. Without a collision object on the
+/// arrow's 3D the message `"AI: No collision data was found on this arrow"` is printed, the
+/// record freed and false returned. Otherwise the record's type picks the handler (0
+/// [`hit_actor`], 1 [`hit_reference`], 2 [`hit_ground`], 3 [`hit_bounce`], 4 [`hit_fall`], each
+/// with the object's rigid body; another type does nothing and counts as false); when it fails
+/// the record is freed and the state set to 0. Returns the handler's result.
+pub fn apply_collision(e: &mut Engine, this: Ptr) -> bool {
+    let at = this.addr();
+    if e.mem.u32(at + COLLISION) == 0 {
+        return false;
+    }
+    let object = if e.vcall(at, 0x1d0, &[]).u32() == 0 {
+        0
+    } else {
+        let node = e.vcall(at, 0x1d0, &[]).u32();
+        e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32()
+    };
+    if object == 0 {
+        e.call(PRINT_MESSAGE, &args![MESSAGE_NO_COLLISION_DATA]);
+        let record = e.mem.u32(at + COLLISION);
+        e.call(OPERATOR_DELETE, &args![record]);
+        e.mem.set_u32(at + COLLISION, 0);
+        return false;
+    }
+    let body = Ptr::new(e.call(COLLISION_OBJECT_BODY, &args![object]).u32());
+    let result = match e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE) {
+        0 => typed_call!(FAMILY, 0x008c_d390, hit_actor(e, this, body)),
+        1 => typed_call!(FAMILY, 0x008c_d520, hit_reference(e, this, body)),
+        2 => typed_call!(FAMILY, 0x008c_d6d0, hit_ground(e, this, body)),
+        3 => typed_call!(FAMILY, 0x008c_d780, hit_bounce(e, this, body)),
+        4 => typed_call!(FAMILY, 0x008c_daf0, hit_fall(e, this, body)),
+        _ => false,
+    };
+    if !result {
+        let record = e.mem.u32(at + COLLISION);
+        if record != 0 {
+            e.call(OPERATOR_DELETE, &args![record]);
+            e.mem.set_u32(at + COLLISION, 0);
+        }
+        e.mem.set_u32(at + STATE, 0);
+    }
+    result
+}
+
+// Typed from 008cd390
+/// Collision type 0 (the record `008cba30` builds for an actor): the arrow's own
+/// physics stops (slot 0x2A0) and, when the collidee passes slot 0x100 and the record has a
+/// bone, the arrow's 3D is taken out of the world, placed at the record's point and rotation,
+/// scaled by `009cdae0(3D) / 008d01e0(bone)`, moved from the shadow scene node (`00450b80(0)`)
+/// under the bone (slot 0xDC) and back, and the collidee's process told (slot 0x6A4). Without
+/// a bone: false. Without an actor collidee: the message `"AI: An arrow thinks it is colliding
+/// with an Actor, ..."` and false. `body` (`RET 4`) is not read.
+pub fn hit_actor(e: &mut Engine, this: Ptr, _body: Ptr) -> bool {
+    let at = this.addr();
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    e.vcall(at, 0x2a0, &[]);
+    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+    if collidee == 0 || !e.vcall(collidee, 0x100, &[]).bool() {
+        e.call(PRINT_MESSAGE, &args![MESSAGE_NO_ACTOR]);
+        return false;
+    }
+    let bone = e
+        .mem
+        .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+    if bone == 0 {
+        return false;
+    }
+    e.call(REMOVE_OBJECTS, &args![node, 1u32, 0u32]);
+    e.call(REMOVE_FROM_WORLD, &args![node]);
+    let point = e.mem.u32(at + COLLISION) + COLLISION_POINT;
+    e.call(NODE_SET_TRANSLATE, &args![node, point]);
+    let rotation = e.mem.u32(at + COLLISION) + COLLISION_ROTATION;
+    e.call(NODE_SET_ROTATE, &args![node, rotation]);
+    let own = e.call(NODE_SCALE_A, &args![node]).f64();
+    let other = f64::from(typed_call!(
+        FAMILY,
+        0x008d_01e0,
+        super::run_008cfbc0::speed(e, Ptr::new(bone))
+    ));
+    let scale = x87_store32(x87_div(own, other));
+    e.call(NODE_SET_SCALE, &args![node, x87_quiet_bits(scale)]);
+    let shadow = e.call(SHADOW_SCENE, &args![0u32]).u32();
+    e.call(ATTACH, &args![shadow, node]);
+    e.vcall(bone, 0xdc, &args![node, 1u32]);
+    e.call(DETACH, &args![shadow, node]);
+    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+    if collidee != 0 && typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, collidee)) != 0 {
+        let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, collidee));
+        e.vcall(process, 0x6a4, &args![this]);
+    }
+    true
+}
+
+// Typed from 008cd520
+/// Collision type 1 (a reference, as the exe's message calls it): the arrow's physics stops
+/// (slot 0x2A0); without a collidee the message `"AI: An arrow thinks it is colliding with an
+/// Reference, ..."` and false; without a collision object on the record's bone, false.
+/// Otherwise the arrow's 3D gets motion 4, `body` takes the filter built from (6, the upper
+/// half of the hit body's filter, 0), its low 7 bits set to 0xF unless the hit body's are 4, the
+/// arrow joins the list `004610f0` gives on the process lists, and when `body` is not null and
+/// the hit body's dynamic mass is above zero, `body`'s velocity (slot 0xF0) goes to `0062a7e0`
+/// with the bone. Returns true.
+pub fn hit_reference(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
+    let at = this.addr();
+    e.vcall(at, 0x2a0, &[]);
+    if e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE) == 0 {
+        e.call(PRINT_MESSAGE, &args![MESSAGE_NO_REFERENCE]);
+        return false;
+    }
+    let bone = e
+        .mem
+        .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+    let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![bone]).u32();
+    if object == 0 {
+        return false;
+    }
+    let hit_body = e.call(COLLISION_OBJECT_BODY, &args![object]).u32();
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    e.call(SET_MOTION, &args![node, 4u32, 1u32, 0u32, 1u32]);
+    e.with_stack(0x40, |e, frame| {
+        let local = |offset: u32| frame.addr() + 0x40 - offset;
+        let hit_filter = e.call(BODY_GET_FILTER, &args![hit_body, local(0x14)]).u32();
+        let layer = e.call(FILTER_HIGH_HALF, &args![hit_filter]).u32();
+        let filter = local(0x18);
+        e.call(MAKE_FILTER, &args![filter, 6u32, layer, 0u32]);
+        let hit_filter = e.call(BODY_GET_FILTER, &args![hit_body, local(0x1c)]).u32();
+        if e.call(FILTER_LOW_BITS, &args![hit_filter]).u32() != 4 {
+            e.call(FILTER_SET_LOW_BITS, &args![filter, 0xfu32]);
+        }
+        let word = e.mem.u32(filter);
+        e.call(BODY_SET_FILTER, &args![body, word]);
+        let list = e.call(GET_PROCESS_LIST, &args![PROCESS_LISTS]).u32();
+        if list != 0 {
+            let item = local(0x24);
+            e.mem.set_u32(item, at);
+            e.call(ADD_LIST_ITEM, &args![list, item]);
+        }
+        if !body.is_null() {
+            let mass = e.call(DYNAMIC_MASS, &args![hit_body]).f64();
+            if mass > e.mem.f64(DOUBLE_ZERO) {
+                let velocity = local(0x40);
+                typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, velocity));
+                e.vcall(body.addr(), 0xf0, &args![velocity]);
+                let bone = e
+                    .mem
+                    .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+                e.call(APPLY_VELOCITY, &args![velocity, bone]);
+            }
+        }
+    });
+    true
+}
+
+// Typed from 008cd6d0
+/// Collision type 2 (the record `008cc740` builds): the arrow's physics stops (slot 0x2A0),
+/// its 3D and location go to the record's point, and `body`'s filter gets the low bits 0xF and
+/// `00810f90(0)`, then the filter built from (0xF, [`cached_layer`], 0). Returns true.
+pub fn hit_ground(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
+    let at = this.addr();
+    e.vcall(at, 0x2a0, &[]);
+    let point = e.mem.u32(at + COLLISION) + COLLISION_POINT;
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    e.call(NODE_SET_TRANSLATE, &args![node, point]);
+    let point = e.mem.u32(at + COLLISION) + COLLISION_POINT;
+    e.call(SET_LOCATION_ON_REFERENCE, &args![this, point]);
+    e.with_stack(8, |e, frame| {
+        let filter = frame.addr() + 4;
+        let fresh = frame.addr();
+        e.call(BODY_GET_FILTER, &args![body, filter]);
+        e.call(FILTER_SET_LOW_BITS, &args![filter, 0xfu32]);
+        e.call(FILTER_OTHER_FIELD, &args![filter, 0u32]);
+        let word = e.mem.u32(filter);
+        e.call(BODY_SET_FILTER, &args![body, word]);
+        let group = typed_call!(FAMILY, 0x008c_ddb0, cached_layer(e));
+        let made = e
+            .call(MAKE_FILTER, &args![fresh, 0xfu32, group, 0u32])
+            .u32();
+        let word = e.mem.u32(made);
+        e.call(BODY_SET_FILTER, &args![body, word]);
+    });
+    true
+}
+
+// Typed from 008cd780
+/// Collision type 3 (the record `008ccce0` builds): the arrow's physics stops (slot 0x2A0);
+/// unless the save/load game's test (`0047c850`) holds, its 3D moves to the record's point and
+/// is updated. Its 3D gets motion 1 and `body` the filter built from (4, [`cached_layer`], 0).
+/// Unless that test holds again, `body` is sent off: the reflection of `-DeltaS` (normalized,
+/// against the normalized record normal: `2 (n . d) n - d`, `0063c8a0`) times the bounce-speed
+/// setting and the speed (`005615d0`), and a spin about the arrow's axes (`00561630`) from the
+/// record normal in the 3D's space (`|z|` replaced by `|y| * 00631070(z)` when below `|y|`, `y`
+/// zeroed, normalized) times the bounce-spin setting. Last the 3D's collision object is woken
+/// (`00573ed0(1)`). Returns true.
+pub fn hit_bounce(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
+    let at = this.addr();
+    e.vcall(at, 0x2a0, &[]);
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    if !e.call(SAVE_LOAD_TEST, &args![save_load_game]).bool() {
+        let point = e.mem.u32(at + COLLISION) + COLLISION_POINT;
+        let node = e.vcall(at, 0x1d0, &[]).u32();
+        e.call(NODE_SET_TRANSLATE, &args![node, point]);
+        e.with_stack(0x10, |e, update| {
+            e.call(UPDATE_DATA, &args![update, 0.0f32, 0u32, 0u32]);
+            let node = e.vcall(at, 0x1d0, &[]).u32();
+            e.call(NODE_UPDATE, &args![node, update]);
+        });
+    }
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    e.call(SET_MOTION, &args![node, 1u32, 1u32, 0u32, 1u32]);
+    e.with_stack(0xc0, |e, frame| {
+        let local = |offset: u32| frame.addr() + 0xc0 - offset;
+        let group = typed_call!(FAMILY, 0x008c_ddb0, cached_layer(e));
+        let made = e
+            .call(MAKE_FILTER, &args![local(0x6c), 4u32, group, 0u32])
+            .u32();
+        let word = e.mem.u32(made);
+        e.call(BODY_SET_FILTER, &args![body, word]);
+        let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+        if e.call(SAVE_LOAD_TEST, &args![save_load_game]).bool() {
+            return;
+        }
+        let back = local(0x68);
+        let minus_one = x87_quiet_bits(e.mem.u32(FLOAT_MINUS_ONE));
+        e.call(SCALE_INTO, &args![back, minus_one, at + DELTA]);
+        e.call(NORMALIZE, &args![back]);
+        let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
+        e.call(NORMALIZE, &args![normal]);
+        let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
+        let dot =
+            typed_call!(leaf::FAMILY, 0x004b_6190, leaf::point3_dot(e, normal, back)).to_bits();
+        let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
+        let along = e
+            .call(SCALE_INTO, &args![local(0x78), x87_quiet_bits(dot), normal])
+            .u32();
+        let rest = e
+            .call(POINT_SUBTRACT, &args![along, local(0x84), back])
+            .u32();
+        let two = x87_quiet_bits(e.mem.u32(FLOAT_TWO));
+        e.call(SCALE_INTO, &args![local(0x44), two, rest]);
+        e.call(REFLECT, &args![back, local(0x44)]);
+        let setting = e.call(SETTING_VALUE, &args![SETTING_BOUNCE_SPEED]).u32();
+        let speed = x87_mul(
+            x87_load32(e.mem.u32(setting)),
+            x87_m32(e.mem.u32(at + SPEED)),
+        );
+        let speed = x87_store32(speed);
+        let launch = e
+            .call(SCALE_INTO, &args![local(0x90), x87_quiet_bits(speed), back])
+            .u32();
+        e.call(SET_LINEAR_VELOCITY, &args![body, launch]);
+
+        let inverse = local(0x34);
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, inverse));
+        let node = e.vcall(at, 0x1d0, &[]).u32();
+        let rotation = e.call(NODE_ROTATION, &args![node]).u32();
+        e.call(MATRIX_INVERSE, &args![rotation, inverse]);
+        let local_normal = local(0x5c);
+        let normal = e.mem.u32(at + COLLISION) + COLLISION_NORMAL;
+        e.call(MATRIX_TIMES_POINT, &args![inverse, local_normal, normal]);
+        let y = local_normal + 4;
+        let z = local_normal + 8;
+        let side = e.call(ABSOLUTE, &args![x87_quiet_bits(e.mem.u32(y))]).f64();
+        let up = e.call(ABSOLUTE, &args![x87_quiet_bits(e.mem.u32(z))]).f64();
+        if up < side {
+            let side = e.call(ABSOLUTE, &args![x87_quiet_bits(e.mem.u32(y))]).f64();
+            let sign = e.call(SIGN, &args![x87_quiet_bits(e.mem.u32(z))]).f64();
+            e.mem.set_u32(z, x87_store32(x87_mul(sign, side)));
+        }
+        e.mem.set_u32(y, 0.0f32.to_bits());
+        e.call(NORMALIZE, &args![local_normal]);
+        let setting = e.call(SETTING_VALUE, &args![SETTING_BOUNCE_SPIN]).u32();
+        let x = -x87_load32(e.mem.u32(local_normal));
+        let third = x87_store32(x87_mul(x, x87_m32(e.mem.u32(setting))));
+        let setting = e.call(SETTING_VALUE, &args![SETTING_BOUNCE_SPIN]).u32();
+        let first = x87_mul(
+            x87_load32(e.mem.u32(setting)),
+            x87_m32(e.mem.u32(local_normal + 8)),
+        );
+        let first = x87_store32(first);
+        let spin = local(0x50);
+        typed_call!(
+            leaf::FAMILY,
+            0x0041_6870,
+            leaf::point3_new(
+                e,
+                spin,
+                x87_quiet_bits(first),
+                0.0f32,
+                x87_quiet_bits(third)
+            )
+        );
+        let node = e.vcall(at, 0x1d0, &[]).u32();
+        let rotation = e.call(NODE_ROTATION, &args![node]).u32();
+        let turned = e
+            .call(MATRIX_TIMES_POINT, &args![rotation, local(0x9c), spin])
+            .u32();
+        e.call(SET_ANGULAR_VELOCITY, &args![body, turned]);
+    });
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![node]).u32();
+    if object != 0 {
+        e.call(WAKE_OBJECT, &args![object, 1u32]);
+    }
+    true
+}
+
+// Typed from 008cdaf0
+/// Collision type 4 (the record [`fall`] builds): the arrow's physics stops (slot 0x2A0), its
+/// 3D gets motion 1, and `body` the filter built from (4, the group, 0), the group being that
+/// of the collidee's character controller (`00819250`) when the collidee is an `Actor`
+/// (`__RTDynamicCast`) with one, else [`cached_layer`]'s. `body` takes the record's velocity
+/// (`005615d0`) and the object of `00620b80`'s result (`004b5a20`) is woken (`00573ed0(1)`).
+/// Returns true.
+pub fn hit_fall(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
+    let at = this.addr();
+    e.vcall(at, 0x2a0, &[]);
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    e.call(SET_MOTION, &args![node, 1u32, 1u32, 0u32, 1u32]);
+    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+    let actor = e
+        .call(
+            RT_DYNAMIC_CAST,
+            &args![collidee, 0u32, REFERENCE_TYPE, ACTOR_TYPE, 0u32],
+        )
+        .u32();
+    e.with_stack(8, |e, frame| {
+        if actor != 0
+            && typed_call!(
+                FAMILY,
+                0x0093_06d0,
+                super::mobile_object::char_controller(e, Ptr::new(actor))
+            ) != 0
+        {
+            let controller = typed_call!(
+                FAMILY,
+                0x0093_06d0,
+                super::mobile_object::char_controller(e, Ptr::new(actor))
+            );
+            let group = e.call(0x0081_9250, &args![controller]).u32();
+            let made = e
+                .call(MAKE_FILTER, &args![frame.addr() + 4, 4u32, group, 0u32])
+                .u32();
+            let word = e.mem.u32(made);
+            e.call(BODY_SET_FILTER, &args![body, word]);
+        } else {
+            let group = typed_call!(FAMILY, 0x008c_ddb0, cached_layer(e));
+            let made = e
+                .call(MAKE_FILTER, &args![frame.addr(), 4u32, group, 0u32])
+                .u32();
+            let word = e.mem.u32(made);
+            e.call(BODY_SET_FILTER, &args![body, word]);
+        }
+    });
+    let velocity = e.mem.u32(at + COLLISION) + COLLISION_VELOCITY;
+    e.call(SET_LINEAR_VELOCITY, &args![body, velocity]);
+    let owner = e.call(0x0062_0b80, &args![body]).u32();
+    let object = e.call(0x004b_5a20, &args![owner]).u32();
+    if object != 0 {
+        e.call(WAKE_OBJECT, &args![object, 1u32]);
+    }
+    true
 }

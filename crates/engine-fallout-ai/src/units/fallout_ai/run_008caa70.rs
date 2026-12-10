@@ -1477,13 +1477,13 @@ pub fn fn_008cd210(e: &mut Engine, this: Ptr) -> bool {
         e.mem.set_u32(at + COLLISION, 0);
         return false;
     }
-    let body = Ptr::new(e.call(COLLISION_OBJECT_BODY, &args![object]).u32());
+    let body: Ptr = Ptr::new(e.call(COLLISION_OBJECT_BODY, &args![object]).u32());
     let result = match e.mem.u32(collision(e, this) + COLLISION_TYPE) {
-        0 => fn_008cd390(e, this, body),
-        1 => fn_008cd520(e, this, body),
-        2 => fn_008cd6d0(e, this, body),
-        3 => fn_008cd780(e, this, body),
-        4 => fn_008cdaf0(e, this, body),
+        0 => e.call(0x008c_d390, &args![this, body]).bool(),
+        1 => e.call(0x008c_d520, &args![this, body]).bool(),
+        2 => e.call(0x008c_d6d0, &args![this, body]).bool(),
+        3 => e.call(0x008c_d780, &args![this, body]).bool(),
+        4 => e.call(0x008c_daf0, &args![this, body]).bool(),
         _ => false,
     };
     if !result {
