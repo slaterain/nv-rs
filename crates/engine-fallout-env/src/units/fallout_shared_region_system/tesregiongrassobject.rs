@@ -127,7 +127,7 @@ const SLOT_GRASS_UPPER_BOUND: u32 = 0x19c;
 /// class's vtable, `pObject` (+4, Xbox PDB) = `object`, `pParent` (+8) =
 /// `parent`. Returns `this`.
 pub fn fn_004f5590(e: &mut Engine, this: Ptr, object: u32, parent: u32) -> Ptr {
-    fn_004f5600(e, this);
+    e.call(0x004f_5600, &args![this]);
     e.mem.set_u32(this.addr(), TES_REGION_GRASS_OBJECT_VTABLE);
     e.mem.set_u32(this.addr() + 4, object);
     e.mem.set_u32(this.addr() + 8, parent);
@@ -187,7 +187,7 @@ pub fn tes_region_grass_object_tes_region_grass_object(
     this: Ptr,
     record: Ptr,
 ) -> Ptr {
-    fn_004f5600(e, this);
+    e.call(0x004f_5600, &args![this]);
     e.mem.set_u32(this.addr(), TES_REGION_GRASS_OBJECT_VTABLE);
     let handler = e.global::<u32>(DATA_HANDLER);
     let mut resolved = None;
@@ -268,7 +268,7 @@ pub fn tes_region_grass_object_copy(e: &mut Engine, this: Ptr, target: Ptr) -> P
         .vcall(this.addr(), SLOT_GET_PARENT_TEXTURE, &args![])
         .u32();
     let object = e.vcall(this.addr(), SLOT_GET_OBJECT, &args![]).u32();
-    fn_004f5590(e, Ptr::new(block), object, parent)
+    e.call(0x004f_5590, &args![block, object, parent]).ptr()
 }
 
 // Translated from 004f59f0 (decompiled, FalloutNV.exe 1.4.0.525)

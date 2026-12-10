@@ -55,6 +55,282 @@ const WEATHER_LIST_MERGE: u32 = 0x0058_25a0;
 const WEATHER_SIZE: u32 = 0x10;
 const SOUND_LIST: u32 = 4;
 const INCIDENTAL_SOUND_LIST: u32 = 0x10;
+const DATA_LIST_OWNS: u32 = 8;
+const DATA_LIST_SIZE: u32 = 0xc;
+const LIST_COUNT: u32 = 0x005a_e380;
+const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+const DATA_LIST_ADD: u32 = 0x005a_e3d0;
+const GRASS_LIST_ADD: u32 = 0x0090_5820;
+const LIST_CONTAINS: u32 = 0x005f_65d0;
+const COPY_SLOT: u32 = 0x14;
+const GRASS_DELETE_SLOT: u32 = 8;
+const GRASS_OBJECT_VTABLE: u32 = 0x0102_3ec4;
+const OBJECT_BASE_VTABLE: u32 = 0x0102_3ee4;
+const GRASS_OBJECT_SIZE: u32 = 0xc;
+const OBJECT: u32 = 4;
+const PARENT: u32 = 8;
+const GET_OBJECT_SLOT: u32 = 4;
+const GET_PARENT_SLOT: u32 = 0xc;
+const SOUND_VTABLE: u32 = 0x0102_3da4;
+const SOUND_MEMBERS: u32 = 8;
+const SOUND_MUSIC: u32 = 8;
+const SOUND_MEDIA: u32 = 0x14;
+const SOUND_INCIDENTALS: u32 = 0x18;
+const STRING_LENGTH: u32 = 0x0040_48e0;
+const FULL_MASK: u32 = 0x011c_7f0c;
+const OTHER_MASK: u32 = 0x011c_7ef8;
+const FIELD_WORD: u32 = 4;
+const WORD_MASK: u32 = 0xffff;
+const SHIFT_MASK: u32 = 0x1f;
+
+fn node_item(e: &mut Engine, node: u32) -> u32 {
+    let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+    e.mem.u32(slot)
+}
+
+fn next_node(e: &mut Engine, node: u32) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node))
+}
+
+// Typed from 004f32e0
+pub fn set_word_field(e: &mut Engine, this: Ptr, value: u32, mask: u32, shift: u32) {
+    let at = this.addr().wrapping_add(FIELD_WORD);
+    let kept = u32::from(e.mem.u16(at)) & !(mask & WORD_MASK);
+    let field = (value & WORD_MASK) << (shift & SHIFT_MASK);
+    let [low, high, ..] = (kept | field).to_le_bytes();
+    e.mem.set_u16(at, u16::from_le_bytes([low, high]));
+}
+
+// Typed from 004f3310
+pub fn clear_masks(e: &mut Engine) {
+    for address in [FULL_MASK, OTHER_MASK] {
+        typed_call!(
+            scene::FAMILY,
+            0x0066_b0d0,
+            scene::helpers::pointer_assign(e, Ptr::new(address), Ptr::NULL)
+        );
+    }
+}
+
+// Typed from 004f3330
+pub fn construct_data_list(e: &mut Engine, this: Ptr, owns: u32) -> Ptr {
+    e.call(LIST_CONSTRUCT, &args![this]);
+    e.mem
+        .set_u8(this.addr().wrapping_add(DATA_LIST_OWNS), owns.to_le_bytes()[0]);
+    this
+}
+
+// Typed from 004f3360
+pub fn destruct_data_list(e: &mut Engine, this: Ptr) {
+    typed_call!(FAMILY, 0x004f_3400, clear_data_list(e, this));
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, this)
+    );
+}
+
+// Typed from 004f33c0
+pub fn add_data(e: &mut Engine, this: Ptr, data: u32) -> bool {
+    if data == 0 {
+        return false;
+    }
+    let kind = e.vcall(data, DATA_TYPE_SLOT, &args![]).u32();
+    if typed_call!(FAMILY, 0x004f_35b0, find_data(e, this, kind)) != 0 {
+        return false;
+    }
+    e.with_stack(SECOND_WORD, |e, slot| {
+        e.mem.set_u32(slot.addr(), data);
+        e.call(DATA_LIST_ADD, &args![this, slot]);
+    });
+    true
+}
+
+// Typed from 004f3400
+pub fn clear_data_list(e: &mut Engine, this: Ptr) {
+    while e.call(LIST_COUNT, &args![this]).u32() != 0 {
+        let item = node_item(e, this.addr());
+        e.call(LIST_REMOVE_HEAD, &args![this]);
+        if e.mem.u8(this.addr().wrapping_add(DATA_LIST_OWNS)) != 0 && item != 0 {
+            e.vcall(item, 0, &args![DELETE_FLAG]);
+        }
+    }
+}
+
+// Typed from 004f3470
+pub fn copy_data_list(e: &mut Engine, this: Ptr, target: u32) -> u32 {
+    let target = if target != 0 {
+        target
+    } else {
+        let block = allocate(e, DATA_LIST_SIZE);
+        if block.is_null() {
+            0
+        } else {
+            let owns = u32::from(e.mem.u8(this.addr().wrapping_add(DATA_LIST_OWNS)));
+            typed_call!(FAMILY, 0x004f_3330, construct_data_list(e, block, owns)).addr()
+        }
+    };
+    let mut node = this.addr();
+    while node != 0 {
+        if e.mem.u8(target.wrapping_add(DATA_LIST_OWNS)) != 0 {
+            let item = node_item(e, node);
+            let copy = e.vcall(item, COPY_SLOT, &args![]).u32();
+            if !typed_call!(FAMILY, 0x004f_33c0, add_data(e, Ptr::new(target), copy)) && copy != 0 {
+                e.vcall(copy, 0, &args![DELETE_FLAG]);
+            }
+        } else {
+            let item = node_item(e, node);
+            typed_call!(FAMILY, 0x004f_33c0, add_data(e, Ptr::new(target), item));
+        }
+        node = next_node(e, node);
+    }
+    target
+}
+
+// Typed from 004f35b0
+pub fn find_data(e: &mut Engine, this: Ptr, kind: u32) -> u32 {
+    let mut node = this.addr();
+    while node != 0 {
+        let item = node_item(e, node);
+        if item != 0 && e.vcall(item, DATA_TYPE_SLOT, &args![]).u32() == kind {
+            return item;
+        }
+        node = next_node(e, node);
+    }
+    0
+}
+
+// Typed from 004f5e80
+pub fn add_grass(e: &mut Engine, this: Ptr, item: u32) -> bool {
+    if item == 0 {
+        return false;
+    }
+    let held = e.with_stack(SECOND_WORD, |e, slot| {
+        e.mem.set_u32(slot.addr(), item);
+        e.call(
+            LIST_CONTAINS,
+            &args![this.addr().wrapping_add(LIST_HEAD), slot],
+        )
+        .bool()
+    });
+    if held {
+        return false;
+    }
+    typed_call!(FAMILY, 0x004f_5ec0, append_grass(e, this, item));
+    true
+}
+
+// Typed from 004f5ec0
+pub fn append_grass(e: &mut Engine, this: Ptr, item: u32) {
+    e.with_stack(SECOND_WORD, |e, slot| {
+        e.mem.set_u32(slot.addr(), item);
+        e.call(
+            GRASS_LIST_ADD,
+            &args![this.addr().wrapping_add(LIST_HEAD), slot],
+        );
+    });
+    let at = this.addr().wrapping_add(LIST_VALUE);
+    e.mem.set_u32(at, e.mem.u32(at).wrapping_add(1));
+}
+
+// Typed from 004f5ef0
+pub fn clear_grass_list(e: &mut Engine, this: Ptr) {
+    let list = this.addr().wrapping_add(LIST_HEAD);
+    let mut item = node_item(e, list);
+    while item != 0 {
+        e.call(LIST_REMOVE_HEAD, &args![list]);
+        if e.mem.u8(this.addr().wrapping_add(OWNS_ITEMS)) != 0 {
+            e.vcall(item, GRASS_DELETE_SLOT, &args![DELETE_FLAG]);
+        }
+        item = node_item(e, list);
+    }
+    e.mem.set_u32(this.addr().wrapping_add(LIST_VALUE), 0);
+}
+
+// Typed from 004f5e20
+pub fn destruct_grass_list(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), GRASS_LIST_VTABLE);
+    typed_call!(FAMILY, 0x004f_5ef0, clear_grass_list(e, this));
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(LIST_HEAD)))
+    );
+}
+
+// Typed from 004f5df0
+pub fn delete_grass_list(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_5e20, destruct_grass_list(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f5600
+pub fn construct_object_base(e: &mut Engine, this: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), OBJECT_BASE_VTABLE);
+    this
+}
+
+// Typed from 004f5590
+pub fn construct_grass_object(e: &mut Engine, this: Ptr, object: u32, parent: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_5600, construct_object_base(e, this));
+    e.mem.set_u32(this.addr(), GRASS_OBJECT_VTABLE);
+    e.mem.set_u32(this.addr().wrapping_add(OBJECT), object);
+    e.mem.set_u32(this.addr().wrapping_add(PARENT), parent);
+    this
+}
+
+// Typed from 004f5920
+pub fn destruct_grass_object(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), GRASS_OBJECT_VTABLE);
+}
+
+// Typed from 004f55d0
+pub fn delete_grass_object(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_5920, destruct_grass_object(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f5940
+pub fn copy_grass_object(e: &mut Engine, this: Ptr, target: Ptr) -> Ptr {
+    if !target.is_null() {
+        return target;
+    }
+    let block = allocate(e, GRASS_OBJECT_SIZE);
+    if block.is_null() {
+        return Ptr::NULL;
+    }
+    let parent = e.vcall(this.addr(), GET_PARENT_SLOT, &args![]).u32();
+    let object = e.vcall(this.addr(), GET_OBJECT_SLOT, &args![]).u32();
+    typed_call!(
+        FAMILY,
+        0x004f_5590,
+        construct_grass_object(e, block, object, parent)
+    )
+}
+
+// Typed from 004f42a0
+pub fn construct_sound_data(e: &mut Engine, this: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1400, construct_data(e, this));
+    e.mem.set_u32(this.addr(), SOUND_VTABLE);
+    typed_call!(
+        FAMILY,
+        0x004f_43c0,
+        construct_sound_members(e, Ptr::new(this.addr().wrapping_add(SOUND_MEMBERS)))
+    );
+    e.mem.set_u32(this.addr().wrapping_add(SOUND_MUSIC), 0);
+    e.mem.set_u32(this.addr().wrapping_add(SOUND_MEDIA), 0);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this.addr().wrapping_add(SOUND_INCIDENTALS)))
+    );
+    this
+}
+
+// Typed from 004f4280
+pub fn string_size_with_nul(e: &mut Engine, this: Ptr) -> u32 {
+    e.call(STRING_LENGTH, &args![this]).u32().wrapping_add(1)
+}
 
 fn finish_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     if flags & DELETE_FLAG != 0 {

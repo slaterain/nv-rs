@@ -2,7 +2,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::forms::{region, FORMS};
-use engine_typed::{crt, draw_f, extra_data, magic, pathing, scene};
+use engine_typed::{crt, dispatch, draw_f, extra_data, magic, pathing, scene};
 
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 const SET_X: u32 = 0x0052_ce20;
@@ -46,6 +46,376 @@ const DESTRUCT_IMPOSTER: u32 = 0x004f_2040;
 const DESTRUCT_SOUND_MEMBERS: u32 = 0x004f_4420;
 const BATTLE_LIST: u32 = 0x10;
 const NODE_COUNTS: &[u32] = &[0, 1, 3];
+const DATA_LIST_ADD: u32 = 0x005a_e3d0;
+const GRASS_LIST_ADD: u32 = 0x0090_5820;
+const LIST_COUNT: u32 = 0x005a_e380;
+const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+const LIST_CONTAINS: u32 = 0x005f_65d0;
+const VIRTUAL_COPY: u32 = 0x0300_1040;
+const OBJECT_GETTER: u32 = 0x0300_1050;
+const PARENT_GETTER: u32 = 0x0300_1060;
+const STRING_LENGTH: u32 = 0x0040_48e0;
+const LIST_VALUE: u32 = 0x10;
+const LIST_OWNS: u32 = 0xc;
+const COPY_VALUE: u32 = 0xc;
+const FULL_MASK: u32 = 0x011c_7f0c;
+const OTHER_MASK: u32 = 0x011c_7ef8;
+
+fn insert_list_item(e: &mut Engine, head: u32, item: u32) {
+    if e.mem.u32(head) != 0 || e.mem.u32(head + WORD_SIZE) != 0 {
+        let node = e.mem.alloc(NODE_SIZE);
+        e.mem.set_u32(node, e.mem.u32(head));
+        e.mem.set_u32(node + WORD_SIZE, e.mem.u32(head + WORD_SIZE));
+        e.mem.set_u32(head + WORD_SIZE, node);
+    }
+    e.mem.set_u32(head, item);
+}
+
+fn install_region_lists(e: &mut Engine, fail_on: u32) {
+    install_record_resources(e, fail_on);
+    for address in [DATA_LIST_ADD, GRASS_LIST_ADD] {
+        e.register(address, |e, a| {
+            insert_list_item(e, a[0], e.mem.u32(a[1]));
+            Ret::default()
+        });
+    }
+    e.register(LIST_COUNT, |e, a| {
+        let mut node = a[0];
+        let mut count = 0u32;
+        while node != 0 {
+            if e.mem.u32(node) != 0 || e.mem.u32(node + WORD_SIZE) != 0 {
+                count += 1;
+            }
+            node = e.mem.u32(node + WORD_SIZE);
+        }
+        count.into_ret()
+    });
+    e.register(LIST_REMOVE_HEAD, |e, a| {
+        let next = e.mem.u32(a[0] + WORD_SIZE);
+        let (item, tail) = if next == 0 {
+            (0, 0)
+        } else {
+            (e.mem.u32(next), e.mem.u32(next + WORD_SIZE))
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + WORD_SIZE, tail);
+        Ret::default()
+    });
+    e.register(LIST_CONTAINS, |e, a| {
+        let wanted = e.mem.u32(a[1]);
+        let mut node = a[0];
+        while node != 0 {
+            if e.mem.u32(node) == wanted {
+                return true.into_ret();
+            }
+            node = e.mem.u32(node + WORD_SIZE);
+        }
+        false.into_ret()
+    });
+    e.put_vtable(
+        TEST_VTABLE,
+        &[
+            VIRTUAL_DELETE,
+            OBJECT_GETTER,
+            VIRTUAL_DELETE,
+            PARENT_GETTER,
+            TYPE_FN,
+            VIRTUAL_COPY,
+        ],
+    );
+    e.register(TYPE_FN, |e, a| e.mem.u32(a[0] + WORD_SIZE).into_ret());
+    e.register(OBJECT_GETTER, |e, a| e.mem.u32(a[0] + WORD_SIZE).into_ret());
+    e.register(PARENT_GETTER, |e, a| e.mem.u32(a[0] + MEMBER).into_ret());
+    e.register(VIRTUAL_COPY, |e, a| e.mem.u32(a[0] + COPY_VALUE).into_ret());
+}
+
+fn list_item(e: &mut Engine, kind: u32, copy: u32) -> u32 {
+    let item = dirty_region(e, RECORD_SIZE);
+    e.mem.set_u32(item, TEST_VTABLE);
+    e.mem.set_u32(item + WORD_SIZE, kind);
+    e.mem.set_u32(item + MEMBER, 0x9876_5432);
+    e.mem.set_u32(item + COPY_VALUE, copy);
+    item
+}
+
+fn region_list(e: &mut Engine, head: u32, count: u32) {
+    e.mem.set_u32(head, 0);
+    e.mem.set_u32(head + WORD_SIZE, 0);
+    for index in 0..count {
+        let copy = list_item(e, 7 + index % 2, 0);
+        let item = list_item(e, 7 + index % 2, copy);
+        insert_list_item(e, head, item);
+    }
+}
+
+#[test]
+fn data_list_find_and_add_reach_null_missing_and_duplicate_types() {
+    for function in [
+        entry!(0x004f_35b0, region::find_data(Ptr, u32) -> u32),
+        entry!(0x004f_33c0, region::add_data(Ptr, u32) -> bool),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+            .setup(move |e, case| {
+                install_region_lists(e, 0);
+                let this = dirty_region(e, RECORD_SIZE);
+                region_list(e, this, 3);
+                let kind = if case.word(0) == 2 { 9 } else { 7 };
+                let item = list_item(e, kind, 0);
+                let is_find = function.0 == 0x004f_35b0;
+                if case.word(0) == 3 {
+                    e.mem.set_u32(this, 0);
+                }
+                vec![
+                    if is_find && case.word(0) == 4 {
+                        0
+                    } else {
+                        this
+                    },
+                    if is_find {
+                        kind
+                    } else if case.word(0) == 0 {
+                        0
+                    } else {
+                        item
+                    },
+                ]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+fn clearing_list_fixture(
+    e: &mut Engine,
+    address: u32,
+    count: u32,
+    owns: u32,
+    null_head: bool,
+) -> Vec<u32> {
+    install_region_lists(e, 0);
+    let this = dirty_region(e, RECORD_SIZE);
+    let data_list = matches!(address, 0x004f_3400 | 0x004f_3360);
+    let head = if data_list { this } else { this + WORD_SIZE };
+    region_list(e, head, count);
+    if null_head {
+        e.mem.set_u32(head, 0);
+    }
+    e.mem.set_u8(
+        this + if data_list { MEMBER } else { LIST_OWNS },
+        owns as u8,
+    );
+    e.mem.set_u32(this + LIST_VALUE, 0x1234_5678);
+    vec![this]
+}
+
+#[test]
+fn owning_list_cleanup_removes_every_node_and_preserves_non_owned_items() {
+    for function in [
+        entry!(0x004f_3400, region::clear_data_list(Ptr)),
+        entry!(0x004f_3360, region::destruct_data_list(Ptr)),
+        entry!(0x004f_5ef0, region::clear_grass_list(Ptr)),
+        entry!(0x004f_5e20, region::destruct_grass_list(Ptr)),
+    ] {
+        record_diff(function)
+            .inputs(&[
+                Input::Of(NODE_COUNTS),
+                Input::Of(&[0, 1, 0x80]),
+                Input::Of(&[0, 1]),
+            ])
+            .setup(move |e, case| {
+                clearing_list_fixture(e, function.0, case.word(0), case.word(1), case.word(2) != 0)
+            })
+            .run()
+            .assert_same();
+        for &count in NODE_COUNTS {
+            let mut e = Engine::new();
+            let args = clearing_list_fixture(&mut e, function.0, count, 1, false);
+            e.call_log = Some(Vec::new());
+            function.1(&mut e, &args);
+            let log = e.call_log.as_ref().unwrap();
+            assert_eq!(
+                log.iter().filter(|(a, _)| *a == LIST_REMOVE_HEAD).count(),
+                count as usize
+            );
+            assert_eq!(
+                log.iter().filter(|(a, _)| *a == VIRTUAL_DELETE).count(),
+                count as usize
+            );
+        }
+    }
+}
+
+#[test]
+fn data_list_copy_keeps_target_ownership_and_deletes_refused_duplicates() {
+    record_diff(entry!(0x004f_3470, region::copy_data_list(Ptr, u32) -> u32))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| {
+            let mode = case.word(0);
+            install_region_lists(e, u32::from(mode == 6));
+            let source = dirty_region(e, RECORD_SIZE);
+            region_list(e, source, 3);
+            e.mem.set_u8(source + MEMBER, u8::from(mode == 3));
+            let target = dirty_region(e, RECORD_SIZE);
+            region_list(e, target, u32::from(mode == 2));
+            e.mem.set_u8(target + MEMBER, u8::from(mode != 0));
+            if mode == 4 {
+                let first = e.mem.u32(source);
+                e.mem.set_u32(first + COPY_VALUE, 0);
+            }
+            vec![
+                if mode >= 5 { 0 } else { source },
+                if matches!(mode, 3 | 6) { 0 } else { target },
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grass_add_rejects_null_and_held_items_and_wraps_count() {
+    for function in [
+        entry!(0x004f_5e80, region::add_grass(Ptr, u32) -> bool),
+        entry!(0x004f_5ec0, region::append_grass(Ptr, u32)),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[13, u32::MAX])])
+            .setup(|e, case| {
+                install_region_lists(e, 0);
+                let this = dirty_region(e, RECORD_SIZE);
+                region_list(e, this + WORD_SIZE, 1);
+                e.mem.set_u32(this + LIST_VALUE, case.word(1));
+                let item = match case.word(0) {
+                    0 => 0,
+                    1 => e.mem.u32(this + WORD_SIZE),
+                    _ => list_item(e, 11, 0),
+                };
+                vec![this, item]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn region_object_and_list_lifecycle_keep_padding_and_allocation_failure() {
+    for function in [
+        entry!(0x004f_3330, region::construct_data_list(Ptr, u32) -> Ptr),
+        entry!(0x004f_55d0, region::delete_grass_object(Ptr, u32) -> Ptr),
+        entry!(0x004f_5df0, region::delete_grass_list(Ptr, u32) -> Ptr),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(FLAGS), Input::Of(NODE_COUNTS)])
+            .setup(move |e, case| {
+                let args = clearing_list_fixture(e, function.0, case.word(1), 1, false);
+                vec![args[0], case.word(0)]
+            })
+            .run()
+            .assert_same();
+    }
+    for function in [
+        entry!(0x004f_5600, region::construct_object_base(Ptr) -> Ptr),
+        entry!(0x004f_5920, region::destruct_grass_object(Ptr)),
+    ] {
+        record_diff(function)
+            .setup(|e, _| vec![dirty_region(e, RECORD_SIZE)])
+            .run()
+            .assert_same();
+    }
+    record_diff(entry!(0x004f_5590, region::construct_grass_object(Ptr, u32, u32) -> Ptr))
+        .inputs(&[Input::Of(&[0, 0x1234]), Input::Of(&[0, 0xabcd])])
+        .setup(|e, case| vec![dirty_region(e, RECORD_SIZE), case.word(0), case.word(1)])
+        .run()
+        .assert_same();
+    record_diff(entry!(0x004f_5940, region::copy_grass_object(Ptr, Ptr) -> Ptr))
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            install_region_lists(e, u32::from(case.word(0) == 2));
+            let source = list_item(e, 0x1234, 0);
+            let target = if case.word(0) == 1 {
+                dirty_region(e, RECORD_SIZE)
+            } else {
+                0
+            };
+            vec![source, target]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn region_word_field_masks_words_and_x86_shift_counts() {
+    record_diff(entry!(
+        0x004f_32e0,
+        region::set_word_field(Ptr, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 0x1234_ffff, 0x10001]),
+        Input::Of(&[0, 0xf0, u32::MAX]),
+        Input::Of(&[0, 4, 31, 32, 0x10004]),
+    ])
+    .setup(|e, case| {
+        vec![
+            dirty_region(e, RECORD_SIZE),
+            case.word(0),
+            case.word(1),
+            case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn region_mask_cleanup_releases_both_distinct_pointers() {
+    record_diff(entry!(0x004f_3310, region::clear_masks()))
+        .family(&dispatch::DISPATCH)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.register(engine_core::sync_direct::INTERLOCKED_DECREMENT, |e, a| {
+                let count = e.mem.u32(a[0]).wrapping_sub(1);
+                e.mem.set_u32(a[0], count);
+                count.into_ret()
+            });
+            e.map(FULL_MASK & !0xfff, 0x1000);
+            for (index, address) in [FULL_MASK, OTHER_MASK].into_iter().enumerate() {
+                let object = dirty_region(e, RECORD_SIZE);
+                e.mem.set_u32(object + WORD_SIZE, 7 + index as u32);
+                e.set_global::<u32>(
+                    address,
+                    if case.word(0) > index as u32 {
+                        object
+                    } else {
+                        0
+                    },
+                );
+            }
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn region_sound_construction_and_string_size_keep_member_offsets_and_overflow() {
+    record_diff(entry!(0x004f_42a0, region::construct_sound_data(Ptr) -> Ptr))
+        .setup(|e, _| {
+            install_region_lists(e, 0);
+            vec![dirty_region(e, RECORD_SIZE)]
+        })
+        .run()
+        .assert_same();
+    record_diff(entry!(0x004f_4280, region::string_size_with_nul(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0, 7, u32::MAX])])
+        .setup(|e, case| {
+            e.register(STRING_LENGTH, |e, a| e.mem.u32(a[0]).into_ret());
+            let this = dirty_region(e, RECORD_SIZE);
+            e.mem.set_u32(this, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
 
 fn record_diff(entry: (u32, AbiFn)) -> Diff {
     Diff::new(entry)
