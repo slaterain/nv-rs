@@ -329,6 +329,7 @@ const CALLEES: &[u32] = &[
     0x0072_ceb0,
     0x0072_d250,
     0x0073_0690,
+    0x0073_0810,
     0x0073_08e0,
     0x0073_14c0,
     0x0073_15e0,
@@ -510,6 +511,7 @@ const CALLEES: &[u32] = &[
     0x00a0_7530,
     0x00a0_7c60,
     0x00a0_7dc0,
+    0x00a0_7ed0,
     0x00a0_87d0,
     0x00a0_8b20,
     0x00a0_9080,
@@ -12475,6 +12477,141 @@ fn lock_pick_menu_fn_00791540_diff() {
         interface::lock_pick_menu::fn_00791540(Ptr, u32) -> bool
     ))
     .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The repair menu ----
+
+#[test]
+fn repair_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5400,
+        interface::repair_menu::repair_menu_repair_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54b0,
+        interface::repair_menu::repair_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54c0,
+        interface::repair_menu::repair_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54f0,
+        interface::repair_menu::repair_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5520,
+        interface::repair_menu::repair_menu_create() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5720_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5720,
+        interface::repair_menu::fn_007b5720() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5730_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5730,
+        interface::repair_menu::fn_007b5730(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5770,
+        interface::repair_menu::fn_007b5770(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_show_error_message_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6970,
+        interface::repair_menu::repair_menu_show_error_message(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6a00,
+        interface::repair_menu::repair_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6a50,
+        interface::repair_menu::repair_menu_do_gamepad_up_event(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_reset_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6fb0,
+        interface::repair_menu::repair_menu_reset_menu()
+    ))
+    .in_arena(&[], CALLEES, &[])
     .run()
     .assert_same();
 }

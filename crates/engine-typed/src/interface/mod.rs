@@ -74,6 +74,7 @@ pub mod menu_manager;
 pub mod menu_manager_p2;
 pub mod player_name_entry_menu;
 pub mod quantity_menu;
+pub mod repair_menu;
 pub mod small_units;
 pub mod stats_menu;
 
@@ -100,6 +101,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(menu_manager_p2::funcs());
     all.extend(player_name_entry_menu::funcs());
     all.extend(quantity_menu::funcs());
+    all.extend(repair_menu::funcs());
     all.extend(item_list_box::funcs());
     all.extend(item_mod_menu::funcs());
     all.extend(lock_pick_menu::funcs());
