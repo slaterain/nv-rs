@@ -22,8 +22,8 @@ use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
 use engine_typed::scripts::{
-    self, condition, expression, numbers, quest, quest_records, quest_stages, run_manager,
-    script_args, value, vats,
+    self, condition, expression, messages, numbers, quest, quest_records, quest_stages,
+    run_manager, script_args, value, vats,
 };
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
@@ -2793,11 +2793,7 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
         e.register(0x00ab_0130, |_, _| 0x6000u32.into_ret());
         e.mem.set_u32(quest + 0xc, 0x0012_3456);
         e.mem.set_u32(item + 0x70, case.word(1));
-        let conditions = if case.word(0) != 0 {
-            e.mem.alloc(8)
-        } else {
-            0
-        };
+        let conditions = if case.word(0) != 0 { e.mem.alloc(8) } else { 0 };
         e.register_double(0x0071_7e50, move |_, _| conditions.into_ret());
         e.register(0x0046_e8a0, |_, _| 5u32.into_ret());
         e.register(0x0093_73f0, |e, a| u32::from(e.mem.u8(a[0])).into_ret());
@@ -3553,6 +3549,340 @@ fn scripts_get_vats_value_parses_then_asks_the_condition() {
             }
         });
         vec![1, 2, 3, 4, 5, 6, result, 8]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The message-box functions ------------------------------------------------------------------
+
+const MESSAGE_ANSWER: u32 = 0x0118_c684;
+const MESSAGE_OWNER: u32 = 0x011c_ac64;
+const MESSAGE_PLAYER: u32 = 0x011d_ea3c;
+const NO_ANSWER: u32 = 0x0101_a6b0;
+const DESCRIPTION_VTABLE: u32 = 0x00ab_0000;
+const GET_DESCRIPTION: u32 = 0x00aa_0010;
+const FORMAT_TEXT: u32 = 0x00ac_0000;
+
+/// The pages and the outside doubles of the message functions: the globals, the CRT and
+/// interface callees, the description part, and the condition evaluation of an item's list.
+fn message_world(e: &mut Engine) {
+    for page in [
+        MESSAGE_ANSWER & !0xfff,
+        MESSAGE_OWNER & !0xfff,
+        MESSAGE_PLAYER & !0xfff,
+        NO_ANSWER & !0xfff,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.map(0x0119_0910, 0x1000);
+    e.set_global(MESSAGE_PLAYER, 0x7777u32);
+    e.set_global(NO_ANSWER, -1.0f64);
+    e.register(0x0040_3d30, real_memset);
+    e.register(0x0040_37b0, |e, a| {
+        e.mem.set_u32(a[0], 0x5000);
+        e.mem.set_u32(a[0] + 4, 3);
+        Ret::default()
+    });
+    e.register(0x0040_37d0, |_, _| Ret::default());
+    e.register(0x0040_48e0, |e, a| e.mem.u32(a[0] + 4).into_ret());
+    e.register(0x0046_4f30, |_, a| a[0].into_ret());
+    e.register(0x0040_8da0, |e, a| {
+        let text = e.mem.u32(a[0] + 4);
+        (if text == 0 { 0x0101_1584 } else { text }).into_ret()
+    });
+    e.register(0x0059_0d00, |e, a| {
+        u32::from(e.mem.u32(a[0] + 0x38) & 1 != 0).into_ret()
+    });
+    e.register(0x0055_b980, |e, a| e.mem.u32(a[0] + 0x2c).into_ret());
+    e.register(0x0063_9b40, |e, a| e.mem.u32(a[0] + 0x3c).into_ret());
+    e.register(0x0070_3e80, |_, _| Ret::default());
+    e.register(0x0070_52f0, |_, _| Ret::default());
+    e.register(0x0070_3fa0, |_, _| 3u8.into_ret());
+    e.register(0x0040_77c0, |e, a| {
+        u32::from(e.mem.u32(a[0] + 8) & 0x4000 != 0).into_ret()
+    });
+    e.register(0x0043_6aa0, |e, a| e.mem.u32(a[0] + 0x30).into_ret());
+    e.register(0x0040_6f60, |_, _| Ret::default());
+    e.put_vtable(DESCRIPTION_VTABLE, &[GET_DESCRIPTION; 8]);
+    e.register(GET_DESCRIPTION, |_, _| FORMAT_TEXT.into_ret());
+    // The condition list's evaluation, as the condition tests set it up.
+    e.register(0x0082_5c00, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
+    e.register(0x0041_3f40, |_, a| (a[0] + 8).into_ret());
+    e.register(0x0068_2320, |_, _| 0u32.into_ret());
+    e.register(0x0056_93d0, |_, _| 0u32.into_ret());
+    e.register(0x005e_c040, |e, a| e.mem.u32(a[0]).into_ret());
+    e.register(0x00ab_c000, |e, a| {
+        let flag = e.mem.u8(a[2] + 1);
+        e.mem.set_u8(a[3], flag);
+        e.mem.u32(a[2]).into_ret()
+    });
+    e.register(0x0052_6ac0, |_, _| Ret {
+        st0: 0.1,
+        ..Ret::default()
+    });
+    e.register(0x005e_c060, |_, _| 0u32.into_ret());
+    e.register(0x0068_1050, |_, a| a[1].into_ret());
+    e.register(0x005e_b680, |e, a| {
+        u32::from(e.mem.u16(a[0] + 8)).into_ret()
+    });
+}
+
+/// A message form: the description part's vtable at +0x24 and the box flag at +0x38.
+fn message_form(e: &mut Engine, box_form: bool) -> u32 {
+    let form = e.mem.alloc(0x80);
+    e.mem.set_u32(form + 0x24, DESCRIPTION_VTABLE);
+    e.mem.set_u32(form + 0x38, u32::from(box_form));
+    form
+}
+
+/// One item of a message's list: its text, and the condition list embedded at +8 that holds
+/// (empty) or fails (one zero item).
+fn message_item(e: &mut Engine, text: u32, holds: bool) -> u32 {
+    let item = e.mem.alloc(0x30);
+    e.mem.set_u32(item, text);
+    if !holds {
+        let condition = e.mem.alloc(0x1c);
+        e.mem.set_u16(condition + 8, 3);
+        e.mem.set_u32(item + 8, condition);
+    }
+    item
+}
+
+/// The message's item list at form + 0x30: `(text, holds)` per item.
+fn message_items(e: &mut Engine, form: u32, items: &[(u32, bool)]) -> u32 {
+    let mut next = 0;
+    for (text, holds) in items.iter().rev() {
+        let item = message_item(e, *text, *holds);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, item);
+        e.mem.set_u32(node + 4, next);
+        next = node;
+    }
+    e.mem.set_u32(form + 0x30, next);
+    next
+}
+
+/// The eight words of a script command body, with `Script::ParseParameters` answering `parse`
+/// and writing `form` for the first argument.
+fn message_args(
+    e: &mut Engine,
+    form: u32,
+    has_reference: bool,
+    has_script: bool,
+    temporary: bool,
+    parse: bool,
+) -> Vec<u32> {
+    e.register_double(PARSE_PARAMETERS, move |e, a| {
+        if parse {
+            e.mem.set_u32(a[7], form);
+            e.mem.set_u32(a[8], 0);
+        }
+        Ret {
+            eax: u32::from(parse),
+            ..Ret::default()
+        }
+    });
+    let data = e.mem.alloc(0x20);
+    let offset = e.mem.alloc(4);
+    let reference = e.mem.alloc(0x20);
+    e.mem.set_u32(reference + 0xc, 0x55);
+    e.mem
+        .set_u32(reference + 8, if temporary { 0x4000 } else { 0 });
+    let script = e.mem.alloc(0x20);
+    e.mem.set_u32(script + 0xc, 0x66);
+    let result = e.mem.alloc(8);
+    vec![
+        1,
+        data,
+        if has_reference { reference } else { 0 },
+        0,
+        if has_script { script } else { 0 },
+        0,
+        result,
+        offset,
+    ]
+}
+
+#[test]
+fn scripts_reset_message_answer_clears_both() {
+    Diff::new(entry!(0x005b4940, messages::reset_message_answer()))
+        .family(&scripts::SCRIPTS)
+        .inputs(&[Input::Of(&[0, 1, 4, 0xff])])
+        .setup(|e, case| {
+            message_world(e);
+            e.set_global(MESSAGE_ANSWER, case.word(0) as u8);
+            e.set_global(MESSAGE_OWNER, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_message_answer_callback_stores_the_button() {
+    Diff::new(entry!(0x005b4a70, messages::message_answer_callback()))
+        .family(&scripts::SCRIPTS)
+        .inputs(&[Input::Of(&[0, 1, 3, 0xff])])
+        .setup(|e, case| {
+            message_world(e);
+            e.set_global(MESSAGE_ANSWER, 0u8);
+            let button = case.word(0);
+            e.register_double(0x0070_3fa0, move |_, _| button.into_ret());
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_format_message_text_reads_the_values() {
+    Diff::new(entry!(
+        0x005b4960,
+        messages::format_message_text(u32, u32, u32, u32, u32, u32, u32, Ptr<_>, u32, u32) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 10, 0xffff]), Input::Flag])
+    .setup(|e, case| {
+        message_world(e);
+        let count = case.word(0) as i16;
+        let bad = case.word(1) != 0;
+        let data = e.mem.alloc(0x40);
+        e.mem.set_u16(data, count as u16);
+        let mut at = 2u32;
+        for i in 0..count.max(0) as u32 {
+            let marker = if bad && i == 1 { 0 } else { b'n' as u32 };
+            e.mem.set_u8(data + at, marker as u8);
+            e.mem.set_u32(data + at + 1, i + 7);
+            at += 5;
+        }
+        let offset = e.mem.alloc(4);
+        let script = e.mem.alloc(4);
+        vec![0, data, 1, 2, script, 3, 0, offset, 0x8000, 0x9000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_show_message_builds_the_text_and_shows_it() {
+    Diff::new(entry!(
+        0x005b4630,
+        messages::show_message(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x005b_4960, 0x005b_4940])
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
+    ])
+    .setup(|e, case| {
+        message_world(e);
+        let form = message_form(e, case.word(1) != 0);
+        e.mem.set_u32(form + 0x18 + 4, 0x6000);
+        let part = e.mem.alloc(0x40);
+        e.mem.set_u32(form + 0x2c, part);
+        e.mem.set_u32(part + 0x18 + 4, 0x6100);
+        e.mem.set_u32(form + 0x3c, 5);
+        let items: &[(u32, bool)] = match case.word(5) {
+            0 => &[],
+            1 => &[(0x4000, true)],
+            2 => &[(0x4000, true), (0x4100, false), (0x4200, true)],
+            3 => &[
+                (0x4000, true),
+                (0x4010, true),
+                (0x4020, true),
+                (0x4030, true),
+                (0x4040, true),
+                (0x4050, true),
+                (0x4060, true),
+                (0x4070, true),
+                (0x4080, true),
+                (0x4090, true),
+                (0x40a0, true),
+                (0x40b0, true),
+            ],
+            4 => &[(0, true), (0x4100, true)],
+            _ => &[(0x4000, false), (0x4100, false)],
+        };
+        message_items(e, form, items);
+        message_args(
+            e,
+            form,
+            case.word(2) != 0,
+            case.word(3) != 0,
+            case.word(4) != 0,
+            case.word(0) != 0,
+        )
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_show_text_box_parses_and_shows() {
+    Diff::new(entry!(
+        0x005b4550,
+        messages::show_text_box(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x1000);
+        e.set_global(0x011d_e45c, 0x9999u32);
+        let parse = case.word(0) != 0;
+        e.register_double(PARSE_PARAMETERS, move |_, _| u32::from(parse).into_ret());
+        let state = case.word(1);
+        e.register_double(0x005a_9460, move |_, _| state.into_ret());
+        e.register(0x004c_69f0, |_, _| 0x4242u32.into_ret());
+        e.register(0x0070_3e80, |_, _| Ret::default());
+        vec![1, 2, 3, 4, 5, 6, 7, 8]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_message_answer_gives_it_once() {
+    Diff::new(entry!(
+        0x005b4a80,
+        messages::message_answer(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 0x7f, 0xff]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        message_world(e);
+        let reference = e.mem.alloc(0x20);
+        e.mem.set_u32(reference + 0xc, 0x55);
+        e.mem
+            .set_u32(reference + 8, if case.word(2) != 0 { 0x4000 } else { 0 });
+        let script = e.mem.alloc(0x20);
+        e.mem.set_u32(script + 0xc, 0x66);
+        e.set_global(MESSAGE_ANSWER, case.word(3) as u8);
+        e.set_global(MESSAGE_OWNER, if case.word(4) != 0 { 0x55 } else { 0x66 });
+        let result = e.mem.alloc(8);
+        vec![
+            0,
+            0,
+            if case.word(0) != 0 { reference } else { 0 },
+            0,
+            if case.word(1) != 0 { script } else { 0 },
+            0,
+            result,
+            0,
+        ]
     })
     .run()
     .assert_same();

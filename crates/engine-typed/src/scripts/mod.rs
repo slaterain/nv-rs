@@ -35,6 +35,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod condition;
 pub mod expression;
+pub mod messages;
 pub mod numbers;
 pub mod quest;
 pub mod quest_records;
@@ -192,6 +193,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_f440, quest::quest_stage_load_data(Ptr, Ptr)),
         entry!(0x0060_f520, quest::quest_stage_item_construct(Ptr) -> Ptr),
         entry!(0x0060_f4a0, quest::quest_stage_mark_done(Ptr, Ptr, u8)),
+        entry!(
+            0x005b_4550,
+            messages::show_text_box(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005b_4630,
+            messages::show_message(script_args::ScriptArgs) -> bool
+        ),
+        entry!(0x005b_4940, messages::reset_message_answer()),
+        entry!(
+            0x005b_4960,
+            messages::format_message_text(u32, u32, u32, u32, u32, u32, u32, Ptr, u32, u32) -> bool
+        ),
+        entry!(0x005b_4a70, messages::message_answer_callback()),
+        entry!(
+            0x005b_4a80,
+            messages::message_answer(script_args::ScriptArgs) -> bool
+        ),
         entry!(
             0x0059_4dc0,
             vats::get_vats_value_function(script_args::ScriptArgs) -> bool
