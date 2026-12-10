@@ -352,7 +352,7 @@ fn door_lock_owner_check_for_an_actor() {
         Input::Of(&[0, 1]),       // the cast finds the actor base
         Input::Of(&[0, 1, 2]),    // no global, a zero global, a nonzero one
         Input::Flag,              // use_faction
-        Input::Of(&[0, 1]),       // the rank below the owner's, or not
+        Input::Of(&[0, 1, 2]),    // the rank below the owner's, above it, or equal
     ])
     .setup(|e, case| {
         world(e);
@@ -383,7 +383,7 @@ fn door_lock_owner_check_for_an_actor() {
         };
         if owner != 0 {
             e.mem
-                .set_u32(owner + 0x10, if case.word(6) != 0 { 5 } else { 1 });
+                .set_u32(owner + 0x10, [1, 5, 3][case.word(6) as usize]);
         }
         e.mem.set_u32(this + 0xc, owner);
         e.mem.set_i32(this + 0x10, 3);
