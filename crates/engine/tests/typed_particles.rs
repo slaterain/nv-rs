@@ -26,6 +26,8 @@ const SCENE_HELPERS: &[u32] = engine_typed::scene::SWITCHED_CALLEES;
 
 #[path = "typed_particles/emission.rs"]
 mod emission;
+#[path = "typed_particles/niparticle.rs"]
+mod niparticle;
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
