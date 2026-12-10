@@ -679,9 +679,9 @@ fn stage_world(
 }
 
 /// The old values the stage handlers see (below, at and above a threshold).
-const STAGE_OLD: [u32; 3] = [1.0f32.to_bits(), 6.0f32.to_bits(), 11.0f32.to_bits()];
+const STAGE_OLD: [u32; 3] = [0x3f80_0000, 0x40c0_0000, 0x4130_0000];
 /// The deltas (rise, fall, zero, unordered).
-const STAGE_DELTA: [u32; 4] = [5.0f32.to_bits(), (-5.0f32).to_bits(), 0, 0x7fc0_0000];
+const STAGE_DELTA: [u32; 4] = [0x40a0_0000, 0xc0a0_0000, 0, 0x7fc0_0000];
 /// The variants of the stage world: bit 0 the actor active, bit 1 the player, bit 2 a null owner.
 const STAGE_VARIANTS: [u32; 4] = [1, 3, 0, 2];
 const STAGE_OWNER_NULL: u32 = 4;
@@ -1326,12 +1326,8 @@ fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
         ..Ret::default()
     });
     e.mem.set_u32(process_vtable + 0x40c, 0x00aa_040c);
-    let marked = matches!(variant, 2 | 3 | 4 | 9);
-    let actor_answer = if matches!(variant, 1 | 2 | 3 | 4) {
-        actor
-    } else {
-        0
-    };
+    let marked = matches!(variant, 2..=4 | 9);
+    let actor_answer = if matches!(variant, 1..=4) { actor } else { 0 };
     e.register_double(0x009c_69e0, move |_, _| Ret {
         eax: match variant {
             7 => 0x5e5e,

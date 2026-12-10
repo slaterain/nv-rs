@@ -107,7 +107,7 @@ pub fn ray(
         let arguments = frame.addr() + 0x1e0;
         let origin = arguments;
         let direction = arguments + 0xc;
-        for (i, word) in [
+        for (word, i) in [
             origin_x,
             origin_y,
             origin_z,
@@ -116,9 +116,9 @@ pub fn ray(
             direction_z,
         ]
         .into_iter()
-        .enumerate()
+        .zip(0u32..)
         {
-            e.mem.set_u32(arguments + 4 * i as u32, word);
+            e.mem.set_u32(arguments + 4 * i, word);
         }
         let object = e.call(0x0043_b610, &args![node]).u32();
         if object == 0 {
@@ -291,7 +291,7 @@ pub fn push(
             let local = |offset: u32| frame.addr() + 0x50 - offset;
             let point = frame.addr() + 0x50;
             let direction = point + 0xc;
-            for (i, word) in [
+            for (word, i) in [
                 point_x,
                 point_y,
                 point_z,
@@ -300,9 +300,9 @@ pub fn push(
                 direction_z,
             ]
             .into_iter()
-            .enumerate()
+            .zip(0u32..)
             {
-                e.mem.set_u32(point + 4 * i as u32, word);
+                e.mem.set_u32(point + 4 * i, word);
             }
             let mut speed = typed_call!(FAMILY, 0x008d_01e0, speed(e, this)).to_bits();
             let filter = local(0x14);
