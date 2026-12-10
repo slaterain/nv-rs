@@ -1168,7 +1168,12 @@ fn hinge_and_test(
     );
     let block = e.call(ALLOCATE, &args![0x10u32]).u32();
     let constraint = if block != 0 {
-        hinge_constraint_construct(e, Ptr::new(block), hinge).addr()
+        typed_call!(
+            FAMILY,
+            0x009b_a410,
+            hinge_constraint_construct(e, Ptr::new(block), hinge)
+        )
+        .addr()
     } else {
         0
     };

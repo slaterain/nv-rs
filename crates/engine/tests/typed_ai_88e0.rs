@@ -306,7 +306,6 @@ fn bounce() {
             e.register(0x0068_15c0, |_, a| ret(a[0]));
             e.register(0x0072_6070, |e, a| ret(e.mem.u32(a[0])));
             e.register(0x007a_f430, |e, _| ret(e.mem.u32(0x7e00)));
-            e.register(0x0093_1d70, |_, _| st0(0.5));
             e.register(0x0047_c850, |e, _| ret(e.mem.u32(0x7e04)));
             e.register(0x009d_9f00, |_, _| ret(0));
             e.register(0x004b_5260, |_, _| ret(0x4c00));
@@ -360,6 +359,7 @@ fn bounce() {
             e.register(0x71d0, |e, a| ret(e.mem.u32(a[0] + 0x1f0)));
             let this = object(e, &[(0x1d0, 0x71d0), (0x2a4, 0x72a4)]);
             e.mem.set_u32(this + 0x1f0, 0x0d00);
+            e.mem.set_f32(this + 0x24, 0.5);
             let impact = e.mem.alloc(0x30);
             e.mem.set_u32(this + 0x88, impact);
             e.mem.set_u32(0x7e00, this);
@@ -401,25 +401,70 @@ fn cut_doubles(e: &mut Engine) {
     e.register(0x0049_10d0, |_, _| ret(1));
     e.register(0x008d_6f30, |_, _| ret(0x4000));
     e.register(0x0045_43c0, |e, _| ret(e.mem.u32(0x7e10)));
-    e.register(0x0045_bc00, |_, _| ret(0));
-    e.register(0x009b_7cb0, |_, _| ret(0x77));
+    e.map(0x011c_6000, 0x1000);
+    e.mem.set_u32(0x011c_6278, 0x77);
     e.register(0x0043_f8d0, |_, a| ret(a[1]));
-    e.register(0x0093_1d70, |_, _| st0(0.5));
     e.register(0x0045_bb20, |_, a| ret(a[1]));
     e.register(0x0043_9ef0, |_, a| ret(a[1]));
     e.register(0x009c_5ba0, |e, _| ret(e.mem.u32(0x7e14)));
-    e.register(0x0093_1ed0, |_, a| ret(a[1]));
     e.register(0x004a_3a20, |_, _| ret(0x99));
+    e.register(0x008c_71b0, |_, a| ret(a[0]));
     e.register(0x0096_69c0, |_, _| st0(2.0));
     e.register(0x009b_7010, |_, a| ret(a[1]));
     e.register(0x007a_f430, |e, _| ret(e.mem.u32(0x7e00)));
-    e.register(0x0093_06d0, |e, _| ret(e.mem.u32(0x7e18)));
     e.register(0x0070_c440, |_, a| ret(a[1]));
     e.register(0x0087_4480, |_, _| ret(0));
     e.register(0x005d_be10, |_, _| ret(0x0b));
     e.register(0x0097_9260, |_, _| st0(10.0));
     e.register(0x0050_8070, |_, _| st0(4.0));
     e.register(0x008d_8b80, |_, _| ret(0));
+    // The hinge path of `hinge_and_test`, once the first ray hits, and the child-place step.
+    e.register(0x008c_dd90, |_, _| ret(0x7e40));
+    e.register(0x0046_0140, |_, a| ret(a[0] + 0x10));
+    e.register(0x0072_6070, |_, _| ret(1));
+    e.register(0x004a_46b0, |_, _| ret(0x7e60));
+    e.register(0x0069_6c30, |e, a| {
+        let bytes = e.mem.bytes(a[1], 0x60);
+        e.mem.write(a[0], &bytes);
+        Ret::default()
+    });
+    e.register(0x004b_5820, |_, a| ret(a[0] + 0x10));
+    e.register(0x004b_5260, |_, a| ret(a[0] + 0x100));
+    e.register(0x006f_a820, |_, a| ret(a[0] + 0x200));
+    e.register(0x004a_e750, |_, a| ret(a[0] + 0x10));
+    e.register(0x004b_4f00, |_, a| ret(a[0] + 0x40));
+    e.register(0x0046_1130, |_, a| ret(a[0]));
+    e.register(0x004a_0bd0, |_, a| ret(a[1]));
+    e.register(0x00cb_dcb0, |e, a| {
+        e.mem.set_u32(a[0] + 4, 0x7f00);
+        Ret::default()
+    });
+    e.register(0x00aa_13e0, |_, _| ret(0x7f40));
+    e.register(0x004b_59f0, |_, a| ret(a[0] + 4));
+    e.register(0x004b_5a80, |e, a| ret(e.mem.u32(a[0])));
+    e.register(0x0056_f930, |_, a| ret(a[0]));
+    e.register(0x0043_b4f0, |_, a| ret(a[0] + 0x10));
+    e.register(0x0043_b4d0, |e, a| ret(e.mem.u32(a[0])));
+    e.register(0x0051_7630, |_, _| ret(5));
+    e.register(0x0062_c250, |_, a| ret(a[1]));
+    e.register(0x0045_bc00, |e, _| ret(e.mem.u32(0x7e1c)));
+    stub(
+        e,
+        &[
+            0x0063_2b40,
+            0x00cb_2fc0,
+            0x0055_3fc0,
+            0x0062_aea0,
+            0x0052_4c40,
+            0x00cb_e240,
+            0x004b_5120,
+            0x00c8_9dd0,
+            0x00c8_ef80,
+            0x00c8_dac0,
+            0x0059_ce80,
+            0x00c8_9ac0,
+        ],
+    );
     e.register(0x71d0, |e, a| ret(e.mem.u32(a[0] + 0x1f0)));
     e.register(0x7100, |e, a| ret(e.mem.u32(a[0] + 0x1f4)));
     e.register(0x709c, |e, a| ret(e.mem.u32(a[0] + 0x1f8)));
@@ -430,7 +475,6 @@ fn cut_doubles(e: &mut Engine) {
         e,
         &[
             0x009b_c8f0,
-            0x009b_a660,
             0x0043_81b0,
             0x004a_d050,
             0x004a_d240,
@@ -465,7 +509,6 @@ fn cut_doubles(e: &mut Engine) {
             0x0053_d280,
             0x0062_b8d0,
             0x009c_8c40,
-            0x008c_71b0,
             0x004a_39f0,
             0x004a_3a20,
             0x00c6_e390,
@@ -543,12 +586,17 @@ const CUT_TYPED: &[u32] = &[
     0x009b_a320,
     0x009b_a3d0,
     0x009b_a410,
+    0x0041_6870,
+    0x00ed_5abb,
+    0x008c_71b0,
 ];
 
 #[test]
 fn cut_limb_paths() {
     Diff::new(entry!(0x009b_90b0, run_009b88e0::cut_limb(Ptr)))
+        .family(&AI)
         .goes_by_address(CUT_TYPED)
+        .ignore_calls(&[0x0043_0830])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             cut_doubles(e);
@@ -575,11 +623,20 @@ fn cut_limb_paths() {
 #[test]
 fn cut_limb_cuts() {
     Diff::new(entry!(0x009b_90b0, run_009b88e0::cut_limb(Ptr)))
+        .family(&AI)
         .goes_by_address(CUT_TYPED)
+        .ignore_calls(&[0x0043_0830])
         .setup(|e, _| {
             cut_doubles(e);
             let s = scene(e);
             e.mem.set_u32(0x7e00, s.this);
+            // The first hinge ray hits, and the limb has a placed child: the hinge, the
+            // second ray and the stuck loop run.
+            e.mem.set_u32(0x7e14, 1);
+            e.mem.set_u32(0x7e1c, 1);
+            e.mem.set_u32(0x7e60 + 0x50, 0x7eb0);
+            e.mem.set_u32(0x7eb4, 0x7ec0);
+            e.mem.set_u32(0x7ec0 + 0x10, 1);
             vec![s.this]
         })
         .run()
