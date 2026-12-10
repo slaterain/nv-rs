@@ -40,7 +40,7 @@ pub fn fn_0060f3a0(e: &mut Engine, this: Ptr) {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
         let item = e.mem.u32(slot);
         if item != 0 {
-            fn_0060f410(e, Ptr::new(item), 1);
+            e.call(0x0060_f410, &args![Ptr::<()>::new(item), 1u32]);
         }
         e.call(LIST_REMOVE_HEAD, &args![list]);
     }

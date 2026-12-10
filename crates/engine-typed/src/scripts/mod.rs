@@ -12,7 +12,19 @@
 //! - [`run`]: `Script::Run` and the run manager every script run goes through, a fresh runner, and
 //!   the locals' variable set, action flags' clear and set, and the action lookup, and the two
 //!   folded getters every run and line reads: the script's header (`this + 0x18`, `00500940`) and
-//!   the frame timer's elapsed seconds (the float at +0xc, `0084d030`).
+//!   the frame timer's elapsed seconds (the float at +0xc, `0084d030`);
+//! - [`run_manager`]: the run manager's profiler, console echo, error report, error code, clear
+//!   and script variable swap and load;
+//! - [`condition`], [`quest`], [`quest_records`] and [`quest_stages`]: a condition list and its
+//!   items (set-up, values, save and load, evaluation), a quest's record code and stage members,
+//!   and a quest stage item's record code;
+//! - [`vats`] and [`script_args`]: the VATS value command and its condition function, and the
+//!   eight-word argument block of a script command body;
+//! - [`messages`]: the message-box commands (`ShowMessage` and its formatter, the box's answer
+//!   callback and reset, the answer reader) and [`race`]: `TESRace`'s constructor, destructor
+//!   and data slots;
+//! - [`dialogue`]: the dialogue commands (`SayTo`, `Say`, `ResetAI`, `EvaluatePackage`), the
+//!   player command beside them and a dialogue item's deleting destructor.
 //!
 //! What stays by address: the tokenizer (`00593870`; a built-in of it reaches every caller there),
 //! the operand reader (`005ac7a0`, a script or frame function of `overridable.tsv`), the CRT's
@@ -34,10 +46,20 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod commands;
+pub mod condition;
+pub mod dialogue;
 pub mod expression;
+pub mod messages;
 pub mod numbers;
+pub mod quest;
+pub mod quest_records;
+pub mod quest_stages;
+pub mod race;
 pub mod run;
+pub mod run_manager;
+pub mod script_args;
 pub mod value;
+pub mod vats;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(11);
@@ -214,5 +236,145 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005c_d870, commands::c::fn_005cd870(commands::ScriptArgs) -> bool),
         entry!(0x005c_d8f0, commands::c::fn_005cd8f0(Ptr, u8)),
         entry!(0x005c_d910, commands::c::fn_005cd910(commands::ScriptArgs) -> bool),
+        entry!(0x005e_1140, run_manager::profiler_add_seconds(Ptr, f32)),
+        entry!(0x005e_23f0, run_manager::console_echo() -> u8),
+        entry!(
+            0x005e_2410,
+            run_manager::report_error(Ptr, Ptr, u32, run_manager::VarArgs)
+        ),
+        entry!(0x005e_24b0, run_manager::set_error_code(Ptr, u32, u32)),
+        entry!(0x005e_2550, run_manager::manager_clear(Ptr)),
+        entry!(0x005e_2870, run_manager::swap_script_variable(Ptr)),
+        entry!(0x005e_2a20, run_manager::script_variable_load(Ptr, Ptr)),
+        entry!(0x0060_f240, quest_records::stage_data_construct(Ptr) -> Ptr),
+        entry!(0x0060_f260, quest_records::stage_cleanup(Ptr)),
+        entry!(0x0060_f2c0, quest_records::stage_find_item(Ptr, u8) -> u32),
+        entry!(0x0060_f3a0, quest_records::stage_clear_item_list(Ptr)),
+        entry!(
+            0x0060_f410,
+            quest_records::stage_item_deleting_destructor(Ptr, u32) -> Ptr
+        ),
+        entry!(0x0060_f5f0, quest_records::stage_item_destructor(Ptr)),
+        entry!(0x0060_ff70, quest_records::quest_target_construct(Ptr) -> Ptr),
+        entry!(0x0060_ffe0, quest_records::quest_target_destructor(Ptr)),
+        entry!(0x0061_0040, quest_records::quest_target_init_item(Ptr, Ptr)),
+        entry!(0x0061_0120, quest_records::quest_target_load(Ptr, Ptr)),
+        entry!(0x0061_0190, quest_records::quest_target_flag_bit_0(Ptr) -> bool),
+        entry!(
+            0x0061_01b0,
+            quest_records::quest_target_get_reference(Ptr, u8) -> Ptr
+        ),
+        entry!(0x0068_1220, condition::condition_set_up(Ptr, i32)),
+        entry!(0x0068_1460, condition::condition_set_function(Ptr, u32)),
+        entry!(0x0068_1490, condition::condition_value(Ptr) -> f32),
+        entry!(0x0068_14e0, condition::condition_uses_global(Ptr) -> bool),
+        entry!(0x0068_1500, condition::condition_set_value(Ptr, f32)),
+        entry!(0x0068_1530, condition::condition_set_operator(Ptr, i32)),
+        entry!(0x0068_1170, condition::condition_swap(Ptr)),
+        entry!(
+            0x0068_1600,
+            condition::condition_evaluate(Ptr, u32, u32, Ptr) -> u8
+        ),
+        entry!(0x0068_0910, condition::condition_save(Ptr)),
+        entry!(0x0068_0960, condition::condition_load(Ptr, Ptr)),
+        entry!(0x0068_0a20, condition::condition_init_item(Ptr, u32)),
+        entry!(0x0068_0a70, condition::condition_list_copy(Ptr, u32, u32)),
+        entry!(0x0068_0b70, condition::condition_lists_differ(Ptr, u32) -> bool),
+        entry!(0x0068_0c30, condition::condition_is_true(Ptr, u32, u32) -> bool),
+        entry!(
+            0x0068_0c60,
+            condition::condition_is_true_ov2(Ptr, u32, u32, Ptr, u8) -> bool
+        ),
+        entry!(
+            0x0068_0f70,
+            condition::condition_get_condition_item(Ptr, i32) -> u32
+        ),
+        entry!(0x0068_11e0, condition::condition_item_construct(Ptr) -> Ptr),
+        entry!(0x0068_1590, condition::condition_item_copy(Ptr, u32, u32)),
+        entry!(0x0068_15d0, condition::condition_items_differ(Ptr, u32) -> bool),
+        entry!(0x0068_1840, condition::condition_item_save(Ptr)),
+        entry!(0x0068_1950, condition::condition_item_load(Ptr, Ptr)),
+        entry!(0x0068_19e0, condition::condition_item_init_item(Ptr, u32)),
+        entry!(0x0060_f6a0, quest_stages::stage_item_load(Ptr, Ptr) -> bool),
+        entry!(
+            0x0060_fa10,
+            quest_stages::stage_item_init_item(Ptr, Ptr, Ptr)
+        ),
+        entry!(0x0060_fb60, quest_stages::stage_item_set_done(Ptr, u8)),
+        entry!(0x0060_fd70, quest_stages::stage_item_completes(Ptr) -> bool),
+        entry!(0x0060_fd90, quest_stages::stage_item_fails(Ptr) -> bool),
+        entry!(
+            0x0060_fdb0,
+            quest_stages::stage_item_get_log_entry(Ptr, u32) -> u32
+        ),
+        entry!(0x0060_caf0, quest::tes_quest_set_failed(Ptr, u8)),
+        entry!(0x0060_cba0, quest::quest_init_item(Ptr)),
+        entry!(0x0060_cd00, quest::quest_set_data_bit_4(Ptr, u8)),
+        entry!(0x0060_cd60, quest::tes_quest_save(Ptr)),
+        entry!(0x0060_ce80, quest::quest_swap_delay(Ptr)),
+        entry!(0x0060_ceb0, quest::quest_load(Ptr, Ptr) -> bool),
+        entry!(0x0060_d490, quest::stage_item_set_log_entry(Ptr, u8)),
+        entry!(0x0060_d4b0, quest::stage_item_set_index(Ptr, u8)),
+        entry!(0x0060_d510, quest::tes_quest_set_stage_done(Ptr, u8) -> bool),
+        entry!(0x0060_d5e0, quest::quest_data_bit_3(Ptr) -> bool),
+        entry!(0x0060_d600, quest::tes_quest_stage_done_byte(Ptr, u8) -> u8),
+        entry!(0x0060_d670, quest::tes_quest_raise_current_stage(Ptr)),
+        entry!(0x0060_d700, quest::tes_quest_current_stage(Ptr) -> u8),
+        entry!(0x0060_f210, quest::quest_stage_construct(Ptr) -> Ptr),
+        entry!(0x0060_f320, quest::stage_init_items(Ptr, Ptr)),
+        entry!(0x0060_f440, quest::quest_stage_load_data(Ptr, Ptr)),
+        entry!(0x0060_f520, quest::quest_stage_item_construct(Ptr) -> Ptr),
+        entry!(0x0060_f4a0, quest::quest_stage_mark_done(Ptr, Ptr, u8)),
+        entry!(
+            0x005c_8a50,
+            dialogue::fn_005c8a50(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005c_90d0,
+            dialogue::dialogue_item_scalar_deleting_destructor(Ptr, u32) -> Ptr
+        ),
+        entry!(0x005c_9100, dialogue::say_to(script_args::ScriptArgs) -> bool),
+        entry!(0x005c_9530, dialogue::reset_ai(script_args::ScriptArgs) -> bool),
+        entry!(
+            0x005c_95a0,
+            dialogue::evaluate_package(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005c_9610,
+            dialogue::player_command(script_args::ScriptArgs) -> bool
+        ),
+        entry!(0x0061_0210, race::race_construct(Ptr) -> Ptr),
+        entry!(0x0061_0430, race::race_text(Ptr) -> u32),
+        entry!(0x0061_0470, race::race_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_04a0, race::body_model_construct(Ptr) -> Ptr),
+        entry!(0x0061_04c0, race::race_destructor(Ptr)),
+        entry!(0x0061_06a0, race::race_initialize_data(Ptr)),
+        entry!(0x0061_0ac0, race::race_clear_data(Ptr)),
+        entry!(
+            0x005b_4550,
+            messages::show_text_box(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005b_4630,
+            messages::show_message(script_args::ScriptArgs) -> bool
+        ),
+        entry!(0x005b_4940, messages::reset_message_answer()),
+        entry!(
+            0x005b_4960,
+            messages::format_message_text(u32, u32, u32, u32, u32, u32, u32, Ptr, u32, u32) -> bool
+        ),
+        entry!(0x005b_4a70, messages::message_answer_callback()),
+        entry!(
+            0x005b_4a80,
+            messages::message_answer(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x0059_4dc0,
+            vats::get_vats_value_function(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x0059_4e40,
+            vats::get_vats_value_condition_function(u32, i32, u32, Ptr) -> bool
+        ),
     ]
 }
