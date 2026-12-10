@@ -65,3 +65,21 @@ mod magic_target;
 // The effect classes' constructors and destructors.
 #[path = "typed_magic/effects.rs"]
 mod effects;
+// The turn undead effect.
+#[path = "typed_magic/turn_undead.rs"]
+mod turn_undead;
+// The shield effect.
+#[path = "typed_magic/shield_effect.rs"]
+mod shield_effect;
+// The script effect.
+#[path = "typed_magic/script_effect.rs"]
+mod script_effect;
+// The sun damage effect.
+#[path = "typed_magic/sun_damage.rs"]
+mod sun_damage;
+// The telekinesis effect.
+#[path = "typed_magic/telekinesis.rs"]
+mod telekinesis;
+// The summon creature effect.
+#[path = "typed_magic/summon_creature.rs"]
+mod summon_creature;

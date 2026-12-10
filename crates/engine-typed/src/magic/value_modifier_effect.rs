@@ -32,7 +32,13 @@ const MAGNITUDE: u32 = 0x1c;
 /// part, the vtable, the actor value (`eWhichActorValue`, +0x48) from the setting's second value
 /// when it has one (`00403e80`, `00586150`) or else the effect item's, and magnitude 1.0 when the
 /// setting has flag 0x100. Returns `this`.
-pub fn construct(e: &mut Engine, this: Ptr, caster: u32, spell: u32, effect: u32) -> Ptr {
+pub fn value_modifier_effect_construct(
+    e: &mut Engine,
+    this: Ptr,
+    caster: u32,
+    spell: u32,
+    effect: u32,
+) -> Ptr {
     e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
     e.mem.set_u32(this.addr(), VALUE_MODIFIER_EFFECT_VTABLE);
     let setting = e.call(EFFECT_ITEM_SETTING, &args![effect]).u32();
@@ -52,5 +58,5 @@ pub fn construct(e: &mut Engine, this: Ptr, caster: u32, spell: u32, effect: u32
 
 /// This module's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![entry!(0x0082_ba60, construct(Ptr, u32, u32, u32) -> Ptr)]
+    vec![entry!(0x0082_ba60, value_modifier_effect_construct(Ptr, u32, u32, u32) -> Ptr)]
 }

@@ -113,7 +113,8 @@ pub fn turn_undead_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let caster = e.mem.u32(this.addr() + 0x28);
         let spell = e.mem.u32(this.addr() + 8);
         let effect = e.mem.u32(this.addr() + 0xc);
-        fn_0082b370(e, Ptr::new(memory), caster, spell, effect).addr()
+        e.call(0x0082_b370, &args![memory, caster, spell, effect])
+            .u32()
     };
     let turned = e.mem.u8(this.addr() + TURNED);
     e.mem.set_u8(copy.wrapping_add(TURNED), turned);
@@ -238,7 +239,8 @@ pub fn fn_0082b6d0(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if memory == 0 {
         return 0;
     }
-    fn_0082b370(e, Ptr::new(memory), caster, spell, effect).addr()
+    e.call(0x0082_b370, &args![memory, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 0082b750 (decompiled, FalloutNV.exe 1.4.0.525)

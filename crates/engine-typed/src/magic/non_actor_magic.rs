@@ -7,6 +7,7 @@
 //! caster is dropped from are walked as the translation walks them, with the entries' virtual
 //! calls through their slots. No floats.
 
+use super::FAMILY;
 use engine_core::prelude::*;
 
 /// `NonActorMagicCaster` (Xbox PDB, 0x24 bytes): a `BSExtraData` (type 0x32) with a
@@ -100,7 +101,11 @@ fn drop_from_entry(e: &mut Engine, this: Ptr, lists: u32, index: u32) {
     if actor != 0 {
         e.call(ACTOR_DROP_CASTER, &args![actor, caster_base(this)]);
     } else if projectile != 0 {
-        e.vcall(projectile, PROJECTILE_SLOT_DROP_CASTER, &args![caster_base(this)]);
+        e.vcall(
+            projectile,
+            PROJECTILE_SLOT_DROP_CASTER,
+            &args![caster_base(this)],
+        );
     }
 }
 
@@ -109,7 +114,10 @@ fn construct_non_actor_magic_target(e: &mut Engine, base: u32) {
     e.call(EXTRA_DATA_CONSTRUCT, &args![base, 0x33u32]);
     e.call(MAGIC_TARGET_CONSTRUCT, &args![base + MAGIC_TARGET_BASE]);
     e.mem.set_u32(base, NON_ACTOR_MAGIC_TARGET_VTABLE);
-    e.mem.set_u32(base + MAGIC_TARGET_BASE, NON_ACTOR_MAGIC_TARGET_TARGET_VTABLE);
+    e.mem.set_u32(
+        base + MAGIC_TARGET_BASE,
+        NON_ACTOR_MAGIC_TARGET_TARGET_VTABLE,
+    );
     e.call(LIST_CONSTRUCT, &args![base + ACTIVE_EFFECT_LIST]);
 }
 
@@ -123,7 +131,10 @@ pub fn non_actor_magic_caster_default(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(EXTRA_DATA_CONSTRUCT, &args![base, 0x32u32]);
     e.call(MAGIC_CASTER_CONSTRUCT, &args![base + MAGIC_CASTER_BASE]);
     e.mem.set_u32(base, NON_ACTOR_MAGIC_CASTER_VTABLE);
-    e.mem.set_u32(base + MAGIC_CASTER_BASE, NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE);
+    e.mem.set_u32(
+        base + MAGIC_CASTER_BASE,
+        NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE,
+    );
     e.mem.set_u32(base + CASTER_OBJECT, 0);
     e.mem.set_u32(base + CURRENT_SPELL, 0);
     e.mem.set_u32(base + DESIRED_TARGET, 0);
@@ -140,7 +151,10 @@ pub fn non_actor_magic_caster_construct(e: &mut Engine, this: Ptr, caster_object
     e.call(EXTRA_DATA_CONSTRUCT, &args![base, 0x32u32]);
     e.call(MAGIC_CASTER_CONSTRUCT, &args![base + MAGIC_CASTER_BASE]);
     e.mem.set_u32(base, NON_ACTOR_MAGIC_CASTER_VTABLE);
-    e.mem.set_u32(base + MAGIC_CASTER_BASE, NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE);
+    e.mem.set_u32(
+        base + MAGIC_CASTER_BASE,
+        NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE,
+    );
     e.mem.set_u32(base + CASTER_OBJECT, caster_object);
     e.mem.set_u32(base + CURRENT_SPELL, 0);
     e.mem.set_u32(base + DESIRED_TARGET, 0);
@@ -155,14 +169,17 @@ pub fn non_actor_magic_caster_construct(e: &mut Engine, this: Ptr, caster_object
 pub fn non_actor_magic_caster_destroy(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, NON_ACTOR_MAGIC_CASTER_VTABLE);
-    e.mem.set_u32(base + MAGIC_CASTER_BASE, NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE);
+    e.mem.set_u32(
+        base + MAGIC_CASTER_BASE,
+        NON_ACTOR_MAGIC_CASTER_CASTER_VTABLE,
+    );
     let owner: u32 = e.global(DESTRUCTOR_FLAG_OBJECT);
     if !e.call(DESTRUCTOR_FLAG_CHECK, &args![owner]).bool() {
         let caster_object = e.mem.u32(base + CASTER_OBJECT);
         if caster_object != 0 {
             e.call(REFERENCE_CLEAN_UP_TRAPS, &args![caster_object]);
         }
-        drop_caster_from_holders(e, this);
+        typed_call!(FAMILY, 0x0082_5c20, drop_caster_from_holders(e, this));
     }
     e.call(MAGIC_CASTER_DESTROY, &args![base + MAGIC_CASTER_BASE]);
     e.call(EXTRA_DATA_DESTROY, &args![base]);
@@ -198,7 +215,7 @@ pub fn drop_caster_from_holders(e: &mut Engine, this: Ptr) {
 /// the engine map): runs the destructor (`00825b60`) and, when bit 0 of the flags is set, frees
 /// the object (`00401030`). Answers `this`.
 pub fn non_actor_magic_caster_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    non_actor_magic_caster_destroy(e, this);
+    typed_call!(FAMILY, 0x0082_5b60, non_actor_magic_caster_destroy(e, this));
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -244,7 +261,7 @@ pub fn non_actor_magic_target_destroy(e: &mut Engine, this: Ptr) {
 /// `thiscall`, `RET 4`): the destructor `00825f60`, then the free `00401030` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn non_actor_magic_target_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    non_actor_magic_target_destroy(e, this);
+    typed_call!(FAMILY, 0x0082_5f60, non_actor_magic_target_destroy(e, this));
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

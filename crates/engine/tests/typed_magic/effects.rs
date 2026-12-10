@@ -7,9 +7,7 @@
 
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::magic::{
-    self, non_actor_magic as non_actor, open_effect, value_modifier_effect,
-};
+use engine_typed::magic::{self, non_actor_magic as non_actor, open_effect, value_modifier_effect};
 
 /// The exe's globals and the slots of the test's objects.
 const PLAYER: u32 = 0x011d_ea3c;
@@ -209,10 +207,7 @@ fn non_actor_target_constructors_and_destructors() {
         .family(&magic::MAGIC)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
-            quiet(
-                e,
-                &[0x0046_ffb0, 0x0082_2a80, 0x0040_ecb0, 0x0040_1030],
-            );
+            quiet(e, &[0x0046_ffb0, 0x0082_2a80, 0x0040_ecb0, 0x0040_1030]);
             vec![e.mem.alloc(0x28), c.word(0)]
         })
         .run()
@@ -232,27 +227,29 @@ fn non_actor_target_constructors_and_destructors() {
     .assert_same();
 }
 
+/// The `ActiveEffect` constructor double: marks the object and answers it.
+fn active_effect_construct(e: &mut Engine, a: &[u32]) -> Ret {
+    e.mem.set_u32(a[0], 0xdead);
+    a[0].into_ret()
+}
+
 #[test]
 fn open_effect_constructor_and_factory() {
-    fn construct(e: &mut Engine, a: &[u32]) -> Ret {
-        e.mem.set_u32(a[0], 0xdead);
-        a[0].into_ret()
-    }
     Diff::new(entry!(
         0x0082_60b0,
-        open_effect::construct(Ptr, u32, u32, u32) -> Ptr
+        open_effect::open_effect_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Word, Input::Word])
     .setup(|e, c| {
-        e.register(0x0080_3d30, construct);
+        e.register(0x0080_3d30, active_effect_construct);
         let this = e.mem.alloc(0x48);
         vec![this, c.word(0), c.word(1), c.word(2)]
     })
     .run()
     .assert_same();
     for allocation in [true, false] {
-        Diff::new(entry!(0x0082_6260, open_effect::make(u32, u32, u32) -> u32))
+        Diff::new(entry!(0x0082_6260, open_effect::open_effect_make(u32, u32, u32) -> u32))
             .family(&magic::MAGIC)
             .inputs(&[Input::Word, Input::Word, Input::Word])
             .setup(move |e, c| {
@@ -261,7 +258,7 @@ fn open_effect_constructor_and_factory() {
                 } else {
                     e.register(0x0040_1000, |_, _| 0u32.into_ret());
                 }
-                e.register(0x0080_3d30, construct);
+                e.register(0x0080_3d30, active_effect_construct);
                 vec![c.word(0), c.word(1), c.word(2)]
             })
             .run()
@@ -273,7 +270,7 @@ fn open_effect_constructor_and_factory() {
 fn value_modifier_effect_constructor() {
     Diff::new(entry!(
         0x0082_ba60,
-        value_modifier_effect::construct(Ptr, u32, u32, u32) -> Ptr
+        value_modifier_effect::value_modifier_effect_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Flag, Input::Flag])
