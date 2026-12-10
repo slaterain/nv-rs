@@ -124,6 +124,21 @@ const WHEEL_NODE_NAME: u32 = 0x0107_6348;
 const ROTATION: u32 = 0x004a_0c90;
 const SET_ROTATION: u32 = 0x0043_fa80;
 const GET_OBJECT_BY_NAME: u32 = 0x004a_ae30;
+/// The render function's callees: `007148c0` (`RET 8`), `0045c670`, `008d80e0`,
+/// `00c4f270` (`RET 4`), `007fd640`, `004a0fd0` (`RET 4`),
+/// `006629f0`, `BSShaderUtil::AccumulateScene` (`00b6bee0`, `cdecl`), `00b6c0d0` (`cdecl`)
+/// and `00c4f2d0`; the camera's `float` (`01030ff4`).
+const RENDER_007148C0: u32 = 0x0071_48c0;
+const RENDER_0045C670: u32 = 0x0045_c670;
+const RENDER_008D80E0: u32 = 0x008d_80e0;
+const RENDER_00C4F270: u32 = 0x00c4_f270;
+const RENDER_007FD640: u32 = 0x007f_d640;
+const RENDER_004A0FD0: u32 = 0x004a_0fd0;
+const RENDER_006629F0: u32 = 0x0066_29f0;
+const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
+const RENDER_00B6C0D0: u32 = 0x00b6_c0d0;
+const RENDER_00C4F2D0: u32 = 0x00c4_f2d0;
+const CAMERA_VALUE: u32 = 0x0103_0ff4;
 /// `0045bb80` (a node's world translation) and `00439ef0` (`RET 8`: the point difference),
 /// `00457990` (`ST0`: a point's length).
 const WORLD_TRANSLATE: u32 = 0x0045_bb80;
@@ -953,6 +968,58 @@ pub fn roulette_menu_remove_bet(e: &mut Engine, this: Ptr, index: u32) -> bool {
     false
 }
 
+// Translated from 007bbcf0
+/// Unnamed (no arguments): the roulette menu's render function (the interface calls it for
+/// the menu). `007148c0(0, 4)` on `0043c4b0()`; with the accumulator `008d80e0` of
+/// `0045c670()`: `00c4f270(1)`, the camera (`sp3DCamera`) given to `00709d50` with the
+/// `float` at `01030ff4`, an `NiPointer` local from the interface manager's `007fd640`
+/// set on the accumulator (`004a0fd0`); the scene (the camera, or `006629f0` of the object
+/// without one) accumulated (`AccumulateScene(scene, 00450b80(1), accumulator)`) and drawn
+/// (`00b6c0d0(scene, the pointer, 0)`); then `004a0fd0(0)`, the local cleared, `00c4f2d0` and
+/// the local destroyed.
+///
+/// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
+/// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
+pub fn fn_007bbcf0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007bbcf0_in);
+}
+
+/// [`fn_007bbcf0`]'s draw.
+fn fn_007bbcf0_in(e: &mut Engine) {
+    let object = e.mem.u32(in_place::DEFAULT_TEXTURE_SETTING);
+    e.call(RENDER_007148C0, &args![object, 0u32, 4u32]);
+    let source = e.call(RENDER_0045C670, &args![]).u32();
+    let accumulator = e.call(RENDER_008D80E0, &args![source]).u32();
+    e.call(RENDER_00C4F270, &args![accumulator, 1u32]);
+    let camera = e.mem.u32(CAMERA_NODE);
+    let value = x87_quiet_bits(e.global::<u32>(CAMERA_VALUE));
+    typed_call!(
+        super::FAMILY,
+        0x0070_9d50,
+        super::interface_cpp_p3::fn_00709d50(e, camera, f32::from_bits(value))
+    );
+    let interface = in_place::manager(e);
+    let target = e.call(RENDER_007FD640, &args![interface]).u32();
+    e.with_stack(4, |e, local| {
+        in_place::pointer_init(e, local.addr(), target);
+        let pointer = e.mem.u32(local.addr());
+        e.call(RENDER_004A0FD0, &args![accumulator, pointer]);
+        let scene = if camera != 0 {
+            camera
+        } else {
+            e.call(RENDER_006629F0, &args![source]).u32()
+        };
+        let node = e.call(SCENE_NODE, &args![1u32]).u32();
+        e.call(ACCUMULATE_SCENE, &args![scene, node, accumulator]);
+        let pointer = e.mem.u32(local.addr());
+        e.call(RENDER_00B6C0D0, &args![scene, pointer, 0u32]);
+        e.call(RENDER_004A0FD0, &args![accumulator, 0u32]);
+        e.call(NI_POINTER_ASSIGN, &args![local, 0u32]);
+        e.call(RENDER_00C4F2D0, &args![accumulator]);
+        e.call(NI_POINTER_DESTROY, &args![local]);
+    });
+}
+
 /// This file's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -970,6 +1037,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007b_ed00, roulette_menu_do_enter(Ptr, u32, u32)),
         entry!(0x007b_ed30, roulette_menu_do_leave(Ptr, u32, u32)),
         entry!(0x007b_9480, roulette_menu_close()),
+        entry!(0x007b_bcf0, fn_007bbcf0()),
         entry!(0x007b_ed70, roulette_menu_set_bet(Ptr, u32) -> bool),
         entry!(0x007b_f150, roulette_menu_remove_bet(Ptr, u32) -> bool),
         entry!(0x007b_f390, roulette_menu_get_bet_index(Ptr) -> u32),

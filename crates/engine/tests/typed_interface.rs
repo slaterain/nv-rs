@@ -12636,9 +12636,10 @@ fn repair_update_diff() {
 const ROULETTE_CALLEES: &[u32] = &[
     0x00401030, 0x00406d30, 0x0043b4a0, 0x0043c490, 0x0043d410, 0x0043fa80, 0x00439ef0, 0x0044a670,
     0x00450b80, 0x00457990, 0x0045a5e0, 0x0045bb80, 0x0045cec0, 0x0046ffb0, 0x00470470, 0x004702f0,
-    0x004a0c90, 0x004aae30, 0x004bc1f0, 0x00504e00, 0x00572160, 0x0066b0d0, 0x00700320, 0x00944460,
-    0x00969b20, 0x00a01290, 0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180,
-    0x00ec5fce,
+    0x004a0c90, 0x004a0fd0, 0x004aae30, 0x004bc1f0, 0x0045c670, 0x00504e00, 0x00572160, 0x006629f0,
+    0x0066b0d0, 0x00700320, 0x007148c0, 0x007fd640, 0x008d80e0, 0x00944460, 0x00969b20, 0x00a01290,
+    0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180, 0x00b6bee0, 0x00b6c0d0,
+    0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0,
 ];
 
 /// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
@@ -12812,6 +12813,32 @@ fn put_roulette_bets(e: &mut Engine, words: &[u32]) {
     e.mem.set_u32(arena::object(8) + 4, 4);
     e.mem.set_u32(arena::object(8) + 8, 3);
     e.mem.set_u32(second + 8, 4);
+}
+
+#[test]
+fn roulette_render_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_bcf0,
+        interface::roulette_menu::fn_007bbcf0()
+    ))
+    // The camera is null, so the camera set-up's native (00709d50) returns before any of its
+    // own callees: the render's own calls are all stand-ins.
+    .in_arena_after(&[], ROULETTE_CALLEES, &[], clear_roulette_camera)
+    .run()
+    .assert_same();
+}
+
+/// No 3D camera, as a menu without one has it; and the interlocked increment at 00fdf1c0 (under
+/// the smart pointer constructor the native does in place) does its one increment without using
+/// the stand-ins' sequence or its log page.
+fn clear_roulette_camera(e: &mut Engine, _words: &[u32]) {
+    e.mem.set_u32(0x011d_a8d0, 0);
+    e.register_double(0x00fd_f1c0, |e, words| {
+        let at = words[0];
+        let value = e.mem.u32(at).wrapping_add(1);
+        e.mem.set_u32(at, value);
+        (value as i32).into_ret()
+    });
 }
 
 #[test]
