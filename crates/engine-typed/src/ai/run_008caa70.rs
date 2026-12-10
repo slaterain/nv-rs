@@ -9,7 +9,7 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32,
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -482,6 +482,7 @@ const SAVE_LOAD_TEST: u32 = 0x0047_c850;
 /// `double` 0.0, 2.0 at `01012060` and `01011590`, and `float` -1.0, 2.0 at `01012054`,
 /// `010162c0`.
 const DOUBLE_ZERO: u32 = 0x0101_2060;
+const DOUBLE_HALF: u32 = 0x0101_1588;
 const FLOAT_MINUS_ONE: u32 = 0x0101_2054;
 const FLOAT_TWO: u32 = 0x0101_62c0;
 
@@ -1193,4 +1194,249 @@ pub fn place_controller(e: &mut Engine, this: Ptr, shooter: Ptr, value: f32) {
             e.call(UPDATE_POSITION, &args![node, 1u32, 0u32]);
         }
     });
+}
+
+/// The arrow's update fields: age, fade alpha, water speed.
+const FADE_ALPHA: u32 = 0x90;
+const AGE: u32 = 0x94;
+const WATER_SPEED: u32 = 0xa0;
+const DAMAGE: u32 = 0x9c;
+
+/// `double` 3.0 at `01021928`; the age-limit setting `011ce684`.
+const DOUBLE_THREE: u32 = 0x0102_1928;
+const SETTING_AGE_LIMIT: u32 = 0x011c_e684;
+
+/// `00810a80` (the controller's water height), `004587d0` (a float helper), `00a59400` (angles
+/// from a matrix), `00a59660` (a matrix from angles), `004b54c0` (`asin`), `0043c490` (a node's
+/// location) and `00b6bb30` (an alpha setter).
+const CONTROLLER_WATER: u32 = 0x0081_0a80;
+const FLOAT_HELPER: u32 = 0x0045_87d0;
+const MATRIX_ANGLES: u32 = 0x00a5_9400;
+const ANGLES_MATRIX: u32 = 0x00a5_9660;
+const ASIN: u32 = 0x004b_54c0;
+const NODE_LOCATION: u32 = 0x0043_c490;
+const SET_ALPHA: u32 = 0x00b6_bb30;
+/// `006a9540`: the node's rotation matrix.
+const NODE_ROTATION_MATRIX: u32 = 0x006a_9540;
+/// `00457990`: the length of a vector (ST0).
+const POINT_LENGTH: u32 = 0x0045_7990;
+
+// Typed from 008cb3c0
+/// The arrow's update for `seconds`. A pending load-game finish runs first (slot 0x6C with
+/// `iLoadGameFlags`, then `0085f750` on the save/load game) unless the record says it hit
+/// something whose 3D is not loaded. With `seconds >= 0` the age grows and passing the age
+/// setting makes the state 3; a test on the arrow (`00440d80`) ends the update there. Flying
+/// with a controller (state 0): the move (slot 0x250 with the velocity `(0, speed * seconds,
+/// 0)` and 0xF), the slowdown under water (speed, damage and the controller's scale by
+/// `(water - seconds) / water`; below 0.5 the record becomes type 4 and [`apply_collision`]
+/// runs), a new state from a collision ([`apply_collision`]; 3 stays 3, the rest become 2, and
+/// the arrow moves to the 3D's location), else the 3D follows the position and points along
+/// the motion (`DeltaS`, pitch `-asin(dz / |DeltaS|)`). In state 2 a stuck arrow follows the
+/// actor it hit (or is dropped, slot 0xC4, when that actor's 3D or cell is gone); in state 3 it
+/// fades out over three seconds and is dropped at zero. Last the 3D is updated (`0043d410`,
+/// `00a59c60`).
+pub fn update(e: &mut Engine, this: Ptr, seconds: f32) {
+    let at = this.addr();
+    let seconds_bits = seconds.to_bits();
+    if e.mem.u8(at + NEEDS_FINISH_INIT_LOAD_GAME) != 0 {
+        let mut finish = true;
+        let record = e.mem.u32(at + COLLISION);
+        if record != 0 {
+            let kind = e.mem.u32(record + COLLISION_TYPE);
+            if (kind == 1 || kind == 0) && e.mem.u32(record + COLLISION_COLLIDEE) != 0 {
+                let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                if e.call(REFERENCE_3D, &args![collidee]).u32() == 0 {
+                    finish = false;
+                }
+            }
+        }
+        if finish {
+            e.mem.set_u8(at + NEEDS_FINISH_INIT_LOAD_GAME, 0);
+            let flags = e.mem.u32(at + LOAD_GAME_FLAGS);
+            e.vcall(at, 0x6c, &args![flags, 0u32]);
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(0x0085_f750, &args![save_load_game]);
+        }
+    }
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    // `FCOMP 0.0; TEST AH,1; JNZ`: below zero or unordered skips to the end.
+    if x87_load32(seconds_bits) >= e.mem.f64(DOUBLE_ZERO) {
+        let age = x87_add(x87_load32(e.mem.u32(at + AGE)), x87_m32(seconds_bits));
+        e.mem.set_u32(at + AGE, x87_store32(age));
+        let limit = e.call(SETTING_VALUE, &args![SETTING_AGE_LIMIT]).u32();
+        if x87_load32(e.mem.u32(limit)) < x87_load32(e.mem.u32(at + AGE)) {
+            e.mem.set_u32(at + STATE, 3);
+        }
+        if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, this)) {
+            return;
+        }
+        if e.mem.u32(at + STATE) == 0
+            && typed_call!(
+                FAMILY,
+                0x0093_06d0,
+                super::mobile_object::char_controller(e, this)
+            ) != 0
+        {
+            if update_flight(e, this, node, seconds_bits) {
+                return;
+            }
+        } else if e.mem.u32(at + STATE) == 2 && e.mem.u32(at + COLLISION) != 0 {
+            follow_collidee(e, this, node);
+        } else if e.mem.u32(at + STATE) == 3 {
+            let step = x87_div(x87_load32(seconds_bits), e.mem.f64(DOUBLE_THREE));
+            let alpha = x87_sub(x87_m32(e.mem.u32(at + FADE_ALPHA)), step);
+            e.mem.set_u32(at + FADE_ALPHA, x87_store32(alpha));
+            // `TEST AH,0x41; JP`: zero or below (not unordered) clears it.
+            if x87_load32(e.mem.u32(at + FADE_ALPHA)) <= e.mem.f64(DOUBLE_ZERO) {
+                e.mem.set_u32(at + FADE_ALPHA, 0.0f32.to_bits());
+                e.vcall(at, 0xc4, &args![1u32]);
+            }
+            if node != 0 {
+                let alpha = x87_quiet_bits(e.mem.u32(at + FADE_ALPHA));
+                e.call(SET_ALPHA, &args![node, alpha]);
+            }
+        }
+    }
+    if node != 0 {
+        e.with_stack(0x10, |e, update| {
+            let seconds = x87_quiet_bits(seconds_bits);
+            e.call(UPDATE_DATA, &args![update, seconds, 1u32, 0u32]);
+            e.call(NODE_UPDATE, &args![node, update]);
+        });
+    }
+}
+
+/// The flying part of [`update`] (state 0 with a controller). Returns whether the update ends
+/// there (a collision changed the state).
+fn update_flight(e: &mut Engine, this: Ptr, node: u32, seconds_bits: u32) -> bool {
+    let at = this.addr();
+    e.with_stack(0x90, |e, frame| {
+        let local = |offset: u32| frame.addr() + 0x90 - offset;
+        let velocity = local(0x20);
+        let start = local(0x14);
+        let position = local(0x2c);
+        let rotation = local(0x5c);
+        let first_angle = local(0x64);
+        let pitch = local(0x38);
+        let last_angle = local(0x6c);
+        let difference = local(0x8c);
+
+        let step = x87_mul(x87_load32(e.mem.u32(at + SPEED)), x87_m32(seconds_bits));
+        let step = x87_store32(step);
+        typed_call!(
+            leaf::FAMILY,
+            0x0041_6870,
+            leaf::point3_new(e, velocity, 0.0f32, step, 0.0f32)
+        );
+        let source = e.vcall(at, 0x1f4, &[]).u32();
+        copy_words(e, start, source, 3);
+        let controller = typed_call!(
+            FAMILY,
+            0x0093_06d0,
+            super::mobile_object::char_controller(e, this)
+        );
+        let level = e.call(CONTROLLER_WATER, &args![controller]).f64();
+        let height = e.call(FLOAT_HELPER, &args![x87_store32(level)]).f64();
+        let source = e.vcall(at, 0x1f4, &[]).u32();
+        // `TEST AH,0x41; JP`: at or below the water height.
+        if x87_load32(e.mem.u32(source + 8)) <= height {
+            let spent = x87_mul(x87_load32(seconds_bits), 1.0);
+            let water = e.mem.u32(at + WATER_SPEED);
+            let left = x87_sub(x87_m32(water), spent);
+            let factor = x87_store32(x87_div(left, x87_m32(water)));
+            let speed = x87_mul(x87_load32(e.mem.u32(at + SPEED)), x87_m32(factor));
+            e.mem.set_u32(at + SPEED, x87_store32(speed));
+            let damage = x87_mul(x87_load32(e.mem.u32(at + DAMAGE)), x87_m32(factor));
+            e.mem.set_u32(at + DAMAGE, x87_store32(damage));
+            let controller = typed_call!(
+                FAMILY,
+                0x0093_06d0,
+                super::mobile_object::char_controller(e, this)
+            );
+            e.call(CONTROLLER_SCALE, &args![controller, x87_quiet_bits(factor)]);
+            let spent = x87_mul(x87_load32(seconds_bits), 1.0);
+            let water = x87_sub(x87_m32(e.mem.u32(at + WATER_SPEED)), spent);
+            e.mem.set_u32(at + WATER_SPEED, x87_store32(water));
+            if x87_load32(e.mem.u32(at + WATER_SPEED)) < e.mem.f64(DOUBLE_HALF) {
+                typed_call!(FAMILY, 0x008c_cfb0, fall(e, this, Ptr::new(0u32)));
+                typed_call!(FAMILY, 0x008c_d210, apply_collision(e, this));
+            }
+        }
+        let seconds = x87_quiet_bits(seconds_bits);
+        e.vcall(at, 0x250, &args![seconds, velocity, 0xfu32]);
+        if e.mem.u32(at + STATE) != 0 {
+            let next = u32::from(e.mem.u32(at + STATE) == 3) + 2;
+            if typed_call!(FAMILY, 0x008c_d210, apply_collision(e, this)) {
+                if node != 0 {
+                    let location = e.call(NODE_LOCATION, &args![node]).u32();
+                    e.call(SET_LOCATION_ON_REFERENCE, &args![this, location]);
+                }
+                e.mem.set_u32(at + STATE, next);
+                return true;
+            }
+        }
+        let source = e.vcall(at, 0x1f4, &[]).u32();
+        copy_words(e, position, source, 3);
+        if node != 0 {
+            e.call(NODE_SET_TRANSLATE, &args![node, position]);
+            let current = e.call(NODE_ROTATION_MATRIX, &args![node]).u32();
+            copy_words(e, rotation, current, 9);
+            e.call(
+                MATRIX_ANGLES,
+                &args![rotation, first_angle, pitch, last_angle],
+            );
+            let moved = e
+                .call(POINT_SUBTRACT, &args![position, difference, start])
+                .u32();
+            copy_words(e, at + DELTA, moved, 3);
+            let rise = x87_quiet_bits(e.mem.u32(at + DELTA + 8));
+            let length = e.call(POINT_LENGTH, &args![at + DELTA]).f64();
+            let length = x87_store32(length);
+            let sine = x87_store32(x87_div(x87_load32(rise), x87_m32(length)));
+            let angle = e.call(ASIN, &args![x87_quiet_bits(sine)]).f64();
+            e.mem.set_u32(pitch, x87_store32(-angle));
+            let first = x87_quiet_bits(e.mem.u32(first_angle));
+            let second = x87_quiet_bits(e.mem.u32(pitch));
+            let last = x87_quiet_bits(e.mem.u32(last_angle));
+            e.call(ANGLES_MATRIX, &args![rotation, first, second, last]);
+            e.call(NODE_SET_ROTATE, &args![node, rotation]);
+        }
+        false
+    })
+}
+
+/// State 2 of [`update`]: the arrow stuck in what it hit.
+fn follow_collidee(e: &mut Engine, this: Ptr, node: u32) {
+    let at = this.addr();
+    let kind = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE);
+    if node != 0 && kind == 0 {
+        let location = e.call(0x0045_bb80, &args![node]).u32();
+        e.call(SET_LOCATION_ON_REFERENCE, &args![this, location]);
+        let mut cell = 0;
+        let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+        if collidee != 0 {
+            let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+            cell = e.call(PARENT_CELL, &args![collidee]).u32();
+        }
+        if cell != e.call(PARENT_CELL, &args![this]).u32() {
+            if cell == 0 {
+                e.vcall(at, 0xc4, &args![1u32]);
+            } else {
+                e.call(0x0096_e870, &args![PROCESS_LISTS, this]);
+            }
+        }
+    }
+    if node != 0 && kind == 1 {
+        let record = e.mem.u32(at + COLLISION);
+        let gone = record == 0 || {
+            let collidee = e.mem.u32(record + COLLISION_COLLIDEE);
+            collidee == 0 || {
+                let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                e.call(REFERENCE_3D, &args![collidee]).u32() == 0
+            }
+        };
+        if gone {
+            e.vcall(at, 0xc4, &args![1u32]);
+        }
+    }
 }

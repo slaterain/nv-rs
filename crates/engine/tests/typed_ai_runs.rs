@@ -2155,9 +2155,11 @@ fn arrow_deleting_destructor_frees_only_with_bit_0() {
 /// Maps the arrow's data pages and writes the identity rotation and the zero point the record
 /// builders copy from.
 fn map_arrow_data(e: &mut Engine) {
+    e.map(0x0101_1000, 0x1000);
     e.map(0x0101_2000, 0x1000);
     e.map(0x0101_6000, 0x1000);
     e.mem.set_f64(0x0101_2060, 0.0);
+    e.mem.set_f64(0x0101_1588, 0.5);
     e.mem.set_f32(0x0101_2054, -1.0);
     e.mem.set_f32(0x0101_62c0, 2.0);
     e.map(0x011a_0000, 0x60000);
@@ -2873,4 +2875,142 @@ fn place_controller_builds_or_places_the_controller() {
     .max_cases(16)
     .run()
     .assert_same();
+}
+
+/// The variants of the arrow update: bit 0 a pending load finish, bit 1 its record hit something
+/// whose 3D is gone, bit 2 a controller, bit 3 under water, bit 4 state 2 with a record, bit 5
+/// state 3, bit 6 the reference test stopping the update, bit 7 a node.
+const UPDATE_VARIANTS: [u32; 12] = [
+    0x0, 0x1, 0x3, 0x5, 0xd, 0x15, 0x25, 0x35, 0x45, 0x75, 0x85, 0x8d,
+];
+
+#[test]
+fn update_ages_fades_and_follows_the_state() {
+    Diff::new(entry!(0x008c_b3c0, run_008caa70::update(Ptr, f32)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&UPDATE_VARIANTS), Input::F32])
+        .max_cases(32)
+        .setup(|e, case| {
+            let variant = case.word(0);
+            map_controller_data(e);
+            e.map(0x0102_1000, 0x1000);
+            e.mem.set_f64(0x0102_1928, 3.0);
+            e.mem.set_f64(0x0101_1588, 0.5);
+            let this = slots_object(e, 0xc8, ARROW_SLOTS);
+            e.mem.set_f32(this + 0x94, 1.0);
+            e.mem.set_f32(this + 0x90, 0.5);
+            e.mem.set_f32(this + 0x98, 4.0);
+            e.mem.set_f32(this + 0x9c, 8.0);
+            e.mem.set_f32(this + 0xa0, 2.0);
+            e.mem.set_u32(
+                this + 0x8c,
+                if variant & 0x20 != 0 {
+                    3
+                } else if variant & 0x10 != 0 {
+                    2
+                } else {
+                    0
+                },
+            );
+            e.mem.set_u8(this + 0xc0, u8::from(variant & 1 != 0));
+            let record = e.mem.alloc(0x54);
+            if variant & 2 != 0 {
+                e.mem.set_u32(record, 0);
+                e.mem.set_u32(record + 0x28, 0x7a00);
+            } else {
+                e.mem.set_u32(record, 1);
+            }
+            if variant & 0x10 != 0 {
+                e.mem.set_u32(this + 0x88, record);
+            }
+            let limit = e.mem.alloc(4);
+            e.mem.set_f32(limit, 10.0);
+            e.register_double(0x0040_3e20, move |_, _| Ret {
+                eax: limit,
+                ..Ret::default()
+            });
+            let node = e.mem.alloc(0x100);
+            e.register_double(ARROW_SLOTS + 0x1d0, move |_, _| Ret {
+                eax: if variant & 0x80 != 0 { node } else { 0 },
+                ..Ret::default()
+            });
+            e.register(0x00b6_bb30, |_, _| Ret::default());
+            e.register(ARROW_SLOTS + 0x6c, |_, _| Ret::default());
+            e.register(ARROW_SLOTS + 0x250, |_, _| Ret::default());
+            e.register(ARROW_SLOTS + 0x1f4, |e, _| Ret {
+                eax: e.mem.alloc(0x10),
+                ..Ret::default()
+            });
+            e.register(ARROW_SLOTS + 0xc4, |_, _| Ret::default());
+            e.register(0x0085_f750, |_, _| Ret::default());
+            e.register(0x0043_fcd0, |_, _| Ret::default());
+            e.mem
+                .set_u32(this + 8, if variant & 0x40 != 0 { 0x20 } else { 0 });
+            let process = slots_object(e, 0x100, OTHER_SLOTS);
+            e.mem.set_u32(this + 0x68, process);
+            e.register_double(OTHER_SLOTS + 0x28c, move |_, _| Ret {
+                eax: if variant & 4 != 0 { 0x6601 } else { 0 },
+                ..Ret::default()
+            });
+            e.register(0x0081_0a80, |_, _| Ret {
+                st0: 5.0,
+                ..Ret::default()
+            });
+            e.register(0x0045_87d0, |_, a| Ret {
+                st0: f64::from(f32::from_bits(a[0])),
+                ..Ret::default()
+            });
+            e.register(0x0081_06b0, |_, _| Ret::default());
+            e.register(0x0043_d410, |_, _| Ret::default());
+            e.register(0x00a5_9c60, |_, _| Ret::default());
+            e.register(0x00a5_9400, |_, _| Ret::default());
+            e.register(0x00a5_9660, |_, _| Ret::default());
+            e.register(0x004b_54c0, |_, _| Ret {
+                st0: 0.25,
+                ..Ret::default()
+            });
+            e.register(0x0044_0460, |_, _| Ret::default());
+            e.register(0x006a_9540, |e, _| Ret {
+                eax: e.mem.alloc(36),
+                ..Ret::default()
+            });
+            e.register(0x0043_9ef0, |_, a| Ret {
+                eax: a[0],
+                ..Ret::default()
+            });
+            e.register(0x0045_7990, |_, _| Ret {
+                st0: 0.5,
+                ..Ret::default()
+            });
+            // The collision step: a fixed apply result, and the fall.
+            e.register(0x0040_1000, |e, a| Ret {
+                eax: e.mem.alloc(a[0]),
+                ..Ret::default()
+            });
+            e.register(0x004b_5260, |_, _| Ret::default());
+            e.register(0x005b_5e40, |_, _| Ret::default());
+            e.register(0x0040_1030, |_, _| Ret::default());
+            e.register_double(ARROW_SLOTS + 0x2a0, move |_, _| Ret {
+                eax: 0,
+                ..Ret::default()
+            });
+            e.register(0x0043_9090, |_, _| Ret::default());
+            e.register(0x0057_5830, |_, _| Ret::default());
+            e.register(0x0043_c490, |_, _| Ret {
+                eax: 0x1c00,
+                ..Ret::default()
+            });
+            e.register(0x0045_bb80, |_, _| Ret {
+                eax: 0x1b00,
+                ..Ret::default()
+            });
+            e.register(0x008d_6f30, |_, _| Ret {
+                eax: 0xce11,
+                ..Ret::default()
+            });
+            vec![this, case.f32(1).to_bits()]
+        })
+        .run()
+        .assert_same();
 }
