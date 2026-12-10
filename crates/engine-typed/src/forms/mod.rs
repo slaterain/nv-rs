@@ -142,6 +142,7 @@ pub mod bgs_debris;
 pub mod bgs_default_object_manager;
 pub mod bgs_entry_point;
 pub mod bgs_equip_type;
+pub mod bgs_explosion;
 pub mod bgs_head_part;
 pub mod bgs_idle_collection;
 pub mod bgs_idle_marker;
@@ -795,6 +796,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_7530, bgs_head_part::load(engine_core::Ptr, engine_core::Ptr) -> bool),
         entry!(0x005e_77b0, bgs_head_part::init_item(engine_core::Ptr)),
         entry!(0x005e_7480, bgs_head_part::save(engine_core::Ptr)),
+        entry!(0x0047_7950, bgs_explosion::get_data(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_abf0, bgs_explosion::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_acf0, bgs_explosion::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_ad20, bgs_explosion::destructor_body(engine_core::Ptr)),
+        entry!(0x004f_adc0, bgs_explosion::data_block(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_ade0, bgs_explosion::initialize_data(engine_core::Ptr)),
+        entry!(0x004f_ae10, bgs_explosion::init_item(engine_core::Ptr)),
+        entry!(0x004f_b070, bgs_explosion::word_at_80(engine_core::Ptr) -> u32),
+        entry!(0x004f_b090, bgs_explosion::set_word_84(engine_core::Ptr, u32)),
+        entry!(0x004f_b0b0, bgs_explosion::set_word_90(engine_core::Ptr, u32)),
+        entry!(0x004f_b0d0, bgs_explosion::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_b3b0, bgs_explosion::save(engine_core::Ptr)),
+        entry!(0x004f_b5a0, bgs_explosion::copy(engine_core::Ptr, u32)),
+        entry!(0x004f_b610, bgs_explosion::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x004f_b6a0, bgs_explosion::queue_files(engine_core::Ptr, u32, u32)),
+        entry!(0x004f_b7a0, bgs_explosion::impact_entry(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b7d0, bgs_explosion::impact_entry_of_explosion(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b810, bgs_explosion::get_sound_level_value(engine_core::Ptr) -> u32),
+        entry!(0x004f_b880, bgs_explosion::clone3d(engine_core::Ptr, u32, u8) -> u32),
         entry!(0x005e_5b30, bgs_entry_point::function_argument_count(u32) -> u8),
         entry!(0x005e_5b40, bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)),
         (0x005e_58f0, bgs_entry_point::handle_entry_point_words as AbiFn),

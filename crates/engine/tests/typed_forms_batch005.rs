@@ -10,7 +10,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::forms::{
     bgs_clip_rounds_form, bgs_constructible_object, bgs_debris, bgs_default_object_manager,
-    bgs_entry_point, bgs_equip_type, bgs_head_part, bgs_idle_collection, bgs_idle_marker,
+    bgs_entry_point, bgs_equip_type, bgs_explosion, bgs_head_part, bgs_idle_collection,
+    bgs_idle_marker,
 };
 
 /// `__RTDynamicCast`, stood in by every world that casts.
@@ -1839,4 +1840,548 @@ fn head_part_save() {
         })
         .run()
         .assert_same();
+}
+
+// ---- bgs_explosion ------------------------------------------------------------------------
+
+const EX_VTABLE: u32 = 0x0400_0000;
+const EX_SLOT_CLEAR_DATA: u32 = 0x0400_0018;
+const EX_SLOT_LOAD_BOUND: u32 = 0x0400_00e0;
+const EX_SLOT_EDITOR_ID: u32 = 0x0400_0130;
+const EX_SLOT_SET_EDITOR_ID: u32 = 0x0400_0134;
+const EX_EDITOR_ID: u32 = 0x00ab_cdef;
+
+/// An explosion of 0xa8 bytes with a vtable answering the slots it uses.
+fn explosion(e: &mut Engine) -> u32 {
+    let this = e.mem.alloc(0xa8);
+    let vtable = e.mem.alloc(0x140);
+    for (slot, target) in [
+        (0x18, EX_SLOT_CLEAR_DATA),
+        (0xe0, EX_SLOT_LOAD_BOUND),
+        (0x130, EX_SLOT_EDITOR_ID),
+        (0x134, EX_SLOT_SET_EDITOR_ID),
+    ] {
+        e.mem.set_u32(vtable + slot, target);
+    }
+    e.mem.set_u32(this, vtable);
+    for addr in [
+        EX_SLOT_CLEAR_DATA,
+        EX_SLOT_LOAD_BOUND,
+        EX_SLOT_SET_EDITOR_ID,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(EX_SLOT_EDITOR_ID, |_, _| EX_EDITOR_ID.into_ret());
+    this
+}
+
+/// The shared accessors of the explosion's fields, like the game.
+fn ex_accessors(e: &mut Engine) {
+    for (addr, offset) in [
+        (0x004f_d3c0u32, 0x84u32),
+        (0x0091_85e0, 0x94),
+        (0x0051_6bf0, 0x90),
+        (0x004f_d380, 0x70),
+    ] {
+        e.register_double(addr, move |e, a| ret(e.mem.u32(a[0] + offset)));
+    }
+    for (addr, offset) in [
+        (0x008a_c890u32, 0x80u32),
+        (0x004f_ebf0, 0x94),
+        (0x0057_bd60, 0x70),
+    ] {
+        e.register_double(addr, move |e, a| {
+            e.mem.set_u32(a[0] + offset, a[1]);
+            Ret::default()
+        });
+    }
+}
+
+/// The addresses the explosion natives reach by address.
+const EX_BY_ADDRESS: &[u32] = &[
+    0x0048_4e60,
+    0x0048_5d50,
+    0x0048_39c0,
+    0x0084_e3a0,
+    0x0048_4ab0,
+    0x004f_adc0,
+    0x004f_b070,
+    0x004f_b090,
+    0x004f_b0b0,
+    0x004f_b7a0,
+    0x004f_ad20,
+];
+
+/// The world every explosion Diff shares: the vtables' slots, the accessors and the doubles of
+/// the cast, the file functions and the component loaders.
+fn ex_world(e: &mut Engine) {
+    ex_accessors(e);
+    e.register(0x00ec_43fb, |_, a| {
+        if a[0] == 0x1234 { 0 } else { a[0] }.into_ret()
+    });
+    e.register(0x0048_4e60, |_, _| 0x7000u32.into_ret());
+    e.register(0x0048_5d50, |e, a| {
+        let id = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], id | 0x0200_0000);
+        Ret::default()
+    });
+    e.register(0x0048_39c0, |_, a| (a[0] ^ 0x0200_0000).into_ret());
+    e.register(0x0084_e3a0, |_, a| (a[0] | 0x0100_0000).into_ret());
+    e.register(0x0048_4ab0, |e, a| {
+        let flags = e.mem.u8(a[0] + 8);
+        let flags = if a[1] != 0 { flags | 8 } else { flags & !8 };
+        e.mem.set_u8(a[0] + 8, flags);
+        Ret::default()
+    });
+    for addr in [
+        0x005b_5e40,
+        0x0048_7490,
+        0x0048_3210,
+        0x006e_cd40,
+        0x0048_7010,
+        0x0048_91d0,
+        0x0048_92d0,
+        0x0048_a7b0,
+        0x0047_bd70,
+        0x0048_7450,
+        0x0048_5110,
+        0x0048_61f0,
+        0x0048_5e20,
+        0x0048_55a0,
+        0x0048_5680,
+        0x0048_5910,
+        0x0048_51b0,
+        0x0048_5270,
+        0x0040_1460,
+        0x0040_1030,
+        0x0050_e820,
+        0x0040_2d00,
+        0x0048_8f50,
+        0x0048_30a0,
+        0x004f_9d90,
+        0x0048_7420,
+        0x004f_aa00,
+        0x004f_15a0,
+        0x0041_fd00,
+        0x0048_9070,
+        0x0059_1300,
+        0x0050_e9f0,
+        0x004f_aa20,
+        0x004f_aaa0,
+        0x0058_e8f0,
+        0x0058_e9d0,
+        0x0043_d4d0,
+        0x0045_c6b0,
+        0x0044_3d30,
+        0x0044_7080,
+        0x004a_d050,
+        0x004a_d270,
+        0x00a5_d2c0,
+        0x004f_b970,
+        0x0050_ee50,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x0040_1500, |_, _| 0u32.into_ret());
+}
+
+#[test]
+fn explosion_get_data() {
+    Diff::new(entry!(0x0047_7950, bgs_explosion::get_data(Ptr, u32) -> u32))
+        .goes_by_address(&[0x004f_adc0])
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1, 2, 0x100, 0xffff_ffff])])
+        .setup(|e, case| {
+            ex_world(e);
+            let this = explosion(e);
+            e.mem.set_u32(this + 0x74 + 0x14, case.word(0));
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_data_block() {
+    Diff::new(entry!(0x004f_adc0, bgs_explosion::data_block(Ptr) -> Ptr))
+        .inputs(&[Input::Of(&[0, 0x1000])])
+        .setup(|e, case| vec![case.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_word_accessors() {
+    Diff::new(entry!(0x004f_b070, bgs_explosion::word_at_80(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x100);
+            e.mem.set_u32(this + 0x80, 0x1234);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004f_b090, bgs_explosion::set_word_84(Ptr, u32)))
+        .inputs(&[Input::Word])
+        .setup(|e, case| vec![e.mem.alloc(0x100), case.word(0)])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004f_b0b0, bgs_explosion::set_word_90(Ptr, u32)))
+        .inputs(&[Input::Word])
+        .setup(|e, case| vec![e.mem.alloc(0x100), case.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_construct() {
+    Diff::new(entry!(0x004f_abf0, bgs_explosion::construct(Ptr) -> Ptr))
+        .goes_by_address(&[0x004f_ade0, 0x004f_adc0])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ex_world(e);
+            vec![e.mem.alloc(0xa8)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x004f_acf0,
+        bgs_explosion::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .goes_by_address(&[0x004f_ad20])
+    .inputs(&[Input::Of(&[0]), Input::Flag])
+    .setup(|e, case| {
+        ex_world(e);
+        vec![explosion(e), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn explosion_destructor_body() {
+    Diff::new(entry!(0x004f_ad20, bgs_explosion::destructor_body(Ptr)))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ex_world(e);
+            vec![explosion(e)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_initialize_data() {
+    Diff::new(entry!(0x004f_ade0, bgs_explosion::initialize_data(Ptr)))
+        .goes_by_address(&[0x004f_adc0])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ex_world(e);
+            let this = explosion(e);
+            e.mem.set_u32(this + 0x70, 0x1234);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_init_item() {
+    Diff::new(entry!(0x004f_ae10, bgs_explosion::init_item(Ptr)))
+        .goes_by_address(EX_BY_ADDRESS)
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            ex_world(e);
+            let this = explosion(e);
+            e.mem
+                .set_u8(this + 8, if case.word(0) == 0 { 0 } else { 8 });
+            if case.word(1) != 0 {
+                e.mem.set_u32(this + 0x80, 0x10);
+                e.mem.set_u32(this + 0x84, 0x20);
+                e.mem.set_u32(this + 0x94, 0);
+                e.mem.set_u32(this + 0x90, 0x3ff);
+                e.mem.set_u32(this + 0x70, 0x40);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The file world of `Load`: a file whose chunks are read in order.
+fn ex_load_world(
+    e: &mut Engine,
+    form_type: u32,
+    chunks: &[(u32, &[u8])],
+    swaps: bool,
+) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    ex_world(e);
+    let this = explosion(e);
+    let file = e.mem.alloc(0x40);
+    let list: Vec<(u32, Vec<u8>)> = chunks.iter().map(|(s, d)| (*s, d.to_vec())).collect();
+    let list = Rc::new(list);
+    let position = Rc::new(Cell::new(0usize));
+    e.register_double(0x0047_2660, move |_, _| form_type.into_ret());
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(p.get()).map_or(0, |c| c.0).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26f0, move |_, _| {
+        p.set(p.get() + 1);
+        u32::from(p.get() < l.len()).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[p.get()].1.len() as u32).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = 4.min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (l, p) = (list, position);
+    e.register_double(0x0047_2840, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = 2.min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    e.register_double(0x0040_1680, move |_, _| u32::from(swaps).into_ret());
+    (this, file)
+}
+
+#[test]
+fn explosion_load() {
+    let chunks: &[(u32, &[u8])] = &[
+        (0x4449_4445, b"Boom\0"),
+        (0x444e_424f, &[0; 12]),
+        (0x4c4c_5546, b"x\0"),
+        (0x4c44_4f4d, b"m\0"),
+        (0x5444_4f4d, &[0; 4]),
+        (0x4d41_4e45, &[1, 0, 0, 0]),
+        (0x4d54_4945, &[2, 0, 0, 0]),
+        (0x4d41_4e41, &[3, 0]),
+        (0x4541_4d54, &[4, 0]),
+        (0x4d41_4e4d, &[5, 0, 0, 0]),
+        (0x4d41_4e49, &[6, 0, 0, 0]),
+        (0x4154_4144, &[7; 0x34]),
+        (0x5858_5858, &[0; 4]),
+    ];
+    Diff::new(entry!(0x004f_b0d0, bgs_explosion::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
+        .inputs(&[Input::Of(&[0x51, 0x50]), Input::Flag])
+        .setup(move |e, case| {
+            let chunks = if case.word(0) == 0x51 { chunks } else { &[] };
+            let (this, file) = ex_load_world(e, case.word(0), chunks, case.word(1) != 0);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_save() {
+    Diff::new(entry!(0x004f_b3b0, bgs_explosion::save(Ptr)))
+        .goes_by_address(&[
+            0x0048_55a0,
+            0x0048_5680,
+            0x0048_5910,
+            0x0084_e3a0,
+            0x004f_adc0,
+            0x004f_b070,
+            0x004f_b090,
+            0x004f_b0b0,
+        ])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ex_world(e);
+            let this = explosion(e);
+            e.mem.set_u32(this + 0x80, 0x10);
+            e.mem.set_u32(this + 0x84, 0x20);
+            e.mem.set_u32(this + 0x94, 0x30);
+            e.mem.set_u32(this + 0x90, 0x40);
+            e.mem.set_u32(this + 0x70, 0x50);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_copy() {
+    Diff::new(entry!(0x004f_b5a0, bgs_explosion::copy(Ptr, u32)))
+        .goes_by_address(&[0x004f_adc0])
+        .inputs(&[Input::Of(&[0]), Input::Flag])
+        .setup(|e, case| {
+            ex_world(e);
+            let this = explosion(e);
+            let other = explosion(e);
+            e.mem.set_u32(other + 0x70, 0x88);
+            for i in 0..0x34 {
+                e.mem.set_u8(other + 0x74 + i, i as u8);
+            }
+            let other = if case.word(1) == 0 { 0x1234 } else { other };
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_compare() {
+    Diff::new(entry!(0x004f_b610, bgs_explosion::compare(Ptr, u32) -> bool))
+        .goes_by_address(&[0x004f_adc0])
+        .inputs(&[Input::Of(&[0]), Input::Flag])
+        .setup(|e, case| {
+            ex_world(e);
+            let this = explosion(e);
+            let other = explosion(e);
+            e.mem.set_u32(other + 0x70, 0x88);
+            e.mem.set_u32(this + 0x74, 1);
+            let other = if case.word(1) == 0 { 0x1234 } else { other };
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_queue_files() {
+    Diff::new(entry!(
+        0x004f_b6a0,
+        bgs_explosion::queue_files(Ptr, u32, u32)
+    ))
+    .inputs(&[Input::Of(&[0]), Input::Of(&[7]), Input::Of(&[8])])
+    .setup(|e, case| {
+        e.map(0x011c_3000, 0x1000);
+        e.map(0x011c_a000, 0x1000);
+        e.set_global(0x011c_3b3c, 0x4444u32);
+        let shared = e.mem.alloc(0x100);
+        e.set_global(0x011c_a284, shared);
+        e.register_double(0x0048_cee0, |_, a| u32::from(a[0] != 0xdead).into_ret());
+        e.register(0x0045_c6b0, |_, _| 2u32.into_ret());
+        e.register(0x0044_3d30, |_, _| Ret::default());
+        let set = e.mem.alloc(0x100);
+        let set_vtable = e.mem.alloc(0x20);
+        e.mem.set_u32(set_vtable + 0x10, 0x00dd_0010);
+        e.mem.set_u32(set + 0x18, set_vtable);
+        e.register(0x00dd_0010, |_, _| Ret::default());
+        let this = e.mem.alloc(0x100);
+        e.mem.set_u32(this + 0x64 + 0x2c, set);
+        vec![this + 0x64, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn explosion_impact_entry() {
+    Diff::new(entry!(0x004f_b7a0, bgs_explosion::impact_entry(Ptr, u32) -> u32))
+        .inputs(&[Input::Of(&[0x3000]), Input::Of(&[0x13])])
+        .setup(|e, case| {
+            e.register(0x0058_e8f0, |_, a| (a[0] & 7).into_ret());
+            e.register(0x0058_e9d0, |e, a| (e.mem.u32(a[0]) + a[1]).into_ret());
+            let set = e.mem.alloc(0x10);
+            e.mem.set_u32(set, 0x99);
+            vec![set, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn explosion_impact_entry_of_explosion() {
+    Diff::new(entry!(
+        0x004f_b7d0,
+        bgs_explosion::impact_entry_of_explosion(Ptr, u32) -> u32
+    ))
+    .goes_by_address(&[0x004f_b7a0])
+    .inputs(&[Input::Flag, Input::Of(&[0x13])])
+    .setup(|e, case| {
+        ex_accessors(e);
+        e.register(0x0058_e8f0, |_, a| (a[0] & 7).into_ret());
+        e.register(0x0058_e9d0, |e, a| (e.mem.u32(a[0]) + a[1]).into_ret());
+        let this = explosion(e);
+        let set = e.mem.alloc(0x10);
+        e.mem.set_u32(set, 0x99);
+        if case.word(0) != 0 {
+            e.mem.set_u32(this + 0x90, set);
+        }
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn explosion_get_sound_level_value() {
+    Diff::new(entry!(
+        0x004f_b810,
+        bgs_explosion::get_sound_level_value(Ptr) -> u32
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let values = e.mem.alloc(0x10);
+        e.mem.set_u32(values, 10);
+        e.mem.set_u32(values + 4, 11);
+        e.mem.set_u32(values + 8, 12);
+        e.register_double(0x0043_d4d0, move |_, a| {
+            ret(match a[0] {
+                0x011c_dde0 => values,
+                0x011c_d538 => values + 4,
+                0x011c_d3b4 => values + 8,
+                _ => 0,
+            })
+        });
+        let this = e.mem.alloc(0xa8);
+        e.mem.set_u32(this + 0xa4, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn explosion_clone3d() {
+    Diff::new(entry!(
+        0x004f_b880,
+        bgs_explosion::clone3d(Ptr, u32, u8) -> u32
+    ))
+    .inputs(&[Input::Of(&[0]), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011c_3000, 0x1000);
+        e.map(0x011c_a000, 0x1000);
+        e.set_global(0x011c_3b3c, 0x4444u32);
+        let shared = e.mem.alloc(0x100);
+        e.set_global(0x011c_a284, shared);
+        let vtable = e.mem.alloc(0x20);
+        e.mem.set_u32(vtable + 0x14, 0x00dd_0014);
+        e.mem.set_u32(shared + 0x3c, vtable);
+        e.register(0x00dd_0014, |_, _| 0x88u32.into_ret());
+        let (d9, model) = (case.word(1), case.word(2) & 0x8000_0000);
+        e.register_double(0x004f_b970, move |_, _| d9.into_ret());
+        e.register_double(0x0044_7080, move |_, _| model.into_ret());
+        e.register(0x0050_ee50, |_, _| 0x1234u32.into_ret());
+        for addr in [0x004a_d050, 0x004a_d270, 0x00a5_d2c0] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        vec![explosion(e), 0x5000, 1]
+    })
+    .run()
+    .assert_same();
 }
