@@ -138,5 +138,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x0068_1600,
             condition::condition_evaluate(Ptr, u32, u32, Ptr) -> u8
         ),
+        entry!(0x0068_0910, condition::condition_save(Ptr)),
+        entry!(0x0068_0960, condition::condition_load(Ptr, Ptr)),
+        entry!(0x0068_0a20, condition::condition_init_item(Ptr, u32)),
+        entry!(0x0068_0a70, condition::condition_list_copy(Ptr, u32, u32)),
+        entry!(0x0068_0b70, condition::condition_lists_differ(Ptr, u32) -> bool),
+        entry!(0x0068_0c30, condition::condition_is_true(Ptr, u32, u32) -> bool),
+        entry!(
+            0x0068_0c60,
+            condition::condition_is_true_ov2(Ptr, u32, u32, Ptr, u8) -> bool
+        ),
+        entry!(
+            0x0068_0f70,
+            condition::condition_get_condition_item(Ptr, i32) -> u32
+        ),
+        entry!(0x0068_11e0, condition::condition_item_construct(Ptr) -> Ptr),
+        entry!(0x0068_1590, condition::condition_item_copy(Ptr, u32, u32)),
+        entry!(0x0068_15d0, condition::condition_items_differ(Ptr, u32) -> bool),
+        entry!(0x0068_1840, condition::condition_item_save(Ptr)),
+        entry!(0x0068_1950, condition::condition_item_load(Ptr, Ptr)),
+        entry!(0x0068_19e0, condition::condition_item_init_item(Ptr, u32)),
     ]
 }
