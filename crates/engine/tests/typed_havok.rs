@@ -17,14 +17,15 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::dispatch;
 use engine_typed::havok::{
-    self, acoustic_space, agents, arrays, bodies, bounds, camera_caster, casts, cell_mopp, filter,
-    gsk, height_field, hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d,
-    hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d,
-    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
-    hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a,
-    hkpworld_b, hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i,
-    hkpworld_j, hkpworld_k, island_activation, keyframe, maths, mopp, motion, objects,
-    run_0061fba0, shapes, solver, world, zone_target,
+    self, acoustic_space, agents, arrays, bodies, bounds, camera_caster, casts, cell_mopp,
+    collision_listener, decal_caster, filter, gsk, height_field, hit_caster, hkdataobject_a,
+    hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a, hkdataobjectdict_b,
+    hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
+    hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
+    hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
+    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
+    island_activation, keyframe, maths, mopp, motion, objects, run_0061fba0, shapes, solver, world,
+    zone_target,
 };
 use std::cell::Cell;
 
@@ -16885,4 +16886,776 @@ fn havok_env_cell_mopp_list_push() {
         })
         .run()
         .assert_same();
+}
+
+// ---- engine-fallout-env, DecalCaster ----
+
+/// The pages the DecalCaster globals live on (the zero double, the cast tolerance).
+fn decal_world(e: &mut Engine) {
+    world(e);
+    for page in [0x0101_2000, 0x0104_d000] {
+        e.map(page, 0x1000);
+    }
+    e.set_global(0x0101_2060, 0.0f64);
+    e.mem.set_f32(0x0104_da4c, f32::EPSILON);
+}
+
+#[test]
+fn havok_env_decal_caster_init() {
+    Diff::new(entry!(
+        0x0062_2d60,
+        decal_caster::decal_caster_init(Ptr, f32, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_2f20])
+    .inputs(&[Input::F32, Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        decal_world(e);
+        let this = block(e, 0x400, &[0x5555_5555; 0x100]);
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0056_e950, |_, a| a[0].wrapping_add(1).into_ret());
+        for addr in [
+            0x0056_e090,
+            0x0056_e120,
+            0x0056_ea90,
+            0x008c_71b0,
+            0x004a_39f0,
+            0x0059_ce80,
+            0x00c8_2870,
+        ] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        // The phantom pointer assigned is null, so the naming helper returns at once.
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], 0);
+            Ret::default()
+        });
+        e.register(0x004a_e750, |_, a| {
+            if a[0] == 0 {
+                Ret::default()
+            } else {
+                a[0].wrapping_add(2).into_ret()
+            }
+        });
+        e.register(0x0056_e2d0, |_, a| a[0].wrapping_add(3).into_ret());
+        vec![this, c.f32(0).to_bits(), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_name_phantom() {
+    Diff::new(entry!(0x0062_2f20, decal_caster::name_phantom(Ptr, u32)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .translation_calls_plainly(&[0x0062_2f60])
+        .inputs(&[Input::Of(&[0, 1]), Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x400, &[0; 0x100]);
+            e.mem.set_u32(this + 0x3a0, c.word(0));
+            e.register(0x004a_e750, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x00a2_9680, |_, _| Ret::default());
+            e.register(0x00cb_0c10, |_, _| Ret::default());
+            vec![this, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_decal_assign_phantom_name() {
+    Diff::new(entry!(
+        0x0062_2f60,
+        decal_caster::assign_phantom_name(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x400, &[0x5555_5555; 0x100]);
+        e.register(0x00cb_0c10, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_list_link() {
+    Diff::new(entry!(0x0062_3070, decal_caster::list_link(Ptr) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.register(0x0046_0140, |_, a| a[0].wrapping_add(0x10).into_ret());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_decal_cast_target() {
+    Diff::new(entry!(
+        0x0062_2f80,
+        decal_caster::cast_target(Ptr, u32, u32, f32) -> u32
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_3310, 0x0062_3070])
+    .inputs(&[Input::Word, Input::Word, Input::F32])
+    .max_cases(20)
+    .setup(|e, c| {
+        decal_world(e);
+        let world_object = object(e, 0x100, &[], &[]);
+        let held = object(e, 0x20, &[], &[0, world_object]);
+        let this = object(e, 0x400, &[], &[]);
+        e.mem.set_u32(this + 0x3a0, held);
+        e.mem.set_u32(this + 0x14, 7);
+        e.register(0x0062_33c0, |_, _| Ret::default());
+        e.register(0x004a_3e00, |_, _| Ret::default());
+        e.register(0x0062_2570, |_, _| Ret::default());
+        e.register(0x0056_09f0, |_, _| Ret::default());
+        e.register(0x0046_0140, |_, a| a[0].wrapping_add(0x10).into_ret());
+        e.register(0x00a2_9680, |_, _| Ret::default());
+        e.register(0x00fd_f05c, |_, _| Ret::default());
+        e.register(0x00fd_f100, |_, _| Ret::default());
+        e.register(0x004a_e6c0, |_, a| a[0].wrapping_add(1).into_ret());
+        e.register(0x004a_3e90, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])) * 2.0,
+            ..Ret::default()
+        });
+        e.register(0x0062_1b20, |_, _| Ret::default());
+        vec![this, c.word(0), c.word(1), c.f32(2).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_pair_records() {
+    Diff::new(entry!(
+        0x0062_3090,
+        decal_caster::pair_records(Ptr, u32, Ptr)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_30f0, 0x0062_3150])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        world(e);
+        let held = object(e, 0x20, &[], &[0, 1]);
+        // 00623150 asks the held word for its pointer, then calls through it: its vtable's
+        // own first word has to be a table again, with a mapped slot 0x44.
+        let held_vtable = e.mem.u32(held);
+        e.mem.set_u32(held_vtable, held_vtable);
+        e.mem.set_u32(held_vtable + 4, 0);
+        let second = object(e, 0x20, &[], &[]);
+        let this = block(e, 0x400, &[0; 0x100]);
+        e.mem.set_u32(this + 0x3a0, held);
+        e.register(0x004a_e750, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x004a_3e00, |_, _| Ret::default());
+        e.register(0x0062_19f0, |_, _| Ret::default());
+        e.register(0x00a2_9680, |_, _| Ret::default());
+        vec![this, c.word(0), second]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_consume_record() {
+    Diff::new(entry!(0x0062_30f0, decal_caster::consume_record(Ptr, u32)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.register(0x004a_3e00, |_, a| a[1].wrapping_add(1).into_ret());
+            e.register(0x0062_19f0, |_, _| Ret::default());
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_decal_target_pointer_slot() {
+    Diff::new(entry!(
+        0x0062_3150,
+        decal_caster::target_pointer_slot(Ptr, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let held = object(e, 0x20, &[], &[]);
+        e.mem.set_u32(held + 8, c.word(1));
+        let this = block(e, 0x400, &[0; 0x100]);
+        e.mem
+            .set_u32(this + 0x3a0, if c.word(0) == 0 { 0 } else { held });
+        e.register(0x004a_e750, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x00a2_9680, |_, _| Ret::default());
+        vec![this, c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_caster_add() {
+    Diff::new(entry!(
+        0x0062_31a0,
+        decal_caster::decal_caster_add(Ptr, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_3230])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        world(e);
+        let held = object(e, 0x20, &[], &[]);
+        let this = block(e, 0x400, &[0; 0x100]);
+        e.mem.set_u32(this + 0x3a0, held);
+        e.register(0x004a_e750, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0062_1480, |_, a| a[0].into_ret());
+        e.register(0x00ca_bb00, |_, _| 0xc0u32.into_ret());
+        e.register(0x00c6_8e30, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_decal_current_target() {
+    Diff::new(entry!(0x0062_3230, decal_caster::current_target(Ptr) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1])])
+        .max_cases(20)
+        .setup(|e, c| {
+            world(e);
+            let held = object(e, 0x20, &[], &[]);
+            let this = block(e, 0x400, &[0; 0x100]);
+            e.mem
+                .set_u32(this + 0x3a0, if c.word(0) == 0 { 0 } else { held });
+            e.register(0x0062_1480, |_, a| a[0].wrapping_add(1).into_ret());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_decal_owner_set_value() {
+    Diff::new(entry!(0x0062_3310, decal_caster::owner_set_value(Ptr, f32)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1]), Input::F32])
+        .max_cases(20)
+        .setup(|e, c| {
+            world(e);
+            let held = object(e, 0x20, &[], &[]);
+            let this = block(e, 0x400, &[0; 0x100]);
+            e.mem
+                .set_u32(this + 0x3a0, if c.word(0) == 0 { 0 } else { held });
+            e.register(0x004a_e750, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x004a_e6c0, |_, a| a[0].wrapping_add(1).into_ret());
+            e.register(0x004a_3e90, |_, a| Ret {
+                st0: f64::from(f32::from_bits(a[0])) * 2.0,
+                ..Ret::default()
+            });
+            e.register(0x0062_1b20, |_, _| Ret::default());
+            vec![this, c.f32(1).to_bits()]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- engine-fallout-env, FOCollisionListener ----
+
+/// An object whose vtable has stand-in slots up to 0x400 (the reference
+/// callbacks call slots 0x144, 0x164, 0x224 and 0x304), with `real` slots
+/// replaced, and its words from +4.
+fn wide_object(e: &mut Engine, size: u32, real: &[(u32, u32)], w: &[u32]) -> u32 {
+    let vt = e.mem.alloc(0x400);
+    for slot in (0..0x400).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+        e.register(VT_FN + slot, any_slot);
+    }
+    for (slot, f) in real {
+        e.mem.set_u32(vt + slot, *f);
+    }
+    let o = e.mem.alloc(size.max(4 + 4 * w.len() as u32));
+    e.mem.set_u32(o, vt);
+    words(e, o + 4, w);
+    o
+}
+
+#[test]
+fn havok_env_contact_listener_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_3510,
+        collision_listener::hkp_contact_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0062_34f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_listener_base_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_3540,
+        collision_listener::listener_base_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0062_34d0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_contact_listener_construct() {
+    Diff::new(entry!(
+        0x0062_3570,
+        collision_listener::contact_listener_construct(Ptr) -> Ptr
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_fo_collision_listener_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_3590,
+        collision_listener::fo_collision_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_35c0, 0x0062_3c50])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        e.map(0x011c_c000, 0x1000);
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.register(0x0046_ffb0, |_, _| Ret::default());
+        e.register(0x0062_34d0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_fo_collision_listener_destructor() {
+    Diff::new(entry!(
+        0x0062_35c0,
+        collision_listener::fo_collision_listener_destructor(Ptr)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_3c50])
+    .max_cases(1)
+    .setup(|e, _| {
+        e.map(0x011c_c000, 0x1000);
+        e.set_global(0x011c_c224, 5u32);
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+        e.register(0x0046_ffb0, |_, _| Ret::default());
+        e.register(0x0062_34d0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_process_damage_queue() {
+    Diff::new(entry!(
+        0x0062_3640,
+        collision_listener::process_damage_queue(Ptr)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_3850])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .max_cases(10)
+    .setup(|e, c| {
+        world(e);
+        for page in [0x0101_2000, 0x0102_9000, 0x011d_e000] {
+            e.map(page, 0x1000);
+        }
+        e.set_global(0x0101_2060, 0.0f64);
+        e.mem.set_f32(0x0102_918c, 3.0);
+        e.set_global(0x011d_ea3c, 0x0abc_0000u32);
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        let record = block(e, 0x10, &[0; 4]);
+        let cause = block(e, 8, &[0x0abc_0000, 0]);
+        let body = block(e, 8, &[0x1234, 0]);
+        let (body_word, amount) = match c.word(0) {
+            0 => (0, 0.0f32),
+            1 => (body, 0.0f32),
+            _ => (body, 2.5f32),
+        };
+        e.mem.set_u32(record, body_word);
+        e.mem.set_f32(record + 4, amount);
+        e.mem.set_u32(record + 8, cause);
+        // The list at +4: one record, whose removal in 0063f7b0 empties it.
+        e.mem.set_u32(this + 4, record);
+        e.mem.set_u32(this + 8, 1);
+        e.register_double(0x0063_f7b0, move |e, a| {
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, 0);
+            Ret::default()
+        });
+        let entity = block(e, 0x10, &[0; 4]);
+        let node = block(e, 0x10, &[0, 0, 0x3000, 0]);
+        let reference = if c.word(0) == 2 {
+            wide_object(e, 0x20, &[], &[])
+        } else {
+            0
+        };
+        e.register_double(0x004a_e750, move |_, _| entity.into_ret());
+        e.register_double(0x004b_5a20, move |_, _| node.into_ret());
+        e.register_double(0x0056_f930, move |_, _| reference.into_ret());
+        e.register(0x008c_7aa0, |_, _| 0u32.into_ret());
+        e.register(0x0047_7ba0, |_, _| 0u32.into_ret());
+        e.register(0x0096_3eb0, |_, _| Ret::default());
+        e.register(0x0042_f760, |_, _| Ret::default());
+        e.register(0x0045_cec0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_damage_record_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_3820,
+        collision_listener::damage_record_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_3850])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0042_f760, |_, _| Ret::default());
+        e.register(0x0045_cec0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_damage_record_destructor() {
+    Diff::new(entry!(
+        0x0062_3850,
+        collision_listener::damage_record_destructor(Ptr)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0042_f760, |_, _| Ret::default());
+        e.register(0x0045_cec0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_contact_damage() {
+    Diff::new(entry!(
+        0x0062_38b0,
+        collision_listener::contact_damage(Ptr, f32, u32, u32, u32, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::F32, Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| {
+        world(e);
+        for page in [0x0101_2000, 0x0102_2000, 0x011c_e000] {
+            e.map(page, 0x1000);
+        }
+        e.set_global(0x0101_2060, 0.0f64);
+        e.mem.set_f32(0x011c_e75c, 5.0);
+        e.mem.set_f32(0x0102_2958, 12.5);
+        let target = wide_object(e, 0x20, &[], &[]);
+        let other = wide_object(e, 0x20, &[], &[]);
+        let this = block(e, 0x10, &[0; 4]);
+        e.register(0x0040_8820, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])),
+            ..Ret::default()
+        });
+        e.register(0x0040_3e20, |_, a| a[0].wrapping_add(4).into_ret());
+        e.register(0x0045_2370, |_, _| 1u32.into_ret());
+        e.register(0x0047_7ba0, |_, _| 0u32.into_ret());
+        e.register(0x004b_4ea0, |_, _| 0.0f64.into_ret());
+        e.register(0x0062_be90, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])) * f64::from(f32::from_bits(a[1])),
+            ..Ret::default()
+        });
+        e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x004b_5a80, |_, a| a[0].wrapping_add(1).into_ret());
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register(0x0042_f780, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register(0x005a_e3d0, |_, _| Ret::default());
+        let first = if c.word(1) == 0 { 0 } else { target };
+        let second = if c.word(2) == 0 { 0 } else { other };
+        vec![this, c.f32(0).to_bits(), 0x100, 0x200, first, second]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_damage_record_construct() {
+    Diff::new(entry!(
+        0x0062_3bd0,
+        collision_listener::damage_record_construct(Ptr) -> Ptr
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        for addr in [0x0063_3c90, 0x0042_f730, 0x0066_b0d0, 0x0042_f780] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_clear_records() {
+    Diff::new(entry!(0x0062_3c50, collision_listener::clear_records(Ptr)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .translation_calls_plainly(&[0x0062_3820, 0x0062_3850])
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x10, &[0x5555_5555, 0, 0, 0]);
+            let record = block(e, 0x10, &[0x1111_1111; 4]);
+            e.mem.set_u32(this + 4, record);
+            e.mem.set_u32(this + 8, 1);
+            e.register_double(0x0063_f7b0, move |e, a| {
+                e.mem.set_u32(a[0], 0);
+                e.mem.set_u32(a[0] + 4, 0);
+                Ret::default()
+            });
+            e.register(0x0042_f760, |_, _| Ret::default());
+            e.register(0x0045_cec0, |_, _| Ret::default());
+            e.register(0x0040_1030, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The pages and doubles the contact callback needs, and an event of `flag` at +0x20.
+fn contact_world(e: &mut Engine, event: u32, first_entity: u32, second_entity: u32) {
+    world(e);
+    for page in [0x0101_2000, 0x0101_7000, 0x011c_c000, 0x011c_e000] {
+        e.map(page, 0x1000);
+    }
+    e.set_global(0x0101_2070, 1.0f64);
+    e.set_global(0x0101_2060, 0.0f64);
+    e.mem.set_f32(0x0101_7870, 0.75);
+    e.mem.set_f32(0x011c_e75c + 4, 1.0e9);
+    e.mem.set_f32(0x011c_c270, 2.0);
+    e.mem.set_u32(event, first_entity);
+    e.mem.set_u32(event + 4, second_entity);
+    e.mem.set_f32(event + 0x1c, 3.0);
+    e.register(0x0062_40d0, |_, a| a[0].into_ret());
+    e.register(0x0045_87d0, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0])),
+        ..Ret::default()
+    });
+    e.register(0x0040_8820, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0])),
+        ..Ret::default()
+    });
+    e.register(0x0045_0410, |_, _| 2.0f64.into_ret());
+    e.register(0x0040_3e20, |_, a| a[0].wrapping_add(4).into_ret());
+    e.register(0x0045_8620, |_, _| Ret::default());
+    e.register(0x0062_b150, |_, a| (a[0] & 0xff).into_ret());
+    e.register(0x0083_7550, |_, _| Ret::default());
+    e.register(0x004b_5980, |_, _| 0u32.into_ret());
+    e.register(0x004b_59f0, |_, _| 0u32.into_ret());
+    e.register(0x009b_4950, |_, _| Ret::default());
+    e.register(0x0062_2570, |_, _| Ret::default());
+    e.register(0x0056_09f0, |_, _| Ret::default());
+    e.register(0x0046_0140, |_, a| a[0].wrapping_add(0x10).into_ret());
+    e.register(0x00a2_9680, |_, _| Ret::default());
+    e.register(0x00fd_f05c, |_, _| Ret::default());
+    e.register(0x00fd_f100, |_, _| Ret::default());
+    e.register(0x004b_4ea0, |_, _| 0.0f64.into_ret());
+    e.register(0x0062_be90, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0])) * f64::from(f32::from_bits(a[1])),
+        ..Ret::default()
+    });
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+    e.register(0x004b_5a80, |_, a| a[0].wrapping_add(1).into_ret());
+    e.register(0x0066_b0d0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+    e.register(0x0042_f780, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+    e.register(0x005a_e3d0, |_, _| Ret::default());
+    e.register(0x0047_7ba0, |_, _| 0u32.into_ret());
+    e.register(0x008c_7aa0, |_, _| 0u32.into_ret());
+    e.register(0x004a_e750, |_, a| a[0].wrapping_add(1).into_ret());
+    e.register(0x004b_5a20, |_, _| 0u32.into_ret());
+    e.register(0x0056_f930, |_, _| 0u32.into_ret());
+    e.register(0x0057_7bf0, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0])),
+        ..Ret::default()
+    });
+    e.register(0x0040_1030, |_, _| Ret::default());
+    e.register(0x0042_f760, |_, _| Ret::default());
+    e.register(0x0045_cec0, |_, _| Ret::default());
+}
+
+#[test]
+fn havok_env_contact_point_added() {
+    Diff::new(entry!(
+        0x0062_3cb0,
+        collision_listener::contact_point_added(Ptr, Ptr)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_4050, 0x0062_38b0, 0x0062_40f0])
+    .ignore_calls(&[0x0043_b4d0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .max_cases(10)
+    .setup(|e, c| {
+        let event = block(e, 0x30, &[0; 0xc]);
+        let first_entity = block(e, 8, &[0; 2]);
+        let second_entity = block(e, 8, &[0; 2]);
+        contact_world(e, event, first_entity, second_entity);
+        let point = block(e, 8, &[0; 2]);
+        e.mem.set_u32(event + 0x10, point);
+        let property = block(e, 0x10, &[0; 4]);
+        e.mem
+            .set_u32(event + 0x18, if c.word(0) == 2 { property } else { 0 });
+        e.mem
+            .set_u32(event + 0x20, if c.word(0) == 0 { 1 } else { 0 });
+        let root1 = object(e, 0x20, &[], &[]);
+        let root2 = object(e, 0x20, &[], &[]);
+        let (r1, r2) = if c.word(0) == 3 {
+            (root1, root2)
+        } else {
+            (0, 0)
+        };
+        e.register_double(0x0062_4020, move |_, a| {
+            if a[0] == first_entity {
+                r1.into_ret()
+            } else {
+                r2.into_ret()
+            }
+        });
+        e.register(0x0043_b540, |_, _| 7u32.into_ret());
+        e.register(0x008c_71b0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            a[0].into_ret()
+        });
+        e.register(0x004a_3a20, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0062_40b0, |_, _| 3u32.into_ret());
+        vec![block(e, 0x10, &[0x5555_5555; 4]), event]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_impact_sound_level() {
+    Diff::new(entry!(
+        0x0062_4050,
+        collision_listener::impact_sound_level(Ptr) -> f32
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_f32(this + 4, 2.0);
+        e.register(0x0057_7bf0, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])) / 4.0,
+            ..Ret::default()
+        });
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_offer_contact() {
+    Diff::new(entry!(
+        0x0062_40f0,
+        collision_listener::offer_contact(Ptr, u32, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        world(e);
+        let reference = match c.word(0) {
+            0 => 0,
+            1 => wide_object(e, 0x40, &[], &[3, 3]),
+            _ => wide_object(e, 0x40, &[], &[0, 0]),
+        };
+        e.register(0x009b_4950, |_, _| Ret::default());
+        vec![0u32, reference, c.word(1)]
+    })
+    .run()
+    .assert_same();
 }

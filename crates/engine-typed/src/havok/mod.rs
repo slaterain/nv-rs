@@ -80,6 +80,8 @@ pub mod bounds;
 pub mod camera_caster;
 pub mod casts;
 pub mod cell_mopp;
+pub mod collision_listener;
+pub mod decal_caster;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
@@ -611,6 +613,31 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0062_2420, cell_mopp::tri_sampled_height_field_bv_tree_shape_get_rtti(Ptr) -> u32),
         entry!(0x0062_2440, cell_mopp::tri_sampled_height_field_bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x0062_27b0, cell_mopp::list_push(Ptr, u32) -> u32),
+        entry!(0x0062_2d60, decal_caster::decal_caster_init(Ptr, f32, u32)),
+        entry!(0x0062_2f20, decal_caster::name_phantom(Ptr, u32)),
+        entry!(0x0062_2f60, decal_caster::assign_phantom_name(Ptr, u32)),
+        entry!(0x0062_2f80, decal_caster::cast_target(Ptr, u32, u32, f32) -> u32),
+        entry!(0x0062_3070, decal_caster::list_link(Ptr) -> u32),
+        entry!(0x0062_3090, decal_caster::pair_records(Ptr, u32, Ptr)),
+        entry!(0x0062_30f0, decal_caster::consume_record(Ptr, u32)),
+        entry!(0x0062_3150, decal_caster::target_pointer_slot(Ptr, u32)),
+        entry!(0x0062_31a0, decal_caster::decal_caster_add(Ptr, u32)),
+        entry!(0x0062_3230, decal_caster::current_target(Ptr) -> u32),
+        entry!(0x0062_3310, decal_caster::owner_set_value(Ptr, f32)),
+        entry!(0x0062_3510, collision_listener::hkp_contact_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3540, collision_listener::listener_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3570, collision_listener::contact_listener_construct(Ptr) -> Ptr),
+        entry!(0x0062_3590, collision_listener::fo_collision_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_35c0, collision_listener::fo_collision_listener_destructor(Ptr)),
+        entry!(0x0062_3640, collision_listener::process_damage_queue(Ptr)),
+        entry!(0x0062_3820, collision_listener::damage_record_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3850, collision_listener::damage_record_destructor(Ptr)),
+        entry!(0x0062_38b0, collision_listener::contact_damage(Ptr, f32, u32, u32, u32, u32)),
+        entry!(0x0062_3bd0, collision_listener::damage_record_construct(Ptr) -> Ptr),
+        entry!(0x0062_3c50, collision_listener::clear_records(Ptr)),
+        entry!(0x0062_3cb0, collision_listener::contact_point_added(Ptr, Ptr)),
+        entry!(0x0062_4050, collision_listener::impact_sound_level(Ptr) -> f32),
+        entry!(0x0062_40f0, collision_listener::offer_contact(Ptr, u32, Ptr)),
         entry!(0x0062_08d0, camera_caster::camera_caster_release(Ptr)),
         entry!(0x0062_0930, camera_caster::make_camera_phantoms(Ptr, f32, u32)),
         entry!(0x0062_0ba0, camera_caster::world_object_value(u32, u32)),
