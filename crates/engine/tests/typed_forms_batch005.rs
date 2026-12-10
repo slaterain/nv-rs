@@ -10,8 +10,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::forms::{
     bgs_clip_rounds_form, bgs_constructible_object, bgs_debris, bgs_default_object_manager,
-    bgs_entry_point, bgs_equip_type, bgs_explosion, bgs_head_part, bgs_idle_collection,
-    bgs_idle_marker,
+    bgs_encounter_zone, bgs_entry_point, bgs_equip_type, bgs_explosion, bgs_head_part,
+    bgs_idle_collection, bgs_idle_marker,
 };
 
 /// `__RTDynamicCast`, stood in by every world that casts.
@@ -2004,7 +2004,7 @@ fn explosion_get_data() {
 fn explosion_data_block() {
     Diff::new(entry!(0x004f_adc0, bgs_explosion::data_block(Ptr) -> Ptr))
         .inputs(&[Input::Of(&[0, 0x1000])])
-        .setup(|e, case| vec![case.word(0)])
+        .setup(|_e, case| vec![case.word(0)])
         .run()
         .assert_same();
 }
@@ -2384,4 +2384,613 @@ fn explosion_clone3d() {
     })
     .run()
     .assert_same();
+}
+
+// ---- bgs_encounter_zone -------------------------------------------------------------------
+
+/// The zone's fields.
+const EZ_OWNER: u32 = 0x18;
+const EZ_MIN_LEVEL: u32 = 0x1d;
+const EZ_FLAGS: u32 = 0x1e;
+const EZ_DETACH: u32 = 0x20;
+const EZ_ATTACH: u32 = 0x24;
+const EZ_RESET: u32 = 0x28;
+const EZ_LEVEL: u32 = 0x2c;
+/// The vtable the zone's constructor installs, and the slots its calls use.
+const EZ_VTABLE: u32 = 0x0102_cbbc;
+const EZ_SLOT_ADD_CHANGE: u32 = 0x48;
+const EZ_SLOT_LOAD_BOUND: u32 = 0xe0;
+const EZ_SLOT_SET_FORM_ID: u32 = 0x128;
+const EZ_SLOT_NAME: u32 = 0x130;
+const EZ_SLOT_SET_EDITOR_ID: u32 = 0x134;
+const EZ_ADD_CHANGE: u32 = 0x00dd_0048;
+const EZ_LOAD_BOUND: u32 = 0x00dd_00e0;
+const EZ_SET_FORM_ID: u32 = 0x00dd_0128;
+const EZ_NAME: u32 = 0x00dd_0130;
+const EZ_SET_EDITOR_ID: u32 = 0x00dd_0134;
+
+/// A zone of 0x30 bytes whose vtable answers the slots its calls use.
+fn ez_zone(e: &mut Engine) -> u32 {
+    let this = e.mem.alloc(0x30);
+    let vtable = e.mem.alloc(0x140);
+    for (slot, target) in [
+        (EZ_SLOT_ADD_CHANGE, EZ_ADD_CHANGE),
+        (EZ_SLOT_LOAD_BOUND, EZ_LOAD_BOUND),
+        (EZ_SLOT_SET_FORM_ID, EZ_SET_FORM_ID),
+        (EZ_SLOT_NAME, EZ_NAME),
+        (EZ_SLOT_SET_EDITOR_ID, EZ_SET_EDITOR_ID),
+    ] {
+        e.mem.set_u32(vtable + slot, target);
+    }
+    e.mem.set_u32(this, vtable);
+    for addr in [
+        EZ_ADD_CHANGE,
+        EZ_LOAD_BOUND,
+        EZ_SET_FORM_ID,
+        EZ_SET_EDITOR_ID,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(EZ_NAME, |_, _| 0x0aaeu32.into_ret());
+    this
+}
+
+/// The pages the zone's globals lie on.
+fn ez_map_globals(e: &mut Engine) {
+    for addr in [
+        0x011c_3000u32,
+        0x011d_e000,
+        0x011c_9000,
+        0x011c_a000,
+        0x011c_5000,
+    ] {
+        e.map(addr, 0x1000);
+    }
+    e.map(0x6000, 0x1000);
+}
+
+#[test]
+fn encounter_zone_construct() {
+    Diff::new(entry!(
+        0x0052_5c40,
+        bgs_encounter_zone::construct(Ptr) -> Ptr
+    ))
+    .goes_by_address(&[0x0048_3370, 0x004f_15a0, 0x0052_5d00, 0x0040_3d30])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0048_3370, |_, _| Ret::default());
+        e.register(0x004f_15a0, |e, a| {
+            e.mem.set_u8(a[0] + 4, a[1] as u8);
+            Ret::default()
+        });
+        e.register(0x0040_3d30, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            ret(a[0])
+        });
+        let this = e.mem.alloc(0x30);
+        e.mem.set_u32(this + 0x18, 0xffff_ffff);
+        e.mem.set_u32(this + 0x2c, 0xffff_ffff);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0052_5cb0,
+        bgs_encounter_zone::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .goes_by_address(&[0x0052_5ce0, 0x0048_3630, 0x0040_1030])
+    .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x0048_3630, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![ez_zone(e), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_destructor_body() {
+    Diff::new(entry!(
+        0x0052_5ce0,
+        bgs_encounter_zone::destructor_body(Ptr)
+    ))
+    .goes_by_address(&[0x0048_3630])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0048_3630, |_, _| Ret::default());
+        vec![ez_zone(e)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_initialize_data() {
+    Diff::new(entry!(
+        0x0052_5d00,
+        bgs_encounter_zone::initialize_data(Ptr)
+    ))
+    .goes_by_address(&[0x0040_3d30])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0040_3d30, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            ret(a[0])
+        });
+        let this = e.mem.alloc(0x30);
+        for i in 0..0x18 {
+            e.mem.set_u8(this + 0x18 + i, 0xff);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The file world of the zone's `Load`: chunks read in order.
+fn ez_load_world(
+    e: &mut Engine,
+    form_type: u32,
+    chunks: &[(u32, &[u8])],
+    swaps: bool,
+) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let this = ez_zone(e);
+    let file = e.mem.alloc(0x40);
+    let list: Vec<(u32, Vec<u8>)> = chunks.iter().map(|(s, d)| (*s, d.to_vec())).collect();
+    let list = Rc::new(list);
+    let position = Rc::new(Cell::new(0usize));
+    e.register_double(0x0047_2660, move |_, _| form_type.into_ret());
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(p.get()).map_or(0, |c| c.0).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26f0, move |_, _| {
+        p.set(p.get() + 1);
+        u32::from(p.get() < l.len()).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[p.get()].1.len() as u32).into_ret()
+    });
+    let (l, p) = (list, position);
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    e.register_double(0x0040_1680, move |_, _| u32::from(swaps).into_ret());
+    e.register(0x0050_3210, |e, a| {
+        let w = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], w.swap_bytes());
+        Ret::default()
+    });
+    e.register(0x0048_5110, |_, _| Ret::default());
+    e.register(0x0048_4ab0, |e, a| {
+        let flags = e.mem.u8(a[0] + 8);
+        let flags = if a[1] != 0 { flags | 8 } else { flags & !8 };
+        e.mem.set_u8(a[0] + 8, flags);
+        Ret::default()
+    });
+    (this, file)
+}
+
+#[test]
+fn encounter_zone_load() {
+    let chunks: &[(u32, &[u8])] = &[
+        (0x4154_4144, &[1, 2, 3, 4, 5, 6, 7, 8]),
+        (0x4449_4445, b"MyZone\0"),
+        (0x444e_424f, &[]),
+        (0x5858_5858, &[9]),
+    ];
+    Diff::new(entry!(
+        0x0052_5d40,
+        bgs_encounter_zone::load(Ptr, Ptr) -> bool
+    ))
+    .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
+    .inputs(&[Input::Of(&[0x61, 0x60]), Input::Flag])
+    .setup(move |e, case| {
+        let chunks = if case.word(0) == 0x61 { chunks } else { &[] };
+        let (this, file) = ez_load_world(e, case.word(0), chunks, case.word(1) != 0);
+        vec![this, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_save() {
+    Diff::new(entry!(0x0052_5e70, bgs_encounter_zone::save(Ptr)))
+        .goes_by_address(&[
+            0x0048_55a0,
+            0x0048_5680,
+            0x0048_5990,
+            0x0084_e3a0,
+            0x0040_1500,
+            0x0050_3210,
+        ])
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            ez_map_globals(e);
+            e.set_global(0x011c_54ba, if case.word(0) != 0 { 1u8 } else { 0 });
+            for addr in [0x0048_55a0, 0x0048_5680, 0x0048_5990] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(0x0084_e3a0, |_, a| (a[0] + 0x100).into_ret());
+            e.register(0x0040_1500, |e, _| {
+                u32::from(e.mem.u8(0x011c_54ba) != 0).into_ret()
+            });
+            e.register(0x0050_3210, |e, a| {
+                let w = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], w.swap_bytes());
+                Ret::default()
+            });
+            let this = ez_zone(e);
+            if case.word(1) != 0 {
+                e.mem.set_u32(this + EZ_OWNER, 0x7000);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone_init_item() {
+    Diff::new(entry!(0x0052_5f00, bgs_encounter_zone::init_item(Ptr)))
+        .goes_by_address(&[
+            0x0040_13e0,
+            0x0048_4e60,
+            0x0048_5d50,
+            0x0048_39c0,
+            0x0084_e3a0,
+            0x0048_4ab0,
+        ])
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            let initialized = case.word(0);
+            e.register_double(0x0040_13e0, move |_, _| initialized.into_ret());
+            e.register(0x0048_4e60, |_, _| 0x7000u32.into_ret());
+            e.register(0x0048_5d50, |e, a| {
+                let id = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], id | 0x0100_0000);
+                Ret::default()
+            });
+            e.register(0x0048_39c0, |_, a| {
+                if a[0] & 0xff == 0xff {
+                    0
+                } else {
+                    a[0] + 0x1000
+                }
+                .into_ret()
+            });
+            e.register(0x0084_e3a0, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+            e.register(0x005b_5e40, |_, _| Ret::default());
+            e.register(0x0048_4ab0, |e, a| {
+                let flags = e.mem.u8(a[0] + 8);
+                let flags = if a[1] != 0 { flags | 8 } else { flags & !8 };
+                e.mem.set_u8(a[0] + 8, flags);
+                Ret::default()
+            });
+            let this = ez_zone(e);
+            e.mem.set_u32(this + 0xc, 0x1234);
+            e.mem
+                .set_u32(this + EZ_OWNER, if case.word(1) != 0 { 0xff } else { 0 });
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone_copy() {
+    Diff::new(entry!(0x0052_5fa0, bgs_encounter_zone::copy(Ptr, u32)))
+        .goes_by_address(&[0x00ec_43fb, 0x0048_51b0, 0x0040_1460])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x00ec_43fb, |_, a| {
+                if a[0] == 0x1234 { 0 } else { a[0] }.into_ret()
+            });
+            e.register(0x0048_51b0, |_, _| Ret::default());
+            e.register(0x0040_1460, |e, a| {
+                for i in 0..a[2] {
+                    let b = e.mem.u8(a[1] + i);
+                    e.mem.set_u8(a[0] + i, b);
+                }
+                ret(a[0])
+            });
+            let this = ez_zone(e);
+            let other = ez_zone(e);
+            for i in 0..8 {
+                e.mem.set_u8(other + EZ_OWNER + i, 0x10 + i as u8);
+            }
+            vec![this, if case.word(0) == 0 { 0x1234 } else { other }]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone_compare() {
+    Diff::new(entry!(
+        0x0052_6000,
+        bgs_encounter_zone::compare(Ptr, u32) -> bool
+    ))
+    .goes_by_address(&[0x00ec_43fb, 0x0048_5270, 0x00ec_4835])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+        e.register(0x0048_5270, |_, _| 0u32.into_ret());
+        e.register(0x00ec_4835, |e, a| {
+            let mut answer = 0;
+            for i in 0..a[2] {
+                if e.mem.u8(a[0] + i) != e.mem.u8(a[1] + i) {
+                    answer = 1;
+                    break;
+                }
+            }
+            answer.into_ret()
+        });
+        let this = ez_zone(e);
+        let other = ez_zone(e);
+        if case.word(0) != 0 {
+            e.mem.set_u8(other + EZ_OWNER, 9);
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_set_times() {
+    Diff::new(entry!(
+        0x0052_6070,
+        bgs_encounter_zone::set_detach_time(Ptr, u32)
+    ))
+    .inputs(&[Input::Word])
+    .setup(|e, case| vec![ez_zone(e), case.word(0)])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0052_60a0,
+        bgs_encounter_zone::set_attach_time(Ptr, u32)
+    ))
+    .goes_by_address(&[0x0052_6100, 0x0043_d4d0])
+    .inputs(&[Input::Of(&[0, 450, 400, 399]), Input::Of(&[500])])
+    .setup(|e, case| {
+        ez_map_globals(e);
+        e.mem.set_u32(0x011c_a160, 0x6000);
+        e.mem.set_u32(0x6000, 100);
+        e.register(0x0043_d4d0, |_, _| 0x6000u32.into_ret());
+        let this = ez_zone(e);
+        e.mem.set_u32(this + EZ_DETACH, case.word(0));
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_reset_time_setting() {
+    Diff::new(entry!(
+        0x0052_6100,
+        bgs_encounter_zone::reset_time_setting() -> u32
+    ))
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        ez_map_globals(e);
+        e.mem.set_u32(0x011c_a160, 0x6000);
+        e.mem.set_u32(0x6000, 77);
+        e.register(0x0043_d4d0, |_, _| 0x6000u32.into_ret());
+        vec![]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_reset_due() {
+    Diff::new(entry!(
+        0x0052_6120,
+        bgs_encounter_zone::reset_due(Ptr, u32) -> bool
+    ))
+    .inputs(&[Input::Of(&[0, 10, 11])])
+    .setup(|e, case| {
+        e.register_double(0x0054_6af0, move |_, _| 10u32.into_ret());
+        let this = ez_zone(e);
+        e.mem.set_u32(this + EZ_RESET, case.word(0));
+        vec![this, 0x8000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_set_zone_level() {
+    Diff::new(entry!(
+        0x0052_6160,
+        bgs_encounter_zone::set_zone_level(Ptr, u16)
+    ))
+    .inputs(&[Input::Of(&[0, 7, 0xffff])])
+    .setup(|e, case| vec![ez_zone(e), case.word(0)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_zone_level() {
+    Diff::new(entry!(
+        0x0052_6190,
+        bgs_encounter_zone::zone_level(Ptr) -> u16
+    ))
+    .goes_by_address(&[0x0087_f9f0, 0x0052_6250, 0x0040_3e20])
+    .inputs(&[
+        Input::Of(&[0, 3, 10, 20, 0xffff]),
+        Input::Of(&[10]),
+        Input::Flag,
+        Input::Of(&[
+            0x3f00_0000,
+            0x3f80_0000,
+            0x4000_0000,
+            0x0000_0000,
+            0xc000_0000,
+            0x4100_0000,
+        ]),
+    ])
+    .setup(|e, case| {
+        ez_map_globals(e);
+        e.mem.set_u32(0x011d_ea3c, 0x4444);
+        let player_level = case.word(0);
+        e.register_double(0x0087_f9f0, move |_, _| player_level.into_ret());
+        e.mem.set_u32(0x6004, case.word(3));
+        e.register(0x0040_3e20, |_, _| 0x6004u32.into_ret());
+        let this = ez_zone(e);
+        e.mem.set_u8(this + EZ_MIN_LEVEL, case.word(1) as u8);
+        e.mem
+            .set_u8(this + EZ_FLAGS, if case.word(2) != 0 { 2 } else { 0 });
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_flag_tests() {
+    Diff::new(entry!(0x0052_6250, bgs_encounter_zone::flag_bit_1(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x30);
+            e.mem.set_u8(this + EZ_FLAGS, 3);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_6320, bgs_encounter_zone::flag_bit_0(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x30);
+            e.mem.set_u8(this + EZ_FLAGS, 3);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0052_6250, bgs_encounter_zone::flag_bit_1(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x30);
+            e.mem.set_u8(this + EZ_FLAGS, 0x80);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone_set_level_once() {
+    Diff::new(entry!(0x0052_6270, bgs_encounter_zone::set_level_once(Ptr)))
+        .goes_by_address(&[
+            0x0052_6190,
+            0x0052_6160,
+            0x0052_6250,
+            0x0087_f9f0,
+            0x0040_3e20,
+        ])
+        .inputs(&[Input::Of(&[0, 5]), Input::Of(&[20]), Input::Flag])
+        .setup(|e, case| {
+            ez_map_globals(e);
+            e.mem.set_u32(0x011d_ea3c, 0x4444);
+            let player_level = case.word(1);
+            e.register_double(0x0087_f9f0, move |_, _| player_level.into_ret());
+            e.mem.set_u32(0x6004, 0x3f00_0000);
+            e.register(0x0040_3e20, |_, _| 0x6004u32.into_ret());
+            let this = ez_zone(e);
+            e.mem.set_u8(this + EZ_MIN_LEVEL, 10);
+            e.mem
+                .set_u8(this + EZ_FLAGS, if case.word(2) != 0 { 2 } else { 0 });
+            e.mem.set_u16(this + EZ_LEVEL, case.word(0) as u16);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone_is_ready() {
+    Diff::new(entry!(
+        0x0052_62a0,
+        bgs_encounter_zone::is_ready(Ptr) -> bool
+    ))
+    .goes_by_address(&[0x0052_6320, 0x0052_6100, 0x0086_7e30, 0x0043_d4d0])
+    .inputs(&[
+        Input::Of(&[0, 900, 899]),
+        Input::Of(&[0, 5]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        ez_map_globals(e);
+        e.mem.set_u32(0x011c_9520, 0);
+        e.mem.set_u32(0x011c_a160, 0x6000);
+        e.mem.set_u32(0x6000, 100);
+        e.register(0x0043_d4d0, |_, _| 0x6000u32.into_ret());
+        e.register_double(0x0086_7e30, |_, _| 1000u32.into_ret());
+        let this = ez_zone(e);
+        e.mem.set_u32(this + EZ_DETACH, case.word(0));
+        e.mem.set_u16(this + EZ_LEVEL, case.word(1) as u16);
+        e.mem.set_u8(this + EZ_FLAGS, case.word(2) as u8);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn encounter_zone_create_no_zone() {
+    Diff::new(entry!(0x0052_6340, bgs_encounter_zone::create_no_zone()))
+        .goes_by_address(&[
+            0x0040_1000,
+            0x0052_5c40,
+            0x0048_3370,
+            0x004f_15a0,
+            0x0052_5d00,
+            0x0040_3d30,
+            0x0046_03b0,
+        ])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            ez_map_globals(e);
+            if case.word(0) != 0 {
+                e.set_global(0x011c_9520, 0x9999u32);
+            } else {
+                e.set_global(0x011c_9520, 0u32);
+                e.set_global(0x011c_3f2c, 0x7777u32);
+                e.map(EZ_VTABLE & !0xfff, 0x1000);
+                e.mem
+                    .set_u32(EZ_VTABLE + EZ_SLOT_SET_FORM_ID, EZ_SET_FORM_ID);
+                e.mem
+                    .set_u32(EZ_VTABLE + EZ_SLOT_SET_EDITOR_ID, EZ_SET_EDITOR_ID);
+            }
+            e.register(0x0040_1000, |e, a| e.mem.alloc(a[0].max(1)).into_ret());
+            e.register(0x0048_3370, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            e.register(0x0040_3d30, |_, _| Ret::default());
+            e.register(0x0046_03b0, |_, _| Ret::default());
+            e.register(EZ_SET_FORM_ID, |_, _| Ret::default());
+            e.register(EZ_SET_EDITOR_ID, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
 }

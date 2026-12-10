@@ -140,6 +140,7 @@ pub mod bgs_clip_rounds_form;
 pub mod bgs_constructible_object;
 pub mod bgs_debris;
 pub mod bgs_default_object_manager;
+pub mod bgs_encounter_zone;
 pub mod bgs_entry_point;
 pub mod bgs_equip_type;
 pub mod bgs_explosion;
@@ -835,6 +836,26 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0058_d920, bgs_default_object_manager::load(engine_core::Ptr, engine_core::Ptr) -> bool),
         entry!(0x0058_da10, bgs_default_object_manager::init_item(engine_core::Ptr)),
         entry!(0x0058_db10, bgs_default_object_manager::get_default_object(u32) -> u32),
+        entry!(0x0052_5c40, bgs_encounter_zone::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0052_5cb0, bgs_encounter_zone::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0052_5ce0, bgs_encounter_zone::destructor_body(engine_core::Ptr)),
+        entry!(0x0052_5d00, bgs_encounter_zone::initialize_data(engine_core::Ptr)),
+        entry!(0x0052_5d40, bgs_encounter_zone::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0052_5e70, bgs_encounter_zone::save(engine_core::Ptr)),
+        entry!(0x0052_5f00, bgs_encounter_zone::init_item(engine_core::Ptr)),
+        entry!(0x0052_5fa0, bgs_encounter_zone::copy(engine_core::Ptr, u32)),
+        entry!(0x0052_6000, bgs_encounter_zone::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6070, bgs_encounter_zone::set_detach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_60a0, bgs_encounter_zone::set_attach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_6100, bgs_encounter_zone::reset_time_setting() -> u32),
+        entry!(0x0052_6120, bgs_encounter_zone::reset_due(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6160, bgs_encounter_zone::set_zone_level(engine_core::Ptr, u16)),
+        entry!(0x0052_6190, bgs_encounter_zone::zone_level(engine_core::Ptr) -> u16),
+        entry!(0x0052_6250, bgs_encounter_zone::flag_bit_1(engine_core::Ptr) -> bool),
+        entry!(0x0052_6270, bgs_encounter_zone::set_level_once(engine_core::Ptr)),
+        entry!(0x0052_62a0, bgs_encounter_zone::is_ready(engine_core::Ptr) -> bool),
+        entry!(0x0052_6320, bgs_encounter_zone::flag_bit_0(engine_core::Ptr) -> bool),
+        entry!(0x0052_6340, bgs_encounter_zone::create_no_zone()),
     ]
 }
 
