@@ -725,3 +725,88 @@ fn show_body_part_enables_the_part_on_each_skin() {
         .run()
         .assert_same();
 }
+
+// ---- run_005e58e0 and run_005e72c0: the thunk, the head part and its members ----
+
+#[test]
+fn deleting_destructor_thunk_moves_this_back() {
+    Diff::new(entry!(
+        0x005e_58e0,
+        run_005e::deleting_destructor_thunk(Ptr, u32) -> u32
+    ))
+    .inputs(&[Input::Of(&[0x2000, 0x2018]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x005e_4b90, |_, a| ret(a[0] ^ a[1]));
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn head_part_construct_builds_the_object() {
+    Diff::new(entry!(
+        0x005e_72c0,
+        run_005e::head_part_construct(Ptr) -> Ptr
+    ))
+    .goes_by_address(&[0x005e_7440])
+    .setup(|e, _| {
+        // TESForm's constructor is a stand-in here (its own test runs it): the constructors and
+        // the form type are doubles, and the flag clearer is a batch member going by address.
+        for callee in [
+            0x0048_3370,
+            0x0040_2d00,
+            0x0048_a3d0,
+            0x0096_a2d0,
+            0x004f_15a0,
+            0x005e_7440,
+        ] {
+            e.register(callee, |_, _| Ret::default());
+        }
+        let this = e.mem.alloc(0x50);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn head_part_destruct_runs_the_bases() {
+    Diff::new(entry!(0x005e_73a0, run_005e::head_part_destruct(Ptr)))
+        .goes_by_address(&[0x005e_7460])
+        .setup(|e, _| {
+            e.register(0x005e_7460, |_, _| Ret::default());
+            for callee in [0x0046_ffb0, 0x0048_a490, 0x0059_1300, 0x0048_3630] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x50);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clear_part_flag_clears_the_byte() {
+    Diff::new(entry!(0x005e_7440, run_005e::clear_part_flag(Ptr)))
+        .setup(|e, _| {
+            let this = e.mem.alloc(8);
+            e.mem.set_u32(this + 0x44, 0xffff_ffff);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn empty_its_list_clears_the_list() {
+    Diff::new(entry!(0x005e_7460, run_005e::empty_its_list(Ptr)))
+        .setup(|e, _| {
+            e.register(0x0062_4700, |_, a| ret(a[0] + 0x100));
+            e.register(0x0047_0470, |_, _| Ret::default());
+            let this = e.mem.alloc(0x50);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}

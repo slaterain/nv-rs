@@ -793,6 +793,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_3fc0, run_005e::impact_set_id(Ptr) -> u32),
         entry!(0x005e_4970, run_005e::show_body_part(u32, u32)),
         entry!(0x005e_4ab0, run_005e::slot_b4_moved(Ptr) -> u32),
+        entry!(0x005e_58e0, run_005e::deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x005e_72c0, run_005e::head_part_construct(Ptr) -> Ptr),
+        entry!(0x005e_73a0, run_005e::head_part_destruct(Ptr)),
+        entry!(0x005e_7440, run_005e::clear_part_flag(Ptr)),
+        entry!(0x005e_7460, run_005e::empty_its_list(Ptr)),
     ]
 }
 

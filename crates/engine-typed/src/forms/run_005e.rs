@@ -607,3 +607,81 @@ pub fn show_body_part(e: &mut Engine, part: u32, object: u32) {
         }
     }
 }
+
+/// `005e4b90`, the deleting destructor the thunk at `005e58e0` jumps into.
+const BASE_DELETING_DESTRUCTOR: u32 = 0x005e_4b90;
+/// `BGSHeadPart`'s vtable and the two components' (by their RTTI).
+const HEAD_PART_VTABLE: u32 = 0x0104_64b4;
+const HEAD_PART_BASE_VTABLE: u32 = 0x0104_64a0;
+const HEAD_PART_MODEL_VTABLE: u32 = 0x0104_647c;
+/// `TESForm`'s constructor and destructor (this family's).
+const TES_FORM_CONSTRUCT: u32 = 0x0048_3370;
+const TES_FORM_DESTRUCT: u32 = 0x0048_3630;
+/// The type-9 form's component constructors and destructors.
+const HEAD_PART_CONSTRUCT_18: u32 = 0x0040_2d00;
+const HEAD_PART_CONSTRUCT_24: u32 = 0x0048_a3d0;
+const HEAD_PART_CONSTRUCT_48: u32 = 0x0096_a2d0;
+const HEAD_PART_DESTRUCT_48: u32 = 0x0046_ffb0;
+const HEAD_PART_DESTRUCT_24: u32 = 0x0048_a490;
+const HEAD_PART_DESTRUCT_18: u32 = 0x0059_1300;
+/// Sets the form's type (`004f15a0`).
+const SET_FORM_TYPE: u32 = 0x004f_15a0;
+/// The list accessors the destructor empties through.
+const LIST_OF_THE_FORM: u32 = 0x0062_4700;
+
+// Typed from 005e58e0
+/// A thunk: the deleting destructor at `005e4b90` with `this` moved back by 0x18 and the flags
+/// passed on; its answer (the object pointer in EAX).
+pub fn deleting_destructor_thunk(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(
+        BASE_DELETING_DESTRUCTOR,
+        &args![this.addr().wrapping_sub(0x18), flags],
+    )
+    .u32()
+}
+
+// Typed from 005e72c0
+/// The constructor of the type-9 form `00465110` makes (0x50 bytes; `BGSHeadPart` by the RTTI of
+/// the vtable `010464b4`): the base and component constructors by address, the three vtables, the
+/// start fields, the form type 9 and the flag at +0x44 cleared. Answers `this`.
+pub fn head_part_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(TES_FORM_CONSTRUCT, &args![this]);
+    e.call(HEAD_PART_CONSTRUCT_18, &args![base + 0x18]);
+    e.call(HEAD_PART_CONSTRUCT_24, &args![base + 0x24]);
+    e.mem.set_u32(base, HEAD_PART_VTABLE);
+    e.mem.set_u32(base + 0x18, HEAD_PART_BASE_VTABLE);
+    e.mem.set_u32(base + 0x24, HEAD_PART_MODEL_VTABLE);
+    e.call(HEAD_PART_CONSTRUCT_48, &args![base + 0x48]);
+    e.call(SET_FORM_TYPE, &args![this, 0x9]);
+    typed_call!(FAMILY, 0x005e_7440, clear_part_flag(e, this));
+    this
+}
+
+// Typed from 005e7440
+/// Clears the byte at `this + 0x44`.
+pub fn clear_part_flag(e: &mut Engine, this: Ptr) {
+    e.mem.set_u8(this.addr() + 0x44, 0);
+}
+
+// Typed from 005e7460
+/// Empties the list `00624700` gives for `this`.
+pub fn empty_its_list(e: &mut Engine, this: Ptr) {
+    let list = e.call(LIST_OF_THE_FORM, &args![this]).u32();
+    e.call(LIST_CLEAR, &args![list]);
+}
+
+// Typed from 005e73a0
+/// The destructor body of the type-9 form (`BGSHeadPart`): the three vtables back, the list
+/// emptied, then the components at +0x48, +0x24 and +0x18 and `TESForm`'s destructor.
+pub fn head_part_destruct(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u32(base, HEAD_PART_VTABLE);
+    e.mem.set_u32(base + 0x18, HEAD_PART_BASE_VTABLE);
+    e.mem.set_u32(base + 0x24, HEAD_PART_MODEL_VTABLE);
+    typed_call!(FAMILY, 0x005e_7460, empty_its_list(e, this));
+    e.call(HEAD_PART_DESTRUCT_48, &args![base + 0x48]);
+    e.call(HEAD_PART_DESTRUCT_24, &args![base + 0x24]);
+    e.call(HEAD_PART_DESTRUCT_18, &args![base + 0x18]);
+    e.call(TES_FORM_DESTRUCT, &args![this]);
+}
