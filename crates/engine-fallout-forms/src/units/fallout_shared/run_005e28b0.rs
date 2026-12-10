@@ -15,7 +15,7 @@ const STRING_CONSTRUCT: u32 = 0x0040_37b0;
 /// `SafeSQueue` is a folded library name); the stage item loader
 /// `0060f6a0` calls it.
 pub fn fn_005e28b0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_005e28e0(e, this);
+    e.call(0x005e_28e0, &args![this]);
     e.call(STRING_CONSTRUCT, &args![this.addr() + 0x18]);
     this
 }
@@ -42,7 +42,7 @@ pub fn fn_005e28e0(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`00501c10`). Returns `this`.
 pub fn fn_005e2910(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
     let base = this.addr();
-    fn_005e28e0(e, this);
+    e.call(0x005e_28e0, &args![this]);
     e.call(STRING_CONSTRUCT, &args![base + 0x18]);
     let id = e.mem.u32(source);
     e.mem.set_u32(base, id);

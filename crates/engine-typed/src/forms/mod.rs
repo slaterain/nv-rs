@@ -131,6 +131,8 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+use engine_core::ptr::Ptr;
+
 pub mod actor_base;
 pub mod actor_base_data;
 pub mod ai_form;
@@ -148,6 +150,7 @@ pub mod package_record;
 pub mod package_save;
 pub mod package_target;
 pub mod queued_maps;
+pub mod run_005e;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
@@ -762,6 +765,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x005e_0830, run_005e::set_name_then_slot(Ptr, u32, u8) -> u32),
+        entry!(0x005e_0860, run_005e::find_item_by_name(Ptr, u32, Ptr) -> bool),
+        entry!(0x005e_0a30, run_005e::construct_array(Ptr, u16, u16) -> Ptr),
+        entry!(0x005e_0b80, run_005e::forward_to_store(Ptr, Ptr) -> Ptr),
+        entry!(0x005e_0ad0, run_005e::store_value_plus_size(Ptr, u32, u32) -> u32),
+        entry!(0x005e_0b10, run_005e::member_difference(Ptr) -> u32),
+        entry!(0x005e_0b40, run_005e::subtract(u32, u32) -> u32),
+        entry!(0x005e_0b50, run_005e::add(u32, u32) -> u32),
+        entry!(0x005e_0b60, run_005e::hand_block_to_router(Ptr) -> Ptr),
+        entry!(0x005e_28b0, run_005e::construct_script_variable(Ptr) -> Ptr),
+        entry!(0x005e_28e0, run_005e::zero_script_variable(Ptr) -> Ptr),
+        entry!(0x005e_2910, run_005e::copy_script_variable(Ptr, u32) -> Ptr),
+        entry!(0x005e_29a0, run_005e::script_variable_differs(Ptr, u32) -> bool),
     ]
 }
 
