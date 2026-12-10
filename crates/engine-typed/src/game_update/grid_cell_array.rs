@@ -256,8 +256,8 @@ pub fn grid_cell_array_swap_item(e: &mut Engine, this: u32, x1: u32, y1: u32, x2
 }
 
 // Typed from 004ba7d0
-/// Skipped while `bLandAttached` is set. Otherwise, under a scope timer (source `GridCell.cpp`,
-/// line 0x10d), runs the land function `005374f0` on the land of every filled slot's cell and then
+/// Skipped while `bLandAttached` is set. Otherwise, under a scope timer (the grid cell unit's
+/// source, line 0x10d), runs the land function `005374f0` on the land of every filled slot's cell and then
 /// the cell function `005535f0` on the cell, and sets `bLandAttached`.
 pub fn fn_004ba7d0(e: &mut Engine, this: u32) {
     if e.mem.u8(this.wrapping_add(LAND_ATTACHED)) != 0 {
