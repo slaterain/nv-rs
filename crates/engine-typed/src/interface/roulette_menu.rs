@@ -132,20 +132,22 @@ const WHEEL_NODE_NAME: u32 = 0x0107_6348;
 const ROTATION: u32 = 0x004a_0c90;
 const SET_ROTATION: u32 = 0x0043_fa80;
 const GET_OBJECT_BY_NAME: u32 = 0x004a_ae30;
-/// The render function's callees: `007148c0` (`RET 8`), `0045c670`, `008d80e0`,
-/// `00c4f270` (`RET 4`), `007fd640`, `004a0fd0` (`RET 4`),
-/// `006629f0`, `BSShaderUtil::AccumulateScene` (`00b6bee0`, `cdecl`), `00b6c0d0` (`cdecl`)
-/// and `00c4f2d0`; the camera's `float` (`01030ff4`).
-const RENDER_007148C0: u32 = 0x0071_48c0;
-const RENDER_0045C670: u32 = 0x0045_c670;
-const RENDER_008D80E0: u32 = 0x008d_80e0;
-const RENDER_00C4F270: u32 = 0x00c4_f270;
-const RENDER_007FD640: u32 = 0x007f_d640;
-const RENDER_004A0FD0: u32 = 0x004a_0fd0;
-const RENDER_006629F0: u32 = 0x0066_29f0;
+/// The render function's callees: the renderer's object process (`007148c0`, `RET 8`: a virtual
+/// slot +0x188 call), the culling source (`0045c670`) and accumulator (`008d80e0`), the culling
+/// mode's push (`00c4f270`, `RET 4`) and pop (`00c4f2d0`), the interface's texture
+/// (`007fd640`), the accumulator's set (`004a0fd0`, `RET 4`), the folded animation data getter
+/// (`006629f0`), `BSShaderUtil::AccumulateScene` (`00b6bee0`, `cdecl`) and the scene draw
+/// (`00b6c0d0`, `cdecl`); the camera's `float` (`01030ff4`).
+const TEXTURE_SETTING_PROCESS: u32 = 0x0071_48c0;
+const CULLING_SOURCE: u32 = 0x0045_c670;
+const CULLING_ACCUMULATOR: u32 = 0x008d_80e0;
+const CULLING_PUSH: u32 = 0x00c4_f270;
+const INTERFACE_TEXTURE: u32 = 0x007f_d640;
+const ACCUMULATOR_SET: u32 = 0x004a_0fd0;
+const SCENE_ANIMATION_DATA: u32 = 0x0066_29f0;
 const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
-const RENDER_00B6C0D0: u32 = 0x00b6_c0d0;
-const RENDER_00C4F2D0: u32 = 0x00c4_f2d0;
+const DRAW_SCENE: u32 = 0x00b6_c0d0;
+const CULLING_POP: u32 = 0x00c4_f2d0;
 const CAMERA_VALUE: u32 = 0x0103_0ff4;
 /// `0045bb80` (a node's world translation) and `00439ef0` (`RET 8`: the point difference),
 /// `00457990` (`ST0`: a point's length).
@@ -649,7 +651,11 @@ fn play_sound(e: &mut Engine, name: u32) {
 fn tile_alpha(e: &mut Engine, index: u32, alpha_at: u32) {
     let alpha = x87_quiet_bits(e.global::<u32>(alpha_at));
     let menu = Ptr::new(roulette_menu(e));
-    roulette_menu_set_tile_text_alpha(e, menu, index, alpha);
+    typed_call!(
+        super::FAMILY,
+        0x007b_f710,
+        roulette_menu_set_tile_text_alpha(e, menu, index, alpha)
+    );
 }
 
 /// `Tile::Poke(trait, 1.0)` then `SetInt(trait, value)` on the open menu's tile at an offset
@@ -1224,16 +1230,20 @@ pub fn roulette_menu_remove_bet(e: &mut Engine, this: Ptr, index: u32) -> bool {
 /// Port-added: the whole draw (its clear, its scene) is one native section of a 3D menu when the
 /// run asks for them (`NV_NATIVE_DRAW`; `engine_core::native_draw::pass`).
 pub fn fn_007bbcf0(e: &mut Engine) {
-    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_007bbcf0_in);
+    engine_core::native_draw::pass(
+        e,
+        engine_core::native_draw::Pass::Menu,
+        roulette_render_draw,
+    );
 }
 
 /// [`fn_007bbcf0`]'s draw.
-fn fn_007bbcf0_in(e: &mut Engine) {
+fn roulette_render_draw(e: &mut Engine) {
     let object = e.mem.u32(in_place::DEFAULT_TEXTURE_SETTING);
-    e.call(RENDER_007148C0, &args![object, 0u32, 4u32]);
-    let source = e.call(RENDER_0045C670, &args![]).u32();
-    let accumulator = e.call(RENDER_008D80E0, &args![source]).u32();
-    e.call(RENDER_00C4F270, &args![accumulator, 1u32]);
+    e.call(TEXTURE_SETTING_PROCESS, &args![object, 0u32, 4u32]);
+    let source = e.call(CULLING_SOURCE, &args![]).u32();
+    let accumulator = e.call(CULLING_ACCUMULATOR, &args![source]).u32();
+    e.call(CULLING_PUSH, &args![accumulator, 1u32]);
     let camera = e.mem.u32(CAMERA_NODE);
     let value = x87_quiet_bits(e.global::<u32>(CAMERA_VALUE));
     typed_call!(
@@ -1242,23 +1252,23 @@ fn fn_007bbcf0_in(e: &mut Engine) {
         super::interface_cpp_p3::fn_00709d50(e, camera, f32::from_bits(value))
     );
     let interface = in_place::manager(e);
-    let target = e.call(RENDER_007FD640, &args![interface]).u32();
+    let target = e.call(INTERFACE_TEXTURE, &args![interface]).u32();
     e.with_stack(4, |e, local| {
         in_place::pointer_init(e, local.addr(), target);
         let pointer = e.mem.u32(local.addr());
-        e.call(RENDER_004A0FD0, &args![accumulator, pointer]);
+        e.call(ACCUMULATOR_SET, &args![accumulator, pointer]);
         let scene = if camera != 0 {
             camera
         } else {
-            e.call(RENDER_006629F0, &args![source]).u32()
+            e.call(SCENE_ANIMATION_DATA, &args![source]).u32()
         };
         let node = e.call(SCENE_NODE, &args![1u32]).u32();
         e.call(ACCUMULATE_SCENE, &args![scene, node, accumulator]);
         let pointer = e.mem.u32(local.addr());
-        e.call(RENDER_00B6C0D0, &args![scene, pointer, 0u32]);
-        e.call(RENDER_004A0FD0, &args![accumulator, 0u32]);
+        e.call(DRAW_SCENE, &args![scene, pointer, 0u32]);
+        e.call(ACCUMULATOR_SET, &args![accumulator, 0u32]);
         e.call(NI_POINTER_ASSIGN, &args![local, 0u32]);
-        e.call(RENDER_00C4F2D0, &args![accumulator]);
+        e.call(CULLING_POP, &args![accumulator]);
         e.call(NI_POINTER_DESTROY, &args![local]);
     });
 }
@@ -3050,7 +3060,7 @@ pub fn roulette_menu_create(
     let created = roulette_menu(e) != 0 && {
         let menu = roulette_menu(e);
         let class = e.vcall(menu, 0x34, &args![]).u32();
-        class == fn_007bc820(e)
+        class == typed_call!(super::FAMILY, 0x007b_c820, fn_007bc820(e))
     };
     if !created {
         let menu = roulette_menu(e);
@@ -3081,7 +3091,7 @@ pub fn roulette_menu_create(
     e.mem.set_u32(me.wrapping_add(LUCK_VALUE), luck as u32);
     e.mem.set_u32(me.wrapping_add(TOTAL_BET), 0);
     e.call(MENU_SET_MENU_TILE, &args![me, tile, 0u32]);
-    if !fn_007bc830(e, Ptr::new(me)) {
+    if !typed_call!(super::FAMILY, 0x007b_c830, fn_007bc830(e, Ptr::new(me))) {
         e.call(DEBUG_MESSAGE, &args![CREATION_FAILED_TEXT]);
         e.mem.set_u32(me.wrapping_add(STATE), 5);
         return 0;
