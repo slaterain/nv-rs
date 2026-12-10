@@ -62,3 +62,6 @@ mod enchantments;
 // The magic targets' active effects.
 #[path = "typed_magic/magic_target.rs"]
 mod magic_target;
+// The effect classes' constructors and destructors.
+#[path = "typed_magic/effects.rs"]
+mod effects;

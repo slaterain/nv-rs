@@ -33,6 +33,9 @@ pub mod enchantment_item;
 pub mod ingredient_item;
 pub mod magic_target;
 pub mod magic_target_adding;
+pub mod non_actor_magic;
+pub mod open_effect;
+pub mod value_modifier_effect;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(51);
@@ -59,5 +62,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(ingredient_item::funcs());
     all.extend(magic_target::funcs());
     all.extend(magic_target_adding::funcs());
+    all.extend(non_actor_magic::funcs());
+    all.extend(open_effect::funcs());
+    all.extend(value_modifier_effect::funcs());
     all
 }
