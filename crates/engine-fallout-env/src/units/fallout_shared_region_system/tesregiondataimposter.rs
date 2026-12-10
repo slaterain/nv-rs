@@ -309,7 +309,7 @@ pub fn tes_region_data_imposter_copy(e: &mut Engine, this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_004f1f70(e, Ptr::new(block), this)
+    e.call(0x004f_1f70, &args![block, this]).ptr()
 }
 
 // Translated from 004f2450 (decompiled, FalloutNV.exe 1.4.0.525)

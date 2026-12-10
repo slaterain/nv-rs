@@ -39,11 +39,9 @@ const MATERIAL_CONSTRUCT: u32 = 0x00a7_5650;
 const FLAGS_CONSTRUCT: u32 = 0x00c4_2ff0;
 pub(super) const SET_EMITTANCE: u32 = 0x004b_c450;
 /// The setters of the canopy shadow mask (the `NiPointer` at `011f95e8`) and of the byte that has it
-/// made again (`01189184`), and the function that empties the `NiPointer`s at `011c7f0c` and
-/// `011c7ef8`.
+/// made again (`01189184`).
 const SET_CANOPY_SHADOW_MASK: u32 = 0x0045_1570;
 const SET_RECREATE_CANOPY_SHADOW_MASK: u32 = 0x0045_1520;
-const EMPTY_STATIC_POINTERS: u32 = 0x004f_3310;
 
 /// The shader's copy of the canopy shadow texture, an `NiPointer<NiTexture>`.
 const SHADER_CANOPY_SHADOW: u32 = 0x011f_95e4;
@@ -340,7 +338,11 @@ pub fn destruct(e: &mut Engine, this: Ptr<BSTreeManager>) {
     typed_call!(FAMILY, 0x0066_4820, set_shader_canopy_shadow(e, 0));
     e.call(SET_CANOPY_SHADOW_MASK, &args![0u32]);
     e.call(SET_RECREATE_CANOPY_SHADOW_MASK, &args![1u32]);
-    e.call(EMPTY_STATIC_POINTERS, &args![]);
+    typed_call!(
+        crate::forms::FAMILY,
+        0x004f_3310,
+        crate::forms::region::clear_masks(e)
+    );
     let map = e.get(this, BSTreeManager::pBackgroundLoadedTreeMap);
     if !map.is_null() {
         e.vcall(map.addr(), 0, &args![1u32]);

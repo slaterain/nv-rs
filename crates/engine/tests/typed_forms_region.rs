@@ -60,6 +60,365 @@ const LIST_OWNS: u32 = 0xc;
 const COPY_VALUE: u32 = 0xc;
 const FULL_MASK: u32 = 0x011c_7f0c;
 const OTHER_MASK: u32 = 0x011c_7ef8;
+const GET_CHUNK: u32 = 0x0047_26b0;
+const CHUNK_SIZE: u32 = 0x0040_1660;
+const READ_CHUNK: u32 = 0x0047_2890;
+const ICON: u32 = 0x4e4f_4349;
+const MAP_CHUNK: u32 = 0x504d_4452;
+const LOAD_TEXTURE: u32 = 0x0048_e3d0;
+const TEXTURE_HAS_NAME: u32 = 0x0048_cee0;
+const FORM_MAP: u32 = 0x011c_54c0;
+const FORM_MAP_VTABLE: u32 = 0x0300_2000;
+const MAP_HASH_FN: u32 = 0x0300_1080;
+const MAP_EQUAL_FN: u32 = 0x0300_1090;
+const CONSTRUCT_TEXTURE_MAP: u32 = 0x00a6_9dd0;
+const SET_TEXTURE_MAP: u32 = 0x0096_ae90;
+const PIXEL_REVISION: u32 = 0x68;
+const TEXTURE_MAPS: u32 = 0x1c;
+const SOUND_MEDIA: u32 = 0x14;
+const SOUND_HEAD: u32 = 0xc;
+const SOUND_BATTLE: u32 = 0x18;
+const SOUND_VTABLE: u32 = 0x0102_3da4;
+const BLEND_FN: u32 = 0x0300_1070;
+
+#[test]
+fn landscape_accessors_cover_missing_empty_equal_and_different_names() {
+    for function in [
+        entry!(0x004f_2a70, region::get_canopy_texture(Ptr, Ptr) -> u32),
+        entry!(0x004f_2ab0, region::set_canopy_texture(Ptr, Ptr) -> bool),
+        entry!(0x004f_2eb0, region::validate_landscape_data(Ptr) -> bool),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 2, 3])])
+            .setup(|e, case| {
+                install_record_resources(e, 0);
+                e.register(TEXTURE_HAS_NAME, |e, a| e.mem.u32(a[0]).into_ret());
+                let this = record_source(e);
+                let texture = e.mem.u32(this + MEMBER);
+                let name = dirty_region(e, STRING_SIZE);
+                e.mem.set_u32(
+                    name,
+                    if case.word(0) == 2 {
+                        0x1234_5678
+                    } else {
+                        0x8765_4321
+                    },
+                );
+                if case.word(0) == 0 {
+                    e.mem.set_u32(this + MEMBER, 0);
+                }
+                if case.word(0) == 1 {
+                    e.mem.set_u32(texture, 0);
+                }
+                vec![this, name]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn map_and_landscape_loaders_keep_their_different_unknown_chunk_results() {
+    for function in [
+        entry!(0x004f_2a20, region::load_landscape_data(Ptr, Ptr) -> bool),
+        entry!(0x004f_3e90, region::load_map_data(Ptr, Ptr) -> bool),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, ICON, MAP_CHUNK]), Input::Of(&[0, 1, 13])])
+            .setup(|e, case| {
+                install_record_resources(e, 0);
+                e.register(GET_CHUNK, |e, a| e.mem.u32(a[0]).into_ret());
+                e.register(CHUNK_SIZE, |e, a| e.mem.u32(a[0] + WORD_SIZE).into_ret());
+                e.register(READ_CHUNK, |e, a| {
+                    assert_eq!(a[2], 0);
+                    let size = e.mem.u32(a[0] + WORD_SIZE);
+                    for index in 0..size {
+                        e.mem.set_u8(a[1] + index, 0x41 + index as u8);
+                    }
+                    Ret::default()
+                });
+                e.register(LOAD_TEXTURE, |e, a| {
+                    e.mem.set_u32(a[0], e.mem.u32(a[1]));
+                    Ret::default()
+                });
+                let this = record_source(e);
+                let file = dirty_region(e, RECORD_SIZE);
+                e.mem.set_u32(file, case.word(0));
+                e.mem.set_u32(file + WORD_SIZE, case.word(1));
+                vec![
+                    this,
+                    if case.word(0) == 0 && case.word(1) == 0 {
+                        0
+                    } else {
+                        file
+                    },
+                ]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn texture_revision_prefs_and_clamp_keep_wrap_and_word_truncation() {
+    record_diff(entry!(0x004f_31b0, region::bump_pixel_revision(Ptr)))
+        .inputs(&[Input::Of(&[0, 23, u32::MAX])])
+        .setup(|e, case| {
+            let this = dirty_region(e, PIXEL_REVISION + WORD_SIZE);
+            e.mem.set_u32(this + PIXEL_REVISION, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    for function in [
+        entry!(0x004f_31d0, region::construct_format_prefs(Ptr) -> Ptr),
+        entry!(0x004f_32b0, region::set_clamp_mode(Ptr, u32)),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 3, 4, 0x1234_ffff])])
+            .setup(|e, case| vec![dirty_region(e, RECORD_SIZE), case.word(0)])
+            .run()
+            .assert_same();
+    }
+    record_diff(entry!(0x004f_3200, region::set_base_clamp_mode(Ptr, u32)))
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 3, 0x1234_ffff])])
+        .expect_stops(|case| case.word(0) == 2)
+        .setup(|e, case| {
+            install_record_resources(e, if case.word(0) == 2 { 1 } else { 0 });
+            e.register(CONSTRUCT_TEXTURE_MAP, |e, a| {
+                e.mem.set_u32(a[0], 0x9632_1478);
+                a[0].into_ret()
+            });
+            e.register(SET_TEXTURE_MAP, |e, a| {
+                assert_eq!(a[1], 0);
+                let base = e.mem.u32(a[0] + WORD_SIZE);
+                e.mem.set_u32(base, e.mem.u32(a[2]));
+                Ret::default()
+            });
+            let this = dirty_region(e, TEXTURE_MAPS + RECORD_SIZE);
+            let base = dirty_region(e, WORD_SIZE);
+            let map = dirty_region(e, RECORD_SIZE);
+            e.mem.set_u32(this + TEXTURE_MAPS + WORD_SIZE, base);
+            e.mem.set_u32(base, if case.word(0) == 0 { map } else { 0 });
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+fn install_sound_records(e: &mut Engine, fail_on: u32, kind: u32) {
+    install_region_lists(e, fail_on);
+    e.map(FORM_MAP, WORD_SIZE);
+    let mut slots = [0; 12];
+    slots[4] = TYPE_FN;
+    slots[5] = VIRTUAL_COPY;
+    slots[7] = BLEND_FN;
+    slots[10] = VIRTUAL_NAME;
+    e.put_vtable(TEST_VTABLE, &slots);
+    e.put_vtable(SOUND_VTABLE, &slots);
+    e.register_double(TYPE_FN, move |_, _| kind.into_ret());
+    e.put_vtable(FORM_MAP_VTABLE, &[0, MAP_HASH_FN, MAP_EQUAL_FN]);
+    e.register(MAP_HASH_FN, |_, _| 0u32.into_ret());
+    e.register(MAP_EQUAL_FN, |_, a| (a[1] == a[2]).into_ret());
+    let map = e.mem.alloc(RECORD_SIZE);
+    let table = e.mem.alloc(WORD_SIZE);
+    let node = e.mem.alloc(RECORD_SIZE);
+    e.mem.set_u32(map, FORM_MAP_VTABLE);
+    e.mem.set_u32(map + WORD_SIZE, 1);
+    e.mem.set_u32(map + MEMBER, table);
+    e.mem.set_u32(table, node);
+    e.mem.set_u32(node, 0);
+    e.mem.set_u32(node + WORD_SIZE, 0x45aa_1234);
+    e.mem.set_u32(node + MEMBER, 0x1234_abcd);
+    e.set_global(FORM_MAP, map);
+    e.register(BLEND_FN, |e, a| {
+        assert_eq!(a[2], 2);
+        e.mem.set_u32(a[0] + MEMBER, a[1]);
+        Ret::default()
+    });
+}
+
+#[test]
+fn sound_fields_keep_music_null_equality_and_incidental_ids() {
+    for function in [
+        entry!(0x004f_4330, region::get_incidental_media(Ptr) -> Ptr),
+        entry!(0x004f_4350, region::set_incidental_media(Ptr, Ptr)),
+        entry!(0x004f_4c40, region::set_music_type(Ptr, Ptr) -> bool),
+        entry!(0x004f_4f70, region::validate_sound_data(Ptr) -> bool),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 2])])
+            .setup(|e, case| {
+                install_sound_records(e, 0, 7);
+                let this = dirty_region(e, RECORD_SIZE);
+                let media = dirty_region(e, RECORD_SIZE);
+                e.mem.set_u32(media + COPY_VALUE, 0x1234_9876);
+                e.mem
+                    .set_u32(this + MEMBER, if case.word(0) == 0 { 0 } else { media });
+                e.mem
+                    .set_u32(this + SOUND_MEDIA, 0x45aa_1234 * case.word(0));
+                vec![
+                    this,
+                    match case.word(0) {
+                        0 => 0,
+                        1 => media,
+                        _ => media + WORD_SIZE,
+                    },
+                ]
+            })
+            .run()
+            .assert_same();
+    }
+    record_diff(entry!(0x004f_4830, region::construct_sound(Ptr) -> Ptr))
+        .setup(|e, _| vec![dirty_region(e, RECORD_SIZE)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sound_cleanup_removes_all_owned_sounds_before_member_destruction() {
+    for function in [
+        entry!(0x004f_4390, region::delete_sound_data(Ptr, u32) -> Ptr),
+        entry!(0x004f_4520, region::destruct_sound_data(Ptr)),
+        entry!(0x004f_4bd0, region::clear_sounds(Ptr)),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(NODE_COUNTS), Input::Of(FLAGS), Input::Of(&[0, 1])])
+            .setup(|e, case| {
+                install_sound_records(e, 0, 7);
+                let this = dirty_region(e, RECORD_SIZE);
+                region_list(e, this + SOUND_HEAD, case.word(0));
+                if case.word(2) == 1 {
+                    e.mem.set_u32(this + SOUND_HEAD, 0);
+                }
+                linked_nodes(e, this + SOUND_BATTLE, case.word(0));
+                vec![this, case.word(1)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn sound_copies_preserve_dirty_music_when_source_music_is_null() {
+    for function in [
+        entry!(0x004f_4480, region::copy_construct_sound_data(Ptr, Ptr) -> Ptr),
+        entry!(0x004f_4c70, region::copy_sound_data(Ptr) -> Ptr),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+            .setup(move |e, case| {
+                install_sound_records(e, case.word(0), 7);
+                let source = record_source(e);
+                e.mem.set_u32(
+                    source + MEMBER,
+                    if case.word(1) == 0 { 0 } else { 0x1234_abcd },
+                );
+                e.mem.set_u32(source + SOUND_MEDIA, 0x8765_4321);
+                let this = if case.word(2) == 0 {
+                    dirty_region(e, RECORD_SIZE)
+                } else {
+                    source
+                };
+                if function.0 == 0x004f_4c70 {
+                    vec![source]
+                } else {
+                    vec![this, source]
+                }
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+fn imposter_copy_fixture(
+    e: &mut Engine,
+    function: u32,
+    count: u32,
+    kind: u32,
+    fail: u32,
+) -> Vec<u32> {
+    install_sound_records(e, fail, kind);
+    let source = record_source(e);
+    region_list(e, source + MEMBER, count);
+    let this = dirty_region(e, RECORD_SIZE);
+    if function == 0x004f_23d0 {
+        vec![source]
+    } else {
+        vec![this, source]
+    }
+}
+
+#[test]
+fn imposter_copies_reach_empty_and_multinode_lists_and_wrong_types() {
+    for function in [
+        entry!(0x004f_1f70, region::copy_construct_imposter_data(Ptr, Ptr) -> Ptr),
+        entry!(0x004f_23d0, region::copy_imposter_data(Ptr) -> Ptr),
+    ] {
+        record_diff(function)
+            .inputs(&[
+                Input::Of(NODE_COUNTS),
+                Input::Of(&[7, 8]),
+                Input::Of(&[0, 1]),
+            ])
+            .setup(move |e, case| {
+                imposter_copy_fixture(e, function.0, case.word(0), case.word(1), case.word(2))
+            })
+            .run()
+            .assert_same();
+        for &count in NODE_COUNTS {
+            let mut e = Engine::new();
+            let a = imposter_copy_fixture(&mut e, function.0, count, 8, 0);
+            e.call_log = Some(Vec::new());
+            function.1(&mut e, &a);
+            let copies = e
+                .call_log
+                .as_ref()
+                .unwrap()
+                .iter()
+                .filter(|(a, _)| *a == GRASS_LIST_ADD)
+                .count();
+            assert_eq!(copies, count.max(1) as usize);
+        }
+    }
+}
+
+#[test]
+fn weather_copy_blend_and_imposter_blend_keep_virtual_calls() {
+    record_diff(entry!(0x004f_52e0, region::blend_weather_copy(Ptr, Ptr) -> Ptr))
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            install_sound_records(e, 0, 3);
+            let this = record_source(e);
+            let copy = record_source(e);
+            e.mem.set_u32(this + COPY_VALUE, copy);
+            vec![this, if case.word(0) == 0 { 0 } else { this }]
+        })
+        .run()
+        .assert_same();
+    record_diff(entry!(
+        0x004f_2450,
+        region::blend_imposter_data(Ptr, Ptr, u32)
+    ))
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        install_sound_records(e, 0, 8);
+        let this = record_source(e);
+        vec![this, if case.word(0) == 0 { 0 } else { this }, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    record_diff(entry!(0x004f_5570, region::validate_weather_data(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            let this = dirty_region(e, RECORD_SIZE);
+            e.mem.set_u32(this + MEMBER, case.word(0) & 1);
+            e.mem.set_u32(this + MEMBER + WORD_SIZE, case.word(0) & 2);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
 
 fn insert_list_item(e: &mut Engine, head: u32, item: u32) {
     if e.mem.u32(head) != 0 || e.mem.u32(head + WORD_SIZE) != 0 {
@@ -369,7 +728,6 @@ fn region_word_field_masks_words_and_x86_shift_counts() {
 #[test]
 fn region_mask_cleanup_releases_both_distinct_pointers() {
     record_diff(entry!(0x004f_3310, region::clear_masks()))
-        .family(&dispatch::DISPATCH)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             e.register(engine_core::sync_direct::INTERLOCKED_DECREMENT, |e, a| {
@@ -420,6 +778,8 @@ fn region_sound_construction_and_string_size_keep_member_offsets_and_overflow() 
 fn record_diff(entry: (u32, AbiFn)) -> Diff {
     Diff::new(entry)
         .family(&FORMS)
+        .family(&dispatch::DISPATCH)
+        .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
         .family(&crt::CRT)
         .family(&draw_f::DRAW_F)

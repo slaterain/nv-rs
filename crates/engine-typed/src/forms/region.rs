@@ -1,3 +1,4 @@
+use super::actor_base_data::{node_item, node_next as next_node};
 use super::FAMILY;
 use crate::{crt, draw_f, extra_data, magic, pathing, scene};
 use engine_core::typed::leaf;
@@ -82,14 +83,328 @@ const OTHER_MASK: u32 = 0x011c_7ef8;
 const FIELD_WORD: u32 = 4;
 const WORD_MASK: u32 = 0xffff;
 const SHIFT_MASK: u32 = 0x1f;
+const GET_CHUNK: u32 = 0x0047_26b0;
+const CHUNK_SIZE: u32 = 0x0040_1660;
+const READ_CHUNK: u32 = 0x0047_2890;
+const ICON: u32 = 0x4e4f_4349;
+const MAP_CHUNK: u32 = 0x504d_4452;
+const LOAD_TEXTURE: u32 = 0x0048_e3d0;
+const TEXTURE_HAS_NAME: u32 = 0x0048_cee0;
+const COMPARE_NO_CASE: u32 = 0x0040_4dc0;
+const EMPTY_STRING: u32 = 0x0101_1584;
+const PIXEL_REVISION: u32 = 0x68;
+const TEXTURE_MAPS: u32 = 0x1c;
+const MAP_OBJECT_SIZE: u32 = 0x10;
+const CONSTRUCT_TEXTURE_MAP: u32 = 0x00a6_9dd0;
+const SET_TEXTURE_MAP: u32 = 0x0096_ae90;
+const CLAMP_MASK: u32 = 0x3000;
+const CLAMP_SHIFT: u32 = 12;
+const GET_MUSIC_SLOT: u32 = 0x28;
+const SOUND_DATA_SIZE: u32 = 0x20;
+const SOUND_FLAGS: u32 = 4;
+const SOUND_CHANCE: u32 = 8;
+const DEFAULT_SOUND_FLAGS: u32 = 0xf;
+const IMPOSTER_ID: u32 = 8;
+const IMPOSTER_SIZE: u32 = 0x10;
+const BLEND_SLOT: u32 = 0x1c;
+const BLEND_WEATHER: u32 = 2;
 
-fn node_item(e: &mut Engine, node: u32) -> u32 {
-    let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
-    e.mem.u32(slot)
+// Typed from 004f2a20
+pub fn load_landscape_data(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if file.is_null() {
+        return false;
+    }
+    if e.call(GET_CHUNK, &args![file]).u32() == ICON {
+        let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+        e.call(LOAD_TEXTURE, &args![texture, file]);
+    }
+    true
 }
 
-fn next_node(e: &mut Engine, node: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node))
+// Typed from 004f2a70
+pub fn get_canopy_texture(e: &mut Engine, this: Ptr, out: Ptr) -> u32 {
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    let name = if texture == 0 {
+        EMPTY_STRING
+    } else {
+        e.call(TEXTURE_NAME, &args![texture]).u32()
+    };
+    e.call(STRING_SET, &args![out, name, 0u32]).u32()
+}
+
+// Typed from 004f2ab0
+pub fn set_canopy_texture(e: &mut Engine, this: Ptr, name: Ptr) -> bool {
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    if texture == 0 {
+        return false;
+    }
+    if e.call(TEXTURE_HAS_NAME, &args![texture]).u32() != 0 {
+        let new_text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, name));
+        let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+        let old_text = e.call(TEXTURE_NAME, &args![texture]).u32();
+        if e.call(COMPARE_NO_CASE, &args![old_text, new_text]).u32() == 0 {
+            return false;
+        }
+    }
+    let new_text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, name));
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    e.call(SET_TEXTURE_NAME, &args![texture, new_text]);
+    true
+}
+
+// Typed from 004f2eb0
+pub fn validate_landscape_data(e: &mut Engine, this: Ptr) -> bool {
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    texture != 0 && e.call(TEXTURE_HAS_NAME, &args![texture]).u32() != 0
+}
+
+// Typed from 004f31b0
+pub fn bump_pixel_revision(e: &mut Engine, this: Ptr) {
+    let at = this.addr().wrapping_add(PIXEL_REVISION);
+    e.mem.set_u32(at, e.mem.u32(at).wrapping_add(1));
+}
+
+// Typed from 004f31d0
+pub fn construct_format_prefs(e: &mut Engine, this: Ptr) -> Ptr {
+    for (offset, value) in [(0, 6), (SECOND_WORD, 3), (POINT_VALUE, 2)] {
+        e.mem.set_u32(this.addr().wrapping_add(offset), value);
+    }
+    this
+}
+
+// Typed from 004f3200
+pub fn set_base_clamp_mode(e: &mut Engine, this: Ptr, mode: u32) {
+    let maps = this.addr().wrapping_add(TEXTURE_MAPS);
+    e.with_stack(SECOND_WORD, |e, slot| {
+        let entry = typed_call!(
+            leaf::FAMILY,
+            0x0087_7a30,
+            leaf::array_element(e, maps, 0u32)
+        );
+        let mut map = e.mem.u32(entry);
+        e.mem.set_u32(slot.addr(), map);
+        if map == 0 {
+            let block = allocate(e, MAP_OBJECT_SIZE);
+            map = if block.is_null() {
+                0
+            } else {
+                e.call(CONSTRUCT_TEXTURE_MAP, &args![block]).u32()
+            };
+            e.mem.set_u32(slot.addr(), map);
+            e.call(SET_TEXTURE_MAP, &args![maps, 0u32, slot]);
+        }
+        let map = e.mem.u32(slot.addr());
+        typed_call!(FAMILY, 0x004f_32b0, set_clamp_mode(e, Ptr::new(map), mode));
+    });
+}
+
+// Typed from 004f32b0
+pub fn set_clamp_mode(e: &mut Engine, this: Ptr, mode: u32) {
+    typed_call!(
+        FAMILY,
+        0x004f_32e0,
+        set_word_field(e, this, mode & WORD_MASK, CLAMP_MASK, CLAMP_SHIFT)
+    );
+}
+
+// Typed from 004f3e90
+pub fn load_map_data(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if file.is_null() || e.call(GET_CHUNK, &args![file]).u32() != MAP_CHUNK {
+        return false;
+    }
+    let size = e.call(CHUNK_SIZE, &args![file]).u32();
+    e.with_stack(size, |e, buffer| {
+        e.call(READ_CHUNK, &args![file, buffer, 0u32]);
+        e.call(
+            STRING_SET,
+            &args![this.addr().wrapping_add(MAP_NAME), buffer, 0u32],
+        );
+    });
+    true
+}
+
+// Typed from 004f4330
+pub fn get_incidental_media(e: &mut Engine, this: Ptr) -> Ptr {
+    let id = e.mem.u32(this.addr().wrapping_add(SOUND_MEDIA));
+    Ptr::new(typed_call!(
+        FAMILY,
+        0x0048_39c0,
+        super::tesform::form_by_id(e, id)
+    ))
+}
+
+// Typed from 004f4350
+pub fn set_incidental_media(e: &mut Engine, this: Ptr, media: Ptr) {
+    let id = if media.is_null() {
+        0
+    } else {
+        typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, media))
+    };
+    e.mem.set_u32(this.addr().wrapping_add(SOUND_MEDIA), id);
+}
+
+// Typed from 004f4390
+pub fn delete_sound_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_4520, destruct_sound_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f4480
+pub fn copy_construct_sound_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), SOUND_VTABLE);
+    typed_call!(
+        FAMILY,
+        0x004f_43c0,
+        construct_sound_members(e, Ptr::new(this.addr().wrapping_add(SOUND_MEMBERS)))
+    );
+    let music = e.vcall(source.addr(), GET_MUSIC_SLOT, &args![]).ptr();
+    typed_call!(FAMILY, 0x004f_4c40, set_music_type(e, this, music));
+    let incidentals = e.mem.u32(source.addr().wrapping_add(SOUND_MEDIA));
+    e.mem
+        .set_u32(this.addr().wrapping_add(SOUND_MEDIA), incidentals);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this.addr().wrapping_add(SOUND_INCIDENTALS)))
+    );
+    this
+}
+
+// Typed from 004f4520
+pub fn destruct_sound_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), SOUND_VTABLE);
+    typed_call!(FAMILY, 0x004f_4bd0, clear_sounds(e, this));
+    typed_call!(
+        FAMILY,
+        0x004f_4420,
+        destruct_sound_members(e, Ptr::new(this.addr().wrapping_add(SOUND_MEMBERS)))
+    );
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f4830
+pub fn construct_sound(e: &mut Engine, this: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), 0);
+    e.mem
+        .set_u32(this.addr().wrapping_add(SOUND_FLAGS), DEFAULT_SOUND_FLAGS);
+    e.mem.set_u32(this.addr().wrapping_add(SOUND_CHANCE), 0);
+    this
+}
+
+// Typed from 004f4bd0
+pub fn clear_sounds(e: &mut Engine, this: Ptr) {
+    let list = this
+        .addr()
+        .wrapping_add(SOUND_MEMBERS)
+        .wrapping_add(SOUND_LIST);
+    while list != 0 && node_item(e, list) != 0 {
+        let sound = node_item(e, list);
+        e.call(LIST_REMOVE_HEAD, &args![list]);
+        finish_delete(e, Ptr::new(sound), DELETE_FLAG);
+    }
+    typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list));
+}
+
+// Typed from 004f4c40
+pub fn set_music_type(e: &mut Engine, this: Ptr, music: Ptr) -> bool {
+    let at = this.addr().wrapping_add(SOUND_MUSIC);
+    if music.is_null() || e.mem.u32(at) == music.addr() {
+        return false;
+    }
+    e.mem.set_u32(at, music.addr());
+    true
+}
+
+// Typed from 004f4c70
+pub fn copy_sound_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, SOUND_DATA_SIZE);
+    if block.is_null() {
+        Ptr::NULL
+    } else {
+        typed_call!(
+            FAMILY,
+            0x004f_4480,
+            copy_construct_sound_data(e, block, this)
+        )
+    }
+}
+
+// Typed from 004f4f70
+pub fn validate_sound_data(e: &mut Engine, this: Ptr) -> bool {
+    e.mem.u32(this.addr().wrapping_add(SOUND_MUSIC)) == 0
+}
+
+// Typed from 004f5570
+pub fn validate_weather_data(e: &mut Engine, this: Ptr) -> u32 {
+    let empty = typed_call!(
+        leaf::FAMILY,
+        0x0082_56d0,
+        leaf::both_words_zero(e, this.addr().wrapping_add(DATA_LIST))
+    );
+    u32::from(!empty)
+}
+
+// Typed from 004f52e0
+pub fn blend_weather_copy(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
+    let copy = e.vcall(this.addr(), COPY_SLOT, &args![]).u32();
+    e.vcall(copy, BLEND_SLOT, &args![other, BLEND_WEATHER]);
+    Ptr::new(copy)
+}
+
+// Typed from 004f1f70
+pub fn copy_construct_imposter_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), IMPOSTER_VTABLE);
+    let list = this.addr().wrapping_add(DATA_LIST);
+    e.call(LIST_CONSTRUCT, &args![list]);
+    let list = typed_call!(
+        extra_data::FAMILY,
+        0x0041_3f40,
+        extra_data::records::plane_center(e, this.addr())
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
+    if e.vcall(source.addr(), DATA_TYPE_SLOT, &args![]).u32() == IMPOSTER_ID {
+        let mut node = typed_call!(
+            extra_data::FAMILY,
+            0x0041_3f40,
+            extra_data::records::plane_center(e, source.addr())
+        );
+        while node != 0 {
+            let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+            e.call(
+                GRASS_LIST_ADD,
+                &args![this.addr().wrapping_add(DATA_LIST), item],
+            );
+            node = next_node(e, node);
+        }
+    }
+    this
+}
+
+// Typed from 004f23d0
+pub fn copy_imposter_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, IMPOSTER_SIZE);
+    if block.is_null() {
+        Ptr::NULL
+    } else {
+        typed_call!(
+            FAMILY,
+            0x004f_1f70,
+            copy_construct_imposter_data(e, block, this)
+        )
+    }
+}
+
+// Typed from 004f2450
+pub fn blend_imposter_data(e: &mut Engine, _this: Ptr, source: Ptr, _enabled: u32) {
+    if !source.is_null() {
+        e.vcall(source.addr(), DATA_TYPE_SLOT, &args![]);
+    }
 }
 
 // Typed from 004f32e0
@@ -115,8 +430,10 @@ pub fn clear_masks(e: &mut Engine) {
 // Typed from 004f3330
 pub fn construct_data_list(e: &mut Engine, this: Ptr, owns: u32) -> Ptr {
     e.call(LIST_CONSTRUCT, &args![this]);
-    e.mem
-        .set_u8(this.addr().wrapping_add(DATA_LIST_OWNS), owns.to_le_bytes()[0]);
+    e.mem.set_u8(
+        this.addr().wrapping_add(DATA_LIST_OWNS),
+        owns.to_le_bytes()[0],
+    );
     this
 }
 

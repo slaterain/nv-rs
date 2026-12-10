@@ -487,11 +487,11 @@ pub fn tes_region_data_landscape_get_default_full_mask_texture_prop(e: &mut Engi
             }
         }
     }
-    fn_004f31b0(e, pixels);
+    e.call(0x004f_31b0, &args![pixels]);
     e.with_stack(full_mask_frame::SIZE, |e, frame| {
         let prefs: Ptr<ThreeWordPrefs> = Ptr::new(frame.addr() + full_mask_frame::PREFS);
         let name: Ptr = Ptr::new(frame.addr() + full_mask_frame::NAME);
-        fn_004f31d0(e, prefs);
+        e.call(0x004f_31d0, &args![prefs]);
         let property_block = e.call(NI_ALLOCATE, &args![0x30u32]).u32();
         let property = if property_block == 0 {
             0
@@ -564,7 +564,7 @@ pub fn ni_texturing_property_set_base_clamp_mode(e: &mut Engine, this: Ptr, mode
             e.call(0x0096_ae90, &args![maps, 0u32, slot]);
         }
         let map = e.mem.u32(slot.addr());
-        fn_004f32b0(e, Ptr::new(map), mode as u16);
+        e.call(0x004f_32b0, &args![map, mode]);
     });
 }
 
