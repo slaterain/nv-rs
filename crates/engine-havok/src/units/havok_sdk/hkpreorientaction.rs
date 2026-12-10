@@ -78,15 +78,12 @@ pub fn hkp_reorient_action_clone(e: &mut Engine, this: Ptr, first: Ptr, second: 
     let damping = x87_quiet(e.mem.f32(me + 0x44));
     let entity_list = e.mem.u32(first.addr());
     let entity = e.mem.u32(entity_list);
-    let copy = hkp_reorient_action_construct(
-        e,
-        Ptr::new(block),
-        entity,
-        Ptr::new(me + 0x20),
-        Ptr::new(me + 0x30),
-        strength,
-        damping,
-    );
+    let copy = e
+        .call(
+            0x00e4_44f0,
+            &args![block, entity, me + 0x20, me + 0x30, strength, damping],
+        )
+        .ptr::<()>();
     let word = e.mem.u32(me + 0x10);
     e.mem.set_u32(copy.addr() + 0x10, word);
     copy
