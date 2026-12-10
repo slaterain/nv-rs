@@ -166,7 +166,6 @@ const RANDOM_WEATHER: u32 = 0x004f_10b0;
 const IMPOSTER_CHUNK: u32 = 0x4449_4452;
 const FILE_FIXES_IDS: u32 = 0x0040_1680;
 const FIX_ID: u32 = 0x0040_1080;
-const NODE_SET_ITEM: u32 = 0x0072_6c60;
 const CAST_REFERENCE: u32 = 0x0118_41cc;
 const MANAGER_DATA: u32 = 0x011c_7f10;
 const MANAGER_CONSTRUCT_SLOT: u32 = 4;
@@ -196,6 +195,1338 @@ const REGION_VALUE: u32 = 0x0052_6ae0;
 const SAVE_COUNT_SIZE: u32 = 2;
 const OBJECT_LIST_SLOT: u32 = 0x28;
 const SWAP_GRASS_RECORD: u32 = 0x0046_2230;
+const BLEND_SCALE: u32 = 0x0102_3b88;
+const ROUND_DOWN: u32 = 0x0040_6cc0;
+const SET_MAP_NAME_SLOT: u32 = 0x30;
+const SET_MUSIC_SLOT: u32 = 0x2c;
+const GET_TEXTURE_SLOT: u32 = 0x28;
+const SET_TEXTURE_SLOT: u32 = 0x2c;
+const STRING_SIZE: u32 = 8;
+const PLAYER: u32 = 0x011d_ea3c;
+const GET_WORLD_LOCATION: u32 = 0x0057_5650;
+const LOCATION_CELL: u32 = 0x0052_7900;
+const CELL_REGION_LIST: u32 = 0x0054_7110;
+const WORLD_LOCATION_SIZE: u32 = 0x10;
+const POINT_INDEX_CHUNK: u32 = 0x494c_5052;
+const POINT_CAPACITY_STEP: u32 = 0x400;
+const TRIVIAL_CONSTRUCT: u32 = 0x0068_15c0;
+const INVALID_GRASS_DATA: u32 = 0x0102_3b50;
+const LOADING_HOLDER: u32 = 0x0074_0940;
+const FORM_TYPE: u32 = 0x0040_1170;
+const HAS_FORM_NAME: u32 = 0x0047_4cb0;
+const GRASS_FORM_TYPE: u32 = 0x24;
+const LAND_TEXTURE_TYPE: u32 = 0x12;
+const NO_GRASS_REGION: u32 = 0x0102_3f78;
+const NO_GRASS: u32 = 0x0102_3f40;
+const WRONG_GRASS_REGION: u32 = 0x0102_4008;
+const WRONG_GRASS: u32 = 0x0102_3fc4;
+const WRONG_GRASS_PARENT: u32 = 0x0102_3ef0;
+const PIXEL_DATA_SIZE: u32 = 0x74;
+const MASK_SIDE: u32 = 64;
+const MASK_CHANNELS: u32 = 4;
+const PIXEL_FORMAT: u32 = 0x011a_a2a0;
+const PIXEL_CONSTRUCT: u32 = 0x00a7_c190;
+const RANDOM_FLOAT: u32 = 0x0047_6b70;
+const RANDOM_BYTE_MAX: u32 = 0x0102_3cd8;
+const MASK_PROPERTY_SIZE: u32 = 0x30;
+const MASK_PROPERTY_CONSTRUCT: u32 = 0x00a6_abb0;
+const MASK_NAME: u32 = 0x0102_3cbc;
+const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
+const FIXED_STRING_DESTRUCT: u32 = 0x0043_81b0;
+const FORMAT_PREFS_SIZE: u32 = SECOND_WORD * 3;
+const ZERO_DOUBLE: u32 = 0x0101_2060;
+const REGION_LIST_SIZE: u32 = 0x10;
+const POINT_LIST_CONTAINS: u32 = 0x004f_8360;
+const SOUND_RECORD_SIZE: u32 = SECOND_WORD * 3;
+const SOUND_RECORD_CONSTRUCT: u32 = 0x004f_4830;
+const SWAP_SOUND_RECORD: u32 = 0x005a_6b10;
+const SOUND_TYPE_CHUNK: u32 = 0x4f4d_4452;
+const READ_WORD: u32 = 0x0047_27f0;
+const CAST_MUSIC: u32 = 0x0118_40fc;
+const MISSING_MUSIC: u32 = 0x0102_3de0;
+const GET_SOUND: u32 = 0x0046_15d0;
+const FILE_FORM: u32 = 0x0047_2660;
+const REGION_FORM_TYPE: u8 = 0x37;
+const EDITOR_ID_CHUNK: u32 = 0x4449_4445;
+const BOUNDS_CHUNK: u32 = 0x444e_424f;
+const WORLD_CHUNK: u32 = 0x4d41_4e57;
+const EDITOR_ID_SLOT: u32 = 0x134;
+const LOAD_BOUNDS_SLOT: u32 = 0xe0;
+const EDITOR_ID_LIMIT: u32 = 0x200;
+const STACK_ALIGNMENT: u32 = 16;
+const POINT_LIST_SIZE: u32 = 0x28;
+const NEXT_CHUNK: u32 = 0x0047_26f0;
+const LIST_REMOVE: u32 = 0x0090_5330;
+const DATA_OBJECT_CHUNK: u32 = 0x424f_4452;
+const DATA_OBJECT_JUNK_CHUNK: u32 = 0x4a4f_4452;
+const DATA_OBJECT_TYPE_CHUNK: u32 = 0x544f_4452;
+const GET_CELL: u32 = 0x0046_1bc0;
+const GET_LAND: u32 = 0x0054_6fb0;
+const TEXTURE_AT_POINT: u32 = 0x0053_a5e0;
+const WATER_HEIGHT: u32 = 0x0054_71e0;
+const LAND_HEIGHT: u32 = 0x0053_f180;
+const LAND_VECTORS: u32 = 0x0053_d2e0;
+const DENSITY_SLOT: u32 = 0x180;
+const LOWER_SLOPE_SLOT: u32 = 0x198;
+const UPPER_SLOPE_SLOT: u32 = 0x19c;
+const WATER_DISTANCE_SLOT: u32 = 0x1a0;
+const WATER_MODE_SLOT: u32 = 0x1a8;
+const HUNDRED: u32 = 0x0101_7a40;
+const CHANCE_FRAME_SIZE: u32 = 0x48;
+const HEIGHT_IN_FRAME: u32 = 0x28;
+const POINT_IN_FRAME: u32 = CHANCE_FRAME_SIZE - POINT_SIZE;
+const BATTLE_PICK_SITE: u32 = 0x004f_4f90;
+const RANDOM_INT: u32 = 0x0094_4460;
+const INCIDENTAL_ID_SITE: u32 = 0x004f_49ab;
+const BATTLE_ID_SITE: u32 = 0x004f_49d2;
+const VALIDATE_POINTS: u32 = 0x004f_81e0;
+
+// Typed from 004f4f90
+pub fn pick_battle_media(e: &mut Engine, this: Ptr) -> Ptr {
+    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+        if let Some(media) = e.site(BATTLE_PICK_SITE, &[this.addr()]) {
+            return Ptr::new(media);
+        }
+    }
+    let list = this.byte_add(SOUND_INCIDENTALS).addr();
+    if list == 0 || node_item(e, list) == 0 {
+        return Ptr::NULL;
+    }
+    e.with_stack(SECOND_WORD, |e, chosen| {
+        let mut node = list;
+        while node != 0 && node_item(e, node) != 0 {
+            let draw = e.call(RANDOM_INT, &args![0u32, 3u32]).u32();
+            if draw == 0 || e.mem.u32(chosen.addr()) == 0 {
+                let id = node_item(e, node);
+                e.mem.set_u32(chosen.addr(), id);
+            }
+            node = next_node(e, node);
+        }
+        if e.mem.u32(chosen.addr()) == 0 {
+            return Ptr::NULL;
+        }
+        e.call(
+            LIST_REMOVE,
+            &args![this.byte_add(SOUND_INCIDENTALS), chosen],
+        );
+        e.call(
+            DATA_LIST_ADD,
+            &args![this.byte_add(SOUND_INCIDENTALS), chosen],
+        );
+        Ptr::new(typed_call!(
+            FAMILY,
+            0x0048_39c0,
+            super::tesform::form_by_id(e, e.mem.u32(chosen.addr()))
+        ))
+    })
+}
+
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn grass_chance<R: Real>(e: &mut Engine, this: Ptr, point: Ptr, world: u32, scale: u8) -> f64 {
+    e.with_stack(CHANCE_FRAME_SIZE, |e, frame| {
+        let local_point = frame.byte_add(POINT_IN_FRAME);
+        typed_call!(FAMILY, 0x004f_6fc0, construct_point(e, local_point));
+        let grass = e.mem.u32(this.byte_add(OBJECT).addr());
+        if grass == 0 {
+            return 0.0;
+        }
+        let y = x87_quiet_bits(e.mem.u32(point.byte_add(SECOND_WORD).addr()));
+        let x = x87_quiet_bits(e.mem.u32(point.addr()));
+        let cell = e
+            .call(GET_CELL, &args![e.global::<u32>(TES), x, y, world, 0u32])
+            .u32();
+        if cell == 0
+            || typed_call!(
+                crate::game_update::FAMILY,
+                0x0042_5fd0,
+                crate::game_update::frame::cell_is_interior(e, cell)
+            )
+        {
+            return 0.0;
+        }
+        let density = e.vcall(grass, DENSITY_SLOT, &[]).u8();
+        let mut chance =
+            (R::narrow(f64::from(density)) / R::narrow(e.global::<f64>(HUNDRED))).store();
+        let x = x87_quiet_bits(e.mem.u32(point.addr()));
+        e.call(SET_X, &args![local_point, x]);
+        let y = f32::from_bits(x87_quiet_bits(
+            e.mem.u32(point.byte_add(SECOND_WORD).addr()),
+        ));
+        typed_call!(FAMILY, 0x004f_5d90, set_second_float(e, local_point, y));
+        if e.vcall(this.addr(), GET_PARENT_SLOT, &[]).u32() != 0 {
+            let land = e.call(GET_LAND, &args![cell]).u32();
+            let texture = e.call(TEXTURE_AT_POINT, &args![land, point]).u32();
+            if texture == 0 {
+                return 0.0;
+            }
+            let texture_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, texture));
+            let parent = e.vcall(this.addr(), GET_PARENT_SLOT, &[]).u32();
+            if texture_id != typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, parent)) {
+                return 0.0;
+            }
+        }
+        let grass = e.mem.u32(this.byte_add(OBJECT).addr());
+        let distance = R::narrow(f64::from(e.vcall(grass, WATER_DISTANCE_SLOT, &[]).u16()));
+        let water = R::load(x87_store32(e.call(WATER_HEIGHT, &args![cell]).f64()));
+        let land = e.call(GET_LAND, &args![cell]).u32();
+        e.call(
+            LAND_HEIGHT,
+            &args![land, point, frame.byte_add(HEIGHT_IN_FRAME)],
+        );
+        let height = R::load(e.mem.u32(frame.byte_add(HEIGHT_IN_FRAME).addr()));
+        let grass = e.mem.u32(this.byte_add(OBJECT).addr());
+        let mode = e.vcall(grass, WATER_MODE_SLOT, &[]).u32();
+        let passes = match mode {
+            0 => !(height < water + distance),
+            1 => !(water > height) && !(height > water + distance),
+            2 => !(height > water - distance),
+            3 => !(water < height) && !(height < water - distance),
+            4 | 5 => {
+                let difference = f32::from_bits((water - height).store());
+                let magnitude = typed_call!(
+                    magic::FAMILY,
+                    0x0040_8860,
+                    magic::effect_setting::float_abs(e, difference)
+                );
+                let magnitude = R::load(magnitude.to_bits());
+                if mode == 4 {
+                    !(distance > magnitude)
+                } else {
+                    !(distance < magnitude)
+                }
+            }
+            6 => !(height > water + distance),
+            7 => !(height < water - distance),
+            _ => false,
+        };
+        if !passes {
+            return 0.0;
+        }
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, frame.addr()));
+        typed_call!(
+            leaf::FAMILY,
+            0x0068_15c0,
+            leaf::same_word(e, frame.byte_add(VECTOR_SIZE).addr())
+        );
+        let land = e.call(GET_LAND, &args![cell]).u32();
+        if e.call(
+            LAND_VECTORS,
+            &args![land, point, frame, frame.byte_add(VECTOR_SIZE)],
+        )
+        .u8()
+            != 0
+        {
+            let vector = [
+                e.mem.u32(frame.addr()),
+                e.mem.u32(frame.byte_add(SECOND_WORD).addr()),
+                e.mem.u32(frame.byte_add(SECOND_WORD * 2).addr()),
+            ];
+            let value = typed_call!(
+                FAMILY,
+                0x004f_6e00,
+                vector_angle(
+                    e,
+                    f32::from_bits(vector[0]),
+                    f32::from_bits(vector[1]),
+                    f32::from_bits(vector[2])
+                )
+            );
+            let value = f64::from(value);
+            let grass = e.mem.u32(this.byte_add(OBJECT).addr());
+            if value > e.vcall(grass, UPPER_SLOPE_SLOT, &[]).f64() {
+                return 0.0;
+            }
+            let grass = e.mem.u32(this.byte_add(OBJECT).addr());
+            if value < e.vcall(grass, LOWER_SLOPE_SLOT, &[]).f64() {
+                return 0.0;
+            }
+        }
+        if scale != 0 {
+            let factor = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_fd70,
+                crate::cell_refs::cell_members::scale_based_on_location(
+                    e,
+                    cell,
+                    local_point.addr(),
+                    6,
+                    this.addr()
+                )
+            );
+            chance = (R::narrow(f64::from(factor)) * R::load(chance)).store();
+        }
+        R::load(chance).wide()
+    })
+}
+
+// Typed from 004f59f0
+pub fn grass_generate_chance(e: &mut Engine, this: Ptr, point: Ptr, world: u32, scale: u8) -> f64 {
+    if native::float_precision() {
+        grass_chance::<f32>(e, this, point, world, scale)
+    } else {
+        grass_chance::<f64>(e, this, point, world, scale)
+    }
+}
+
+// Typed from 004f0b10
+pub fn load_region(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if e.call(FILE_FORM, &args![file]).u8() != REGION_FORM_TYPE {
+        return false;
+    }
+    typed_call!(
+        FAMILY,
+        0x0048_5110,
+        super::tesform::load_form(e, this.addr(), file.addr())
+    );
+    typed_call!(
+        FAMILY,
+        0x0048_4ab0,
+        super::tesform::set_flag_8(e, this.addr(), false)
+    );
+    e.with_stack(SECOND_WORD, |e, current| loop {
+        let tag = e.call(GET_CHUNK, &args![file]).u32();
+        if tag == 0 {
+            break;
+        }
+        match tag {
+            EDITOR_ID_CHUNK => {
+                let size = e.call(CHUNK_SIZE, &args![file]).u32();
+                e.with_stack(
+                    size.wrapping_add(STACK_ALIGNMENT - 1) & !(STACK_ALIGNMENT - 1),
+                    |e, block| {
+                        e.call(READ_CHUNK, &args![file, block, EDITOR_ID_LIMIT]);
+                        e.vcall(this.addr(), EDITOR_ID_SLOT, &args![block]);
+                    },
+                );
+            }
+            BOUNDS_CHUNK => {
+                e.vcall(this.addr(), LOAD_BOUNDS_SLOT, &args![file]);
+            }
+            WORLD_CHUNK => {
+                let world = e.with_stack(SECOND_WORD, |e, word| {
+                    e.call(READ_WORD, &args![file, word]);
+                    e.mem.u32(word.addr())
+                });
+                typed_call!(FAMILY, 0x004f_1260, set_world_space(e, this, world));
+            }
+            POINT_INDEX_CHUNK => {
+                let value = e.with_stack(SECOND_WORD, |e, word| {
+                    e.call(READ_WORD, &args![file, word]);
+                    e.mem.u32(word.addr())
+                });
+                let block = allocate(e, POINT_LIST_SIZE);
+                let list = if block.is_null() {
+                    Ptr::NULL
+                } else {
+                    typed_call!(FAMILY, 0x004f_7680, construct_point_list(e, block, 1))
+                };
+                e.mem.set_u32(current.addr(), list.addr());
+                typed_call!(
+                    FAMILY,
+                    0x0050_f9c0,
+                    super::object::set_word_20(e, list.addr(), value)
+                );
+                let lists = typed_call!(
+                    pathing::FAMILY,
+                    0x0044_1110,
+                    pathing::location::world_space(e, this.cast())
+                );
+                e.call(GRASS_LIST_ADD, &args![lists, current]);
+            }
+            POINTS_CHUNK => {
+                let list = e.mem.u32(current.addr());
+                if list != 0 {
+                    typed_call!(FAMILY, 0x004f_79f0, load_points(e, Ptr::new(list), file));
+                }
+            }
+            DATA_CHUNK
+            | DATA_OBJECT_CHUNK
+            | SOUND_BATTLE_CHUNK
+            | IMPOSTER_CHUNK
+            | SOUND_CHUNK
+            | SOUND_MUSIC_CHUNK
+            | SOUND_INCIDENTAL_CHUNK
+            | LANDSCAPE_CHUNK
+            | DATA_OBJECT_JUNK_CHUNK
+            | ICON
+            | MAP_CHUNK
+            | DATA_OBJECT_TYPE_CHUNK
+            | GRASS_CHUNK
+            | WEATHER_CHUNK => {
+                let manager = e.call(LOADING_HOLDER, &args![e.global::<u32>(TES)]).u32();
+                e.vcall(manager, DATA_LOAD_SLOT, &args![file, this]);
+            }
+            _ => {}
+        }
+        if !e.call(NEXT_CHUNK, &args![file]).bool() {
+            break;
+        }
+    });
+    let mut node = typed_call!(
+        pathing::FAMILY,
+        0x0044_1110,
+        pathing::location::world_space(e, this.cast())
+    );
+    while node != 0 && node_item(e, node) != 0 {
+        let list = node_item(e, node);
+        if e.call(VALIDATE_POINTS, &args![list, 1u32]).bool() {
+            node = next_node(e, node);
+            continue;
+        }
+        e.with_stack(SECOND_WORD, |e, item| {
+            let list = node_item(e, node);
+            e.mem.set_u32(item.addr(), list);
+            let lists = typed_call!(
+                pathing::FAMILY,
+                0x0044_1110,
+                pathing::location::world_space(e, this.cast())
+            );
+            e.call(LIST_REMOVE, &args![lists, item]);
+            let list = e.mem.u32(item.addr());
+            if list != 0 {
+                e.call(DELETE_POINT_LIST, &args![list, DELETE_FLAG]);
+            }
+        });
+        node = typed_call!(
+            pathing::FAMILY,
+            0x0044_1110,
+            pathing::location::world_space(e, this.cast())
+        );
+    }
+    true
+}
+
+fn allocate_sound_array(e: &mut Engine, count: u32) -> Ptr {
+    let block = allocate(e, count.saturating_mul(SOUND_RECORD_SIZE));
+    if !block.is_null() {
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_1050,
+            crate::dispatch::math::construct_array(
+                e,
+                block.addr(),
+                SOUND_RECORD_SIZE,
+                count as i32,
+                SOUND_RECORD_CONSTRUCT
+            )
+        );
+    }
+    block
+}
+
+fn swap_sound_array(e: &mut Engine, array: Ptr, count: u32) {
+    if super::tesform::is_big_endian(e) {
+        for index in 0..count {
+            e.call(
+                SWAP_SOUND_RECORD,
+                &args![array.byte_add(index * SOUND_RECORD_SIZE)],
+            );
+        }
+    }
+}
+
+// Typed from 004f4590
+pub fn save_sound_data(e: &mut Engine, this: Ptr) {
+    typed_call!(FAMILY, 0x004f_14c0, save_data(e, this));
+    if e.vcall(this.addr(), GET_MUSIC_SLOT, &[]).u32() != 0 {
+        let music = e.vcall(this.addr(), GET_MUSIC_SLOT, &[]).u32();
+        let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, music));
+        typed_call!(
+            FAMILY,
+            0x0048_5910,
+            super::tesform::add_chunk_word(e, SOUND_TYPE_CHUNK, id)
+        );
+    }
+    let incidentals = e.mem.u32(this.byte_add(SOUND_MEDIA).addr());
+    if incidentals != 0 {
+        typed_call!(
+            FAMILY,
+            0x0048_5910,
+            super::tesform::add_chunk_word(e, SOUND_INCIDENTAL_CHUNK, incidentals)
+        );
+    }
+    for (offset, tag) in [
+        (SOUND_INCIDENTALS, SOUND_BATTLE_CHUNK),
+        (SOUND_MEMBERS + SOUND_LIST, SOUND_CHUNK),
+    ] {
+        let count = e.call(LIST_COUNT, &args![this.byte_add(offset)]).u32();
+        if count == 0 {
+            continue;
+        }
+        let array = if tag == SOUND_CHUNK {
+            allocate_sound_array(e, count)
+        } else {
+            Ptr::NULL
+        };
+        let mut node = this.byte_add(offset).addr();
+        let mut index = 0;
+        while node != 0 && node_item(e, node) != 0 && index < count {
+            let item = node_item(e, node);
+            if tag == SOUND_BATTLE_CHUNK {
+                typed_call!(
+                    FAMILY,
+                    0x0048_5910,
+                    super::tesform::add_chunk_word(e, tag, item)
+                );
+            } else {
+                for word in 0..SOUND_RECORD_SIZE / SECOND_WORD {
+                    e.mem.set_u32(
+                        array
+                            .byte_add(index * SOUND_RECORD_SIZE + word * SECOND_WORD)
+                            .addr(),
+                        e.mem.u32(item.wrapping_add(word * SECOND_WORD)),
+                    );
+                }
+            }
+            node = next_node(e, node);
+            index += 1;
+        }
+        if tag == SOUND_CHUNK {
+            swap_sound_array(e, array, count);
+            typed_call!(
+                FAMILY,
+                0x0048_5990,
+                super::tesform::add_chunk_data(
+                    e,
+                    tag,
+                    array.addr(),
+                    count.wrapping_mul(SOUND_RECORD_SIZE)
+                )
+            );
+            swap_sound_array(e, array, count);
+            finish_delete(e, array, DELETE_FLAG);
+        }
+    }
+}
+
+// Typed from 004f4860
+pub fn load_sound_data(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    let chunk = e.call(GET_CHUNK, &args![file]).u32();
+    match chunk {
+        SOUND_MUSIC_CHUNK => {
+            e.with_stack(SECOND_WORD, |e, word| {
+                e.call(READ_CHUNK, &args![file, word, 0u32]);
+            });
+        }
+        SOUND_TYPE_CHUNK => {
+            e.with_stack(SECOND_WORD * 2, |e, id| {
+                e.call(READ_WORD, &args![file, id]);
+                if e.mem.u32(id.addr()) == 0 {
+                    return;
+                }
+                if e.call(FILE_FIXES_IDS, &args![file]).u8() != 0 {
+                    e.call(SWAP_WORD, &args![this.byte_add(SOUND_MEMBERS)]);
+                }
+                typed_call!(
+                    FAMILY,
+                    0x0048_5d50,
+                    super::tesform::add_compile_index(e, id.addr(), file.addr())
+                );
+                let form = typed_call!(
+                    FAMILY,
+                    0x0048_39c0,
+                    super::tesform::form_by_id(e, e.mem.u32(id.addr()))
+                );
+                let music = typed_call!(
+                    crt::FAMILY,
+                    0x00ec_43fb,
+                    crt::rtti::rt_dyn_cast(e, form, 0, CAST_FORM, CAST_MUSIC, 0)
+                );
+                if music == 0 {
+                    e.call(WARNING, &args![MISSING_MUSIC, e.mem.u32(id.addr())]);
+                }
+                e.vcall(this.addr(), SET_MUSIC_SLOT, &args![music]);
+            });
+        }
+        SOUND_INCIDENTAL_CHUNK | SOUND_BATTLE_CHUNK => {
+            e.with_stack(SECOND_WORD, |e, id| {
+                e.call(READ_WORD, &args![file, id]);
+                if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+                    if chunk == SOUND_INCIDENTAL_CHUNK {
+                        e.site(INCIDENTAL_ID_SITE, &[file.addr(), id.addr()]);
+                    } else {
+                        e.site(BATTLE_ID_SITE, &[file.addr(), id.addr()]);
+                    }
+                }
+                if chunk == SOUND_INCIDENTAL_CHUNK {
+                    let value = e.mem.u32(id.addr());
+                    if value != 0 {
+                        e.mem.set_u32(this.byte_add(SOUND_MEDIA).addr(), value);
+                    }
+                } else {
+                    e.call(GRASS_LIST_ADD, &args![this.byte_add(SOUND_INCIDENTALS), id]);
+                }
+            });
+        }
+        SOUND_CHUNK => {
+            let size = e.call(CHUNK_SIZE, &args![file]).u32();
+            if size == SECOND_WORD {
+                return false;
+            }
+            let count = size / SOUND_RECORD_SIZE;
+            let array = allocate_sound_array(e, count);
+            e.call(
+                READ_CHUNK,
+                &args![file, array, count.wrapping_mul(SOUND_RECORD_SIZE)],
+            );
+            e.with_stack(SECOND_WORD, |e, slot| {
+                for index in 0..count {
+                    let block = allocate(e, SOUND_RECORD_SIZE);
+                    let sound = if block.is_null() {
+                        block
+                    } else {
+                        typed_call!(FAMILY, 0x004f_4830, construct_sound(e, block))
+                    };
+                    for word in 0..SOUND_RECORD_SIZE / SECOND_WORD {
+                        e.mem.set_u32(
+                            sound.byte_add(word * SECOND_WORD).addr(),
+                            e.mem.u32(
+                                array
+                                    .byte_add(index * SOUND_RECORD_SIZE + word * SECOND_WORD)
+                                    .addr(),
+                            ),
+                        );
+                    }
+                    if e.call(FILE_FIXES_IDS, &args![file]).u8() != 0 {
+                        e.call(SWAP_SOUND_RECORD, &args![sound]);
+                    }
+                    typed_call!(
+                        FAMILY,
+                        0x0048_5d50,
+                        super::tesform::add_compile_index(e, sound.addr(), file.addr())
+                    );
+                    e.mem.set_u32(slot.addr(), sound.addr());
+                    let id = if sound.is_null() {
+                        0
+                    } else {
+                        e.mem.u32(sound.addr())
+                    };
+                    let handler = e.global::<u32>(TES);
+                    if !sound.is_null()
+                        && id != 0
+                        && e.call(GET_SOUND, &args![handler, id]).u32() != 0
+                    {
+                        let resolved = e.call(GET_SOUND, &args![e.global::<u32>(TES), id]).u32();
+                        e.mem.set_u32(sound.addr(), resolved);
+                        e.call(
+                            GRASS_LIST_ADD,
+                            &args![this.byte_add(SOUND_MEMBERS + SOUND_LIST), slot],
+                        );
+                    } else {
+                        finish_delete(e, sound, DELETE_FLAG);
+                    }
+                }
+            });
+            finish_delete(e, array, DELETE_FLAG);
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn region_data_for_type(e: &mut Engine, region: u32, kind: u32) -> u32 {
+    let list = typed_call!(
+        ai::FAMILY,
+        0x0096_11e0,
+        ai::actor_frame::word_at_18(e, Ptr::new(region))
+    );
+    typed_call!(FAMILY, 0x004f_35b0, find_data(e, Ptr::new(list), kind))
+}
+
+fn delete_derived_list(e: &mut Engine, list: u32) {
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list.wrapping_add(LIST_HEAD)))
+    );
+    if list != 0 {
+        e.vcall(list, 0, &args![DELETE_FLAG]);
+    }
+}
+
+// Typed from 004f6800
+pub fn derived_data_at_point(e: &mut Engine, this: Ptr, kind: u32, point: Ptr, world: u32) -> u32 {
+    e.with_stack(POINT_SIZE, |e, local| {
+        typed_call!(FAMILY, 0x004f_6fc0, construct_point(e, local));
+        let x = x87_quiet_bits(e.mem.u32(point.addr()));
+        e.call(SET_X, &args![local, x]);
+        let y = f32::from_bits(x87_quiet_bits(
+            e.mem.u32(point.byte_add(SECOND_WORD).addr()),
+        ));
+        typed_call!(FAMILY, 0x004f_5d90, set_second_float(e, local, y));
+        typed_call!(
+            FAMILY,
+            0x004f_6850,
+            derived_data(e, this, kind, local.addr(), world)
+        )
+    })
+}
+
+// Typed from 004f6850
+pub fn derived_data(e: &mut Engine, this: Ptr, kind: u32, point: u32, world: u32) -> u32 {
+    let mut overriding = false;
+    let mut best_priority = 0;
+    let mut best_data = 0;
+    let mut result = 0;
+    let mut node = if this.is_null() {
+        0
+    } else {
+        this.addr().wrapping_add(LIST_HEAD)
+    };
+    let block = allocate(e, REGION_LIST_SIZE);
+    let mut new_list = if block.is_null() {
+        0
+    } else {
+        typed_call!(FAMILY, 0x004f_6320, construct_region_list(e, block, 0)).addr()
+    };
+    while node != 0 && node_item(e, node) != 0 {
+        let region = node_item(e, node);
+        if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, region)) {
+            node = next_node(e, node);
+            continue;
+        }
+        if world != 0
+            && world != typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, region))
+        {
+            node = next_node(e, node);
+            continue;
+        }
+        let data = region_data_for_type(e, region, kind);
+        if data == 0 || typed_call!(FAMILY, 0x004f_6de0, data_ignored(e, Ptr::new(data))) != 0 {
+            node = next_node(e, node);
+            continue;
+        }
+        if point != 0 {
+            let mut lists = typed_call!(
+                pathing::FAMILY,
+                0x0044_1110,
+                pathing::location::world_space(e, Ptr::new(region))
+            );
+            while lists != 0 && node_item(e, lists) != 0 {
+                let list = node_item(e, lists);
+                if e.call(POINT_LIST_CONTAINS, &args![list, point]).bool() {
+                    typed_call!(
+                        FAMILY,
+                        0x004f_6600,
+                        add_region(e, Ptr::new(new_list), region)
+                    );
+                    break;
+                }
+                lists = next_node(e, lists);
+            }
+        } else {
+            typed_call!(
+                FAMILY,
+                0x004f_6600,
+                add_region(e, Ptr::new(new_list), region)
+            );
+        }
+        node = next_node(e, node);
+    }
+    let slot = REGION_PAIRS.wrapping_add(kind.wrapping_mul(REGION_PAIR_SIZE));
+    let cached_list = e.mem.u32(slot.wrapping_add(SECOND_WORD));
+    if e.mem.u32(slot) != 0
+        && cached_list != 0
+        && typed_call!(
+            FAMILY,
+            0x004f_6730,
+            region_lists_match(e, Ptr::new(cached_list), Ptr::new(new_list))
+        )
+    {
+        delete_derived_list(e, new_list);
+        return e.mem.u32(slot);
+    }
+    for offset in [0, SECOND_WORD] {
+        let object = e.mem.u32(slot.wrapping_add(offset));
+        if object != 0 {
+            e.mem.set_u32(slot.wrapping_add(offset), 0);
+            e.vcall(object, 0, &args![DELETE_FLAG]);
+        }
+    }
+    node = if new_list == 0 {
+        0
+    } else {
+        new_list.wrapping_add(LIST_HEAD)
+    };
+    while node != 0 && node_item(e, node) != 0 {
+        let region = node_item(e, node);
+        let data = region_data_for_type(e, region, kind);
+        if data == 0 {
+            node = next_node(e, node);
+            continue;
+        }
+        if override_flag(e, Ptr::new(data)) != 0 {
+            overriding = true;
+            if result != 0 {
+                e.vcall(result, 0, &args![DELETE_FLAG]);
+                result = 0;
+            }
+            if priority(e, Ptr::new(data)) > best_priority {
+                best_data = data;
+                best_priority = priority(e, Ptr::new(data));
+            }
+        } else if !overriding {
+            if result != 0 {
+                let count = e
+                    .call(LIST_COUNT, &args![new_list.wrapping_add(LIST_HEAD)])
+                    .u32();
+                e.vcall(result, BLEND_SLOT, &args![data, count]);
+            } else {
+                result = e.vcall(data, COPY_SLOT, &[]).u32();
+            }
+        }
+        node = next_node(e, node);
+    }
+    if overriding {
+        result = e.vcall(best_data, COPY_SLOT, &[]).u32();
+    }
+    if result != 0 {
+        let cached = e.mem.u32(slot);
+        if cached != 0 {
+            e.vcall(cached, 0, &args![DELETE_FLAG]);
+        }
+        e.mem.set_u32(slot, result);
+        let old_list = e.mem.u32(slot.wrapping_add(SECOND_WORD));
+        if old_list != 0 {
+            delete_derived_list(e, old_list);
+        }
+        e.mem.set_u32(slot.wrapping_add(SECOND_WORD), new_list);
+        new_list = 0;
+    }
+    if new_list != 0 {
+        delete_derived_list(e, new_list);
+    }
+    result
+}
+
+// Typed from 004f2ee0
+pub fn default_full_mask(e: &mut Engine) -> Ptr {
+    if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, FULL_MASK)) != 0 {
+        return Ptr::new(typed_call!(
+            leaf::FAMILY,
+            0x0055_9450,
+            leaf::word_at_0(e, FULL_MASK)
+        ));
+    }
+    let block = typed_call!(
+        crt::FAMILY,
+        0x00aa_13e0,
+        crt::ni_file::allocate(e, PIXEL_DATA_SIZE)
+    );
+    let pixels = if block == 0 {
+        0
+    } else {
+        e.call(
+            PIXEL_CONSTRUCT,
+            &args![block, MASK_SIDE, MASK_SIDE, PIXEL_FORMAT, 1u32, 1u32],
+        )
+        .u32()
+    };
+    let bytes = typed_call!(
+        crate::facegen::FAMILY,
+        0x0064_dac0,
+        crate::facegen::image::pixel_bytes(e, pixels, 0, 0)
+    );
+    for row in 0..MASK_SIDE {
+        for column in 0..MASK_SIDE {
+            for channel in 0..MASK_CHANNELS {
+                let max = x87_quiet_bits(e.global::<u32>(RANDOM_BYTE_MAX));
+                let value = e.call(RANDOM_FLOAT, &args![0.0f32, max]).f64();
+                let byte = engine_core::x87::fistp_chop(value).to_le_bytes()[0];
+                e.mem.set_u8(
+                    bytes.wrapping_add((row * MASK_SIDE + column) * MASK_CHANNELS + channel),
+                    byte,
+                );
+            }
+        }
+    }
+    typed_call!(
+        FAMILY,
+        0x004f_31b0,
+        bump_pixel_revision(e, Ptr::new(pixels))
+    );
+    e.with_stack(FORMAT_PREFS_SIZE + SECOND_WORD, |e, frame| {
+        let name = frame.byte_add(FORMAT_PREFS_SIZE);
+        typed_call!(FAMILY, 0x004f_31d0, construct_format_prefs(e, frame));
+        let block = typed_call!(
+            crt::FAMILY,
+            0x00aa_13e0,
+            crt::ni_file::allocate(e, MASK_PROPERTY_SIZE)
+        );
+        let property = if block == 0 {
+            0
+        } else {
+            let text = e
+                .call(FIXED_STRING_CONSTRUCT, &args![name, MASK_NAME])
+                .u32();
+            e.call(MASK_PROPERTY_CONSTRUCT, &args![block, pixels, text, frame])
+                .u32()
+        };
+        typed_call!(
+            scene::FAMILY,
+            0x0066_b0d0,
+            scene::helpers::pointer_assign(e, Ptr::new(FULL_MASK), Ptr::new(property))
+        );
+        if block != 0 {
+            e.call(FIXED_STRING_DESTRUCT, &args![name]);
+        }
+    });
+    let property = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, FULL_MASK));
+    typed_call!(
+        FAMILY,
+        0x004f_3200,
+        set_base_clamp_mode(e, Ptr::new(property), 0)
+    );
+    Ptr::new(typed_call!(
+        leaf::FAMILY,
+        0x0055_9450,
+        leaf::word_at_0(e, FULL_MASK)
+    ))
+}
+
+fn loading_region(e: &mut Engine) -> u32 {
+    let handler = e.global::<u32>(TES);
+    let holder = e.call(LOADING_HOLDER, &args![handler]).u32();
+    e.vcall(holder, 0, &[]).u32()
+}
+
+fn warn_grass_object(e: &mut Engine, region_format: u32, format: u32) {
+    if loading_region(e) == 0 {
+        e.call(WARNING, &args![format]);
+        return;
+    }
+    let region = loading_region(e);
+    let text = if e.call(HAS_FORM_NAME, &args![region]).u32() == 0 {
+        EMPTY_STRING
+    } else {
+        let region = loading_region(e);
+        e.vcall(region, FORM_TEXT_SLOT, &[]).u32()
+    };
+    let region = loading_region(e);
+    let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, region));
+    e.call(WARNING, &args![region_format, text, id]);
+}
+
+// Typed from 004f5620
+pub fn load_grass_object(e: &mut Engine, this: Ptr, record: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_5600, construct_object_base(e, this));
+    e.mem.set_u32(this.addr(), GRASS_OBJECT_VTABLE);
+    let handler = e.global::<u32>(TES);
+    let mut resolved = None;
+    if handler != 0 && e.call(LOADING_HOLDER, &args![handler]).u32() != 0 {
+        let holder = e.call(LOADING_HOLDER, &args![handler]).u32();
+        if e.vcall(holder, 0, &[]).u32() != 0 {
+            let region = loading_region(e);
+            resolved = Some(e.with_stack(SECOND_WORD, |e, id| {
+                e.mem.set_u32(id.addr(), e.mem.u32(record.addr()));
+                let file =
+                    typed_call!(FAMILY, 0x0048_4e60, super::tesform::get_file(e, region, -1));
+                typed_call!(
+                    FAMILY,
+                    0x0048_5d50,
+                    super::tesform::add_compile_index(e, id.addr(), file)
+                );
+                let value = e.mem.u32(id.addr());
+                let object = typed_call!(FAMILY, 0x0048_39c0, super::tesform::form_by_id(e, value));
+                e.mem
+                    .set_u32(id.addr(), e.mem.u32(record.byte_add(SECOND_WORD).addr()));
+                typed_call!(
+                    FAMILY,
+                    0x0048_5d50,
+                    super::tesform::add_compile_index(e, id.addr(), file)
+                );
+                let value = e.mem.u32(id.addr());
+                let parent = typed_call!(FAMILY, 0x0048_39c0, super::tesform::form_by_id(e, value));
+                (object, parent)
+            }));
+        }
+    }
+    let (object, parent) = resolved.unwrap_or_else(|| {
+        let id = e.mem.u32(record.addr());
+        let object = typed_call!(FAMILY, 0x0048_39c0, super::tesform::form_by_id(e, id));
+        let id = e.mem.u32(record.byte_add(SECOND_WORD).addr());
+        let parent = typed_call!(FAMILY, 0x0048_39c0, super::tesform::form_by_id(e, id));
+        (object, parent)
+    });
+    e.mem.set_u32(this.byte_add(OBJECT).addr(), 0);
+    if object == 0 {
+        warn_grass_object(e, NO_GRASS_REGION, NO_GRASS);
+    } else if e.call(FORM_TYPE, &args![object]).u32() == GRASS_FORM_TYPE {
+        e.mem.set_u32(this.byte_add(OBJECT).addr(), object);
+    } else {
+        warn_grass_object(e, WRONG_GRASS_REGION, WRONG_GRASS);
+    }
+    e.mem.set_u32(this.byte_add(PARENT).addr(), 0);
+    if e.mem.u32(this.byte_add(OBJECT).addr()) != 0 && parent != 0 {
+        if e.call(FORM_TYPE, &args![parent]).u32() == LAND_TEXTURE_TYPE {
+            e.mem.set_u32(this.byte_add(PARENT).addr(), parent);
+        } else {
+            e.call(WARNING, &args![WRONG_GRASS_PARENT]);
+        }
+    }
+    this
+}
+
+// Typed from 004f1980
+pub fn load_grass_data(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if file.is_null() || e.call(GET_CHUNK, &args![file]).u32() != GRASS_CHUNK {
+        return false;
+    }
+    let size = e.call(CHUNK_SIZE, &args![file]).u32();
+    let count = size / POINT_SIZE;
+    if size % POINT_SIZE != 0 {
+        let name = typed_call!(
+            scene::FAMILY,
+            0x0089_1170,
+            scene::frame::member_at_20(e, file)
+        );
+        e.call(WARNING, &args![INVALID_GRASS_DATA, name]);
+        return false;
+    }
+    if count == 0 {
+        return true;
+    }
+    let buffer = allocate(e, count.saturating_mul(POINT_SIZE));
+    e.call(READ_CHUNK, &args![file, buffer, size]);
+    for index in 0..count {
+        let record = buffer.byte_add(index * POINT_SIZE);
+        if e.call(FILE_FIXES_IDS, &args![file]).bool() {
+            e.call(SWAP_GRASS_RECORD, &args![record]);
+        }
+        let block = allocate(e, GRASS_OBJECT_SIZE);
+        let object = if block.is_null() {
+            block
+        } else {
+            typed_call!(FAMILY, 0x004f_5620, load_grass_object(e, block, record))
+        };
+        if !object.is_null() {
+            if e.vcall(object.addr(), GET_OBJECT_SLOT, &[]).u32() != 0 {
+                let list = e.vcall(this.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+                typed_call!(FAMILY, 0x004f_5ec0, append_grass(e, list, object.addr()));
+            } else {
+                e.vcall(object.addr(), GRASS_DELETE_SLOT, &args![DELETE_FLAG]);
+            }
+        }
+    }
+    finish_delete(e, buffer, DELETE_FLAG);
+    true
+}
+
+// Typed from 004f2640
+pub fn player_has_imposter(e: &mut Engine, form: u32) -> bool {
+    let player = e.global::<u32>(PLAYER);
+    let regions = typed_call!(FAMILY, 0x004f_2770, player_region_list(e, Ptr::new(player)));
+    let mut node = if regions == 0 {
+        0
+    } else {
+        regions.wrapping_add(LIST_HEAD)
+    };
+    if node == 0 || node_item(e, node) == 0 {
+        let player = e.global::<u32>(PLAYER);
+        let regions = e.with_stack(WORLD_LOCATION_SIZE, |e, location| {
+            let location = e.call(GET_WORLD_LOCATION, &args![player, location]).u32();
+            let cell = e.call(LOCATION_CELL, &args![location]).u32();
+            e.call(CELL_REGION_LIST, &args![cell, 1u32]).u32()
+        });
+        node = if regions == 0 {
+            0
+        } else {
+            regions.wrapping_add(LIST_HEAD)
+        };
+    }
+    while node != 0 && node_item(e, node) != 0 {
+        let region = node_item(e, node);
+        if region != 0 {
+            let list = typed_call!(
+                ai::FAMILY,
+                0x0096_11e0,
+                ai::actor_frame::word_at_18(e, Ptr::new(region))
+            );
+            let data = typed_call!(
+                FAMILY,
+                0x004f_35b0,
+                find_data(e, Ptr::new(list), IMPOSTER_ID)
+            );
+            if data != 0 {
+                let mut item = typed_call!(
+                    extra_data::FAMILY,
+                    0x0041_3f40,
+                    extra_data::records::plane_center(e, data)
+                );
+                while item != 0 {
+                    if node_item(e, item) != 0 && node_item(e, item) == form {
+                        return true;
+                    }
+                    item = next_node(e, item);
+                }
+            }
+        }
+        node = next_node(e, node);
+    }
+    false
+}
+
+fn allocate_point_array(e: &mut Engine, count: u32) -> Ptr {
+    let block = allocate(e, count.saturating_mul(POINT_SIZE));
+    if !block.is_null() {
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_1050,
+            crate::dispatch::math::construct_array(
+                e,
+                block.addr(),
+                POINT_SIZE,
+                count as i32,
+                TRIVIAL_CONSTRUCT
+            )
+        );
+    }
+    block
+}
+
+// Typed from 004f77c0
+pub fn save_points(e: &mut Engine, this: Ptr) {
+    let index = e.mem.u32(this.addr().wrapping_add(POINT_LIST_RANGE));
+    typed_call!(
+        FAMILY,
+        0x0048_5910,
+        super::tesform::add_chunk_word(e, POINT_INDEX_CHUNK, index)
+    );
+    let mut node = this.addr();
+    if typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        return;
+    }
+    let mut count = 0u32;
+    let mut grows = 0u32;
+    let mut capacity = POINT_CAPACITY_STEP;
+    // The executable allocates eight times the advertised point capacity.
+    let mut array = allocate_point_array(e, capacity.wrapping_mul(POINT_SIZE));
+    while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let item = e.mem.u32(item);
+        let point = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, item));
+        let x = e.mem.u32(point);
+        let y = e.mem.u32(point.wrapping_add(SECOND_WORD));
+        let slot = array.byte_add(count.wrapping_mul(POINT_SIZE));
+        e.mem.set_u32(slot.addr(), x);
+        e.mem.set_u32(slot.byte_add(SECOND_WORD).addr(), y);
+        count = count.wrapping_add(1);
+        if count >= capacity {
+            grows = grows.wrapping_add(1);
+            capacity = grows.wrapping_add(1).wrapping_mul(POINT_CAPACITY_STEP);
+            let old = array;
+            array = allocate_point_array(e, capacity.wrapping_mul(POINT_SIZE));
+            typed_call!(
+                crt::FAMILY,
+                0x0040_1460,
+                crt::mem::memcpy_wrapper(e, array, old, count.wrapping_mul(POINT_SIZE))
+            );
+            finish_delete(e, old, DELETE_FLAG);
+        }
+        node = next_node(e, node);
+    }
+    if count != 0 {
+        typed_call!(
+            FAMILY,
+            0x0048_5710,
+            super::tesform::add_chunk_array_words(
+                e,
+                POINTS_CHUNK,
+                array.addr(),
+                count.wrapping_mul(2)
+            )
+        );
+    }
+    finish_delete(e, array, DELETE_FLAG);
+}
+
+enum Blend {
+    Skip,
+    Replace,
+    Merge,
+}
+
+fn priority(e: &mut Engine, data: Ptr) -> i32 {
+    i32::from(e.call(HEADER_PRIORITY, &args![data]).u8())
+}
+
+fn override_flag(e: &mut Engine, data: Ptr) -> u8 {
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x004f_1540,
+        crate::dispatch::refs::extra_kind(e, data)
+    )
+}
+
+fn choose_blend(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32, kind: u32) -> Blend {
+    if source.is_null() || e.vcall(source.addr(), DATA_TYPE_SLOT, &[]).u32() != kind || enabled == 0
+    {
+        return Blend::Skip;
+    }
+    if e.mem.u8(this.addr().wrapping_add(IGNORE)) != 0 {
+        return Blend::Replace;
+    }
+    if e.mem.u8(source.addr().wrapping_add(IGNORE)) != 0 {
+        return Blend::Skip;
+    }
+    if e.mem.u8(this.addr().wrapping_add(OVERRIDE)) != 0 {
+        if override_flag(e, source) != 0 && priority(e, source) > priority(e, this) {
+            Blend::Replace
+        } else {
+            Blend::Skip
+        }
+    } else if override_flag(e, source) != 0 {
+        Blend::Replace
+    } else {
+        Blend::Merge
+    }
+}
+
+fn copy_blend_header(e: &mut Engine, this: Ptr, source: Ptr) {
+    let flag = override_flag(e, source);
+    e.call(SET_OVERRIDE, &args![this, u32::from(flag)]);
+    let weight = priority(e, source).to_le_bytes()[0];
+    typed_call!(FAMILY, 0x004f_15c0, set_priority(e, this, weight));
+}
+
+fn blended_priority<R: Real>(e: &mut Engine, this: Ptr, source: Ptr) -> u8 {
+    // The getters may have side effects; the executable repeats them in this order.
+    let a = priority(e, this);
+    let b = priority(e, this);
+    let c = priority(e, this);
+    let d = priority(e, source);
+    let first = R::narrow(f64::from(a * b + (i32::from(MAX_PRIORITY) - c) * d));
+    let f = priority(e, source);
+    let g = priority(e, this);
+    let h = priority(e, source);
+    let i = priority(e, source);
+    let second = R::narrow(f64::from((i32::from(MAX_PRIORITY) - f) * g + h * i));
+    let sum = R::load((second + R::load(first.store())).store());
+    let scaled = (sum * R::narrow(e.global::<f64>(BLEND_SCALE))).store();
+    let rounded = e.call(ROUND_DOWN, &args![scaled]).f64();
+    engine_core::x87::fistp_chop(rounded).to_le_bytes()[0]
+}
+
+fn blend_priority(e: &mut Engine, this: Ptr, source: Ptr) {
+    let value = if native::float_precision() {
+        blended_priority::<f32>(e, this, source)
+    } else {
+        blended_priority::<f64>(e, this, source)
+    };
+    typed_call!(FAMILY, 0x004f_15c0, set_priority(e, this, value));
+}
+
+// Typed from 004f1be0
+pub fn blend_grass_data(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32) {
+    match choose_blend(e, this, source, enabled, 6) {
+        Blend::Skip => (),
+        Blend::Replace => {
+            copy_blend_header(e, this, source);
+            let list = e.vcall(this.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+            typed_call!(FAMILY, 0x004f_5ef0, clear_grass_list(e, list));
+            let target = e.vcall(this.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+            let list = e.vcall(source.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+            typed_call!(FAMILY, 0x004f_6060, copy_grass_list(e, list, target));
+        }
+        Blend::Merge => {
+            let source_weight = priority(e, source) as f32;
+            let source_list = e.vcall(source.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+            let weight = priority(e, this) as f32;
+            let list = e.vcall(this.addr(), OBJECT_LIST_SLOT, &[]).ptr();
+            typed_call!(
+                FAMILY,
+                0x004f_61d0,
+                blend_grass_list(e, list, weight, source_list, source_weight)
+            );
+            blend_priority(e, this, source);
+        }
+    }
+}
+
+// Typed from 004f5320
+pub fn blend_weather_data(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32) {
+    let merge = match choose_blend(e, this, source, enabled, 3) {
+        Blend::Skip => return,
+        Blend::Replace => {
+            copy_blend_header(e, this, source);
+            false
+        }
+        Blend::Merge => true,
+    };
+    e.call(
+        WEATHER_LIST_MERGE,
+        &args![
+            this.addr().wrapping_add(DATA_LIST),
+            source.addr().wrapping_add(DATA_LIST),
+            merge
+        ],
+    );
+    if merge {
+        blend_priority(e, this, source);
+    }
+}
+
+// Typed from 004f4000
+pub fn blend_map_data(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32) {
+    let merge = match choose_blend(e, this, source, enabled, 4) {
+        Blend::Skip => return,
+        Blend::Replace => {
+            copy_blend_header(e, this, source);
+            false
+        }
+        Blend::Merge => true,
+    };
+    if !merge || priority(e, source) > priority(e, this) {
+        let name = e.vcall(source.addr(), GET_MAP_NAME_SLOT, &[]).u32();
+        e.vcall(this.addr(), SET_MAP_NAME_SLOT, &args![name]);
+    }
+    if merge {
+        blend_priority(e, this, source);
+    }
+}
+
+// Typed from 004f4cf0
+pub fn blend_sound_data(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32) {
+    let merge = match choose_blend(e, this, source, enabled, 7) {
+        Blend::Skip => return,
+        Blend::Replace => {
+            copy_blend_header(e, this, source);
+            false
+        }
+        Blend::Merge => true,
+    };
+    if !merge || priority(e, source) > priority(e, this) {
+        let music = e.vcall(source.addr(), GET_MUSIC_SLOT, &[]).u32();
+        e.vcall(this.addr(), SET_MUSIC_SLOT, &args![music]);
+    }
+    if merge {
+        blend_priority(e, this, source);
+    }
+}
+
+// Typed from 004f2b90
+pub fn blend_landscape_data(e: &mut Engine, this: Ptr, source: Ptr, enabled: u32) {
+    e.with_stack(STRING_SIZE, |e, text| {
+        e.call(STRING_CONSTRUCT, &args![text]);
+        let blend = choose_blend(e, this, source, enabled, 5);
+        match blend {
+            Blend::Skip => (),
+            Blend::Replace => {
+                copy_blend_header(e, this, source);
+                e.vcall(source.addr(), GET_TEXTURE_SLOT, &args![text]);
+                e.vcall(this.addr(), SET_TEXTURE_SLOT, &args![text]);
+            }
+            Blend::Merge => {
+                if priority(e, source) > priority(e, this) {
+                    e.vcall(source.addr(), GET_TEXTURE_SLOT, &args![text]);
+                    e.vcall(this.addr(), SET_TEXTURE_SLOT, &args![text]);
+                }
+                blend_priority(e, this, source);
+            }
+        }
+        e.call(STRING_DESTRUCT, &args![text]);
+    });
+}
 
 // Typed from 004f0f80
 pub fn init_region(e: &mut Engine, this: Ptr) {
@@ -629,7 +1960,11 @@ pub fn init_imposter_data(e: &mut Engine, this: Ptr, file: Ptr) {
                     crt::rtti::rt_dyn_cast(e, form, 0, CAST_FORM, CAST_REFERENCE, 0)
                 );
                 e.mem.set_u32(cast_slot.addr(), cast);
-                e.call(NODE_SET_ITEM, &args![node, cast_slot]);
+                typed_call!(
+                    crate::interface::FAMILY,
+                    0x0072_6c60,
+                    crate::interface::small_units::fn_00726c60(e, Ptr::new(node), cast_slot.addr())
+                );
             }
             if e.mem.u32(cast_slot.addr()) == 0 {
                 e.call(LIST_REMOVE_HEAD, &args![node]);
@@ -909,7 +2244,7 @@ pub fn blend_grass_list(e: &mut Engine, this: Ptr, weight: f32, source: Ptr, oth
 }
 
 // Typed from 004f7130
-pub fn copy_point(e: &mut Engine, this: Ptr, target: Ptr) -> Ptr {
+pub fn copy_region_point(e: &mut Engine, this: Ptr, target: Ptr) -> Ptr {
     let target = if target.is_null() {
         let block = allocate(e, POINT_SIZE);
         if block.is_null() {
@@ -978,6 +2313,80 @@ pub fn line_x_at_y(e: &mut Engine, first: Ptr, second: Ptr, y: f32) -> f32 {
         line_x::<f32>(e, first, second, y)
     } else {
         line_x::<f64>(e, first, second, y)
+    }
+}
+
+fn segments_intersect_at_precision<R: Real>(e: &mut Engine, points: [Ptr; 4]) -> bool {
+    if points.iter().any(|point| point.is_null()) {
+        return false;
+    }
+    let [p0, p1, p2, p3] = points;
+    let zero = R::narrow(e.global::<f64>(ZERO_DOUBLE));
+    let mut differences = [0; 4];
+    for (axis, second) in [false, true].into_iter().enumerate() {
+        let d1 = (R::load(point_coordinate(e, p1, second))
+            - R::load(point_coordinate(e, p0, second)))
+        .store();
+        let d2 = (R::load(point_coordinate(e, p2, second))
+            - R::load(point_coordinate(e, p3, second)))
+        .store();
+        differences[axis * 2] = d1;
+        differences[axis * 2 + 1] = d2;
+        let (high, low) = if R::load(d1) < zero {
+            (
+                point_coordinate(e, p0, second),
+                point_coordinate(e, p1, second),
+            )
+        } else {
+            (
+                point_coordinate(e, p1, second),
+                point_coordinate(e, p0, second),
+            )
+        };
+        let (first, last) = if R::load(d2) > zero {
+            (p3, p2)
+        } else {
+            (p2, p3)
+        };
+        if R::load(high) < R::load(point_coordinate(e, first, second)) {
+            return false;
+        }
+        if R::load(low) > R::load(point_coordinate(e, last, second)) {
+            return false;
+        }
+    }
+    let [dx1, dx2, dy1, dy2] = differences.map(R::load);
+    let ex =
+        (R::load(point_coordinate(e, p0, false)) - R::load(point_coordinate(e, p2, false))).store();
+    let ey =
+        (R::load(point_coordinate(e, p0, true)) - R::load(point_coordinate(e, p2, true))).store();
+    let ex = R::load(ex);
+    let ey = R::load(ey);
+    let denominator = R::load((dy1 * dx2 - dx1 * dy2).store());
+    let first = R::load((dx1 * ey - dy1 * ex).store());
+    let second = R::load((dy2 * ex - dx2 * ey).store());
+    if denominator == zero {
+        return true;
+    }
+    for numerator in [second, first] {
+        if denominator > zero {
+            if numerator < zero || denominator < numerator {
+                return false;
+            }
+        } else if numerator > zero || denominator > numerator {
+            return false;
+        }
+    }
+    true
+}
+
+// Typed from 004f7310
+pub fn segments_intersect(e: &mut Engine, p0: Ptr, p1: Ptr, p2: Ptr, p3: Ptr) -> bool {
+    let points = [p0, p1, p2, p3];
+    if native::float_precision() {
+        segments_intersect_at_precision::<f32>(e, points)
+    } else {
+        segments_intersect_at_precision::<f64>(e, points)
     }
 }
 

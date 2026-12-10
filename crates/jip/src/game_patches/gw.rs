@@ -71,10 +71,9 @@ pub const UPDATE_TIME_GLOBALS: WrapSlot = WrapSlot::new(Owner::Jip, 0x0086_7a40)
 /// G113's seams: the region's incidental (`RDSI`) and battle (`RDSB`) media set ids read.
 pub const MEDIA_SET_ID: SiteSlot = SiteSlot::new(Owner::Jip, 0x004f_49ab);
 pub const BATTLE_MEDIA_SET_ID: SiteSlot = SiteSlot::new(Owner::Jip, 0x004f_49d2);
-/// G113's wraps: `MediaLocationController`'s list pick (`00595560`) and
-/// `TESRegionDataSound::GetMediaSetBattle` (`004f4f90`, the vtable word `0x1023DD8` holds).
+/// G113's list-pick wrap and battle-pick entry seam.
 pub const PICK_MEDIA_SET: WrapSlot = WrapSlot::new(Owner::Jip, 0x0059_5560);
-pub const PICK_BATTLE_MEDIA_SET: WrapSlot = WrapSlot::new(Owner::Jip, 0x004f_4f90);
+pub const PICK_BATTLE_MEDIA_SET: SiteSlot = SiteSlot::new(Owner::Jip, 0x004f_4f90);
 /// D05's wrap: the sound file picker `BSWin32Audio::PickSoundFileFromFolder` holds
 /// (`005e3630`).
 pub const PICK_SOUND_FILE: WrapSlot = WrapSlot::new(Owner::Jip, 0x005e_3630);
@@ -111,6 +110,7 @@ pub const AREA: Area = Area {
         FULLY_SEEN.addr(),
         MEDIA_SET_ID.addr(),
         BATTLE_MEDIA_SET_ID.addr(),
+        PICK_BATTLE_MEDIA_SET.addr(),
         CUSTOM_INI.addr(),
         SOUND_REQUEST.addr(),
         SOURCE_SOUND.addr(),
@@ -119,7 +119,6 @@ pub const AREA: Area = Area {
     fix_wraps: &[
         UPDATE_TIME_GLOBALS.addr(),
         PICK_MEDIA_SET.addr(),
-        PICK_BATTLE_MEDIA_SET.addr(),
         PICK_SOUND_FILE.addr(),
         SET_FREQUENCY.addr(),
         GET_FREQUENCY.addr(),
@@ -175,7 +174,7 @@ fn install_fixes(e: &mut Engine) {
     e.on_site(MEDIA_SET_ID, media_set_id);
     e.on_site(BATTLE_MEDIA_SET_ID, media_set_id);
     e.wrap(PICK_MEDIA_SET, pick_media_set);
-    e.wrap(PICK_BATTLE_MEDIA_SET, pick_battle_media_set);
+    e.on_site(PICK_BATTLE_MEDIA_SET, pick_battle_media_set);
     e.wrap(PICK_SOUND_FILE, pick_sound_file);
     e.on_site(CUSTOM_INI, custom_ini);
     e.on_site(SOUND_REQUEST, sound_request);
@@ -579,13 +578,13 @@ const MEDIA_SET_TYPE: u8 = 0x6f;
 /// one of the others (the second with two; else `GetRandomUInt(count - 1)` picks among the second
 /// to the last) swaps places with the first, so the one played last is never picked next. The
 /// first id's form answers when it is a media set, else 0. Without the fixes: the exe's function.
-fn pick_battle_media_set(e: &mut Engine, w: &[u32]) -> Ret {
+fn pick_battle_media_set(e: &mut Engine, w: &[u32]) -> Option<u32> {
     if e.jip_patches() & jip_patches::FIXES == 0 {
-        return e.call_next(PICK_BATTLE_MEDIA_SET.addr(), w);
+        return None;
     }
     let head = w[0].wrapping_add(0x18);
     if e.mem.u32(head) == 0 {
-        return Ret::default();
+        return Some(0);
     }
     let mut others = 0u32;
     let mut node = e.mem.u32(head + 4);
@@ -609,9 +608,9 @@ fn pick_battle_media_set(e: &mut Engine, w: &[u32]) -> Ret {
     }
     let form = crate::cosave::lookup_form(e, e.mem.u32(head));
     if form == 0 || e.mem.u8(form + 4) != MEDIA_SET_TYPE {
-        return Ret::default();
+        return Some(0);
     }
-    form.into_ret()
+    Some(form)
 }
 
 /// The game's flag that the folder lists are to be built (`011acdf9`, JIP's "invalidate"); the

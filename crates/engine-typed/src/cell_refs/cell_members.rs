@@ -88,9 +88,7 @@ const CELL_WIDTH: u32 = 0x0101_7a10;
 /// `TESObjectCELL::GetRegionList` (`thiscall(cell, create)`), whose list starts at +4.
 const CELL_GET_REGION_LIST: u32 = 0x0054_7110;
 const REGION_LIST_HEAD: u32 = 4;
-/// `TESRegionDataList::Find` (`thiscall(list, type)`), and the region data's priority byte (+6,
-/// `thiscall(data)`).
-const REGION_DATA_LIST_FIND: u32 = 0x004f_35b0;
+/// The region data's priority byte (+6, `thiscall(data)`).
 const REGION_DATA_PRIORITY: u32 = 0x005b_b4d0;
 /// The region data's virtual slots: its type (0x10) and whether it is enabled (0x20).
 const SLOT_DATA_TYPE: u32 = 0x10;
@@ -414,9 +412,11 @@ pub fn scale_based_on_location(
             0x0096_11e0,
             ai::actor_frame::word_at_18(e, Ptr::new(region))
         );
-        let data = e
-            .call(REGION_DATA_LIST_FIND, &args![data_list, data_type])
-            .u32();
+        let data = typed_call!(
+            forms::FAMILY,
+            0x004f_35b0,
+            forms::region::find_data(e, Ptr::new(data_list), data_type)
+        );
         if data == 0 || !e.vcall(data, SLOT_DATA_ENABLED, &args![]).bool() {
             node = node_next(e, node);
             continue;

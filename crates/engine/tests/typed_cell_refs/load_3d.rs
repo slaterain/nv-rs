@@ -53,6 +53,11 @@ const BASE_FORM_NOT_CULLED: u32 = 0x011c_a240;
 const BASE_FORM_CULLED: [u32; 2] = [0x011c_a220, 0x011c_a250];
 const HEALTH_LEFT_ALONE: u32 = 0x0101_2060;
 const RANDOM_DIVISOR: u32 = 0x0101_7a40;
+const PLAYER: u32 = 0x011d_ea3c;
+const PLAYER_REGIONS: u32 = 0x764;
+const REGION_DATA: u32 = 0x18;
+const IMPOSTER_LIST: u32 = 8;
+const DATA_TYPE_FN: u32 = SLOT_FN + 0x1000;
 
 /// What a seed picks for a callee's answer.
 #[derive(Clone, Copy)]
@@ -187,8 +192,6 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x006c_0c30, false, NONE),
     (0x00ba_91a0, false, NONE),
     (0x0056_4f00, false, BOOL),
-    (0x004f_2640, false, BOOL),
-    (0x004f_24e0, false, NONE),
     (0x00ad_8ce0, false, BOOL),
     (0x00ad_8f20, false, NONE),
     (0x0040_77c0, false, SELDOM), // temporary
@@ -230,6 +233,7 @@ const MEMBERS: &[(u32, u32, &[Pick])] = &[
     (0x0056_7400, 0x0043_a2b0, FLOATS), // the scale: the reference's and its base form's
     (0x0056_59f0, 0x0044_0490, NONE), // InitAnimation
     (0x0056_5050, 0x00ba_91a0, BOOL), // the extra data 0x92's flag 4
+    (0x004f_2640, 0x0056_4f00, BOOL),
 ];
 /// The extra data list's lookup by type: the face (type 0x8f) its drawn answer, the extra data 0x92
 /// the object kept at the answer word of `00565050`.
@@ -476,7 +480,7 @@ fn vtable(e: &mut Engine, own: &[(u32, u32)]) -> u32 {
 fn node(e: &mut Engine, d: &mut Draw, vt: u32) -> u32 {
     let n = object(e, vt);
     answer(e, n, 0xc, if d.next(5) == 0 { 0 } else { n });
-    answer(e, n, 0x10, [0, 1, 0x100][d.next(3) as usize]);
+    answer(e, n, 0x10, if d.next(3) == 0 { 0 } else { n });
     n
 }
 
@@ -718,6 +722,30 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
     e.mem.set_u32(answer_at(0x0041_f810), lit);
     let water = reference_list(e, &mut d, vt);
     e.mem.set_u32(answer_at(0x0041_f7e0), water);
+    const REGION_LIST_SIZE: u32 = 12;
+    let player = e.mem.alloc(PLAYER_REGIONS + REGION_LIST_SIZE);
+    let regions = player + PLAYER_REGIONS;
+    let region = e.mem.alloc(REGION_DATA + 4);
+    let data_node = e.mem.alloc(8);
+    const NODE_SIZE: u32 = 8;
+    let data = e.mem.alloc(IMPOSTER_LIST + NODE_SIZE);
+    let form_node = data + IMPOSTER_LIST;
+    let data_vtable = e.mem.alloc(0x14);
+    e.mem.set_u32(data_vtable + 0x10, DATA_TYPE_FN);
+    e.register(DATA_TYPE_FN, |_, _| ret(8));
+    e.mem.set_u32(data, data_vtable);
+    e.mem.set_u32(
+        form_node,
+        if e.mem.u32(answer_at(0x004f_2640)) & 0xff != 0 {
+            r
+        } else {
+            tes
+        },
+    );
+    e.mem.set_u32(data_node, data);
+    e.mem.set_u32(region + REGION_DATA, data_node);
+    e.mem.set_u32(regions + 4, region);
+    e.set_global(PLAYER, player);
     r
 }
 
@@ -781,6 +809,7 @@ fn tes_object_refr_load_3d() {
     Diff::new(entry!(0x0056_b2d0, cell_refs::load_3d::load_3d(u32, u8) -> u32))
         .family(&CELL_REFS)
         .family(&leaf::LEAVES)
+        .goes_by_address(&[0x004f_2640, 0x004f_24e0])
         .goes_by_address(BY_ADDRESS)
         .goes_by_address(INIT_ANIMATION_TYPED)
         .inputs(&[

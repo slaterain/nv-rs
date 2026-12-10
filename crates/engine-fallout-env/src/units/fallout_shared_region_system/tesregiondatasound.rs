@@ -644,6 +644,11 @@ pub fn tes_region_data_sound_get_media_set_battle(
     e: &mut Engine,
     this: Ptr<TESRegionDataSound>,
 ) -> Ptr {
+    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+        if let Some(media) = e.site(0x004f_4f90, &[this.addr()]) {
+            return Ptr::new(media);
+        }
+    }
     let list = battle_list(this);
     if list == 0 || list_item(e, list) == 0 {
         return Ptr::NULL;

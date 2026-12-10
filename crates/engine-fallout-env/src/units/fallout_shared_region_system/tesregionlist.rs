@@ -279,7 +279,8 @@ pub fn tes_region_list_get_derived_data(
         e.call(REGION_POINT_SET_X_0052CE20, &args![local, x]);
         let y = x87_quiet_bits(e.mem.u32(point.addr().wrapping_add(4)));
         e.call(REGION_POINT_SET_Y_004F5D90, &args![local, y]);
-        fn_004f6850(e, this, kind, local.addr(), worldspace)
+        e.call(0x004f_6850, &args![this, kind, local, worldspace])
+            .u32()
     })
 }
 
