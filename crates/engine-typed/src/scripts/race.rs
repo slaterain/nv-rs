@@ -241,7 +241,7 @@ pub fn race_destructor(e: &mut Engine, this: Ptr) {
 // Typed from 00610470
 /// The `TESRace` scalar deleting destructor (slot +0x10 of its vtable): runs
 /// [`race_destructor`] on `this`, then frees `this` with `00401030` when bit 0 of `flags` is set.
-/// Returns `this`. `__thiscall`, `RET 4`.
+/// Returns `this`. `thiscall`, `RET 4`.
 pub fn race_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x0061_04c0, race_destructor(e, this));
     if flags & 1 != 0 {

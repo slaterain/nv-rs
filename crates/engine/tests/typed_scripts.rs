@@ -4247,6 +4247,7 @@ fn scripts_say_to_says_or_runs_the_line() {
             .set_u32(speaker + 0x68, if mode == 5 { 0 } else { process });
         e.mem.set_u32(target_object + 0x68, process);
         e.mem.set_u32(speaker + 0x28, u32::from(mode == 2));
+        let result = dialogue_common(e, [target, 0x8800, 1, fourth, 0], parse, actor);
         if mode == 3 {
             e.register(D_PROCESS_TYPE, |_, _| 1u32.into_ret());
         }
@@ -4254,7 +4255,6 @@ fn scripts_say_to_says_or_runs_the_line() {
             e.register(D_ESSENTIAL, |_, _| 1u32.into_ret());
             e.register(D_ACTOR_STATE, |_, _| 6u32.into_ret());
         }
-        let result = dialogue_common(e, [target, 0x8800, 1, fourth, 0], parse, actor);
         if can_speak {
             e.register_double(D_REFR_OBJECT, move |_, _| object.into_ret());
         }
@@ -4307,6 +4307,9 @@ fn scripts_say_handler_runs_or_says() {
         if speaks {
             e.register(SPEAKER_SLOTS + 0x1d0, |_, _| 1u32.into_ret());
         }
+        e.map(D_MINUS_ONE, 0x1000);
+        e.set_global(D_MINUS_ONE, (-1.0f32).to_bits());
+        let result = dialogue_common(e, [topic, 1, reference, int_b, 0], parse, actor);
         e.register_double(D_PROCESS_TYPE, move |_, _| process_type.into_ret());
         if sleeping {
             e.register(D_SLEEPING, |_, _| 1u32.into_ret());
@@ -4315,9 +4318,6 @@ fn scripts_say_handler_runs_or_says() {
             e.register(D_ESSENTIAL, |_, _| 1u32.into_ret());
             e.register(D_ACTOR_STATE, |_, _| 6u32.into_ret());
         }
-        e.map(D_MINUS_ONE, 0x1000);
-        e.set_global(D_MINUS_ONE, (-1.0f32).to_bits());
-        let result = dialogue_common(e, [topic, 1, reference, int_b, 0], parse, actor);
         if mode == 5 {
             e.register_double(D_CREATE_REFERENCE, move |_, _| speaker.into_ret());
         }

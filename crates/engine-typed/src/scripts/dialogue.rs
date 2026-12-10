@@ -36,7 +36,7 @@ const STOP_CURRENT_DIALOGUE: u32 = 0x0093_4250;
 /// `MobileObject::GetCurrentProcessType` (engine map), `thiscall`.
 const GET_CURRENT_PROCESS_TYPE: u32 = 0x0093_1850;
 /// `0057bd60`: `thiscall` on an actor, one word (the other actor).
-const ACTOR_WITH_OTHER_0057BD60: u32 = 0x0057_bd60;
+const TURN_ACTORS_TO_EACH_OTHER: u32 = 0x0057_bd60;
 /// `PlayerCharacter::IsSleepingorResting` (engine map), `thiscall`.
 const IS_SLEEPING_OR_RESTING: u32 = 0x0094_df60;
 /// The player (`PlayerCharacter *`) global.
@@ -44,7 +44,7 @@ const PLAYER: u32 = 0x011d_ea3c;
 /// `Actor::GetEssential` (engine map), `thiscall`, `bool`.
 const ACTOR_GET_ESSENTIAL: u32 = 0x0087_f3d0;
 /// `004f8960`: `thiscall` on an actor, a word result compared with 6.
-const ACTOR_STATE_004F8960: u32 = 0x004f_8960;
+const ACTOR_PACKAGE_STATE: u32 = 0x004f_8960;
 /// `TESTopic::CreateDialogueItem` (engine map), `thiscall`, five words.
 const CREATE_DIALOGUE_ITEM: u32 = 0x0061_b320;
 /// `DialogueItem::FirstResponse` (engine map), `thiscall`.
@@ -58,7 +58,7 @@ const ACTOR_PLUS_44: u32 = 0x005d_43c0;
 /// `Script::SetActionFlag` (engine map), `cdecl`, three words.
 const SCRIPT_SET_ACTION_FLAG: u32 = 0x005a_c750;
 /// `005e3fa0`: `thiscall` on the reference, returns an object with a vtable.
-const REFR_OBJECT_005E3FA0: u32 = 0x005e_3fa0;
+const REFERENCE_OBJECT: u32 = 0x005e_3fa0;
 /// `TESObjectREFR::SetSayToTopic` (engine map), `thiscall`, one word.
 const SET_SAY_TO_TOPIC: u32 = 0x0057_ad20;
 /// `TESObjectREFR::SetSayToTopicInfo` (engine map), `thiscall`, one word.
@@ -83,8 +83,8 @@ const SET_TEMPORARY: u32 = 0x0048_4490;
 const SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
 const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
 
-/// `00952830` (`playercharacter.cpp`; `ECX` = the player, three stack words).
-const PLAYER_00952830: u32 = 0x0095_2830;
+/// `00952830` (the player character's; `ECX` = the player, three stack words).
+const PLAYER_SCRIPT_VALUE: u32 = 0x0095_2830;
 
 /// The two handlers' shared body: the actor `thisObj` is (by `__RTDynamicCast`), unless one of
 /// its checks (`00440da0`, `00440d80`, virtual slot `0x360`) is true, evaluates its package with
@@ -156,7 +156,7 @@ pub fn say_to(e: &mut Engine, a: ScriptArgs) -> bool {
     } else if this_obj != 0 {
         let mut speaks = e.vcall(this_obj, 0x1d0, &args![]).u32() != 0;
         if !speaks && e.vcall(this_obj, 0xfc, &args![]).bool() {
-            let object = e.call(REFR_OBJECT_005E3FA0, &args![this_obj]).u32();
+            let object = e.call(REFERENCE_OBJECT, &args![this_obj]).u32();
             speaks = e.vcall(object, 0x1d0, &args![]).u32() != 0;
         }
         if speaks {
@@ -220,7 +220,7 @@ fn say_to_actor(
             e.vcall(process, 0x648, &args![0u32]);
             let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, target));
             e.vcall(process, 0x628, &args![speaker]);
-            e.call(ACTOR_WITH_OTHER_0057BD60, &args![target, speaker]);
+            e.call(TURN_ACTORS_TO_EACH_OTHER, &args![target, speaker]);
         }
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, speaker));
         e.vcall(process, 0x648, &args![0u32]);
@@ -235,7 +235,7 @@ fn say_to_actor(
         run_at_once = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) != 0;
     }
     if !run_at_once && e.call(ACTOR_GET_ESSENTIAL, &args![speaker]).bool() {
-        run_at_once = e.call(ACTOR_STATE_004F8960, &args![speaker]).u32() == 6;
+        run_at_once = e.call(ACTOR_PACKAGE_STATE, &args![speaker]).u32() == 6;
     }
 
     if run_at_once {
@@ -259,7 +259,7 @@ fn say_to_actor(
             );
         }
     } else {
-        e.call(ACTOR_WITH_OTHER_0057BD60, &args![speaker, target]);
+        e.call(TURN_ACTORS_TO_EACH_OTHER, &args![speaker, target]);
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, speaker));
         e.vcall(
             process,
@@ -429,7 +429,7 @@ pub fn fn_005c8a50(e: &mut Engine, a: ScriptArgs) -> bool {
                         typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) != 0;
                 }
                 if !run_at_once && e.call(ACTOR_GET_ESSENTIAL, &args![actor]).bool() {
-                    run_at_once = e.call(ACTOR_STATE_004F8960, &args![actor]).u32() == 6;
+                    run_at_once = e.call(ACTOR_PACKAGE_STATE, &args![actor]).u32() == 6;
                 }
                 if run_at_once {
                     let item = e
@@ -484,7 +484,7 @@ pub fn fn_005c8a50(e: &mut Engine, a: ScriptArgs) -> bool {
         } else {
             let mut speaks = e.vcall(this_obj, 0x1d0, &args![]).u32() != 0;
             if !speaks && e.vcall(this_obj, 0xfc, &args![]).bool() {
-                let object = e.call(REFR_OBJECT_005E3FA0, &args![this_obj]).u32();
+                let object = e.call(REFERENCE_OBJECT, &args![this_obj]).u32();
                 speaks = e.vcall(object, 0x1d0, &args![]).u32() != 0;
             }
             if speaks {
@@ -512,6 +512,6 @@ pub fn player_command(e: &mut Engine, a: ScriptArgs) -> bool {
         return false;
     };
     let player: u32 = e.global(PLAYER);
-    e.call(PLAYER_00952830, &args![player, value, 1u32, 0u32]);
+    e.call(PLAYER_SCRIPT_VALUE, &args![player, value, 1u32, 0u32]);
     true
 }

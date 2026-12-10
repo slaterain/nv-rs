@@ -6743,6 +6743,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0059_3fbc, "scripts"),
         (0x0059_49d4, "scripts"),
         (0x005a_cb9d, "scripts"),
+        (0x005b_46aa, "scripts"),
+        (0x0060_f4a9, "scripts"),
         (0x005a_c763, "script_lines"),
         (0x005a_c782, "script_lines"),
         (0x005a_c78a, "script_lines"),
