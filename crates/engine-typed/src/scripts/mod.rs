@@ -35,6 +35,7 @@ use engine_core::{entry, AbiFn};
 
 pub mod expression;
 pub mod numbers;
+pub mod quest_records;
 pub mod run;
 pub mod run_manager;
 pub mod value;
@@ -107,5 +108,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_2550, run_manager::manager_clear(Ptr)),
         entry!(0x005e_2870, run_manager::swap_script_variable(Ptr)),
         entry!(0x005e_2a20, run_manager::script_variable_load(Ptr, Ptr)),
+        entry!(0x0060_f240, quest_records::stage_data_construct(Ptr) -> Ptr),
+        entry!(0x0060_f260, quest_records::stage_cleanup(Ptr)),
+        entry!(0x0060_f2c0, quest_records::stage_find_item(Ptr, u8) -> u32),
+        entry!(0x0060_f3a0, quest_records::stage_clear_item_list(Ptr)),
+        entry!(
+            0x0060_f410,
+            quest_records::stage_item_deleting_destructor(Ptr, u32) -> Ptr
+        ),
+        entry!(0x0060_f5f0, quest_records::stage_item_destructor(Ptr)),
+        entry!(0x0060_ff70, quest_records::quest_target_construct(Ptr) -> Ptr),
+        entry!(0x0060_ffe0, quest_records::quest_target_destructor(Ptr)),
     ]
 }

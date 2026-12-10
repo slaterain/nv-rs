@@ -21,7 +21,7 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
-use engine_typed::scripts::{self, expression, numbers, run_manager, value};
+use engine_typed::scripts::{self, expression, numbers, quest_records, run_manager, value};
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
 /// CRT's SSE2 switch.
@@ -1488,6 +1488,224 @@ fn scripts_script_variable_load_reads_slsd() {
         e.register(0x0047_2890, |_, _| Ret::default());
         e.register(0x0040_1680, |e, a| e.mem.u32(a[0] + 4).into_ret());
         vec![this, file]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The quest records' small members ----------------------------------------------------------
+
+/// A list of (item, next) nodes, the last next 0; an empty list is 0.
+fn nodes(e: &mut Engine, items: &[u32]) -> u32 {
+    let mut next = 0;
+    for item in items.iter().rev() {
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, *item);
+        e.mem.set_u32(node + 4, next);
+        next = node;
+    }
+    next
+}
+
+/// Doubles for the list walk: the leaves (`006815c0`, `008256d0`, `00726070`) are the real native
+/// ones, so a node is (item, next) as in the game. Removing the head copies the next node's
+/// words into it.
+fn list_doubles(e: &mut Engine) {
+    e.register(0x0063_f7b0, |e, a| {
+        let next = e.mem.u32(a[0] + 4);
+        let (item, after) = if next == 0 {
+            (0, 0)
+        } else {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + 4, after);
+        Ret::default()
+    });
+}
+
+/// A stage (0x20 bytes, its item list at +4) whose list holds `items`.
+fn stage_with_items(e: &mut Engine, items: &[u32]) -> u32 {
+    let stage = e.mem.alloc(0x20);
+    list_doubles(e);
+    e.register(0x0071_7e50, |_, a| (a[0] + 4).into_ret());
+    let list = nodes(e, items);
+    e.mem.set_u32(stage + 4, list);
+    stage
+}
+
+/// A stage item (0x74 bytes) whose first byte is `byte` and whose log date is `log_date`.
+fn stage_item(e: &mut Engine, byte: u8, log_date: u32) -> u32 {
+    let item = e.mem.alloc(0x74);
+    e.mem.set_u8(item, byte);
+    e.mem.set_u32(item + 0x68, log_date);
+    item
+}
+
+/// The stand-ins the stage item destructor reaches, and its two globals' page.
+fn destructor_doubles(e: &mut Engine) {
+    e.map(0x011c_b000, 0x1000);
+    for addr in [
+        0x0040_37f0,
+        0x007b_3fa0,
+        0x005a_a1a0,
+        0x0068_08b0,
+        0x0040_1030,
+        0x0046_ffb0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+}
+
+#[test]
+fn scripts_stage_data_construct_zeroes_two_bytes() {
+    Diff::new(entry!(
+        0x0060f240,
+        quest_records::stage_data_construct(Ptr<_>) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let this = e.mem.alloc(4);
+        e.mem.set_u32(this, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_cleanup_clears_the_list_and_the_member() {
+    Diff::new(entry!(0x0060f260, quest_records::stage_cleanup(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            destructor_doubles(e);
+            let items: Vec<u32> = match case.word(0) {
+                0 => vec![],
+                1 => vec![stage_item(&mut *e, 1, 0), 0],
+                _ => vec![stage_item(&mut *e, 2, 0), stage_item(&mut *e, 0, 0)],
+            };
+            e.register(0x005d_c980, |e, a| {
+                (0xffff_ff00 | u32::from(e.mem.u8(a[0]))).into_ret()
+            });
+            vec![stage_with_items(e, &items)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_stage_finds_the_first_item_with_the_byte() {
+    Diff::new(entry!(
+        0x0060f2c0,
+        quest_records::stage_find_item(Ptr<_>, u8) -> u32
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[1, 2, 3]), Input::Word])
+    .setup(|e, case| {
+        list_doubles(e);
+        e.register(0x0071_7e50, |_, a| (a[0] + 4).into_ret());
+        e.register(0x005d_c980, |e, a| {
+            (0xffff_ff00 | u32::from(e.mem.u8(a[0]))).into_ret()
+        });
+        let count = case.word(0);
+        let items: Vec<u32> = (0..count).map(|i| stage_item(e, i as u8, 0)).collect();
+        let stage = e.mem.alloc(0x20);
+        let list = nodes(e, &items);
+        e.mem.set_u32(stage + 4, list);
+        vec![stage, case.word(1) & 0xff]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_clear_item_list_deletes_every_item() {
+    Diff::new(entry!(
+        0x0060f3a0,
+        quest_records::stage_clear_item_list(Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        destructor_doubles(e);
+        let items: Vec<u32> = match case.word(0) {
+            0 => vec![],
+            1 => vec![stage_item(e, 1, 0), 0, stage_item(e, 2, 0)],
+            _ => vec![0, stage_item(e, 3, 0)],
+        };
+        vec![stage_with_items(e, &items)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x0060f410,
+        quest_records::stage_item_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1]), Input::Word])
+    .setup(|e, case| {
+        destructor_doubles(e);
+        let log_date = if case.word(0) != 0 { e.mem.alloc(4) } else { 0 };
+        vec![stage_item(e, 7, log_date), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_destructor_destroys_its_parts() {
+    Diff::new(entry!(
+        0x0060f5f0,
+        quest_records::stage_item_destructor(Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        destructor_doubles(e);
+        let log_date = if case.word(0) != 0 { e.mem.alloc(4) } else { 0 };
+        vec![stage_item(e, 0, log_date)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_quest_target_constructs_and_destroys() {
+    Diff::new(entry!(
+        0x0060ff70,
+        quest_records::quest_target_construct(Ptr<_>) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        e.register(0x0068_0890, |_, _| Ret::default());
+        e.register(0x006f_48b0, |_, _| Ret::default());
+        let target = e.mem.alloc(0x48);
+        e.mem.set_u32(target, case.word(0));
+        e.mem.set_u32(target + 0xc, case.word(0));
+        vec![target]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0060ffe0,
+        quest_records::quest_target_destructor(Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        e.register(0x006f_4930, |_, _| Ret::default());
+        e.register(0x0068_08b0, |_, _| Ret::default());
+        vec![e.mem.alloc(0x48)]
     })
     .run()
     .assert_same();
