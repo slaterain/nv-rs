@@ -12828,6 +12828,15 @@ fn roulette_render_diff() {
     .assert_same();
 }
 
+/// The click's world: the menu betting (state 4) with the bet list, counters and chips of
+/// [`put_roulette_bets`].
+fn put_roulette_click(e: &mut Engine, words: &[u32]) {
+    put_roulette_bets(e, words);
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x28, 4); // eRouletteState
+    e.mem.set_u32(menu + 0x3fe4, 9); // iNumBetsSet
+}
+
 /// The chip text's world: the menu's fields, and `strlen` answering a short length so the padding
 /// loop writes inside the buffer.
 fn put_chip_text(e: &mut Engine, words: &[u32]) {
@@ -12932,6 +12941,32 @@ fn roulette_set_bet_chip_diff() {
         interface::roulette_menu::roulette_menu_set_bet_chip(Ptr)
     ))
     .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_roulette_menu)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c870,
+        interface::roulette_menu::roulette_menu_do_click(Ptr, u32, u32)
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::BetClick, Arg::Word],
+        ROULETTE_CALLEES,
+        &[
+            0x007b_9480,
+            0x007b_ed70,
+            0x007b_f150,
+            0x007b_f390,
+            0x007b_f480,
+            0x007b_f530,
+            0x007b_f670,
+            0x007b_f840,
+        ],
+        put_roulette_click,
+    )
+    .max_calls(3000)
     .run()
     .assert_same();
 }

@@ -81,6 +81,7 @@ const CURRENT_BET: u32 = 0x3fe8;
 const TOTAL_BET: u32 = 0x3fec;
 const CHIP_COUNT: u32 = 0x3ff0;
 const MAX_BET: u32 = 0x4000;
+const MIN_BET: u32 = 0x3ffc;
 const CURSOR_X: u32 = 0x3fd4;
 const CURSOR_Y: u32 = 0x3fd8;
 const VALID_RADIUS: u32 = 0x3f94;
@@ -161,6 +162,8 @@ const SPRINTF_S: u32 = 0x0040_6d00;
 const MENU_TRAIT: u32 = 0x011d_a870;
 /// The menu sounds (`.rdata`): bet, remove, change, spin, win, invalid and refuse.
 const SOUND_BET: u32 = 0x0107_6324;
+const SOUND_REMOVE: u32 = 0x0107_6294;
+const SOUND_CHANGE: u32 = 0x0107_627c;
 const MODEL_LOADER_RELEASE: u32 = 0x0045_a5e0;
 /// The CRT string helpers: `strcpy_s` (`00406d30`), `strlen` (`0044a670`).
 const STRCPY_S: u32 = 0x0040_6d30;
@@ -188,8 +191,10 @@ const CURSOR_MODEL_PATH: u32 = 0x0107_5ff8;
 const SHADOW_SUFFIX: u32 = 0x0107_0944;
 const CURSOR_FADE_LEAVE: u32 = 0x0104_ef80;
 const RESTING_HEIGHT: u32 = 0x0102_caf8;
-/// `00944460` (`cdecl`, two words: a random number in a range).
+/// `00944460` (`cdecl`, two words: a random number in a range) and
+/// `MiscStatManager::Increment` (`004d5c60`, `cdecl`).
 const RANDOM: u32 = 0x0094_4460;
+const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
 /// `0043c490` (a node's local translation) and `004a0c90` (`RET 4`: a rotation by an angle).
 const LOCAL_TRANSLATE: u32 = 0x0043_c490;
 
@@ -1084,6 +1089,230 @@ pub fn fn_007bf9e0(e: &mut Engine, this: Ptr) {
     });
 }
 
+// Translated from 007bc870
+/// `RouletteMenu::DoClick` (engine map, vtable; `RET 8`: a tile id and an unread tile).
+/// Only while betting (state 4). Id 3 places a bet where the cursor is (`GetBetIndex`,
+/// under the maximum, `SetBet`): the total shows, the bet is cut to what the maximum
+/// allows (hiding the place, raise and lower tiles), the clear and spin tiles show, and at
+/// ten bets the bet becomes 0. Id 4 removes the bet under the cursor (`RemoveBet`) with a
+/// sound, showing the total; with no bets left the spin and clear tiles hide, at nine all
+/// show again. Id 5 spins when there are bets (`007bf670`, the tiles hidden, state 1, misc
+/// stat 0x28). Id 6 raises and id 7 lowers the bet by its step (1, 5, 10, 25, 100; lowering
+/// rounds down to a step first), kept within the chips, the maximum and the minimum, the
+/// chip stack updated, a sound when it changed and the bet shown. Id 8 closes.
+pub fn roulette_menu_do_click(e: &mut Engine, this: Ptr, id: u32, _unused_2: u32) {
+    let base = this.addr();
+    if e.mem.u32(base.wrapping_add(STATE)) != 4 {
+        return;
+    }
+    match id.wrapping_sub(3) {
+        0 => {
+            let index = typed_call!(
+                super::FAMILY,
+                0x007b_f390,
+                roulette_menu_get_bet_index(e, this)
+            );
+            if (index as i32) >= 0x9f
+                || e.mem.u32(base.wrapping_add(TOTAL_BET)) >= e.mem.u32(base.wrapping_add(MAX_BET))
+                || !typed_call!(
+                    super::FAMILY,
+                    0x007b_ed70,
+                    roulette_menu_set_bet(e, this, index)
+                )
+            {
+                return;
+            }
+            let total = e.mem.u32(base.wrapping_add(TOTAL_BET));
+            show_number(e, TILES + 0x28, BET_TRAIT, total);
+            if e.mem
+                .u32(base.wrapping_add(TOTAL_BET))
+                .wrapping_add(e.mem.u32(base.wrapping_add(CURRENT_BET)))
+                >= e.mem.u32(base.wrapping_add(MAX_BET))
+            {
+                let bet = e
+                    .mem
+                    .u32(base.wrapping_add(MAX_BET))
+                    .wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)));
+                e.mem.set_u32(base.wrapping_add(CURRENT_BET), bet);
+                show_number(e, TILES, BET_TRAIT, bet);
+                for index in [3u32, 6, 7] {
+                    tile_alpha(e, index, HIDDEN_ALPHA);
+                }
+            }
+            for index in [4u32, 5] {
+                tile_alpha(e, index, CURSOR_FADE);
+            }
+            if e.mem.u32(base.wrapping_add(CURRENT_BET)) == 0 {
+                for index in [3u32, 7] {
+                    tile_alpha(e, index, HIDDEN_ALPHA);
+                }
+            }
+            if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) == 10 {
+                e.mem.set_u32(base.wrapping_add(CURRENT_BET), 0);
+                show_number(e, TILES, BET_TRAIT, 0);
+                for index in [3u32, 6, 7] {
+                    tile_alpha(e, index, HIDDEN_ALPHA);
+                }
+            }
+        }
+        1 => {
+            let index = typed_call!(
+                super::FAMILY,
+                0x007b_f390,
+                roulette_menu_get_bet_index(e, this)
+            );
+            if (index as i32) >= 0x9f
+                || !typed_call!(
+                    super::FAMILY,
+                    0x007b_f150,
+                    roulette_menu_remove_bet(e, this, index)
+                )
+            {
+                return;
+            }
+            play_sound(e, SOUND_REMOVE);
+            let total = e.mem.u32(base.wrapping_add(TOTAL_BET));
+            show_number(e, TILES + 0x28, BET_TRAIT, total);
+            for index in [6u32, 3] {
+                tile_alpha(e, index, CURSOR_FADE);
+            }
+            let list = e.mem.u32(base.wrapping_add(BET_LIST));
+            if in_place::list_count(e, list) == 0 {
+                for index in [5u32, 4] {
+                    tile_alpha(e, index, HIDDEN_ALPHA);
+                }
+            }
+            if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) == 9 {
+                for index in [5u32, 4, 3, 6, 7, 8] {
+                    tile_alpha(e, index, CURSOR_FADE);
+                }
+            }
+        }
+        2 => {
+            let list = e.mem.u32(base.wrapping_add(BET_LIST));
+            if list == 0 || both_words_zero(e, list) {
+                return;
+            }
+            typed_call!(super::FAMILY, 0x007b_f670, fn_007bf670(e, this));
+            for index in [5u32, 4, 3, 6, 7, 8] {
+                tile_alpha(e, index, HIDDEN_ALPHA);
+            }
+            e.mem.set_u32(base.wrapping_add(STATE), 1);
+            e.call(MISC_STAT_INCREMENT, &args![0x28u32]);
+        }
+        3 => {
+            let previous = e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32;
+            let bet = e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32;
+            let step = if bet < 10 {
+                1
+            } else if bet < 0x28 {
+                5
+            } else if bet < 0x64 {
+                10
+            } else if bet < 0x1f4 {
+                0x19
+            } else {
+                0x64
+            };
+            e.mem.set_u32(
+                base.wrapping_add(CURRENT_BET),
+                bet.wrapping_add(step) as u32,
+            );
+            tile_alpha(e, 7, CURSOR_FADE);
+            finish_bet_change(e, this, previous, true);
+        }
+        4 => {
+            let previous = e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32;
+            let bet = e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32;
+            let lowered = if bet <= 10 {
+                bet.wrapping_sub(1)
+            } else {
+                let step = if bet <= 0x28 {
+                    5
+                } else if bet <= 0x64 {
+                    10
+                } else if bet <= 0x1f4 {
+                    0x19
+                } else {
+                    0x64
+                };
+                if bet % step != 0 {
+                    bet / step * step
+                } else {
+                    bet - step
+                }
+            };
+            e.mem
+                .set_u32(base.wrapping_add(CURRENT_BET), lowered as u32);
+            tile_alpha(e, 6, CURSOR_FADE);
+            finish_bet_change(e, this, previous, false);
+        }
+        5 => typed_call!(super::FAMILY, 0x007b_9480, roulette_menu_close(e)),
+        _ => {}
+    }
+}
+
+/// The end of `DoClick`'s raise (`raise`) and lower: the raise keeps the bet within the
+/// chips and the maximum (hiding the raise tile), the lower raises it to the minimum when
+/// that fits under the maximum and keeps it at least 0 (hiding the lower tile); the chip
+/// stack is updated unless ten bets are set; a changed bet plays its sound; the bet shows.
+fn finish_bet_change(e: &mut Engine, this: Ptr, previous: i32, raise: bool) {
+    let base = this.addr();
+    if raise {
+        if e.mem
+            .u32(base.wrapping_add(CURRENT_BET))
+            .wrapping_add(e.mem.u32(base.wrapping_add(TOTAL_BET)))
+            >= e.mem.u32(base.wrapping_add(CHIP_COUNT))
+        {
+            let bet = e
+                .mem
+                .u32(base.wrapping_add(CHIP_COUNT))
+                .wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)));
+            e.mem.set_u32(base.wrapping_add(CURRENT_BET), bet);
+            tile_alpha(e, 6, HIDDEN_ALPHA);
+        }
+        if e.mem
+            .u32(base.wrapping_add(TOTAL_BET))
+            .wrapping_add(e.mem.u32(base.wrapping_add(CURRENT_BET)))
+            >= e.mem.u32(base.wrapping_add(MAX_BET))
+        {
+            let bet = e
+                .mem
+                .u32(base.wrapping_add(MAX_BET))
+                .wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)));
+            e.mem.set_u32(base.wrapping_add(CURRENT_BET), bet);
+            tile_alpha(e, 6, HIDDEN_ALPHA);
+        }
+    } else {
+        if e.mem.u32(base.wrapping_add(CURRENT_BET)) <= e.mem.u32(base.wrapping_add(MIN_BET))
+            && e.mem
+                .u32(base.wrapping_add(MIN_BET))
+                .wrapping_add(e.mem.u32(base.wrapping_add(TOTAL_BET)))
+                < e.mem.u32(base.wrapping_add(MAX_BET))
+        {
+            let minimum = e.mem.u32(base.wrapping_add(MIN_BET));
+            e.mem.set_u32(base.wrapping_add(CURRENT_BET), minimum);
+            tile_alpha(e, 7, HIDDEN_ALPHA);
+        }
+        if (e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32) <= 0 {
+            e.mem.set_u32(base.wrapping_add(CURRENT_BET), 0);
+            tile_alpha(e, 7, HIDDEN_ALPHA);
+        }
+    }
+    if e.mem.u32(base.wrapping_add(NUM_BETS_SET)) != 10 {
+        typed_call!(
+            super::FAMILY,
+            0x007b_f840,
+            roulette_menu_set_bet_chip(e, this)
+        );
+    }
+    if previous != e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32 {
+        play_sound(e, SOUND_CHANGE);
+    }
+    let bet = e.mem.u32(base.wrapping_add(CURRENT_BET));
+    show_number(e, TILES, BET_TRAIT, bet);
+}
+
 /// This file's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -1102,6 +1331,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007b_ed30, roulette_menu_do_leave(Ptr, u32, u32)),
         entry!(0x007b_9480, roulette_menu_close()),
         entry!(0x007b_bcf0, fn_007bbcf0()),
+        entry!(0x007b_c870, roulette_menu_do_click(Ptr, u32, u32)),
         entry!(0x007b_ed70, roulette_menu_set_bet(Ptr, u32) -> bool),
         entry!(0x007b_f150, roulette_menu_remove_bet(Ptr, u32) -> bool),
         entry!(0x007b_f390, roulette_menu_get_bet_index(Ptr) -> u32),

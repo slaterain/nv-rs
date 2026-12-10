@@ -459,6 +459,8 @@ pub enum Arg {
     Object,
     /// Small numbers (a group, an index, a page, a healing option, a key): 0 to 5, 10 and -1.
     Small,
+    /// The roulette menu's click ids: place, remove, spin, raise, lower, close, and two outside.
+    BetClick,
     /// A small element count: 0 to 5 (a loop over it runs a few times).
     Count,
     /// The fade object's six groups.
@@ -517,6 +519,7 @@ const LIST_NODES: [u32; 5] = [
 const CODES: [u32; 3] = [CODE + 0x40, 0, CODE + 0x84];
 const OBJECTS_ONE: [u32; 1] = [ARENA + 3 * OBJECT];
 const SMALL: [u32; 8] = [0, 1, 2, 3, 4, 5, 0xa, 0xffff_ffff];
+const BET_CLICKS: [u32; 8] = [3, 4, 5, 6, 7, 8, 9, 2];
 const COUNTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const GROUPS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const EFFECTS: [u32; 2] = [ARENA + 50 * OBJECT, ARENA + 51 * OBJECT];
@@ -559,6 +562,7 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::Code => &CODES,
         Arg::Object => &OBJECTS_ONE,
         Arg::Small => &SMALL,
+        Arg::BetClick => &BET_CLICKS,
         Arg::Count => &COUNTS,
         Arg::ActorValue => &ACTOR_VALUES,
         Arg::StatsId => &STATS_IDS,
