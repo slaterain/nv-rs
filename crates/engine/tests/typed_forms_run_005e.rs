@@ -667,3 +667,61 @@ fn the_id_getters_read_their_members() {
         .run()
         .assert_same();
 }
+
+// ---- run_005e4970: the dismember skins ----
+
+const SET_BODY_PART_ENABLED: u32 = 0x005e_4810;
+
+#[test]
+fn slot_b4_result_is_moved_back_four_bytes() {
+    Diff::new(entry!(0x005e_4ab0, run_005e::slot_b4_moved(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0, 4, 0x1004])])
+        .setup(|e, case| {
+            let vtable = e.mem.alloc(0xb8);
+            e.mem.set_u32(vtable + 0xb4, 0x0300_0000);
+            let this = e.mem.alloc(4);
+            e.mem.set_u32(this, vtable);
+            e.register_double(0x0300_0000, {
+                let answer = case.word(0);
+                move |_, _| ret(answer)
+            });
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn show_body_part_enables_the_part_on_each_skin() {
+    Diff::new(entry!(0x005e_4970, run_005e::show_body_part(u32, u32)))
+        .inputs(&[Input::Of(&[0, 3, 14, 15, 100])])
+        .setup(|e, case| {
+            let vtable = e.mem.alloc(0x20);
+            e.mem.set_u32(vtable + 0xc, 0x7000_000c);
+            e.mem.set_u32(vtable + 0x18, 0x7000_0018);
+            let object = e.mem.alloc(4);
+            e.mem.set_u32(object, vtable);
+            let entry = e.mem.alloc(4);
+            e.mem.set_u32(entry, vtable);
+            let list = e.mem.alloc(0xc);
+            e.mem.set_u32(list, 2);
+            e.mem.set_u32(list + 4, 0);
+            e.mem.set_u32(list + 8, entry);
+            e.register_double(0x7000_000c, move |_, _| ret(list));
+            e.register(0x7000_0018, |_, a| ret(a[0] + 0x100));
+            e.register(0x0043_b480, |e, a| ret(e.mem.u32(a[0])));
+            e.register(0x0043_b4a0, |e, a| ret(e.mem.u32(a[0] + 4 + 4 * a[1])));
+            e.register(0x0043_fad0, |_, a| ret(a[0] + 1));
+            e.register_double(0x0065_3270, move |_, a| {
+                ret(if a[1] == object + 0x101 || a[1] == entry + 0x101 {
+                    0x5000
+                } else {
+                    0
+                })
+            });
+            e.register(SET_BODY_PART_ENABLED, |_, _| Ret::default());
+            vec![case.word(0), object]
+        })
+        .run()
+        .assert_same();
+}

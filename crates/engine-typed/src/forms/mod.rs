@@ -791,6 +791,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_3d80, run_005e::resolve_loaded_ids(Ptr, Ptr)),
         entry!(0x005e_3fa0, run_005e::explosion_id(Ptr) -> u32),
         entry!(0x005e_3fc0, run_005e::impact_set_id(Ptr) -> u32),
+        entry!(0x005e_4970, run_005e::show_body_part(u32, u32)),
+        entry!(0x005e_4ab0, run_005e::slot_b4_moved(Ptr) -> u32),
     ]
 }
 

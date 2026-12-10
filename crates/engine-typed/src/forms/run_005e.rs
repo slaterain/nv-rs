@@ -551,3 +551,59 @@ pub fn explosion_id(e: &mut Engine, this: Ptr) -> u32 {
 pub fn impact_set_id(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.u32(this.addr() + 0xa4)
 }
+
+/// `BSDismemberSkinInstance::SetBodyPartEnabled` (thiscall: the part word, the enabled byte).
+const SET_BODY_PART_ENABLED: u32 = 0x005e_4810;
+
+// Typed from 005e4ab0
+/// Asks `this` through slot 0xB4 (with a one-byte local, zero) and answers the result moved back
+/// 4 bytes (a base class at +4 cast to the whole object), or 0 for a null result.
+pub fn slot_b4_moved(e: &mut Engine, this: Ptr) -> u32 {
+    let result = e.with_stack(4, |e, flag| e.vcall(this.addr(), 0xb4, &args![flag]).u32());
+    if result != 0 {
+        result.wrapping_sub(4)
+    } else {
+        0
+    }
+}
+
+// Typed from 005e4970
+/// Shows one body part on an object's dismember skins (the part index, the object): the object's
+/// list (slot 0xC); for each entry while the index is below the list's count: the entry's slot
+/// 0x18 (the object's for a null entry), its key (`0043fad0`, 0 for a null result), the skin
+/// `00653270(011f49d8, key)`; when there is one, for `i` from 0 to 14 the part `i` enabled with the
+/// part itself (part + 100) or else both `i` and `i + 200` disabled, then `i * 1000` disabled.
+pub fn show_body_part(e: &mut Engine, part: u32, object: u32) {
+    let list = e.vcall(object, 0xc, &args![]).u32();
+    let mut index = 0u32;
+    while list != 0 && index < e.call(0x0043_b480, &args![list]).u32() {
+        let entry = if e.call(0x0043_b4a0, &args![list, index]).u32() != 0 {
+            let entry = e.call(0x0043_b4a0, &args![list, index]).u32();
+            e.vcall(entry, 0x18, &args![]).u32()
+        } else {
+            e.vcall(object, 0x18, &args![]).u32()
+        };
+        index += 1;
+        let key = if entry != 0 {
+            e.call(0x0043_fad0, &args![entry]).u32()
+        } else {
+            0
+        };
+        let skin = e.call(0x0065_3270, &args![0x011f_49d8u32, key]).u32();
+        if skin == 0 {
+            continue;
+        }
+        for i in 0..0xfu32 {
+            if i == part {
+                e.call(
+                    SET_BODY_PART_ENABLED,
+                    &args![skin, part.wrapping_add(100), 1u32],
+                );
+            } else {
+                e.call(SET_BODY_PART_ENABLED, &args![skin, i & 0xffff, 0u32]);
+                e.call(SET_BODY_PART_ENABLED, &args![skin, i + 200, 0u32]);
+            }
+            e.call(SET_BODY_PART_ENABLED, &args![skin, i * 1000, 0u32]);
+        }
+    }
+}
