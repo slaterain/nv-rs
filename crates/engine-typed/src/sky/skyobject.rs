@@ -1,37 +1,15 @@
 //! `SkyObject`, the base of the sky's parts: a vtable and the part's root node.
 
-use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-use super::FAMILY;
-use crate::{animation, crt, dispatch, draw_f, scene};
+use super::{pointer_get, pointer_make, pointer_set, FAMILY};
+use crate::{crt, dispatch, draw_f, scene};
 
 /// `SkyObject`'s vtable (`0104f0f8`).
 const SKY_OBJECT_VTABLE: u32 = 0x0104_f0f8;
 /// The two node flag setters `Initialize` calls with 1 (`004902f0`, `00635fe0`).
-const NODE_SET_FLAG_004902F0: u32 = 0x0049_02f0;
-const NODE_SET_FLAG_00635FE0: u32 = 0x0063_5fe0;
-
-/// `NiPointer<T>::get` on the pointer at `slot`.
-fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
-}
-
-fn pointer_init(e: &mut Engine, slot: u32) -> Ptr {
-    typed_call!(
-        animation::FAMILY,
-        0x0063_3c90,
-        animation::queued::pointer_init(e, Ptr::new(slot), Ptr::new(0))
-    )
-}
-
-fn pointer_assign(e: &mut Engine, slot: u32, object: u32) {
-    typed_call!(
-        scene::FAMILY,
-        0x0066_b0d0,
-        scene::helpers::pointer_assign(e, Ptr::new(slot), Ptr::new(object))
-    );
-}
+const NODE_SET_FLAG_FIRST: u32 = 0x0049_02f0;
+const NODE_SET_FLAG_SECOND: u32 = 0x0063_5fe0;
 
 fn pointer_destruct(e: &mut Engine, slot: u32) {
     typed_call!(
@@ -47,8 +25,8 @@ fn pointer_destruct(e: &mut Engine, slot: u32) {
 pub fn sky_object_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, SKY_OBJECT_VTABLE);
-    pointer_init(e, base + 4);
-    pointer_assign(e, base + 4, 0);
+    pointer_make(e, base + 4);
+    pointer_set(e, base + 4, 0);
     this
 }
 
@@ -57,7 +35,7 @@ pub fn sky_object_construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn sky_object_destructor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, SKY_OBJECT_VTABLE);
-    pointer_assign(e, base + 4, 0);
+    pointer_set(e, base + 4, 0);
     pointer_destruct(e, base + 4);
 }
 
@@ -78,11 +56,11 @@ pub fn sky_object_initialize(e: &mut Engine, this: Ptr, parent: u32) {
     } else {
         0
     };
-    pointer_assign(e, base + 4, node);
+    pointer_set(e, base + 4, node);
     let root = pointer_get(e, base + 4);
-    e.call(NODE_SET_FLAG_004902F0, &args![root, 1u32]);
+    e.call(NODE_SET_FLAG_FIRST, &args![root, 1u32]);
     let root = pointer_get(e, base + 4);
-    e.call(NODE_SET_FLAG_00635FE0, &args![root, 1u32]);
+    e.call(NODE_SET_FLAG_SECOND, &args![root, 1u32]);
     let root = pointer_get(e, base + 4);
     e.vcall(parent, 0xdc, &args![root, 1u32]);
 }

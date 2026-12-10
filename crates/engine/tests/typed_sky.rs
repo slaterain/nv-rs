@@ -10,7 +10,9 @@ use engine_typed::crt::CRT;
 use engine_typed::dispatch::DISPATCH;
 use engine_typed::draw_f::DRAW_F;
 use engine_typed::scene::SCENE;
-use engine_typed::sky::{run_006368f0, run_0063fb70, runs, skyobject, skytexturemanager, SKY};
+use engine_typed::sky::{
+    clouds, run_006368f0, run_0063fb70, runs, skyobject, skytexturemanager, SKY,
+};
 
 const NODE_DESTRUCT: u32 = 0x0047_02f0;
 const EXTRADATA_CONSTRUCT: u32 = 0x0041_68a0;
@@ -133,8 +135,6 @@ const CALENDAR_GET_DAYS: u32 = 0x0086_7de0;
 const LAST_MOON_PHASE: u32 = 0x011c_ca80;
 const GET_PROPERTY: u32 = 0x00a5_9d30;
 const DYNAMIC_CAST: u32 = 0x0065_3270;
-const SET_BASE_MAP: u32 = 0x0063_48e0;
-const SET_FILE_NAME: u32 = 0x0063_4900;
 
 #[test]
 fn moon_phase_changes_are_reported_once() {
@@ -189,6 +189,7 @@ fn unload_clears_the_shader_properties_of_both_meshes() {
     Diff::new(entry!(0x0063_69a0, run_006368f0::unload_moon_textures(u32)))
         .family(&SKY)
         .family(&leaf::LEAVES)
+        .goes_by_address(&[0x0066_b0d0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             let moon = e.mem.alloc(0x18);
@@ -209,8 +210,9 @@ fn unload_clears_the_shader_properties_of_both_meshes() {
                     0u32.into_ret()
                 }
             });
-            e.register(SET_BASE_MAP, |_, _| Ret::default());
-            e.register(SET_FILE_NAME, |_, _| Ret::default());
+            e.register(0x0066_b0d0, |_, _| Ret::default());
+            e.register(0x0043_b1b0, |_, _| 0x0b10u32.into_ret());
+            e.register(0x0043_8390, |_, _| Ret::default());
             for (slot, property) in match case.word(0) {
                 0 => [(0x10u32, sky_property), (0x14, other)],
                 1 => [(0x10u32, other), (0x14, sky_property)],
@@ -422,4 +424,680 @@ fn sky_task_description_names_the_task() {
     })
     .run()
     .assert_same();
+}
+
+// Clouds (0063_3cc0 to 0063_49e0).
+
+const EH_VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
+const EH_VECTOR_DESTRUCT: u32 = 0x00ec_5fce;
+const NI_POINTER_CONSTRUCT: u32 = 0x0066_94e0;
+const NI_POINTER_DESTRUCT: u32 = 0x0045_cec0;
+const NI_POINTER_ASSIGN: u32 = 0x0066_b0d0;
+const NI_POINTER_GET: u32 = 0x0055_9450;
+const NI_POINTER_FROM_RAW: u32 = 0x0063_3c90;
+const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+const CLOUDS_GET_PROPERTY: u32 = 0x00a5_9d30;
+const CLOUDS_DYNAMIC_CAST: u32 = 0x0065_3270;
+const SET_BLEND_TEXTURE: u32 = 0x00ba_e930;
+const SET_BLEND_VALUE: u32 = 0x0051_b8c0;
+const ONE_OVER_255: u32 = 0x0102_31e8;
+const LAYER_OFFSETS: u32 = 0x011f_f8b4;
+
+fn quiet_all(e: &mut Engine, addrs: &[u32]) {
+    for &a in addrs {
+        e.register(a, |_, _| Ret::default());
+    }
+}
+
+#[test]
+fn clouds_constructor_builds_the_arrays_and_clears() {
+    Diff::new(entry!(0x0063_3cc0, clouds::clouds_construct(Ptr) -> Ptr))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_3d90, 0x0063_4930, 0x0063_4830])
+        .goes_by_address(&[VECTOR_CONSTRUCT, NI_POINTER_FROM_RAW, NI_POINTER_ASSIGN])
+        .setup(|e, _| {
+            quiet_all(
+                e,
+                &[
+                    EH_VECTOR_CONSTRUCT,
+                    NI_POINTER_CONSTRUCT,
+                    NI_POINTER_DESTRUCT,
+                    VECTOR_CONSTRUCT,
+                    NI_POINTER_FROM_RAW,
+                    NI_POINTER_ASSIGN,
+                ],
+            );
+            let this = e.mem.alloc(0x5c);
+            e.mem.set_u16(this + 0x58, 0x0101);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_zero_geo_clears_the_four_geometries() {
+    Diff::new(entry!(0x0063_3d90, clouds::clouds_zero_geo(Ptr)))
+        .family(&SKY)
+        .goes_by_address(&[NI_POINTER_ASSIGN])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.register(NI_POINTER_ASSIGN, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            let this = e.mem.alloc(0x20);
+            if case.word(0) != 0 {
+                for layer in 0..4u32 {
+                    e.mem.set_u32(this + 8 + 4 * layer, 0x1000 + layer);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_scalar_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x0063_3dd0,
+        clouds::clouds_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .translation_calls_plainly(&[0x0063_3e30, 0x0063_3d90, 0x0063_4930, 0x0063_4830])
+    .goes_by_address(&[
+        NI_POINTER_ASSIGN,
+        NI_POINTER_DESTRUCT,
+        OPERATOR_DELETE,
+        0x0063_3e30,
+        NI_POINTER_GET,
+    ])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        quiet_all(
+            e,
+            &[
+                EH_VECTOR_DESTRUCT,
+                NI_POINTER_ASSIGN,
+                NI_POINTER_DESTRUCT,
+                OPERATOR_DELETE,
+            ],
+        );
+        let this = e.mem.alloc(0x5c);
+        e.mem.set_u16(this + 0x58, 1);
+        e.mem.set_u32(this + 0x18, 0x123);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clouds_color_element_constructor_zeroes_it() {
+    Diff::new(entry!(0x0063_3e00, clouds::color_element_construct(Ptr) -> u32))
+        .family(&SKY)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            let color = e.mem.alloc(12);
+            e.mem.set_u32(color, 0xffff_ffff);
+            vec![color]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_destructor_releases_the_arrays() {
+    Diff::new(entry!(0x0063_3e30, clouds::clouds_destructor(Ptr)))
+        .translation_calls_plainly(&[0x0063_3d90, 0x0063_4930, 0x0063_4830])
+        .goes_by_address(&[
+            NI_POINTER_ASSIGN,
+            NI_POINTER_DESTRUCT,
+            0x0063_3d90,
+            0x0063_4930,
+            NI_POINTER_GET,
+            0x0063_f8d0,
+        ])
+        .setup(|e, _| {
+            quiet_all(
+                e,
+                &[EH_VECTOR_DESTRUCT, NI_POINTER_ASSIGN, NI_POINTER_DESTRUCT],
+            );
+            let this = e.mem.alloc(0x5c);
+            e.mem.set_u16(this + 0x58, 1);
+            e.mem.set_u32(this + 0x18, 0x123);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_initialize_takes_the_geometry_children_as_layers() {
+    Diff::new(entry!(0x0063_3ed0, clouds::clouds_initialize(Ptr, u32)))
+        .translation_calls_plainly(&[0x0063_40e0])
+        .goes_by_address(&[
+            0x00aa_13e0,
+            0x00a5_ecb0,
+            NI_POINTER_ASSIGN,
+            NI_POINTER_GET,
+            0x0045_3470,
+            0x0043_b4a0,
+            0x0063_f940,
+            0x0063_40e0,
+        ])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let loaded = case.word(0) != 0;
+            quiet_all(
+                e,
+                &[
+                    0x00aa_13e0,
+                    0x00a5_ecb0,
+                    NI_POINTER_ASSIGN,
+                    NI_POINTER_GET,
+                    0x0049_02f0,
+                    0x0063_5fe0,
+                    0x0000_7770,
+                    0x0043_cfd0,
+                    0x0043_d090,
+                    0x0043_aaf0,
+                    0x0043_ab70,
+                    0x0045_3470,
+                ],
+            );
+            e.register(NI_POINTER_GET, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x00aa_13e0, |_, _| 0x0060_0000u32.into_ret());
+            e.register(0x00a5_ecb0, |_, a| a[0].into_ret());
+            e.register(0x0043_b230, |_, _| 0x0000_0b00u32.into_ret());
+            if loaded {
+                e.register(0x00c3_a8a0, |_, _| 1u32.into_ret());
+            } else {
+                e.register(0x00c3_a8a0, |_, _| Ret::default());
+            }
+            let mut children = vec![];
+            for index in 0..6u32 {
+                let is_geometry = if index == 1 { 0x0000_7790 } else { 0x0000_7798 };
+                children.push(object_with(e, 8, &[(0x18, is_geometry)]));
+            }
+            e.register(0x0000_7790, |_, _| 0u32.into_ret());
+            e.register(0x0000_7798, |_, _| 1u32.into_ret());
+            let list = children.clone();
+            e.register_double(0x0043_b4a0, move |_, a| list[a[1] as usize].into_ret());
+            e.register(0x0045_3470, |_, _| 6u32.into_ret());
+            let parent = object_with(e, 4, &[(0xdc, 0x0000_7770)]);
+            let root = object_with(e, 4, &[(0xdc, 0x0000_7770)]);
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this + 4, root);
+            vec![this, parent]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_layer_count_caps_at_four() {
+    Diff::new(entry!(0x0063_40e0, clouds::set_layer_count(Ptr, i32)))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x5c);
+            e.mem.set_u16(this + 0x58, 0x0101);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_get_num_layers_reads_the_word() {
+    Diff::new(entry!(0x0063_4830, clouds::clouds_get_num_layers(Ptr) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x5c);
+            e.mem.set_u16(this + 0x58, case.word(0) as u16);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_get_color_addresses_a_layer() {
+    Diff::new(entry!(0x0063_4850, clouds::clouds_get_color(Ptr, i32) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x5c);
+            let mut words = vec![this];
+            words.extend(case.words());
+            words
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_sky_flags_test_the_low_bits() {
+    Diff::new(entry!(0x0063_4870, clouds::sky_flags_set(u32) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 7, 0xffff_ffff])])
+        .setup(|e, case| {
+            let sky = e.mem.alloc(0x138);
+            e.mem.set_u32(sky + 0x118, case.word(0));
+            vec![sky]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_sky_texture_field_addresses_plus_114() {
+    Diff::new(entry!(0x0063_4890, clouds::sky_texture_field(u32) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_weather_speed_scales_the_range() {
+    Diff::new(entry!(
+        0x0063_47c0,
+        clouds::weather_speed(Ptr, i32, f32, f32) -> f32
+    ))
+    .family(&SKY)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 7]), Input::F32, Input::F32])
+    .setup(|e, case| {
+        e.map(ONE_OVER_255, 8);
+        e.set_global(ONE_OVER_255, 1.0f64 / 255.0);
+        let weather = e.mem.alloc(0x370);
+        let count = if case.word(0) == 0 { 0 } else { 3 };
+        e.mem.set_i32(weather + 0x368, count);
+        for i in 0..4u32 {
+            e.mem.set_u8(
+                weather + 0x64 + i,
+                (i as u8).wrapping_mul(60).wrapping_add(15),
+            );
+        }
+        let mut words = vec![weather];
+        words.extend(case.words());
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clouds_cloud_texture_addresses_a_layer() {
+    Diff::new(entry!(0x0063_47a0, clouds::cloud_texture(u32, i32) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word, Input::Word])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_layer_offset_adds_below_four() {
+    Diff::new(entry!(0x0063_48b0, clouds::add_layer_offset(u16, f32)))
+        .family(&SKY)
+        .inputs(&[Input::Word, Input::F32])
+        .setup(|e, case| {
+            e.map(LAYER_OFFSETS, 16);
+            for i in 0..4u32 {
+                e.mem.set_f32(LAYER_OFFSETS + 4 * i, i as f32 * 1.5);
+            }
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_base_map_assign_writes_the_pointer() {
+    Diff::new(entry!(0x0063_48e0, clouds::base_map_assign(Ptr, u32)))
+        .family(&SKY)
+        .goes_by_address(&[NI_POINTER_ASSIGN])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(NI_POINTER_ASSIGN, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            let this = e.mem.alloc(0x90);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_file_name_assign_sets_the_string() {
+    Diff::new(entry!(0x0063_4900, clouds::file_name_assign(Ptr, u32)))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x0043_b1b0, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x0043_8390, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            let this = e.mem.alloc(0x90);
+            let name = e.mem.alloc(4);
+            e.mem.set_u32(name, case.word(0));
+            vec![this, name]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clouds_clear_trans_textures_touches_sky_properties() {
+    Diff::new(entry!(
+        0x0063_4930,
+        clouds::clouds_clear_trans_textures(Ptr)
+    ))
+    .family(&SKY)
+    .translation_calls_plainly(&[0x0063_4830])
+    .goes_by_address(&[NI_POINTER_ASSIGN, NI_POINTER_GET, CLOUDS_DYNAMIC_CAST])
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        quiet_all(
+            e,
+            &[
+                NI_POINTER_ASSIGN,
+                CLOUDS_GET_PROPERTY,
+                CLOUDS_DYNAMIC_CAST,
+                SET_BLEND_TEXTURE,
+                SET_BLEND_VALUE,
+            ],
+        );
+        e.register(CLOUDS_GET_PROPERTY, |e, a| {
+            e.mem.u32(a[0] + 0xa8).into_ret()
+        });
+        e.register(CLOUDS_DYNAMIC_CAST, |e, a| {
+            if a[1] != 0 && e.mem.u32(a[1] + 0x1c) == 0xd {
+                a[1].into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
+        let this = e.mem.alloc(0x5c);
+        e.mem.set_u16(this + 0x58, case.word(0) as u16);
+        let sky_property = e.mem.alloc(0x90);
+        e.mem.set_u32(sky_property + 0x1c, 0xd);
+        let other = e.mem.alloc(0x90);
+        for layer in 0..3u32 {
+            let property = match layer {
+                0 => sky_property,
+                1 => other,
+                _ => 0,
+            };
+            let geometry = e.mem.alloc(0xc0);
+            e.mem.set_u32(geometry + 0xa8, property);
+            e.mem.set_u32(this + 8 + 4 * layer, geometry);
+            e.mem.set_u32(this + 0x18 + 4 * layer, 0x100 + layer);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clouds_remove_textures_touches_sky_properties() {
+    Diff::new(entry!(0x0063_49e0, clouds::clouds_remove_textures(Ptr)))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_4830, 0x0063_48e0, 0x0063_4900])
+        .goes_by_address(&[NI_POINTER_ASSIGN, NI_POINTER_GET, CLOUDS_DYNAMIC_CAST])
+        .inputs(&[Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            quiet_all(
+                e,
+                &[
+                    NI_POINTER_ASSIGN,
+                    CLOUDS_GET_PROPERTY,
+                    CLOUDS_DYNAMIC_CAST,
+                    0x0043_b1b0,
+                    0x0043_8390,
+                ],
+            );
+            e.register(CLOUDS_GET_PROPERTY, |e, a| {
+                e.mem.u32(a[0] + 0xa8).into_ret()
+            });
+            e.register(CLOUDS_DYNAMIC_CAST, |e, a| {
+                if a[1] != 0 && e.mem.u32(a[1] + 0x1c) == 0xd {
+                    a[1].into_ret()
+                } else {
+                    0u32.into_ret()
+                }
+            });
+            e.register(0x0043_b1b0, |_, _| 0x6666u32.into_ret());
+            let this = e.mem.alloc(0x5c);
+            e.mem.set_u16(this + 0x58, case.word(0) as u16);
+            let sky_property = e.mem.alloc(0x90);
+            e.mem.set_u32(sky_property + 0x1c, 0xd);
+            let other = e.mem.alloc(0x90);
+            for layer in 0..3u32 {
+                let property = match layer {
+                    0 => sky_property,
+                    1 => other,
+                    _ => 0,
+                };
+                let geometry = e.mem.alloc(0xc0);
+                e.mem.set_u32(geometry + 0xa8, property);
+                e.mem.set_u32(this + 8 + 4 * layer, geometry);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The world `Clouds::Update` reads, by scenario:
+/// 0 mode 3 without a last weather, 1 mode 2 with one and a forced update, 2 no current
+/// weather, 3 no geometry, 4 mode 3 forced without a last weather (base map), 5 mode 1 with no
+/// shade property, 6 mode 3 with a last weather, forced, and an unnamed texture.
+fn clouds_update_rig(e: &mut Engine, scenario: u32) -> Vec<u32> {
+    quiet_all(
+        e,
+        &[
+            0x008d_0600,
+            CLOUDS_GET_PROPERTY,
+            CLOUDS_DYNAMIC_CAST,
+            SET_BLEND_TEXTURE,
+            SET_BLEND_VALUE,
+            0x0064_47d0,
+            0x0045_36e0,
+            0x009c_8680,
+            0x0041_4430,
+            0x0040_37b0,
+            0x0040_37d0,
+            0x0043_8390,
+            0x0040_4820,
+            0x0048_cee0,
+            0x0040_8da0,
+            0x00b5_5840,
+            0x0043_8170,
+            0x0043_81b0,
+            0x0043_b1b0,
+            NI_POINTER_ASSIGN,
+            NI_POINTER_GET,
+            NI_POINTER_FROM_RAW,
+            NI_POINTER_DESTRUCT,
+            0x0047_6c90,
+            0x0082_5c00,
+            0x0044_edb0,
+            0x0050_d100,
+            0x0043_b230,
+            0x0044_1110,
+            0x0040_3e20,
+            0x0045_0f90,
+            0x00af_4200,
+            0x0040_1000,
+            0x0063_fa10,
+            0x0000_7b48,
+        ],
+    );
+    e.register(0x0044_edb0, |e, a| e.mem.u32(a[0] + 0x10).into_ret());
+    e.register(0x0082_5c00, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
+    e.register(0x0047_6c90, |e, a| e.mem.u32(a[0] + 0xf8).into_ret());
+    e.register(0x0064_47d0, |e, a| Ret {
+        st0: f64::from(e.mem.f32(a[0] + 0xf4)),
+        ..Ret::default()
+    });
+    e.register(0x0045_36e0, |e, a| Ret {
+        st0: f64::from(e.mem.f32(a[0] + 0xcc)),
+        ..Ret::default()
+    });
+    e.register(0x0050_d100, |_, a| (a[0] + 0x9c).into_ret());
+    e.register(0x0043_b230, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+    e.register(0x0044_1110, |e, a| e.mem.u32(a[0] + 0x1c).into_ret());
+    e.register(0x0040_3e20, |_, _| 0x0000_5004u32.into_ret());
+    e.register(0x009c_8680, |e, a| e.mem.u32(a[0] + 0x70).into_ret());
+    e.register(0x0041_4430, |e, a| {
+        for word in 0..4u32 {
+            e.mem.set_u32(a[0] + 4 * word, a[1 + word as usize]);
+        }
+        a[0].into_ret()
+    });
+    e.register(CLOUDS_GET_PROPERTY, |e, a| {
+        e.mem.u32(a[0] + 0xa8).into_ret()
+    });
+    e.register(CLOUDS_DYNAMIC_CAST, |e, a| {
+        if a[1] != 0 && e.mem.u32(a[1] + 0x1c) == 0xd {
+            a[1].into_ret()
+        } else {
+            0u32.into_ret()
+        }
+    });
+    let named = matches!(scenario, 1 | 4);
+    if named {
+        e.register(0x0048_cee0, |_, _| 1u32.into_ret());
+    } else {
+        e.register(0x0048_cee0, |_, _| Ret::default());
+    }
+    e.register(0x0040_8da0, |_, _| 0x0000_0a10u32.into_ret());
+    e.register(0x00b5_5840, |e, a| {
+        e.mem.set_u32(a[2], 0x0000_0f00);
+        Ret::default()
+    });
+    e.register(0x0043_8170, |_, a| a[0].into_ret());
+    e.register(0x0043_b1b0, |_, _| 0x0000_0b10u32.into_ret());
+    e.register(NI_POINTER_GET, |e, a| e.mem.u32(a[0]).into_ret());
+    e.register(NI_POINTER_ASSIGN, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+    e.register(NI_POINTER_FROM_RAW, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        a[0].into_ret()
+    });
+    e.register(0x0040_1000, |_, _| 0x0000_5000u32.into_ret());
+    e.register(0x0063_fa10, |_, a| a[0].into_ret());
+    let queue = object_with(e, 4, &[(0x48, 0x0000_7b48)]);
+    e.map(0x0120_2d98, 4);
+    e.set_global(0x0120_2d98, queue);
+    e.map(ONE_OVER_255, 8);
+    e.set_global(ONE_OVER_255, 1.0f64 / 255.0);
+    e.map(LAYER_OFFSETS, 16);
+    e.map(0x0000_5000, 8);
+    e.mem.set_f32(0x0000_5004, 10.0);
+
+    let sky = e.mem.alloc(0x138);
+    let this = e.mem.alloc(0x5c);
+    e.mem.set_u16(this + 0x58, 1);
+    e.mem.set_f32(sky + 0xf4, 0.25);
+    e.mem.set_f32(sky + 0xcc, 2.0);
+    e.mem.set_u32(
+        sky + 0xf8,
+        match scenario {
+            1 => 2,
+            5 => 1,
+            _ => 3,
+        },
+    );
+    let current = e.mem.alloc(0x370);
+    let previous = e.mem.alloc(0x370);
+    if scenario != 2 {
+        e.mem.set_u32(sky + 0x10, current);
+    }
+    if matches!(scenario, 1 | 6) {
+        e.mem.set_u32(sky + 0x14, previous);
+    }
+    if scenario == 4 {
+        e.mem.set_u32(sky + 0x118, 1);
+    }
+    if matches!(scenario, 1 | 6) {
+        e.mem.set_u8(this + 0x5a, 1);
+    }
+    e.mem.set_i32(current + 0x368, 1);
+    e.mem.set_u8(current + 0x64, 255);
+    e.mem.set_i32(previous + 0x368, 1);
+    e.mem.set_u8(previous + 0x64, 51);
+    let property = if scenario == 5 {
+        0
+    } else {
+        let property = e.mem.alloc(0x90);
+        e.mem.set_u32(property + 0x1c, 0xd);
+        if scenario == 1 {
+            e.mem.set_u32(property + 0x70, 1);
+        }
+        property
+    };
+    let geometry = e.mem.alloc(0xc0);
+    e.mem.set_u32(geometry + 0xa8, property);
+    if scenario != 3 {
+        e.mem.set_u32(this + 8, geometry);
+    }
+    if scenario == 1 {
+        e.mem.set_u32(this + 0x18, 0x0000_0e00);
+    }
+    let texture_vtable = e.mem.alloc(0x20);
+    e.mem.set_u32(texture_vtable + 0x18, 0x0000_7a18);
+    e.mem.set_u32(current + 0x34, texture_vtable);
+    e.register(0x0000_7a18, |_, _| 0x0000_0a00u32.into_ret());
+    e.mem.set_f32(this + 0x28, 0.5);
+    e.mem.set_f32(this + 0x2c, 0.25);
+    e.mem.set_f32(this + 0x30, 0.125);
+    vec![this, sky, 0.5f32.to_bits()]
+}
+
+#[test]
+fn clouds_update_moves_blends_and_hides_the_layers() {
+    Diff::new(entry!(0x0063_4110, clouds::clouds_update(Ptr, u32, f32)))
+        .family(&SKY)
+        .translation_calls_plainly(&[
+            0x0063_4830,
+            0x0063_4870,
+            0x0063_4890,
+            0x0063_47a0,
+            0x0063_47c0,
+            0x0063_48b0,
+            0x0063_4850,
+            0x0063_48e0,
+            0x0063_4900,
+        ])
+        .goes_by_address(&[
+            NI_POINTER_ASSIGN,
+            NI_POINTER_GET,
+            NI_POINTER_FROM_RAW,
+            0x0047_6c90,
+            0x0082_5c00,
+            0x0044_edb0,
+            0x0050_d100,
+            0x0043_b230,
+            0x0044_1110,
+            0x0040_3e20,
+            0x0045_0f90,
+            0x0065_3270,
+            0x00af_4200,
+            0x0040_1000,
+        ])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| clouds_update_rig(e, case.word(0)))
+        .run()
+        .assert_same();
 }

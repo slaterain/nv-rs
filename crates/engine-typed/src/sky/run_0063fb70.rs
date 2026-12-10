@@ -10,7 +10,7 @@ use crate::{animation, archives, crt, scene};
 const REQUEST_CONSTRUCT: u32 = 0x0063_fa10;
 /// The pointer global (`01202d98`) whose object queues the request through its vtable slot
 /// +0x48.
-const QUEUE_01202D98: u32 = 0x0120_2d98;
+const TEXTURE_QUEUE: u32 = 0x0120_2d98;
 /// `Stars`' vtable (`0104f1d8`).
 const STARS_VTABLE: u32 = 0x0104_f1d8;
 
@@ -39,7 +39,7 @@ pub fn texture_request(e: &mut Engine, slot: u32, path: u32) {
     } else {
         0
     };
-    let queue = e.global::<u32>(QUEUE_01202D98);
+    let queue = e.global::<u32>(TEXTURE_QUEUE);
     e.vcall(queue, 0x48, &args![request]);
 }
 

@@ -6,7 +6,7 @@ use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 use crate::scene;
 
 /// The source file name `SkyTask::Run` passes to the scope local.
-const SOURCE_FILE_0104F148: u32 = 0x0104_f148;
+const SKY_TASK_SOURCE_FILE: u32 = 0x0104_f148;
 /// `BSShaderManager::GetTexture` (`00b55840`, `cdecl`, five words).
 const SHADER_MANAGER_GET_TEXTURE: u32 = 0x00b5_5840;
 /// `QueuedFileEntry::GetDescription` (`00c3d0e0`, `thiscall`, `RET 0xc`) and `"skytask"`.
@@ -15,14 +15,14 @@ const TEXT_SKYTASK: u32 = 0x0104_f194;
 
 // Typed from 0063fac0
 /// `SkyTask::Run`: constructs its scope local (0x21, 1, the source file name, line 0x32),
-/// then calls `BSShaderManager::GetTexture(0045cd60(this), 1, this->+0x30, 1, 0)` and
+/// then calls `BSShaderManager::GetTexture(0045cd60(this), 1, the name at +0x30, 1, 0)` and
 /// destroys the local.
 pub fn sky_task_run(e: &mut Engine, this: Ptr) {
     e.with_stack(4, |e, scope| {
         typed_call!(
             scene::FAMILY,
             0x0040_4eb0,
-            scene::helpers::scope_enter(e, scope, 0x21u32, 1u8, SOURCE_FILE_0104F148, 0x32u32)
+            scene::helpers::scope_enter(e, scope, 0x21u32, 1u8, SKY_TASK_SOURCE_FILE, 0x32u32)
         );
         let name = e.mem.u32(this.addr().wrapping_add(0x30));
         let texture = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, this));
