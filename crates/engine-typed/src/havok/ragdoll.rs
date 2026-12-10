@@ -278,7 +278,7 @@ pub fn ragdoll_set_motor(e: &mut Engine, this: Ptr, index: u32, motor: Ptr) {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 0 (`+0xe0`, the twist motor).
 pub fn ragdoll_set_twist_motor(e: &mut Engine, this: Ptr, motor: Ptr) {
-    typed_call!(FAMILY, 0x00cd_ea30, ragdoll_set_motor(e, this, 0, motor));
+    e.call(0x00cd_ea30, &args![this, 0u32, motor]);
 }
 
 // Typed from 00cdea80
@@ -291,7 +291,7 @@ pub fn ragdoll_get_cone_motor(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 2 (`+0xe8`, the cone motor).
 pub fn ragdoll_set_cone_motor(e: &mut Engine, this: Ptr, motor: Ptr) {
-    typed_call!(FAMILY, 0x00cd_ea30, ragdoll_set_motor(e, this, 2, motor));
+    e.call(0x00cd_ea30, &args![this, 2u32, motor]);
 }
 
 // Typed from 00cdeaa0
@@ -304,7 +304,7 @@ pub fn ragdoll_get_plane_motor(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 1 (`+0xe4`, the plane motor).
 pub fn ragdoll_set_plane_motor(e: &mut Engine, this: Ptr, motor: Ptr) {
-    typed_call!(FAMILY, 0x00cd_ea30, ragdoll_set_motor(e, this, 1, motor));
+    e.call(0x00cd_ea30, &args![this, 1u32, motor]);
 }
 
 // Typed from 00cdead0

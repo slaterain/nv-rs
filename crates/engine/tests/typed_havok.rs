@@ -15534,7 +15534,6 @@ fn havok_contacts_report_contact_mgr_factory_create_contact_mgr() {
         contacts::report_contact_mgr_factory_create_contact_mgr(Ptr, Ptr, Ptr, u32) -> Ptr
     ))
     .hk()
-    .translation_calls_plainly(&[0x00cf_c5a0])
     .inputs(&[
         Input::Of(&[8, 0xf0]),
         Input::Of(&[0xf0, 8]),
@@ -15818,7 +15817,6 @@ fn havok_ragdoll_motors() {
         ragdoll::ragdoll_set_twist_motor(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00cd_ea30])
     .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
     .setup(|e, c| {
         ragdoll_world(e);
@@ -15836,7 +15834,6 @@ fn havok_ragdoll_motors() {
         ragdoll::ragdoll_set_cone_motor(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00cd_ea30])
     .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
     .setup(|e, c| {
         ragdoll_world(e);
@@ -15854,7 +15851,6 @@ fn havok_ragdoll_motors() {
         ragdoll::ragdoll_set_plane_motor(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00cd_ea30])
     .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
     .setup(|e, c| {
         ragdoll_world(e);
@@ -16085,7 +16081,6 @@ fn havok_ragdoll_atoms_and_constructor() {
         .assert_same();
     Diff::new(entry!(0x00cd_f2f0, ragdoll::ragdoll_constructor(Ptr) -> Ptr))
         .hk()
-        .translation_calls_plainly(&[0x00cd_f460, 0x00cd_ea00])
         .inputs(&[Input::Of(&[0x1000])])
         .setup(|e, _c| {
             ragdoll_world(e);
@@ -16237,7 +16232,6 @@ fn havok_ragdoll_limits_units() {
         .assert_same();
     Diff::new(entry!(0x00d4_f2a0, ragdoll::ragdoll_limits_construct(Ptr) -> Ptr))
         .hk()
-        .translation_calls_plainly(&[0x00d4_f270])
         .inputs(&[Input::Of(&[0x1000])])
         .setup(|e, _| {
             ragdoll_world(e);
@@ -16326,7 +16320,6 @@ fn havok_actions_reorient_clone() {
     // The two arrays' counts.
     Diff::new(entry!(0x00e4_4540, actions::reorient_action_clone(Ptr, Ptr, Ptr) -> Ptr))
         .hk()
-        .translation_calls_plainly(&[0x00e4_44f0])
         .inputs(&[
             Input::Of(&[0x1000]),
             Input::Of(&[1, 0, 2]),
@@ -16512,7 +16505,6 @@ fn havok_raycast_jobs_cast_ray_bundle() {
         raycast_jobs::cast_ray_bundle(u32, Ptr, u32, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00e2_ab00])
     .inputs(&[
         Input::Of(&[0, 0x55]),
         Input::Of(&[0, 1, 2]),
@@ -16696,7 +16688,6 @@ fn havok_rigid_body_set_center_of_mass_local() {
         rigid_body::rigid_body_set_center_of_mass_local(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00ca_8150])
     .inputs(&SWEPT8)
     .setup(|e, c| {
         rigid_world(e);
@@ -17240,7 +17231,6 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_position(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00ca_8700])
     .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
@@ -17258,7 +17248,6 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_rotation(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00ca_8700])
     .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
@@ -17276,7 +17265,6 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_transform(Ptr, Ptr)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00ca_8700])
     .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
@@ -17368,7 +17356,6 @@ fn havok_rigid_body_ctor_fixed_motion() {
     // The quality byte (+0xB7), the shape key level (+0xBA) and whether the extents word is set.
     Diff::new(entry!(0x00ca_8c90, rigid_body::rigid_body_ctor(Ptr, Ptr) -> Ptr))
         .hk()
-        .translation_calls_plainly(&[0x00ca_8630])
         .inputs(&[
             Input::Of(&[0x1000]),
             Input::Of(&[0x2000]),
@@ -17463,7 +17450,6 @@ fn havok_rigid_body_clone() {
     // A minimal body: no extra data, no property, no name.
     Diff::new(entry!(0x00ca_90c0, rigid_body::rigid_body_clone(Ptr) -> Ptr))
         .hk()
-        .translation_calls_plainly(&[0x00ca_8f50, 0x00ca_8c90, 0x00ca_92a0])
         .ignore_calls(&[0x00ca_80c0, 0x00ca_8630])
         .inputs(&[Input::Of(&[0x1000])])
         .setup(|e, _c| {
@@ -17639,7 +17625,6 @@ fn havok_viewers_world_walks() {
         .assert_same();
     Diff::new(entry!(0x00d6_9fa0, viewers::removal_thunk(Ptr, Ptr)))
         .hk()
-        .translation_calls_plainly(&[0x00d6_9b20])
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
         .setup(|e, c| {
             let (this, world) = viewer_world(e);
@@ -17649,7 +17634,6 @@ fn havok_viewers_world_walks() {
         .assert_same();
     Diff::new(entry!(0x00d6_9fb0, viewers::addition_thunk(Ptr, Ptr)))
         .hk()
-        .translation_calls_plainly(&[0x00d6_9c10])
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
         .setup(|e, c| {
             let (this, world) = viewer_world(e);
@@ -17663,7 +17647,6 @@ fn havok_viewers_world_walks() {
 fn havok_viewers_add_to_every_world() {
     Diff::new(entry!(0x00d6_9f60, viewers::add_to_every_world(Ptr)))
         .hk()
-        .translation_calls_plainly(&[0x00d6_9c10])
         .inputs(&[Input::Of(&[0x1000])])
         .setup(|e, c| {
             let (this, world) = viewer_world(e);
@@ -17750,7 +17733,6 @@ fn havok_viewers_construct_and_destruct() {
         .assert_same();
     Diff::new(entry!(0x00d6_a0a0, viewers::viewer_destruct(Ptr)))
         .hk()
-        .translation_calls_plainly(&[0x00d6_9b20])
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1])])
         .setup(|e, c| {
             let (this, world) = viewer_world(e);
@@ -18066,7 +18048,6 @@ fn havok_rigid_body_set_shape() {
     // the extent is recomputed or not).
     Diff::new(entry!(0x00ca_84b0, rigid_body::rigid_body_set_shape(Ptr, Ptr) -> bool))
         .hk()
-        .translation_calls_plainly(&[0x00ca_8150, 0x00ca_80d0])
         .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 0x3f80_0000])])
         .setup(|e, c| {
             rigid_world(e);

@@ -159,7 +159,7 @@ pub fn fn_00cdea30(e: &mut Engine, this: Ptr, index: u32, motor: Ptr) {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 0 (`+0xe0`, the twist motor).
 pub fn fn_00cdea70(e: &mut Engine, this: Ptr, motor: Ptr) {
-    fn_00cdea30(e, this, 0, motor);
+    e.call(0x00cd_ea30, &args![this, 0u32, motor]);
 }
 
 // Translated from 00cdea80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -172,7 +172,7 @@ pub fn ragdoll_get_cone_motor(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 2 (`+0xe8`, the cone motor).
 pub fn fn_00cdea90(e: &mut Engine, this: Ptr, motor: Ptr) {
-    fn_00cdea30(e, this, 2, motor);
+    e.call(0x00cd_ea30, &args![this, 2u32, motor]);
 }
 
 // Translated from 00cdeaa0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -185,7 +185,7 @@ pub fn ragdoll_get_plane_motor(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map (`this` in `ECX`, one word that the callee pops): `00cdea30` for
 /// the motor in slot 1 (`+0xe4`, the plane motor).
 pub fn fn_00cdeab0(e: &mut Engine, this: Ptr, motor: Ptr) {
-    fn_00cdea30(e, this, 1, motor);
+    e.call(0x00cd_ea30, &args![this, 1u32, motor]);
 }
 
 // Translated from 00cdead0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -446,7 +446,7 @@ pub fn ragdoll_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u16(data + 6, 1);
     e.mem.set_u32(data + 8, 0);
     e.mem.set_u32(data, RAGDOLL_VTABLE);
-    fn_00cdf460(e, Ptr::new(data + 0x10));
+    e.call(0x00cd_f460, &args![data + 0x10]);
     for offset in [0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90] {
         store_vec(e, data + offset, [0.0; 4]);
     }
@@ -479,7 +479,7 @@ pub fn ragdoll_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u8(data + 0x115, 0);
     e.mem.set_f32(data + 0x11c, 1.0);
     copy_quiet(e, CONSTRUCTOR_FLOAT_10C, data + 0x120);
-    fn_00cdea00(e, this, 1);
+    e.call(0x00cd_ea00, &args![this, 1u32]);
     copy_quiet(e, CONSTRUCTOR_FLOAT_12C, data + 0x12c);
     e.mem.set_u8(data + 0x127, 0);
     e.mem.set_u8(data + 0x128, 1);

@@ -6,9 +6,10 @@
 //! uninitialised; the callees get pointers into the block at the same offsets from the frame's low
 //! end `L` (the stack pointer after the prologue)).
 
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 type Vec4 = [f32; 4];
 
@@ -303,11 +304,15 @@ pub fn cast_ray_bundle(e: &mut Engine, tree: u32, bundle: Ptr, p3: u32, hits: Pt
         let word_ec = e.mem.u32(esi.wrapping_add(0xec));
         e.mem.set_u32(l.wrapping_add(0x108), esi);
         e.mem.set_u32(l.wrapping_add(0x18c), word_ec);
-        transpose_rows(
-            e,
-            bundle,
-            Ptr::new(l.wrapping_add(0x310)),
-            Ptr::new(l.wrapping_add(0x340)),
+        typed_call!(
+            FAMILY,
+            0x00e2_ab00,
+            transpose_rows(
+                e,
+                bundle,
+                Ptr::new(l.wrapping_add(0x310)),
+                Ptr::new(l.wrapping_add(0x340))
+            )
         );
         let entry = e
             .mem
