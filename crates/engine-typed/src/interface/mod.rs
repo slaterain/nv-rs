@@ -96,6 +96,7 @@ pub static INTERFACE: Family = Family {
 /// The family's functions, by exe address: each file's list.
 fn funcs() -> Vec<(u32, AbiFn)> {
     let mut all = interface_cpp::funcs();
+    all.extend(hotkeys_wheel::funcs());
     all.extend(interface_cpp_p2::funcs());
     all.extend(interface_cpp_p3::funcs());
     all.extend(menu_manager::funcs());

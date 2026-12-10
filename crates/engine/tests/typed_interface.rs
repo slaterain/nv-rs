@@ -421,7 +421,6 @@ const CALLEES: &[u32] = &[
     0x007a_c730,
     0x007b_3fa0,
     0x007b_52a0,
-    0x007b_52d0,
     0x007b_5400,
     0x007b_5520,
     0x007b_6fb0,
@@ -6771,6 +6770,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
         (0x0070_535c, "interface"),
+        (0x007b_58db, "interface"),
         (0x007a_becc, "interface"),
         (0x007a_c179, "interface"),
         (0x0079_d330, "interface"),
@@ -11948,7 +11948,7 @@ fn quantity_menu_close_diff() {
         0x007a_bdf0,
         interface::quantity_menu::quantity_menu_close()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena(&[], CALLEES, &[0x0070_7af0])
     .run()
     .assert_same();
 }
@@ -11959,10 +11959,10 @@ fn quantity_menu_do_click_diff() {
         0x007a_be40,
         interface::quantity_menu::quantity_menu_do_click(Ptr, i32, u32)
     ))
-    .in_arena_of_translations_and(
+    .in_arena_and(
         &[Arg::Ptr, Arg::Small, Arg::Word],
         CALLEES,
-        &[],
+        &[0x007a_bdf0, 0x0070_7af0],
         &[0],
         |e, _| {
             // The result callback a stand-in, and the open menu an object: the callback branch
@@ -12030,7 +12030,7 @@ fn player_name_entry_menu_deleting_destructor_diff() {
             Ptr, u32
         ) -> Ptr
     ))
-    .in_arena(&[Arg::Ptr, Arg::Word], CALLEES, &[])
+    .in_arena(&[Arg::Ptr, Arg::Word], CALLEES, &[0x007a_b7a0])
     .run()
     .assert_same();
 }
@@ -12052,7 +12052,7 @@ fn player_name_entry_menu_do_idle_diff() {
         0x007a_b7e0,
         interface::player_name_entry_menu::player_name_entry_menu_do_idle(Ptr)
     ))
-    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .in_arena(&[Arg::Ptr], CALLEES, &[0x007a_b7c0])
     .run()
     .assert_same();
 }
@@ -12088,7 +12088,7 @@ fn hotkeys_wheel_set_visible_diff() {
         0x0070_1760,
         interface::hotkeys_wheel::hotkeys_wheel_set_visible(Ptr, bool)
     ))
-    .in_arena(&[Arg::Ptr, Arg::Byte], CALLEES, &[])
+    .in_arena(&[Arg::Ptr, Arg::Byte], CALLEES, &[0x0070_17b0])
     .run()
     .assert_same();
 }
@@ -12111,7 +12111,7 @@ fn hotkeys_wheel_fn_007019e0_diff() {
         0x0070_19e0,
         interface::hotkeys_wheel::fn_007019e0(Ptr, u32)
     ))
-    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[0x0070_17b0])
     .max_cases(32)
     .run()
     .assert_same();
@@ -12123,7 +12123,7 @@ fn hotkeys_wheel_move_highlight_diff() {
         0x0070_1bd0,
         interface::hotkeys_wheel::hotkeys_wheel_move_highlight(Ptr, i32) -> i32
     ))
-    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[])
+    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[0x0070_1e00])
     .max_cases(32)
     .run()
     .assert_same();
