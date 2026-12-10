@@ -43,7 +43,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::cell_refs::{self, CELL_REFS};
 
 #[path = "rtti/records.rs"]
@@ -4591,11 +4591,8 @@ fn xd_stand_ins_with(e: &mut Engine, map_step: bool) {
     constructors! {
         0x0043_5ec0 => 0x46, 0x0043_61e0 => 0x7d, 0x0043_6300 => 0x8a,
         0x0043_6420 => 0x83, 0x0043_6540 => 0x86, 0x0043_5fa0 => 0x4c,
-        0x0043_60c0 => 0x4f,
-        0x0043_6660 => 0x87, 0x0040_eda0 => 0x01, 0x0040_ec00 => 0x02, 0x0040_ef00 => 0x04,
-        0x0040_ef30 => 0x07, 0x0040_efd0 => 0x81, 0x0040_f070 => 0x08, 0x0040_f110 => 0x59,
-        0x0040_f1b0 => 0x8c, 0x0040_f440 => 0x0a,
-        0x0043_5920 => 0x39, 0x0040_f370 => 0x03,
+        0x0043_60c0 => 0x4f, 0x0043_6660 => 0x87, 0x0040_ec00 => 0x02,
+        0x0043_5920 => 0x39,
     }
     xe_stand_ins(e);
     xp_stand_ins(e);
@@ -15797,16 +15794,10 @@ const XO_VT: u32 = CONTROL + 0xb00;
 const XO_FN_POINT: u32 = 0x00ff_ca00;
 const XO_FN_TRUE: u32 = 0x00ff_ca04;
 const XO_FN_FALSE: u32 = 0x00ff_ca08;
+const XO_FN_EMPTY: u32 = 0x00ff_ca0c;
 /// The other units' functions the objects call by address, each a counting stand-in answering its
 /// first word (none of them was reached by the family's worlds before: their callers were stood in).
-const XO_NOTED: &[u32] = &[
-    0x0041_8f10,
-    0x004b_f150,
-    0x0043_85a0,
-    0x0043_8690,
-    0x0060_5fc0,
-    0x0041_af70,
-];
+const XO_NOTED: &[u32] = &[0x0041_8f10, 0x004b_f150, 0x0060_5fc0, 0x0041_af70];
 /// Words, floats, bytes and halves a constructor or `Compare` is given.
 const XO_WORDS: &[u32] = &[0, 1, 0x8000_0000];
 const XO_FLOATS: &[u32] = &[0x3f80_0000, 0x7fa0_0001, 0x8000_0000, 0, 0x7fc0_0000];
@@ -15831,14 +15822,6 @@ fn xo_refuse(e: &mut Engine, object: u32) {
     e.mem.set_u32(object, XO_VT_REFUSED);
 }
 
-/// An array's constructor: an empty array (no buffer, no items, no room). Answers it.
-fn xo_array_new(e: &mut Engine, a: &[u32]) -> Ret {
-    for at in [4, 8, 0xc] {
-        e.mem.set_u32(a[0] + at, 0);
-    }
-    noted(e, a)
-}
-
 /// A data compare: whether the two objects' first words differ in their low bit.
 fn xo_data_compare(e: &mut Engine, a: &[u32]) -> Ret {
     ret((e.mem.u32(a[0]) ^ e.mem.u32(a[1])) & 1)
@@ -15855,11 +15838,6 @@ fn xo_array_add(e: &mut Engine, a: &[u32]) -> Ret {
         e.mem.set_u32(array + 8, count + 1);
     }
     ret(count)
-}
-
-/// The arrays' buffer compare: the same when their counts are.
-fn xo_same_buffer(e: &mut Engine, a: &[u32]) -> Ret {
-    ret(u32::from(e.mem.u32(a[0] + 8) == e.mem.u32(a[1] + 8)))
 }
 
 /// The form lookup: an actor-like object for an odd id (its slots 0xf0 and 0x100 by its id's bits 1
@@ -15908,21 +15886,22 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     for &addr in XO_NOTED {
         e.register(addr, noted);
     }
-    // The limbs' and the guards' array constructors: an empty array.
-    for addr in [0x0043_8570, 0x0043_8660] {
-        e.register(addr, xo_array_new);
-    }
     e.register(XO_FORM_BY_ID, xo_form);
     // A form's file (its owner) and the compile index (the id's low bit turned), `strcpy_s`.
     e.register(XR_FORM_FILE, noted);
     e.register(XR_COMPILE_INDEX, xf_compile_index);
     e.register(0x0040_6d30, xr_strcpy);
-    // `BSStringT::Set(other)` (the activate reference's copy): counted.
-    e.register(0x0043_8470, noted);
     // The vtables of the objects unit's classes (`01015xxx`): each slot the extra data's delete.
     e.map(0x0101_5000, 0x1000);
     for offset in (0..0x1000).step_by(4) {
         e.mem.set_u32(0x0101_5000 + offset, EXTRA_VT_FN);
+    }
+    // The template arrays' vtables (`01016xxx`, the part 3 templates'): each slot answers
+    // nothing, as their stand-ins did.
+    e.map(0x0101_6000, 0x1000);
+    e.register(XO_FN_EMPTY, |_, _| Ret::default());
+    for offset in (0..0x1000).step_by(4) {
+        e.mem.set_u32(0x0101_6000 + offset, XO_FN_EMPTY);
     }
     for addr in [0x0043_a860, 0x0043_8e40, 0x0058_97c0] {
         e.register(addr, xo_data_compare);
@@ -15930,7 +15909,12 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     // The buoy data's compare: 1, as its body answers.
     e.register(0x0040_1290, |_, _| ret(1));
     e.register(0x007c_b2e0, xo_array_add);
-    e.register(0x0043_87b0, xo_same_buffer);
+    // The string set's readers (an empty string: what the old stand-in made of it) and the
+    // arrays' clear, which the part 3 templates now run for real.
+    e.register(0x0040_48e0, |_, _| ret(0));
+    e.register(0x0040_39a0, |_, _| ret(0));
+    e.register(0x0040_3a00, nothing);
+    e.register(0x0040_39c0, nothing);
     e.register(0x0087_f9f0, |e, _| ret(e.mem.u32(XO_PLAYER_LEVEL)));
     e.register(0x0040_3e20, |_, _| ret(XO_LOCK_SCALE));
     e.register(0x005e_58f0, xo_perk);
@@ -19440,4 +19424,1022 @@ fn the_part_2_object_worlds_reach_every_branch() {
     }
     let missed: Vec<&String> = wanted.iter().filter(|w| !reached.contains(*w)).collect();
     assert!(missed.is_empty(), "no seed reaches {missed:?}: {reached:?}");
+}
+
+// ---- The cell's extra data classes (extra data objects part 1) --------------------------------
+
+/// The cell objects' world: the extra data world, with its counting stand-ins answering
+/// nothing (the two sides reach them in different places), `operator delete` and the impact
+/// swap's destructor body.
+fn xd_cell_world(e: &mut Engine) {
+    xd_stand_ins(e);
+    // Every counting stand-in answers nothing instead: the two sides reach them in different
+    // places, and their shared count would compare where the work itself does not.
+    for list in [
+        XD_NOTED, XF_NOTED, XE_NOTED, XP_NOTED, XQ_NOTED, XT_NOTED, XO_NOTED,
+    ] {
+        for &addr in list {
+            e.register(addr, nothing);
+        }
+    }
+    for addr in [0x0067_4d70, XR_FORM_FILE, 0x004d_9380] {
+        e.register(addr, nothing);
+    }
+    e.register(0x0040_1030, nothing);
+    e.register(0x0058_f010, nothing);
+}
+
+/// The RTTI of the cell objects' `Compare` casts: a class every cast from `BSExtraData` to the six
+/// target types finds at the object itself, and one no cast finds. Answers the two vtables that
+/// carry them.
+fn xd_cell_rtti(e: &mut Engine) -> (u32, u32) {
+    /// `BSExtraData`'s RTTI type descriptor.
+    const BS_EXTRA_DATA_TYPE: u32 = 0x0118_3b2c;
+    let types = [
+        BS_EXTRA_DATA_TYPE,
+        0x0118_3b84,
+        0x0118_3ba8,
+        0x0118_3bd0,
+        0x0118_3bf0,
+        0x0118_3c14,
+        0x0118_3c38,
+    ];
+    let mut rtti = Rtti::new(e, XD_RTTI, 0x2000);
+    Rtti::name_types(e, &types);
+    let finds: Vec<(u32, u32)> = types[1..].iter().map(|&ty| (ty, 0)).collect();
+    let found = rtti.class(e, &finds, &[BS_EXTRA_DATA_TYPE]);
+    let refused = rtti.class(e, &[], &[]);
+    let found_vt = CONTROL + 0xb00;
+    let refused_vt = CONTROL + 0xd00;
+    Rtti::give(e, found_vt, found);
+    Rtti::give(e, refused_vt, refused);
+    (found_vt, refused_vt)
+}
+
+/// An extra data-shaped object: its vtable, its type byte (+4) and its payload word (+0xc).
+fn xd_typed_object(e: &mut Engine, vtable: u32, kind: u32, payload: u32) -> u32 {
+    let object = e.mem.alloc(0x20);
+    e.mem.set_u32(object, vtable);
+    e.mem.set_u8(object + 4, kind as u8);
+    e.mem.set_u32(object + 0xc, payload);
+    object
+}
+
+/// The vtable of the counted objects the cell objects' smart pointers hold (its release slot 4
+/// and its first slot are stand-ins), and a counted object of it: vtable, a reference count of 1.
+const XD_COUNTED_VT: u32 = 0x00ff_c100;
+const XD_COUNTED_FN: u32 = 0x00ff_c200;
+
+fn xd_counted_object(e: &mut Engine) -> u32 {
+    e.put_vtable(XD_COUNTED_VT, &[XD_COUNTED_FN; 8]);
+    e.register(XD_COUNTED_FN, nothing);
+    let object = e.mem.alloc(0x20);
+    e.mem.set_u32(object, XD_COUNTED_VT);
+    // Two references, so the release here only counts down.
+    e.mem.set_u32(object + 4, 2);
+    object
+}
+
+#[test]
+fn xd_cell_objects_constructors() {
+    Diff::new(entry!(
+        0x0040_eda0,
+        extra_data::cell_objects::fn_0040eda0(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .goes_by_address(&[0x0066_b0d0, 0x0063_3c90])
+    .inputs(&[Input::Word])
+    .setup(|e, _| {
+        xd_cell_world(e);
+        vec![junk(e, 0x20), 0]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_ef00,
+        extra_data::cell_objects::fn_0040ef00(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_constructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_ef30,
+        extra_data::cell_objects::fn_0040ef30(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_constructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_efd0,
+        extra_data::cell_objects::fn_0040efd0(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_constructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f070,
+        extra_data::cell_objects::fn_0040f070(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_constructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f110,
+        extra_data::cell_objects::fn_0040f110(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_constructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f370,
+        extra_data::cell_objects::fn_0040f370(u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_empty_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f410,
+        extra_data::cell_objects::fn_0040f410(u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_empty_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f590,
+        extra_data::cell_objects::fn_0040f590(u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_empty_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f1b0,
+        extra_data::cell_objects::fn_0040f1b0(u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word])
+    .setup(xd_cell_empty_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f440,
+        extra_data::cell_objects::fn_0040f440(u32, u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .goes_by_address(&[0x0066_b0d0, 0x0063_3c90])
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        xd_cell_world(e);
+        vec![junk(e, 0x20), case.word(0), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A cell objects constructor's world: the extra data world, the object and the field.
+fn xd_cell_constructor_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    xd_cell_world(e);
+    vec![junk(e, 0x20), case.word(0)]
+}
+
+/// The constructors of no field: the object alone.
+fn xd_cell_empty_setup(e: &mut Engine, _case: &Case) -> Vec<u32> {
+    xd_cell_world(e);
+    vec![junk(e, 0x20)]
+}
+
+/// A destructor body's world: the object's slots zeroed, the case's word at +0x18 (a field a
+/// destructor releases).
+fn xd_cell_destructor_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    xd_cell_world(e);
+    let this = junk(e, 0x20);
+    for slot in [0xc, 0x10, 0x24] {
+        e.mem.set_u32(this + slot, 0);
+    }
+    e.mem.set_u32(this + 0x18, case.word(0));
+    vec![this]
+}
+
+/// A scalar deleting destructor's world: the object's two pointer slots zeroed and the flags.
+fn xd_cell_deleter_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    xd_cell_world(e);
+    let this = junk(e, 0x20);
+    e.mem.set_u32(this + 0xc, 0);
+    e.mem.set_u32(this + 0x10, 0);
+    vec![this, case.word(1)]
+}
+
+/// A compare's world: the RTTI of the casts, the object with the case's type byte and payload,
+/// and the other (none, the same, another payload, or one of another class).
+fn xd_cell_compare_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    xd_cell_world(e);
+    let (found, refused) = xd_cell_rtti(e);
+    // The payload is an ImpactSwap-shaped block of zeroed maps and a name byte, or 0 (the impact
+    // swap compare walks both): a pair with one word each way, so every field's test runs.
+    let payload = |e: &mut Engine, n: u32| {
+        if case.word(1) & n == 0 {
+            return 0;
+        }
+        let swap = e.mem.alloc(0x200);
+        e.mem.set_u8(swap + 0x30, n as u8);
+        swap
+    };
+    let this_payload = payload(e, 1);
+    let this = xd_typed_object(e, found, case.word(0), this_payload);
+    let other = match case.word(2) {
+        0 => 0,
+        1 => xd_typed_object(e, found, case.word(0), this_payload),
+        2 => {
+            let payload = payload(e, 2);
+            xd_typed_object(e, found, case.word(0), payload)
+        }
+        _ => xd_typed_object(e, refused, case.word(0) ^ 1, this_payload),
+    };
+    vec![this, other]
+}
+
+#[test]
+fn xd_cell_objects_destructor_bodies() {
+    Diff::new(entry!(
+        0x0040_ed30,
+        extra_data::cell_objects::fn_0040ed30(u32)
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word])
+    .setup(xd_cell_destructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_ee70,
+        extra_data::cell_objects::fn_0040ee70(u32)
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word])
+    .setup(xd_cell_destructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f210,
+        extra_data::cell_objects::fn_0040f210(u32)
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word])
+    .setup(xd_cell_destructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f500,
+        extra_data::cell_objects::fn_0040f500(u32)
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word])
+    .setup(xd_cell_destructor_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f5f0,
+        extra_data::cell_objects::fn_0040f5f0(u32)
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        xd_cell_world(e);
+        let this = junk(e, 0x20);
+        e.mem.set_u32(this + 0xc, 0);
+        if case.word(0) != 0 {
+            let seen = xd_counted_object(e);
+            e.mem.set_u32(this + 0xc, seen);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn xd_cell_objects_scalar_deleting_destructors() {
+    Diff::new(entry!(
+        0x0040_ed00,
+        extra_data::cell_objects::extra_cell3d_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(xd_cell_deleter_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_ee40,
+        extra_data::cell_objects::extra_havok_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(xd_cell_deleter_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f1e0,
+        extra_data::cell_objects::extra_cell_impact_swap_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(xd_cell_deleter_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f4d0,
+        extra_data::cell_objects::extra_cell_canopy_shadow_mask_scalar_deleting_destructor(
+            u32,
+            u32
+        ) -> u32
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(xd_cell_deleter_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f5c0,
+        extra_data::cell_objects::extra_seen_data_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .ignore_calls(&[0x0066_b0d0, 0x0045_cec0])
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(xd_cell_deleter_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f2a0,
+        extra_data::cell_objects::fn_0040f2a0(u32, u32) -> u32
+    ))
+    .extra_data_case()
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(|e, case| {
+        xd_cell_world(e);
+        vec![junk(e, 0x20), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn xd_cell_objects_compares() {
+    Diff::new(entry!(
+        0x0040_ef60,
+        extra_data::cell_objects::extra_cell_music_type_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f000,
+        extra_data::cell_objects::extra_cell_acoustic_space_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f0a0,
+        extra_data::cell_objects::extra_cell_climate_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f140,
+        extra_data::cell_objects::extra_cell_image_space_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f2d0,
+        extra_data::cell_objects::extra_cell_impact_swap_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0040_f3a0,
+        extra_data::cell_objects::extra_cell_water_type_compare(u32, u32) -> bool
+    ))
+    .extra_data_case()
+    .max_cases(3 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(xd_cell_compare_setup)
+    .run()
+    .assert_same();
+}
+
+// ---- The extra data objects unit's part 3 templates (object_templates) ------------------------
+
+/// The callees of the part 3 templates, by address.
+const P3_OPERATOR_NEW: u32 = 0x0040_1000;
+const P3_OPERATOR_DELETE: u32 = 0x0040_1030;
+const P3_BUCKETS_RELEASE: u32 = 0x0043_8af0;
+const P3_BUCKETS_ALLOCATE: u32 = 0x00aa_1070;
+const P3_BUCKETS_FREE: u32 = 0x00aa_10f0;
+const P3_MEM_COPY: u32 = 0x0040_1460;
+const P3_MEM_SET: u32 = 0x0040_3d30;
+const P3_CRT_MEMSET: u32 = 0x00ec_61c0;
+const P3_STRING_INIT: u32 = 0x0040_37f0;
+const P3_STRING_LENGTH: u32 = 0x0040_48e0;
+const P3_STRING_CAPACITY: u32 = 0x0040_39a0;
+const P3_STRING_SET_CAPACITY: u32 = 0x0040_3a00;
+const P3_STRING_SET_LENGTH: u32 = 0x0040_39c0;
+const P3_ARRAY_CONSTRUCT: u32 = 0x006b_3eb0;
+const P3_ARRAY_CLEAR: u32 = 0x0084_54f0;
+const P3_ARRAY_AT: u32 = 0x006a_7ad0;
+const P3_ARRAY_ADD_SLOT: u32 = 0x0076_1540;
+const P3_ARRAY_CONSTRUCT_ELEMENTS: u32 = 0x0043_0000;
+const P3_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const P3_GET_FLAGS: u32 = 0x0084_e3a0;
+const P3_SET_FLAGS: u32 = 0x0041_fd00;
+const P3_BS_EXTRA_COMPARE: u32 = 0x0040_f700;
+const P3_WORD_AT_0: u32 = 0x0055_9450;
+const P3_WORD_AT_8: u32 = 0x0044_ddc0;
+
+/// The array's vtable, its slot 4 (allocate) and the buffer it answers.
+const P3_ARRAY_VTABLE: u32 = 0x0302_0000;
+const P3_ARRAY_ALLOCATE: u32 = 0x0302_0100;
+
+/// A double allocating the first word's size, as `operator new` and the map's allocation.
+fn p3_new(e: &mut Engine, a: &[u32]) -> Ret {
+    ret(e.mem.alloc(a[0]))
+}
+
+/// A double filling `size` bytes at `at` with `value`.
+fn p3_fill(e: &mut Engine, a: &[u32]) -> Ret {
+    for i in 0..a[2] {
+        e.mem.set_u8(a[0] + i, a[1] as u8);
+    }
+    Ret::default()
+}
+
+/// A double copying `size` bytes.
+fn p3_copy(e: &mut Engine, a: &[u32]) -> Ret {
+    for i in 0..a[2] {
+        let byte = e.mem.u8(a[1] + i);
+        e.mem.set_u8(a[0] + i, byte);
+    }
+    Ret::default()
+}
+
+/// The doubles of the part 3 templates that every test uses.
+fn p3_world(e: &mut Engine) {
+    e.register(P3_OPERATOR_NEW, p3_new);
+    e.register(P3_OPERATOR_DELETE, nothing);
+    e.register(P3_BUCKETS_RELEASE, nothing);
+    e.register(P3_BUCKETS_ALLOCATE, p3_new);
+    e.register(P3_BUCKETS_FREE, nothing);
+    e.register(P3_MEM_COPY, p3_copy);
+    e.register(P3_MEM_SET, p3_fill);
+    e.register(P3_CRT_MEMSET, p3_fill);
+    e.register(P3_ARRAY_CONSTRUCT, nothing);
+    e.register(P3_ARRAY_CLEAR, nothing);
+    e.register(P3_ARRAY_CONSTRUCT_ELEMENTS, nothing);
+    e.register(P3_GET_FLAGS, |e, a| ret(e.mem.u32(a[0] + 0xc)));
+    e.register(P3_SET_FLAGS, |e, a| {
+        e.mem.set_u32(a[0] + 0xc, a[1]);
+        Ret::default()
+    });
+    e.register(P3_WORD_AT_0, |e, a| ret(e.mem.u32(a[0])));
+    e.register(P3_WORD_AT_8, |e, a| ret(e.mem.u32(a[0] + 8)));
+}
+
+/// A part 3 map constructor's world: the doubles, the map and the bucket count.
+fn p3_new_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    p3_world(e);
+    vec![junk(e, 0x20), case.word(0)]
+}
+
+/// A part 3 destructor's or constructor's world: the doubles and the object.
+fn p3_junk_setup(e: &mut Engine, _case: &Case) -> Vec<u32> {
+    p3_world(e);
+    vec![junk(e, 0x20)]
+}
+
+/// A part 3 scalar deleting destructor's world: the object and the flags.
+fn p3_delete_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    p3_world(e);
+    vec![junk(e, 0x20), case.word(0)]
+}
+
+/// A map destructor's world: the doubles, the map and (per case) a bucket array.
+fn p3_map_drop_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    p3_world(e);
+    let this = junk(e, 0x20);
+    if case.word(0) != 0 {
+        let buckets = e.mem.alloc(0x10);
+        e.mem.set_u32(this + 8, buckets);
+    }
+    vec![this]
+}
+
+#[test]
+fn p3_map_constructors() {
+    Diff::new(entry!(
+        0x0043_83b0,
+        extra_data::object_templates::fn_004383b0(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_86b0])
+    .inputs(&[Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        p3_world(e);
+        vec![junk(e, 0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_83e0,
+        extra_data::object_templates::fn_004383e0(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8820])
+    .inputs(&[Input::Of(&[0, 1, 5])])
+    .setup(|e, case| {
+        p3_world(e);
+        vec![junk(e, 0x20), case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_86b0,
+        extra_data::object_templates::fn_004386b0(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 5])])
+    .setup(p3_new_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8820,
+        extra_data::object_templates::fn_00438820(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 5])])
+    .setup(p3_new_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_map_destructors() {
+    Diff::new(entry!(
+        0x0043_8720,
+        extra_data::object_templates::fn_00438720(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8780])
+    .inputs(&[Input::Flag])
+    .setup(p3_map_drop_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8780,
+        extra_data::object_templates::fn_00438780(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[])
+    .inputs(&[Input::Flag])
+    .setup(p3_map_drop_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_88a0,
+        extra_data::object_templates::fn_004388a0(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8900])
+    .inputs(&[Input::Flag])
+    .setup(p3_map_drop_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8900,
+        extra_data::object_templates::fn_00438900(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[])
+    .inputs(&[Input::Flag])
+    .setup(p3_map_drop_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_map_scalar_deleting_destructors() {
+    Diff::new(entry!(
+        0x0043_8410,
+        extra_data::object_templates::ni_t_map_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8720, 0x0043_8780])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8440,
+        extra_data::object_templates::bs_map_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_88a0, 0x0043_8900])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8a00,
+        extra_data::object_templates::ni_t_map_base_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8780])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8a30,
+        extra_data::object_templates::bs_map_base_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8900])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_map_node_release() {
+    Diff::new(entry!(
+        0x0043_8940,
+        extra_data::object_templates::fn_00438940(u32, u32)
+    ))
+    .family(&EXTRA_DATA)
+    .setup(|e, _| {
+        p3_world(e);
+        let node = junk(e, 0x10);
+        vec![0x1234, node]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_constructors() {
+    Diff::new(entry!(
+        0x0043_8570,
+        extra_data::object_templates::fn_00438570(u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_85c0,
+        extra_data::object_templates::fn_004385c0(u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8a60])
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8660,
+        extra_data::object_templates::fn_00438660(u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_destructors() {
+    Diff::new(entry!(
+        0x0043_85a0,
+        extra_data::object_templates::fn_004385a0(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_85f0,
+        extra_data::object_templates::fn_004385f0(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_8690,
+        extra_data::object_templates::fn_00438690(u32)
+    ))
+    .family(&EXTRA_DATA)
+    .setup(p3_junk_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_scalar_deleting_destructors() {
+    Diff::new(entry!(
+        0x0043_8970,
+        extra_data::object_templates::bs_simple_array_dismembered_limb_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_85a0])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_89a0,
+        extra_data::object_templates::bs_simple_array_combat_time_stamp_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_85f0])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0043_89d0,
+        extra_data::object_templates::bs_simple_array_uint_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .translation_calls_plainly(&[0x0043_8690])
+    .inputs(&[Input::Flag])
+    .setup(p3_delete_setup)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_body_constructor() {
+    Diff::new(entry!(
+        0x0043_8a60,
+        extra_data::object_templates::fn_00438a60(u32, u32, u32)
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 1, 4])])
+    .setup(|e, case| {
+        p3_world(e);
+        e.register(P3_ARRAY_ALLOCATE, p3_new);
+        let mut slots = vec![0u32; 8];
+        slots[1] = P3_ARRAY_ALLOCATE;
+        e.put_vtable(P3_ARRAY_VTABLE, &slots);
+        let this = junk(e, 0x20);
+        e.mem.set_u32(this, P3_ARRAY_VTABLE);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_append() {
+    Diff::new(entry!(
+        0x0043_8610,
+        extra_data::object_templates::fn_00438610(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .setup(|e, _| {
+        p3_world(e);
+        let first = e.mem.alloc(0x10);
+        let moved = e.mem.alloc(0x10);
+        e.register_double(P3_ARRAY_ADD_SLOT, move |e, a| {
+            // The slot request moves the buffer: the second read must see the new one.
+            e.mem.set_u32(a[0] + 4, moved);
+            ret(2)
+        });
+        let this = junk(e, 0x20);
+        e.mem.set_u32(this + 4, first);
+        let value = e.mem.alloc(4);
+        e.mem.set_u32(value, 0xfeed);
+        vec![this, value]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_array_compare_buffer() {
+    Diff::new(entry!(
+        0x0043_87b0,
+        extra_data::object_templates::bs_simple_array_compare_buffer(u32, u32) -> bool
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        p3_world(e);
+        let this = junk(e, 0x20);
+        let other = junk(e, 0x20);
+        let ours = e.mem.alloc(0x10);
+        let theirs = e.mem.alloc(0x10);
+        let size = if case.word(0) == 2 { 2 } else { 3 };
+        e.mem.set_u32(this + 8, size);
+        e.mem
+            .set_u32(other + 8, if case.word(0) == 2 { 1 } else { size });
+        e.mem.set_u32(this + 4, ours);
+        e.mem.set_u32(other + 4, theirs);
+        for i in 0..3u32 {
+            e.mem.set_u32(ours + 4 * i, i + 1);
+            e.mem.set_u32(theirs + 4 * i, i + 1);
+        }
+        if case.word(0) == 1 {
+            e.mem.set_u32(theirs + 4, 0x99);
+        }
+        e.register(P3_ARRAY_AT, |e, a| {
+            let buffer = e.mem.u32(a[0] + 4);
+            ret(buffer + 4 * a[1])
+        });
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_string_init_forwarder() {
+    Diff::new(entry!(
+        0x0043_8390,
+        extra_data::object_templates::fn_00438390(u32, u32) -> u32
+    ))
+    .family(&EXTRA_DATA)
+    .setup(|e, _| {
+        p3_world(e);
+        e.register(P3_STRING_INIT, nothing);
+        let this = junk(e, 0x10);
+        let arg = e.mem.alloc(0x10);
+        vec![this, arg]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn p3_string_set() {
+    Diff::new(entry!(
+        0x0043_8470,
+        extra_data::object_templates::bs_string_t_set(u32, u32) -> bool
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        p3_world(e);
+        let length = [2, 6, 0, 0, 4][case.word(0) as usize];
+        let capacity = match case.word(0) {
+            3 => 0,
+            _ => 4,
+        };
+        let this = junk(e, 0x10);
+        let old = e.mem.alloc(8);
+        e.mem.set_u32(this, old);
+        e.mem.set_u32(this + 8, capacity);
+        let other = junk(e, 0x10);
+        let text = e.mem.alloc(0x10);
+        for i in 0..0x10u32 {
+            e.mem.set_u8(text + i, b"abc"[i as usize % 3]);
+        }
+        e.mem.set_u32(other, text);
+        e.register_double(P3_STRING_LENGTH, move |_, _| ret(length));
+        e.register(P3_STRING_CAPACITY, |e, a| ret(e.mem.u32(a[0] + 8)));
+        e.register(P3_STRING_SET_CAPACITY, |e, a| {
+            e.mem.set_u32(a[0] + 8, a[1]);
+            Ret::default()
+        });
+        e.register(P3_STRING_SET_LENGTH, |e, a| {
+            e.mem.set_u32(a[0] + 4, a[1]);
+            Ret::default()
+        });
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The render flags' world: two objects of the class (the cast may refuse), their flags and fade
+/// distance from the case (a NaN kept).
+fn p3_render_flags_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
+    p3_world(e);
+    let n = case.word(0);
+    let this = junk(e, 0x14);
+    e.mem.set_u32(this + 0xc, 5);
+    e.mem.set_u32(this + 8, if n == 5 { 1 } else { 0 });
+    e.mem.set_f32(this + 0x10, 2.0);
+    let other = junk(e, 0x14);
+    e.mem.set_u32(other + 0xc, if n == 1 { 6 } else { 5 });
+    e.mem.set_f32(
+        other + 0x10,
+        match n {
+            2 => 3.0,
+            4 => f32::NAN,
+            _ => 2.0,
+        },
+    );
+    e.register_double(P3_DYNAMIC_CAST, move |_, a| {
+        ret(if n == 3 { 0 } else { a[0] })
+    });
+    e.register(P3_BS_EXTRA_COMPARE, |e, a| ret(e.mem.u32(a[0] + 8)));
+    vec![this, other]
+}
+
+#[test]
+fn p3_special_render_flags() {
+    Diff::new(entry!(
+        0x0043_82a0,
+        extra_data::object_templates::extra_special_render_flags_compare(u32, u32) -> bool
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .setup(p3_render_flags_setup)
+    .run()
+    .assert_same();
+
+    Diff::new(entry!(
+        0x0043_8330,
+        extra_data::object_templates::extra_special_render_flags_copy(u32, u32)
+    ))
+    .family(&EXTRA_DATA)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        p3_world(e);
+        let n = case.word(0);
+        let this = junk(e, 0x14);
+        let other = junk(e, 0x14);
+        e.mem.set_u32(other + 0xc, if n == 1 { 6 } else { 5 });
+        e.mem.set_u32(other + 0x10, if n == 2 { 3 } else { 2 });
+        e.register_double(P3_DYNAMIC_CAST, move |_, a| {
+            ret(if n == 3 { 0 } else { a[0] })
+        });
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
 }

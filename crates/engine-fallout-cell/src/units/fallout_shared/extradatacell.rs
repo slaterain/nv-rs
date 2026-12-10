@@ -332,7 +332,7 @@ pub fn fn_0040f210(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base, EXTRA_CELL_IMPACT_SWAP_VTABLE);
     let swap = e.mem.u32(base + 0xc);
     if swap != 0 {
-        fn_0040f2a0(e, Ptr::new(swap), 1);
+        e.call(0x0040_f2a0, &args![swap, 1u32]);
     }
     e.call(EXTRA_DATA_DESTRUCT, &args![this]);
 }
