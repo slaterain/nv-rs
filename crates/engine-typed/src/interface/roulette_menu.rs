@@ -7,6 +7,7 @@
 //! as the helpers do them: the translations and these natives must round at the same points, so
 //! each `FLD`/`FSTP`/`FMUL`/`FDIV` is the same helper call with the same words.
 
+use crate::interface::interface_cpp::in_place as cpp_in_place;
 use crate::interface::interface_ranges::in_place;
 use engine_core::prelude::*;
 use engine_core::typed_call;
@@ -75,6 +76,10 @@ const UNLUCKY: u32 = 0x400e;
 /// The menu's state, the chip stack's model index and bet, the valid and special radii
 /// and the wheel's number strip.
 const STATE: u32 = 0x28;
+const PREV_IDLE_TICK: u32 = 0x58;
+const CLEAN_TABLE: u32 = 0x400c;
+const RUN_SCRIPT_ON_EXIT: u32 = 0x400f;
+const CHEAT_TOGGLE: u32 = 0x4010;
 const NEXT_MODEL_INDEX: u32 = 0x3fe0;
 const NUM_BETS_SET: u32 = 0x3fe4;
 const CURRENT_BET: u32 = 0x3fe8;
@@ -84,6 +89,7 @@ const MAX_BET: u32 = 0x4000;
 const MIN_BET: u32 = 0x3ffc;
 const CURSOR_X: u32 = 0x3fd4;
 const CURSOR_Y: u32 = 0x3fd8;
+const CURSOR_Z: u32 = 0x3fdc;
 const VALID_RADIUS: u32 = 0x3f94;
 const SPECIAL_RADIUS: u32 = 0x3f98;
 const NUMBER_STRIP: u32 = 0x3e7c;
@@ -160,10 +166,125 @@ const PADDED_FORMAT: u32 = 0x0102_9ca8;
 const TILE_SET_STRING: u32 = 0x00a0_1350;
 const SPRINTF_S: u32 = 0x0040_6d00;
 const MENU_TRAIT: u32 = 0x011d_a870;
+
+/// The idle's statics and constants: the function-local static's guard (`011da914`) and object
+/// (`011da908`), its exit destructor, `atexit` (`00ec658f`), the timer (`011f6394`) and the
+/// state seen on the last idle (`011a081c`), the spin's elapsed time (`011da904`), the
+/// "wrong bet" sound toggle (`011da900`), the interface's top-menu test (`00702450`) and
+/// `004b71d0`, the sticks' and mouse's entry points, `00408820` (a float's magnitude), the
+/// screen width and `00706e50`.
+const IDLE_GUARD: u32 = 0x011d_a914;
+const IDLE_STATIC: u32 = 0x011d_a908;
+const IDLE_STATIC_DESTRUCT: u32 = 0x00fd_80d0;
+const ATEXIT: u32 = 0x00ec_658f;
+const TIMER: u32 = 0x011f_6394;
+const LAST_STATE: u32 = 0x011a_081c;
+const SPIN_TIME: u32 = 0x011d_a904;
+const INVALID_SOUND_PLAYED: u32 = 0x011d_a900;
+const INTERFACE_IS_TOP_MENU_ID: u32 = 0x0070_2450;
+const PLATFORM_SWAP_FLAG: u32 = 0x004b_71d0;
+const STICK: u32 = 0x00a2_3390;
+const MOUSE: u32 = 0x00a2_39e0;
+const ABS: u32 = 0x0040_8820;
+const SCREEN_WIDTH: u32 = 0x0071_5d40;
+const SCREEN_FN: u32 = 0x0070_6e50;
+/// The idle's `double`s and `float`s: 1000.0 (`01017b70`), the stick dead zone
+/// (`010718f0`), the stick and mouse scales (`01029790`, `01020758`), 2.0 (`01011590`), the
+/// cursor speed (`01021f44`), the cursor limits (`010762f8`/`010762f0`,
+/// `010762e8`/`010762e0`, `010356d0`/`0101f414`, `010762d8`/`010762d0`) and the payout step
+/// (`010290b0`).
+const THOUSAND_DOUBLE: u32 = 0x0101_7b70;
+const STICK_DEAD_ZONE: u32 = 0x0107_18f0;
+const STICK_SCALE: u32 = 0x0102_9790;
+const MOUSE_SCALE: u32 = 0x0102_0758;
+const TWO_DOUBLE: u32 = 0x0101_1590;
+const ZERO_DOUBLE: u32 = 0x0101_2060;
+const CURSOR_SPEED: u32 = 0x0102_1f44;
+const CURSOR_MIN_X: u32 = 0x0107_62f8;
+const CURSOR_MIN_X_SET: u32 = 0x0107_62f0;
+const CURSOR_MIN_Y: u32 = 0x0107_62e8;
+const CURSOR_MIN_Y_SET: u32 = 0x0107_62e0;
+const CURSOR_MAX_X: u32 = 0x0103_56d0;
+const CURSOR_MAX_X_SET: u32 = 0x0101_f414;
+const CURSOR_MAX_Y: u32 = 0x0107_62d8;
+const CURSOR_MAX_Y_SET: u32 = 0x0107_62d0;
+const PAYOUT_STEP: u32 = 0x0102_90b0;
+/// `Menu::StartFadeOut` (`00a1d910`), `Tile::SetInt`-like `00700320` (`RET 8`) and
+/// `Tile::Poke` (`00a01290`, `RET 8`).
+const MENU_START_FADE_OUT: u32 = 0x00a1_d910;
+/// The casino's item (`007316d0`), its limits (`00504e60`, the word at +0x28), its end script
+/// (`00504e40`), its payout level (`00737e30`), `Actor::GetItemCountinContainer`
+/// (`00575610`, `RET 4`), `Actor::GetPickUpSoundName` (`008adcf0`, `RET 0xc`),
+/// `TESFullName::GetFullName` (`00482720`, `cdecl`), the message box (`007052f0`, `cdecl`,
+/// six words), the script's run (`0060c9c0`, `RET 4`) and the player's vtable +0x17c
+/// (removing an item, ten words).
+const CASINO_ITEM: u32 = 0x0073_16d0;
+const CASINO_LIMITS: u32 = 0x0050_4e60;
+const CASINO_SCRIPT: u32 = 0x0050_4e40;
+const CASINO_LIMIT: u32 = 0x0073_7e30;
+const GET_ITEM_COUNT_IN_CONTAINER: u32 = 0x0057_5610;
+const GET_PICK_UP_SOUND_NAME: u32 = 0x008a_dcf0;
+const GET_FULL_NAME: u32 = 0x0048_2720;
+const SHOW_MESSAGE_FN: u32 = 0x0070_52f0;
+const SCRIPT_RUN: u32 = 0x0060_c9c0;
+/// The local container the winnings go through: constructor (`00481610`), add (`004818e0`,
+/// `RET 0xc`), give (`004821a0`, `RET 8`) and destructor (`00481680`).
+const CONTAINER_CONSTRUCT: u32 = 0x0048_1610;
+const CONTAINER_ADD: u32 = 0x0048_18e0;
+const CONTAINER_GIVE: u32 = 0x0048_21a0;
+const CONTAINER_DESTRUCT: u32 = 0x0048_1680;
+/// The `BSString` helpers: destroy (`004037d0`) and format (`00406f60`, `cdecl`).
+const STRING_DESTROY: u32 = 0x0040_37d0;
+const STRING_FORMAT: u32 = 0x0040_6f60;
+/// The controller manager's sequence start (`0047aab0`, `RET 0x18`) and stop (`0047b220`,
+/// `RET 8`), a sequence's length (`00508100`, `ST0`), whether a node is culled (`00456610`,
+/// `AL`) and the app-culled setter (`00450f90`, `RET 4`).
+const ACTIVATE_SEQUENCE: u32 = 0x0047_aab0;
+const DEACTIVATE_SEQUENCE: u32 = 0x0047_b220;
+const SEQUENCE_LENGTH: u32 = 0x0050_8100;
+const IS_CULLED: u32 = 0x0045_6610;
+const SET_APP_CULLED: u32 = 0x0045_0f90;
+/// `NiFixedString` from text (`00438170`, `RET 4`) and its destructor (`004381b0`).
+const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
+const FIXED_STRING_DESTROY: u32 = 0x0043_81b0;
+/// The bet list's first-node removal (`0063f7b0`, `thiscall` on the list).
+const LIST_REMOVE_FIRST: u32 = 0x0063_f7b0;
+/// The message box's icon (`01049638`) and the float it is given (`010162c0`).
+const MESSAGE_ICON: u32 = 0x0104_9638;
+const MESSAGE_VALUE: u32 = 0x0101_62c0;
+/// The idle's game setting texts, formats and icons: the lost and won messages, the payout
+/// result and its lucky and unlucky words, the no-win text, the outside bet's description
+/// and the two icons.
+const LOST_LAST_SETTING: u32 = 0x011d_3db4;
+const LOST_MIDDLE_SETTING: u32 = 0x011d_3114;
+const WON_LAST_SETTING: u32 = 0x011d_3abc;
+const WON_FOURTH_SETTING: u32 = 0x011d_4e7c;
+const WON_THIRD_SETTING: u32 = 0x011d_3114;
+const PAYOUT_LAST_SETTING: u32 = 0x011d_3114;
+const PAYOUT_THIRD_SETTING: u32 = 0x011d_5050;
+const LUCKY_SETTING: u32 = 0x011d_3a98;
+const UNLUCKY_SETTING: u32 = 0x011d_2ff4;
+const LOSS_SETTING: u32 = 0x011d_3474;
+const NO_WIN_SETTING: u32 = 0x011d_3f88;
+const LOST_FORMAT: u32 = 0x0101_c178;
+const WON_FORMAT: u32 = 0x0107_0d8c;
+const RESULT_FORMAT: u32 = 0x0107_0d0c;
+const ONE_STRING_FORMAT: u32 = 0x0101_9f08;
+const LOST_ICON: u32 = 0x0102_08a0;
+const WON_ICON: u32 = 0x0103_a830;
+const OUTSIDE_BET_FORMAT: u32 = 0x0107_62c4;
+/// The two settings every description uses (`011d3f4c` first, then `011d4dbc`).
+const DESCRIPTION_SETTING_A: u32 = 0x011d_3f4c;
+const DESCRIPTION_SETTING_B: u32 = 0x011d_4dbc;
+
 /// The menu sounds (`.rdata`): bet, remove, change, spin, win, invalid and refuse.
 const SOUND_BET: u32 = 0x0107_6324;
 const SOUND_REMOVE: u32 = 0x0107_6294;
 const SOUND_CHANGE: u32 = 0x0107_627c;
+const SOUND_SPIN: u32 = 0x0107_6310;
+const SOUND_WIN: u32 = 0x0107_6300;
+const SOUND_INVALID: u32 = 0x0107_62ac;
+const SOUND_REFUSE: u32 = 0x0102_5cc4;
 const MODEL_LOADER_RELEASE: u32 = 0x0045_a5e0;
 /// The CRT string helpers: `strcpy_s` (`00406d30`), `strlen` (`0044a670`).
 const STRCPY_S: u32 = 0x0040_6d30;
@@ -1313,6 +1434,776 @@ fn finish_bet_change(e: &mut Engine, this: Ptr, previous: i32, raise: bool) {
     show_number(e, TILES, BET_TRAIT, bet);
 }
 
+/// The two game setting strings every description uses, looked up in the code's order
+/// (`011d3f4c` first, then `011d4dbc`): (`011d4dbc`, `011d3f4c`).
+fn description_settings(e: &mut Engine) -> (u32, u32) {
+    let last = in_place::setting_text(e, DESCRIPTION_SETTING_A);
+    let first = in_place::setting_text(e, DESCRIPTION_SETTING_B);
+    (first, last)
+}
+
+/// The message box `Create` and the idle show with a game setting's text as the format:
+/// `sprintf_s(buffer, 0x104, setting)`, then `007052f0(buffer, 0, 01049638, 0, float at
+/// 010162c0, 0)` and the refusal sound.
+fn refuse(e: &mut Engine, setting: u32) {
+    e.with_stack(0x104, |e, buffer| {
+        let format = in_place::setting_text(e, setting);
+        e.call(SPRINTF_S, &args![buffer, 0x104u32, format]);
+        show_message(e, buffer.addr(), MESSAGE_ICON, 0);
+    });
+    play_sound(e, SOUND_REFUSE);
+}
+
+/// `007052f0(text, 0, icon, sound, float at 010162c0, 0)`.
+fn show_message(e: &mut Engine, text: u32, icon: u32, sound: u32) {
+    let value = x87_quiet_bits(e.global::<u32>(MESSAGE_VALUE));
+    e.call(
+        SHOW_MESSAGE_FN,
+        &args![text, 0u32, icon, sound, value, 0u32],
+    );
+}
+
+// Translated from 007bd2a0
+/// `RouletteMenu::DoIdle` (engine map, vtable; `thiscall`). The function-local static at
+/// `011da908` is made once (`0041a250`, destroyed at exit). With the menu on top the spin
+/// time (`011da904`) advances by the milliseconds since the last idle (at most 1000; cleared
+/// when the state changed or on the first idle) over 1000; the cursor tile's `0xfa9` is 0.0
+/// on top, else the `float` at `01023cd8`. The cursor input is the sticks (`00a23390` axes 7
+/// and 8 past the dead zone, negated, over the `double` at `01029790`) with `004b71d0`, else
+/// the mouse (`00a239e0` 1 negated and 2, `mouse_axis`). By state: 5 (closing) fades out
+/// once the fade allows it, settles the chips with the player's inventory (removing the
+/// losses with a message, giving the winnings through a container, with a message unless
+/// over the casino's limit) and runs the casino's end script when due; 1 (spinning) starts
+/// the spin animation and the wheel at 0.0, moves the table with the time, clears the
+/// table at half the animation and goes to payout (3) at its end; 3 (payout) pays every
+/// bet whose numbers hold the result (or the outside bets' ranges, columns, colours and
+/// parities; `iCheatToggle` forces or blocks it), updates the chips, the casino data and
+/// the message, resets the bets and checks the casino's payout levels (setting
+/// `bRunScriptOnExit` and closing); 4 (betting) moves the cursor within its limits, the
+/// next chip and its shadow with it, and shows the bet under it (or the outside message)
+/// with the valid or invalid face; then the bet is kept within the chips and, below the
+/// minimum bet, a message is shown and the menu closed.
+pub fn roulette_menu_do_idle(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let guard = e.mem.u32(IDLE_GUARD);
+    if guard & 1 == 0 {
+        e.mem.set_u32(IDLE_GUARD, guard | 1);
+        // `0041a250`: a 12-byte object's default constructor (id -1, byte 0, word 0).
+        e.mem.set_u32(IDLE_STATIC, 0xffff_ffff);
+        e.mem.set_u8(IDLE_STATIC.wrapping_add(4), 0);
+        e.mem.set_u32(IDLE_STATIC.wrapping_add(8), 0);
+        e.call(ATEXIT, &args![IDLE_STATIC_DESTRUCT]);
+    }
+    let class = e.vcall(base, 0x34, &args![]).u32();
+    let on_top = e.call(INTERFACE_IS_TOP_MENU_ID, &args![class]).bool();
+    if e.mem.u32(base.wrapping_add(PREV_IDLE_TICK)) == 0 {
+        e.set_global(SPIN_TIME, 0.0f32.to_bits());
+    } else if on_top {
+        let now = e.mem.u32(TIMER.wrapping_add(0x14));
+        let mut elapsed = now.wrapping_sub(e.mem.u32(base.wrapping_add(PREV_IDLE_TICK))) as i32;
+        if elapsed > 1000 {
+            elapsed = 0;
+        }
+        if e.global::<u32>(LAST_STATE) as i32 != e.mem.u32(base.wrapping_add(STATE)) as i32 {
+            e.set_global(SPIN_TIME, 0.0f32.to_bits());
+        } else {
+            let thousand: f64 = e.global(THOUSAND_DOUBLE);
+            let time = x87_add(
+                x87_div(f64::from(elapsed), thousand),
+                x87_m32(e.global::<u32>(SPIN_TIME)),
+            );
+            e.set_global(SPIN_TIME, x87_store32(time));
+        }
+    }
+    if !on_top {
+        let fade = x87_quiet_bits(e.global::<u32>(CURSOR_FADE));
+        set_cursor_fade(e, fade);
+    } else {
+        set_cursor_fade(e, 0.0f32.to_bits());
+    }
+    let mut other = 0i32;
+    let _manager = in_place::manager(e);
+    let (x, y) = if e.call(PLATFORM_SWAP_FLAG, &args![]).bool() {
+        let object = input(e);
+        let stick_x = e.call(STICK, &args![object, 0u32, 7u32]).i32();
+        let object = input(e);
+        let stick_y = e.call(STICK, &args![object, 0u32, 8u32]).i32();
+        let stick_x = stick_dead_zone(e, stick_x, 0x007b_d47d);
+        other = stick_dead_zone(e, other, 0x007b_d4a0);
+        let scale: f64 = e.global(STICK_SCALE);
+        let x = x87_store32(x87_div(f64::from(stick_x.wrapping_neg()), scale));
+        let stick_y = stick_dead_zone(e, stick_y, 0x007b_d4dd);
+        let scale: f64 = e.global(STICK_SCALE);
+        let y = x87_store32(x87_div(f64::from(stick_y.wrapping_neg()), scale));
+        (x, y)
+    } else {
+        let object = input(e);
+        let value = e.call(MOUSE, &args![object, 1u32]).i32();
+        let x = mouse_axis(e, value.wrapping_neg());
+        let object = input(e);
+        let value = e.call(MOUSE, &args![object, 2u32]).i32();
+        (x, mouse_axis(e, value))
+    };
+    let now = e.mem.u32(TIMER.wrapping_add(0x14));
+    e.mem.set_u32(base.wrapping_add(PREV_IDLE_TICK), now);
+    let state = e.mem.u32(base.wrapping_add(STATE)) as i32;
+    e.set_global(LAST_STATE, state as u32);
+    match state.wrapping_sub(1) {
+        0 => idle_spin(e, this),
+        2 => idle_payout(e, this, other),
+        3 => idle_betting(e, this, x, y),
+        4 => idle_closing(e, this),
+        _ => {}
+    }
+}
+
+/// The dead zone a stick test compares with: the `double` at `010718f0`, or with JIP LN NVSE
+/// installed what the seam at `site` answers.
+fn dead_zone(e: &mut Engine, site: u32) -> u32 {
+    if e.jip_patches() & engine_core::extend::jip_patches::INSTALLED != 0 {
+        e.site(site, &[]).unwrap_or(STICK_DEAD_ZONE)
+    } else {
+        STICK_DEAD_ZONE
+    }
+}
+
+/// The magnitude test of the stick values: `00408820` of the value as a `float` compared
+/// with the dead zone (`FCOMP; TEST AH,0x41; JP`): kept when above it (or unordered),
+/// cleared otherwise.
+fn stick_dead_zone(e: &mut Engine, value: i32, site: u32) -> i32 {
+    let magnitude = x87_store32(f64::from(value));
+    let magnitude = e.call(ABS, &args![magnitude]).f64();
+    let at = dead_zone(e, site);
+    let dead_zone: f64 = e.global(at);
+    if magnitude <= dead_zone {
+        0
+    } else {
+        value
+    }
+}
+
+/// The input object (`00877720` of the object at `011dea0c`: the controls instance).
+fn input(e: &Engine) -> u32 {
+    cpp_in_place::controls(e)
+}
+
+/// A mouse axis as the idle scales it: `(width / 00706e50()) * value / 01020758` (each
+/// call's `ST0` kept as a `double`).
+fn mouse_axis(e: &mut Engine, value: i32) -> u32 {
+    let value = f64::from(value);
+    let width = e.call(SCREEN_WIDTH, &args![]).f64();
+    let other = e.call(SCREEN_FN, &args![]).f64();
+    let scale: f64 = e.global(MOUSE_SCALE);
+    x87_store32(x87_div(x87_mul(x87_div(width, other), value), scale))
+}
+
+/// `DoIdle` while closing (state 5); see there.
+fn idle_closing(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    if e.mem.u32(base.wrapping_add(0x24)) == 2 {
+        return;
+    }
+    let fade = x87_quiet_bits(e.global::<u32>(CURSOR_FADE));
+    set_cursor_fade(e, fade);
+    let root = e.mem.u32(base.wrapping_add(4));
+    e.call(TILE_SET_INT, &args![root, 0x1772u32, 1u32]);
+    e.call(MENU_START_FADE_OUT, &args![this]);
+    let casino = e.global::<u32>(CASINO);
+    let item = e.call(CASINO_ITEM, &args![casino]).u32();
+    let player = e.global::<u32>(PLAYER);
+    let count = e
+        .call(GET_ITEM_COUNT_IN_CONTAINER, &args![player, item])
+        .i32();
+    let difference = (e.mem.u32(base.wrapping_add(CHIP_COUNT)) as i32).wrapping_sub(count);
+    if difference < 0 {
+        let casino = e.global::<u32>(CASINO);
+        let item = e.call(CASINO_ITEM, &args![casino]).u32();
+        let player = e.global::<u32>(PLAYER);
+        e.vcall(
+            player,
+            0x17c,
+            &args![
+                item,
+                0u32,
+                difference.wrapping_neg() as u32,
+                0u32,
+                0u32,
+                0u32,
+                0u32,
+                0u32,
+                1u32,
+                0u32
+            ],
+        );
+        e.with_stack(8, |e, text| {
+            cpp_in_place::empty_string(e, text.addr());
+            let last = in_place::setting_text(e, LOST_LAST_SETTING);
+            let middle = in_place::setting_text(e, LOST_MIDDLE_SETTING);
+            let casino = e.global::<u32>(CASINO);
+            let item = e.call(CASINO_ITEM, &args![casino]).u32();
+            let name = e.call(GET_FULL_NAME, &args![item]).u32();
+            e.call(
+                STRING_FORMAT,
+                &[
+                    text.addr(),
+                    LOST_FORMAT,
+                    difference.wrapping_neg() as u32,
+                    name,
+                    middle,
+                    last,
+                ],
+            );
+            let casino = e.global::<u32>(CASINO);
+            let item = e.call(CASINO_ITEM, &args![casino]).u32();
+            let player = e.global::<u32>(PLAYER);
+            let sound = e
+                .call(GET_PICK_UP_SOUND_NAME, &args![player, item, 1u32, 0u32])
+                .u32();
+            let chars = e.mem.u32(text.addr());
+            show_message(e, chars, LOST_ICON, sound);
+            e.call(STRING_DESTROY, &args![text]);
+        });
+    } else if difference > 0 {
+        e.with_stack(0xc, |e, container| {
+            e.call(CONTAINER_CONSTRUCT, &args![container]);
+            let casino = e.global::<u32>(CASINO);
+            let item = e.call(CASINO_ITEM, &args![casino]).u32();
+            e.call(
+                CONTAINER_ADD,
+                &args![container, item, difference as u32, 0u32],
+            );
+            let casino = e.global::<u32>(CASINO);
+            let limit = e.call(CASINO_LIMIT, &args![casino]).i32();
+            let data = e.global::<u32>(CASINO_DATA);
+            if (e.mem.u32(data.wrapping_add(4)) as i32) < limit {
+                let player = e.global::<u32>(PLAYER);
+                e.call(CONTAINER_GIVE, &args![container, player, 0u32]);
+            } else {
+                let player = e.global::<u32>(PLAYER);
+                e.call(CONTAINER_GIVE, &args![container, player, 1u32]);
+                e.with_stack(8, |e, text| {
+                    cpp_in_place::empty_string(e, text.addr());
+                    let last = in_place::setting_text(e, WON_LAST_SETTING);
+                    let fourth = in_place::setting_text(e, WON_FOURTH_SETTING);
+                    let third = in_place::setting_text(e, WON_THIRD_SETTING);
+                    let casino = e.global::<u32>(CASINO);
+                    let item = e.call(CASINO_ITEM, &args![casino]).u32();
+                    let name = e.call(GET_FULL_NAME, &args![item]).u32();
+                    e.call(
+                        STRING_FORMAT,
+                        &[
+                            text.addr(),
+                            WON_FORMAT,
+                            difference as u32,
+                            name,
+                            third,
+                            fourth,
+                            last,
+                        ],
+                    );
+                    let casino = e.global::<u32>(CASINO);
+                    let item = e.call(CASINO_ITEM, &args![casino]).u32();
+                    let player = e.global::<u32>(PLAYER);
+                    let sound = e
+                        .call(GET_PICK_UP_SOUND_NAME, &args![player, item, 1u32, 0u32])
+                        .u32();
+                    let chars = e.mem.u32(text.addr());
+                    show_message(e, chars, WON_ICON, sound);
+                    e.call(STRING_DESTROY, &args![text]);
+                });
+            }
+            e.call(CONTAINER_DESTRUCT, &args![container]);
+        });
+    }
+    if e.mem.u8(base.wrapping_add(RUN_SCRIPT_ON_EXIT)) != 0 {
+        let casino = e.global::<u32>(CASINO);
+        let script = e.call(CASINO_SCRIPT, &args![casino]).u32();
+        if script != 0 {
+            e.call(SCRIPT_RUN, &args![script, 1u32]);
+        }
+    }
+}
+
+/// `DoIdle` while spinning (state 1); see there.
+fn idle_spin(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let animation = |e: &Engine| {
+        let index = e.mem.u32(base.wrapping_add(SPIN_ANIM_INDEX));
+        e.mem.u32(base.wrapping_add(TABLE_ANIMATIONS + 4 * index))
+    };
+    if animation(e) == 0 {
+        return;
+    }
+    let zero: f64 = e.global(ZERO_DOUBLE);
+    // `FCOMP 0.0; TEST AH,0x44; JP`: started only when exactly 0.0.
+    if x87_load32(e.global::<u32>(SPIN_TIME)) == zero {
+        play_sound(e, SOUND_SPIN);
+        let message = e.mem.u32(base.wrapping_add(0x50));
+        e.call(TILE_SET_INT, &args![message, 0xfa3u32, 0u32]);
+        let sequence = animation(e);
+        let manager = e.mem.u32(base.wrapping_add(TABLE_ANIM_MANAGER));
+        e.call(
+            ACTIVATE_SEQUENCE,
+            &args![
+                manager,
+                sequence,
+                0u32,
+                0u32,
+                1.0f32.to_bits(),
+                0.0f32.to_bits(),
+                0u32
+            ],
+        );
+        e.mem.set_u8(base.wrapping_add(CLEAN_TABLE), 1);
+        let result = e.mem.u32(base.wrapping_add(RESULT_VALUE));
+        typed_call!(
+            super::FAMILY,
+            0x007b_f570,
+            roulette_menu_shift_wheel_texture(e, this, result)
+        );
+    }
+    e.with_stack(0xc, |e, point| {
+        let time = x87_quiet_bits(e.global::<u32>(SPIN_TIME));
+        let made = e
+            .call(POINT_CONSTRUCT, &args![point, time, 1u32, 0u32])
+            .u32();
+        let table = model_child(e, 0);
+        e.call(SET_TRANSLATE_FROM_POINT, &args![table, made]);
+    });
+    let sequence = animation(e);
+    let length = e.call(SEQUENCE_LENGTH, &args![sequence]).f64();
+    let two: f64 = e.global(TWO_DOUBLE);
+    let half = x87_div(length, two);
+    let time = x87_load32(e.global::<u32>(SPIN_TIME));
+    if time > half && e.mem.u8(base.wrapping_add(CLEAN_TABLE)) != 0 {
+        typed_call!(
+            super::FAMILY,
+            0x007b_f7a0,
+            roulette_menu_reset_bet_chips(e, this)
+        );
+        e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), 3);
+        let cursor = model_child(e, 2);
+        let translate = e.call(LOCAL_TRANSLATE, &args![cursor]).u32();
+        let x = e.mem.u32(translate);
+        let y = e.mem.u32(translate.wrapping_add(4));
+        let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+        let chip = model_child(e, next);
+        set_translate(
+            e,
+            chip,
+            x87_quiet_bits(x),
+            x87_quiet_bits(y),
+            0.0f32.to_bits(),
+        );
+        typed_call!(
+            super::FAMILY,
+            0x007b_f840,
+            roulette_menu_set_bet_chip(e, this)
+        );
+        e.mem.set_u8(base.wrapping_add(CLEAN_TABLE), 0);
+    }
+    let sequence = animation(e);
+    let length = e.call(SEQUENCE_LENGTH, &args![sequence]).f64();
+    let time = x87_load32(e.global::<u32>(SPIN_TIME));
+    if time > length {
+        e.mem.set_u32(base.wrapping_add(STATE), 3);
+        let sequence = animation(e);
+        let manager = e.mem.u32(base.wrapping_add(TABLE_ANIM_MANAGER));
+        e.call(
+            DEACTIVATE_SEQUENCE,
+            &args![manager, sequence, 0.0f32.to_bits()],
+        );
+    }
+}
+
+/// Whether an outside bet (record 0x93 to 0x9e) holds the result, as `DoIdle`'s switch on
+/// the record index tests it.
+fn outside_bet_wins(e: &Engine, this: Ptr, index: u32) -> bool {
+    let base = this.addr();
+    let result = e.mem.u32(base.wrapping_add(RESULT_VALUE)) as i32;
+    let strip_place = || {
+        let mut place = 0i32;
+        while place < 0x26 {
+            if e.mem.u32(base + NUMBER_STRIP + 4 * place as u32) as i32 == result {
+                break;
+            }
+            place += 1;
+        }
+        place
+    };
+    match index.wrapping_sub(0x93) {
+        0 => result < 0xd && result > 0,
+        1 => result > 0 && result < 0x13,
+        2 => result % 2 == 0,
+        3 => result < 0x19 && result > 0xc,
+        4 => strip_place() % 2 == 0,
+        5 => strip_place() % 2 == 1,
+        6 => result < 0x25 && result > 0x18,
+        7 => result % 2 == 1,
+        8 => result > 0x12 && result < 0x25,
+        9 => result.wrapping_sub(1) % 3 == 0,
+        10 => result.wrapping_sub(2) % 3 == 0,
+        11 => result % 3 == 0,
+        _ => false,
+    }
+}
+
+/// `DoIdle` paying out (state 3); `other` is the unused third stick word the payout test
+/// reads. See there.
+fn idle_payout(e: &mut Engine, this: Ptr, other: i32) {
+    let base = this.addr();
+    e.mem.set_u32(base.wrapping_add(STATE), 4);
+    let mut winnings = 0i32;
+    tile_alpha(e, 5, CURSOR_FADE);
+    tile_alpha(e, 3, CURSOR_FADE);
+    tile_alpha(e, 4, HIDDEN_ALPHA);
+    if (e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32)
+        < e.mem.u32(base.wrapping_add(MIN_BET)) as i32
+    {
+        tile_alpha(e, 7, HIDDEN_ALPHA);
+    } else {
+        tile_alpha(e, 7, CURSOR_FADE);
+    }
+    if (e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32)
+        > e.mem.u32(base.wrapping_add(MAX_BET)) as i32
+        || e.mem.u32(base.wrapping_add(CURRENT_BET)) == e.mem.u32(base.wrapping_add(CHIP_COUNT))
+    {
+        tile_alpha(e, 7, HIDDEN_ALPHA);
+    } else {
+        tile_alpha(e, 7, CURSOR_FADE);
+    }
+    tile_alpha(e, 8, CURSOR_FADE);
+    loop {
+        let list = e.mem.u32(base.wrapping_add(BET_LIST));
+        if list == 0 || e.mem.u32(list) == 0 {
+            break;
+        }
+        let mut won = false;
+        let bet = e.mem.u32(list);
+        let index = e.mem.u32(bet.wrapping_add(4));
+        let record = bet_tile(base, index);
+        if (index as i32) < 0x93 {
+            let mut node = record;
+            while node != 0 {
+                if e.mem.u32(base.wrapping_add(RESULT_VALUE)) == e.mem.u32(node) {
+                    won = true;
+                    break;
+                }
+                node = e.mem.u32(node.wrapping_add(4));
+            }
+        } else {
+            won = outside_bet_wins(e, this, index);
+        }
+        let cheat = e.mem.u32(base.wrapping_add(CHEAT_TOGGLE)) as i32;
+        if (won || other != 0 || cheat > 0) && cheat >= 0 {
+            let payout = e.mem.u32(record.wrapping_add(0xc)).wrapping_add(1);
+            let list = e.mem.u32(base.wrapping_add(BET_LIST));
+            let bet = e.mem.u32(list);
+            let amount = e.mem.u32(bet);
+            winnings = (payout.wrapping_mul(amount) as i32).wrapping_add(winnings);
+        }
+        let list = e.mem.u32(base.wrapping_add(BET_LIST));
+        e.call(LIST_REMOVE_FIRST, &args![list]);
+    }
+    winnings = winnings.wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)) as i32);
+    let chips = (e.mem.u32(base.wrapping_add(CHIP_COUNT)) as i32).wrapping_add(winnings);
+    e.mem.set_u32(base.wrapping_add(CHIP_COUNT), chips as u32);
+    let trait_id = e.global::<u32>(BET_TRAIT);
+    let tile = e.mem.u32(base.wrapping_add(TILES + 4));
+    e.call(TILE_POKE, &args![tile, trait_id, 1.0f32.to_bits()]);
+    let trait_id = e.global::<u32>(BET_TRAIT);
+    let tile = e.mem.u32(base.wrapping_add(TILES + 4));
+    e.call(TILE_SET_INT, &args![tile, trait_id, chips as u32]);
+    let data = e.global::<u32>(CASINO_DATA);
+    let won_total = (e.mem.u32(data.wrapping_add(4)) as i32).wrapping_add(winnings);
+    e.mem.set_u32(data.wrapping_add(4), won_total as u32);
+    typed_call!(super::FAMILY, 0x007b_f9e0, fn_007bf9e0(e, this));
+    e.with_stack(0x104, |e, buffer| {
+        let buffer = buffer.addr();
+        if winnings > 0 {
+            let last = in_place::setting_text(e, PAYOUT_LAST_SETTING);
+            let third = in_place::setting_text(e, PAYOUT_THIRD_SETTING);
+            let setting = if e.mem.u8(base.wrapping_add(LUCKY)) != 0 {
+                LUCKY_SETTING
+            } else {
+                UNLUCKY_SETTING
+            };
+            let first = in_place::setting_text(e, setting);
+            e.call(
+                SPRINTF_S,
+                &[
+                    buffer,
+                    0x104,
+                    RESULT_FORMAT,
+                    first,
+                    winnings as u32,
+                    third,
+                    last,
+                ],
+            );
+            play_sound(e, SOUND_WIN);
+        } else if winnings < 0 {
+            let last = in_place::setting_text(e, PAYOUT_LAST_SETTING);
+            let third = in_place::setting_text(e, PAYOUT_THIRD_SETTING);
+            let first = in_place::setting_text(e, LOSS_SETTING);
+            e.call(
+                SPRINTF_S,
+                &[
+                    buffer,
+                    0x104,
+                    RESULT_FORMAT,
+                    first,
+                    winnings.wrapping_neg() as u32,
+                    third,
+                    last,
+                ],
+            );
+        } else {
+            let text = in_place::setting_text(e, NO_WIN_SETTING);
+            e.call(SPRINTF_S, &[buffer, 0x104, ONE_STRING_FORMAT, text]);
+        }
+        let message = e.mem.u32(roulette_menu(e).wrapping_add(0x50));
+        e.call(TILE_POKE, &args![message, 0xfc4u32, 1.0f32.to_bits()]);
+        let message = e.mem.u32(roulette_menu(e).wrapping_add(0x50));
+        e.call(TILE_SET_STRING, &args![message, 0xfc4u32, buffer, 1u32]);
+        let message = e.mem.u32(roulette_menu(e).wrapping_add(0x50));
+        e.call(TILE_SET_INT, &args![message, 0xfa3u32, 1u32]);
+    });
+    e.mem.set_u32(base.wrapping_add(NUM_BETS_SET), 0);
+    e.mem.set_u32(base.wrapping_add(NEXT_MODEL_INDEX), 3);
+    e.mem.set_u32(base.wrapping_add(TOTAL_BET), 0);
+    e.mem.set_u32(base.wrapping_add(CURRENT_BET), 0);
+    show_number(e, TILES + 0x28, BET_TRAIT, 0);
+    if e.mem.u32(base.wrapping_add(CURRENT_BET)) == 0 {
+        let minimum = e.mem.u32(base.wrapping_add(MIN_BET)) as i32;
+        e.mem
+            .set_u32(base.wrapping_add(CURRENT_BET), minimum as u32);
+        let value = x87_store32(f64::from(minimum));
+        let trait_id = e.global::<u32>(BET_TRAIT);
+        let tile = e.mem.u32(roulette_menu(e).wrapping_add(TILES));
+        e.call(TILE_POKE, &args![tile, trait_id, value]);
+        let bet = e.mem.u32(base.wrapping_add(CURRENT_BET));
+        let trait_id = e.global::<u32>(BET_TRAIT);
+        let tile = e.mem.u32(roulette_menu(e).wrapping_add(TILES));
+        e.call(TILE_SET_INT, &args![tile, trait_id, bet]);
+    }
+    e.mem.set_u32(base.wrapping_add(STATE), 4);
+    let casino = e.global::<u32>(CASINO);
+    let limits = e.call(CASINO_LIMITS, &args![casino]).u32();
+    let limit = e.mem.u32(limits.wrapping_add(0x28)) as i32;
+    let data = e.global::<u32>(CASINO_DATA);
+    let won_total = e.mem.u32(data.wrapping_add(4)) as i32;
+    let level = i32::from(e.mem.u16(data.wrapping_add(8)) as i16);
+    let step: f64 = e.global(PAYOUT_STEP);
+    for index in 1..5i32 {
+        if index <= level {
+            e.mem.set_u8(base.wrapping_add(RUN_SCRIPT_ON_EXIT), 0);
+        } else {
+            let threshold = x87_mul(f64::from(limit), x87_mul(f64::from(index), step));
+            // `FILD won; FCOMPP; TEST AH,1; JNZ`: reached when not below (ordered).
+            if f64::from(won_total) >= threshold {
+                let data = e.global::<u32>(CASINO_DATA);
+                e.mem
+                    .set_u16(data.wrapping_add(8), crate::crt::low_half(index as u32));
+                e.mem.set_u8(base.wrapping_add(RUN_SCRIPT_ON_EXIT), 1);
+            }
+        }
+    }
+    if e.mem.u8(base.wrapping_add(RUN_SCRIPT_ON_EXIT)) != 0 {
+        typed_call!(super::FAMILY, 0x007b_9480, roulette_menu_close(e));
+    }
+    tile_alpha(e, 6, CURSOR_FADE);
+}
+
+/// A cursor limit: below the `double` at `limit` (`TEST AH,5; JP`, ordered) or above it
+/// (`TEST AH,0x41; JNZ`, strictly) the coordinate becomes the `float` at `value`.
+fn clamp_cursor(e: &mut Engine, at: u32, limit: u32, value: u32, below: bool) {
+    let current = x87_load32(e.mem.u32(at));
+    let bound: f64 = e.global(limit);
+    let outside = if below {
+        current < bound
+    } else {
+        current > bound
+    };
+    if outside {
+        let replacement = x87_quiet_bits(e.global::<u32>(value));
+        e.mem.set_u32(at, replacement);
+    }
+}
+
+/// `DoIdle` while betting (state 4) with the cursor input; see there.
+fn idle_betting(e: &mut Engine, this: Ptr, x: u32, y: u32) {
+    let base = this.addr();
+    let zero: f64 = e.global(ZERO_DOUBLE);
+    // `TEST AH,0x44; JP` / `JNP`: the cursor moves unless both inputs are exactly 0.0.
+    if x87_load32(x) != zero || x87_load32(y) != zero {
+        let speed = x87_quiet_bits(e.global::<u32>(CURSOR_SPEED));
+        let moved_x = x87_store32(x87_sub(
+            x87_m32(e.mem.u32(base.wrapping_add(CURSOR_X))),
+            x87_mul(x87_load32(x), x87_m32(speed)),
+        ));
+        e.mem.set_u32(base.wrapping_add(CURSOR_X), moved_x);
+        let moved_y = x87_store32(x87_sub(
+            x87_m32(e.mem.u32(base.wrapping_add(CURSOR_Y))),
+            x87_mul(x87_load32(y), x87_m32(speed)),
+        ));
+        e.mem.set_u32(base.wrapping_add(CURSOR_Y), moved_y);
+        clamp_cursor(
+            e,
+            base.wrapping_add(CURSOR_X),
+            CURSOR_MIN_X,
+            CURSOR_MIN_X_SET,
+            true,
+        );
+        clamp_cursor(
+            e,
+            base.wrapping_add(CURSOR_Y),
+            CURSOR_MIN_Y,
+            CURSOR_MIN_Y_SET,
+            true,
+        );
+        clamp_cursor(
+            e,
+            base.wrapping_add(CURSOR_X),
+            CURSOR_MAX_X,
+            CURSOR_MAX_X_SET,
+            false,
+        );
+        clamp_cursor(
+            e,
+            base.wrapping_add(CURSOR_Y),
+            CURSOR_MAX_Y,
+            CURSOR_MAX_Y_SET,
+            false,
+        );
+        let fx = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_X)));
+        let fy = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Y)));
+        let fz = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Z)));
+        let cursor = model_child(e, 2);
+        set_translate(e, cursor, fx, fy, fz);
+        reset_child_translate(e, 2);
+        if (e.mem.u32(base.wrapping_add(NUM_BETS_SET)) as i32) < 10 {
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            let chip = model_child(e, next);
+            let translate = e.call(LOCAL_TRANSLATE, &args![chip]).u32();
+            let height = x87_quiet_bits(e.mem.u32(translate.wrapping_add(8)));
+            let fx = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_X)));
+            let fy = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Y)));
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            let chip = model_child(e, next);
+            set_translate(e, chip, fx, fy, height);
+            let fx = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_X)));
+            let fy = x87_quiet_bits(e.mem.u32(base.wrapping_add(CURSOR_Y)));
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            let shadow = model_child(e, next.wrapping_add(10));
+            set_translate(e, shadow, fx, fy, 0.0f32.to_bits());
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            reset_child_translate(e, next);
+            let next = e.mem.u32(base.wrapping_add(NEXT_MODEL_INDEX));
+            reset_child_translate(e, next.wrapping_add(10));
+        }
+        let index = typed_call!(
+            super::FAMILY,
+            0x007b_f390,
+            roulette_menu_get_bet_index(e, this)
+        );
+        if (index as i32) < 0x9f {
+            let face = e.mem.u32(base.wrapping_add(CURRENT_BET_FACE));
+            if face != 0 {
+                e.call(SET_APP_CULLED, &args![face, 1u32]);
+            }
+            let record = bet_tile(base, index);
+            let grid = e.mem.u32(base.wrapping_add(GRID_GEOMETRY));
+            let found = e
+                .call(GET_OBJECT_BY_NAME, &args![grid, record.wrapping_add(0x1c)])
+                .u32();
+            e.mem.set_u32(base.wrapping_add(CURRENT_BET_FACE), found);
+            if found == 0 {
+                e.with_stack(4, |e, fixed| {
+                    let made = e
+                        .call(
+                            FIXED_STRING_CONSTRUCT,
+                            &args![fixed, record.wrapping_add(0x1c)],
+                        )
+                        .u32();
+                    let grid = e.mem.u32(base.wrapping_add(GRID_GEOMETRY));
+                    let found = e.vcall(grid, 0x9c, &args![made]).u32();
+                    e.mem.set_u32(base.wrapping_add(CURRENT_BET_FACE), found);
+                    e.call(FIXED_STRING_DESTROY, &args![fixed]);
+                });
+            }
+            let message = e.mem.u32(base.wrapping_add(0x50));
+            e.call(
+                TILE_SET_STRING,
+                &args![message, 0xfc4u32, record.wrapping_add(0x24), 1u32],
+            );
+            let valid = e.mem.u32(base.wrapping_add(VALID_BET_FACE));
+            if e.call(IS_CULLED, &args![valid]).bool() {
+                if e.global::<u8>(INVALID_SOUND_PLAYED) != 0 {
+                    let flag = u8::from(e.global::<u8>(INVALID_SOUND_PLAYED) == 0);
+                    e.set_global(INVALID_SOUND_PLAYED, flag);
+                    play_sound(e, SOUND_CHANGE);
+                }
+                let valid = e.mem.u32(base.wrapping_add(VALID_BET_FACE));
+                e.call(SET_APP_CULLED, &args![valid, 0u32]);
+                let invalid = e.mem.u32(base.wrapping_add(INVALID_BET_FACE));
+                e.call(SET_APP_CULLED, &args![invalid, 1u32]);
+            }
+            let face = e.mem.u32(base.wrapping_add(CURRENT_BET_FACE));
+            e.call(SET_APP_CULLED, &args![face, 0u32]);
+        } else {
+            e.with_stack(0x104, |e, buffer| {
+                let (first, last) = description_settings(e);
+                e.call(
+                    SPRINTF_S,
+                    &[buffer.addr(), 0x104, OUTSIDE_BET_FORMAT, first, last],
+                );
+                let message = e.mem.u32(base.wrapping_add(0x50));
+                e.call(TILE_SET_STRING, &args![message, 0xfc4u32, buffer, 1u32]);
+            });
+            let invalid = e.mem.u32(base.wrapping_add(INVALID_BET_FACE));
+            if e.call(IS_CULLED, &args![invalid]).bool() {
+                if e.global::<u8>(INVALID_SOUND_PLAYED) == 0 {
+                    let flag = u8::from(e.global::<u8>(INVALID_SOUND_PLAYED) == 0);
+                    e.set_global(INVALID_SOUND_PLAYED, flag);
+                    play_sound(e, SOUND_INVALID);
+                }
+                let valid = e.mem.u32(base.wrapping_add(VALID_BET_FACE));
+                e.call(SET_APP_CULLED, &args![valid, 1u32]);
+                let invalid = e.mem.u32(base.wrapping_add(INVALID_BET_FACE));
+                e.call(SET_APP_CULLED, &args![invalid, 0u32]);
+            }
+            let face = e.mem.u32(base.wrapping_add(CURRENT_BET_FACE));
+            if face != 0 {
+                e.call(SET_APP_CULLED, &args![face, 1u32]);
+            }
+        }
+    }
+    if (e.mem.u32(base.wrapping_add(CHIP_COUNT)) as i32)
+        < (e.mem.u32(base.wrapping_add(CURRENT_BET)) as i32)
+            .wrapping_add(e.mem.u32(base.wrapping_add(TOTAL_BET)) as i32)
+    {
+        let bet = (e.mem.u32(base.wrapping_add(CHIP_COUNT)) as i32)
+            .wrapping_sub(e.mem.u32(base.wrapping_add(TOTAL_BET)) as i32);
+        e.mem.set_u32(base.wrapping_add(CURRENT_BET), bet as u32);
+        let bet_trait = BET_TRAIT;
+        let trait_id = e.global::<u32>(bet_trait);
+        let tile = e.mem.u32(roulette_menu(e).wrapping_add(TILES));
+        e.call(TILE_POKE, &args![tile, trait_id, 1.0f32.to_bits()]);
+        let bet = e.mem.u32(base.wrapping_add(CURRENT_BET));
+        let trait_id = e.global::<u32>(bet_trait);
+        let tile = e.mem.u32(roulette_menu(e).wrapping_add(TILES));
+        e.call(TILE_SET_INT, &args![tile, trait_id, bet]);
+        tile_alpha(e, 6, HIDDEN_ALPHA);
+    }
+    if (e.mem.u32(base.wrapping_add(CHIP_COUNT)) as i32)
+        < (e.mem.u32(base.wrapping_add(MIN_BET)) as i32)
+    {
+        refuse(e, 0x011d_2424);
+        typed_call!(super::FAMILY, 0x007b_9480, roulette_menu_close(e));
+    }
+}
+
 /// This file's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -1332,6 +2223,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007b_9480, roulette_menu_close()),
         entry!(0x007b_bcf0, fn_007bbcf0()),
         entry!(0x007b_c870, roulette_menu_do_click(Ptr, u32, u32)),
+        entry!(0x007b_d2a0, roulette_menu_do_idle(Ptr)),
         entry!(0x007b_ed70, roulette_menu_set_bet(Ptr, u32) -> bool),
         entry!(0x007b_f150, roulette_menu_remove_bet(Ptr, u32) -> bool),
         entry!(0x007b_f390, roulette_menu_get_bet_index(Ptr) -> u32),

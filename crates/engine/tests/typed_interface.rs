@@ -12639,7 +12639,11 @@ const ROULETTE_CALLEES: &[u32] = &[
     0x004702f0, 0x004a0c90, 0x004a0fd0, 0x004aae30, 0x004bc1f0, 0x0045c670, 0x00504e00, 0x00572160,
     0x006629f0, 0x0066b0d0, 0x00700320, 0x007148c0, 0x007fd640, 0x008d80e0, 0x00944460, 0x00969b20,
     0x00a01290, 0x00a012d0, 0x00a01350, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180,
-    0x00b6bee0, 0x00b6c0d0, 0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0,
+    0x00b6bee0, 0x00b6c0d0, 0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0, 0x00a23390, 0x00a239e0,
+    0x00408820, 0x00715d40, 0x00ec658f, 0x00a1d910, 0x00504e60, 0x00504e40, 0x00737e30, 0x00575610,
+    0x008adcf0, 0x00482720, 0x007052f0, 0x0060c9c0, 0x00481610, 0x004818e0, 0x004821a0, 0x00481680,
+    0x004037d0, 0x00406f60, 0x0047aab0, 0x0047b220, 0x00508100, 0x00456610, 0x00450f90, 0x00438170,
+    0x004381b0, 0x0063f7b0, 0x004839c0,
 ];
 
 /// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
@@ -12967,6 +12971,142 @@ fn roulette_do_click_diff() {
         put_roulette_click,
     )
     .max_calls(3000)
+    .run()
+    .assert_same();
+}
+
+/// The idle's world in one state: the menu betting with the bet list of [`put_roulette_bets`],
+/// and the state `state` (1 spin, 3 payout, 4 betting, 5 closing).
+fn put_roulette_idle(e: &mut Engine, words: &[u32], state: u32) {
+    put_roulette_bets(e, words);
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x28, state); // eRouletteState
+    e.mem.set_u32(menu + 0x58, 0x10); // uiPrevIdleTick
+    e.mem.set_u32(menu + 0x3ff0, 0x64); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x64); // iMaxBet
+    e.mem.set_u32(menu + 0x4004, 7); // iResultValue
+    e.mem.set_u32(menu + 0x4008, 1); // iSpinAnimIndex
+    e.mem.set_u32(menu + 0x400c, 1); // bCleanTable
+    e.register_double(0x0044a670, |_, _| 3u32.into_ret());
+}
+
+fn put_roulette_idle_spin(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 1);
+}
+
+fn put_roulette_idle_payout(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 3);
+}
+
+fn put_roulette_idle_betting(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 4);
+}
+
+fn put_roulette_idle_closing(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 5);
+    // The casino's item id is null, so the form lookup has nothing to look up.
+    let casino = e.mem.u32(0x011d_a880);
+    if casino != 0 {
+        e.mem.set_u32(casino + 0x214, 0);
+    }
+}
+
+fn put_roulette_idle_other(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 0);
+}
+
+/// The idle's plain callees: the family's own functions its native calls through `typed_call!`.
+const ROULETTE_IDLE_PLAIN: &[u32] = &[
+    0x007b_9480,
+    0x007b_f390,
+    0x007b_f570,
+    0x007b_f7a0,
+    0x007b_f840,
+    0x007b_f9e0,
+];
+
+#[test]
+fn roulette_do_idle_spin_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_spin,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_payout_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_payout,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_betting_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_betting,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_closing_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_closing,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_other_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_other,
+    )
+    .max_calls(4000)
     .run()
     .assert_same();
 }
