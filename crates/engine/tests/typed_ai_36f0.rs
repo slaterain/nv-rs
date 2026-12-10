@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::ai::run_009b36f0;
+use engine_typed::ai::{run_009b36f0, AI};
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -488,7 +488,7 @@ fn grenade_update() {
             e.register(SHOOTER, |_, _| ret(0x55));
             e.register(SHOOTER_WORLD, |_, _| ret(0x66));
             e.register(WATER_AT, |_, a| ret(a[1]));
-            e.register(WATER_TEST, |_, _| ret(0));
+            e.register_double(WATER_TEST, move |_, _| ret(hit_test));
             e.register(SOUND_NAME, |_, _| ret(0x0a00));
             e.register(AUDIO_INSTANCE, |_, _| ret(0x0b00));
             e.register(GET_SOUND_HANDLE, |_, _| Ret::default());
@@ -523,7 +523,6 @@ fn grenade_update() {
             e.register(0x71d0, |_, _| ret(0x0d00));
             e.register(0x71f4, |_, a| ret(a[0] + 0x40));
             e.register(0x7100, |_, _| st0(1.5));
-            let _ = hit_test;
             vec![this, 0.25f32.to_bits()]
         })
         .run()
@@ -686,6 +685,7 @@ fn contact_callback() {
         0x009b_4950,
         run_009b36f0::contact_callback(Ptr, u32)
     ))
+    .family(&AI)
     .goes_by_address(&[ARRAY_COUNT, NODE_ITEM, NODE_NEXT])
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {

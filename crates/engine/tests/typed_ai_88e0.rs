@@ -290,6 +290,7 @@ fn globals(e: &mut Engine) {
 #[test]
 fn bounce() {
     Diff::new(entry!(0x009b_8c90, run_009b88e0::bounce(Ptr) -> bool))
+        .family(&AI)
         .inputs(&[Input::Of(&[0, 1])])
         .goes_by_address(&[
             0x0082_56d0,
