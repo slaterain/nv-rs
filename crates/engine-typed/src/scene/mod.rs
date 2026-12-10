@@ -104,6 +104,7 @@ use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
+pub mod bsninode;
 pub mod children;
 pub mod classes;
 pub mod containers;
@@ -118,7 +119,6 @@ pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod speedtree;
-pub mod bsninode;
 pub mod string_maps;
 pub mod tree_art;
 pub mod tree_collision;

@@ -341,7 +341,8 @@ pub fn fn_00c5f680(e: &mut Engine, this: Node, source: Ptr, check_animated: bool
             });
         }
         e.call(0x00c5_f5a0, &args![this, this, this]);
-    } else {        e.call(NI_NODE_ATTACH_CHILD, &args![this, source, 1u32]);
+    } else {
+        e.call(NI_NODE_ATTACH_CHILD, &args![this, source, 1u32]);
     }
 
     if parent != 0 {

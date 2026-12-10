@@ -80,11 +80,7 @@ pub fn link_object_forward(e: &mut Engine, this: Ptr<BSMultiBoundShape>, stream:
 // Typed from 00c4fa30
 /// `BSMultiBoundShape::RegisterStreamables`, vtable slot +0x54: `NiObject::RegisterStreamables`,
 /// normalized to false for a zero `AL` and true otherwise.
-pub fn register_streamables(
-    e: &mut Engine,
-    this: Ptr<BSMultiBoundShape>,
-    stream: Ptr,
-) -> bool {
+pub fn register_streamables(e: &mut Engine, this: Ptr<BSMultiBoundShape>, stream: Ptr) -> bool {
     e.call(NI_OBJECT_REGISTER_STREAMABLES, &args![this, stream])
         .bool()
 }
@@ -102,33 +98,21 @@ pub fn save_binary_forward(e: &mut Engine, this: Ptr<BSMultiBoundShape>, stream:
 
 // Typed from 00c4fa80
 /// `BSMultiBoundShape::IsEqual`, vtable slot +0x5c: the result byte of `NiObject::IsEqual`.
-pub fn is_equal(
-    e: &mut Engine,
-    this: Ptr<BSMultiBoundShape>,
-    other: Ptr<BSMultiBoundShape>,
-) -> u8 {
+pub fn is_equal(e: &mut Engine, this: Ptr<BSMultiBoundShape>, other: Ptr<BSMultiBoundShape>) -> u8 {
     e.call(NI_OBJECT_IS_EQUAL, &args![this, other]).u8()
 }
 
 // Typed from 00c4fab0
 /// Vtable slot +0x60 (`GetViewerStrings`): forwards the string array to
 /// `NiObject::GetViewerStrings`.
-pub fn get_viewer_strings(
-    e: &mut Engine,
-    this: Ptr<BSMultiBoundShape>,
-    strings: Ptr,
-) {
+pub fn get_viewer_strings(e: &mut Engine, this: Ptr<BSMultiBoundShape>, strings: Ptr) {
     e.call(NI_OBJECT_GET_VIEWER_STRINGS, &args![this, strings]);
 }
 
 // Typed from 00c4fad0
 /// `BSMultiBoundShape::_scalar_deleting_destructor_`, vtable slot 0: the `NiObject` destructor and,
 /// when bit 0 of `flags` is set, the sized free of the 0xc bytes. Answers `this`.
-pub fn scalar_deleting_destructor(
-    e: &mut Engine,
-    this: Ptr<BSMultiBoundShape>,
-    flags: u32,
-) -> Ptr {
+pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr<BSMultiBoundShape>, flags: u32) -> Ptr {
     e.call(NI_OBJECT_DESTRUCTOR, &args![this]);
     if flags & 1 != 0 {
         typed_call!(

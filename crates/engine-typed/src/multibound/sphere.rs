@@ -104,7 +104,11 @@ pub fn register_streamables_a(e: &mut Engine, this: Ptr, stream: Ptr) -> bool {
 
 /// `operator new(0x1c)` and the constructor when the block is not null.
 fn new_sphere(e: &mut Engine) -> Ptr {
-    let block = typed_call!(crate::crt::FAMILY, 0x00aa_13e0, crate::crt::ni_file::allocate(e, SPHERE_SIZE));
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SPHERE_SIZE)
+    );
     if block == 0 {
         Ptr::NULL
     } else {
@@ -130,7 +134,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning: Ptr) {
         0x00c4_f9b0,
         shape::copy_members(e, this.cast(), clone.cast(), cloning.addr())
     );
-    e.vcall(clone.addr(), SLOT_SET_CENTER, &args![this.addr().wrapping_add(CENTER)]);
+    e.vcall(
+        clone.addr(),
+        SLOT_SET_CENTER,
+        &args![this.addr().wrapping_add(CENTER)],
+    );
     let radius = x87_quiet_bits(e.mem.u32(this.addr().wrapping_add(RADIUS)));
     e.mem.set_u32(clone.addr().wrapping_add(RADIUS), radius);
 }
@@ -139,7 +147,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning: Ptr) {
 /// `BSMultiBoundSphere::LoadBinary`: the shape's part, the centre (a point's `LoadBinary`), then
 /// the radius.
 pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
-    typed_call!(FAMILY, 0x00c4_f9f0, shape::load_binary(e, this.cast(), stream));
+    typed_call!(
+        FAMILY,
+        0x00c4_f9f0,
+        shape::load_binary(e, this.cast(), stream)
+    );
     e.call(
         POINT_LOAD_BINARY,
         &args![this.addr().wrapping_add(CENTER), stream],
@@ -184,7 +196,12 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// component by component and the radii equal (`FUCOMPP`: a NaN is never equal; this sphere's
 /// radius is copied first).
 pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
-    if typed_call!(FAMILY, 0x00c4_fa80, shape::is_equal(e, this.cast(), other.cast())) == 0 {
+    if typed_call!(
+        FAMILY,
+        0x00c4_fa80,
+        shape::is_equal(e, this.cast(), other.cast())
+    ) == 0
+    {
         return false;
     }
     let center = (0..3).all(|axis| {

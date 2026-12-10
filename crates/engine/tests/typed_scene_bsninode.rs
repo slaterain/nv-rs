@@ -6,8 +6,8 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::scene::bsninode;
 use engine_typed::culling::layout::NiNode;
+use engine_typed::scene::bsninode;
 
 /// Stand-ins: vtable slots and callees.
 const SLOT_REPARENT: u32 = 0x7200_0000;
@@ -96,12 +96,7 @@ fn bsninode_reparent_skin_instances() {
     ))
     .inputs(&[Input::Flag])
     .setup(|e, case| {
-        vtable(
-            e,
-            VT_THIS,
-            0x120,
-            &[(0x100, SLOT_REPARENT)],
-        );
+        vtable(e, VT_THIS, 0x120, &[(0x100, SLOT_REPARENT)]);
         vtable(
             e,
             VT_CHILD,
@@ -145,7 +140,12 @@ fn bsninode_build_from_source() {
     .setup(|e, case| {
         let variant = case.word(0);
         let check = variant >= 1;
-        vtable(e, VT_PARENT, 0x120, &[(0xe4, SLOT_DETACH), (0xdc, SLOT_ATTACH)]);
+        vtable(
+            e,
+            VT_PARENT,
+            0x120,
+            &[(0xe4, SLOT_DETACH), (0xdc, SLOT_ATTACH)],
+        );
         vtable(
             e,
             VT_MANAGER,
@@ -160,8 +160,7 @@ fn bsninode_build_from_source() {
         );
         vtable(e, VT_DETACHED, 0x10, &[(0x04, SLOT_DELETE)]);
         e.map(MANAGER_RTTI, 0x1000);
-        e.mem
-            .set_u32(MANAGER_RTTI + 4, NI_CONTROLLER_MANAGER_RTTI);
+        e.mem.set_u32(MANAGER_RTTI + 4, NI_CONTROLLER_MANAGER_RTTI);
         e.register(SLOT_GET_RTTI, |e, a| ret(e.mem.u32(a[0] + 0x40)));
         e.register(SLOT_DETACH, |e, a| {
             let detached = object(e, 8, VT_DETACHED);
@@ -174,7 +173,10 @@ fn bsninode_build_from_source() {
         e.register(SLOT_DELETE, |_, _| Ret::default());
         e.register(0x00a5_ecb0, |_, a| ret(a[0]));
         let billboard = variant == 3;
-        e.register_double(0x0065_32c0, move |_, _| if billboard { ret(1) } else { ret(0) });
+        e.register_double(
+            0x0065_32c0,
+            move |_, _| if billboard { ret(1) } else { ret(0) },
+        );
         e.register(0x00c5_fb80, |_, _| Ret::default());
         e.register(0x00a5_ed10, |_, _| Ret::default());
         e.register(0x00c5_f5a0, |_, _| Ret::default());
@@ -369,9 +371,7 @@ fn bsninode_scalar_deleting_destructor() {
 fn bsninode_get_rtti() {
     Diff::new(entry!(0x00c5_fc60, bsninode::get_rtti(Ptr<NiNode>) -> u32))
         .inputs(&[Input::Flag])
-        .setup(|e, _| {
-            vec![block(e, 0xac, &[])]
-        })
+        .setup(|e, _| vec![block(e, 0xac, &[])])
         .run()
         .assert_same();
 }

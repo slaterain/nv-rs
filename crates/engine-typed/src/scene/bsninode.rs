@@ -18,7 +18,7 @@ use crate::dispatch;
 use crate::native::to_float;
 use crate::scene;
 use engine_core::ptr::Ptr;
-use engine_core::types::{NiTPointerList, NiTListItem};
+use engine_core::types::{NiTListItem, NiTPointerList};
 use engine_core::x87::x87_quiet;
 use engine_core::{args, typed_call, Engine};
 
@@ -96,7 +96,11 @@ type Node = Ptr<NiNode>;
 /// `BSNiNode::BSNiNode`: builds the `NiNode` (initial child count 0) and sets the vtable.
 /// Answers `this`.
 pub fn construct(e: &mut Engine, this: Node) -> Node {
-    typed_call!(FAMILY, 0x00a5_ecb0, scene::node::node_new(e, this.cast(), 0));
+    typed_call!(
+        FAMILY,
+        0x00a5_ecb0,
+        scene::node::node_new(e, this.cast(), 0)
+    );
     e.mem.set_u32(this.addr(), BS_NI_NODE_VTABLE);
     this
 }
@@ -184,7 +188,11 @@ fn is_controller_manager(e: &mut Engine, controller: u32) -> bool {
 /// Answers `this`.
 #[allow(clippy::too_many_arguments)]
 pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated: bool) -> Node {
-    typed_call!(FAMILY, 0x00a5_ecb0, scene::node::node_new(e, this.cast(), 0));
+    typed_call!(
+        FAMILY,
+        0x00a5_ecb0,
+        scene::node::node_new(e, this.cast(), 0)
+    );
     e.mem.set_u32(this.addr(), BS_NI_NODE_VTABLE);
     let mut take_apart = true;
     let parent = e.mem.u32(source.addr().wrapping_add(PARENT));
@@ -200,7 +208,11 @@ pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated
                 ));
         if animated {
             take_apart = false;
-            typed_call!(FAMILY, 0x00c5_fb80, name_with_suffix(e, source, ANIM_SUFFIX));
+            typed_call!(
+                FAMILY,
+                0x00c5_fb80,
+                name_with_suffix(e, source, ANIM_SUFFIX)
+            );
         }
     }
 
@@ -227,7 +239,11 @@ pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated
         while index < child_count(e, source.addr()) {
             let child = child_at(e, source.addr(), index);
             if child != 0 {
-                typed_call!(FAMILY, 0x00a5_ed10, scene::children::attach_child(e, this.cast(), child, 1));
+                typed_call!(
+                    FAMILY,
+                    0x00a5_ed10,
+                    scene::children::attach_child(e, this.cast(), child, 1)
+                );
             }
             index += 1;
         }
@@ -243,17 +259,25 @@ pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated
 
         // Local transform: translation and rotation copied whole, scale as its absolute value.
         for word in 0..3 {
-            let value = e.mem.u32(source.addr().wrapping_add(LOCAL_TRANSLATE + 4 * word));
+            let value = e
+                .mem
+                .u32(source.addr().wrapping_add(LOCAL_TRANSLATE + 4 * word));
             e.mem
                 .set_u32(this.addr().wrapping_add(LOCAL_TRANSLATE + 4 * word), value);
         }
         for word in 0..9 {
-            let value = e.mem.u32(source.addr().wrapping_add(LOCAL_ROTATE + 4 * word));
+            let value = e
+                .mem
+                .u32(source.addr().wrapping_add(LOCAL_ROTATE + 4 * word));
             e.mem
                 .set_u32(this.addr().wrapping_add(LOCAL_ROTATE + 4 * word), value);
         }
         let scale = x87_quiet(e.mem.f32(source.addr().wrapping_add(LOCAL_SCALE)));
-        let magnitude = typed_call!(crt::FAMILY, 0x00ec_6cde, crt::math::fabs(e, f64::from(scale)));
+        let magnitude = typed_call!(
+            crt::FAMILY,
+            0x00ec_6cde,
+            crt::math::fabs(e, f64::from(scale))
+        );
         e.mem.set_f32(
             this.addr().wrapping_add(LOCAL_SCALE),
             x87_quiet(to_float(magnitude)),
@@ -262,7 +286,10 @@ pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated
         // Extra data.
         e.call(ENTER_CRITICAL_SECTION, &args![EXTRA_DATA_LOCK]);
         let count = e.mem.u16(source.addr().wrapping_add(EXTRA_SIZE));
-        e.call(NI_OBJECT_NET_SET_EXTRA_DATA_SIZE, &args![this, u32::from(count)]);
+        e.call(
+            NI_OBJECT_NET_SET_EXTRA_DATA_SIZE,
+            &args![this, u32::from(count)],
+        );
         while e.mem.u16(source.addr().wrapping_add(EXTRA_SIZE)) != 0 {
             let extras = e.mem.u32(source.addr().wrapping_add(EXTRA_ARRAY));
             let extra = e.mem.u32(extras);
@@ -280,15 +307,27 @@ pub fn build_from_source(e: &mut Engine, this: Node, source: Ptr, check_animated
                 release(e, object);
             });
         }
-        typed_call!(FAMILY, 0x00c5_f5a0, reparent_skin_instances(e, this, this.cast(), this.cast()));
+        typed_call!(
+            FAMILY,
+            0x00c5_f5a0,
+            reparent_skin_instances(e, this, this.cast(), this.cast())
+        );
     } else {
-        typed_call!(FAMILY, 0x00a5_ed10, scene::children::attach_child(e, this.cast(), source.addr(), 1));
+        typed_call!(
+            FAMILY,
+            0x00a5_ed10,
+            scene::children::attach_child(e, this.cast(), source.addr(), 1)
+        );
     }
 
     if parent != 0 {
         e.vcall(parent, SLOT_ATTACH_CHILD, &args![this, 1u32]);
     }
-    typed_call!(culling::FAMILY, 0x00a5_e2d0, culling::update::node_update_world_bound(e, this));
+    typed_call!(
+        culling::FAMILY,
+        0x00a5_e2d0,
+        culling::update::node_update_world_bound(e, this)
+    );
     this
 }
 
@@ -304,13 +343,21 @@ pub fn destruct(e: &mut Engine, this: Node) {
 /// allocation failed), copies this node's members into it (`00c5fb60`) and calls the clone's slot
 /// 0xbc. Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Node, clone_process: u32) -> Node {
-    let block = typed_call!(crt::FAMILY, 0x00aa_13e0, crt::ni_file::allocate(e, BS_NI_NODE_SIZE));
+    let block = typed_call!(
+        crt::FAMILY,
+        0x00aa_13e0,
+        crt::ni_file::allocate(e, BS_NI_NODE_SIZE)
+    );
     let clone = if block == 0 {
         Ptr::NULL
     } else {
         typed_call!(FAMILY, 0x00c5_f570, construct(e, Ptr::new(block)))
     };
-    typed_call!(FAMILY, 0x00c5_fb60, copy_members(e, this, clone, clone_process));
+    typed_call!(
+        FAMILY,
+        0x00c5_fb60,
+        copy_members(e, this, clone, clone_process)
+    );
     e.vcall(clone.addr(), SLOT_AFTER_CLONE, &args![]);
     clone
 }
@@ -318,10 +365,7 @@ pub fn create_clone(e: &mut Engine, this: Node, clone_process: u32) -> Node {
 // Typed from 00c5fb60
 /// The `CopyMembers` `CreateClone` calls: forwards to the `NiNode` one.
 pub fn copy_members(e: &mut Engine, this: Node, target: Node, clone_process: u32) {
-    e.call(
-        NI_NODE_COPY_MEMBERS,
-        &args![this, target, clone_process],
-    );
+    e.call(NI_NODE_COPY_MEMBERS, &args![this, target, clone_process]);
 }
 
 // Typed from 00c5fb80
@@ -345,7 +389,11 @@ pub fn name_with_suffix(e: &mut Engine, object: Ptr, suffix: u32) {
             crt::string_b::strcpy_s(e, Ptr::new(text), size, Ptr::new(name))
         );
     }
-    typed_call!(crt::FAMILY, 0x00ec_6bd2, crt::string::strcat_s(e, text, size, suffix));
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_6bd2,
+        crt::string::strcat_s(e, text, size, suffix)
+    );
 }
 
 // Typed from 00c5fc20
@@ -354,7 +402,11 @@ pub fn name_with_suffix(e: &mut Engine, object: Ptr, suffix: u32) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Node, flags: u32) -> Node {
     typed_call!(FAMILY, 0x00c5_faa0, destruct(e, this));
     if flags & 1 != 0 {
-        typed_call!(crt::FAMILY, 0x00aa_1460, crt::ni_file::free_sized(e, this.addr(), BS_NI_NODE_SIZE));
+        typed_call!(
+            crt::FAMILY,
+            0x00aa_1460,
+            crt::ni_file::free_sized(e, this.addr(), BS_NI_NODE_SIZE)
+        );
     }
     this
 }
