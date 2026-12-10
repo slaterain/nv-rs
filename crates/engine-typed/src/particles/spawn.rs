@@ -26,9 +26,9 @@ const SPAWN_SPEED_CHAOS: u32 = 0x24;
 const SPAWN_DIR_CHAOS: u32 = 0x28;
 const LIFE_SPAN: u32 = 0x2c;
 const LIFE_SPAN_VAR: u32 = 0x30;
-/// `NiPSysModifier`'s target (+0x10) and the modifier's `SpawnParticles` slot (+0xa4).
+/// `NiPSysModifier`'s target (+0x10) and the modifier's `SpawnParticle` slot (+0xa8).
 const MODIFIER_TARGET: u32 = 0x10;
-const SLOT_SPAWN_PARTICLES: u32 = 0xa4;
+const SLOT_SPAWN_PARTICLE: u32 = 0xa8;
 /// A particle system's world transform (+0x68, 13 words) and model data (+0xb8).
 const SYSTEM_WORLD: u32 = 0x68;
 const SYSTEM_DATA: u32 = 0xb8;
@@ -325,6 +325,12 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
     }
 }
 
+/// The low 16 bits of a chopped integer (the exe's 16-bit count).
+#[allow(clippy::cast_possible_truncation)]
+fn low_u16(value: i32) -> u16 {
+    value as u16
+}
+
 /// `rand() / 32767.0` stored as a float, in `R`.
 fn random_unit<R: Real>(e: &mut Engine) -> u32 {
     let r = e.call(RAND, &args![]).i32();
@@ -374,7 +380,7 @@ fn spawn_particles_in<R: Real>(
     let range = max.wrapping_sub(min) as i32;
     let scaled = (R::narrow(f64::from(range)) * R::load(roll)).store();
     let scaled = R::load(scaled);
-    let mut extra = u32::from(engine_core::x87::fistp_chop(scaled.wide()) as u16);
+    let mut extra = u32::from(low_u16(engine_core::x87::fistp_chop(scaled.wide())));
     let fraction = e.call(CI_FMOD, &args![scaled.wide(), 1.0f64]).f64();
     let fraction = R::load(R::narrow(fraction).store());
     let half = R::load(e.global::<u32>(HALF_FLOAT));
@@ -390,7 +396,7 @@ fn spawn_particles_in<R: Real>(
     for _ in 0..count {
         e.vcall(
             this.addr(),
-            SLOT_SPAWN_PARTICLES,
+            SLOT_SPAWN_PARTICLE,
             &args![time, age, index, system],
         );
     }

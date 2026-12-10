@@ -2481,3 +2481,679 @@ fn collider_viewer_strings_name_the_object_or_none() {
     .run()
     .assert_same();
 }
+
+// ---- nipsysvolumeemitter and nipsyssphereemitter ----
+
+use engine_typed::particles::{sphere_emitter, volume_emitter};
+
+/// The volume emitter's stand-ins: the emitter constructor logs, the modifier link and clone map
+/// work, the transforms copy, the strings helpers work, and the emitter/volume-emitter bases log.
+fn volume_stand_ins(e: &mut Engine) {
+    e.register(0x00c2_23b0, |_, _| Ret::default());
+    e.register(0x00a6_45b0, |_, _| Ret::default());
+    e.register(0x00a6_3430, |_, _| ret_word(0x6600));
+    e.register(0x00c2_d6d0, |_, _| Ret::default());
+    e.register(0x00c3_17e0, |_, _| Ret::default());
+    e.register(0x00a5_3c30, |e, a| {
+        let key = a[1];
+        if key == e.mem.u32(a[0] + 12) {
+            let clone = e.mem.u32(a[0]);
+            e.mem.set_u32(a[2], clone);
+            return ret_word(1);
+        }
+        let answer = e.mem.u32(a[0] + 4);
+        if answer != 0 {
+            let found = e.mem.u32(a[0] + 8);
+            e.mem.set_u32(a[2], found);
+        }
+        ret_word(answer)
+    });
+    e.register(0x00a8_6bf0, |e, a| {
+        e.mem.set_u32(a[0], 0x1d);
+        Ret::default()
+    });
+    e.register(0x004b_4880, |e, a| {
+        let first = e.mem.u32(a[0]);
+        e.mem.set_u32(a[1], first + 1);
+        Ret::default()
+    });
+    e.register(0x0062_c250, |e, a| {
+        let value = e.mem.u32(a[0]) * 100 + e.mem.u32(a[2]);
+        e.mem.set_u32(a[1], value);
+        ret_word(a[1])
+    });
+    e.register(0x00c2_1fe0, |_, _| Ret::default());
+    e.register(0x00c2_2530, |_, _| Ret::default());
+    e.register(0x00c2_26a0, |_, _| Ret::default());
+    e.register(0x00c2_2780, |_, _| Ret::default());
+    e.register(0x00a7_d330, |_, _| ret_word(0x7000_0001));
+    e.register(0x00a7_d5e0, |_, a| ret_word(a[1]));
+    e.register(0x00a7_d550, |_, a| ret_word(a[1]));
+    e.register(0x0096_ad30, |e, a| {
+        e.mem.set_u16(a[0] + 8, a[1] as u16);
+        Ret::default()
+    });
+    e.register(0x0096_ae90, |e, a| {
+        let text = e.mem.u32(a[2]);
+        let index = a[1];
+        e.mem.set_u32(a[0] + 0x20 + 4 * index, text);
+        e.mem.set_u16(a[0] + 0xa, index as u16 + 1);
+        Ret::default()
+    });
+}
+
+#[test]
+fn volume_get_rtti_answers_the_record() {
+    Diff::new(entry!(0x00c31bc0, volume_emitter::get_rtti() -> u32))
+        .family(&particles::PARTICLES)
+        .inputs(&[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn volume_deleting_destructor_deletes_with_bit_0() {
+    Diff::new(entry!(
+        0x00c3_1c70,
+        volume_emitter::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x00c3_1750, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![e.mem.alloc(0x58), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_load_binary_reads_the_emitter_then_a_link() {
+    Diff::new(entry!(
+        0x00c3_1b20,
+        volume_emitter::load_binary(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        vec![e.mem.alloc(0x58), 0x7000u32]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_link_object_takes_the_linked_emitter_object() {
+    Diff::new(entry!(
+        0x00c3_1b40,
+        volume_emitter::link_object(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        vec![e.mem.alloc(0x58), 0x7000u32]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_process_clone_maps_or_keeps_the_emitter_object() {
+    // The emitter object (none, one); whether the map holds it.
+    Diff::new(entry!(
+        0x00c3_1c90,
+        volume_emitter::process_clone(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        volume_stand_ins(e);
+        let this = e.mem.alloc(0x58);
+        let map = e.mem.alloc(16);
+        let clone = e.mem.alloc(0x58);
+        let object_clone = e.mem.alloc(0x58);
+        e.mem.set_u32(map, clone);
+        e.mem.set_u32(map + 4, u32::from(case.word(1) != 0));
+        e.mem.set_u32(map + 8, object_clone);
+        e.mem.set_u32(map + 12, this);
+        if case.word(0) != 0 {
+            e.mem.set_u32(this + 0x54, 0x6000);
+        }
+        let process = e.mem.alloc(4);
+        e.mem.set_u32(process, map);
+        vec![this, process]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_save_binary_writes_the_emitter_object_link() {
+    Diff::new(entry!(
+        0x00c3_1b60,
+        volume_emitter::save_binary(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        let vtable = e.mem.alloc(0x40);
+        e.mem.set_u32(vtable + 0x30, 0x00ff_6090);
+        e.register(0x00ff_6090, |_, _| Ret::default());
+        let stream = e.mem.alloc(0x10);
+        e.mem.set_u32(stream, vtable);
+        let this = e.mem.alloc(0x58);
+        e.mem.set_u32(this + 0x54, 0x4444);
+        vec![this, stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_is_equal_needs_both_or_neither_emitter_object() {
+    Diff::new(entry!(
+        0x00c3_1b80,
+        volume_emitter::is_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        volume_stand_ins(e);
+        let this = e.mem.alloc(0x58);
+        let other = e.mem.alloc(0x58);
+        if case.word(0) & 1 != 0 {
+            e.mem.set_u32(this + 0x54, 0x10);
+        }
+        if case.word(0) & 2 != 0 {
+            e.mem.set_u32(other + 0x54, 0x20);
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_constructor_passes_the_order_and_keeps_the_emitter_object() {
+    // The floats (a signalling NaN among them), the emitter object and the colour words.
+    Diff::new(entry!(
+        0x00c3_1bd0,
+        volume_emitter::constructor(
+            Ptr<_>,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+        ) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Of(&[0x7f80_0001, 0x3f80_0000]),
+        Input::Of(&[0x5000, 0x6000]),
+        Input::Of(&[0x7f80_0001, 0xff80_0002]),
+        Input::Of(&[1, 2]),
+    ])
+    .setup(|e, case| {
+        volume_stand_ins(e);
+        let this = e.mem.alloc(0x58);
+        let mut words = vec![this, 0x9000, case.word(1)];
+        // speed, speed variation, declination, its variation, planar angle, its variation (the
+        // first a signalling NaN), the colour's four words, radius, radius variation, life span,
+        // its variation.
+        words.extend([
+            case.word(2),
+            case.word(3),
+            case.word(3),
+            case.word(3),
+            case.word(3),
+            case.word(3),
+        ]);
+        words.extend([case.word(3), case.word(3), case.word(3), case.word(3)]);
+        words.extend([case.word(3), case.word(3), case.word(3), case.word(3)]);
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn volume_viewer_strings_name_the_emitter_object_when_set() {
+    Diff::new(entry!(
+        0x00c3_1db0,
+        volume_emitter::get_viewer_strings(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        volume_stand_ins(e);
+        e.map(0x0120_27d8 & !0xfff, 0x1000);
+        e.mem.set_u32(0x0120_27d8, 0x0abc_0002);
+        let this = e.mem.alloc(0x58);
+        if case.word(0) != 0 {
+            let object = e.mem.alloc(0x10);
+            e.mem.set_u32(object + 8, 0x3333);
+            e.mem.set_u32(this + 0x54, object);
+        }
+        let strings = e.mem.alloc(0x80);
+        e.mem.set_u16(strings + 0xe, 1);
+        vec![this, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_get_rtti_answers_the_record() {
+    Diff::new(entry!(0x00c1fe10, sphere_emitter::get_rtti() -> u32))
+        .family(&particles::PARTICLES)
+        .inputs(&[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sphere_deleting_destructor_deletes_with_bit_0() {
+    Diff::new(entry!(
+        0x00c2_0020,
+        sphere_emitter::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x00c3_1750, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![e.mem.alloc(0x5c), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_create_clone_constructs_and_copies_the_radius() {
+    Diff::new(entry!(
+        0x00c1_ffa0,
+        sphere_emitter::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Of(&[0x5000, 0x6000]),
+        Input::Of(&[0x7000, 0]),
+        Input::Flag,
+    ])
+    .expect_stops(|case| case.word(2) != 0)
+    .setup(|e, case| {
+        scratch(e, &[case.word(2)]);
+        e.register(0x00aa_13e0, |e, a| {
+            if e.mem.u32(SCRATCH) != 0 {
+                ret_word(0)
+            } else {
+                e.mem.alloc(a[0]).into_ret()
+            }
+        });
+        e.register(0x00c3_1af0, |_, _| Ret::default());
+        e.register(0x00c3_1b10, |_, _| Ret::default());
+        let this = e.mem.alloc(0x5c);
+        e.mem.set_u32(this + 0x58, 0x7f80_0002);
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_factory_constructs_or_answers_null() {
+    Diff::new(entry!(0x00c1_fff0, sphere_emitter::factory() -> Ptr<_>))
+        .family(&particles::PARTICLES)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            scratch(e, &[case.word(0)]);
+            e.register(0x00aa_13e0, |e, a| {
+                if e.mem.u32(SCRATCH) != 0 {
+                    ret_word(0)
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            e.register(0x00c3_1af0, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sphere_load_binary_reads_the_radius() {
+    Diff::new(entry!(
+        0x00c2_0040,
+        sphere_emitter::load_binary(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        let stream = test_stream(e, 0x1400_0002, &2.5f32.to_le_bytes());
+        vec![e.mem.alloc(0x5c), stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_is_equal_needs_the_base_and_equal_radii() {
+    Diff::new(entry!(
+        0x00c1_fde0,
+        sphere_emitter::is_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]),
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]),
+    ])
+    .setup(|e, case| {
+        volume_stand_ins(e);
+        let this = e.mem.alloc(0x5c);
+        let other = e.mem.alloc(0x5c);
+        // The base answers on both emitter objects null or both set.
+        if case.word(0) != 0 {
+            e.mem.set_u32(this + 0x54, 0x10);
+        }
+        if case.word(0) == 0 || case.word(0) == 2 {
+            e.mem.set_u32(other + 0x54, 0x20);
+        }
+        e.mem.set_u32(this + 0x58, case.word(1));
+        e.mem.set_u32(other + 0x58, case.word(2));
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_save_binary_writes_the_radius_after_the_base() {
+    Diff::new(entry!(
+        0x00c2_0080,
+        sphere_emitter::save_binary(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        let output = e.mem.alloc(0x10);
+        e.mem.set_u32(output + 0xc, 0x00ff_60a0);
+        e.register(0x00ff_60a0, |e, a| {
+            e.mem.set_u32(a[3], a[2]);
+            ret_word(a[2])
+        });
+        let vtable = e.mem.alloc(0x40);
+        e.mem.set_u32(vtable + 0x30, 0x00ff_60b0);
+        e.register(0x00ff_60b0, |_, _| Ret::default());
+        let stream = e.mem.alloc(0x260);
+        e.mem.set_u32(stream, vtable);
+        e.mem.set_u32(stream + 0x250, output);
+        vec![e.mem.alloc(0x5c), stream]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sphere_viewer_strings_append_the_name_and_the_radius() {
+    Diff::new(entry!(
+        0x00c2_00c0,
+        sphere_emitter::get_viewer_strings(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        volume_stand_ins(e);
+        e.map(0x0120_2510 & !0xfff, 0x1000);
+        e.mem.set_u32(0x0120_2510, 0x0abc_0002);
+        let this = e.mem.alloc(0x5c);
+        e.mem.set_u32(this + 0x58, 0x7f80_0001);
+        let strings = e.mem.alloc(0x80);
+        e.mem.set_u16(strings + 0xe, 1);
+        vec![this, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- the spawn modifier's spawning ----
+
+/// A particle system of 0x110 bytes with `data`, whose first particle's generation is `generation`;
+/// answers the system.
+fn spawn_system(e: &mut Engine, data: u32, generation: u16) -> u32 {
+    let system = e.mem.alloc(0x110);
+    e.mem.set_u32(system + 0xb8, data);
+    let infos = e.mem.u32(data + 0x70);
+    e.mem.set_u16(infos + 0x18, generation);
+    system
+}
+
+#[test]
+fn spawn_spawn_particles_spawns_a_random_count() {
+    // The generation; the percentage, the minimum and maximum counts; the rand sequence's values
+    // (four).
+    Diff::new(entry!(
+        0x00c2_3db0,
+        spawn::spawn_particles(Ptr<_>, u32, u32, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[HALF, ONE, 0]),
+        Input::Of(&[1, 3]),
+        Input::Of(&[0, 32767, 16384, 26000]),
+    ])
+    .setup(|e, case| {
+        e.map(VALUES, 0x400);
+        e.mem.set_u32(VALUES, 0);
+        for i in 0..4 {
+            e.mem.set_u32(RAND_VALUES + 4 * i, case.word(3));
+        }
+        e.register(0x00ec_adb8, |e, _| {
+            let index = e.mem.u32(VALUES);
+            e.mem.set_u32(VALUES, index + 1);
+            ret_word(e.mem.u32(RAND_VALUES + 4 * index))
+        });
+        e.map(0x0102_9790, 8);
+        e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
+        e.map(0x0101_6248, 4);
+        e.mem.set_u32(0x0101_6248, HALF);
+        e.register(0x00ec_913a, |_, a| Ret {
+            st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32)
+                % f64::from_bits(u64::from(a[2]) | u64::from(a[3]) << 32),
+            ..Ret::default()
+        });
+        let this = e.mem.alloc(0x34);
+        e.mem.set_u16(this + 0x18, case.word(0) as u16 + 1);
+        e.mem.set_u32(this + 0x1c, case.word(1));
+        e.mem.set_u16(this + 0x20, case.word(2) as u16);
+        e.mem.set_u16(this + 0x22, (case.word(2) + 2) as u16);
+        let data = e.mem.alloc(0x7c);
+        let infos = e.mem.alloc(0x1c * 4);
+        e.mem.set_u32(data + 0x70, infos);
+        let system = spawn_system(e, data, case.word(0) as u16);
+        let vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(vtable + 0xa8, 0x00ff_60c0);
+        e.mem.set_u32(this, vtable);
+        e.register(0x00ff_60c0, |_, _| Ret::default());
+        vec![
+            this,
+            0x7f80_0001u32,
+            2.0f32.to_bits(),
+            0x0005_0001u32,
+            system,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A particle system's data with `capacity` particles, all its arrays allocated: answers the data.
+fn spawn_data(e: &mut Engine, capacity: u32) -> u32 {
+    let data = e.mem.alloc(0x7c);
+    let n = capacity;
+    for field in [0x20u32, 0x28, 0x4c, 0x54, 0x5c, 0x60, 0x74] {
+        let array = e.mem.alloc(0x10 * n);
+        e.mem.set_u32(data + field, array);
+    }
+    let infos = e.mem.alloc(0x1c * n);
+    e.mem.set_u32(data + 0x70, infos);
+    // Particle 1 (the one spawned): its last update and age are set so the sums run.
+    e.mem.set_u32(infos + 0x1c + 0xc, HALF);
+    e.mem.set_u32(infos + 0x1c + 0x10, ONE);
+    e.mem.set_u32(infos + 0x1c + 0x18, 6);
+    data
+}
+
+#[test]
+fn spawn_spawn_particle_spawns_into_the_target() {
+    // The old velocity's z (0: the skew path, 1: identity, -1: the flip), whether the source
+    // system is its own target, the old generation, and the table entries.
+    Diff::new(entry!(
+        0x00c2_3ee0,
+        spawn::spawn_particle(Ptr<_>, u32, u32, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, ONE, MINUS_ONE]),
+        Input::Flag,
+        Input::Of(&[0, 2]),
+        Input::Of(&[0, HALF, ONE]),
+    ])
+    .max_cases(96)
+    .setup(|e, case| {
+        e.map(VALUES, 0x400);
+        e.mem.set_u32(VALUES, 0);
+        for i in 0..8 {
+            e.mem
+                .set_u32(RAND_VALUES + 4 * i, [0, 32767, 16384][(i % 3) as usize]);
+        }
+        e.register(0x00ec_adb8, |e, _| {
+            let index = e.mem.u32(VALUES);
+            e.mem.set_u32(VALUES, index + 1);
+            ret_word(e.mem.u32(RAND_VALUES + 4 * index))
+        });
+        for (address, value) in [
+            (0x0102_9790, 32767.0f64),
+            (0x0101_2070, 1.0f64),
+            (0x0101_ff40, std::f64::consts::PI),
+            (0x0102_8338, 512.0f64),
+            (0x0101_1588, 0.5f64),
+            (0x0101_2060, 0.0f64),
+        ] {
+            e.map(address, 8);
+            e.mem.set_u64(address, value.to_bits());
+        }
+        for (address, value) in [
+            (0x011a_eb34, 2.0 * std::f32::consts::PI),
+            (0x010c_09c0, 0.0001f32),
+            (0x0101_2054, -1.0f32),
+        ] {
+            e.map(address, 4);
+            e.mem.set_u32(address, value.to_bits());
+        }
+        e.map(0x010b_e248, 2);
+        e.mem.set_u16(0x010b_e248, 0xffff);
+        e.map(0x011a_9448, 0x24);
+        for i in 0..9u32 {
+            e.mem
+                .set_u32(0x011a_9448 + 4 * i, if i % 4 == 0 { ONE } else { 0 });
+        }
+        e.map(0x011f_52e0, 0x800);
+        e.map(0x011f_4ae0, 0x800);
+        for i in 0..512u32 {
+            e.mem.set_u32(0x011f_52e0 + 4 * i, case.word(3));
+            e.mem.set_u32(0x011f_4ae0 + 4 * i, case.word(3) + i);
+        }
+        e.register(0x00ec_62c0, |_, a| {
+            let v = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+            ret_word(v as i32 as u32)
+        });
+        e.register(0x00ec_6040, |_, a| Ret {
+            st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).sqrt(),
+            ..Ret::default()
+        });
+        e.register(0x0052_4c40, |e, a| {
+            let bytes = e.mem.bytes(a[2], 12);
+            e.mem.write(a[1], &bytes);
+            ret_word(a[1])
+        });
+        e.register(0x004b_4880, |e, a| {
+            let bytes = e.mem.bytes(a[0], 52);
+            e.mem.write(a[1], &bytes);
+            Ret::default()
+        });
+        e.register(0x00a8_5520, |e, a| {
+            let bytes = e.mem.bytes(a[0], 36);
+            e.mem.write(a[1], &bytes);
+            ret_word(a[1])
+        });
+        e.register(0x0043_f8d0, |e, a| {
+            let bytes = e.mem.bytes(a[2], 36);
+            e.mem.write(a[1], &bytes);
+            ret_word(a[1])
+        });
+        e.register(0x0047_6980, |e, a| {
+            for row in 0..3 {
+                let bytes = e.mem.bytes(a[1 + row], 12);
+                e.mem.write(a[0] + 12 * row as u32, &bytes);
+            }
+            ret_word(a[0])
+        });
+        let this = e.mem.alloc(0x34);
+        let target = e.mem.alloc(0x110);
+        let target_data = spawn_data(e, 4);
+        e.mem.set_u32(target + 0xb8, target_data);
+        e.mem.set_u32(this + 0x10, target);
+        let source = if case.word(1) != 0 {
+            target
+        } else {
+            let source = e.mem.alloc(0x110);
+            let source_data = spawn_data(e, 4);
+            e.mem.set_u32(source + 0xb8, source_data);
+            let vertices = e.mem.u32(source_data + 0x20);
+            e.mem.set_u32(vertices, HALF);
+            e.mem.set_u32(vertices + 8, case.word(0));
+            let infos = e.mem.u32(source_data + 0x70);
+            e.mem.set_u32(infos + 8, case.word(0));
+            e.mem.set_u16(infos + 0x18, case.word(2) as u16);
+            source
+        };
+        let data = e.mem.u32(source + 0xb8);
+        let source_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(source_vtable + 0xa8, 0x00ff_60e0);
+        e.mem.set_u32(data, source_vtable);
+        let target_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(target_vtable + 0xa8, 0x00ff_60e0);
+        e.mem.set_u32(target_data, target_vtable);
+        e.register(0x00ff_60e0, |_, _| ret_word(0x7777_0001));
+        vec![
+            this,
+            5.0f32.to_bits(),
+            1.0f32.to_bits(),
+            0xabcd_0000u32,
+            source,
+        ]
+    })
+    .run()
+    .assert_same();
+}

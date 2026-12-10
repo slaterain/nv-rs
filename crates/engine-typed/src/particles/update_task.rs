@@ -62,8 +62,9 @@ const SIZED_DELETE: u32 = 0x00aa_1460;
 const ARRAY_SIZED_DELETE: u32 = 0x00aa_1490;
 const VECTOR_CONSTRUCTOR: u32 = 0x0040_1050;
 const SET_REALLOC: u32 = 0x00a3_11e0;
-/// `00e7f900` (unnamed, `thiscall`, one word): releases the object at +8 of the pool's.
-const RELEASE_00E7F900: u32 = 0x00e7_f900;
+/// `00e7f900` (unnamed, `thiscall`, one word): the D3D pass release of the object at +8 of the
+/// pool's.
+const D3D_PASS_RELEASE: u32 = 0x00e7_f900;
 /// The byte at `011f5b08`: while set, `DoTask` skips the system update.
 const SKIP_UPDATE: u32 = 0x011f_5b08;
 /// The target's update slot (+0xf4) and the task's own slot +0x94.
@@ -168,8 +169,7 @@ pub fn array_new(e: &mut Engine, count: u32) -> u32 {
     let block = if count == 0 {
         e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, 4u32]).u32()
     } else {
-        let bytes = count.checked_mul(0x14).unwrap_or(u32::MAX);
-        let size = bytes.checked_add(4).unwrap_or(u32::MAX);
+        let size = count.saturating_mul(0x14).saturating_add(4);
         e.call(ARRAY_ALLOCATE, &args![size]).u32()
     };
     if block == 0 {
@@ -239,7 +239,7 @@ pub fn pool_cleanup(e: &mut Engine) {
         }
         let member = e.mem.u32(object.wrapping_add(8));
         if member != 0 {
-            e.call(RELEASE_00E7F900, &args![member, 1u32]);
+            e.call(D3D_PASS_RELEASE, &args![member, 1u32]);
         }
         e.call(MEMORY_FREE, &args![MEMORY_MANAGER, object]);
     }

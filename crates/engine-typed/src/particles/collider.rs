@@ -280,12 +280,12 @@ fn update_in<R: Real>(e: &mut Engine, this: Ptr, time: u32, data: Ptr, index: u3
     let dot = dot.store();
     let p = [0u32, 4, 8].map(|k| (R::load(n[k as usize / 4]) * R::load(dot)).store());
     let mut reflected = [0.0f64; 3];
-    for k in 0..3 {
-        let twice = (R::load(p[k]) + R::load(p[k])).store();
-        let address = info + 4 * k as u32;
+    for k in 0..3u32 {
+        let twice = (R::load(p[k as usize]) + R::load(p[k as usize])).store();
+        let address = info + 4 * k;
         let value = (R::load(e.mem.u32(address)) - R::load(twice)).store();
         e.mem.set_u32(address, value);
-        reflected[k] = f64::from(f32::from_bits(value));
+        reflected[k as usize] = f64::from(f32::from_bits(value));
     }
     let bounce = super::data::quiet(e.mem.u32(t + BOUNCE));
     e.mem
@@ -475,7 +475,7 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
         e.vcall(next, 4, &args![]);
     }
     e.call(OBJECT_DESTRUCTOR, &args![this]);
-    if flags as u8 & 1 != 0 {
+    if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0xb0u32]);
     }
     this

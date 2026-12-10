@@ -29,9 +29,10 @@ const EMITTER_GET_VIEWER_STRINGS: u32 = 0x00c2_2780;
 const EMITTER_CONSTRUCTOR: u32 = 0x00c2_1fe0;
 /// The order the constructor passes on in place of its second word.
 const EMITTER_ORDER: u32 = 0x3e8;
-/// `NiStream::GetObjectFromLinkID` (`00a63430`) and the cloning process's map lookup
-/// (`00a53c30`).
+/// `NiStream::GetObjectFromLinkID` (`00a63430`), `00a645b0` (which reads a link id into the
+/// stream's list) and the cloning process's map lookup (`00a53c30`).
 const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
+const READ_LINK_ID: u32 = 0x00a6_45b0;
 const CLONE_MAP_LOOKUP: u32 = 0x00a5_3c30;
 /// The stream's `SaveLinkID` slot (+0x30).
 const SAVE_LINK_ID_SLOT: u32 = 0x30;
@@ -64,7 +65,7 @@ pub fn get_rtti(_e: &mut Engine) -> u32 {
 /// `NiPSysVolumeEmitter::LoadBinary`: the emitter part, then a link id (the emitter object).
 pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
     e.call(EMITTER_LOAD_BINARY, &args![this, stream]);
-    e.call(GET_OBJECT_FROM_LINK_ID, &args![stream]);
+    e.call(READ_LINK_ID, &args![stream]);
 }
 
 // Typed from 00c31b40
