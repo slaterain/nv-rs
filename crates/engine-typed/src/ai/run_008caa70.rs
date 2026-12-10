@@ -8,6 +8,7 @@
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::{x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// `0044fae0`: the base constructor of the object at `008caab0`.
@@ -112,8 +113,6 @@ const PROCESS: u32 = 0x68;
 const COLLISION: u32 = 0x88;
 /// `eState` (Xbox PDB +0x9C).
 const STATE: u32 = 0x8c;
-/// `pShooter` (Xbox PDB +0xB4).
-const SHOOTER: u32 = 0xa4;
 /// `DeltaS` (Xbox PDB +0xC4, an `NiPoint3`).
 const DELTA: u32 = 0xb4;
 /// `bNeedsFinishInitLoadGame`, `bAddedToInventory` and `bPostForce`.
@@ -282,4 +281,188 @@ pub fn delete_this(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         e.call(OPERATOR_DELETE, &args![this]);
     }
     this
+}
+
+/// The collision record's point, normal, velocity and rotation.
+const COLLISION_POINT: u32 = 0x04;
+const COLLISION_NORMAL: u32 = 0x10;
+const COLLISION_VELOCITY: u32 = 0x1c;
+const COLLISION_ROTATION: u32 = 0x30;
+/// Size of the PC collision record (`operator new(0x54)`).
+const COLLISION_SIZE: u32 = 0x54;
+/// The nine floats at `011a9448` (an identity matrix in the file's data) and the three-float
+/// zero vector at `011f426c`.
+const IDENTITY_ROTATION: u32 = 0x011a_9448;
+const ZERO_POINT: u32 = 0x011f_426c;
+/// `float` `FLT_MAX` at `01085910`.
+const FLOAT_MAX: u32 = 0x0108_5910;
+/// The player's arrow speed field.
+const SPEED: u32 = 0x98;
+
+/// `MobileObject::GetCharController` (`009306d0`), `bhkCharacterProxy::GethkLinearVelocity`
+/// (`00807080`), the vector helpers `004a3c90`, `00458700`, `004586d0`, `00458620`, the point
+/// scale `0045bb20`, the node's world rotation `00461130` and a matrix times a point `004b4500`.
+const GET_CHAR_CONTROLLER: u32 = 0x0093_06d0;
+const LINEAR_VELOCITY: u32 = 0x0080_7080;
+const VECTOR_LOAD: u32 = 0x004a_3c90;
+const VECTOR_PREPARE: u32 = 0x0045_8700;
+const VECTOR_LENGTH_OF: u32 = 0x0045_86d0;
+const VECTOR_STORE: u32 = 0x0045_8620;
+const POINT_SCALE: u32 = 0x0045_bb20;
+const NODE_ROTATION: u32 = 0x0046_1130;
+const MATRIX_TIMES_POINT: u32 = 0x004b_4500;
+/// The forward axis vector at `011a9478` (0, 1, 0 in the file's data).
+const FORWARD_AXIS: u32 = 0x011a_9478;
+/// `00439090` (`thiscall(a, b)`): whether the vector at `a` passes its test against `b`.
+const VECTOR_TEST: u32 = 0x0043_9090;
+/// The frame timer object `0084d030` reads (`011f6394`).
+const FRAME_TIMER: u32 = 0x011f_6394;
+
+/// `count` words copied from `source` to `destination`, first to last.
+fn copy_words(e: &mut Engine, destination: u32, source: u32, count: u32) {
+    for i in 0..count {
+        let word = e.mem.u32(source + 4 * i);
+        e.mem.set_u32(destination + 4 * i, word);
+    }
+}
+
+/// The collision record of the arrow (`psCollisionData`).
+fn collision(e: &Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr() + COLLISION)
+}
+
+/// A new collision record: `operator new(0x54)`, constructed by `008cc6f0` when the allocation
+/// succeeded (null otherwise), stored in `psCollisionData`.
+fn new_collision(e: &mut Engine, this: Ptr) -> u32 {
+    let block = e.call(OPERATOR_NEW, &args![COLLISION_SIZE]).u32();
+    let record = if block == 0 {
+        0
+    } else {
+        typed_call!(
+            FAMILY,
+            0x008c_c6f0,
+            construct_collision_record(e, Ptr::new(block))
+        )
+        .addr()
+    };
+    e.mem.set_u32(this.addr() + COLLISION, record);
+    record
+}
+
+/// The start shared by the record builders (`008cba30`, `008cc740`, `008ccce0`, `008ccfb0`):
+/// with a character controller, the record's velocity becomes the controller's linear
+/// velocity, or, when that vector's length equals `-FLT_MAX`, the forward axis scaled by the
+/// speed and turned by the arrow's 3D (when it has one).
+fn take_controller_velocity(e: &mut Engine, this: Ptr) {
+    if e.call(GET_CHAR_CONTROLLER, &args![this]).u32() == 0 {
+        return;
+    }
+    let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).u32();
+    let velocity = e.call(LINEAR_VELOCITY, &args![controller]).u32();
+    e.with_stack(0x38, |e, locals| {
+        let vector = locals.addr();
+        let prepared = vector + 0x10;
+        let scaled = vector + 0x20;
+        let turned = vector + 0x2c;
+        e.call(VECTOR_LOAD, &args![vector, velocity]);
+        let prepared = e.call(VECTOR_PREPARE, &args![vector, prepared, 0u32]).u32();
+        let length = e.call(VECTOR_LENGTH_OF, &args![prepared]).f64();
+        let lowest = -x87_load32(e.mem.u32(FLOAT_MAX));
+        if lowest == length {
+            let node = e.vcall(this.addr(), 0x1d0, &[]).u32();
+            if node != 0 {
+                let speed = x87_quiet_bits(e.mem.u32(this.addr() + SPEED));
+                let along = e
+                    .call(POINT_SCALE, &args![FORWARD_AXIS, scaled, speed])
+                    .u32();
+                let node = e.vcall(this.addr(), 0x1d0, &[]).u32();
+                let rotation = e.call(NODE_ROTATION, &args![node]).u32();
+                let result = e
+                    .call(MATRIX_TIMES_POINT, &args![rotation, turned, along])
+                    .u32();
+                let record = collision(e, this);
+                copy_words(e, record + COLLISION_VELOCITY, result, 3);
+            }
+        } else {
+            let record = collision(e, this);
+            e.call(VECTOR_STORE, &args![record + COLLISION_VELOCITY, vector]);
+        }
+    });
+}
+
+// Typed from 008cb380
+/// Calls slot 0x2F8 of `this` with the frame time `0084d030` reads from `011f6394`. The stack
+/// word (`RET 4`) is not read.
+pub fn frame_time_step(e: &mut Engine, this: Ptr, _unused: u32) {
+    let seconds = e.call(0x0084_d030, &args![FRAME_TIMER]).f64();
+    e.vcall(this.addr(), 0x2f8, &args![x87_store32(seconds)]);
+}
+
+// Typed from 008ccfb0
+/// Makes the arrow fall (record type 4): an existing record only changes its type; otherwise
+/// a new one with `collidee`, zero point and normal, identity rotation and the controller's
+/// velocity is built. The state becomes 1 either way.
+pub fn fall(e: &mut Engine, this: Ptr, collidee: Ptr) {
+    let at = this.addr();
+    if e.mem.u32(at + COLLISION) != 0 {
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_TYPE, 4);
+    } else {
+        let record = new_collision(e, this);
+        e.mem.set_u32(record + COLLISION_TYPE, 4);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, 0);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_COLLIDEE, collidee.addr());
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_NORMAL, ZERO_POINT, 3);
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_POINT, ZERO_POINT, 3);
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_ROTATION, IDENTITY_ROTATION, 9);
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_VELOCITY, ZERO_POINT, 3);
+        take_controller_velocity(e, this);
+    }
+    e.mem.set_u32(at + STATE, 1);
+}
+
+// Typed from 008ccce0
+/// Makes the collision a bounce (type 3) at `point` with `normal`. An existing record keeps
+/// its point and normal unless the new ones pass `00439090` against the zero vector, loses its
+/// collidee and keeps the state; otherwise a new record (point, normal, identity rotation, the
+/// controller's velocity) is built and the state becomes 1.
+pub fn bounce(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
+    let at = this.addr();
+    if e.mem.u32(at + COLLISION) != 0 {
+        if e.call(VECTOR_TEST, &args![normal, ZERO_POINT]).bool() {
+            let record = e.mem.u32(at + COLLISION);
+            copy_words(e, record + COLLISION_NORMAL, normal.addr(), 3);
+        }
+        if e.call(VECTOR_TEST, &args![point, ZERO_POINT]).bool() {
+            let record = e.mem.u32(at + COLLISION);
+            copy_words(e, record + COLLISION_POINT, point.addr(), 3);
+        }
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_TYPE, 3);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_COLLIDEE, 0);
+        return;
+    }
+    let record = new_collision(e, this);
+    e.mem.set_u32(record + COLLISION_TYPE, 3);
+    let record = e.mem.u32(at + COLLISION);
+    e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, 0);
+    let record = e.mem.u32(at + COLLISION);
+    e.mem.set_u32(record + COLLISION_COLLIDEE, 0);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_NORMAL, normal.addr(), 3);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_POINT, point.addr(), 3);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_ROTATION, IDENTITY_ROTATION, 9);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_VELOCITY, ZERO_POINT, 3);
+    take_controller_velocity(e, this);
+    e.mem.set_u32(at + STATE, 1);
 }

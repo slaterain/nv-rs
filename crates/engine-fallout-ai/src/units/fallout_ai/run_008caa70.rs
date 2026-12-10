@@ -780,7 +780,7 @@ fn update_flight(e: &mut Engine, this: Ptr, node: u32, seconds_bits: u32) -> boo
             let water = x87_sub(x87_m32(e.mem.u32(at + WATER_SPEED)), spent);
             e.mem.set_u32(at + WATER_SPEED, x87_store32(water));
             if x87_load32(e.mem.u32(at + WATER_SPEED)) < e.mem.f64(DOUBLE_HALF) {
-                fn_008ccfb0(e, this, Ptr::NULL);
+                e.call(0x008c_cfb0, &args![this, 0u32]);
                 fn_008cd210(e, this);
             }
         }
@@ -1086,7 +1086,7 @@ fn actor_hit(
             }
         }
         if e.mem.u32(collision(e, this) + COLLISION_CLOSEST_OBJECT) == 0 {
-            fn_008ccfb0(e, this, target);
+            e.call(0x008c_cfb0, &args![this, target]);
             return;
         }
     }
@@ -1129,14 +1129,14 @@ fn actor_hit(
         if material != 0 {
             let kind = e.call(0x0062_05a0, &args![material]).u32();
             if takes_bounce_path(kind) {
-                fn_008ccce0(e, this, point, normal);
+                e.call(0x008c_cce0, &args![this, point, normal]);
                 return;
             }
         }
     }
 
     if e.vcall(target_at, 0x21c, &[]).bool() && !e.vcall(target_at, 0x38c, &[]).bool() {
-        fn_008ccfb0(e, this, target);
+        e.call(0x008c_cfb0, &args![this, target]);
         e.call(0x008c_c6d0, &args![this, 3u32]);
         return;
     }
@@ -1326,7 +1326,7 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
     let tes = e.mem.u32(TES);
     let kind = e.call(0x0045_7880, &args![tes, point]).u32();
     if takes_bounce_path(kind) {
-        fn_008ccce0(e, this, point, normal);
+        e.call(0x008c_cce0, &args![this, point, normal]);
     }
     e.mem.set_u32(at + STATE, 1);
     let velocity = collision(e, this) + COLLISION_VELOCITY;

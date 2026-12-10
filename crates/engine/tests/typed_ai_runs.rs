@@ -2151,3 +2151,96 @@ fn arrow_deleting_destructor_frees_only_with_bit_0() {
     .run()
     .assert_same();
 }
+
+/// Maps the arrow's data pages and writes the identity rotation and the zero point the record
+/// builders copy from.
+fn map_arrow_data(e: &mut Engine) {
+    e.map(0x011a_0000, 0x60000);
+    e.map(0x011f_0000, 0x1000);
+    for i in 0..9 {
+        let value = if i % 4 == 0 { 1.0f32 } else { 0.0 };
+        e.mem.set_f32(0x011a_9448 + 4 * i, value);
+    }
+    for i in 0..3 {
+        e.mem.set_f32(0x011f_426c + 4 * i, 0.0);
+    }
+}
+
+#[test]
+fn frame_time_step_passes_the_frame_time() {
+    Diff::new(entry!(0x008c_b380, run_008caa70::frame_time_step(Ptr, u32)))
+        .family(&AI)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.map(0x011f_6000, 0x1000);
+            e.register(0x0084_d030, |_, _| Ret {
+                st0: 0.25,
+                ..Ret::default()
+            });
+            let this = slots_object(e, 0x400, ARROW_SLOTS);
+            e.register(ARROW_SLOTS + 0x2f8, |_, _| Ret::default());
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fall_reuses_or_builds_a_falling_record() {
+    Diff::new(entry!(0x008c_cfb0, run_008caa70::fall(Ptr, Ptr)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0x7a00, 0x7b00])])
+        .setup(|e, case| {
+            map_arrow_data(e);
+            e.register(0x0040_1000, |e, a| Ret {
+                eax: e.mem.alloc(a[0]),
+                ..Ret::default()
+            });
+            let this = slots_object(e, 0xc8, ARROW_SLOTS);
+            if case.word(0) != 0 {
+                let record = e.mem.alloc(0x54);
+                e.mem.set_u32(record, 2);
+                e.mem.set_u32(this + 0x88, record);
+            }
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn bounce_builds_or_updates_a_bounce_record() {
+    const VARIANTS: [u32; 4] = [0, 1, 2, 3];
+    Diff::new(entry!(0x008c_cce0, run_008caa70::bounce(Ptr, Ptr, Ptr)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&VARIANTS)])
+        .setup(|e, case| {
+            let variant = case.word(0);
+            map_arrow_data(e);
+            e.register(0x0040_1000, |e, a| Ret {
+                eax: e.mem.alloc(a[0]),
+                ..Ret::default()
+            });
+            e.register_double(0x0043_9090, move |_, _| Ret {
+                eax: u32::from(variant & 2 != 0),
+                ..Ret::default()
+            });
+            let this = slots_object(e, 0xc8, ARROW_SLOTS);
+            if variant & 1 != 0 {
+                let record = e.mem.alloc(0x54);
+                e.mem.set_u32(record + 0x28, 0x7a00);
+                e.mem.set_u32(this + 0x88, record);
+            }
+            let point = e.mem.alloc(12);
+            let normal = e.mem.alloc(12);
+            for i in 0..3 {
+                e.mem.set_f32(point + 4 * i, 1.0 + i as f32);
+                e.mem.set_f32(normal + 4 * i, 4.0 + i as f32);
+            }
+            vec![this, point, normal]
+        })
+        .run()
+        .assert_same();
+}
