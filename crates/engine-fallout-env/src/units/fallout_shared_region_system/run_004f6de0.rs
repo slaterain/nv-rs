@@ -101,7 +101,7 @@ pub fn fn_004f6e60(e: &mut Engine, this: Ptr, form: u32, all: u8, typed: u8) -> 
             if e.vcall(item, 4, &args![]).u32() != 0 {
                 let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
                 let item = e.mem.u32(item_address);
-                fn_004f6f70(e, Ptr::new(item))
+                e.call(0x004f_6f70, &args![item]).bool()
             } else {
                 false
             }

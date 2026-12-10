@@ -53,7 +53,6 @@ const REMOVE_TEXTURE_IMAGE: u32 = 0x0045_6800;
 /// `NiPixelData`'s constructor, pixels and `MarkAsChanged`, and the RGB24 `NiPixelFormat`.
 const PIXEL_DATA_CONSTRUCT: u32 = 0x00a7_c190;
 const PIXEL_DATA_PIXELS: u32 = 0x0064_dac0;
-const PIXEL_DATA_CHANGED: u32 = 0x004f_31b0;
 const PIXEL_FORMAT_RGB24: u32 = 0x011a_a2e8;
 /// `NiSourceTexture::Create` from pixel data, and the default `FormatPrefs`.
 const SOURCE_TEXTURE_CREATE: u32 = 0x00a5_ff10;
@@ -748,7 +747,11 @@ fn make_white_canopy_shadow(e: &mut Engine) {
     });
     let pixels = e.call(PIXEL_DATA_PIXELS, &args![data, 0u32, 0u32]).u32();
     e.mem.write(pixels, &[0xff; (SIDE * SIDE * 3) as usize]);
-    e.call(PIXEL_DATA_CHANGED, &args![data]);
+    typed_call!(
+        crate::forms::FAMILY,
+        0x004f_31b0,
+        crate::forms::region::bump_pixel_revision(e, Ptr::new(data))
+    );
     e.with_stack(4, |e, name| {
         let name_at = e
             .call(FIXED_STRING_CONSTRUCT, &args![name, CANOPY_SHADOW_NAME])

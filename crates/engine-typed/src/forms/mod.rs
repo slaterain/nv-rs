@@ -174,6 +174,21 @@ pub static FORMS: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x004f_6320, region::construct_region_list(engine_core::Ptr, u8) -> engine_core::Ptr),
+        entry!(0x004f_6480, region::delete_region_list(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_64b0, region::destruct_region_list(engine_core::Ptr)),
+        entry!(0x004f_6600, region::add_region(engine_core::Ptr, u32) -> bool),
+        entry!(0x004f_6640, region::clear_region_list(engine_core::Ptr)),
+        entry!(0x004f_66c0, region::find_region(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_6730, region::region_lists_match(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_5f80, region::find_grass(engine_core::Ptr, u32, i32) -> u32),
+        entry!(0x004f_6060, region::copy_grass_list(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_6de0, region::data_ignored(engine_core::Ptr) -> u8),
+        entry!(0x004f_6f70, region::grass_has_list_form(engine_core::Ptr) -> bool),
+        entry!(0x004f_14c0, region::save_data(engine_core::Ptr)),
+        entry!(0x004f_29f0, region::save_landscape_data(engine_core::Ptr)),
+        entry!(0x004f_3e40, region::save_map_data(engine_core::Ptr)),
+        entry!(0x004f_51c0, region::save_weather_data(engine_core::Ptr)),
         entry!(0x004f_1400, region::construct_data(engine_core::Ptr) -> engine_core::Ptr),
         entry!(0x004f_1430, region::delete_data(engine_core::Ptr, u32) -> engine_core::Ptr),
         entry!(0x004f_1460, region::copy_construct_data(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),

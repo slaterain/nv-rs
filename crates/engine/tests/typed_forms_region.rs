@@ -4,6 +4,9 @@ use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::forms::{region, FORMS};
 use engine_typed::{crt, dispatch, draw_f, extra_data, magic, pathing, scene};
 
+#[path = "rtti/records.rs"]
+mod rtti_records;
+
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 const SET_X: u32 = 0x0052_ce20;
 const POINT_SIZE: u32 = 8;
@@ -72,7 +75,6 @@ const FORM_MAP_VTABLE: u32 = 0x0300_2000;
 const MAP_HASH_FN: u32 = 0x0300_1080;
 const MAP_EQUAL_FN: u32 = 0x0300_1090;
 const CONSTRUCT_TEXTURE_MAP: u32 = 0x00a6_9dd0;
-const SET_TEXTURE_MAP: u32 = 0x0096_ae90;
 const PIXEL_REVISION: u32 = 0x68;
 const TEXTURE_MAPS: u32 = 0x1c;
 const SOUND_MEDIA: u32 = 0x14;
@@ -80,6 +82,349 @@ const SOUND_HEAD: u32 = 0xc;
 const SOUND_BATTLE: u32 = 0x18;
 const SOUND_VTABLE: u32 = 0x0102_3da4;
 const BLEND_FN: u32 = 0x0300_1070;
+const REGION_PAIRS: u32 = 0x011c_7f80;
+const OWNING_REGION_LISTS: u32 = 0x011c_7fc8;
+const REGION_PAIR_COUNT: u32 = 9;
+const REGION_PAIR_SIZE: u32 = 8;
+const SWAP_WORD: u32 = 0x0050_3210;
+const HEADER_PRIORITY: u32 = 0x005b_b4d0;
+const SAVE_TEXTURE: u32 = 0x0048_e370;
+const SAVE_WEATHER: u32 = 0x0058_2380;
+const CAST_FORM: u32 = 0x0118_3028;
+const CAST_LIST_FORM: u32 = 0x0118_6350;
+const SAVE_BUFFER: u32 = 0x011c_54cc;
+const SAVE_BUFFER_SIZE: u32 = 0x011c_54d0;
+const BIG_ENDIAN: u32 = 0x011c_54ba;
+const MANAGER_REALLOC: u32 = 0x00aa_4150;
+const MEMORY_MANAGER: u32 = 0x0040_1020;
+const SAVE_SWAPS: u32 = 0x0040_1500;
+const SWAP_CHUNK_HEADER: u32 = 0x0041_41e0;
+
+fn region_cache(e: &mut Engine, count: u32) -> usize {
+    e.map(
+        REGION_PAIRS,
+        REGION_PAIR_COUNT * REGION_PAIR_SIZE + WORD_SIZE,
+    );
+    e.set_global(OWNING_REGION_LISTS, count);
+    let mut objects = 0;
+    for index in 0..REGION_PAIR_COUNT * 2 {
+        let object = if index % 3 == 1 {
+            0
+        } else {
+            objects += 1;
+            list_item(e, index, 0)
+        };
+        e.mem.set_u32(REGION_PAIRS + index * WORD_SIZE, object);
+    }
+    objects
+}
+
+fn region_lifecycle_fixture(e: &mut Engine, count: u32, owns: u32, cached: u32) -> Vec<u32> {
+    install_region_lists(e, 0);
+    e.mem.set_u32(TEST_VTABLE + MEMBER * 2, VIRTUAL_DELETE);
+    region_cache(e, cached);
+    let this = dirty_region(e, RECORD_SIZE);
+    region_list(e, this + WORD_SIZE, count);
+    e.mem.set_u8(this + LIST_OWNS, owns as u8);
+    vec![this]
+}
+
+#[test]
+fn region_list_lifecycle_discards_all_cache_pairs_only_at_ownership_boundaries() {
+    for function in [
+        entry!(0x004f_6320, region::construct_region_list(Ptr, u8) -> Ptr),
+        entry!(0x004f_64b0, region::destruct_region_list(Ptr)),
+        entry!(0x004f_6480, region::delete_region_list(Ptr, u32) -> Ptr),
+        entry!(0x004f_6640, region::clear_region_list(Ptr)),
+    ] {
+        record_diff(function)
+            .inputs(&[
+                Input::Of(NODE_COUNTS),
+                Input::Of(&[0, 1, 0x80]),
+                Input::Of(&[0, 1, 2, u32::MAX]),
+            ])
+            .setup(move |e, case| {
+                let mut args =
+                    region_lifecycle_fixture(e, case.word(0), case.word(1), case.word(2));
+                args.push(if function.0 == 0x004f_6320 {
+                    case.word(1)
+                } else {
+                    case.word(2)
+                });
+                args
+            })
+            .run()
+            .assert_same();
+        for &count in NODE_COUNTS {
+            let mut e = Engine::new();
+            let mut args = region_lifecycle_fixture(&mut e, count, 1, 1);
+            args.push(1);
+            e.call_log = Some(Vec::new());
+            function.1(&mut e, &args);
+            let removed = e
+                .call_log
+                .as_ref()
+                .unwrap()
+                .iter()
+                .filter(|(a, _)| *a == LIST_REMOVE_HEAD)
+                .count();
+            assert_eq!(
+                removed,
+                if function.0 == 0x004f_6320 {
+                    0
+                } else {
+                    count as usize
+                }
+            );
+            if function.0 == 0x004f_64b0 {
+                for index in 0..REGION_PAIR_COUNT * 2 {
+                    assert_eq!(e.mem.u32(REGION_PAIRS + index * WORD_SIZE), 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn region_find_skips_empty_nodes_and_add_refuses_only_null() {
+    for function in [
+        entry!(0x004f_66c0, region::find_region(Ptr, u32) -> u32),
+        entry!(0x004f_6600, region::add_region(Ptr, u32) -> bool),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+            .setup(move |e, case| {
+                install_region_lists(e, 0);
+                let this = dirty_region(e, RECORD_SIZE);
+                region_list(e, this + WORD_SIZE, 3);
+                let first = e.mem.u32(this + WORD_SIZE);
+                e.mem.set_u32(first + COPY_VALUE, 0x1234);
+                let arg = if function.0 == 0x004f_6600 {
+                    match case.word(0) {
+                        0 => 0,
+                        1 => first,
+                        _ => list_item(e, 9, 0),
+                    }
+                } else {
+                    if case.word(0) == 2 {
+                        e.mem.set_u32(this + WORD_SIZE, 0);
+                    }
+                    match case.word(0) {
+                        0 => 0x1234,
+                        1 => 0,
+                        _ => 0x4321,
+                    }
+                };
+                vec![
+                    if case.word(0) == 4 && function.0 == 0x004f_66c0 {
+                        0
+                    } else {
+                        this
+                    },
+                    arg,
+                ]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn region_list_equality_checks_order_and_both_length_mismatches() {
+    record_diff(entry!(0x004f_6730, region::region_lists_match(Ptr, Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| {
+            install_region_lists(e, 0);
+            let mine = dirty_region(e, RECORD_SIZE);
+            let theirs = dirty_region(e, RECORD_SIZE);
+            region_list(e, mine + WORD_SIZE, 3);
+            e.mem.set_u32(theirs + WORD_SIZE, 0);
+            e.mem.set_u32(theirs + MEMBER, 0);
+            let mut node = mine + WORD_SIZE;
+            let mut items = Vec::new();
+            while node != 0 {
+                items.push(e.mem.u32(node));
+                node = e.mem.u32(node + WORD_SIZE);
+            }
+            for &item in items.iter().rev() {
+                insert_list_item(e, theirs + WORD_SIZE, item);
+            }
+            match case.word(0) {
+                1 => e.mem.set_u32(theirs + WORD_SIZE, 0),
+                2 => e.mem.set_u32(theirs + MEMBER, 0),
+                3 => e.mem.set_u32(mine + MEMBER, 0),
+                6 => {
+                    e.mem.set_u32(mine + WORD_SIZE, 0);
+                    e.mem.set_u32(mine + MEMBER, 0);
+                    e.mem.set_u32(theirs + WORD_SIZE, 0);
+                    e.mem.set_u32(theirs + MEMBER, 0);
+                }
+                _ => (),
+            }
+            vec![
+                if case.word(0) == 4 { 0 } else { mine },
+                if case.word(0) == 5 { 0 } else { theirs },
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grass_search_checks_form_and_optional_parent_and_stops_at_empty_items() {
+    record_diff(entry!(0x004f_5f80, region::find_grass(Ptr, u32, i32) -> u32))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .setup(|e, case| {
+            install_region_lists(e, 0);
+            let this = dirty_region(e, RECORD_SIZE);
+            region_list(e, this + WORD_SIZE, 3);
+            let mut node = this + WORD_SIZE;
+            let mut index = 0;
+            while node != 0 {
+                let item = e.mem.u32(node);
+                let form = list_item(e, 0, 0x1234 + index);
+                let parent = list_item(e, 0, 0x5678 + index);
+                e.mem.set_u32(item + WORD_SIZE, form);
+                e.mem
+                    .set_u32(item + MEMBER, if case.word(0) == 3 { 0 } else { parent });
+                node = e.mem.u32(node + WORD_SIZE);
+                index += 1;
+            }
+            if case.word(0) == 4 {
+                e.mem.set_u32(this + WORD_SIZE, 0);
+            }
+            vec![
+                if case.word(0) == 5 { 0 } else { this },
+                if case.word(0) == 6 { 0x9999 } else { 0x1236 },
+                match case.word(0) {
+                    1 => 0,
+                    2 | 3 => u32::MAX,
+                    _ => 0x567a,
+                },
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grass_list_copy_respects_ownership_null_copies_and_allocation_failure() {
+    record_diff(entry!(0x004f_6060, region::copy_grass_list(Ptr, Ptr) -> Ptr))
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
+        .setup(|e, case| {
+            let mode = case.word(0);
+            install_region_lists(e, u32::from(mode == 7));
+            let source = dirty_region(e, RECORD_SIZE);
+            region_list(
+                e,
+                source + WORD_SIZE,
+                if mode == 6 || mode == 7 { 0 } else { 3 },
+            );
+            e.mem.set_u8(source + LIST_OWNS, u8::from(mode == 3));
+            let target = dirty_region(e, RECORD_SIZE);
+            region_list(e, target + WORD_SIZE, 0);
+            e.mem.set_u8(target + LIST_OWNS, u8::from(mode != 0));
+            if mode == 2 {
+                let item = e.mem.u32(source + WORD_SIZE);
+                insert_list_item(e, target + WORD_SIZE, e.mem.u32(item + COPY_VALUE));
+            }
+            if mode == 4 {
+                let item = e.mem.u32(source + WORD_SIZE);
+                e.mem.set_u32(item + COPY_VALUE, 0);
+            }
+            vec![
+                if mode == 5 { 0 } else { source },
+                if mode == 3 || mode == 7 { 0 } else { target },
+            ]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn region_ignored_byte_preserves_all_bits_and_form_cast_runs_real_rtti() {
+    record_diff(entry!(0x004f_6de0, region::data_ignored(Ptr) -> u8))
+        .inputs(&[Input::Of(&[0, 1, 0x80, 0xff])])
+        .setup(|e, case| {
+            let this = dirty_region(e, RECORD_SIZE);
+            e.mem.set_u8(this + DATA_IGNORE, case.word(0) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    record_diff(entry!(0x004f_6f70, region::grass_has_list_form(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let this = dirty_region(e, RECORD_SIZE);
+            let object = dirty_region(e, RECORD_SIZE);
+            let vtable = e.mem.alloc(WORD_SIZE * 2) + WORD_SIZE;
+            let records = e.mem.alloc(0x100);
+            rtti_records::Rtti::name_types(e, &[CAST_FORM, CAST_LIST_FORM]);
+            let finds = if case.word(0) == 2 {
+                vec![(CAST_LIST_FORM, 0)]
+            } else {
+                Vec::new()
+            };
+            let locator = rtti_records::Rtti::new(e, records, 0x100).class(e, &finds, &[CAST_FORM]);
+            rtti_records::Rtti::give(e, vtable, locator);
+            e.mem.set_u32(object, vtable);
+            e.mem
+                .set_u32(this + WORD_SIZE, if case.word(0) == 0 { 0 } else { object });
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn region_savers_keep_header_bytes_swap_order_and_optional_map_name() {
+    for function in [
+        entry!(0x004f_14c0, region::save_data(Ptr)),
+        entry!(0x004f_29f0, region::save_landscape_data(Ptr)),
+        entry!(0x004f_3e40, region::save_map_data(Ptr)),
+        entry!(0x004f_51c0, region::save_weather_data(Ptr)),
+    ] {
+        record_diff(function)
+            .ignore_calls(&[MEMORY_MANAGER, SAVE_SWAPS, SWAP_CHUNK_HEADER])
+            .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+            .setup(|e, case| {
+                install_region_lists(e, 0);
+                let this = list_item(e, 0x1234_5678, 0);
+                e.mem.set_u8(this + DATA_OVERRIDE, 0x81);
+                e.mem.set_u8(this + DATA_PRIORITY, 73);
+                e.register(HEADER_PRIORITY, |e, a| {
+                    e.mem.u8(a[0] + DATA_PRIORITY).into_ret()
+                });
+                e.map(BIG_ENDIAN, SAVE_BUFFER_SIZE + WORD_SIZE - BIG_ENDIAN);
+                e.mem.set_u8(BIG_ENDIAN, (case.word(1) & 1) as u8);
+                let buffer = dirty_region(e, 0x100);
+                e.mem.set_u32(SAVE_BUFFER, buffer);
+                e.mem.set_u32(SAVE_BUFFER_SIZE, 0);
+                e.register(MANAGER_REALLOC, |_, a| {
+                    assert!(a[2] <= 0x100);
+                    a[1].into_ret()
+                });
+                e.register(SWAP_WORD, |e, a| {
+                    e.mem.set_u32(a[0], e.mem.u32(a[0]).swap_bytes());
+                    Ret::default()
+                });
+                e.register(STRING_LENGTH, |e, a| e.mem.u16(a[0] + WORD_SIZE).into_ret());
+                let name = dirty_region(e, STRING_SIZE);
+                e.mem.write(name, b"Arid\0");
+                e.mem.set_u32(this + MEMBER, name);
+                e.mem.set_u16(
+                    this + MEMBER + WORD_SIZE,
+                    if case.word(0) == 0 { 0 } else { 4 },
+                );
+                for address in [SAVE_TEXTURE, SAVE_WEATHER] {
+                    e.register(address, |_, _| Ret::default());
+                }
+                vec![this]
+            })
+            .run()
+            .assert_same();
+    }
+}
 
 #[test]
 fn landscape_accessors_cover_missing_empty_equal_and_different_names() {
@@ -181,6 +526,7 @@ fn texture_revision_prefs_and_clamp_keep_wrap_and_word_truncation() {
             .assert_same();
     }
     record_diff(entry!(0x004f_3200, region::set_base_clamp_mode(Ptr, u32)))
+        .family(&engine_typed::process::PROCESS)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 3, 0x1234_ffff])])
         .expect_stops(|case| case.word(0) == 2)
         .setup(|e, case| {
@@ -189,16 +535,13 @@ fn texture_revision_prefs_and_clamp_keep_wrap_and_word_truncation() {
                 e.mem.set_u32(a[0], 0x9632_1478);
                 a[0].into_ret()
             });
-            e.register(SET_TEXTURE_MAP, |e, a| {
-                assert_eq!(a[1], 0);
-                let base = e.mem.u32(a[0] + WORD_SIZE);
-                e.mem.set_u32(base, e.mem.u32(a[2]));
-                Ret::default()
-            });
             let this = dirty_region(e, TEXTURE_MAPS + RECORD_SIZE);
             let base = dirty_region(e, WORD_SIZE);
             let map = dirty_region(e, RECORD_SIZE);
             e.mem.set_u32(this + TEXTURE_MAPS + WORD_SIZE, base);
+            e.mem.set_u16(this + TEXTURE_MAPS + 0xa, 1);
+            e.mem
+                .set_u16(this + TEXTURE_MAPS + 0xc, u16::from(case.word(0) == 0));
             e.mem.set_u32(base, if case.word(0) == 0 { map } else { 0 });
             vec![this, case.word(1)]
         })
