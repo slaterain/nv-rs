@@ -148,6 +148,7 @@ pub mod package_record;
 pub mod package_save;
 pub mod package_target;
 pub mod queued_maps;
+pub mod region;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
@@ -173,6 +174,32 @@ pub static FORMS: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x004f_1400, region::construct_data(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_1430, region::delete_data(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_1460, region::copy_construct_data(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_14a0, region::destruct_data(engine_core::Ptr)),
+        entry!(0x004f_1560, region::load_data(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_15c0, region::set_priority(engine_core::Ptr, u8) -> bool),
+        entry!(0x004f_15f0, region::construct_grass_data(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_1ed0, region::construct_imposter_data(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_3610, region::test_node(u32) -> bool),
+        entry!(0x004f_3660, region::construct_manager(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_38b0, region::as_objects(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_38e0, region::as_weather(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_3910, region::as_map(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_3940, region::as_landscape(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_3970, region::as_grass(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_39a0, region::as_sound(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_39d0, region::as_imposter(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x004f_5040, region::construct_weather_data(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_5db0, region::construct_grass_list(engine_core::Ptr, u8) -> engine_core::Ptr),
+        entry!(0x004f_5d90, region::set_second_float(engine_core::Ptr, f32)),
+        entry!(0x004f_6fc0, region::construct_point(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_7000, region::copy_construct_point(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_7030, region::construct_point_from_floats(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_7070, region::construct_point_at(engine_core::Ptr, f32, f32) -> engine_core::Ptr),
+        entry!(0x004f_70b0, region::points_match(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_7620, region::point_and_value_match(engine_core::Ptr, engine_core::Ptr, f32) -> bool),
         entry!(0x0048_3370, tesform::construct(u32) -> u32),
         entry!(0x0048_35e0, tesform::handler_loading_file(u32) -> u32),
         entry!(0x0048_3600, tesform::scalar_deleting_destructor(u32, u32) -> u32),

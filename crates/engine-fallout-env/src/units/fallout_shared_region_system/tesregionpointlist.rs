@@ -7,6 +7,7 @@ use crate::prelude::*;
 /// `006815c0` (`thiscall`): a no-op constructor step (answers `this`); the
 /// vector constructor below runs it on each point.
 const TRIVIAL_CONSTRUCT: u32 = 0x0068_15c0;
+const COPY_POINT: u32 = 0x004f_7000;
 /// `TESFile::GetTESChunk` (`004726b0`), the sized `GetChunkData`
 /// (`00472890`, `RET 8`), the chunk size (`00401660`), whether form ids need
 /// fixing up (`00401680`) and the file's name (`00891170`).
@@ -114,7 +115,7 @@ pub fn tes_region_point_list_load_points(e: &mut Engine, this: Ptr, file: Ptr) -
         }
         let node = e.call(ALLOCATE, &args![8u32]).u32();
         let point = if node != 0 {
-            fn_004f7000(e, Ptr::new(node), Ptr::new(at)).addr()
+            e.call(COPY_POINT, &args![node, at]).u32()
         } else {
             0
         };

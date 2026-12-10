@@ -356,7 +356,8 @@ pub fn fn_004f7620(e: &mut Engine, this: Ptr, other: Ptr, value: f32) -> bool {
     if !e.call(NEAR_EQUAL, &args![value, own, tolerance]).bool() {
         return false;
     }
-    fn_004f70b0(e, other, this)
+    const POINTS_MATCH: u32 = 0x004f_70b0;
+    e.call(POINTS_MATCH, &args![other, this]).bool()
 }
 
 /// `004f77c0`'s array: `elements` 8-byte points (`00401000` with
