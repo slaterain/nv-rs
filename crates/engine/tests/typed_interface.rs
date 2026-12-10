@@ -6715,6 +6715,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x00c5_244a, "culling"),
         (0x00a0_968c, "dispatch"),
         (0x006f_6df1, "distant_terrain"),
+        (0x00a7_d6e2, "geometry"),
         (0x0055_18a5, "game_update"),
         (0x0086_fe75, "game_update"),
         (0x0094_0998, "game_update"),

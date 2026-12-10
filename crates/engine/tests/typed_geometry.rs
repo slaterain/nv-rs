@@ -16,6 +16,18 @@ use engine as _;
 
 #[path = "typed_geometry/dismember.rs"]
 mod dismember;
+#[path = "typed_geometry/nimain.rs"]
+mod nimain;
+#[path = "typed_geometry/nimain_image.rs"]
+mod nimain_image;
+#[path = "typed_geometry/nimain_io.rs"]
+mod nimain_io;
+#[path = "typed_geometry/nimain_lifecycle.rs"]
+mod nimain_lifecycle;
+#[path = "typed_geometry/nimain_texture.rs"]
+mod nimain_texture;
+#[path = "typed_geometry/nimain_transform.rs"]
+mod nimain_transform;
 #[path = "typed_geometry/packed_agd.rs"]
 mod packed_agd;
 use engine_core::prelude::*;
@@ -1173,7 +1185,7 @@ fn update() {
 fn setter_world(e: &mut Engine, group: bool, group_count: u32, active: u32) -> u32 {
     bound_globals(e);
     slots!(e; 0x80);
-    for addr in [0x00aa_4060u32, 0x00a8_a670, 0x00aa_1460] {
+    for addr in [0x00aa_4060u32, 0x00aa_10f0, 0x00aa_1460] {
         e.register(addr, |e, a| {
             let mut fold = e.mem.u32(MARK + 0x14);
             for w in a {
@@ -1508,7 +1520,7 @@ fn lifecycle_globals(e: &mut Engine) {
         0x00a8_9af0,
         0x00eb_5410,
         0x00a5_d3d0,
-        0x00a8_a670,
+        0x00aa_10f0,
         0x00aa_1460,
     ] {
         e.register(addr, |e, a| {
