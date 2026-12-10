@@ -2721,6 +2721,55 @@ pub fn fn_00705a60(e: &mut Engine) {
     }
 }
 
+// Typed from 007052f0
+/// `cdecl`, six words (the fifth a float, the sixth a byte): inside a scope guard (line 0x901 of
+/// `Interface.cpp`), when the manager is ready and the HUD main menu object (`011d96c0`) exists,
+/// calls `00775380` on it with the six words. Always returns 0.
+pub fn fn_007052f0(
+    e: &mut Engine,
+    first: u32,
+    second: u32,
+    third: u32,
+    fourth: u32,
+    value: f32,
+    flag: u8,
+) -> u8 {
+    e.with_stack(4, |e, guard| {
+        typed_call!(
+            scene::FAMILY,
+            0x0040_4eb0,
+            scene::helpers::scope_enter(e, guard, 0xd, 1, INTERFACE_CPP_PATH, 0x901)
+        );
+        let hud = e.mem.u32(in_place::HUD_MAIN_MENU);
+        if ready_manager(e).is_some() && hud != 0 {
+            // JIP LN NVSE's G09 at `0x70535C` (a fix row: `WriteRelJump(0x70535C,
+            // QueueUIMessageHook)`, the time pushed in place of the caller's): the seam with the
+            // time's bits answers the time to show. One load while JIP's fixes are not in.
+            let value = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+                e.site(0x0070_535c, &[value.to_bits()])
+                    .map_or(value, f32::from_bits)
+            } else {
+                value
+            };
+            e.call(
+                HUD_SHOW_SUBTITLE_TIMED,
+                &args![hud, first, second, third, fourth, value.to_bits(), flag],
+            );
+        }
+        typed_call!(
+            scene::FAMILY,
+            0x0040_4ee0,
+            scene::helpers::scope_leave(e, guard)
+        );
+    });
+    0
+}
+
+/// `"D:\_Fallout3\Platforms\Common\Code\Fallout\Interface\Interface.cpp"`.
+const INTERFACE_CPP_PATH: u32 = 0x0106_eb78;
+/// `HUDMainMenu::ShowSubtitleTimed` (cdecl: the HUD, four words, the time's bits, a flag).
+const HUD_SHOW_SUBTITLE_TIMED: u32 = 0x0077_5380;
+
 /// This file's typed functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -2848,6 +2897,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007058e0, interface_last_minute_update()),
         entry!(0x00705910, fn_00705910() -> u32),
         entry!(0x00705950, fn_00705950() -> u32),
+        entry!(0x007052f0, fn_007052f0(u32, u32, u32, u32, f32, u8) -> u8),
         entry!(0x00705990, interface_get_pipboy() -> u32),
         entry!(0x007059d0, fn_007059d0()),
         entry!(0x00705a00, interface_is_in_pipboy_menu() -> u8),

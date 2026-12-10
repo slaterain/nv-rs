@@ -5396,7 +5396,12 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
 /// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
-const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[("topic_search", 0x0061_a310)];
+const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
+    ("topic_search", 0x0061_a310),
+    // xNVSE's ToggleUIMessages writes a `ret` at QueueUIMessage's entry while its script command
+    // runs: the interface family goes by address while that runs.
+    ("interface", 0x0070_52f0),
+];
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
 /// rows) clears the whole family's direct bit for the run, so every `typed_call!` of the family
@@ -6733,6 +6738,9 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_14da, "hud"),
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
+        (0x0070_535c, "interface"),
+        (0x007a_becc, "interface"),
+        (0x007a_c179, "interface"),
         (0x0079_d330, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),
@@ -12125,24 +12133,6 @@ fn hotkeys_wheel_is_d_pad_pressed_diff() {
 
 // ---- The item modification menu ----
 
-/// Pages the item modification menu's random object words point into, and a stand-in at the data
-/// word some vtable slot holds: the runs then go on instead of stopping alike on an unmapped read.
-fn put_item_mod_pages(e: &mut Engine, _: u32) {
-    for page in [
-        0x0001_0000u32,
-        0x0005_0000,
-        0x008d_0000,
-        0x0143_e000,
-        0xa443_e000,
-        0xe800_0000,
-    ] {
-        if !e.mem.is_mapped(page) {
-            e.map(page, 0x1000);
-        }
-    }
-    e.register_double(0x0100_0000, |_, _| Ret::default());
-}
-
 #[test]
 fn item_mod_menu_constructor_diff() {
     Diff::new(engine_core::entry!(
@@ -12275,6 +12265,21 @@ fn item_mod_menu_reset_menu_diff() {
         interface::item_mod_menu::item_mod_menu_reset_menu()
     ))
     .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The interface unit's queue UI message ----
+
+#[test]
+fn fn_007052f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_52f0,
+        interface::interface_cpp::fn_007052f0(u32, u32, u32, u32, f32, u8) -> u8
+    ))
+    .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::F32, Arg::Byte], CALLEES, &[])
+    .max_cases(32)
+    .goes_by_address(&[0x0040_4eb0, 0x0040_4ee0])
     .run()
     .assert_same();
 }
