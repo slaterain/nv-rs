@@ -408,6 +408,19 @@ fn update_follows_the_controls_and_the_countdown() {
             e.mem
                 .set_u32(player + 0x63c, if c.word(0) & 1 != 0 { 3 } else { 0 });
             e.mem.set_u32(this + REFERENCE, player + 0x100);
+            // The word-18 chain reads grab+0x28: 004ae750 answers grab+0x10 and 009611e0
+            // +0x18, so the grab object gets one there.
+            let grab = e.mem.alloc(0x40);
+            e.mem.set_u32(grab + 0x28, 0x4600);
+            e.mem.set_u32(player + 0x634, grab);
+            // The caster's slot +0x2c answers the player, so the two process words agree
+            // and the process type (+0x63c) decides whether the effect is dispelled.
+            let caster = e.mem.alloc(0x40);
+            let caster_vtable = e.mem.alloc(0x40);
+            e.mem.set_u32(caster, caster_vtable);
+            e.mem.set_u32(caster_vtable + 0x2c, ACTOR_SLOT_2C_FN);
+            e.register(ACTOR_SLOT_2C_FN, |e, _| e.global::<u32>(PLAYER).into_ret());
+            e.mem.set_u32(this + 0x28, caster);
             if c.word(0) & 2 != 0 {
                 e.register(0x0045_43c0, |_, _| 0x1234u32.into_ret());
             }

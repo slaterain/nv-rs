@@ -429,8 +429,22 @@ fn spots_and_scoring() {
 
 #[test]
 fn score_and_comparison() {
-    let setup = |e: &mut Engine, _c: &engine_core::typed::diff::Case| {
+    // Distances below near, between near and far, and beyond far: one per factor branch.
+    let words: &'static [u32] = &[10, 50, 100];
+    let setup = |e: &mut Engine, c: &engine_core::typed::diff::Case| {
         world(e);
+        e.set_global::<f32>(0x0101_b2d0, 30.0);
+        e.set_global::<f32>(0x0101_3d84, 80.0);
+        e.set_global::<f64>(0x0101_1588, 1.0);
+        let distance = f64::from(c.word(0));
+        e.register_double(0x0045_7990, move |_, _| Ret {
+            st0: distance,
+            ..Ret::default()
+        });
+        // The frame stays the identity, so the score is the distance factor alone.
+        for helper in [0x004a_0c90, 0x004b_45b0, 0x004b_3ae0, 0x004a_0c10] {
+            e.register(helper, |_, _| Ret::default());
+        }
         let spot = e.mem.alloc(0x10);
         e.mem.set_f32(spot, 50.0);
         let reference: u32 = e.global(SORT_REFERENCE);
@@ -439,7 +453,7 @@ fn score_and_comparison() {
     Diff::new(entry!(0x0082_8dc0, summon::summon_score_spot(u32, u32) -> f32))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
-        .inputs(&[])
+        .inputs(&[Input::Of(words)])
         .setup(setup)
         .run()
         .assert_same();
