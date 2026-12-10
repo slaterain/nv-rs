@@ -170,7 +170,7 @@ fn with_planes<R>(e: &mut Engine, this: Ptr, body: impl FnOnce(&mut Engine, u32)
         for plane in 0..3 {
             e.call(PLANE_CONSTRUCT, &args![planes.addr() + 0x10 * plane]);
         }
-        bs_multi_bound_obb_get_planes(e, this, planes);
+        e.call(0x00c3_7e00, &args![this, planes]);
         body(e, planes.addr())
     })
 }
@@ -190,7 +190,7 @@ fn new_obb(e: &mut Engine) -> Ptr {
     if block == 0 {
         Ptr::NULL
     } else {
-        bs_multi_bound_obb_bs_multi_bound_obb(e, Ptr::new(block))
+        e.call(0x00c3_6310, &args![block]).ptr()
     }
 }
 
@@ -201,7 +201,7 @@ fn new_obb(e: &mut Engine) -> Ptr {
 /// (`CopyMembers`, which runs on a null clone too). Returns the clone.
 pub fn bs_multi_bound_obb_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let clone = new_obb(e);
-    bs_multi_bound_obb_copy_members(e, this, clone, cloning);
+    e.call(0x00c3_63c0, &args![this, clone, cloning]);
     clone
 }
 
@@ -391,7 +391,7 @@ pub fn bs_multi_bound_obb_check_bound_ov2(e: &mut Engine, this: Ptr, other: Ptr)
         2 => {
             let shape = e.mem.u32(other.addr() + 0xc);
             e.with_stack(96, |e, vertices| {
-                bs_multi_bound_obb_get_vertices(e, Ptr::new(shape), vertices);
+                e.call(0x00c3_7a00, &args![shape, vertices]);
                 vertices_within(e, this, vertices.addr())
             })
         }
@@ -417,7 +417,7 @@ pub fn bs_multi_bound_obb_within_frustum(e: &mut Engine, this: Ptr, frustum: Ptr
     e.with_stack(96, |e, vertices| {
         let zero: f64 = e.global(ZERO);
         let flat = x87_load32(e.mem.u32(this.addr() + 0x20)) == zero;
-        bs_multi_bound_obb_get_vertices(e, this, vertices);
+        e.call(0x00c3_7a00, &args![this, vertices]);
         for plane in 0..6u32 {
             if (1u32 << plane) & e.mem.u32(frustum.addr() + 0x60) == 0 {
                 continue;
@@ -458,7 +458,7 @@ pub fn bs_multi_bound_obb_completely_within_frustum(
     frustum: Ptr,
 ) -> bool {
     e.with_stack(96, |e, vertices| {
-        bs_multi_bound_obb_get_vertices(e, this, vertices);
+        e.call(0x00c3_7a00, &args![this, vertices]);
         for plane in 0..6u32 {
             if (1u32 << plane) & e.mem.u32(frustum.addr() + 0x60) == 0 {
                 continue;
@@ -517,7 +517,7 @@ pub fn bs_multi_bound_obb_make_debug_geom(
 ) {
     let center = this.addr() + CENTER;
     e.with_stack(96, |e, vertices| {
-        bs_multi_bound_obb_get_vertices(e, this, vertices);
+        e.call(0x00c3_7a00, &args![this, vertices]);
         let triangle_color = [color_0, color_1, color_2, color_3];
         let line_color = [
             e.mem.u32(LINE_COLOR),
