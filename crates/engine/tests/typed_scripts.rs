@@ -22,7 +22,7 @@ use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
 use engine_typed::scripts::{
-    self, condition, expression, numbers, quest_records, run_manager, value,
+    self, condition, expression, numbers, quest_records, quest_stages, run_manager, value,
 };
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
@@ -2626,6 +2626,332 @@ fn scripts_condition_item_resolves_its_reference_and_global() {
             e.register(addr, |_, _| Ret::default());
         }
         vec![item, if case.word(0) != 0 { owner } else { 0 }]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- A quest stage item's record code -----------------------------------------------------------
+
+/// A file reader over `chunks` (tag, bytes) kept in guest memory: the file object holds the
+/// current index (+0), the swap flag (+4), the table of 12-byte entries (tag, size, data at
+/// +8) and the chunk count (+0xc). `next chunk` moves on and fails at the end.
+fn chunk_file(e: &mut Engine, chunks: &[(u32, Vec<u8>)], swap: bool) -> u32 {
+    let file = e.mem.alloc(0x10);
+    let table = e.mem.alloc(12 * chunks.len() as u32 + 12);
+    for (i, (tag, data)) in chunks.iter().enumerate() {
+        let at = table + 12 * i as u32;
+        let bytes = e.mem.alloc(data.len() as u32);
+        e.mem.write(bytes, data);
+        e.mem.set_u32(at, *tag);
+        e.mem.set_u32(at + 4, data.len() as u32);
+        e.mem.set_u32(at + 8, bytes);
+    }
+    e.mem.set_u32(file, 0);
+    e.mem.set_u32(file + 4, u32::from(swap));
+    e.mem.set_u32(file + 8, table);
+    e.mem.set_u32(file + 0xc, chunks.len() as u32);
+    let entry = |e: &Engine, file: u32| {
+        let table = e.mem.u32(file + 8);
+        table + 12 * e.mem.u32(file)
+    };
+    e.register_double(0x0047_26b0, move |e, a| {
+        let entry = entry(e, a[0]);
+        e.mem.u32(entry).into_ret()
+    });
+    e.register_double(0x0040_1660, move |e, a| {
+        let entry = entry(e, a[0]);
+        e.mem.u32(entry + 4).into_ret()
+    });
+    e.register_double(0x0047_2890, move |e, a| {
+        let entry = entry(e, a[0]);
+        let size = e.mem.u32(entry + 4);
+        let data = e.mem.u32(entry + 8);
+        let n = if a[2] == 0 { size } else { size.min(a[2]) };
+        let bytes = e.mem.bytes(data, n);
+        e.mem.write(a[1], &bytes);
+        Ret::default()
+    });
+    e.register_double(0x0047_27f0, move |e, a| {
+        let entry = entry(e, a[0]);
+        let data = e.mem.u32(entry + 8);
+        let word = e.mem.u32(data);
+        e.mem.set_u32(a[1], word);
+        Ret::default()
+    });
+    e.register(0x0047_26f0, |e, a| {
+        let index = e.mem.u32(a[0]) + 1;
+        e.mem.set_u32(a[0], index);
+        u32::from(index < e.mem.u32(a[0] + 0xc)).into_ret()
+    });
+    e.register(0x0040_1680, |e, a| e.mem.u32(a[0] + 4).into_ret());
+    file
+}
+
+/// The engine doubles a stage item's record code reaches, and the file over `chunks`.
+fn stage_world(e: &mut Engine, chunks: &[(u32, Vec<u8>)], swap: bool) -> (u32, u32) {
+    let file = chunk_file(e, chunks, swap);
+    e.map(0x011c_b000, 0x2000);
+    e.register(0x0040_3d30, real_memset);
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+    e.register(0x0040_1460, real_copy);
+    e.register(0x00ec_4835, real_memcmp);
+    e.register(0x005e_28b0, |_, a| a[0].into_ret());
+    e.register(0x0050_0910, |_, a| a[0].into_ret());
+    for addr in [
+        0x0041_4220,
+        0x005a_ae70,
+        0x0090_5820,
+        0x0040_37f0,
+        0x0048_4e60,
+        0x0048_5d50,
+        0x0048_39c0,
+        0x0057_bd60,
+        0x0046_e8a0,
+        0x004f_ffe0,
+        0x0043_b2b0,
+        0x005a_b400,
+        0x005b_5e40,
+        0x0052_6ac0,
+        0x0086_7c60,
+        0x0086_7d20,
+        0x0086_7d60,
+        0x004b_0fc0,
+        0x005a_c740,
+        0x0041_8830,
+        0x005c_bb50,
+        0x0095_29d0,
+        0x0095_28c0,
+        0x0060_d5e0,
+        0x0060_ca30,
+        0x0060_caf0,
+        0x0093_73f0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x0046_7bb0, |_, _| 0x1234u32.into_ret());
+    e.register(0x0118_7000, |_, _| 0u32.into_ret());
+    let item = e.mem.alloc(0x74);
+    (file, item)
+}
+
+#[test]
+fn scripts_stage_item_load_reads_each_chunk_kind() {
+    // 0: SCHR, 1: SCDA, 2: SLSD, 3: SCVR with a variable, 4: SCVR without, 5: SCRO,
+    // 6: SCRV, 7: QSDT, 8: another chunk, 9: QSDT then NAM0.
+    Diff::new(entry!(
+        0x0060f6a0,
+        quest_stages::stage_item_load(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
+    .setup(|e, case| {
+        let kind = case.word(0);
+        let chunks: Vec<(u32, Vec<u8>)> = match kind {
+            10 => vec![],
+            9 => vec![
+                (0x5444_5351, vec![3]),
+                (0x304d_414e, 0x0001_0203u32.to_le_bytes().to_vec()),
+            ],
+            8 => vec![(0x1111, vec![])],
+            7 => vec![(0x5444_5351, vec![3])],
+            6 => vec![(0x5652_4353, 0x55u32.to_le_bytes().to_vec())],
+            5 => vec![(0x4f52_4353, 0x55u32.to_le_bytes().to_vec())],
+            4 => vec![(0x5256_4353, vec![0; 4])],
+            3 => vec![(0x5256_4353, b"fTimer\0".to_vec())],
+            2 => vec![(0x4453_4c53, vec![0; 24])],
+            1 => vec![(0x4144_4353, vec![1, 2, 3])],
+            _ => vec![(0x5248_4353, vec![7; 0x14])],
+        };
+        let (file, item) = stage_world(e, &chunks, case.word(1) != 0);
+        if kind == 4 {
+            e.set_global(0x011c_b8ec, 0u32);
+        }
+        if kind == 3 {
+            e.set_global(0x011c_b8ec, 0x7000u32);
+        }
+        vec![item, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_init_item_resolves_after_the_script() {
+    Diff::new(entry!(
+        0x0060fa10,
+        quest_stages::stage_item_init_item(Ptr<_>, Ptr<_>, Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 2])])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x74);
+        let quest = e.mem.alloc(0x6c);
+        let vtable = e.mem.alloc(0x140);
+        e.mem.set_u32(quest, vtable);
+        e.mem.set_u32(vtable + 0x130, 0x00ab_0130);
+        e.register(0x00ab_0130, |_, _| 0x6000u32.into_ret());
+        e.mem.set_u32(quest + 0xc, 0x0012_3456);
+        e.mem.set_u32(item + 0x70, case.word(1));
+        let conditions = if case.word(0) != 0 {
+            let node = e.mem.alloc(8);
+            node
+        } else {
+            0
+        };
+        e.register_double(0x0071_7e50, move |_, _| conditions.into_ret());
+        e.register(0x0046_e8a0, |_, _| 5u32.into_ret());
+        e.register(0x0093_73f0, |e, a| u32::from(e.mem.u8(a[0])).into_ret());
+        e.register(0x0048_d150, |_, a| (a[0] + 0xc).into_ret());
+        for addr in [0x0043_b2b0, 0x004f_ffe0, 0x005a_b400, 0x005b_5e40] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        e.register(0x0048_4e60, |_, _| 0x4400u32.into_ret());
+        e.register(0x0048_5d50, |e, a| {
+            let id = e.mem.u32(a[0]);
+            e.mem.set_u32(a[0], id | 0x0100_0000);
+            Ret::default()
+        });
+        e.register(0x0048_39c0, |_, _| 0x9100u32.into_ret());
+        e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+        e.register(0x0057_bd60, |e, a| {
+            e.mem.set_u32(a[0] + 0x70, a[1]);
+            Ret::default()
+        });
+        let stage = e.mem.alloc(0xc);
+        e.mem.set_u8(stage, 20);
+        vec![item, quest, stage]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_set_done_logs_and_runs() {
+    Diff::new(entry!(
+        0x0060fb60,
+        quest_stages::stage_item_set_done(Ptr<_>, u8)
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 5]), Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x1000);
+        e.set_global(0x011d_ea3c, 0x8800u32);
+        let item = e.mem.alloc(0x74);
+        let owner = e.mem.alloc(0x6c);
+        let log_date = if case.word(0) & 1 != 0 {
+            e.mem.alloc(4)
+        } else {
+            0
+        };
+        e.mem.set_u32(item + 0x68, log_date);
+        e.mem.set_u32(item + 0x6c, owner);
+        e.mem.set_u8(item, (case.word(0) >> 1) as u8);
+        e.mem.set_u8(item + 0x65, u8::from(case.word(0) == 5));
+        let conditions = e.mem.alloc(8);
+        e.mem.set_u32(item + 4, conditions);
+        e.register(0x0071_7e50, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x0060_d5e0, |_, _| 0u32.into_ret());
+        e.register(0x0060_ca30, |_, _| Ret::default());
+        e.register(0x0060_caf0, |_, _| Ret::default());
+        e.register(0x005a_c740, |_, _| 0u32.into_ret());
+        e.register(0x011d_e7b8, |_, _| 0u32.into_ret());
+        e.register(0x0086_7c60, |_, _| 2281u32.into_ret());
+        e.register(0x0086_7d20, |_, _| 9u32.into_ret());
+        e.register(0x0086_7d60, |_, _| 0xffu32.into_ret());
+        e.register(0x004b_0fc0, |_, a| a[0].into_ret());
+        e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register_double(0x005c_bb50, move |_, _| owner.into_ret());
+        e.register(0x0041_8830, |_, _| 0x7700u32.into_ret());
+        e.register(0x005d_43c0, |_, a| (a[0] + 0x44).into_ret());
+        e.register(0x0095_29d0, |_, _| Ret::default());
+        e.register(0x0095_28c0, |_, _| Ret::default());
+        e.register(0x005b_5e40, |_, _| Ret::default());
+        let script = item + 0xc;
+        let header = script + 0x18;
+        e.mem
+            .set_u32(header + 8, if case.word(0) >= 2 { 0x40 } else { 0 });
+        e.mem.set_u8(header + 0x10, 1);
+        vec![item, case.word(1) & 1]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_flag_bits() {
+    Diff::new(entry!(
+        0x0060fd70,
+        quest_stages::stage_item_completes(Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x74);
+        e.mem.set_u8(item, case.word(0) as u8);
+        vec![item]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0060fd90,
+        quest_stages::stage_item_fails(Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x74);
+        e.mem.set_u8(item, case.word(0) as u8);
+        vec![item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_stage_item_log_entry_walks_the_record() {
+    Diff::new(entry!(
+        0x0060fdb0,
+        quest_stages::stage_item_get_log_entry(Ptr<_>, u32) -> u32
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011c_b000, 0x2000);
+        e.map(0x0118_7000, 0x1000);
+        e.mem.set_u8(0x0118_7000 + 0x47 * 0xc, 0x47);
+        let chunks: Vec<(u32, Vec<u8>)> = match case.word(0) {
+            0 => vec![(0x5444_5351, vec![]), (0x4d41_4e43, b"log\0".to_vec())],
+            1 => vec![(0x4d41_4e43, b"log\0".to_vec())],
+            2 => vec![(0x5444_5351, vec![]), (0x4d41_4e43, b"log\0".to_vec())],
+            3 => vec![(0x5444_5351, vec![]), (0x1111, vec![])],
+            4 => vec![(0x5444_5351, vec![]), (0x4d41_4e43, b"log\0".to_vec())],
+            _ => vec![(0x1111, vec![])],
+        };
+        let file = chunk_file(e, &chunks, false);
+        e.register_double(0x0048_4e60, move |_, _| file.into_ret());
+        e.register(0x0047_39b0, |_, a| a[0].into_ret());
+        e.register(0x0047_23a0, |_, a| u32::from(a[1] != 0xbad).into_ret());
+        e.register(0x0047_2660, |_, _| 0x47u32.into_ret());
+        e.register(0x0040_1170, |_, _| 0x47u32.into_ret());
+        e.register(0x0040_37f0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        let item = e.mem.alloc(0x74);
+        e.mem
+            .set_u32(item + 0x60, if case.word(0) == 5 { 0 } else { 0x100 });
+        e.mem.set_u8(
+            item + 0x64,
+            u8::from(case.word(0) == 1 || case.word(1) != 0),
+        );
+        // The cache: empty, or already holding this item.
+        e.set_global(0x011c_b86c, if case.word(0) == 4 { item } else { 0 });
+        e.set_global(0x011c_b8a0, 0u32);
+        vec![item, 0x9000]
     })
     .run()
     .assert_same();

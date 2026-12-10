@@ -37,6 +37,7 @@ pub mod condition;
 pub mod expression;
 pub mod numbers;
 pub mod quest_records;
+pub mod quest_stages;
 pub mod run;
 pub mod run_manager;
 pub mod value;
@@ -158,5 +159,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0068_1840, condition::condition_item_save(Ptr)),
         entry!(0x0068_1950, condition::condition_item_load(Ptr, Ptr)),
         entry!(0x0068_19e0, condition::condition_item_init_item(Ptr, u32)),
+        entry!(0x0060_f6a0, quest_stages::stage_item_load(Ptr, Ptr) -> bool),
+        entry!(
+            0x0060_fa10,
+            quest_stages::stage_item_init_item(Ptr, Ptr, Ptr)
+        ),
+        entry!(0x0060_fb60, quest_stages::stage_item_set_done(Ptr, u8)),
+        entry!(0x0060_fd70, quest_stages::stage_item_completes(Ptr) -> bool),
+        entry!(0x0060_fd90, quest_stages::stage_item_fails(Ptr) -> bool),
+        entry!(
+            0x0060_fdb0,
+            quest_stages::stage_item_get_log_entry(Ptr, u32) -> u32
+        ),
     ]
 }
