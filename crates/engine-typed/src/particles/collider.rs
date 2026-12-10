@@ -10,9 +10,10 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use super::shared::{push_viewer_string, stream_read, stream_write};
+use super::FAMILY;
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiPSysCollider`'s fields (Xbox PDB names, PC offsets): the bounce (+8), the collision point
 /// (+0x14), the collision time (+0x20), the manager (+0x24) and the next collider (+0x28); this
@@ -405,7 +406,12 @@ fn new_default(e: &mut Engine) -> u32 {
         return 0;
     }
     let one = 1.0f32.to_bits();
-    constructor(e, Ptr::new(block), one, 0, 0, Ptr::NULL, Ptr::NULL, one).addr()
+    typed_call!(
+        FAMILY,
+        0x00c2_8110,
+        constructor(e, Ptr::new(block), one, 0, 0, Ptr::NULL, Ptr::NULL, one)
+    )
+    .addr()
 }
 
 // Typed from 00c28110

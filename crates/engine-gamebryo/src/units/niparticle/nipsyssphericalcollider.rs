@@ -514,17 +514,19 @@ fn new_default(e: &mut Engine) -> u32 {
         return 0;
     }
     let one = 1.0f32.to_bits();
-    ni_p_sys_spherical_collider_ni_p_sys_spherical_collider(
-        e,
-        Ptr::new(block),
-        one,
-        0,
-        0,
-        Ptr::NULL,
-        Ptr::NULL,
-        one,
+    e.call(
+        0x00c2_8110,
+        &args![
+            Ptr::<()>::new(block),
+            one,
+            0u32,
+            0u32,
+            Ptr::<()>::NULL,
+            Ptr::<()>::NULL,
+            one
+        ],
     )
-    .addr()
+    .u32()
 }
 
 // Translated from 00c28250 (decompiled, FalloutNV.exe 1.4.0.525)

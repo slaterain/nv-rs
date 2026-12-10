@@ -8,6 +8,9 @@ use engine_typed::particles::reset_on_loop;
 
 /// Where this module's stand-ins are registered (past the parent's vtable functions).
 const FN: u32 = 0x00ff_4000;
+/// Zero and four as floats.
+const ZERO_F32: u32 = 0;
+const FOUR: u32 = 0x4080_0000;
 
 fn ret_word(eax: u32) -> Ret {
     Ret {
@@ -1416,6 +1419,1061 @@ fn spawn_viewer_strings_append_every_field() {
         });
         let fields = [2, 0x7f80_0001, 1, 3, TWO, HALF, ONE, QUARTER];
         let this = spawn_modifier(e, &fields);
+        let strings = e.mem.alloc(0x80);
+        e.mem.set_u16(strings + 0xe, 1);
+        vec![this, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- nipsysupdatectlr's creation function ----
+
+#[test]
+fn update_ctlr_factory_constructs_or_answers_null() {
+    // Whether the allocation fails.
+    Diff::new(entry!(0x00c2_70f0, update_ctlr::factory() -> Ptr<_>))
+        .family(&particles::PARTICLES)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            scratch(e, &[case.word(0)]);
+            e.register(0x00aa_13e0, |e, a| {
+                if e.mem.u32(SCRATCH) != 0 {
+                    ret_word(0)
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            e.register(0x00a6_d220, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- nipsysturbulencefieldmodifier ----
+
+use engine_typed::particles::turbulence;
+
+/// Where the stand-ins that need per-case values keep them: the rand sequence (its index at +0,
+/// then the values) and the field's translation (three words after it).
+const VALUES: u32 = 0x0303_0000;
+const TRANSLATION: u32 = VALUES + 0x80;
+const RAND_VALUES: u32 = VALUES + 0x100;
+
+/// A `rand` that walks the sequence at [`RAND_VALUES`] (its index in [`VALUES`]), and the constants
+/// it and the field maths read.
+fn rand_and_constants(e: &mut Engine, values: &[u32]) {
+    e.map(VALUES, 0x400);
+    e.mem.set_u32(VALUES, 0);
+    for (i, v) in values.iter().enumerate() {
+        e.mem.set_u32(RAND_VALUES + 4 * i as u32, *v);
+    }
+    e.register(0x00ec_adb8, |e, _| {
+        let index = e.mem.u32(VALUES);
+        e.mem.set_u32(VALUES, index + 1);
+        ret_word(e.mem.u32(RAND_VALUES + 4 * index))
+    });
+    e.map(0x0102_9790, 8);
+    e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
+    e.map(0x0101_2070, 8);
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+}
+
+/// The field modifier's transform stand-ins: inversion copies the source into the result, the
+/// product writes the right operand over the result, unitizing does nothing, and the point at
+/// `NiPoint3::ZERO` is zero.
+fn field_stand_ins(e: &mut Engine) {
+    e.map(0x011f_426c, 12);
+    e.register(0x004b_4880, |e, a| {
+        let bytes = e.mem.bytes(a[0], 52);
+        e.mem.write(a[1], &bytes);
+        Ret::default()
+    });
+    e.register(0x0062_c250, |e, a| {
+        let bytes = e.mem.bytes(a[2], 52);
+        e.mem.write(a[1], &bytes);
+        ret_word(a[1])
+    });
+    e.register(0x004a_0c10, |_, _| Ret::default());
+    e.register(0x00ec_6040, |_, a| Ret {
+        st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).sqrt(),
+        ..Ret::default()
+    });
+}
+
+/// A comparison under the other threads' control word, with the particles family on: the dispatch
+/// and culling families are not named here, so the transform helpers these tests touch are the
+/// stand-ins their setups put in, on both sides.
+fn particles_other(d: Diff) -> Diff {
+    d.family(&particles::PARTICLES)
+        .control_words(&[OTHER_THREADS])
+        .allow_nan_payloads()
+}
+
+/// Particle data with `count` particles at `vertex` moving at `velocity`, last updated at `last`.
+fn field_data(e: &mut Engine, count: u32, vertex: [u32; 3], velocity: [u32; 3], last: u32) -> u32 {
+    let data = e.mem.alloc(0x7c);
+    e.mem.set_u16(data + 0x50, count as u16);
+    let n = count.max(1);
+    let vertices = e.mem.alloc(12 * n);
+    let infos = e.mem.alloc(0x1c * n);
+    for i in 0..n {
+        for k in 0..3 {
+            e.mem.set_u32(vertices + 12 * i + 4 * k, vertex[k as usize]);
+            e.mem
+                .set_u32(infos + 0x1c * i + 4 * k, velocity[k as usize]);
+        }
+        e.mem.set_u32(infos + 0x1c * i + 0x14, last);
+    }
+    e.mem.set_u32(data + 0x20, vertices);
+    e.mem.set_u32(data + 0x70, infos);
+    data
+}
+
+/// A field modifier of 0x3c bytes whose field object and target are objects of 0x100 bytes with
+/// the translation at [`TRANSLATION`], magnitude `magnitude`, attenuation `attenuation`, the use
+/// of the maximum distance `use_max`, the maximum `max`, frequency `frequency`.
+fn field_modifier(
+    e: &mut Engine,
+    magnitude: u32,
+    attenuation: u32,
+    use_max: u8,
+    max: u32,
+    frequency: u32,
+) -> u32 {
+    let this = e.mem.alloc(0x3c);
+    e.mem.set_u32(this + 0x1c, magnitude);
+    e.mem.set_u32(this + 0x20, attenuation);
+    e.mem.set_u8(this + 0x24, use_max);
+    e.mem.set_u32(this + 0x28, max);
+    e.mem.set_u32(this + 0x30, frequency);
+    for owner in [0x18u32, 0x10] {
+        let object = e.mem.alloc(0x100);
+        for k in 0..3 {
+            e.mem
+                .set_u32(object + 0x68 + 4 * k, e.mem.u32(TRANSLATION + 4 * k));
+        }
+        e.mem.set_u32(this + owner, object);
+    }
+    this
+}
+
+#[test]
+fn turbulence_get_rtti_answers_the_record() {
+    Diff::new(entry!(0x00c273c0, turbulence::get_rtti() -> u32))
+        .family(&particles::PARTICLES)
+        .inputs(&[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn turbulence_deleting_destructor_deletes_with_bit_0() {
+    Diff::new(entry!(
+        0x00c2_6920,
+        turbulence::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x00c3_1750, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![e.mem.alloc(0x3c), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn turbulence_is_equal_compares_the_frequency() {
+    Diff::new(entry!(
+        0x00c2_7390,
+        turbulence::is_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0x3f80_0000, 0x7fc0_0000, 0]),
+        Input::Of(&[0x3f80_0000, 0x7fc0_0000, 0]),
+    ])
+    .setup(|e, case| {
+        scratch(e, &[u32::from(case.word(0) != 0)]);
+        e.register(0x00c3_2060, |e, _| ret_word(e.mem.u32(SCRATCH)));
+        let this = e.mem.alloc(0x3c);
+        let other = e.mem.alloc(0x3c);
+        e.mem.set_u32(this + 0x30, case.word(1));
+        e.mem.set_u32(other + 0x30, case.word(2));
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn turbulence_update_without_a_field_pushes_every_particle() {
+    // The active count; the magnitude; the velocity and last update words.
+    Diff::new(entry!(
+        0x00c2_73d0,
+        turbulence::update_no_field(Ptr<_>, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[ONE, TWO, MINUS_ONE]),
+        Input::Of(&[HALF, 0, 0x7f80_0001]),
+        Input::Of(&[0, HALF, TEN]),
+    ])
+    .setup(|e, case| {
+        rand_and_constants(e, &[0, 32767, 16384, 8192]);
+        let this = e.mem.alloc(0x3c);
+        e.mem.set_u32(this + 0x1c, case.word(1));
+        let data = field_data(
+            e,
+            case.word(0),
+            [ONE, TWO, HALF],
+            [case.word(2), HALF, case.word(2)],
+            case.word(3),
+        );
+        vec![this, 0u32, data]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn turbulence_update_with_max_distance_skips_far_particles() {
+    // The active count; the magnitude; the maximum distance squared; the vertex, and the last
+    // update.
+    Diff::new(entry!(
+        0x00c2_74c0,
+        turbulence::upate_no_attenuation(Ptr<_>, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[ONE, TWO]),
+        Input::Of(&[ZERO_F32, HALF, ONE, FOUR]),
+        Input::Of(&[0, HALF, TEN]),
+    ])
+    .setup(|e, case| {
+        rand_and_constants(e, &[0, 32767, 16384]);
+        field_stand_ins(e);
+        let this = field_modifier(e, case.word(1), 0, 0, 0, 0);
+        e.mem.set_u32(this + 0x2c, case.word(2));
+        let data = field_data(e, case.word(0), [ONE, 0, 0], [HALF, 0, 0], case.word(3));
+        vec![this, 0u32, data]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn turbulence_load_binary_reads_the_frequency() {
+    // The frequency the stream holds.
+    Diff::new(entry!(0x00c2_7700, turbulence::load_binary(Ptr<_>, Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[Input::Of(&[0x3f80_0000, 0x4000_0000, 0, 0x3a83_126f])])
+        .setup(|e, case| {
+            e.map(0x0103_2980, 8);
+            e.mem.set_u64(0x0103_2980, 0.0001f64.to_bits());
+            e.map(0x0102_2958, 4);
+            e.mem.set_u32(0x0102_2958, 10000.0f32.to_bits());
+            e.register(0x00c3_2120, |_, _| Ret::default());
+            let stream = test_stream(e, 0x1400_0002, &case.word(0).to_le_bytes());
+            let this = e.mem.alloc(0x3c);
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn turbulence_create_clone_copies_and_sets_the_interval() {
+    // The frequency; whether the allocation fails.
+    Diff::new(entry!(
+        0x00c2_7670,
+        turbulence::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0, 0x3a83_126f]),
+        Input::Flag,
+    ])
+    .expect_stops(|case| case.word(1) != 0)
+    .setup(|e, case| {
+        e.map(0x0103_2980, 8);
+        e.mem.set_u64(0x0103_2980, 0.0001f64.to_bits());
+        e.map(0x0102_2958, 4);
+        e.mem.set_u32(0x0102_2958, 10000.0f32.to_bits());
+        e.map(0x0101_5f5c, 4);
+        e.mem.set_u32(0x0101_5f5c, 0xff7f_ffff);
+        scratch(e, &[case.word(1)]);
+        e.register(0x00aa_13e0, |e, a| {
+            if e.mem.u32(SCRATCH) != 0 {
+                ret_word(0)
+            } else {
+                e.mem.alloc(a[0]).into_ret()
+            }
+        });
+        e.register(0x00c3_1ff0, |_, _| Ret::default());
+        e.register(0x00c3_2020, |_, _| Ret::default());
+        let this = e.mem.alloc(0x3c);
+        e.mem.set_u32(this + 0x30, case.word(0));
+        vec![this, 0x7000u32]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn turbulence_update_waits_then_hands_over_or_pushes() {
+    // The last update time; the interval; the magnitude; attenuation (0: hands over), the use of
+    // the maximum distance; the time; the active count.
+    Diff::new(entry!(0x00c2_77b0, turbulence::update(Ptr<_>, u32, Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[
+            Input::Of(&[0, HALF, TEN]),
+            Input::Of(&[0, HALF, TEN]),
+            Input::Of(&[0, ONE]),
+            Input::Of(&[0, ONE]),
+            Input::Flag,
+            Input::Of(&[HALF, TEN]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            rand_and_constants(e, &[0, 32767, 16384]);
+            field_stand_ins(e);
+            let this = field_modifier(e, case.word(2), case.word(3), case.word(4) as u8, FOUR, 0);
+            e.mem.set_u32(this + 0x38, case.word(0));
+            e.mem.set_u32(this + 0x34, case.word(1));
+            let data = field_data(e, case.word(6), [ONE, 0, 0], [HALF, 0, 0], 0);
+            vec![this, case.word(5), data]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn turbulence_viewer_strings_append_the_name_and_frequency() {
+    Diff::new(entry!(
+        0x00c2_7a30,
+        turbulence::get_viewer_strings(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        e.map(0x0120_2698 & !0xfff, 0x1000);
+        e.mem.set_u32(0x0120_2698, 0x0abc_0002);
+        e.register(0x00c3_22b0, |_, _| Ret::default());
+        e.register(0x00a7_d330, |_, _| ret_word(0x7000_0001));
+        e.register(0x00a7_d550, |_, a| ret_word(a[1]));
+        e.register(0x0096_ad30, |e, a| {
+            e.mem.set_u16(a[0] + 8, a[1] as u16);
+            Ret::default()
+        });
+        e.register(0x0096_ae90, |e, a| {
+            let text = e.mem.u32(a[2]);
+            let index = a[1];
+            e.mem.set_u32(a[0] + 0x20 + 4 * index, text);
+            e.mem.set_u16(a[0] + 0xa, index as u16 + 1);
+            Ret::default()
+        });
+        let this = e.mem.alloc(0x3c);
+        e.mem.set_u32(this + 0x30, 0x7f80_0001);
+        let strings = e.mem.alloc(0x80);
+        e.mem.set_u16(strings + 0xe, 1);
+        vec![this, strings]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- nipsysvortexfieldmodifier ----
+
+use engine_typed::particles::vortex;
+
+/// The vortex's point helpers: the cross product writes (0, 1, 0) into its result; the point
+/// equality answers whether the point is zero; unitizing does nothing; the length is real; the
+/// scale multiplies the point; the add adds two points.
+fn vortex_stand_ins(e: &mut Engine) {
+    e.map(0x011f_426c, 12);
+    e.register(0x0053_d1a0, |e, a| {
+        e.mem.set_u32(a[1], 0);
+        e.mem.set_u32(a[1] + 4, ONE);
+        e.mem.set_u32(a[1] + 8, 0);
+        ret_word(a[1])
+    });
+    e.register(0x0043_90c0, |e, a| {
+        let zero = (0..3).all(|i| e.mem.f32(a[0] + 4 * i) == 0.0);
+        ret_word(u32::from(zero))
+    });
+    e.register(0x004a_0c10, |_, _| Ret::default());
+    e.register(0x004b_4500, |e, a| {
+        let bytes = e.mem.bytes(a[2], 12);
+        e.mem.write(a[1], &bytes);
+        ret_word(a[1])
+    });
+    e.register(0x0045_7990, |e, a| {
+        let [x, y, z] = [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)];
+        Ret {
+            st0: f64::from(x * x + y * y + z * z).sqrt(),
+            ..Ret::default()
+        }
+    });
+    e.register(0x0043_9180, |e, a| {
+        let k = f32::from_bits(a[1]);
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i);
+            e.mem.set_f32(a[0] + 4 * i, v * k);
+        }
+        Ret::default()
+    });
+    e.register(0x0063_c8a0, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + 4 * i) + e.mem.f32(a[1] + 4 * i);
+            e.mem.set_f32(a[0] + 4 * i, v);
+        }
+        ret_word(a[0])
+    });
+}
+
+#[test]
+fn vortex_get_rtti_answers_the_record() {
+    Diff::new(entry!(0x00c26810, vortex::get_rtti() -> u32))
+        .family(&particles::PARTICLES)
+        .inputs(&[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn vortex_factory_constructs_or_answers_null() {
+    Diff::new(entry!(0x00c2_6790, vortex::factory() -> Ptr<_>))
+        .family(&particles::PARTICLES)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            scratch(e, &[case.word(0)]);
+            e.register(0x00aa_13e0, |e, a| {
+                if e.mem.u32(SCRATCH) != 0 {
+                    ret_word(0)
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            e.register(0x00c3_1ff0, |_, _| Ret::default());
+            e.map(0x011f_426c, 12);
+            words_at(e, 0x011f_426c, &[ONE, 0, HALF]);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn vortex_load_binary_reads_the_field_then_the_direction() {
+    Diff::new(entry!(0x00c2_67d0, vortex::load_binary(Ptr<_>, Ptr<_>)))
+        .family(&particles::PARTICLES)
+        .inputs(&[Input::Of(&[0x5000, 0x6000])])
+        .setup(|e, _case| {
+            e.register(0x00c3_2120, |_, _| Ret::default());
+            e.register(0x00a5_9be0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x3c), 0x7000u32]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn vortex_direction_crosses_unless_the_point_is_on_the_axis() {
+    // The point's words, and the axis's.
+    Diff::new(entry!(
+        0x00c2_6820,
+        vortex::vortex_direction(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Of(&[0, ONE, HALF, MINUS_ONE, 0x7f80_0001]),
+        Input::Of(&[0, ONE, HALF]),
+    ])
+    .setup(|e, case| {
+        vortex_stand_ins(e);
+        let center = e.mem.alloc(12);
+        let axis = e.mem.alloc(12);
+        for i in 0..3 {
+            e.mem.set_u32(axis + 4 * i, if i == 2 { ONE } else { 0 });
+        }
+        let point = e.mem.alloc(12);
+        e.mem.set_u32(point + 4, case.word(0));
+        e.mem.set_u32(point + 8, case.word(1));
+        let result = e.mem.alloc(12);
+        vec![0u32, result, center, axis, point]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn vortex_create_clone_constructs_and_copies_the_direction() {
+    Diff::new(entry!(
+        0x00c2_6940,
+        vortex::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000]), Input::Of(&[0x7000, 0])])
+    .setup(|e, case| {
+        e.map(0x011f_426c, 12);
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x00c3_1ff0, |_, _| Ret::default());
+        e.register(0x00c3_2020, |_, _| Ret::default());
+        let this = e.mem.alloc(0x3c);
+        for i in 0..3 {
+            e.mem.set_u32(this + 0x30 + 4 * i, ONE + i);
+        }
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Data with `count` particles at `vertex`, their velocity and last update from `last`, for the
+/// vortex updates.
+fn vortex_data(e: &mut Engine, count: u32) -> u32 {
+    field_data(e, count, [HALF, 0, 0], [ONE, HALF, QUARTER], 0)
+}
+
+#[test]
+fn vortex_update_with_max_distance_pushes_within_the_squared_maximum() {
+    // The active count; the maximum distance; the direction (zero or not).
+    Diff::new(entry!(
+        0x00c2_69b0,
+        vortex::update_with_max_distance(Ptr<_>, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Of(&[ZERO_F32, HALF, TWO]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        rand_and_constants(e, &[0, 32767, 16384]);
+        field_stand_ins(e);
+        vortex_stand_ins(e);
+        let this = field_modifier(e, ONE, 0, 0, case.word(1), 0);
+        if case.word(2) != 0 {
+            e.mem.set_u32(this + 0x30 + 8, ONE);
+        }
+        let data = vortex_data(e, case.word(0));
+        vec![this, TEN, data]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn vortex_update_without_attenuation_pushes_every_particle_with_time() {
+    // The active count; the direction (zero or not); the time.
+    Diff::new(entry!(
+        0x00c2_6c00,
+        vortex::update_no_attenuation(Ptr<_>, u32, Ptr<_>)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[0, 1, 3]),
+        Input::Flag,
+        Input::Of(&[0, HALF, TEN]),
+    ])
+    .setup(|e, case| {
+        rand_and_constants(e, &[0, 32767, 16384]);
+        field_stand_ins(e);
+        vortex_stand_ins(e);
+        let this = field_modifier(e, ONE, 0, 0, 0, 0);
+        if case.word(1) != 0 {
+            e.mem.set_u32(this + 0x30 + 8, ONE);
+        }
+        let data = vortex_data(e, case.word(0));
+        vec![this, case.word(2), data]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn vortex_update_skips_hands_over_or_attenuates() {
+    // The active count; the magnitude; the attenuation; the use of the maximum distance; the
+    // direction (zero or not); the time; the maximum distance.
+    Diff::new(entry!(0x00c2_6de0, vortex::update(Ptr<_>, u32, Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0, ONE]),
+            Input::Of(&[0, ONE]),
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[0, HALF, TEN]),
+            Input::Of(&[0, HALF, TWO]),
+        ])
+        .setup(|e, case| {
+            rand_and_constants(e, &[0, 32767, 16384]);
+            field_stand_ins(e);
+            vortex_stand_ins(e);
+            e.register(0x00ec_9b00, |_, a| Ret {
+                st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32)
+                    .powf(f64::from_bits(u64::from(a[2]) | u64::from(a[3]) << 32)),
+                ..Ret::default()
+            });
+            let this = field_modifier(
+                e,
+                case.word(1),
+                case.word(2),
+                case.word(3) as u8,
+                case.word(6),
+                0,
+            );
+            if case.word(4) != 0 {
+                e.mem.set_u32(this + 0x30 + 8, ONE);
+            }
+            let data = vortex_data(e, case.word(0));
+            vec![this, case.word(5), data]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn vortex_viewer_strings_append_the_name_and_direction() {
+    Diff::new(entry!(
+        0x00c2_7060,
+        vortex::get_viewer_strings(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0x5000, 0x6000])])
+    .setup(|e, _case| {
+        e.map(0x0120_2688 & !0xfff, 0x1000);
+        e.mem.set_u32(0x0120_2688, 0x0abc_0002);
+        e.register(0x00c3_22b0, |_, _| Ret::default());
+        e.register(0x00a7_d330, |_, _| ret_word(0x7000_0001));
+        e.register(0x00a5_9af0, |_, a| ret_word(a[1]));
+        e.register(0x0096_ad30, |e, a| {
+            e.mem.set_u16(a[0] + 8, a[1] as u16);
+            Ret::default()
+        });
+        e.register(0x0096_ae90, |e, a| {
+            let text = e.mem.u32(a[2]);
+            let index = a[1];
+            e.mem.set_u32(a[0] + 0x20 + 4 * index, text);
+            e.mem.set_u16(a[0] + 0xa, index as u16 + 1);
+            Ret::default()
+        });
+        let strings = e.mem.alloc(0x80);
+        e.mem.set_u16(strings + 0xe, 1);
+        vec![e.mem.alloc(0x3c), strings]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- nipsyssphericalcollider ----
+
+use engine_typed::particles::collider;
+
+/// The collider's stand-ins: the base calls log, the transforms copy, the point at the origin and
+/// the identity matrix are set, the tolerance is the exe's, the square root is real, the strings
+/// helpers work on the array.
+fn collider_stand_ins(e: &mut Engine) {
+    e.map(0x011f_426c, 12);
+    e.map(0x011f_4248, 0x24);
+    e.mem.set_u32(0x011f_4248, ONE);
+    e.map(0x0101_5f5c, 4);
+    e.mem.set_u32(0x0101_5f5c, 0xff7f_ffff);
+    e.map(0x010b_e824, 4);
+    e.mem.set_u32(0x010b_e824, 0.001f32.to_bits());
+    e.register(0x00a5_d3d0, |_, _| Ret::default());
+    e.register(0x00aa_1460, |_, _| Ret::default());
+    e.register(0x00fd_f1c4, |e, a| {
+        let value = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], value);
+        ret_word(value)
+    });
+    e.register(0x00ec_6040, |_, a| Ret {
+        st0: f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32).sqrt(),
+        ..Ret::default()
+    });
+    e.register(0x00a8_6c30, |e, a| {
+        let differs = e.mem.bytes(a[0], 52) != e.mem.bytes(a[1], 52);
+        ret_word(u32::from(differs))
+    });
+    e.register(0x00a8_6bf0, |e, a| {
+        for i in 0..13 {
+            e.mem.set_u32(a[0] + 4 * i, if i == 10 { ONE } else { 0 });
+        }
+        Ret::default()
+    });
+    e.register(0x004b_4880, |e, a| {
+        let bytes = e.mem.bytes(a[0], 52);
+        e.mem.write(a[1], &bytes);
+        Ret::default()
+    });
+    e.register(0x0062_c250, |e, a| {
+        let bytes = e.mem.bytes(a[2], 52);
+        e.mem.write(a[1], &bytes);
+        ret_word(a[1])
+    });
+    e.register(0x00a7_d330, |_, _| ret_word(0x7000_0001));
+    e.register(0x00a7_d5e0, |_, a| ret_word(a[1]));
+    e.register(0x00a7_d550, |_, a| ret_word(a[1]));
+    e.register(0x0096_ad30, |e, a| {
+        e.mem.set_u16(a[0] + 8, a[1] as u16);
+        Ret::default()
+    });
+    e.register(0x0096_ae90, |e, a| {
+        let text = e.mem.u32(a[2]);
+        let index = a[1];
+        e.mem.set_u32(a[0] + 0x20 + 4 * index, text);
+        e.mem.set_u16(a[0] + 0xa, index as u16 + 1);
+        Ret::default()
+    });
+}
+
+#[test]
+fn collider_get_rtti_answers_the_record() {
+    Diff::new(entry!(0x00c281f0, collider::get_rtti() -> u32))
+        .family(&particles::PARTICLES)
+        .inputs(&[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collider_is_equal_compares_objects_and_radii() {
+    // The base compare; the two objects (none, one); the object's own compare; the radius.
+    Diff::new(entry!(
+        0x00c2_7ae0,
+        collider::is_equal(Ptr<_>, Ptr<_>) -> bool
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::Flag,
+        Input::Of(&[0x3f80_0000, 0x4000_0000, 0x7fc0_0000]),
+    ])
+    .setup(|e, case| {
+        scratch(
+            e,
+            &[u32::from(case.word(0) != 0), u32::from(case.word(2) != 0)],
+        );
+        e.register(0x00c3_26b0, |e, _| ret_word(e.mem.u32(SCRATCH)));
+        let this = e.mem.alloc(0xb0);
+        let other = e.mem.alloc(0xb0);
+        e.mem.set_u32(this + 0x30, case.word(3));
+        e.mem.set_u32(other + 0x30, case.word(3));
+        if case.word(1) != 0 {
+            let vtable = e.mem.alloc(0x100);
+            e.mem.set_u32(vtable + 0x5c, 0x00ff_6040);
+            e.register(0x00ff_6040, |e, _| ret_word(e.mem.u32(SCRATCH + 4)));
+            let object = e.mem.alloc(8);
+            e.mem.set_u32(object, vtable);
+            e.mem.set_u32(this + 0x2c, object);
+            if case.word(1) == 2 {
+                e.mem.set_u32(other + 0x2c, object);
+            }
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A collider centred at the origin with radius 1 and data with one particle at `vertex` moving at
+/// `velocity`; answers (collider, data, info).
+fn collider_setup(e: &mut Engine, vertex: [u32; 3], velocity: [u32; 3]) -> (u32, u32, u32) {
+    let this = e.mem.alloc(0xb0);
+    e.mem.set_u32(this + 0x38, ONE);
+    e.mem.set_u32(this + 0x34, ONE);
+    let data = e.mem.alloc(0x7c);
+    let vertices = e.mem.alloc(12);
+    let info = e.mem.alloc(0x1c);
+    for k in 0..3 {
+        e.mem.set_u32(vertices + 4 * k, vertex[k as usize]);
+        e.mem.set_u32(info + 4 * k, velocity[k as usize]);
+    }
+    e.mem.set_u32(data + 0x20, vertices);
+    e.mem.set_u32(data + 0x70, info);
+    (this, data, info)
+}
+
+#[test]
+fn collider_resolve_finds_the_hit_from_outside_and_inside() {
+    // The vertex x; the velocity x; the earliest time.
+    Diff::new(entry!(
+        0x00c2_7b40,
+        collider::resolve(Ptr<_>, u32, Ptr<_>, Ptr<_>, u32) -> u32
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[THIRD, ONE, TWO, 0x4040_0000]),
+        Input::Of(&[MINUS_ONE, ONE, HALF]),
+        Input::Of(&[TEN, HALF, ONE]),
+    ])
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        e.register(0x00c3_2450, |_, _| ret_word(0));
+        let (this, data, _) = collider_setup(e, [case.word(0), 0, 0], [case.word(1), 0, 0]);
+        let earliest = e.mem.alloc(4);
+        e.mem.set_u32(earliest, case.word(2));
+        vec![this, 0u32, earliest, data, 0xabcd_0000u32]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collider_update_reflects_and_bounces_the_velocity() {
+    // The velocity words; the collision point x; the scaled radius; the bounce.
+    Diff::new(entry!(
+        0x00c2_7e20,
+        collider::update(Ptr<_>, u32, Ptr<_>, u32)
+    ))
+    .by(particles_other)
+    .inputs(&[
+        Input::Of(&[MINUS_ONE, HALF, TWO]),
+        Input::Of(&[HALF, ONE]),
+        Input::Of(&[HALF, TWO, ZERO_F32]),
+        Input::Of(&[HALF, ONE, MINUS_ONE]),
+    ])
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        e.register(0x00c3_2490, |_, _| Ret::default());
+        let (this, data, _) =
+            collider_setup(e, [0, 0, 0], [case.word(0), case.word(0), case.word(0)]);
+        e.mem.set_u32(this + 0x14, case.word(1));
+        e.mem.set_u32(this + 0x34, case.word(2));
+        e.mem.set_u32(this + 8, case.word(3));
+        vec![this, 0x7f80_0001u32, data, 0x0001_0000u32]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collider_set_resolve_constants_rebuilds_a_changed_transform() {
+    // The transform differs; the object (none, one); the next collider (none, one); the radius and
+    // the matrix entry.
+    Diff::new(entry!(0x00c2_7f60, collider::set_resolve_constants(Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[ONE, TWO]),
+            Input::Of(&[ZERO_F32, HALF, ONE]),
+        ])
+        .setup(|e, case| {
+            collider_stand_ins(e);
+            scratch(e, &[u32::from(case.word(0) != 0)]);
+            e.register(0x00a8_6c30, |e, _| ret_word(e.mem.u32(SCRATCH)));
+            let this = e.mem.alloc(0xb0);
+            e.mem.set_u32(this + 0x30, case.word(3));
+            let manager = e.mem.alloc(0x20);
+            let system = e.mem.alloc(0x100);
+            e.mem.set_u32(manager + 0x10, system);
+            e.mem.set_u32(this + 0x24, manager);
+            if case.word(1) != 0 {
+                let object = e.mem.alloc(0x100);
+                e.mem.set_u32(object + 0x68 + 0x30, case.word(4));
+                e.mem.set_u32(this + 0x2c, object);
+            }
+            if case.word(2) != 0 {
+                let vtable = e.mem.alloc(0x100);
+                e.mem.set_u32(vtable + 0x94, 0x00ff_6050);
+                e.register(0x00ff_6050, |_, _| Ret::default());
+                let next = e.mem.alloc(8);
+                e.mem.set_u32(next, vtable);
+                e.mem.set_u32(this + 0x28, next);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collider_load_binary_reads_the_radius_by_version() {
+    // The file version (old, new).
+    Diff::new(entry!(0x00c2_8070, collider::load_binary(Ptr<_>, Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[Input::Of(&[0x0a00_0112, 0x0a00_0113])])
+        .setup(|e, case| {
+            collider_stand_ins(e);
+            e.register(0x00c3_2840, |_, _| Ret::default());
+            e.register(0x00a6_45b0, |_, _| Ret::default());
+            let stream = test_stream(e, case.word(0), &2.5f32.to_le_bytes());
+            vec![e.mem.alloc(0xb0), stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collider_save_binary_writes_the_link_and_the_radius() {
+    Diff::new(entry!(0x00c2_80c0, collider::save_binary(Ptr<_>, Ptr<_>)))
+        .by(particles_other)
+        .inputs(&[Input::Of(&[0x5000, 0x6000])])
+        .setup(|e, _case| {
+            collider_stand_ins(e);
+            e.register(0x00c3_2900, |_, _| Ret::default());
+            let output = e.mem.alloc(0x10);
+            e.mem.set_u32(output + 0xc, 0x00ff_6060);
+            e.register(0x00ff_6060, |e, a| {
+                e.mem.set_u32(a[3], a[2]);
+                ret_word(a[2])
+            });
+            let this = e.mem.alloc(0xb0);
+            e.mem.set_u32(this + 0x2c, 0x4444);
+            let vtable = e.mem.alloc(0x40);
+            e.mem.set_u32(vtable + 0x30, 0x00ff_6070);
+            e.register(0x00ff_6070, |e, a| {
+                e.mem.set_u32(SCRATCH2, a[1]);
+                Ret::default()
+            });
+            e.map(SCRATCH2, 4);
+            let stream = e.mem.alloc(0x260);
+            e.mem.set_u32(stream, vtable);
+            e.mem.set_u32(stream + 0x250, output);
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A word outside the compared stack for a stand-in to note what it was given.
+const SCRATCH2: u32 = 0x0304_0000;
+
+#[test]
+fn collider_constructor_sets_the_defaults() {
+    // The radius argument; the bounce.
+    Diff::new(entry!(
+        0x00c2_8110,
+        collider::constructor(Ptr<_>, u32, u32, u32, Ptr<_>, Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[
+        Input::Of(&[ONE, TWO, 0x7f80_0001, MINUS_ONE]),
+        Input::Of(&[ONE, HALF]),
+    ])
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        e.register(0x00c3_2780, |_, _| Ret::default());
+        vec![
+            e.mem.alloc(0xb0),
+            case.word(1),
+            1u32,
+            0u32,
+            0x5000u32,
+            0x6000u32,
+            case.word(0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collider_deleting_destructor_releases_the_next() {
+    // The next collider (none, one); its count.
+    Diff::new(entry!(
+        0x00c2_8200,
+        collider::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .by(particles_other)
+    .inputs(&[Input::Flag, Input::Of(&[1, 2]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        let this = e.mem.alloc(0xb0);
+        if case.word(0) != 0 {
+            let vtable = e.mem.alloc(0x100);
+            e.mem.set_u32(vtable + 4, 0x00ff_6080);
+            e.register(0x00ff_6080, |_, _| Ret::default());
+            let next = e.mem.alloc(8);
+            e.mem.set_u32(next, vtable);
+            e.mem.set_u32(next + 4, case.word(1));
+            e.mem.set_u32(this + 0x28, next);
+        }
+        vec![this, case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn collider_create_clone_and_factory_construct_defaults() {
+    // Whether the allocation fails.
+    Diff::new(entry!(
+        0x00c2_8250,
+        collider::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .by(particles_other)
+    .inputs(&[Input::Flag])
+    .expect_stops(|case| case.word(0) != 0)
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        e.register(0x00c3_2780, |_, _| Ret::default());
+        e.register(0x00c3_2510, |_, _| Ret::default());
+        scratch(e, &[case.word(0)]);
+        e.register(0x00aa_13e0, |e, a| {
+            if e.mem.u32(SCRATCH) != 0 {
+                ret_word(0)
+            } else {
+                e.mem.alloc(a[0]).into_ret()
+            }
+        });
+        let this = e.mem.alloc(0xb0);
+        e.mem.set_u32(this + 0x30, 4.0f32.to_bits());
+        vec![this, 0x7000u32]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00c2_82a0, collider::factory() -> Ptr<_>))
+        .by(particles_other)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            collider_stand_ins(e);
+            e.register(0x00c3_2780, |_, _| Ret::default());
+            scratch(e, &[case.word(0)]);
+            e.register(0x00aa_13e0, |e, a| {
+                if e.mem.u32(SCRATCH) != 0 {
+                    ret_word(0)
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collider_viewer_strings_name_the_object_or_none() {
+    Diff::new(entry!(
+        0x00c2_82d0,
+        collider::get_viewer_strings(Ptr<_>, Ptr<_>)
+    ))
+    .family(&particles::PARTICLES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        collider_stand_ins(e);
+        e.map(0x0120_26a0 & !0xfff, 0x1000);
+        e.mem.set_u32(0x0120_26a0, 0x0abc_0002);
+        e.register(0x00c3_29c0, |_, _| Ret::default());
+        let this = e.mem.alloc(0xb0);
+        e.mem.set_u32(this + 0x30, 2.0f32.to_bits());
+        if case.word(0) != 0 {
+            let object = e.mem.alloc(0x10);
+            e.mem.set_u32(object + 8, 0x3333);
+            e.mem.set_u32(this + 0x2c, object);
+        }
         let strings = e.mem.alloc(0x80);
         e.mem.set_u16(strings + 0xe, 1);
         vec![this, strings]
