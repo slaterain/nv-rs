@@ -8,8 +8,21 @@
 //!
 //! **Floats.** The main thread's precision: the font height is a float truncated by `_ftol2`.
 
+use super::interface_cpp::in_place;
 use engine_core::prelude::*;
 
+/// `iConsoleVisibleLines:Menu`.
+const CONSOLE_VISIBLE_LINES: u32 = 0x011d_8cfc;
+/// The float `DebugText::Print` takes as its 6th argument, the `"|"` cursor and the empty string.
+const PRINT_FLOAT_ARGUMENT: u32 = 0x0101_2054;
+const CURSOR_TEXT: u32 = 0x0106_fd64;
+const EMPTY_STRING: u32 = 0x0101_1584;
+/// `DebugText::Instance(1)`, `DebugText::Print` and `DebugText::DeleteAllDebugText`.
+const DEBUG_TEXT_INSTANCE: u32 = 0x00a0_d9e0;
+const DEBUG_TEXT_PRINT: u32 = 0x00a0_f8b0;
+const DEBUG_TEXT_DELETE_ALL: u32 = 0x00a0_de80;
+/// The interface's `007023a0` test, its `0070ecf0` test and the console's `00ba8b70`.
+const INTERFACE_007023A0: u32 = 0x0070_23a0;
 /// `MenuConsole::pInstance`.
 const CONSOLE_INSTANCE: u32 = 0x011d_8ce8;
 /// `iConsoleFont:Menu`, `iConsoleTextXPos:Menu` and `iConsoleTextYPos:Menu`.
@@ -49,9 +62,32 @@ const FONT_ARRAY: u32 = 0x011f_33f8;
 /// `_ftol2_sse`: truncates the float in ST0.
 const FTOL: u32 = 0x00ec_62c0;
 
-/// Value of an integer `Setting` (`0043d4d0` in place: its value at +4).
+/// Value of an integer `Setting` (`0043d4d0` in place: its value at +4, 0 without a setting).
 fn setting_int(e: &Engine, setting: u32) -> i32 {
-    e.mem.i32(setting.wrapping_add(4))
+    if setting == 0 {
+        0
+    } else {
+        e.mem.i32(setting.wrapping_add(4))
+    }
+}
+
+/// The console's position as the two floats `Print` takes.
+fn console_position(e: &Engine, this: Ptr<MenuConsole>) -> (f32, f32) {
+    (
+        e.get(this, MenuConsole::iConsoleXPos) as f32,
+        e.get(this, MenuConsole::iConsoleYPos) as f32,
+    )
+}
+
+/// `DebugText::Instance(1)->Print(text, x, y, 1, -1, <float>, font, 0)`: writes a line of text
+/// at the console's position.
+fn debug_text_print(e: &mut Engine, text: u32, x: f32, y: f32, font: u32) {
+    let instance = e.call(DEBUG_TEXT_INSTANCE, &args![1u32]).u32();
+    let argument: f32 = e.global(PRINT_FLOAT_ARGUMENT);
+    e.call(
+        DEBUG_TEXT_PRINT,
+        &args![instance, text, x, y, 1u32, -1i32, argument, font, 0u32],
+    );
 }
 
 // Typed from 0071af10
@@ -140,6 +176,71 @@ pub fn fn_0071d010(e: &mut Engine, this: Ptr, value: u8) {
     e.mem.set_u8(this.addr() + 0x20, value);
 }
 
+// Typed from 0071d380
+/// Moves the last line shown by `delta`: the result is kept between `iConsoleVisibleLines` and
+/// the number of lines.
+pub fn fn_0071d380(e: &mut Engine, this: Ptr<MenuConsole>, delta: i32) {
+    // `0044ddc0` (in place): the word at +8 of the strings list, its count.
+    let strings = this.addr() + STRINGS_LIST;
+    let count = e.mem.u32(strings.wrapping_add(8)) as i32;
+    let mut target = e.get(this, MenuConsole::iLastString).wrapping_add(delta);
+    if target > count {
+        target = count;
+    }
+    let visible = setting_int(e, CONSOLE_VISIBLE_LINES);
+    if target - visible <= 0 {
+        target = visible;
+    }
+    if target > count {
+        target = count;
+    }
+    e.set(this, MenuConsole::iLastString, target);
+}
+
+// Typed from 0071d620
+/// Sets the visibility state. When it changes between hidden and shown: showing draws the
+/// cursor (or a blank line when the interface's `007023a0` test fails), scrolls to the last line
+/// and redraws; hiding deletes all debug text and clears the interface's field at +0xF0.
+pub fn fn_0071d620(e: &mut Engine, this: Ptr<MenuConsole>, state: i8) {
+    let old = e.get(this, MenuConsole::cVisible);
+    e.set(this, MenuConsole::cVisible, state);
+    if (state > 0) == (old > 0) {
+        return;
+    }
+    if state > 0 {
+        typed_call!(
+            leaf::FAMILY,
+            0x0040_fbe0,
+            engine_core::typed::leaf::nothing(e)
+        );
+        let interface = in_place::manager(e);
+        let (x, y) = console_position(e, this);
+        if e.call(INTERFACE_007023A0, &args![interface]).bool() {
+            let font = setting_int(e, CONSOLE_FONT);
+            debug_text_print(e, CURSOR_TEXT, x, y, font as u32);
+            let count = e.mem.u32(this.addr() + STRINGS_LIST + 8) as i32;
+            typed_call!(super::FAMILY, 0x0071_d380, fn_0071d380(e, this, count));
+        } else {
+            debug_text_print(e, EMPTY_STRING, x, y, 0);
+        }
+        e.call(0x0071d410, &args![this]);
+    } else {
+        typed_call!(
+            leaf::FAMILY,
+            0x0040_fbe0,
+            engine_core::typed::leaf::nothing(e)
+        );
+        let instance = e.call(DEBUG_TEXT_INSTANCE, &args![1u32]).u32();
+        e.call(DEBUG_TEXT_DELETE_ALL, &args![instance]);
+        let interface = in_place::manager(e);
+        typed_call!(
+            super::FAMILY,
+            0x0071_d750,
+            fn_0071d750(e, Ptr::new(interface))
+        );
+    }
+}
+
 // Typed from 0071d750
 /// Clears the dword at +0xF0 of the `Interface` (set when the console is hidden).
 pub fn fn_0071d750(e: &mut Engine, this: Ptr) {
@@ -156,6 +257,8 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0071_b0e0, menu_console_init(Ptr<MenuConsole>)),
         entry!(0x0071_b160, menu_console_instance(u8) -> Ptr<MenuConsole>),
         entry!(0x0071_d010, fn_0071d010(Ptr, u8)),
+        entry!(0x0071_d380, fn_0071d380(Ptr<MenuConsole>, i32)),
+        entry!(0x0071_d620, fn_0071d620(Ptr<MenuConsole>, i8)),
         entry!(0x0071_d750, fn_0071d750(Ptr)),
     ]
 }

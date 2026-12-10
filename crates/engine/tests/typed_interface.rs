@@ -271,6 +271,7 @@ const CALLEES: &[u32] = &[
     0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
+    0x0070_23a0,
     0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
@@ -283,6 +284,7 @@ const CALLEES: &[u32] = &[
     0x0070_bc20,
     0x0070_c4a0,
     0x0070_ec70,
+    0x0070_ecf0,
     0x0070_f690,
     0x0071_1ea0,
     0x0071_2450,
@@ -419,6 +421,7 @@ const CALLEES: &[u32] = &[
     0x007a_c730,
     0x007b_3fa0,
     0x007b_52a0,
+    0x007b_52d0,
     0x007b_5400,
     0x007b_5520,
     0x007b_6fb0,
@@ -522,6 +525,7 @@ const CALLEES: &[u32] = &[
     0x00a0_a270,
     0x00a0_b110,
     0x00a0_d9e0,
+    0x00a0_de80,
     0x00a0_f8b0,
     0x00a1_b020,
     0x00a1_c520,
@@ -560,6 +564,7 @@ const CALLEES: &[u32] = &[
     0x00b5_d180,
     0x00ba_30f0,
     0x00ba_3130,
+    0x00ba_8b70,
     0x00bb_7a10,
     0x00bb_7c30,
     0x00c3_a8a0,
@@ -12678,6 +12683,41 @@ fn menu_console_fn_0071d750_diff() {
         interface::menu_console::fn_0071d750(Ptr)
     ))
     .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d380_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d380,
+        interface::menu_console::fn_0071d380(Ptr<interface::menu_console::MenuConsole>, i32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d620_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d620,
+        interface::menu_console::fn_0071d620(Ptr<interface::menu_console::MenuConsole>, i8)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Byte],
+        CALLEES,
+        &[],
+        &[0, 1, 2, 3],
+        |e, v| {
+            // The last line shown, the visible lines and the strings list's count: small, so
+            // the redraw walks a few lines instead of the seeded count.
+            let this = arena::object(3);
+            e.mem.set_i32(this + 0x24, v as i32);
+            e.mem.set_u32(0x011d_8cfc + 4, 2);
+            e.mem.set_u32(this + 4 + 8, 3);
+        },
+    )
     .run()
     .assert_same();
 }

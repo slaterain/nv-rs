@@ -587,6 +587,8 @@ static INDEX: [u32; 24] = [
 /// The other families' typed functions the family calls through `typed_call!`: by address in these
 /// tests (their stand-ins answer), each family's own tests run them.
 const OTHER_FAMILIES: &[u32] = &[
+    0x0040_fbe0,
+    0x0055_9450,
     0x0070_0320,
     0x00ec_62c0,
     0x006b_3eb0,
