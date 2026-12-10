@@ -257,187 +257,12 @@ fn script_variable_differs() {
     .assert_same();
 }
 
-// ---- run_005e3630: the sound picker, the body part and its members ----
+// ---- run_005e3630: the body part and its members ----
 
-const WAV_PATTERN: u32 = 0x0104_51c4;
-const OGG_PATTERN: u32 = 0x0104_51bc;
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
-const FILE_FINDER_BUILD_FILE_LIST: u32 = 0x00af_e420;
-const ARCHIVE_FIND: u32 = 0x00af_7400;
-const LIST_COUNT: u32 = 0x005a_e380;
-const RANDOM_INDEX: u32 = 0x0048_7f50;
-const NAME_HASH: u32 = 0x00ae_9d80;
-const REDRAW_INDEX: u32 = 0x005a_00a0;
-const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_DELETE: u32 = 0x0047_02f0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const USE_FILE_LISTS_FLAG: u32 = 0x011a_cdf9;
-const RECENT_HASHES: u32 = 0x011c_af04;
-const RECENT_CHOICES: u32 = 0x011c_af2c;
-const RECENT_SLOT: u32 = 0x011c_af36;
 const DEFAULT_TRIPLE: u32 = 0x011f_426c;
 const TES_MODEL_PSA_VTABLE: u32 = 0x0104_540c;
-
-/// The string helpers and patterns the sound picker uses, with the globals' pages.
-fn sound_world(e: &mut Engine) {
-    e.map(0x011a_c000, 0x1000);
-    e.map(0x011c_a000, 0x1000);
-    e.map(0x0104_5000, 0x1000);
-    e.mem.set_cstr(WAV_PATTERN, b"*.wav");
-    e.mem.set_cstr(OGG_PATTERN, b"*.ogg");
-    e.register(STRING_COPY, |e, a| {
-        let text = e.mem.cstr(a[2]);
-        e.mem.set_cstr(a[0], &text);
-        Ret::default()
-    });
-    e.register(STRING_APPEND, |e, a| {
-        let mut text = e.mem.cstr(a[0]);
-        text.extend(e.mem.cstr(a[2]));
-        e.mem.set_cstr(a[0], &text);
-        Ret::default()
-    });
-    e.register(LIST_COUNT, |e, a| {
-        let mut node = a[0];
-        let mut count = 0u32;
-        while node != 0 {
-            if e.mem.u32(node) != 0 {
-                count += 1;
-            }
-            node = e.mem.u32(node + 4);
-        }
-        count.into_ret()
-    });
-    for callee in [OPERATOR_DELETE, LIST_CLEAR, LIST_DELETE] {
-        e.register(callee, |_, _| Ret::default());
-    }
-}
-
-/// A list of `names`, one node each: the name's string at +0, the next node at +4.
-fn name_list(e: &mut Engine, names: &[&[u8]]) -> u32 {
-    let mut next = 0;
-    for name in names.iter().rev() {
-        let text = e.mem.alloc(0x10);
-        e.mem.set_cstr(text, name);
-        let node = e.mem.alloc(8);
-        e.mem.set_u32(node, text);
-        e.mem.set_u32(node + 4, next);
-        next = node;
-    }
-    next
-}
-
-#[test]
-fn pick_sound_file_without_the_flag() {
-    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
-        .family(&FORMS)
-        .family(&leaf::LEAVES)
-        .setup(|e, _| {
-            sound_world(e);
-            e.register(ARCHIVE_FIND, |e, a| {
-                assert_eq!(e.mem.cstr(a[0]), b"sound/x*.wav".to_vec());
-                e.mem.set_cstr(a[1], b"found.wav");
-                ret(1)
-            });
-            let path = e.mem.alloc(0x104);
-            e.mem.set_cstr(path, b"sound/x");
-            vec![path]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn pick_sound_file_with_lists() {
-    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
-        .family(&FORMS)
-        .family(&leaf::LEAVES)
-        .setup(|e, _| {
-            sound_world(e);
-            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
-            let list = name_list(e, &[b"a.ogg", b"b.ogg", b"c.ogg"]);
-            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |e, a| {
-                if e.mem.cstr(a[0]).ends_with(b".ogg") {
-                    ret(list)
-                } else {
-                    ret(0)
-                }
-            });
-            e.register(RANDOM_INDEX, |_, _| 7u32.into_ret());
-            e.register(NAME_HASH, |_, _| 0xabcdu32.into_ret());
-            let path = e.mem.alloc(0x104);
-            e.mem.set_cstr(path, b"p");
-            vec![path]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn pick_sound_file_redraws_a_remembered_choice() {
-    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
-        .family(&FORMS)
-        .family(&leaf::LEAVES)
-        .setup(|e, _| {
-            sound_world(e);
-            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
-            e.mem.set_u32(RECENT_HASHES + 12, 0x77);
-            e.mem.set_u8(RECENT_CHOICES + 3, 1);
-            e.mem.set_u8(RECENT_SLOT, 2);
-            let list = name_list(e, &[b"a.wav", b"b.wav"]);
-            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |e, a| {
-                if e.mem.cstr(a[0]).ends_with(b".ogg") {
-                    ret(0)
-                } else {
-                    ret(list)
-                }
-            });
-            e.register(RANDOM_INDEX, |_, _| 5u32.into_ret());
-            e.register(NAME_HASH, |_, _| 0x77u32.into_ret());
-            e.register(REDRAW_INDEX, |_, _| 0u32.into_ret());
-            let path = e.mem.alloc(0x104);
-            e.mem.set_cstr(path, b"q");
-            vec![path]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn pick_sound_file_fails_without_a_list() {
-    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
-        .family(&FORMS)
-        .family(&leaf::LEAVES)
-        .setup(|e, _| {
-            sound_world(e);
-            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
-            e.register(FILE_FINDER_BUILD_FILE_LIST, |_, _| Ret::default());
-            let path = e.mem.alloc(0x104);
-            e.mem.set_cstr(path, b"r");
-            vec![path]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn pick_sound_file_deletes_an_empty_list() {
-    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
-        .family(&FORMS)
-        .family(&leaf::LEAVES)
-        .setup(|e, _| {
-            sound_world(e);
-            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
-            // A list whose only node has no item counts 0 entries.
-            let node = e.mem.alloc(8);
-            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |_, _| ret(node));
-            let path = e.mem.alloc(0x104);
-            e.mem.set_cstr(path, b"s");
-            vec![path]
-        })
-        .run()
-        .assert_same();
-}
 
 #[test]
 fn use_file_lists_reads_the_flag() {
@@ -1679,6 +1504,23 @@ fn construct_foot_entries_places_each() {
 }
 
 #[test]
+fn construct_look_entries_places_each() {
+    Diff::new(entry!(
+        0x005ef9a0,
+        run_005e::construct_look_entries(Ptr, u32, u32)
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        e.register(PLACE_ELEMENT, |_, a| ret(a[1]));
+        let buffer = e.mem.alloc(0x100);
+        vec![0, buffer, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn foot_and_look_entry_constructors_clear_their_floats() {
     Diff::new(entry!(0x005ef7f0, run_005e::foot_entry_construct(Ptr) -> Ptr))
         .setup(|e, _| {
@@ -1712,80 +1554,124 @@ fn foot_and_look_entry_constructors_clear_their_floats() {
 }
 
 #[test]
-fn resize_foot_look_and_grab_arrays() {
-    for (addr, mover) in [
-        (0x005e_f860u32, 0x005e_fe70u32),
-        (0x005e_fa80, 0x0069_28a0),
-        (0x005e_fc90, 0x005e_ff10),
-    ] {
-        let diff = match addr {
-            0x005e_f860 => Diff::new(entry!(
-                0x005e_f860,
-                run_005e::resize_foot_array(Ptr, u32, u32)
-            )),
-            0x005e_fa80 => Diff::new(entry!(
-                0x005e_fa80,
-                run_005e::resize_look_array(Ptr, u32, u32)
-            )),
-            _ => Diff::new(entry!(
-                0x005e_fc90,
-                run_005e::resize_grab_array(Ptr, u32, u32)
-            )),
-        };
-        let moved = diff
-            .inputs(&[
-                Input::Of(&[0, 0x8000]),
-                Input::Of(&[0, 2, 4]),
-                Input::Of(&[0, 2, 4]),
-            ])
-            .setup(move |e, case| {
-                e.register(mover, |_, _| Ret::default());
-                e.register(0x006a_8500, |_, _| Ret::default());
-                let this = array(e, case.word(0), case.word(2));
-                vec![this, case.word(1), case.word(2)]
-            })
-            .run();
-        moved.assert_same();
-    }
+fn resize_foot_array_resizes() {
+    Diff::new(entry!(
+        0x005e_f860,
+        run_005e::resize_foot_array(Ptr, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 0x8000]),
+        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 2, 4]),
+    ])
+    .setup(|e, case| {
+        e.register(0x005e_fe70, |_, _| Ret::default());
+        e.register(0x006a_8500, |_, _| Ret::default());
+        let this = array(e, case.word(0), case.word(2));
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
-fn the_element_movers_move_one_at_a_time() {
-    for (addr, size) in [
-        (0x005e_fdd0u32, 2u32),
-        (0x005e_fe70, 0x38),
-        (0x005e_ff10, 6),
-    ] {
-        let diff = match addr {
-            0x005e_fdd0 => Diff::new(entry!(
-                0x005e_fdd0,
-                run_005e::move_short_elements(Ptr, u32, u32, u32)
-            )),
-            0x005e_fe70 => Diff::new(entry!(
-                0x005e_fe70,
-                run_005e::move_foot_entries(Ptr, u32, u32, u32)
-            )),
-            _ => Diff::new(entry!(
-                0x005e_ff10,
-                run_005e::move_grab_entries(Ptr, u32, u32, u32)
-            )),
-        };
-        let moved = diff
-            .inputs(&[
-                Input::Of(&[0x100, 0x200, 0x100]),
-                Input::Of(&[0x200, 0x100, 0x100]),
-                Input::Of(&[0, 1, 2]),
-            ])
-            .setup(|e, case| {
-                e.register(MEMMOVE, |_, _| Ret::default());
-                vec![0x3000, case.word(0), case.word(1), case.word(2)]
-            })
-            .run();
-        moved.assert_same();
-        assert!(size != 0);
-    }
+fn resize_look_array_resizes() {
+    Diff::new(entry!(
+        0x005e_fa80,
+        run_005e::resize_look_array(Ptr, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 0x8000]),
+        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 2, 4]),
+    ])
+    .setup(|e, case| {
+        e.register(0x0069_28a0, |_, _| Ret::default());
+        e.register(0x006a_8500, |_, _| Ret::default());
+        let this = array(e, case.word(0), case.word(2));
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
 }
 
+#[test]
+fn resize_grab_array_resizes() {
+    Diff::new(entry!(
+        0x005e_fc90,
+        run_005e::resize_grab_array(Ptr, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 0x8000]),
+        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 2, 4]),
+    ])
+    .setup(|e, case| {
+        e.register(0x005e_ff10, |_, _| Ret::default());
+        e.register(0x006a_8500, |_, _| Ret::default());
+        let this = array(e, case.word(0), case.word(2));
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn move_short_elements_moves() {
+    Diff::new(entry!(
+        0x005e_fdd0,
+        run_005e::move_short_elements(Ptr, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0x100, 0x200, 0x100]),
+        Input::Of(&[0x200, 0x100, 0x100]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        e.register(MEMMOVE, |_, _| Ret::default());
+        vec![0x3000, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn move_foot_entries_moves() {
+    Diff::new(entry!(
+        0x005e_fe70,
+        run_005e::move_foot_entries(Ptr, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0x100, 0x200, 0x100]),
+        Input::Of(&[0x200, 0x100, 0x100]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        e.register(MEMMOVE, |_, _| Ret::default());
+        vec![0x3000, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn move_grab_entries_moves() {
+    Diff::new(entry!(
+        0x005e_ff10,
+        run_005e::move_grab_entries(Ptr, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0x100, 0x200, 0x100]),
+        Input::Of(&[0x200, 0x100, 0x100]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        e.register(MEMMOVE, |_, _| Ret::default());
+        vec![0x3000, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
 #[test]
 fn grab_thunk_moves_this_back() {
     Diff::new(entry!(0x005e_ffb0, run_005e::grab_thunk(Ptr, u32) -> u32))
@@ -1892,6 +1778,26 @@ fn challenge_deleting_destructor_deletes_on_flag_one() {
 }
 
 #[test]
+fn challenge_destruct_restores_the_vtables() {
+    Diff::new(entry!(0x005f_4f10, run_005e::challenge_destruct(Ptr)))
+        .setup(|e, _| {
+            for callee in [
+                0x0048_3710,
+                0x0047_a1a0,
+                0x0040_2c40,
+                0x0059_1300,
+                0x0048_3630,
+            ] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x7c);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn challenge_defaults_and_flag() {
     Diff::new(entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)))
         .family(&FORMS)
@@ -1914,4 +1820,549 @@ fn challenge_defaults_and_flag() {
         })
         .run()
         .assert_same();
+}
+
+// ---- run_005f0040: BGSVoiceType and the creature sounds ----
+
+const FILE_GET_FORM_TYPE: u32 = 0x0047_2660;
+const FORM_LOAD_FORM: u32 = 0x0048_5110;
+const FILE_GET_CHUNK: u32 = 0x0047_26b0;
+const FILE_NEXT_CHUNK: u32 = 0x0047_26f0;
+const FILE_CHUNK_SIZE: u32 = 0x0040_1660;
+const FILE_GET_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
+const SIG_EDID: u32 = 0x4449_4445;
+const SIG_OBND: u32 = 0x444e_424f;
+const SIG_DNAM: u32 = 0x4d41_4e44;
+const SWAPPED: u32 = 0x0040_1500;
+
+#[test]
+fn voice_type_editor_id_setters() {
+    Diff::new(entry!(
+        0x005f_0040,
+        run_005e::voice_type_set_editor_id(Ptr, Ptr) -> bool
+    ))
+    .family(&leaf::LEAVES)
+    .setup(|e, _| {
+        e.register(0x0040_37f0, |_, _| Ret::default());
+        let this = e.mem.alloc(0x28);
+        let id = e.mem.alloc(8);
+        vec![this, id]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x005f_0060, run_005e::voice_type_editor_id(Ptr) -> u32))
+        .goes_by_address(&[0x0055_9450])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register_double(0x0055_9450, {
+                let set = case.word(0) != 0;
+                move |_, _| ret(if set { 0x7000 } else { 0 })
+            });
+            let this = e.mem.alloc(0x28);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn voice_type_destructor_and_deleting_destructor() {
+    Diff::new(entry!(0x005f_00d0, run_005e::voice_type_destruct(Ptr)))
+        .setup(|e, _| {
+            for callee in [0x0048_3710, 0x0040_37d0, 0x0048_3630] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x28);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005f_00a0,
+        run_005e::voice_type_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .goes_by_address(&[0x005f_00d0])
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        for callee in [0x005f_00d0, 0x0040_1030] {
+            e.register(callee, |_, _| Ret::default());
+        }
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn voice_type_load_reads_the_chunks() {
+    Diff::new(entry!(
+        0x005f_01a0,
+        run_005e::voice_type_load(Ptr, Ptr) -> bool
+    ))
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register_double(FILE_GET_FORM_TYPE, {
+            let right = case.word(0) == 0;
+            move |_, _| ret(if right { 0x5d } else { 0x15d })
+        });
+        type ChunkQueue = Rc<RefCell<Vec<(u32, Vec<u8>)>>>;
+        let queue: ChunkQueue = Rc::new(RefCell::new(vec![
+            (SIG_EDID, vec![1; 0x10]),
+            (SIG_OBND, vec![]),
+            (SIG_DNAM, vec![7]),
+            (0x1111_1111, vec![]),
+        ]));
+        let q = queue.clone();
+        e.register_double(FILE_GET_CHUNK, move |_, _| ret(q.borrow()[0].0));
+        let q = queue.clone();
+        e.register_double(FILE_NEXT_CHUNK, move |_, _| {
+            let mut v = q.borrow_mut();
+            v.remove(0);
+            ret(u32::from(!v.is_empty()))
+        });
+        let q = queue.clone();
+        e.register_double(FILE_CHUNK_SIZE, move |_, _| {
+            ret(q.borrow()[0].1.len() as u32)
+        });
+        let q = queue;
+        e.register_double(FILE_GET_CHUNK_DATA_SIZED, move |e, a| {
+            let data = q.borrow()[0].1.clone();
+            e.mem.write(a[1], &data[..data.len().min(a[2] as usize)]);
+            Ret::default()
+        });
+        e.register(FORM_LOAD_FORM, |_, _| Ret::default());
+        e.register(0x0000_1134, |_, _| Ret::default());
+        e.register(0x0000_10e0, |_, _| Ret::default());
+        e.put_vtable(0x0150_0000, &[0; 0x50]);
+        e.mem.set_u32(0x0150_0134, 0x0000_1134);
+        e.mem.set_u32(0x0150_00e0, 0x0000_10e0);
+        let this = e.mem.alloc(0x28);
+        e.mem.set_u32(this, 0x0150_0000);
+        vec![this, 0x9000]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn voice_type_write_saves_the_type_byte() {
+    Diff::new(entry!(0x005f_0140, run_005e::voice_type_write(Ptr)))
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register_double(SWAPPED, {
+                let swap = case.word(0) != 0;
+                move |_, _| ret(u32::from(swap))
+            });
+            for callee in [0x0048_55a0, 0x0048_3710, 0x0048_5990, 0x0048_5680] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x28);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn voice_type_copy_and_compare() {
+    Diff::new(entry!(0x005f_02a0, run_005e::voice_type_copy(Ptr, u32)))
+        .inputs(&[Input::Of(&[0, 1, 0x200])])
+        .setup(|e, case| {
+            let other = e.mem.alloc(0x28);
+            e.mem.set_u8(other + 0x18, 0x81);
+            e.register_double(DYNAMIC_CAST, move |_, a| {
+                ret(if a[0] == 1 { 0 } else { other })
+            });
+            e.register(0x0048_51b0, |_, _| Ret::default());
+            let this = e.mem.alloc(0x28);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005f_02f0,
+        run_005e::voice_type_compare(Ptr, u32) -> bool
+    ))
+    .inputs(&[Input::Of(&[0, 1, 0x200]), Input::Flag])
+    .setup(|e, case| {
+        e.register(DYNAMIC_CAST, |_, a| ret(if a[0] == 1 { 0 } else { a[0] }));
+        e.register_double(0x0048_5270, {
+            let differs = case.word(1) != 0;
+            move |_, _| ret(u32::from(differs))
+        });
+        let this = e.mem.alloc(0x28);
+        let other = e.mem.alloc(0x28);
+        e.mem.set_u8(other + 0x18, case.word(0) as u8);
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clear_0x58_clears() {
+    Diff::new(entry!(0x005f_0360, run_005e::clear_0x58(Ptr) -> Ptr))
+        .setup(|e, _| {
+            e.register(0x0040_3d30, |_, _| Ret::default());
+            let this = e.mem.alloc(0x58);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn voice_type_forward_passes_this() {
+    Diff::new(entry!(
+        0x005f_0380,
+        run_005e::voice_type_forward(Ptr<run_005e::CreatureSounds>)
+    ))
+    .family(&FORMS)
+    .setup(|e, _| {
+        let this = e.mem.alloc(0x58);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_write_writes_each_type() {
+    Diff::new(entry!(
+        0x005f_03a0,
+        run_005e::creature_sounds_write(Ptr<run_005e::CreatureSounds>)
+    ))
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x005f_0ac0])
+    .setup(|e, _| {
+        // Type 3 has two sounds (one without a form), type 5 an empty list.
+        let this = e.mem.alloc(0x58);
+        let first = e.mem.alloc(8);
+        let second = e.mem.alloc(8);
+        let form = e.mem.alloc(0x10);
+        e.mem.set_u32(first, form);
+        e.mem.set_u8(first + 4, 40);
+        e.mem.set_u8(second + 4, 60);
+        let list = e.mem.alloc(8);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(list, first);
+        e.mem.set_u32(list + 4, node);
+        e.mem.set_u32(node, second);
+        let empty = e.mem.alloc(8);
+        e.mem.set_u32(this + 0xc, list);
+        e.mem.set_u32(this + 0x14, empty);
+        e.register(0x0048_5910, |_, _| Ret::default());
+        e.register(0x0048_58f0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- run_005f0640: the CreatureSounds class ----
+
+/// A two-word list node `{item, next}`.
+fn node(e: &mut Engine, item: u32, next: u32) -> u32 {
+    let n = e.mem.alloc(8);
+    e.mem.set_u32(n, item);
+    e.mem.set_u32(n + 4, next);
+    n
+}
+
+/// A node whose item is a `CREATURE_SOUND` `{sound, chance}`.
+fn sound_node(e: &mut Engine, sound: u32, chance: u8, next: u32) -> u32 {
+    let item = sound_item(e, sound, chance);
+    node(e, item, next)
+}
+
+/// A `CREATURE_SOUND` `{sound, chance}`.
+fn sound_item(e: &mut Engine, sound: u32, chance: u8) -> u32 {
+    let s = e.mem.alloc(8);
+    e.mem.set_u32(s, sound);
+    e.mem.set_u8(s + 4, chance);
+    s
+}
+
+/// The list's head removal as the exe does it: the head takes its next node's item and next,
+/// or both words 0 at the end.
+fn remove_head(e: &mut Engine, head: u32) {
+    let next = e.mem.u32(head + 4);
+    if next == 0 {
+        e.mem.set_u32(head, 0);
+        e.mem.set_u32(head + 4, 0);
+    } else {
+        let item = e.mem.u32(next);
+        let after = e.mem.u32(next + 4);
+        e.mem.set_u32(head, item);
+        e.mem.set_u32(head + 4, after);
+    }
+}
+
+#[test]
+fn creature_sounds_list_reads_the_slot_in_range() {
+    Diff::new(entry!(
+        0x005f_0ac0,
+        run_005e::creature_sounds_list(Ptr<run_005e::CreatureSounds>, i32) -> u32
+    ))
+    .inputs(&[Input::Of(&[0, 1, 0x15, 0x16, 0x7fff_ffff, 0xffff_ffff])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x58);
+        for kind in 0..0x16u32 {
+            e.mem.set_u32(this + 4 * kind, 0x5000 + kind);
+        }
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sound_copy_copies_the_sound_and_chance() {
+    Diff::new(entry!(
+        0x005f_07f0,
+        run_005e::creature_sound_copy(Ptr<run_005e::CreatureSound>, Ptr<run_005e::CreatureSound>)
+    ))
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let destination = if case.word(0) == 0 { 0 } else { e.mem.alloc(8) };
+        let source = if case.word(1) == 0 {
+            0
+        } else {
+            sound_item(e, 0x77, 0x33)
+        };
+        vec![destination, source]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_clear_type_frees_the_list() {
+    Diff::new(entry!(
+        0x005f_0860,
+        run_005e::creature_sounds_clear_type(Ptr<run_005e::CreatureSounds>, i32)
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x58);
+        let empty = node(e, 0, 0);
+        let second = node(e, 0x600, 0);
+        let head = node(e, 0x500, second);
+        e.mem.set_u32(this + 4, empty);
+        e.mem.set_u32(this + 8, head);
+        e.mem.set_u32(this + 0xc, empty);
+        e.register(0x0063_f7b0, |e, a| {
+            remove_head(e, a[0]);
+            Ret::default()
+        });
+        e.register(0x0047_02f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_clear_all_empties_every_type() {
+    Diff::new(entry!(
+        0x005f_0820,
+        run_005e::creature_sounds_clear_all(Ptr<run_005e::CreatureSounds>)
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .setup(|e, _| {
+        let this = e.mem.alloc(0x58);
+        for kind in 0..0x16u32 {
+            let list = node(e, 0, 0);
+            e.mem.set_u32(this + 4 * kind, list);
+        }
+        e.register(0x0047_02f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        e.register(0x0063_f7b0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_add_keeps_the_chance_order() {
+    Diff::new(entry!(
+        0x005f_0900,
+        run_005e::creature_sounds_add(
+            Ptr<run_005e::CreatureSounds>,
+            Ptr<run_005e::CreatureSound>,
+            i32,
+        )
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5, 0x16]),
+        Input::Of(&[5, 50, 95]),
+    ])
+    .setup(|e, case| {
+        let kind = case.word(0);
+        let chance = case.word(1) as u8;
+        let this = e.mem.alloc(0x58);
+        let sound = if kind == 4 {
+            0
+        } else {
+            sound_item(e, 0x900, chance)
+        };
+        match kind {
+            0 => {}
+            1 => {
+                let tail = sound_node(e, 0x190, 90, 0);
+                let head = sound_node(e, 0x110, 10, tail);
+                e.mem.set_u32(this + 4, head);
+            }
+            2 => {
+                let empty = node(e, 0, 0);
+                e.mem.set_u32(this + 8, empty);
+            }
+            3 => {
+                let head = sound_node(e, 0x110, 10, 0);
+                e.mem.set_u32(this + 0xc, head);
+            }
+            _ => {}
+        }
+        let failing = kind == 5;
+        e.register_double(0x0040_1000, move |e, a| {
+            if failing {
+                0u32.into_ret()
+            } else {
+                e.mem.alloc(a[0]).into_ret()
+            }
+        });
+        e.register(0x0096_a2d0, |e, a| {
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, 0);
+            a[0].into_ret()
+        });
+        e.register(0x005a_e3d0, |_, _| Ret::default());
+        e.register(0x0090_5820, |_, _| Ret::default());
+        vec![this, sound, kind]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_pick_rolls_the_chance() {
+    Diff::new(entry!(
+        0x005f_0a30,
+        run_005e::creature_sounds_pick(Ptr<run_005e::CreatureSounds>, i32) -> u32
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 2]), Input::Of(&[0, 49, 50, 99])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x58);
+        if case.word(0) == 2 {
+            let third = sound_node(e, 0x900, 50, 0);
+            let second = sound_node(e, 0x700, 50, third);
+            let first = sound_node(e, 0, 100, second);
+            e.mem.set_u32(this + 8, first);
+        }
+        let roll = case.word(1);
+        e.register_double(0x0048_7f50, move |_, _| ret(roll));
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_copy_copies_each_type() {
+    Diff::new(entry!(
+        0x005f_0640,
+        run_005e::creature_sounds_copy(Ptr<run_005e::CreatureSounds>, u32)
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x58);
+        let old = sound_node(e, 0x100, 10, 0);
+        e.mem.set_u32(this + 4, old);
+        let other = if case.word(0) == 0 {
+            0
+        } else {
+            e.mem.alloc(0x58)
+        };
+        if other != 0 {
+            let tail = sound_node(e, 0x220, 80, 0);
+            let head = sound_node(e, 0x210, 20, tail);
+            e.mem.set_u32(other + 8, head);
+        }
+        e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0096_a2d0, |e, a| {
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, 0);
+            a[0].into_ret()
+        });
+        e.register(0x005a_e3d0, |_, _| Ret::default());
+        e.register(0x0090_5820, |_, _| Ret::default());
+        e.register(0x0063_f7b0, |e, a| {
+            remove_head(e, a[0]);
+            Ret::default()
+        });
+        e.register(0x0047_02f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn creature_sounds_compare_walks_both_lists() {
+    Diff::new(entry!(
+        0x005f_06f0,
+        run_005e::creature_sounds_compare(Ptr<run_005e::CreatureSounds>, u32) -> bool
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x58);
+        let mine_tail = sound_node(e, 0x220, 20, 0);
+        let mine = sound_node(e, 0x210, 10, mine_tail);
+        e.mem.set_u32(this + 8, mine);
+        let other = if case.word(0) == 0 {
+            0
+        } else {
+            e.mem.alloc(0x58)
+        };
+        if other != 0 {
+            let theirs = match case.word(1) {
+                0 => {
+                    let tail = sound_node(e, 0x220, 20, 0);
+                    sound_node(e, 0x210, 10, tail)
+                }
+                1 => {
+                    let tail = sound_node(e, 0x220, 21, 0);
+                    sound_node(e, 0x210, 10, tail)
+                }
+                2 => {
+                    let tail = sound_node(e, 0x221, 20, 0);
+                    sound_node(e, 0x210, 10, tail)
+                }
+                3 => sound_node(e, 0x210, 10, 0),
+                _ => {
+                    let last = sound_node(e, 0x230, 30, 0);
+                    let tail = sound_node(e, 0x220, 20, last);
+                    sound_node(e, 0x210, 10, tail)
+                }
+            };
+            e.mem.set_u32(other + 8, theirs);
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
 }

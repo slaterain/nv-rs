@@ -133,6 +133,8 @@ use engine_core::{entry, AbiFn};
 
 use engine_core::ptr::Ptr;
 
+use run_005e::{CreatureSound, CreatureSounds};
+
 pub mod actor_base;
 pub mod actor_base_data;
 pub mod ai_form;
@@ -778,7 +780,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_28e0, run_005e::zero_script_variable(Ptr) -> Ptr),
         entry!(0x005e_2910, run_005e::copy_script_variable(Ptr, u32) -> Ptr),
         entry!(0x005e_29a0, run_005e::script_variable_differs(Ptr, u32) -> bool),
-        entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool),
         entry!(0x005e_39a0, run_005e::use_file_lists() -> u8),
         entry!(0x005e_39b0, run_005e::map_sound_flags(u32) -> u32),
         entry!(0x005e_3a00, run_005e::body_part_defaults(Ptr)),
@@ -846,6 +847,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005f_4f10, run_005e::challenge_destruct(Ptr)),
         entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)),
         entry!(0x005f_5020, run_005e::set_challenge_flag(Ptr, u8)),
+        entry!(0x005f_0040, run_005e::voice_type_set_editor_id(Ptr, Ptr) -> bool),
+        entry!(0x005f_0060, run_005e::voice_type_editor_id(Ptr) -> u32),
+        entry!(0x005f_00a0, run_005e::voice_type_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005f_00d0, run_005e::voice_type_destruct(Ptr)),
+        entry!(0x005f_0140, run_005e::voice_type_write(Ptr)),
+        entry!(0x005f_01a0, run_005e::voice_type_load(Ptr, Ptr) -> bool),
+        entry!(0x005f_02a0, run_005e::voice_type_copy(Ptr, u32)),
+        entry!(0x005f_02f0, run_005e::voice_type_compare(Ptr, u32) -> bool),
+        entry!(0x005f_0360, run_005e::clear_0x58(Ptr) -> Ptr),
+        entry!(0x005f_0380, run_005e::voice_type_forward(Ptr<CreatureSounds>)),
+        entry!(0x005f_03a0, run_005e::creature_sounds_write(Ptr<CreatureSounds>)),
+        entry!(0x005f_0640, run_005e::creature_sounds_copy(Ptr<CreatureSounds>, u32)),
+        entry!(0x005f_06f0, run_005e::creature_sounds_compare(Ptr<CreatureSounds>, u32) -> bool),
+        entry!(0x005f_07f0, run_005e::creature_sound_copy(Ptr<CreatureSound>, Ptr<CreatureSound>)),
+        entry!(0x005f_0820, run_005e::creature_sounds_clear_all(Ptr<CreatureSounds>)),
+        entry!(0x005f_0860, run_005e::creature_sounds_clear_type(Ptr<CreatureSounds>, i32)),
+        entry!(0x005f_0900, run_005e::creature_sounds_add(Ptr<CreatureSounds>, Ptr<CreatureSound>, i32)),
+        entry!(0x005f_0a30, run_005e::creature_sounds_pick(Ptr<CreatureSounds>, i32) -> u32),
+        entry!(0x005f_0ac0, run_005e::creature_sounds_list(Ptr<CreatureSounds>, i32) -> u32),
     ]
 }
 

@@ -1,18 +1,19 @@
 //! The anonymous `run_` units of `fallout_shared` from `005e0830` to `005e9590` (batch forms-033):
 //! the array and script-variable helpers, the body-part and idle-marker classes, the note reader
-//! and writer, the `BSSimpleArray` resize helpers and the IK entry movers.
+//! and writer, the `BSSimpleArray` resize helpers and the IK entry movers; and from `005f0040` to
+//! `005f0ac0`: the voice type class and the creature sounds class.
 //!
 //! **Native.** The exe's order of reads, stores and calls stays. Called with `typed_call!`: the
 //! leaves (the list walkers, the word getters, the flag tests), this family's own members where a
 //! function calls another of the batch, and the C runtime's allocator. Called by address: every
 //! function outside the typed families (the form's load and save helpers, the string members, the
-//! vtable slots the game overrides) and [`super::FAMILY`]'s overridable `005e3630`, which JIP LN
-//! NVSE wraps.
+//! vtable slots the game overrides).
 //!
 //! **Which thread.** Main and the loaders' threads. Floats: a double goes through the x87's load
 //! and store (`x87_load64`; a signalling NaN comes out quiet), and there is no float arithmetic.
 
 use super::FAMILY;
+use crate::image;
 use engine_core::abi::RetVal;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_load64;
@@ -209,128 +210,18 @@ pub fn script_variable_differs(e: &mut Engine, this: Ptr, other: u32) -> bool {
         .bool()
 }
 
-/// `"*.wav"` and `"*.ogg"`, the sound picker's patterns.
-const WAV_PATTERN: u32 = 0x0104_51c4;
-const OGG_PATTERN: u32 = 0x0104_51bc;
-/// The string copy and append (cdecl: destination, size, source).
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
-/// `FileFinder::BuildFileList` (pattern, buffer, 8, 0) and the archive's find (pattern, buffer, 8).
-const FILE_FINDER_BUILD_FILE_LIST: u32 = 0x00af_e420;
-const ARCHIVE_FIND: u32 = 0x00af_7400;
-/// A file list's entry count (`this` in `ECX`).
-const LIST_COUNT: u32 = 0x005a_e380;
-/// The random index, the name hash and its redraw, the list's clear and delete.
-const RANDOM_INDEX: u32 = 0x0048_7f50;
-const NAME_HASH: u32 = 0x00ae_9d80;
-const REDRAW_INDEX: u32 = 0x005a_00a0;
+/// The list's clear and its deleting destructor (`RET 4`: the flags).
 const LIST_CLEAR: u32 = 0x0047_0470;
 const LIST_DELETE: u32 = 0x0047_02f0;
 /// `operator delete`.
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// The file-lists flag, the ten remembered name hashes, their choices and the slot.
+/// The file-lists flag.
 const USE_FILE_LISTS_FLAG: u32 = 0x011a_cdf9;
-const RECENT_HASHES: u32 = 0x011c_af04;
-const RECENT_CHOICES: u32 = 0x011c_af2c;
-const RECENT_SLOT: u32 = 0x011c_af36;
 /// The three words the body part's block copies to +0x2C and +0x38.
 const DEFAULT_TRIPLE: u32 = 0x011f_426c;
 /// `BGSBodyPart`'s and `TESModelPSA`'s vtables (by their RTTI).
 const BGS_BODY_PART_VTABLE: u32 = 0x0104_5404;
 const TES_MODEL_PSA_VTABLE: u32 = 0x0104_540c;
-
-/// The low byte of a word, as a byte store keeps it.
-#[allow(clippy::cast_possible_truncation)]
-fn low_byte(word: u32) -> u8 {
-    word as u8
-}
-
-// Typed from 005e3630
-/// Picks a sound file for the name buffer at `path` (`char[0x104]`, written back) and answers
-/// whether one was found. Without the file-lists flag: the archive's find for `path` + `"*.wav"`
-/// (the found name copied back). With it: the file list of `"*.ogg"` (of `"*.wav"` when empty), a
-/// random entry redrawn while it is the choice remembered for the path's name hash, the pair
-/// remembered in the slot (`011caf36`), the entry's name copied back, every entry's name freed,
-/// and the list cleared and deleted.
-pub fn pick_sound_file(e: &mut Engine, path: Ptr) -> bool {
-    e.with_stack(0x318, |e, locals| {
-        let wav = locals.addr();
-        let base = locals.addr() + 0x108;
-        let ogg = locals.addr() + 0x210;
-        e.call(STRING_COPY, &args![wav, 0x104u32, path]);
-        e.call(STRING_COPY, &args![base, 0x104u32, path]);
-        e.call(STRING_APPEND, &args![wav, 0x104u32, WAV_PATTERN]);
-        e.call(STRING_COPY, &args![ogg, 0x104u32, path]);
-        e.call(STRING_APPEND, &args![ogg, 0x104u32, OGG_PATTERN]);
-        if typed_call!(FAMILY, 0x005e_39a0, use_file_lists(e)) == 0 {
-            let found = e.call(ARCHIVE_FIND, &args![wav, base, 8u32]).u8();
-            if found != 0 {
-                e.call(STRING_COPY, &args![path, 0x104u32, base]);
-            }
-            return found != 0;
-        }
-        let mut list = e
-            .call(FILE_FINDER_BUILD_FILE_LIST, &args![ogg, base, 8u32, 0u32])
-            .u32();
-        if list == 0 {
-            list = e
-                .call(FILE_FINDER_BUILD_FILE_LIST, &args![wav, base, 8u32, 0u32])
-                .u32();
-        }
-        if list == 0 {
-            return false;
-        }
-        let count = e.call(LIST_COUNT, &args![list]).u32();
-        if count == 0 {
-            e.call(LIST_DELETE, &args![list, 1u32]);
-            return false;
-        }
-        let mut choice = e.call(RANDOM_INDEX, &args![]).u32() % count;
-        if count > 1 {
-            let hash = e.call(NAME_HASH, &args![path]).u32();
-            let mut index = 0u32;
-            while index < 10 {
-                if e.mem
-                    .u32(RECENT_HASHES.wrapping_add(4u32.wrapping_mul(index)))
-                    == hash
-                {
-                    let remembered = i32::from(e.mem.i8(RECENT_CHOICES + index)) as u32;
-                    while choice == remembered {
-                        choice = e.call(REDRAW_INDEX, &args![count]).u32();
-                    }
-                    break;
-                }
-                index += 1;
-            }
-            let slot = i32::from(e.mem.i8(RECENT_SLOT));
-            let at = RECENT_HASHES.wrapping_add(slot.wrapping_mul(4) as u32);
-            e.mem.set_u32(at, hash);
-            e.mem
-                .set_u8(RECENT_CHOICES.wrapping_add(slot as u32), low_byte(choice));
-            let slot = i32::from(e.mem.i8(RECENT_SLOT));
-            e.mem.set_u8(RECENT_SLOT, low_byte((slot % 10) as u32));
-        }
-        let mut node = list;
-        while node != 0 {
-            let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
-            if e.mem.u32(item) != 0 {
-                if choice == 0 {
-                    let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
-                    let name = e.mem.u32(item);
-                    e.call(STRING_COPY, &args![path, 0x104u32, name]);
-                }
-                let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
-                let name = e.mem.u32(item);
-                e.call(OPERATOR_DELETE, &args![name]);
-            }
-            choice = choice.wrapping_sub(1);
-            node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
-        }
-        e.call(LIST_CLEAR, &args![list]);
-        e.call(LIST_DELETE, &args![list, 1u32]);
-        true
-    })
-}
 
 // Typed from 005e39a0
 /// The byte flag at `011acdf9`: whether the sound picker uses file lists.
@@ -854,7 +745,7 @@ pub fn idle_marker_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         e.call(OPERATOR_DELETE, &args![old]);
                     }
                     let count = u32::from(e.mem.u8(base.wrapping_add(0x35)));
-                    let size = count.checked_mul(4).unwrap_or(0xffff_ffff);
+                    let size = count.saturating_mul(4);
                     let array = e.call(ALLOCATE, &args![size]).u32();
                     e.mem.set_u32(base.wrapping_add(0x38), array);
                     let bytes = u32::from(e.mem.u8(base.wrapping_add(0x35))) << 2;
@@ -1551,7 +1442,7 @@ fn place_each(
     elements: u32,
     count: u32,
     size: u32,
-    construct: fn(&mut Engine, Ptr) -> Ptr,
+    make_element: fn(&mut Engine, Ptr) -> Ptr,
 ) {
     let mut i = 0u32;
     while i < count {
@@ -1562,7 +1453,7 @@ fn place_each(
             )
             .u32();
         if place != 0 {
-            construct(e, Ptr::new(place));
+            make_element(e, Ptr::new(place));
         }
         i = i.wrapping_add(1);
     }
@@ -1913,4 +1804,473 @@ pub fn set_challenge_flag(e: &mut Engine, this: Ptr, set: u8) {
     let flags = e.mem.u16(this.addr() + 0x5c);
     let flags = if set == 0 { flags & 0xfffb } else { flags | 4 };
     e.mem.set_u16(this.addr() + 0x5c, flags);
+}
+
+/// The voice type's editor ID string at +0x1C (PC layout), and the empty string it answers
+/// when unset.
+const VOICE_EDITOR_ID: u32 = 0x1c;
+const EMPTY_EDITOR_ID: u32 = 0x0101_1584;
+/// The editor ID setters and getters: the string assign (`004037f0`), the text getter
+/// (`00559450`) and the string destructor (`004037d0`).
+const STRING_ASSIGN: u32 = 0x0040_37f0;
+const STRING_DESTRUCT: u32 = 0x0040_37d0;
+/// `BGSVoiceType`'s vtable (by its RTTI).
+const VOICE_TYPE_VTABLE: u32 = 0x0104_733c;
+/// The cast `005f02a0` and `005f02f0` do (`01186318`, `.?AVBGSVoiceType@@`).
+const VOICE_TYPE_TYPE: u32 = 0x0118_6318;
+/// The file's form type and chunk readers, and the form's load.
+const FILE_GET_FORM_TYPE: u32 = 0x0047_2660;
+const FORM_LOAD_FORM: u32 = 0x0048_5110;
+const FILE_GET_CHUNK: u32 = 0x0047_26b0;
+const FILE_NEXT_CHUNK: u32 = 0x0047_26f0;
+const FILE_CHUNK_SIZE: u32 = 0x0040_1660;
+const FILE_GET_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
+/// The chunk tags of a voice type.
+const SIG_EDID: u32 = 0x4449_4445;
+const SIG_OBND: u32 = 0x444e_424f;
+const SIG_DNAM: u32 = 0x4d41_4e44;
+/// `00401500`: whether the file's words are swapped.
+const SWAPPED: u32 = 0x0040_1500;
+/// The record writer's helpers: the form's start and close, the chunk data and the word
+/// chunk.
+const ADD_CHUNK_DATA: u32 = 0x0048_5990;
+/// The chunk writer's tags.
+const CHUNK_CSDT: u32 = 0x5444_5343;
+const CHUNK_CSDI: u32 = 0x4944_5343;
+const CHUNK_CSDC: u32 = 0x4344_5343;
+
+// Typed from 005f0380
+/// A forwarder: hands `this` to `005f0820`.
+pub fn voice_type_forward(e: &mut Engine, this: Ptr<CreatureSounds>) {
+    typed_call!(FAMILY, 0x005f_0820, creature_sounds_clear_all(e, this));
+}
+
+// Typed from 005f0040
+/// `BGSVoiceType`'s vtable slot 0x134: assigns `id` to the editor ID string (`004037f0` with
+/// `id` and 0). Answers true.
+pub fn voice_type_set_editor_id(e: &mut Engine, this: Ptr, id: Ptr) -> bool {
+    e.call(
+        STRING_ASSIGN,
+        &args![this.byte_add(VOICE_EDITOR_ID), id, 0u32],
+    );
+    true
+}
+
+// Typed from 005f0060
+/// `BGSVoiceType`'s vtable slot 0x130: the editor ID string's text (`00559450`, asked again
+/// for the answer), or the empty string at `01011584` when it is null.
+pub fn voice_type_editor_id(e: &mut Engine, this: Ptr) -> u32 {
+    let text = this.byte_add(VOICE_EDITOR_ID);
+    if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, text)) == 0 {
+        EMPTY_EDITOR_ID
+    } else {
+        typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, text))
+    }
+}
+
+// Typed from 005f00d0
+/// `BGSVoiceType`'s destructor body: its vtable, `00483710` on `this`, the editor ID string
+/// destroyed and the `TESForm` base.
+pub fn voice_type_destruct(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), VOICE_TYPE_VTABLE);
+    e.call(0x0048_3710, &args![this]);
+    e.call(STRING_DESTRUCT, &args![this.byte_add(VOICE_EDITOR_ID)]);
+    e.call(TES_FORM_DESTRUCT, &args![this]);
+}
+
+// Typed from 005f00a0
+/// `BGSVoiceType`'s scalar deleting destructor: its destructor body, then `operator delete` on
+/// bit 0 of `flags`. Answers `this`.
+pub fn voice_type_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x005f_00d0, voice_type_destruct(e, this));
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 005f01a0
+/// `BGSVoiceType`'s `Load` (vtable slot 0x20): false unless the record is type 0x5D. Otherwise
+/// the form loaded, then every chunk: `EDID` into a stack buffer of the chunk's size (at most
+/// 0x200 bytes) given to vtable slot 0x134, `OBND` to vtable slot 0xE0 with the file, `DNAM`
+/// one byte into +0x18. Answers true.
+pub fn voice_type_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if e.call(FILE_GET_FORM_TYPE, &args![file]).u32() != 0x5d {
+        return false;
+    }
+    e.call(FORM_LOAD_FORM, &args![this, file]);
+    loop {
+        let chunk = e.call(FILE_GET_CHUNK, &args![file]).u32();
+        if chunk == 0 {
+            break;
+        }
+        match chunk {
+            SIG_EDID => {
+                let size = e.call(FILE_CHUNK_SIZE, &args![file]).u32();
+                e.with_stack(size, |e, buffer| {
+                    e.call(FILE_GET_CHUNK_DATA_SIZED, &args![file, buffer, 0x200u32]);
+                    e.vcall(this.addr(), 0x134, &args![buffer]);
+                });
+            }
+            SIG_OBND => {
+                e.vcall(this.addr(), 0xe0, &args![file]);
+            }
+            SIG_DNAM => {
+                e.call(
+                    FILE_GET_CHUNK_DATA_SIZED,
+                    &args![file, this.byte_add(0x18), 1u32],
+                );
+            }
+            _ => {}
+        }
+        if !e.call(FILE_NEXT_CHUNK, &args![file]).bool() {
+            break;
+        }
+    }
+    true
+}
+
+// Typed from 005f0360
+/// Clears 0x58 bytes at `this` (`00403d30`). Answers `this`.
+pub fn clear_0x58(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(FILL_MEMORY, &args![this, 0u32, 0x58u32]);
+    this
+}
+
+// Typed from 005f0140
+/// `BGSVoiceType`'s record writer: the form started, the byte at +0x18 as `DNAM` (with
+/// `00483710` run on it before and after when the file is swapped), then the form closed.
+pub fn voice_type_write(e: &mut Engine, this: Ptr) {
+    let data = this.addr() + 0x18;
+    e.call(START_FORM, &args![this]);
+    if e.call(SWAPPED, &args![]).bool() {
+        e.call(0x0048_3710, &args![data]);
+    }
+    e.call(ADD_CHUNK_DATA, &args![SIG_DNAM, data, 1u32]);
+    if e.call(SWAPPED, &args![]).bool() {
+        e.call(0x0048_3710, &args![data]);
+    }
+    e.call(CLOSE_FORM, &args![this]);
+}
+
+// Typed from 005f02a0
+/// `BGSVoiceType`'s copy (the source form): nothing when the source cast fails; otherwise the
+/// byte at +0x18 and `TESForm::CopyAllComponents` with the uncast source.
+pub fn voice_type_copy(e: &mut Engine, this: Ptr, source: u32) {
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![source, 0u32, CAST_SOURCE, VOICE_TYPE_TYPE, 0u32],
+        )
+        .u32();
+    if other == 0 {
+        return;
+    }
+    let byte = e.mem.u8(other + 0x18);
+    e.mem.set_u8(this.addr() + 0x18, byte);
+    e.call(COPY_ALL_COMPONENTS, &args![this, source]);
+}
+
+// Typed from 005f02f0
+/// `BGSVoiceType`'s compare (the other form; true when they differ): true when the cast fails
+/// or the bytes at +0x18 differ, otherwise `TESForm::CompareAllComponents`.
+pub fn voice_type_compare(e: &mut Engine, this: Ptr, form: u32) -> bool {
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![form, 0u32, CAST_SOURCE, VOICE_TYPE_TYPE, 0u32],
+        )
+        .u32();
+    if other == 0 {
+        return true;
+    }
+    if e.mem.i8(this.addr() + 0x18) != e.mem.i8(other + 0x18) {
+        return true;
+    }
+    e.call(COMPARE_ALL_COMPONENTS, &args![this, other]).bool()
+}
+
+// Typed from 005f03a0
+/// `CreatureSounds`' chunk writer: for each sound type 0 to 0x15 whose list is set and not
+/// empty, the type as `CSDT`, then for each item up to an empty node the sound's form id (0
+/// without a sound) as `CSDI` and the chance byte at +4 as `CSDC`.
+pub fn creature_sounds_write(e: &mut Engine, this: Ptr<CreatureSounds>) {
+    let mut kind = 0i32;
+    while kind < 0x16 {
+        let mut node = typed_call!(FAMILY, 0x005f_0ac0, creature_sounds_list(e, this, kind));
+        if node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+            e.call(WRITE_WORD_CHUNK, &args![CHUNK_CSDT, kind]);
+            while node != 0
+                && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
+            {
+                let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+                let sound = e.mem.u32(slot);
+                let mut id = 0u32;
+                let form = e.mem.u32(sound);
+                if form != 0 {
+                    id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form));
+                }
+                e.call(WRITE_WORD_CHUNK, &args![CHUNK_CSDI, id]);
+                let chance = e.mem.u8(sound + 4);
+                e.call(WRITE_BYTE_CHUNK, &args![CHUNK_CSDC, u32::from(chance)]);
+                node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+            }
+        }
+        kind += 1;
+    }
+}
+
+image! {
+    /// `CreatureSounds` (Xbox PDB), 0x58 bytes: 22 list pointers, one per sound type; type `t`
+    /// is the word at `+4 * t`.
+    pub struct CreatureSounds / CreatureSoundsImage: 0x58 {
+        0x00 p_sound_list_array: [u32; 0x16],
+    }
+
+    /// `CREATURE_SOUND` (Xbox PDB), 8 bytes.
+    pub struct CreatureSound / CreatureSoundImage: 0x08 {
+        0x00 p_sound: u32,
+        0x04 i_chance: u8,
+    }
+}
+
+/// Number of sound types (`CreatureSounds::pSoundListArray`, Xbox PDB).
+const SOUND_TYPE_COUNT: i32 = 0x16;
+/// `00401000` / `00401030`: allocate / free (`cdecl`).
+const ALLOCATE_BLOCK: u32 = 0x0040_1000;
+const FREE_BLOCK: u32 = 0x0040_1030;
+/// The list's calls: its constructor, the head's removal (`0063f7b0`) and its deleting
+/// destructor (`004702f0`, `RET 4`: the flags).
+const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+/// The insert before a node and the append after one (`RET 4`: the item's address).
+const LIST_INSERT_BEFORE: u32 = 0x005a_e3d0;
+const LIST_APPEND: u32 = 0x0090_5820;
+/// `00487f50`: a random number.
+const RANDOM: u32 = 0x0048_7f50;
+
+/// The address of sound type `kind`'s list pointer (no bounds check, as the exe indexes it).
+fn list_slot(this: Ptr<CreatureSounds>, kind: i32) -> u32 {
+    this.addr().wrapping_add((kind as u32).wrapping_mul(4))
+}
+
+// Typed from 005f0ac0
+/// The list of sound type `kind`, or null when `kind` is outside `0..0x16` (signed).
+pub fn creature_sounds_list(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) -> u32 {
+    let mut list = 0;
+    if (0..SOUND_TYPE_COUNT).contains(&kind) {
+        list = e.mem.u32(list_slot(this, kind));
+    }
+    list
+}
+
+// Typed from 005f0860
+/// Empties sound type `kind`: while its list (`005f0ac0`, read once) is not empty, frees the
+/// head item's `CREATURE_SOUND` (`00401030`) and removes the head (`0063f7b0`). Then deletes the
+/// list itself when there is one (`004702f0` with 1; the slot is read without a bounds check)
+/// and clears the slot.
+pub fn creature_sounds_clear_type(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) {
+    let list = typed_call!(FAMILY, 0x005f_0ac0, creature_sounds_list(e, this, kind));
+    while list != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
+        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
+        let sound = e.mem.u32(item);
+        e.call(FREE_BLOCK, &args![sound]);
+        e.call(LIST_REMOVE_HEAD, &args![list]);
+    }
+    let slot = list_slot(this, kind);
+    let owned = e.mem.u32(slot);
+    if owned != 0 {
+        e.call(LIST_DELETE, &args![owned, 1u32]);
+    }
+    e.mem.set_u32(slot, 0);
+}
+
+// Typed from 005f0820
+/// Empties every sound type, 0 to 0x15 (`005f0860`; the counter is a signed byte).
+pub fn creature_sounds_clear_all(e: &mut Engine, this: Ptr<CreatureSounds>) {
+    let mut kind: i8 = 0;
+    while i32::from(kind) < SOUND_TYPE_COUNT {
+        typed_call!(
+            FAMILY,
+            0x005f_0860,
+            creature_sounds_clear_type(e, this, i32::from(kind))
+        );
+        kind = kind.wrapping_add(1);
+    }
+}
+
+// Typed from 005f0900
+/// Adds a `CREATURE_SOUND` to type `kind`'s list, kept in ascending chance order (`RET 8`: the
+/// sound, the type). Nothing for a null sound or a type outside `0..0x16`. A missing list is
+/// made (8 bytes, `00401000`, constructed by `0096a2d0` unless the allocation failed). The walk
+/// stops at the first node that is empty or whose item's chance is above the new one's; the
+/// sound (from its stack slot) is inserted before that node (`005ae3d0`), or, when the walk ran
+/// off the end, appended after the last node (`00905820`) if there was one.
+pub fn creature_sounds_add(
+    e: &mut Engine,
+    this: Ptr<CreatureSounds>,
+    sound: Ptr<CreatureSound>,
+    kind: i32,
+) {
+    if sound.is_null() || !(0..SOUND_TYPE_COUNT).contains(&kind) {
+        return;
+    }
+    if e.mem.u32(list_slot(this, kind)) == 0 {
+        let block = e.call(ALLOCATE_BLOCK, &args![8u32]).u32();
+        let list = if block != 0 {
+            e.call(LIST_CONSTRUCT, &args![block]).u32()
+        } else {
+            0
+        };
+        e.mem.set_u32(list_slot(this, kind), list);
+    }
+    let mut node = typed_call!(FAMILY, 0x005f_0ac0, creature_sounds_list(e, this, kind));
+    let mut previous = 0;
+    while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let chance = e.get(
+            Ptr::<CreatureSound>::new(e.mem.u32(item)),
+            CreatureSound::i_chance,
+        );
+        if chance > e.get(sound, CreatureSound::i_chance) {
+            break;
+        }
+        previous = node;
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+    }
+    e.with_stack(4, |e, argument| {
+        e.mem.set_u32(argument.addr(), sound.addr());
+        if node != 0 {
+            e.call(LIST_INSERT_BEFORE, &args![node, argument]);
+        } else if previous != 0 {
+            e.call(LIST_APPEND, &args![previous, argument]);
+        }
+    });
+}
+
+// Typed from 005f0a30
+/// Picks a sound of type `kind` (`RET 4`). Walks the list (`005f0ac0`) until a node is empty or
+/// a sound is picked; for each item with a sound, a random number (`00487f50`) modulo 100 below
+/// the item's chance picks that sound. Answers the `TESSound` pointer or null.
+pub fn creature_sounds_pick(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) -> u32 {
+    let mut picked = 0;
+    let mut node = typed_call!(FAMILY, 0x005f_0ac0, creature_sounds_list(e, this, kind));
+    while node != 0
+        && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
+        && picked == 0
+    {
+        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let creature_sound = Ptr::<CreatureSound>::new(e.mem.u32(item));
+        if e.get(creature_sound, CreatureSound::p_sound) != 0 {
+            let roll = e.call(RANDOM, &args![]).u32();
+            if roll % 100 < u32::from(e.get(creature_sound, CreatureSound::i_chance)) {
+                picked = e.get(creature_sound, CreatureSound::p_sound);
+            }
+        }
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+    }
+    picked
+}
+
+// Typed from 005f0640
+/// Copies `other` into `this`: every type emptied (`005f0820`), then, with another, for each
+/// type 0 to 0x15 (a signed byte counter) each of its items up to an empty node: a new 8-byte
+/// block (`00401000`) filled from the item (`005f07f0`) and added to this one's list
+/// (`005f0900`).
+pub fn creature_sounds_copy(e: &mut Engine, this: Ptr<CreatureSounds>, other: u32) {
+    typed_call!(FAMILY, 0x005f_0820, creature_sounds_clear_all(e, this));
+    if other == 0 {
+        return;
+    }
+    let mut kind: i8 = 0;
+    while i32::from(kind) < SOUND_TYPE_COUNT {
+        let mut node = typed_call!(
+            FAMILY,
+            0x005f_0ac0,
+            creature_sounds_list(e, Ptr::new(other), i32::from(kind))
+        );
+        while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+            let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+            let sound = e.mem.u32(item);
+            let block = e.call(ALLOCATE_BLOCK, &args![8u32]).u32();
+            typed_call!(
+                FAMILY,
+                0x005f_07f0,
+                creature_sound_copy(e, Ptr::new(block), Ptr::new(sound))
+            );
+            typed_call!(
+                FAMILY,
+                0x005f_0900,
+                creature_sounds_add(e, this, Ptr::new(block), i32::from(kind))
+            );
+            node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+        }
+        kind = kind.wrapping_add(1);
+    }
+}
+
+// Typed from 005f06f0
+/// Whether `other` differs (`RET 4`: the other): true without one; then for each type 0 to
+/// 0x15 the two lists side by side while both nodes are set and not empty: true when the items'
+/// chance bytes (+4) or sounds (+0) differ; true when either walk stopped on a node that is
+/// still set. False when every type matches.
+pub fn creature_sounds_compare(e: &mut Engine, this: Ptr<CreatureSounds>, other: u32) -> bool {
+    if other == 0 {
+        return true;
+    }
+    let mut kind: i8 = 0;
+    while i32::from(kind) < SOUND_TYPE_COUNT {
+        let mut mine = typed_call!(
+            FAMILY,
+            0x005f_0ac0,
+            creature_sounds_list(e, this, i32::from(kind))
+        );
+        let mut theirs = typed_call!(
+            FAMILY,
+            0x005f_0ac0,
+            creature_sounds_list(e, Ptr::new(other), i32::from(kind))
+        );
+        while mine != 0
+            && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, mine))
+            && theirs != 0
+            && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, theirs))
+        {
+            let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, mine));
+            let my_sound = Ptr::<CreatureSound>::new(e.mem.u32(slot));
+            let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, theirs));
+            let their_sound = Ptr::<CreatureSound>::new(e.mem.u32(slot));
+            if e.get(my_sound, CreatureSound::i_chance)
+                != e.get(their_sound, CreatureSound::i_chance)
+            {
+                return true;
+            }
+            if e.get(my_sound, CreatureSound::p_sound) != e.get(their_sound, CreatureSound::p_sound)
+            {
+                return true;
+            }
+            mine = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, mine));
+            theirs = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, theirs));
+        }
+        if mine != 0 || theirs != 0 {
+            return true;
+        }
+        kind = kind.wrapping_add(1);
+    }
+    false
+}
+
+// Typed from 005f07f0
+/// Copies a `CREATURE_SOUND` (`cdecl`: destination, source): the sound (+0) and the chance
+/// byte (+4), only when both are set.
+pub fn creature_sound_copy(
+    e: &mut Engine,
+    destination: Ptr<CreatureSound>,
+    source: Ptr<CreatureSound>,
+) {
+    if destination.is_null() || source.is_null() {
+        return;
+    }
+    let sound = e.get(source, CreatureSound::p_sound);
+    e.set(destination, CreatureSound::p_sound, sound);
+    let chance = e.get(source, CreatureSound::i_chance);
+    e.set(destination, CreatureSound::i_chance, chance);
 }
