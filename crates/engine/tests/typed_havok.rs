@@ -16843,11 +16843,15 @@ fn hf_collide(e: &mut Engine, c: &Case) -> Vec<u32> {
         }
     }
     let count = if c.word(1) & 1 != 0 { 2 } else { 1 };
-    // The sphere's x and z: the swept floats, or exactly on the grid's edge (index 9 of 10).
+    // The sphere's x and z: the swept floats, exactly on the grid's edge (index 9 of 10), or
+    // fractions that separate the plane's two triangles and sum past one.
     let (x, z) = match c.word(4) {
         1 => (9.5f32, 5.5f32),
         2 => (3.5, 9.5),
         3 => (9.5, 9.5),
+        4 => (3.5, 5.25),
+        5 => (3.25, 5.5),
+        6 => (3.75, 5.75),
         _ => (c.f32(2), c.f32(3)),
     };
     let spheres = e.mem.alloc(0x20);
@@ -16879,7 +16883,7 @@ fn havok_hf_collide_spheres() {
         Input::Of(&[0, 1, 2, 3]),
         Input::F32Swept(0x4060_0000),
         Input::F32Swept(0x40b0_0000),
-        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
     ])
     .max_cases(200)
     .setup(hf_collide)
