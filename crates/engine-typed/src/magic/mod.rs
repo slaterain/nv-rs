@@ -39,8 +39,17 @@ pub mod ingredient_item;
 pub mod magic_target;
 pub mod magic_target_adding;
 pub mod magic_target_base;
+pub mod non_actor_magic;
+pub mod open_effect;
 pub mod projectiles;
+pub mod script_effect;
+pub mod shield_effect;
+pub mod summon_creature_effect;
+pub mod sun_damage_effect;
 pub mod telekinesis;
+pub mod telekinesis_effect;
+pub mod turn_undead_effect;
+pub mod value_modifier_effect;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(51);
@@ -73,7 +82,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(magic_target::funcs());
     all.extend(magic_target_adding::funcs());
     all.extend(magic_target_base::funcs());
+    all.extend(non_actor_magic::funcs());
+    all.extend(open_effect::funcs());
     all.extend(projectiles::funcs());
+    all.extend(script_effect::funcs());
+    all.extend(shield_effect::funcs());
+    all.extend(summon_creature_effect::funcs());
+    all.extend(sun_damage_effect::funcs());
     all.extend(telekinesis::funcs());
+    all.extend(telekinesis_effect::funcs());
+    all.extend(turn_undead_effect::funcs());
+    all.extend(value_modifier_effect::funcs());
     all
 }

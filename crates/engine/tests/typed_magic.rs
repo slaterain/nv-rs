@@ -68,6 +68,9 @@ mod active_effect;
 // The effect classes' constructors, factories and destructors.
 #[path = "typed_magic/effect_units.rs"]
 mod effect_units;
+// The effect classes' constructors and destructors.
+#[path = "typed_magic/effects.rs"]
+mod effects;
 // The magic target's base.
 #[path = "typed_magic/magic_target_base.rs"]
 mod magic_target_base;
@@ -83,6 +86,21 @@ mod fog_projectile;
 // The magic hit effects.
 #[path = "typed_magic/hit_effects.rs"]
 mod hit_effects;
-// The telekinesis listener and the Havok array headers.
+// The turn undead effect.
+#[path = "typed_magic/turn_undead.rs"]
+mod turn_undead;
+// The shield effect.
+#[path = "typed_magic/shield_effect.rs"]
+mod shield_effect;
+// The script effect.
+#[path = "typed_magic/script_effect.rs"]
+mod script_effect;
+// The sun damage effect.
+#[path = "typed_magic/sun_damage.rs"]
+mod sun_damage;
+// The telekinesis listener, the Havok array headers and the telekinesis effect.
 #[path = "typed_magic/telekinesis.rs"]
 mod telekinesis;
+// The summon creature effect.
+#[path = "typed_magic/summon_creature.rs"]
+mod summon_creature;
