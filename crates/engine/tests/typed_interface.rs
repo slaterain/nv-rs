@@ -245,10 +245,8 @@ const CALLEES: &[u32] = &[
     0x006f_48b0,
     0x006f_4930,
     0x006f_fe10,
-    0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
-    0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
     0x0070_9fd0,
@@ -308,16 +306,12 @@ const CALLEES: &[u32] = &[
     0x0072_d250,
     0x0073_0690,
     0x0073_14c0,
-    0x0073_15e0,
     0x0073_3500,
-    0x0073_acb0,
     0x0073_ad50,
     0x0073_b7e0,
     0x0074_0f30,
-    0x0075_3230,
     0x0075_3420,
     0x0075_4690,
-    0x0075_4b40,
     0x0075_4cf0,
     0x0075_77f0,
     0x0075_7b70,
@@ -326,8 +320,6 @@ const CALLEES: &[u32] = &[
     0x0075_b310,
     0x0075_b750,
     0x0075_c280,
-    0x0075_f070,
-    0x0076_17a0,
     0x0076_1a20,
     0x0076_24c0,
     0x0076_3ff0,
@@ -370,9 +362,7 @@ const CALLEES: &[u32] = &[
     0x0078_3310,
     0x0078_3440,
     0x0078_46a0,
-    0x0078_4a40,
     0x0078_4c80,
-    0x0078_8440,
     0x0078_8cc0,
     0x0078_a260,
     0x0078_d930,
@@ -382,14 +372,12 @@ const CALLEES: &[u32] = &[
     0x0079_dbb0,
     0x007a_22d0,
     0x007a_7eb0,
-    0x007a_8a10,
     0x007a_8ba0,
     0x007a_8e60,
     0x007a_a480,
     0x007a_a530,
     0x007a_a5c0,
     0x007a_a6b0,
-    0x007a_b690,
     0x007a_c1f0,
     0x007a_c730,
     0x007b_3fa0,
@@ -397,10 +385,18 @@ const CALLEES: &[u32] = &[
     0x007b_5400,
     0x007b_5520,
     0x007b_6fb0,
-    0x007b_7400,
-    0x007b_7570,
     0x007b_8d30,
-    0x007b_bcf0,
+    0x0071_48c0,
+    0x0045_c670,
+    0x008d_80e0,
+    0x00c4_f270,
+    0x007f_d640,
+    0x004a_0fd0,
+    0x00b6_bee0,
+    0x00b6_c0d0,
+    0x00c4_f2d0,
+    0x0045_0b80,
+    0x0043_c490,
     0x007b_fb30,
     0x007b_fc30,
     0x007c_01b0,
@@ -1345,7 +1341,7 @@ fn fn_00704690_diff() {
         0x0070_4690,
         interface::interface_cpp::fn_00704690(u32)
     ))
-    .in_arena(&[Arg::Word], CALLEES, &[])
+    .in_arena(&[Arg::Word], CALLEES, &[0x007b_7890])
     .run()
     .assert_same();
 }
@@ -3197,7 +3193,7 @@ fn fn_00709b20_diff() {
         0x0070_9b20,
         interface::interface_cpp_p2::fn_00709b20()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_after_without(&[], CALLEES, &[], &[0x0070_9ac0], quiet_increment_setup)
     .run()
     .assert_same();
 }
@@ -5166,6 +5162,17 @@ const ALLOCATOR_VARIANTS: [u32; 2] = [0, 1];
 fn put_allocator(e: &mut Engine, variant: u32) {
     if variant == 1 {
         e.register_double(0x0040_1000, |_, _| Ret::default());
+    } else {
+        // A block of mapped memory per request: the arena stand-in's answer is a small number,
+        // and a menu constructor writes its whole 0x4014 bytes at the block it is given.
+        const BLOCK: u32 = 0x0600_0000;
+        e.map(BLOCK, 0x10_0000);
+        let next = std::cell::Cell::new(BLOCK);
+        e.register_double(0x0040_1000, move |_, words| {
+            let at = next.get();
+            next.set(at + (words[0].wrapping_add(0xf) & !0xf));
+            at.into_ret()
+        });
     }
 }
 
@@ -6736,6 +6743,10 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
         (0x0079_d330, "interface"),
+        (0x007b_800e, "interface"),
+        (0x007b_d47d, "interface"),
+        (0x007b_d4a0, "interface"),
+        (0x007b_d4dd, "interface"),
         (0x007e_0c1f, "interface"),
         (0x00a7_d7c3, "nimain"),
         (0x0040_6720, "magic"),
@@ -11864,6 +11875,1373 @@ fn map_menu_fn_007a19a0_diff() {
         interface::map_menu_p3::fn_007a19a0(Ptr, u32)
     ))
     .in_map_world(&[Arg::Object, Arg::Object], &[0], 200)
+    .run()
+    .assert_same();
+}
+
+// ---- interface_ranges: the unnamed run_* ranges of the interface unit --------------------------
+
+/// The callees of [`interface::interface_ranges`]' natives: a logging stand-in in these tests.
+const RANGES_CALLEES: &[u32] = &[
+    0x00401030, 0x00408a80, 0x00414430, 0x004459e0, 0x00458080, 0x0045a5e0, 0x0045cec0, 0x0045cfb0,
+    0x00481090, 0x004839c0, 0x0048f200, 0x004bddd0, 0x004bf220, 0x004bf4b0, 0x004c69f0, 0x004de490,
+    0x004ede70, 0x00575610, 0x0057bd10, 0x005ae3d0, 0x005f36f0, 0x0066b0d0, 0x006d2c40, 0x006ffe10,
+    0x00759f20, 0x007613f0, 0x00761470, 0x007642f0, 0x0076bda0, 0x00786bb0, 0x0078b9b0, 0x007ab7c0,
+    0x007ab9a0, 0x007e6320, 0x007fad10, 0x0083e590, 0x008454f0, 0x0096afc0, 0x00a00940, 0x00ec43fb,
+    0x00ec5fce, 0x00ec782f,
+];
+
+#[test]
+fn ranges_fn_007001f0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_01f0, interface::interface_ranges::fn_007001f0(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700270_diff() {
+    Diff::new(engine_core::entry!(0x0070_0270, interface::interface_ranges::fn_00700270(Ptr, u32) -> bool))
+        .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007002a0_diff() {
+    Diff::new(engine_core::entry!(0x0070_02a0, interface::interface_ranges::fn_007002a0(Ptr, u32) -> bool))
+        .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007002d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_02d0, interface::interface_ranges::fn_007002d0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[0x0070_0560])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700300_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_0300, interface::interface_ranges::fn_00700300(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700480_diff() {
+    Diff::new(engine_core::entry!(0x0070_0480, interface::interface_ranges::fn_00700480(Ptr, u32, u32) -> Ptr))
+        .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], RANGES_CALLEES, &[0x0070_0560])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007004b0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_04b0, interface::interface_ranges::fn_007004b0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_04e0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007004e0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_04e0,
+        interface::interface_ranges::fn_007004e0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700500_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_0500,
+        interface::interface_ranges::fn_00700500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700530_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_0530, interface::interface_ranges::fn_00700530(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_0500])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700560_diff() {
+    Diff::new(engine_core::entry!(0x0070_0560, interface::interface_ranges::fn_00700560(Ptr, u16, u16) -> Ptr))
+        .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007005d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_05d0, interface::interface_ranges::fn_007005d0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00700650_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_0650,
+        interface::interface_ranges::fn_00700650(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00701500_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1500,
+        interface::interface_ranges::fn_00701500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00701520_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1520,
+        interface::interface_ranges::fn_00701520(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007021b0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_21b0, interface::interface_ranges::fn_007021b0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Object, Arg::Word], RANGES_CALLEES, &[0x0070_2220])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00702220_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_2220,
+        interface::interface_ranges::fn_00702220(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704370_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_4370, interface::interface_ranges::fn_00704370(Ptr) -> u32),
+    )
+    .in_arena_unignored(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007043c0_diff() {
+    Diff::new(engine_core::entry!(0x0070_43c0, interface::interface_ranges::fn_007043c0() -> bool))
+        .in_arena(&[], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_007043d0_diff() {
+    Diff::new(engine_core::entry!(0x0070_43d0, interface::interface_ranges::fn_007043d0() -> u8))
+        .in_arena(&[], RANGES_CALLEES, &[0x0070_4400])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704400_diff() {
+    Diff::new(engine_core::entry!(0x0070_4400, interface::interface_ranges::fn_00704400() -> u8))
+        .in_arena(&[], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704420_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4420,
+        interface::interface_ranges::fn_00704420(u8)
+    ))
+    .in_arena(&[Arg::Byte], RANGES_CALLEES, &[0x0070_4450])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704450_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4450,
+        interface::interface_ranges::fn_00704450(u8)
+    ))
+    .in_arena(&[Arg::Byte], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00704470_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_4470,
+        interface::interface_ranges::fn_00704470(u32)
+    ))
+    .in_arena(&[Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00705fc0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_5fc0, interface::interface_ranges::fn_00705fc0(Ptr, u32) -> u32),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00706060_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_6060, interface::interface_ranges::fn_00706060(Ptr) -> f32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007060a0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_60a0, interface::interface_ranges::fn_007060a0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[0x0070_60d0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007060d0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_60d0,
+        interface::interface_ranges::fn_007060d0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00709f00_diff() {
+    Diff::new(engine_core::entry!(0x0070_9f00, interface::interface_ranges::fn_00709f00(Ptr, u32, u8) -> Ptr))
+        .in_arena(&[Arg::Object, Arg::Word, Arg::Byte], RANGES_CALLEES, &[])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ranges_fn_00709f80_diff() {
+    Diff::new(
+        engine_core::entry!(0x0070_9f80, interface::interface_ranges::fn_00709f80(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0072ce90_diff() {
+    Diff::new(engine_core::entry!(
+        0x0072_ce90,
+        interface::interface_ranges::fn_0072ce90(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007315e0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_15e0, interface::interface_ranges::fn_007315e0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[0x0073_16d0, 0x0073_16f0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007316d0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_16d0, interface::interface_ranges::fn_007316d0(Ptr) -> u32),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007316f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0073_16f0,
+        interface::interface_ranges::fn_007316f0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073ac90_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_ac90, interface::interface_ranges::fn_0073ac90(Ptr) -> u32),
+    )
+    .in_arena_unignored(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073acb0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_acb0, interface::interface_ranges::fn_0073acb0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0073b6e0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0073_b6e0, interface::interface_ranges::fn_0073b6e0(u32, u32) -> i32),
+    )
+    .in_arena(&[Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00753230_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_3230, interface::interface_ranges::fn_00753230(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00754b40_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_4b40, interface::interface_ranges::fn_00754b40(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00759eb0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_9eb0, interface::interface_ranges::fn_00759eb0(Ptr, u32) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0075f070_diff() {
+    Diff::new(
+        engine_core::entry!(0x0075_f070, interface::interface_ranges::fn_0075f070(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00761630_diff() {
+    Diff::new(engine_core::entry!(
+        0x0076_1630,
+        interface::interface_ranges::fn_00761630(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Count], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007617a0_diff() {
+    Diff::new(
+        engine_core::entry!(0x0076_17a0, interface::interface_ranges::fn_007617a0(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007653f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0076_53f0,
+        interface::interface_ranges::fn_007653f0(Ptr, Ptr, u32, i32)
+    ))
+    .in_arena(
+        &[Arg::Ptr, Arg::Ptr, Arg::Code, Arg::Small],
+        RANGES_CALLEES,
+        &[],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007832a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_32a0,
+        interface::interface_ranges::fn_007832a0(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00784a40_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_4a40, interface::interface_ranges::fn_00784a40(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00788390_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_8390,
+        interface::interface_ranges::fn_00788390(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_00788440_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_8440, interface::interface_ranges::fn_00788440(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Object], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_0078d900_diff() {
+    Diff::new(
+        engine_core::entry!(0x0078_d900, interface::interface_ranges::fn_0078d900(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007a8790_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_8790,
+        interface::interface_ranges::fn_007a8790(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Code], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007a8a10_diff() {
+    Diff::new(
+        engine_core::entry!(0x007a_8a10, interface::interface_ranges::fn_007a8a10(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007ab670_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b670,
+        interface::interface_ranges::fn_007ab670(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ranges_fn_007ab690_diff() {
+    Diff::new(
+        engine_core::entry!(0x007a_b690, interface::interface_ranges::fn_007ab690(Ptr) -> Ptr),
+    )
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- repair_services_menu: the repair services menu -------------------------------------------
+
+/// The callees of [`interface::repair_services_menu`]' natives: a logging stand-in in these
+/// tests.
+const REPAIR_CALLEES: &[u32] = &[
+    0x00401000, 0x00401030, 0x00404010, 0x00406d00, 0x00406d30, 0x00406d50, 0x00408b20, 0x00410360,
+    0x00412380, 0x004126c0, 0x00418770, 0x00419970, 0x00419ad0, 0x00419f80, 0x00480d90, 0x00480db0,
+    0x00481f10, 0x004872e0, 0x004873d0, 0x0048e8a0, 0x004bcdb0, 0x004bcf00, 0x004bd510, 0x004bda70,
+    0x004bddd0, 0x004bde40, 0x004be060, 0x004be200, 0x004bf220, 0x004bfba0, 0x005ae3d0, 0x005b5e40,
+    0x0061a2d0, 0x006450f0, 0x00646360, 0x00648230, 0x0066ef20, 0x00730810, 0x007308e0, 0x007314c0,
+    0x0075a0d0, 0x00763ff0, 0x007640a0, 0x00891d70, 0x008924e0, 0x00905330, 0x00a011b0, 0x00a01230,
+    0x00a01290, 0x00a012d0, 0x00a01350, 0x00a01530, 0x00a01860, 0x00a01b00, 0x00a03c90, 0x00a03da0,
+    0x00a03eb0, 0x00a1c520, 0x00a1d910, 0x00a1dc20, 0x00a1dc70, 0x00ad7550, 0x00ad8830, 0x00ec43fb,
+    0x00ec62c0,
+];
+
+#[test]
+fn repair_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0075_4c00,
+        interface::repair_services_menu::repair_services_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7400,
+        interface::repair_services_menu::repair_services_menu_repair_services_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_74c0,
+        interface::repair_services_menu::repair_services_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_74d0,
+        interface::repair_services_menu::repair_services_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], REPAIR_CALLEES, &[0x007b_7500])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7500,
+        interface::repair_services_menu::fn_007b7500(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7570,
+        interface::repair_services_menu::repair_services_menu_create(u32) -> u32
+    ))
+    .in_arena(
+        &[Arg::Word],
+        REPAIR_CALLEES,
+        &[0x007b_7890, 0x007b_78a0, 0x007b_8b30],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_fn_007b7890_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7890,
+        interface::repair_services_menu::fn_007b7890() -> u32
+    ))
+    .in_arena(&[], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_fn_007b78a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_78a0,
+        interface::repair_services_menu::fn_007b78a0(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_78e0,
+        interface::repair_services_menu::repair_services_menu_close()
+    ))
+    .in_arena(&[], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7920,
+        interface::repair_services_menu::repair_services_menu_init_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_filter_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7b40,
+        interface::repair_services_menu::repair_services_menu_filter_func(u32) -> bool
+    ))
+    .in_arena(&[Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_compare_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7c40,
+        interface::repair_services_menu::fn_007b7c40(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7d80,
+        interface::repair_services_menu::repair_services_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena(
+        &[Arg::Ptr, Arg::Int, Arg::Word],
+        REPAIR_CALLEES,
+        &[0x007b_7f70, 0x007b_8b30, 0x007b_78e0],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7f70,
+        interface::repair_services_menu::repair_services_menu_repair_item(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_all_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_82c0,
+        interface::repair_services_menu::repair_services_menu_repair_all_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], REPAIR_CALLEES, &[0x007b_7f70])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_82f0,
+        interface::repair_services_menu::repair_services_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8ae0,
+        interface::repair_services_menu::repair_services_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8b30,
+        interface::repair_services_menu::repair_services_menu_update(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], REPAIR_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- roulette_menu: the roulette menu unit ------------------------------------------------------
+
+/// The callees of [`interface::roulette_menu`]'s natives: a logging stand-in in these tests.
+const ROULETTE_CALLEES: &[u32] = &[
+    0x00401030, 0x00406d00, 0x00406d30, 0x0043b4a0, 0x0043c490, 0x0043d410, 0x0043fa80, 0x00439ef0,
+    0x0044a670, 0x00450b80, 0x00457990, 0x0045a5e0, 0x0045bb80, 0x0045cec0, 0x0046ffb0, 0x00470470,
+    0x004702f0, 0x004a0c90, 0x004a0fd0, 0x004aae30, 0x004bc1f0, 0x0045c670, 0x00504e00, 0x00572160,
+    0x006629f0, 0x0066b0d0, 0x00700320, 0x007148c0, 0x007fd640, 0x008d80e0, 0x00944460, 0x00969b20,
+    0x00a01290, 0x00a012d0, 0x00a01350, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180,
+    0x00b6bee0, 0x00b6c0d0, 0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0, 0x00a23390, 0x00a239e0,
+    0x00408820, 0x00715d40, 0x00ec658f, 0x00a1d910, 0x00504e60, 0x00504e40, 0x00737e30, 0x00575610,
+    0x008adcf0, 0x00482720, 0x007052f0, 0x0060c9c0, 0x00481610, 0x004818e0, 0x004821a0, 0x00481680,
+    0x004037d0, 0x00406f60, 0x0047aab0, 0x0047b220, 0x00508100, 0x00456610, 0x00450f90, 0x00438170,
+    0x004381b0, 0x0063f7b0, 0x004839c0, 0x00a5d680, 0x00aa13e0, 0x00a5ecb0, 0x0047a520, 0x0048fef0,
+    0x00a6d2d0, 0x00a5c570, 0x0084d030, 0x00b5ca70, 0x007c2180, 0x00401460, 0x00fdf094, 0x00447080,
+    0x00fdf060,
+];
+
+/// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
+/// geometry arrays and the chip stack are walked as the menu walks them.
+fn put_roulette_menu(e: &mut Engine, words: &[u32]) {
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x3fe0, 3); // iNextModelIndex
+    e.mem.set_u32(menu + 0x3fe8, 0x2a); // iCurrentBet
+    e.mem.set_u32(menu + 0x3ff0, 0x64); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x64); // iMaxBet
+    e.mem.set_u32(menu + 0x4004, 7); // iResultValue
+    e.mem.set_u32(menu + 0x4008, 1); // iSpinAnimIndex
+}
+
+#[test]
+fn roulette_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f30,
+        interface::roulette_menu::roulette_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f40,
+        interface::roulette_menu::roulette_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8f70,
+        interface::roulette_menu::roulette_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], ROULETTE_CALLEES, &[0x007b_9020])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007b8fa0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_8fa0,
+        interface::roulette_menu::fn_007b8fa0(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007b9000_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9000,
+        interface::roulette_menu::fn_007b9000(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9020,
+        interface::roulette_menu::fn_007b9020(Ptr)
+    ))
+    .in_arena(&[Arg::Object], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bc820_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c820,
+        interface::roulette_menu::fn_007bc820() -> u32
+    ))
+    .in_arena(&[], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bc830_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c830,
+        interface::roulette_menu::fn_007bc830(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed00,
+        interface::roulette_menu::roulette_menu_do_enter(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed30,
+        interface::roulette_menu::roulette_menu_do_leave(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf480_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f480,
+        interface::roulette_menu::fn_007bf480(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf530_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f530,
+        interface::roulette_menu::fn_007bf530(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_fn_007bf670_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f670,
+        interface::roulette_menu::fn_007bf670(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+/// The bet list and the counters `SetBet` and `RemoveBet` walk: a short list of two bets, the
+/// first on tile 4, the second on tile 5.
+fn put_roulette_bets(e: &mut Engine, words: &[u32]) {
+    let menu = words[0];
+    put_roulette_menu(e, words);
+    let first = arena::object(6);
+    let second = arena::object(7);
+    e.mem.set_u32(menu + 0x3e78, first);
+    e.mem.set_u32(first, arena::object(8));
+    e.mem.set_u32(first + 4, second);
+    e.mem.set_u32(second, 0);
+    e.mem.set_u32(second + 4, 0);
+    e.mem.set_u32(arena::object(8) + 4, 4);
+    e.mem.set_u32(arena::object(8) + 8, 3);
+    e.mem.set_u32(second + 8, 4);
+}
+
+#[test]
+fn roulette_render_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_bcf0,
+        interface::roulette_menu::fn_007bbcf0()
+    ))
+    // The camera is null, so the camera set-up's native (00709d50) returns before any of its
+    // own callees: the render's own calls are all stand-ins.
+    .in_arena_after(&[], ROULETTE_CALLEES, &[], clear_roulette_camera)
+    .run()
+    .assert_same();
+}
+
+/// The click's world: the menu betting (state 4) with the bet list, counters and chips of
+/// [`put_roulette_bets`].
+fn put_roulette_click(e: &mut Engine, words: &[u32]) {
+    put_roulette_bets(e, words);
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x28, 4); // eRouletteState
+    e.mem.set_u32(menu + 0x3fe4, 9); // iNumBetsSet
+    e.mem.set_u32(menu + 0x3fe8, words[2]); // iCurrentBet, from the unread tile word
+    e.mem.set_u32(menu + 0x3fec, 0); // iTotalBet
+    e.mem.set_u32(menu + 0x3ff0, 0x1000); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x1000); // iMaxBet
+}
+
+/// The bet tiles' world: the menu's fields, the grid's children found by name, and the
+/// world bounds at the arena's objects (their bounds' words zero, so the positions copied are
+/// 0 and the radius is no NaN).
+fn put_bet_tiles(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    // A node whose m_vtable (its first word) is a table of quiet stand-ins, its world bound
+    // the node itself (its bounds' words zero). Slot +0x9c (the child by name) answers the node.
+    let node = arena::object(5);
+    let vtable = arena::VTABLES + 0x400 * 3;
+    e.mem.set_u32(node, vtable);
+    e.register_double(0x004a_ae30, move |_, _| node.into_ret());
+    e.register_double(vtable + 0x9c, move |_, _| node.into_ret());
+    // The controller manager's sequence lookup: the sequence at the table's first animation.
+    e.register_double(0x0047_a520, |_, _| 0x0502_0000u32.into_ret());
+}
+
+/// The creation's world: the casino, its key, the player and the casino data list, and the
+/// menu's fields.
+fn put_roulette_create(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    let casino = arena::object(5);
+    e.mem.set_u32(0x011d_a880, casino);
+    e.mem.set_u32(casino + 0xc, 0x1234);
+    e.mem.set_u32(0x011d_ea3c, arena::object(6));
+    e.mem.set_u32(0x011d_a87c, arena::object(7));
+}
+
+/// The chip text's world: the menu's fields, and `strlen` answering a short length so the padding
+/// loop writes inside the buffer.
+fn put_chip_text(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    e.register_double(0x0044_a670, |_, _| 0x10u32.into_ret());
+}
+
+/// No 3D camera, as a menu without one has it; and the reference count's increment quieted.
+fn clear_roulette_camera(e: &mut Engine, _words: &[u32]) {
+    e.mem.set_u32(0x011d_a8d0, 0);
+    quiet_increment(e);
+}
+
+/// The interlocked increment at 00fdf1c0 (under the smart pointer constructor the roulette
+/// render's native does in place) does its one increment without using the stand-ins' sequence
+/// or its log page.
+fn quiet_increment(e: &mut Engine) {
+    e.register_double(0x00fd_f1c0, |e, words| {
+        let at = words[0];
+        let value = e.mem.u32(at).wrapping_add(1);
+        e.mem.set_u32(at, value);
+        (value as i32).into_ret()
+    });
+}
+
+fn quiet_increment_setup(e: &mut Engine, _words: &[u32]) {
+    quiet_increment(e);
+    // The camera's field-of-view setting a normal float: the seeded word can be a denormal,
+    // where the exe's x87 steps and the native's 24-bit ones round apart.
+    e.mem.set_f32(0x0120_3154, 1.0);
+}
+
+#[test]
+fn roulette_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9480,
+        interface::roulette_menu::roulette_menu_close()
+    ))
+    .in_arena(&[], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_bet_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_ed70,
+        interface::roulette_menu::roulette_menu_set_bet(Ptr, u32) -> bool
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::Small],
+        ROULETTE_CALLEES,
+        &[0x007b_f530, 0x007b_f840],
+        put_roulette_bets,
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_remove_bet_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f150,
+        interface::roulette_menu::roulette_menu_remove_bet(Ptr, u32) -> bool
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::Small],
+        ROULETTE_CALLEES,
+        &[0x007b_f480, 0x007b_f840],
+        put_roulette_bets,
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_get_bet_index_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f390,
+        interface::roulette_menu::roulette_menu_get_bet_index(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Object], ROULETTE_CALLEES, &[])
+    .max_calls(2000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_shift_wheel_texture_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f570,
+        interface::roulette_menu::roulette_menu_shift_wheel_texture(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_tile_text_alpha_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f710,
+        interface::roulette_menu::roulette_menu_set_tile_text_alpha(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_set_bet_chip_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f840,
+        interface::roulette_menu::roulette_menu_set_bet_chip(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_roulette_menu)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_c870,
+        interface::roulette_menu::roulette_menu_do_click(Ptr, u32, u32)
+    ))
+    .in_arena_after(
+        &[Arg::Object, Arg::BetClick, Arg::Bet],
+        ROULETTE_CALLEES,
+        &[
+            0x007b_9480,
+            0x007b_ed70,
+            0x007b_f150,
+            0x007b_f390,
+            0x007b_f480,
+            0x007b_f530,
+            0x007b_f670,
+            0x007b_f710,
+            0x007b_f840,
+        ],
+        put_roulette_click,
+    )
+    .max_calls(3000)
+    .run()
+    .assert_same();
+}
+
+/// The idle's world in one state: the menu betting with the bet list of [`put_roulette_bets`],
+/// and the state `state` (1 spin, 3 payout, 4 betting, 5 closing).
+fn put_roulette_idle(e: &mut Engine, words: &[u32], state: u32) {
+    put_roulette_bets(e, words);
+    let menu = words[0];
+    e.mem.set_u32(menu + 0x28, state); // eRouletteState
+    e.mem.set_u32(menu + 0x58, 0x10); // uiPrevIdleTick
+    e.mem.set_u32(menu + 0x3ff0, 0x64); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x64); // iMaxBet
+    e.mem.set_u32(menu + 0x4004, 7); // iResultValue
+    e.mem.set_u32(menu + 0x4008, 1); // iSpinAnimIndex
+    e.mem.set_u32(menu + 0x400c, 1); // bCleanTable
+    e.register_double(0x0044a670, |_, _| 3u32.into_ret());
+}
+
+fn put_roulette_idle_spin(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 1);
+}
+
+fn put_roulette_idle_payout(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 3);
+}
+
+fn put_roulette_idle_betting(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 4);
+}
+
+fn put_roulette_idle_closing(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 5);
+    // The casino's item id is null, so the form lookup has nothing to look up.
+    let casino = e.mem.u32(0x011d_a880);
+    if casino != 0 {
+        e.mem.set_u32(casino + 0x214, 0);
+    }
+}
+
+fn put_roulette_idle_other(e: &mut Engine, words: &[u32]) {
+    put_roulette_idle(e, words, 0);
+}
+
+/// The idle's plain callees: the family's own functions its native calls through `typed_call!`.
+const ROULETTE_IDLE_PLAIN: &[u32] = &[
+    0x007b_9480,
+    0x007b_f390,
+    0x007b_f570,
+    0x007b_f710,
+    0x007b_f7a0,
+    0x007b_f840,
+    0x007b_f9e0,
+];
+
+#[test]
+fn roulette_do_idle_spin_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_spin,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_payout_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_payout,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_betting_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_betting,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_closing_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_closing,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_do_idle_other_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_d2a0,
+        interface::roulette_menu::roulette_menu_do_idle(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        ROULETTE_IDLE_PLAIN,
+        put_roulette_idle_other,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_prepare_3d_elements_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_94c0,
+        interface::roulette_menu::roulette_menu_prepare_3d_elements(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        &[0x007b_9c40, 0x007b_f7a0, 0x007b_f840],
+        put_bet_tiles,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_prepare_bet_tiles_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9c40,
+        interface::roulette_menu::roulette_menu_prepare_bet_tiles(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_bet_tiles)
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_be20,
+        interface::roulette_menu::roulette_menu_create(u32, i32, i32, i32) -> u32
+    ))
+    .in_arena_after(
+        &[Arg::Word, Arg::Int, Arg::Int, Arg::Int],
+        ROULETTE_CALLEES,
+        &[0x007b_94c0, 0x007b_f9e0],
+        put_roulette_create,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_chip_text_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f9e0,
+        interface::roulette_menu::fn_007bf9e0(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_chip_text)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_reset_bet_chips_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f7a0,
+        interface::roulette_menu::roulette_menu_reset_bet_chips(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
     .run()
     .assert_same();
 }

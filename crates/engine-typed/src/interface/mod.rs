@@ -11,6 +11,12 @@
 //!   manager (menu ids on the stack, the Pip-Boy's state, the console, the faders, the HUD and map
 //!   menu forwards), the camera frustum set-up and a `BSSimpleArray<Tile::Value *>`'s constructor
 //!   and destructors.
+//! - [`interface_ranges`]: the unnamed `run_*` ranges of the same unit: the small constructors,
+//!   destructors, getters and helpers between and after the named functions (the menu packer's
+//!   arrays and records, the inventory's hot-key models, the vector deleting destructors, the map
+//!   menu's flag, the rendered terminal, a boolean setting, the blackjack, book, character
+//!   generation, companion wheel, credits, dialog, loading, level-up, message and player name
+//!   entry menus, the shell sort and the list's bubble pass).
 //! - [`interface_cpp_p2`]: the same unit from `00705a90` up to `00709b50`: more of the static
 //!   wrappers (the loading, hacking, computers and level-up menus' creation, save and load, the roots,
 //!   the screen sizes, timers, the enter stack, model files, rendered menus, the queued menu opens),
@@ -63,12 +69,15 @@ use engine_core::AbiFn;
 pub mod interface_cpp;
 pub mod interface_cpp_p2;
 pub mod interface_cpp_p3;
+pub mod interface_ranges;
 pub mod item_list_box;
 pub mod map_menu;
 pub mod map_menu_p2;
 pub mod map_menu_p3;
 pub mod menu_manager;
 pub mod menu_manager_p2;
+pub mod repair_services_menu;
+pub mod roulette_menu;
 pub mod small_units;
 pub mod stats_menu;
 
@@ -91,6 +100,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     let mut all = interface_cpp::funcs();
     all.extend(interface_cpp_p2::funcs());
     all.extend(interface_cpp_p3::funcs());
+    all.extend(interface_ranges::funcs());
+    all.extend(repair_services_menu::funcs());
+    all.extend(roulette_menu::funcs());
     all.extend(menu_manager::funcs());
     all.extend(menu_manager_p2::funcs());
     all.extend(item_list_box::funcs());
