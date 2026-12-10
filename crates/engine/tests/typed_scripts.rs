@@ -1954,3 +1954,139 @@ fn scripts_condition_evaluate_runs_the_item() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn scripts_quest_target_init_item_resolves_the_reference() {
+    Diff::new(entry!(
+        0x00610040,
+        quest_records::quest_target_init_item(Ptr<_>, Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 0x42]), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let target = e.mem.alloc(0x48);
+        let quest = e.mem.alloc(0x6c);
+        let vtable = e.mem.alloc(0x140);
+        e.mem.set_u32(quest, vtable);
+        e.mem.set_u32(vtable + 0x130, 0x00ab_0130);
+        e.register(0x00ab_0130, |_, _| 0x6000u32.into_ret());
+        e.mem.set_u32(quest + 0xc, 0x0012_3456);
+        e.mem.set_u32(target + 0xc, case.word(0));
+        e.register(0x0048_4e60, |_, _| 0x4400u32.into_ret());
+        e.register(0x0048_5d50, |e, a| {
+            let id = e.mem.u32(a[0]);
+            e.mem.set_u32(a[0], id | 0x0100_0000);
+            Ret::default()
+        });
+        e.register(0x0048_39c0, |_, _| 0x9100u32.into_ret());
+        let found = case.word(1) != 0;
+        e.register_double(0x00ec_43fb, move |_, a| {
+            (if found { a[0] } else { 0 }).into_ret()
+        });
+        e.register(0x005b_5e40, |_, _| Ret::default());
+        let conditions = case.word(2) != 0;
+        e.register_double(0x0071_7e50, move |_, a| {
+            (if conditions { a[0] + 4 } else { 0 }).into_ret()
+        });
+        e.register(0x0068_0a20, |_, _| Ret::default());
+        vec![target, quest]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_quest_target_loads_a_qsta_chunk() {
+    Diff::new(entry!(
+        0x00610120,
+        quest_records::quest_target_load(Ptr<_>, Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let target = e.mem.alloc(0x48);
+        let file = if case.word(0) == 0 { 0 } else { e.mem.alloc(8) };
+        if file != 0 {
+            // 1, 2: the QSTA chunk (swapping or not); 3: another chunk.
+            let chunk = if case.word(0) == 3 {
+                0x1111
+            } else {
+                0x4154_5351
+            };
+            e.mem.set_u32(file, chunk);
+            e.mem.set_u32(file + 4, u32::from(case.word(0) == 2));
+        }
+        e.register(0x0047_26b0, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0047_2890, |e, a| {
+            e.mem.write(a[1], &[0x11, 0x22, 0x33, 0x44, 0x05, 0, 0, 0]);
+            Ret::default()
+        });
+        e.register(0x0040_1680, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x0040_3d30, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            Ret::default()
+        });
+        e.register(0x0050_3210, |e, a| {
+            let word = e.mem.u32(a[0]);
+            e.mem.set_u32(a[0], word.swap_bytes());
+            Ret::default()
+        });
+        vec![target, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_quest_target_flag_bit_0() {
+    Diff::new(entry!(
+        0x00610190,
+        quest_records::quest_target_flag_bit_0(Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let target = e.mem.alloc(0x48);
+        e.mem.set_u8(target, case.word(0) as u8);
+        vec![target]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_quest_target_reference_follows_extra_data() {
+    Diff::new(entry!(
+        0x006101b0,
+        quest_records::quest_target_get_reference(Ptr<_>, u8) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 0x700]),
+        Input::Flag,
+        Input::Of(&[0, 0x800]),
+    ])
+    .setup(|e, case| {
+        let target = e.mem.alloc(0x48);
+        let reference = if case.word(1) != 0 {
+            let reference = e.mem.alloc(0x10);
+            e.mem
+                .set_u32(reference + 8, if case.word(2) != 0 { 0x20 } else { 0 });
+            reference
+        } else {
+            0
+        };
+        e.mem.set_u32(target + 0xc, reference);
+        let pointed = case.word(3);
+        e.register(0x005d_43c0, |_, a| (a[0] + 0x44).into_ret());
+        e.register_double(0x0041_c8d0, move |_, _| pointed.into_ret());
+        vec![target, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}

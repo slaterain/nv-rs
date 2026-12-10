@@ -139,3 +139,126 @@ pub fn quest_target_destructor(e: &mut Engine, this: Ptr) {
     e.call(TELEPORT_PATH_DESTRUCT, &args![this.addr() + 0x10]);
     e.call(CONDITION_DESTRUCT, &args![this.addr() + 4]);
 }
+
+/// The target's fields: the flags byte (+0), the target reference (+0xc) and the conditions (+4).
+const TARGET_FLAGS: u32 = 0;
+const TARGET_REFERENCE: u32 = 0xc;
+/// The file reader: chunk type (`004726b0`), chunk data (`00472890`), byte-swap flag
+/// (`00401680`), the `memset` wrapper (`00403d30`) and the target data's swap (`00503210`).
+const FILE_CHUNK_TYPE: u32 = 0x0047_26b0;
+const FILE_GET_CHUNK_DATA: u32 = 0x0047_2890;
+const FILE_SWAP_FLAG: u32 = 0x0040_1680;
+const MEMSET_WRAPPER: u32 = 0x0040_3d30;
+const SWAP_TARGET_DATA: u32 = 0x0050_3210;
+/// The `QSTA` chunk tag, as the little-endian word the file reader returns.
+const CHUNK_QSTA: u32 = 0x4154_5351;
+/// `TESForm::GetFile` (`00484e60`), `AddCompileIndex` (`00485d50`), the form lookup
+/// (`004839c0`) and `__RTDynamicCast` (`00ec43fb`).
+const FORM_GET_FILE: u32 = 0x0048_4e60;
+const FORM_ADD_COMPILE_INDEX: u32 = 0x0048_5d50;
+const LOOKUP_FORM_BY_ID: u32 = 0x0048_39c0;
+const DYNAMIC_CAST: u32 = 0x00ec_43fb;
+/// The RTTI type descriptors of `TESForm` and `TESObjectREFR`.
+const TYPE_TES_FORM: u32 = 0x0118_3028;
+const TYPE_TES_OBJECT_REFR: u32 = 0x0118_41cc;
+/// The editor ID slot of a form's vtable, the warning printer and its formats.
+const SLOT_EDITOR_ID: u32 = 0x130;
+const WARNING: u32 = 0x005b_5e40;
+const MSG_REFERENCE_NOT_FOUND: u32 = 0x0104_aff0;
+const MSG_NO_REFERENCE: u32 = 0x0104_afb4;
+/// `00717e50`: the target's condition list; `00680a20`: `TESCondition::InitItem`.
+const CONDITIONS_OF: u32 = 0x0071_7e50;
+const CONDITION_INIT_ITEM: u32 = 0x0068_0a20;
+/// `005d43c0`: a reference's extra data list; `0041c8d0`: its reference pointer.
+const REFERENCE_EXTRA_DATA: u32 = 0x005d_43c0;
+const EXTRA_REFERENCE_POINTER: u32 = 0x0041_c8d0;
+
+// Typed from 00610040
+/// `TESQuestTarget::InitItem` (Xbox PDB): resolves the target reference's form ID (adjusted
+/// to the quest's file with `TESForm::AddCompileIndex`, looked up and cast to
+/// `TESObjectREFR`), with a warning naming the form ID and the quest (form ID, editor ID from
+/// vtable slot 0x130) when it is not found, or a warning naming the quest when there is no
+/// reference. Then initializes the target's conditions with the quest when it has them.
+pub fn quest_target_init_item(e: &mut Engine, this: Ptr, quest: Ptr) {
+    let reference = e.mem.u32(this.addr() + TARGET_REFERENCE);
+    if reference == 0 {
+        let editor_id = e.vcall(quest.addr(), SLOT_EDITOR_ID, &args![]).u32();
+        let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, quest));
+        e.call(WARNING, &args![MSG_NO_REFERENCE, form_id, editor_id]);
+    } else {
+        e.with_stack(4, |e, cell| {
+            e.mem.set_u32(cell.addr(), reference);
+            let file = e.call(FORM_GET_FILE, &args![quest, 0xffff_ffffu32]).u32();
+            e.call(FORM_ADD_COMPILE_INDEX, &args![cell, file]);
+            let form_id = e.mem.u32(cell.addr());
+            let form = e.call(LOOKUP_FORM_BY_ID, &args![form_id]).u32();
+            let found = e
+                .call(
+                    DYNAMIC_CAST,
+                    &args![form, 0u32, TYPE_TES_FORM, TYPE_TES_OBJECT_REFR, 0u32],
+                )
+                .u32();
+            e.mem.set_u32(this.addr() + TARGET_REFERENCE, found);
+            if e.mem.u32(this.addr() + TARGET_REFERENCE) == 0 {
+                let editor_id = e.vcall(quest.addr(), SLOT_EDITOR_ID, &args![]).u32();
+                let quest_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, quest));
+                let form_id = e.mem.u32(cell.addr());
+                e.call(
+                    WARNING,
+                    &args![MSG_REFERENCE_NOT_FOUND, form_id, quest_id, editor_id],
+                );
+            }
+        });
+    }
+    if e.call(CONDITIONS_OF, &args![this]).u32() != 0 {
+        let conditions = e.call(CONDITIONS_OF, &args![this]).u32();
+        e.call(CONDITION_INIT_ITEM, &args![conditions, quest]);
+    }
+}
+
+// Typed from 00610120
+/// The target's chunk loader: with a file whose current chunk is `QSTA`, reads it into a zeroed
+/// 8-byte buffer (swapped by `00503210` when the reader swaps) and takes the target
+/// reference's form ID from its first word and the flags from its fifth byte. Anything else is
+/// ignored.
+pub fn quest_target_load(e: &mut Engine, this: Ptr, file: Ptr) {
+    if file.is_null() || e.call(FILE_CHUNK_TYPE, &args![file]).u32() != CHUNK_QSTA {
+        return;
+    }
+    e.with_stack(8, |e, buffer| {
+        e.call(MEMSET_WRAPPER, &args![buffer, 0u32, 8u32]);
+        e.call(FILE_GET_CHUNK_DATA, &args![file, buffer, 0u32]);
+        if e.call(FILE_SWAP_FLAG, &args![file]).bool() {
+            e.call(SWAP_TARGET_DATA, &args![buffer]);
+        }
+        let reference = e.mem.u32(buffer.addr());
+        e.mem.set_u32(this.addr() + TARGET_REFERENCE, reference);
+        let flags = e.mem.u8(buffer.addr() + 4);
+        e.mem.set_u8(this.addr() + TARGET_FLAGS, flags);
+    });
+}
+
+// Typed from 00610190
+/// Bit 0 of the target's flags byte.
+pub fn quest_target_flag_bit_0(e: &mut Engine, this: Ptr) -> bool {
+    e.mem.u8(this.addr() + TARGET_FLAGS) & 1 != 0
+}
+
+// Typed from 006101b0
+/// `TESQuestTarget::GetReference` (Xbox PDB): the target reference; with `follow` set and the
+/// reference's flag 0x20 (`00440d80`) set, the reference its extra data points to
+/// (`ExtraDataList::GetReferencePointer`) when there is one.
+pub fn quest_target_get_reference(e: &mut Engine, this: Ptr, follow: u8) -> Ptr {
+    let mut reference = e.mem.u32(this.addr() + TARGET_REFERENCE);
+    if reference != 0
+        && typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, reference))
+        && follow != 0
+    {
+        let extra = e.call(REFERENCE_EXTRA_DATA, &args![reference]).u32();
+        let pointed = e.call(EXTRA_REFERENCE_POINTER, &args![extra]).u32();
+        if pointed != 0 {
+            reference = pointed;
+        }
+    }
+    Ptr::new(reference)
+}

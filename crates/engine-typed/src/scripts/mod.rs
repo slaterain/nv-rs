@@ -120,6 +120,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_f5f0, quest_records::stage_item_destructor(Ptr)),
         entry!(0x0060_ff70, quest_records::quest_target_construct(Ptr) -> Ptr),
         entry!(0x0060_ffe0, quest_records::quest_target_destructor(Ptr)),
+        entry!(0x0061_0040, quest_records::quest_target_init_item(Ptr, Ptr)),
+        entry!(0x0061_0120, quest_records::quest_target_load(Ptr, Ptr)),
+        entry!(0x0061_0190, quest_records::quest_target_flag_bit_0(Ptr) -> bool),
+        entry!(
+            0x0061_01b0,
+            quest_records::quest_target_get_reference(Ptr, u8) -> Ptr
+        ),
         entry!(0x0068_1220, condition::condition_set_up(Ptr, i32)),
         entry!(0x0068_1460, condition::condition_set_function(Ptr, u32)),
         entry!(0x0068_1490, condition::condition_value(Ptr) -> f32),
