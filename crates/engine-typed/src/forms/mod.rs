@@ -839,6 +839,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_fe70, run_005e::move_foot_entries(Ptr, u32, u32, u32)),
         entry!(0x005e_ff10, run_005e::move_grab_entries(Ptr, u32, u32, u32)),
         entry!(0x005e_ffb0, run_005e::grab_thunk(Ptr, u32) -> u32),
+        entry!(0x005f_4d60, run_005e::challenge_group_1(Ptr) -> bool),
+        entry!(0x005f_4db0, run_005e::challenge_group_2(Ptr) -> bool),
+        entry!(0x005f_4e00, run_005e::challenge_construct(Ptr) -> Ptr),
+        entry!(0x005f_4ee0, run_005e::challenge_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005f_4f10, run_005e::challenge_destruct(Ptr)),
+        entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)),
+        entry!(0x005f_5020, run_005e::set_challenge_flag(Ptr, u8)),
     ]
 }
 

@@ -1814,3 +1814,104 @@ fn construct_grab_entries_places_each() {
     .run()
     .assert_same();
 }
+
+// ---- run_005f4d60: TESChallenge ----
+
+#[test]
+fn challenge_group_tests() {
+    Diff::new(entry!(0x005f_4d60, run_005e::challenge_group_1(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0xe4, 0xe5, 0xeb, 0xec, 0xef, 0xf0, 0])])
+        .setup(|e, case| {
+            e.register(0x005f_2440, |_, a| ret(a[0]));
+            let this = e.mem.alloc(0x14);
+            e.mem.set_u16(this + 0x10, case.word(0) as u16);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005f_4db0, run_005e::challenge_group_2(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0xe5, 0xe4, 0xf0, 0xf1, 0xf4, 0xf5])])
+        .setup(|e, case| {
+            e.register(0x005f_2440, |_, a| ret(a[0]));
+            let this = e.mem.alloc(0x14);
+            e.mem.set_u16(this + 0x10, case.word(0) as u16);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn challenge_construct_builds_the_object() {
+    Diff::new(entry!(0x005f_4e00, run_005e::challenge_construct(Ptr) -> Ptr))
+        .goes_by_address(&[0x005f_4fd0])
+        .setup(|e, _| {
+            for callee in [
+                0x0048_3370,
+                0x0040_2d00,
+                0x0048_2c50,
+                0x0048_cc50,
+                0x0040_2c20,
+                0x0047_a130,
+                0x005f_4fd0,
+                0x004f_15a0,
+            ] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x7c);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn challenge_deleting_destructor_deletes_on_flag_one() {
+    Diff::new(entry!(
+        0x005f_4ee0,
+        run_005e::challenge_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .goes_by_address(&[0x005f_4f10])
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0xffff_ffff])])
+    .setup(|e, case| {
+        for callee in [
+            0x005f_4f10,
+            0x0048_3710,
+            0x0047_a1a0,
+            0x0040_2c40,
+            0x0059_1300,
+            0x0048_3630,
+            0x0040_1030,
+        ] {
+            e.register(callee, |_, _| Ret::default());
+        }
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn challenge_defaults_and_flag() {
+    Diff::new(entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)))
+        .family(&FORMS)
+        .setup(|e, _| {
+            e.register(0x0040_3d30, |_, _| Ret::default());
+            let this = e.mem.alloc(0x7c);
+            e.mem.set_u32(this + 0x74, 5);
+            e.mem.set_u32(this + 0x78, 6);
+            e.mem.set_u16(this + 0x5c, 0x0100);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005f_5020, run_005e::set_challenge_flag(Ptr, u8)))
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0x100])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x7c);
+            e.mem.set_u16(this + 0x5c, 0x0100);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}

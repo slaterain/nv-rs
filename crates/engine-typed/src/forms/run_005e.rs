@@ -1799,3 +1799,118 @@ fn move_grab(e: &mut Engine, this: Ptr, destination: u32, source: u32, count: u3
 pub fn resize_grab_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
     resize_with(e, this, capacity, count, move_grab);
 }
+
+/// `TESChallenge`'s vtable and its five components' at +0x18, +0x24, +0x2C, +0x38, +0x44 (by
+/// their RTTI).
+const CHALLENGE_VTABLE: u32 = 0x0104_891c;
+const CHALLENGE_TEXT_VTABLE: u32 = 0x0104_8908;
+const CHALLENGE_DESCRIPTION_VTABLE: u32 = 0x0104_88f0;
+const CHALLENGE_MODEL_VTABLE: u32 = 0x0104_88dc;
+const CHALLENGE_ICON_VTABLE: u32 = 0x0104_88bc;
+const CHALLENGE_DATA_VTABLE: u32 = 0x0104_88a8;
+/// `005f2440` (an animation group's type from its number) and the form-type dispatcher.
+const ANIM_GROUP_TYPE: u32 = 0x005f_2440;
+/// The six component constructors and destructors of a challenge.
+const CHALLENGE_CONSTRUCT_TEXT: u32 = 0x0040_2d00;
+const CHALLENGE_CONSTRUCT_DESCRIPTION: u32 = 0x0048_2c50;
+const CHALLENGE_CONSTRUCT_MODEL: u32 = 0x0048_cc50;
+const CHALLENGE_CONSTRUCT_ICON: u32 = 0x0040_2c20;
+const CHALLENGE_CONSTRUCT_DATA: u32 = 0x0047_a130;
+const CHALLENGE_DESTRUCT_DATA: u32 = 0x0047_a1a0;
+const CHALLENGE_DESTRUCT_ICON: u32 = 0x0040_2c40;
+const CHALLENGE_DESTRUCT_TEXT: u32 = 0x0059_1300;
+/// The base destructor `005f4f10` runs before the components'.
+const BASE_DESTRUCT: u32 = 0x0048_3710;
+
+// Typed from 005f4d60
+/// Whether the animation group type of the `u16` at +0x10 (`005f2440`) is 0xE4 or 0xEC to 0xEF
+/// (signed compares).
+pub fn challenge_group_1(e: &mut Engine, this: Ptr) -> bool {
+    let number = u32::from(e.mem.u16(this.addr() + 0x10));
+    let value = e.call(ANIM_GROUP_TYPE, &args![number]).i32();
+    value == 0xe4 || (value > 0xeb && value <= 0xef)
+}
+
+// Typed from 005f4db0
+/// Whether the animation group type of the `u16` at +0x10 (`005f2440`) is 0xE5 or 0xF1 to 0xF4
+/// (signed compares).
+pub fn challenge_group_2(e: &mut Engine, this: Ptr) -> bool {
+    let number = u32::from(e.mem.u16(this.addr() + 0x10));
+    let value = e.call(ANIM_GROUP_TYPE, &args![number]).i32();
+    value == 0xe5 || (value > 0xf0 && value <= 0xf4)
+}
+
+// Typed from 005f4e00
+/// `TESChallenge`'s constructor (the type-0x71 form, 0x7C bytes): the form base and the component
+/// constructors, the six vtables, the data defaults and the form type 0x71. Answers `this`.
+pub fn challenge_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(TES_FORM_CONSTRUCT, &args![this]);
+    e.call(CHALLENGE_CONSTRUCT_TEXT, &args![base + 0x18]);
+    e.call(CHALLENGE_CONSTRUCT_DESCRIPTION, &args![base + 0x24]);
+    e.call(CHALLENGE_CONSTRUCT_MODEL, &args![base + 0x2c]);
+    e.call(CHALLENGE_CONSTRUCT_ICON, &args![base + 0x38]);
+    e.call(CHALLENGE_CONSTRUCT_DATA, &args![base + 0x44]);
+    e.mem.set_u32(base, CHALLENGE_VTABLE);
+    e.mem.set_u32(base + 0x18, CHALLENGE_TEXT_VTABLE);
+    e.mem.set_u32(base + 0x24, CHALLENGE_DESCRIPTION_VTABLE);
+    e.mem.set_u32(base + 0x2c, CHALLENGE_MODEL_VTABLE);
+    e.mem.set_u32(base + 0x38, CHALLENGE_ICON_VTABLE);
+    e.mem.set_u32(base + 0x44, CHALLENGE_DATA_VTABLE);
+    typed_call!(FAMILY, 0x005f_4fd0, challenge_defaults(e, this));
+    e.call(SET_FORM_TYPE, &args![this, 0x71u32]);
+    this
+}
+
+// Typed from 005f4ee0
+/// `TESChallenge`'s scalar deleting destructor: the destructor body `005f4f10`, then `operator
+/// delete` on bit 0 of `flags`. Answers `this`.
+pub fn challenge_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x005f_4f10, challenge_destruct(e, this));
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 005f4f10
+/// `TESChallenge`'s destructor body: the six vtables back, then `00483710` on `this`, the
+/// components at +0x44, +0x38 and +0x18 destroyed, and the `TESForm` base.
+pub fn challenge_destruct(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    for (offset, vtable) in [
+        (0x00u32, CHALLENGE_VTABLE),
+        (0x18, CHALLENGE_TEXT_VTABLE),
+        (0x24, CHALLENGE_DESCRIPTION_VTABLE),
+        (0x2c, CHALLENGE_MODEL_VTABLE),
+        (0x38, CHALLENGE_ICON_VTABLE),
+        (0x44, CHALLENGE_DATA_VTABLE),
+    ] {
+        e.mem.set_u32(base + offset, vtable);
+    }
+    e.call(BASE_DESTRUCT, &args![this]);
+    e.call(CHALLENGE_DESTRUCT_DATA, &args![base + 0x44]);
+    e.call(CHALLENGE_DESTRUCT_ICON, &args![base + 0x38]);
+    e.call(CHALLENGE_DESTRUCT_TEXT, &args![base + 0x18]);
+    e.call(TES_FORM_DESTRUCT, &args![this]);
+}
+
+// Typed from 005f4fd0
+/// `TESChallenge`'s data defaults: 0x18 bytes at +0x54 and 8 at +0x6C cleared, the words at +0x74
+/// and +0x78 cleared, then flag bit 2 set (`005f5020`).
+pub fn challenge_defaults(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.call(FILL_MEMORY, &args![base + 0x54, 0u32, 0x18u32]);
+    e.call(FILL_MEMORY, &args![base + 0x6c, 0u32, 8u32]);
+    e.mem.set_u32(base + 0x74, 0);
+    e.mem.set_u32(base + 0x78, 0);
+    typed_call!(FAMILY, 0x005f_5020, set_challenge_flag(e, this, 1));
+}
+
+// Typed from 005f5020
+/// Sets (`set` not 0) or clears bit 2 (0x4) of the `u16` flags at +0x5C.
+pub fn set_challenge_flag(e: &mut Engine, this: Ptr, set: u8) {
+    let flags = e.mem.u16(this.addr() + 0x5c);
+    let flags = if set == 0 { flags & 0xfffb } else { flags | 4 };
+    e.mem.set_u16(this.addr() + 0x5c, flags);
+}
