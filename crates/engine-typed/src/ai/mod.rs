@@ -599,6 +599,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_c6d0, run_008caa70::set_word_8c(Ptr, u32)),
         entry!(0x008c_c6f0, run_008caa70::construct_collision_record(Ptr) -> Ptr),
         entry!(0x008c_c730, run_008caa70::nothing(Ptr, u32, u32, u32, u32)),
+        entry!(0x008c_c740, run_008caa70::hit_ground_record(Ptr, Ptr, Ptr)),
         entry!(0x008c_cce0, run_008caa70::bounce(Ptr, Ptr, Ptr)),
         entry!(0x008c_cfb0, run_008caa70::fall(Ptr, Ptr)),
         entry!(0x008c_d210, run_008caa70::apply_collision(Ptr) -> bool),

@@ -111,6 +111,8 @@ pub fn cached_layer(e: &mut Engine) -> u32 {
 
 /// `pCurrentProcess` (Xbox PDB +0x78): the process.
 const PROCESS: u32 = 0x68;
+/// `pShooter` (Xbox PDB +0xB4).
+const SHOOTER: u32 = 0xa4;
 /// `psCollisionData` (Xbox PDB +0x98): the collision record.
 const COLLISION: u32 = 0x88;
 /// `eState` (Xbox PDB +0x9C).
@@ -319,6 +321,12 @@ const FORWARD_AXIS: u32 = 0x011a_9478;
 const VECTOR_TEST: u32 = 0x0043_9090;
 /// The frame timer object `0084d030` reads (`011f6394`).
 const FRAME_TIMER: u32 = 0x011f_6394;
+
+/// The kinds (`006205a0`, `00457880`) for which the arrow takes the bounce path: the exe's byte
+/// map sends 0, 3, 5, 10, 11, 13 and 15 there and every other kind up to 15 past it.
+fn takes_bounce_path(kind: u32) -> bool {
+    matches!(kind, 0 | 3 | 5 | 10 | 11 | 13 | 15)
+}
 
 /// `count` words copied from `source` to `destination`, first to last.
 fn copy_words(e: &mut Engine, destination: u32, source: u32, count: u32) {
@@ -1439,4 +1447,104 @@ fn follow_collidee(e: &mut Engine, this: Ptr, node: u32) {
             e.vcall(at, 0xc4, &args![1u32]);
         }
     }
+}
+
+/// `float` 24.0 at `0104e0e8`; `TES` (`011dea10`); `00457880` (`TES`'s material kind at a
+/// point) and `008cfad0` (the hit sound).
+const FLOAT_TWENTY_FOUR: u32 = 0x0104_e0e8;
+const MATERIAL_KIND: u32 = 0x0045_7880;
+const HIT_SOUND: u32 = 0x008c_fad0;
+/// `008d0600` (a process told of a hit), `009ee040` and `004f9bf0` (item getters),
+/// `00815870` (`MagicCaster::ReleaseCast`) and `007af430` (the arrow's item).
+const PROCESS_TOLD: u32 = 0x008d_0600;
+const GET_ITEM_A: u32 = 0x009e_e040;
+const GET_ITEM_B: u32 = 0x004f_9bf0;
+const RELEASE_CAST: u32 = 0x0081_5870;
+
+// Typed from 008cc740
+/// The arrow hits the ground or a static at `point` (surface `normal`): a new record of type 2
+/// whose point is `point` plus 24 units along the normalized `DeltaS`, identity rotation and the
+/// controller's velocity; a kind at `point` that the exe's byte map sends there (`00457880` on
+/// `TES`) also takes the bounce path ([`bounce`]). State 1, the hit sound ([`HIT_SOUND`] with the
+/// velocity's length), the shooter's process told ([`PROCESS_TOLD`]), and for each of the
+/// arrow's enchantment ([`word_at_a8`], its effects at +0x18), `009ee040`'s (+0x30) and
+/// `004f9bf0`'s (+0x18) the shooter's magic caster (+0x88) casts it at the item (slots 0x40, 0x48,
+/// [`RELEASE_CAST`]). With an enchantment the arrow then drops (`008cc6d0(3)`).
+pub fn hit_ground_record(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
+    let at = this.addr();
+    new_collision(e, this);
+    e.with_stack(0x18, |e, locals| {
+        let direction = locals.addr();
+        let sum = direction + 0xc;
+        copy_words(e, direction, at + DELTA, 3);
+        e.call(NORMALIZE, &args![direction]);
+        let length = x87_quiet_bits(e.mem.u32(FLOAT_TWENTY_FOUR));
+        e.call(0x0043_9180, &args![direction, length]);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_TYPE, 2);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, 0);
+        let record = e.mem.u32(at + COLLISION);
+        e.mem.set_u32(record + COLLISION_COLLIDEE, 0);
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_NORMAL, normal.addr(), 3);
+        let moved = e.call(0x0043_9e90, &args![point, sum, direction]).u32();
+        let record = e.mem.u32(at + COLLISION);
+        copy_words(e, record + COLLISION_POINT, moved, 3);
+    });
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_ROTATION, IDENTITY_ROTATION, 9);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_VELOCITY, ZERO_POINT, 3);
+    take_controller_velocity(e, this);
+    let tes = e.mem.u32(TES);
+    let kind = e.call(MATERIAL_KIND, &args![tes, point]).u32();
+    if takes_bounce_path(kind) {
+        typed_call!(FAMILY, 0x008c_cce0, bounce(e, this, point, normal));
+    }
+    e.mem.set_u32(at + STATE, 1);
+    let velocity = e.mem.u32(at + COLLISION) + COLLISION_VELOCITY;
+    let speed = e.call(POINT_LENGTH, &args![velocity]).f64();
+    let mut sound = vec![at, x87_store32(speed)];
+    for i in 0..3 {
+        sound.push(e.mem.u32(point.addr() + 4 * i));
+    }
+    sound.push(0);
+    sound.push(kind);
+    e.call(HIT_SOUND, &sound);
+    let shooter = e.mem.u32(at + SHOOTER);
+    if shooter != 0 && e.vcall(shooter, 0x428, &[]).u32() != 0 {
+        let shooter = e.mem.u32(at + SHOOTER);
+        let process = e.vcall(shooter, 0x428, &[]).u32();
+        e.call(PROCESS_TOLD, &args![process, point, 0u32]);
+    }
+    if e.mem.u32(at + SHOOTER) != 0 {
+        if typed_call!(FAMILY, 0x008c_dd90, word_at_a8(e, this)) != 0 {
+            let item = typed_call!(FAMILY, 0x008c_dd90, word_at_a8(e, this));
+            cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
+        }
+        if e.call(GET_ITEM_A, &args![this]).u32() != 0 {
+            let item = e.call(GET_ITEM_A, &args![this]).u32();
+            cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x30 });
+        }
+        if e.call(GET_ITEM_B, &args![this]).u32() != 0 {
+            let item = e.call(GET_ITEM_B, &args![this]).u32();
+            cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
+        }
+    }
+    if typed_call!(FAMILY, 0x008c_dd90, word_at_a8(e, this)) != 0 {
+        typed_call!(FAMILY, 0x008c_c6d0, set_word_8c(e, this, 3));
+    }
+}
+
+/// One cast of [`hit_ground_record`]: on the shooter's magic caster (`+0x88`), slot 0x40 with
+/// `spell`, slot 0x48 with 0, then [`RELEASE_CAST`] with the arrow's item (`007af430`).
+fn cast_on_hit(e: &mut Engine, this: Ptr, spell: u32) {
+    let caster = e.mem.u32(this.addr() + SHOOTER) + 0x88;
+    e.vcall(caster, 0x40, &args![spell]);
+    let caster = e.mem.u32(this.addr() + SHOOTER) + 0x88;
+    e.vcall(caster, 0x48, &args![0u32]);
+    let item = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
+    let caster = e.mem.u32(this.addr() + SHOOTER) + 0x88;
+    e.call(RELEASE_CAST, &args![caster, item]);
 }

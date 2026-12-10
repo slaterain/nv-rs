@@ -1366,9 +1366,38 @@ fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
         eax: 0x5e5e,
         ..Ret::default()
     });
-    for address in [0x0045_8620, 0x004a_3970, 0x008c_c740, 0x008c_ba30] {
+    for address in [0x0045_8620, 0x004a_3970, 0x008c_ba30] {
         e.register(address, |_, _| Ret::default());
     }
+    // The ground-hit record builder (0x008c_c740) now runs for real: its data
+    // and its callees.
+    map_arrow_data(e);
+    e.register(0x0040_1000, |e, a| Ret {
+        eax: e.mem.alloc(a[0]),
+        ..Ret::default()
+    });
+    e.register(0x0043_9e90, |_, a| Ret {
+        eax: a[0],
+        ..Ret::default()
+    });
+    for address in [
+        0x0052_5340,
+        0x0043_9180,
+        0x008c_fad0,
+        0x009e_e040,
+        0x004f_9bf0,
+        0x0081_5870,
+    ] {
+        e.register(address, |_, _| Ret::default());
+    }
+    e.register(0x0045_7880, |_, _| Ret {
+        eax: 4,
+        ..Ret::default()
+    });
+    e.register(0x0045_7990, |_, _| Ret {
+        st0: 1.0,
+        ..Ret::default()
+    });
     e.register(0x008a_ce90, |_, _| Ret::default());
     e.register(0x004b_59f0, |_, _| Ret {
         eax: 0x0b0b,
@@ -2156,6 +2185,8 @@ fn arrow_deleting_destructor_frees_only_with_bit_0() {
 /// builders copy from.
 fn map_arrow_data(e: &mut Engine) {
     e.map(0x0101_1000, 0x1000);
+    e.map(0x0104_e000, 0x1000);
+    e.mem.set_f32(0x0104_e0e8, 24.0);
     e.map(0x0101_2000, 0x1000);
     e.map(0x0101_6000, 0x1000);
     e.mem.set_f64(0x0101_2060, 0.0);
@@ -3013,4 +3044,88 @@ fn update_ages_fades_and_follows_the_state() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn hit_ground_record_records_and_casts() {
+    const KINDS: [u32; 2] = [3, 4];
+    Diff::new(entry!(
+        0x008c_c740,
+        run_008caa70::hit_ground_record(Ptr, Ptr, Ptr)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&KINDS), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        map_arrow_data(e);
+        e.mem.set_u32(0x011d_ea10, 0x7e5);
+        let kind = case.word(0);
+        let shooter_on = case.word(1) != 0;
+        let this = slots_object(e, 0xc8, ARROW_SLOTS);
+        e.mem.set_f32(this + 0xb4, 6.0);
+        e.register(0x0040_1000, |e, a| Ret {
+            eax: e.mem.alloc(a[0]),
+            ..Ret::default()
+        });
+        e.register(0x0052_5340, |_, _| Ret::default());
+        e.register(0x0043_9180, |_, _| Ret::default());
+        e.register(0x0043_9e90, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        e.register_double(0x0045_7880, move |_, _| Ret {
+            eax: kind,
+            ..Ret::default()
+        });
+        e.register(0x0043_9090, |_, _| Ret::default());
+        e.register(0x008c_fad0, |_, _| Ret::default());
+        e.register(0x0045_7990, |_, _| Ret {
+            st0: 12.0,
+            ..Ret::default()
+        });
+        let shooter = if shooter_on {
+            slots_object(e, 0x100, TARGET_SLOTS)
+        } else {
+            0
+        };
+        e.mem.set_u32(this + 0xa4, shooter);
+        if shooter_on {
+            e.register(TARGET_SLOTS + 0x428, |_, _| Ret {
+                eax: 0x7000,
+                ..Ret::default()
+            });
+            e.register(0x008d_0600, |_, _| Ret::default());
+            let caster_table = e.mem.alloc(0x100);
+            for slot in (0..0x100).step_by(4) {
+                e.mem.set_u32(caster_table + slot, OTHER_SLOTS + slot);
+            }
+            e.mem.set_u32(shooter + 0x88, caster_table);
+            e.register(OTHER_SLOTS + 0x40, |_, _| Ret::default());
+            e.register(OTHER_SLOTS + 0x48, |_, _| Ret::default());
+            e.register(0x0081_5870, |_, _| Ret::default());
+            e.mem.set_u32(this + 0xa8, 0x00e0_0000);
+            e.register(0x009e_e040, |_, _| Ret {
+                eax: 0x00e1_0000,
+                ..Ret::default()
+            });
+            e.register(0x004f_9bf0, |_, _| Ret {
+                eax: 0x00e2_0000,
+                ..Ret::default()
+            });
+        } else {
+            e.register(0x009e_e040, |_, _| Ret::default());
+            e.register(0x004f_9bf0, |_, _| Ret::default());
+        }
+        e.mem.set_u32(this + 0x20, 0x1a00);
+        let point = e.mem.alloc(12);
+        let normal = e.mem.alloc(12);
+        for i in 0..3 {
+            e.mem.set_f32(point + 4 * i, 1.0 + i as f32);
+            e.mem.set_f32(normal + 4 * i, 0.5 * i as f32);
+        }
+        vec![this, point, normal]
+    })
+    .max_cases(16)
+    .run()
+    .assert_same();
 }
