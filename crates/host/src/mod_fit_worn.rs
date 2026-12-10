@@ -24,9 +24,7 @@
 
 use crate::fixes::Fix;
 use engine::prelude::*;
-use engine::units::fallout_interface::itemmodmenu::{
-    item_mod_menu_do_click, item_mod_menu_init_item_mod_menu, item_mod_menu_item_mod_item,
-};
+use engine::units::fallout_interface::itemmodmenu::item_mod_menu_do_click;
 
 /// `ItemModMenu::DoClick` (Xbox PDB).
 pub const DO_CLICK: u32 = 0x0078_38a0;
@@ -46,9 +44,8 @@ const LIST_ID: i32 = 0xf;
 /// `ItemModMenu`'s item being modified (the weapon's entry) and the player.
 const MOD_ITEM: u32 = 0x011d_9f58;
 const PLAYER: u32 = 0x011d_ea3c;
-/// The word at +4 used on a tile + 4, `Tile::GetFloatTrait` (`this`, trait; ST0), the trait the
-/// entry's alpha is in and the alpha below which an entry can't be chosen (`double`).
-const WORD_AT_FOUR_007B5370: u32 = 0x007b_5370;
+/// `Tile::GetFloatTrait` (`this`, trait; ST0), the trait the entry's alpha is in and the alpha
+/// below which an entry can't be chosen (`double`).
 const GET_FLOAT_TRAIT: u32 = 0x00a0_11b0;
 const TRAIT_ALPHA: u32 = 0xfa9;
 const ENABLED_ALPHA: u32 = 0x0101_e568;
@@ -88,9 +85,8 @@ fn do_click_entry(e: &mut Engine, a: &[u32]) -> Ret {
 /// removal (module documentation).
 fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
     let base = this.addr();
-    let slot = e
-        .call(WORD_AT_FOUR_007B5370, &args![tile.wrapping_add(4)])
-        .u32();
+    // `007b5370` (in place): the slot `[tile + 4 + 4] + 8`.
+    let slot = e.mem.u32(tile.wrapping_add(8)).wrapping_add(8);
     let target = e.mem.u32(slot);
     let alpha = e.call(GET_FLOAT_TRAIT, &args![target, TRAIT_ALPHA]).f64();
     if alpha < e.global::<f64>(ENABLED_ALPHA) {
@@ -103,10 +99,11 @@ fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
     }
     let item = e.call(LIST_SELECTED_ITEM, &args![base + MOD_LIST]).u32();
     let extra = first_extra_list(e, item);
-    if !item_mod_menu_item_mod_item(e, this, item) {
+    if !e.call(0x0078_3af0, &args![this, item]).bool() {
         return;
     }
-    let object = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
+    // `0044ddc0` (in place): the item's word at +8.
+    let object = e.mem.u32(item.wrapping_add(8));
     // The fix: asked while the mod's extra list still exists.
     let worn = e.call(ITEM_GET_WORN, &args![item, 0u32]).bool();
     let player = e.global::<u32>(PLAYER);
@@ -116,17 +113,18 @@ fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
         &args![object, extra, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32, 1u32, 0u32],
     );
     e.with_stack(0xc, |e, handle| {
-        let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
+        // `00453a70` (in place): the audio object, the word at `011f6d98`.
+        let audio = e.mem.u32(0x011f_6d98);
         let sound = e
             .call(AUDIO_GET_SOUND, &args![audio, handle, MOD_SOUND, 0x121u32])
             .u32();
         e.call(SOUND_PLAY, &args![sound, 0u32]);
-        e.call(SOUND_HANDLE_DESTRUCTOR, &args![handle]);
+        // `00483710` (in place): the handle's empty destructor.
     });
     let highlighted = e.vcall(base + MOD_LIST, 4, &args![]).u32();
     e.call(LIST_REMOVE_ITEM, &args![base + MOD_LIST, highlighted]);
     let mod_item = e.global::<u32>(MOD_ITEM);
-    item_mod_menu_init_item_mod_menu(e, mod_item, 0);
+    e.call(0x0078_4710, &args![mod_item, 0u32]);
     if worn {
         let player = e.global::<u32>(PLAYER);
         e.vcall(player, UPDATE_EQUIPMENT_SLOT, &args![]);
@@ -134,14 +132,13 @@ fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
     }
 }
 
-/// The first extra data list of an item, or 0 without one.
+/// The first extra data list of an item, or 0 without one (`00559450` and `006815c0` in place).
 fn first_extra_list(e: &mut Engine, item: u32) -> u32 {
-    if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, item)) == 0 {
+    let list = e.mem.u32(item);
+    if list == 0 {
         return 0;
     }
-    let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, item));
-    let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
-    e.mem.u32(slot)
+    e.mem.u32(list)
 }
 
 #[cfg(test)]
@@ -251,9 +248,30 @@ mod tests {
         if fixes {
             install(&mut e);
         }
-        for page in [ITEM_MOD_MENU, PLAYER, ENABLED_ALPHA, FULL_HEALTH] {
+        for page in [
+            0,
+            ITEM_MOD_MENU,
+            PLAYER,
+            ENABLED_ALPHA,
+            FULL_HEALTH,
+            // The words the native fitting and rebuild read in place: the item being
+            // modified, the mod's and the weapon's entries, the inventory lists, the audio
+            // object, the interface manager and the settings strings.
+            0x0000_7000,
+            0x0000_8000,
+            0x0000_8100,
+            0x0000_9000,
+            0x0000_9100,
+            0x0000_9200,
+            0x011d_8000,
+            0x011d_2000,
+            0x011c_3000,
+            0x011f_6000,
+        ] {
             e.map(page & !0xfff, 0x1000);
         }
+        // The mod's entry names the weapon mod object the slot search matches.
+        e.mem.set_u32(0x8008, 0x8100);
         e.mem.set_f64(FULL_HEALTH, 100.0);
         let this = e.mem.alloc(0x90);
         let menu_vtable = e.mem.alloc(0x40);
@@ -280,8 +298,6 @@ mod tests {
         e.set_global(MOD_ITEM, 0x7000u32);
         stub(&mut e, &[QUEUE_UNEQUIP, QUEUE_EQUIP]);
         // An enabled entry, the mod's.
-        let slot = e.mem.alloc(4);
-        answer(&mut e, WORD_AT_FOUR_007B5370, slot);
         e.register_double(GET_FLOAT_TRAIT, |_, _| Ret {
             st0: 255.0,
             ..Ret::default()
@@ -391,7 +407,6 @@ mod tests {
             assert_eq!(without_question(&fixed), without_question(&vanilla));
             // The whole click is in the sequence.
             for callee in [
-                WORD_AT_FOUR_007B5370,
                 GET_FLOAT_TRAIT,
                 LIST_SELECTED_ITEM,
                 GET_INVENTORY_CHANGES,

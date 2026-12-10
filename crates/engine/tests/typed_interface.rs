@@ -65,7 +65,17 @@ const CALLEES: &[u32] = &[
     0x0040_9480,
     0x0040_fba0,
     0x0040_fbf0,
+    0x0041_0360,
+    0x0041_2380,
+    0x0041_26c0,
     0x0041_4430,
+    0x0041_86f0,
+    0x0041_8770,
+    0x0041_9970,
+    0x0041_9ad0,
+    0x0041_9f80,
+    0x0042_e380,
+    0x0042_e560,
     0x0043_8390,
     0x0043_8470,
     0x0043_8eb0,
@@ -91,6 +101,7 @@ const CALLEES: &[u32] = &[
     0x0044_7080,
     0x0044_a670,
     0x0044_f560,
+    0x0045_0b80,
     0x0045_0f90,
     0x0045_64f0,
     0x0045_6540,
@@ -128,22 +139,32 @@ const CALLEES: &[u32] = &[
     0x004b_71d0,
     0x004b_75a0,
     0x004b_c1f0,
+    0x004b_c550,
     0x004b_c810,
     0x004b_cdb0,
+    0x004b_cf60,
     0x004b_d400,
     0x004b_d510,
     0x004b_d570,
     0x004b_d740,
     0x004b_d820,
+    0x004b_d880,
     0x004b_da70,
+    0x004b_db40,
+    0x004b_dc70,
+    0x004b_ddd0,
     0x004b_e060,
+    0x004b_e200,
     0x004b_e2d0,
     0x004b_e330,
     0x004b_e380,
     0x004b_f220,
     0x004b_f630,
+    0x004b_fba0,
     0x004c_8f30,
     0x004c_a330,
+    0x004d_4ca0,
+    0x004d_5c60,
     0x004d_e490,
     0x004e_4430,
     0x004e_8880,
@@ -173,6 +194,7 @@ const CALLEES: &[u32] = &[
     0x0056_7790,
     0x0056_8e50,
     0x0056_9060,
+    0x0057_2160,
     0x0057_5510,
     0x0057_5610,
     0x0057_5d10,
@@ -307,6 +329,7 @@ const CALLEES: &[u32] = &[
     0x0072_ceb0,
     0x0072_d250,
     0x0073_0690,
+    0x0073_08e0,
     0x0073_14c0,
     0x0073_15e0,
     0x0073_3500,
@@ -531,6 +554,7 @@ const CALLEES: &[u32] = &[
     0x00ad_8b30,
     0x00ad_8ce0,
     0x00b5_7e30,
+    0x00b5_d180,
     0x00ba_30f0,
     0x00ba_3130,
     0x00bb_7a10,
@@ -726,7 +750,7 @@ fn fn_00702940_diff() {
         0x0070_2940,
         interface::interface_cpp::fn_00702940(u32, u8)
     ))
-    .in_arena(&[Arg::Word, Arg::Byte], CALLEES, &[])
+    .in_arena_of_translations(&[Arg::Word, Arg::Byte], CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -11916,7 +11940,7 @@ fn quantity_menu_close_diff() {
         0x007a_bdf0,
         interface::quantity_menu::quantity_menu_close()
     ))
-    .in_arena_of_translations(&[], CALLEES, &[])
+    .in_arena(&[], CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -12269,6 +12293,54 @@ fn item_mod_menu_reset_menu_diff() {
     .assert_same();
 }
 
+#[test]
+fn item_mod_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3410,
+        interface::item_mod_menu::item_mod_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3650,
+        interface::item_mod_menu::item_mod_menu_destructor(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_item_mod_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3af0,
+        interface::item_mod_menu::item_mod_menu_item_mod_item(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_init_item_mod_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_4710,
+        interface::item_mod_menu::item_mod_menu_init_item_mod_menu(u32, u8)
+    ))
+    .in_arena(
+        &[Arg::Word, Arg::Byte],
+        CALLEES,
+        &[0x0070_2680, 0x0070_27b0],
+    )
+    .run()
+    .assert_same();
+}
+
 // ---- The interface unit's queue UI message ----
 
 #[test]
@@ -12277,9 +12349,132 @@ fn fn_007052f0_diff() {
         0x0070_52f0,
         interface::interface_cpp::fn_007052f0(u32, u32, u32, u32, f32, u8) -> u8
     ))
-    .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::F32, Arg::Byte], CALLEES, &[])
+    .in_arena(
+        &[
+            Arg::Word,
+            Arg::Word,
+            Arg::Word,
+            Arg::Word,
+            Arg::F32,
+            Arg::Byte,
+        ],
+        CALLEES,
+        &[],
+    )
     .max_cases(32)
     .goes_by_address(&[0x0040_4eb0, 0x0040_4ee0])
+    .run()
+    .assert_same();
+}
+
+// ---- The lock pick menu ----
+
+#[test]
+fn lock_pick_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_da90,
+        interface::lock_pick_menu::lock_pick_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_daa0,
+        interface::lock_pick_menu::lock_pick_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::TileId, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_dad0,
+        interface::lock_pick_menu::lock_pick_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e080_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e080,
+        interface::lock_pick_menu::fn_0078e080() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e090_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e090,
+        interface::lock_pick_menu::fn_0078e090(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e0d0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e0d0,
+        interface::lock_pick_menu::fn_0078e0d0()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e0f0,
+        interface::lock_pick_menu::fn_0078e0f0(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_00790290_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0290,
+        interface::lock_pick_menu::fn_00790290() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_02b0,
+        interface::lock_pick_menu::lock_pick_menu_do_enter(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Key, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_00791540_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_1540,
+        interface::lock_pick_menu::fn_00791540(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
     .run()
     .assert_same();
 }

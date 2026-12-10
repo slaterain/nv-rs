@@ -29,12 +29,12 @@ const ITEM_MOD_MENU_VTABLE: u32 = 0x0107_3b7c;
 /// The four trait ids the constructor looks up (`iUT_Title`, `iUT_Value`, `iUT_Enabled` and
 /// `iUT_IsItemModItem`; which address is which is not confirmed, so they are named by the
 /// address of the trait name each is looked up with).
-const TRAIT_FROM_NAME_0106ED20: u32 = 0x011d_9f3c;
-const TRAIT_FROM_NAME_0106ED18: u32 = 0x011d_9f44;
-const TRAIT_FROM_NAME_01070244: u32 = 0x011d_9f48;
-const TRAIT_FROM_NAME_01073B64: u32 = 0x011d_9f4c;
+const TITLE_TRAIT: u32 = 0x011d_9f3c;
+const VALUE_TRAIT: u32 = 0x011d_9f44;
+const ENABLED_TRAIT: u32 = 0x011d_9f48;
+const ITEM_MOD_TRAIT: u32 = 0x011d_9f4c;
 /// A byte static the constructor clears (the Xbox PDB has one `bool` static, `bIsEquipped`).
-const FLAG_011D9F40: u32 = 0x011d_9f40;
+const MODDING_UNEQUIPPED: u32 = 0x011d_9f40;
 /// The check that all fourteen tiles from +0x28 are set (`007273f0`).
 const ALL_TILES_SET: u32 = 0x0072_73f0;
 
@@ -74,6 +74,57 @@ const KNOB_STEP_SETTING: u32 = 0x011d_b2f0;
 const KNOB_TIME_SETTING: u32 = 0x011d_b358;
 /// `DoEnter`'s static: the last highlighted row.
 const LAST_ROW: u32 = 0x011d_9fd0;
+
+/// `operator delete` (cdecl, block), the `Menu` and list box destructor bodies.
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+const MENU_DESTRUCTOR: u32 = 0x00a1_c520;
+const LIST_BOX_DESTRUCTOR: u32 = 0x0073_08e0;
+/// `ItemChange`'s object (`0044ddc0` is done in place), `GetWorn`, `SetIsModding` and
+/// `RemoveIsModding`.
+const ITEM_GET_WORN: u32 = 0x004b_ddd0;
+const ITEM_SET_IS_MODDING: u32 = 0x004b_db40;
+const QUEUE_UNEQUIP: u32 = 0x0088_c790;
+const INTERFACE_OPEN_CALL: u32 = 0x0070_46f0;
+/// `GetObjectInList` (`this`, object, flag, flag); `GetInventoryChanges` is above.
+const GET_OBJECT_IN_LIST: u32 = 0x004b_fba0;
+/// `ExtraDataList`'s constructor, `GetCount`, `SetCount`, `DuplicateExtraListForContainer`,
+/// `GetWeaponModFlags`, `SetWeaponModSlot`, `CompareListForContainer`, `GetHealth`, `SetHealth`
+/// and its clear `00419f80` (flag).
+const EXTRA_CONSTRUCTOR: u32 = 0x0041_0360;
+const EXTRA_GET_COUNT: u32 = 0x0041_8770;
+const EXTRA_SET_COUNT: u32 = 0x0041_9ad0;
+const EXTRA_DUPLICATE: u32 = 0x0041_2380;
+const EXTRA_GET_MOD_FLAGS: u32 = 0x0042_e560;
+const EXTRA_SET_MOD_SLOT: u32 = 0x0042_e380;
+const EXTRA_COMPARE: u32 = 0x0041_26c0;
+const EXTRA_GET_HEALTH: u32 = 0x0041_86f0;
+const EXTRA_SET_HEALTH: u32 = 0x0041_9970;
+const EXTRA_CLEAR: u32 = 0x0041_9f80;
+/// The simple list's head removal, add, removal (`00905330`).
+const SIMPLE_LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
+const SIMPLE_LIST_REMOVE: u32 = 0x0090_5330;
+/// `MiscStatManager::Increment` (cdecl).
+const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
+/// The health rounding `00476b20` (cdecl float) and the damage rounding `004bd510`
+/// (value, step).
+const ROUND_TO_MULTIPLE: u32 = 0x004b_d510;
+const HEALTH_ROUND: u32 = 0x0047_6b20;
+/// `CombatFormulas::CalcWeaponDamageForDisplay`, `CalcArmorRating` (cdecl; ST0) and the armour
+/// value `004be060` of an object.
+const CALC_WEAPON_DAMAGE: u32 = 0x0064_50f0;
+const CALC_ARMOR_RATING: u32 = 0x0064_6360;
+const ARMOR_VALUE: u32 = 0x004b_e060;
+/// The interface's gamepad test, its focus target setter and the tutorial message shower.
+const GAMEPAD_IN_USE: u32 = 0x004b_71d0;
+const SET_FOCUS_TARGET: u32 = 0x0071_5860;
+const SHOW_TUTORIAL: u32 = 0x0071_8630;
+/// The `100.0` double.
+const FULL_HEALTH: u32 = 0x0101_7a40;
+/// The effect of a slot's mod (`004bd880`, slot) and `TESObjectWEAP::GetModEffectValue`
+/// (this, effect, flag; ST0).
+const WEAPON_MOD_EFFECT: u32 = 0x004b_d880;
+const WEAPON_MOD_EFFECT_VALUE: u32 = 0x004b_cf60;
+const LIST_SORT: u32 = 0x0073_14c0;
 
 /// The player (`PlayerCharacter *` global).
 const PLAYER: u32 = 0x011d_ea3c;
@@ -154,6 +205,16 @@ fn node_item(e: &Engine, node: u32) -> u32 {
     e.mem.u32(node)
 }
 
+/// The first extra data list of an item, or 0 without one.
+fn first_extra_list(e: &Engine, item: u32) -> u32 {
+    let list = word_at_0(e, item);
+    if list == 0 {
+        0
+    } else {
+        node_item(e, list)
+    }
+}
+
 /// Sets the trait of an entry's tile through `006317a0` (the tile's word at +4).
 fn set_entry_trait(e: &mut Engine, tile: u32, trait_id: u32, value: u32) {
     let word = word_at_0(e, tile.wrapping_add(4));
@@ -211,15 +272,15 @@ pub fn item_mod_menu_item_mod_menu(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ITEM_MOD_MENU_VTABLE);
     e.call(LIST_BOX_CONSTRUCTOR, &args![this.byte_add(MOD_LIST)]);
     for (name, slot) in [
-        (0x0106_ed20u32, TRAIT_FROM_NAME_0106ED20),
-        (0x0106_ed18, TRAIT_FROM_NAME_0106ED18),
-        (0x0107_0244, TRAIT_FROM_NAME_01070244),
-        (0x0107_3b64, TRAIT_FROM_NAME_01073B64),
+        (0x0106_ed20u32, TITLE_TRAIT),
+        (0x0106_ed18, VALUE_TRAIT),
+        (0x0107_0244, ENABLED_TRAIT),
+        (0x0107_3b64, ITEM_MOD_TRAIT),
     ] {
         let id = e.call(TILE_TEXT_TO_TRAIT, &args![name]).u32();
         e.set_global(slot, id);
     }
-    e.set_global(FLAG_011D9F40, 0u8);
+    e.set_global(MODDING_UNEQUIPPED, 0u8);
     this
 }
 
@@ -248,7 +309,7 @@ pub fn item_mod_menu_attach_tile_by_id(e: &mut Engine, this: Ptr, id: i32, tile:
 /// has a tile) and the result is 0.
 pub fn item_mod_menu_create(e: &mut Engine) -> u32 {
     let interface = in_place::manager(e);
-    let class = fn_00783640(e);
+    let class = typed_call!(super::FAMILY, 0x0078_3640, fn_00783640(e));
     let old = in_place::menu_by_class(e, class as i32);
     if old != 0 {
         e.vcall(old, 0, &args![1u32]);
@@ -259,7 +320,7 @@ pub fn item_mod_menu_create(e: &mut Engine) -> u32 {
     e.set_global(ITEM_MOD_MENU, menu);
     if me(e) != 0 {
         let class = e.vcall(me(e), 0x34, &args![]).u32();
-        if class == fn_00783640(e) {
+        if class == typed_call!(super::FAMILY, 0x0078_3640, fn_00783640(e)) {
             return finish_create(e, root);
         }
     }
@@ -299,7 +360,7 @@ fn finish_create(e: &mut Engine, root: u32) -> u32 {
     let list = me(e).wrapping_add(MOD_LIST);
     e.call(LIST_BOX_WITH_FLAG, &args![list, 0u32]);
     for offset in [0x3cu32, 0x50] {
-        let trait_id = e.global::<u32>(TRAIT_FROM_NAME_0106ED18);
+        let trait_id = e.global::<u32>(VALUE_TRAIT);
         let tile = e.mem.u32(me(e).wrapping_add(offset));
         e.call(TILE_POKE, &args![tile, trait_id, 1.0f32]);
     }
@@ -371,6 +432,132 @@ pub fn fn_00783810(e: &mut Engine, a: u32, b: u32) -> i32 {
     } else {
         0
     }
+}
+
+// Typed from 00783af0
+/// `ItemModMenu::ItemModItem` (Xbox PDB): fits the mod `item` to one free mod slot of the weapon
+/// being modified: splits one weapon off its extra list (a new list with count 1, the old count
+/// reduced), marks the slot whose mod is `item`'s object, merges the new list into an equal one of
+/// the player's stack (or adds it, or for a single weapon marks the old list itself), adds the
+/// mod's health effect (`0xa`) to the list's health and counts stat `0x21`. Answers whether a slot
+/// was fitted.
+pub fn item_mod_menu_item_mod_item(e: &mut Engine, _this: Ptr, item: u32) -> bool {
+    let object = word_at_8(e, mod_item(e));
+    let player = e.global::<u32>(PLAYER);
+    let changes = e.call(GET_INVENTORY_CHANGES, &args![player]).u32();
+    let entry = e
+        .call(GET_OBJECT_IN_LIST, &args![changes, object, 1u32, 0u32])
+        .u32();
+    let old_extra = first_extra_list(e, mod_item(e));
+    let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
+    let new_extra = if block != 0 {
+        e.call(EXTRA_CONSTRUCTOR, &args![block]).u32()
+    } else {
+        0
+    };
+    e.with_stack(8, |e, lists| {
+        e.mem.set_u32(lists.addr(), new_extra);
+        e.mem.set_u32(lists.addr() + 4, old_extra);
+        let new_slot = lists.addr();
+        let old_slot = lists.addr() + 4;
+        let mut merged = false;
+        let mut fitted = false;
+        let weapon = word_at_8(e, mod_item(e));
+        let mod_object = word_at_8(e, item);
+        let count = i32::from(e.call(EXTRA_GET_COUNT, &args![old_extra]).u16() as i16);
+        e.call(EXTRA_DUPLICATE, &args![new_extra, old_extra]);
+        e.call(EXTRA_SET_COUNT, &args![new_extra, 1u32]);
+        let list = word_at_0(e, mod_item(e));
+        e.call(SIMPLE_LIST_REMOVE_HEAD, &args![list]);
+        if count > 1 {
+            e.call(EXTRA_SET_COUNT, &args![old_extra, count - 1]);
+        }
+        let mut slot = 0u8;
+        for bit in [1u8, 2, 4] {
+            let flags = e.call(EXTRA_GET_MOD_FLAGS, &args![new_extra]).u8();
+            if flags & bit == 0
+                && e.call(WEAPON_MOD, &args![weapon, u32::from(bit)]).u32() == mod_object
+            {
+                e.call(EXTRA_SET_MOD_SLOT, &args![new_extra, u32::from(bit)]);
+                slot = bit;
+                fitted = true;
+                break;
+            }
+        }
+        let mut node = word_at_0(e, entry);
+        while node != 0 {
+            if node_item(e, node) == 0 {
+                break;
+            }
+            let other = node_item(e, node);
+            let same = !e
+                .call(EXTRA_COMPARE, &args![other, new_extra, 1u32, 0u32])
+                .bool()
+                && {
+                    let other = node_item(e, node);
+                    !e.call(EXTRA_COMPARE, &args![new_extra, other, 1u32, 0u32])
+                        .bool()
+                };
+            if same {
+                let other = node_item(e, node);
+                let other_count = e.call(EXTRA_GET_COUNT, &args![other]).u16() as i16;
+                let other = node_item(e, node);
+                e.call(
+                    EXTRA_SET_COUNT,
+                    &args![other, i32::from(other_count).wrapping_add(1)],
+                );
+                let list = word_at_0(e, mod_item(e));
+                e.call(LIST_ADD_OBJECT, &args![list, node]);
+                merged = true;
+            }
+            node = word_at_4(e, node);
+        }
+        let mut result = 0u32;
+        if !merged {
+            if count > 1 {
+                let list = word_at_0(e, entry);
+                e.call(LIST_ADD_OBJECT, &args![list, new_slot]);
+                let list = word_at_0(e, mod_item(e));
+                e.call(LIST_ADD_OBJECT, &args![list, new_slot]);
+                result = e.mem.u32(new_slot);
+            } else {
+                e.call(EXTRA_SET_MOD_SLOT, &args![old_extra, u32::from(slot)]);
+                let list = word_at_0(e, mod_item(e));
+                e.call(LIST_ADD_OBJECT, &args![list, old_slot]);
+                result = e.mem.u32(old_slot);
+            }
+        } else if count == 1 {
+            let list = word_at_0(e, entry);
+            e.call(SIMPLE_LIST_REMOVE, &args![list, old_slot]);
+        }
+        if merged || count == 1 {
+            let new_extra = e.mem.u32(new_slot);
+            e.call(EXTRA_CLEAR, &args![new_extra, 0u32]);
+            let new_extra = e.mem.u32(new_slot);
+            if new_extra != 0 {
+                e.vcall(new_extra, 0, &args![1u32]);
+            }
+            if result == e.mem.u32(new_slot) {
+                result = 0;
+            }
+        }
+        if e.call(WEAPON_MOD_EFFECT, &args![weapon, u32::from(slot)])
+            .u32()
+            == 0xa
+            && result != 0
+        {
+            let health = e.call(EXTRA_GET_HEALTH, &args![result]).f64();
+            let value = e
+                .call(WEAPON_MOD_EFFECT_VALUE, &args![weapon, 0xau32, 0u32])
+                .f64();
+            let health = x87_store32(x87_add(value, health));
+            e.call(EXTRA_SET_HEALTH, &args![result, health]);
+        }
+        if fitted {
+            e.call(MISC_STAT_INCREMENT, &args![0x21u32]);
+        }
+        fitted
+    })
 }
 
 // Typed from 00783ed0
@@ -476,7 +663,7 @@ fn add_mod_entry(e: &mut Engine, item: u32) -> u32 {
     let entry = e
         .call(LIST_ADD_ITEM, &args![list, item, name, 0u32, 0u32])
         .u32();
-    let trait_id = e.global::<u32>(TRAIT_FROM_NAME_01073B64);
+    let trait_id = e.global::<u32>(ITEM_MOD_TRAIT);
     set_int(e, entry, trait_id as i32, 1);
     entry
 }
@@ -579,7 +766,7 @@ fn relabel(e: &mut Engine) {
         .call(TILE_GET_CHILD_BY_NAME, &args![menu_tile, LABEL_CHILD_NAME])
         .u32();
     set_string(e, child, 0xfc4, text);
-    let title = e.global::<u32>(TRAIT_FROM_NAME_0106ED20);
+    let title = e.global::<u32>(TITLE_TRAIT);
     for offset in [0x38u32, 0x4c] {
         let text = setting_string(e, 0x011d_4da4);
         let tile = e.mem.u32(me(e).wrapping_add(offset));
@@ -606,17 +793,163 @@ pub fn item_mod_menu_reset_menu(e: &mut Engine) {
     set_int(e, tile, 0xfa3, 0);
 }
 
-/// This unit's functions, by exe address (its `DoClick`, `007838a0`, is overridable and stays
-/// translated).
+// Typed from 00783410
+/// `ItemModMenu::_scalar_deleting_destructor_` (Xbox PDB): runs the destructor and, when bit 0 of
+/// `flags` is set, frees the object. Returns `this`.
+pub fn item_mod_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(
+        super::FAMILY,
+        0x0078_3650,
+        item_mod_menu_destructor(e, this)
+    );
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 00783650
+/// The `ItemModMenu` destructor: stores the class's vtable, removes the fade control `0xfa9` of the
+/// tile at +0x48, clears `pMe`, destroys the item list and runs the `Menu` destructor.
+pub fn item_mod_menu_destructor(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), ITEM_MOD_MENU_VTABLE);
+    let tile = e.mem.u32(this.addr().wrapping_add(0x48));
+    e.call(TILE_REMOVE_FADE_CONTROL, &args![tile, TRAIT_0XFA9]);
+    e.set_global(ITEM_MOD_MENU, 0u32);
+    e.call(LIST_BOX_DESTRUCTOR, &args![this.byte_add(MOD_LIST)]);
+    e.call(MENU_DESTRUCTOR, &args![this]);
+}
+
+// Typed from 00784710
+/// `ItemModMenu::InitItemModMenu` (Xbox PDB, cdecl: item, flag): with a menu, takes `item` as the
+/// item being modified (when given); with the flag, a worn weapon is unequipped for modding (the
+/// byte static set). Sets the health bar, the damage (weapons, `CalcWeaponDamageForDisplay`) or
+/// armour rating line, the name; for a given item rebuilds the list (`Update`) with the icon;
+/// sorts the list, focuses its first entry with a gamepad, enters it, and for a given item opens
+/// the menu and shows tutorial 6.
+pub fn item_mod_menu_init_item_mod_menu(e: &mut Engine, item: u32, flag: u8) {
+    if flag != 0 {
+        e.set_global(MODDING_UNEQUIPPED, 0u8);
+    }
+    if me(e) == 0 {
+        return;
+    }
+    if item != 0 {
+        e.set_global(MOD_ITEM, item);
+    }
+    if mod_item(e) != 0 && flag != 0 && e.call(ITEM_GET_WORN, &args![mod_item(e), 0u32]).bool() {
+        e.call(ITEM_SET_IS_MODDING, &args![mod_item(e)]);
+        let extra = first_extra_list(e, mod_item(e));
+        let count = word_at_4(e, mod_item(e));
+        let object = word_at_8(e, mod_item(e));
+        let player = e.global::<u32>(PLAYER);
+        e.call(
+            QUEUE_UNEQUIP,
+            &args![player, object, count, extra, 0u32, 0u32, 1u32],
+        );
+        e.set_global(MODDING_UNEQUIPPED, 1u8);
+    }
+    let health = e.call(ITEM_GET_HEALTH, &args![mod_item(e), 1u32]).f64();
+    let ratio = x87_store32(x87_div(health, e.global::<f64>(FULL_HEALTH)));
+    let bar = e.mem.u32(me(e) + 0x38);
+    set_float(e, bar, 0x1004, ratio);
+    let bar = e.mem.u32(me(e) + 0x38);
+    set_int(e, bar, 0xfa3, 1);
+    let object = word_at_8(e, mod_item(e));
+    let title = e.global::<u32>(TITLE_TRAIT);
+    let value_trait = VALUE_TRAIT;
+    if u32::from(e.mem.u8(object.wrapping_add(4))) == 0x28 {
+        let text = setting_string(e, 0x011d_2c7cu32);
+        let tile = e.mem.u32(me(e) + 0x3c);
+        set_string(e, tile, title as i32, text);
+        let object = word_at_8(e, mod_item(e));
+        // 00784856: the cdecl `006450f0` reads four words (its [EBP+0x14] too); the fourth is
+        // the 0 pushed at 0078483d (ADD ESP,0xc pops only three, the slot is reused for
+        // `004bd510`'s first word).
+        let damage = e
+            .call(CALC_WEAPON_DAMAGE, &args![object, ratio, item, 0u32])
+            .f64();
+        let rounded = e
+            .call(
+                ROUND_TO_MULTIPLE,
+                &args![x87_store32(damage), 1.0f32.to_bits()],
+            )
+            .f64();
+        let damage = ftol(e, rounded);
+        let trait_id = e.global::<u32>(value_trait);
+        let tile = e.mem.u32(me(e) + 0x3c);
+        set_int(e, tile, trait_id as i32, damage);
+        let object = word_at_8(e, mod_item(e));
+        let name = super::interface_cpp_p2::name_characters(e, object.wrapping_add(0x30));
+        let tile = e.mem.u32(me(e) + 0x28);
+        set_string(e, tile, 0xfc4, name);
+    } else {
+        let text = setting_string(e, 0x011d_20c4u32);
+        let tile = e.mem.u32(me(e) + 0x3c);
+        set_string(e, tile, title as i32, text);
+        let object = word_at_8(e, mod_item(e));
+        let armor = e.call(ARMOR_VALUE, &args![object]).f64();
+        let armor = ftol(e, armor);
+        // 007848f1: the cdecl `00646360` takes (armour, ratio); its second word is the
+        // ratio pushed at 007848d2 (ADD ESP,4 pops only the first, the slot is reused
+        // for `00476b20`).
+        let rating = e.call(CALC_ARMOR_RATING, &args![armor, ratio]).f64();
+        let rounded = e.call(HEALTH_ROUND, &args![x87_store32(rating)]).f64();
+        let rating = ftol(e, rounded);
+        let trait_id = e.global::<u32>(value_trait);
+        let tile = e.mem.u32(me(e) + 0x3c);
+        set_int(e, tile, trait_id as i32, rating);
+    }
+    if item != 0 {
+        e.vcall(me(e) + MOD_LIST, 0x1c, &args![]);
+        let icon = e.call(ITEM_GET_ICON_ONE, &args![mod_item(e), 0u32]).u32();
+        let image = e.mem.u32(me(e) + 0x34);
+        set_string(e, image, 0xfcc, icon);
+        typed_call!(super::FAMILY, 0x0078_40f0, item_mod_menu_update(e));
+    }
+    let list = me(e) + MOD_LIST;
+    e.call(
+        LIST_SORT,
+        &args![list, 0x0078_36d0u32, 0u32, 0x7fff_ffffu32],
+    );
+    e.vcall(me(e) + MOD_LIST, 0x20, &args![0x0078_3810u32]);
+    if item != 0 && e.call(GAMEPAD_IN_USE, &args![]).bool() {
+        // 007849ca: the list's +0x14 (`007a30a0`, RET 8) takes the 1 and 0 pushed last;
+        // the 0xfc3 and 1 pushed first are the last two words of `00715860` (RET 0xc).
+        let first = e.vcall(me(e) + MOD_LIST, 0x14, &args![1u32, 0u32]).u32();
+        let manager = in_place::manager(e);
+        e.call(SET_FOCUS_TARGET, &args![manager, first, 0xfc3u32, 1u32]);
+    }
+    let highlighted = e.vcall(me(e) + MOD_LIST, 4, &args![]).u32();
+    e.vcall(me(e), 0x10, &args![0xfu32, highlighted]);
+    if item != 0 {
+        e.call(INTERFACE_OPEN_CALL, &args![1u32, 0u32, 0u32]);
+        let class = typed_call!(super::FAMILY, 0x0078_3640, fn_00783640(e));
+        let manager = in_place::manager(e);
+        e.call(
+            SHOW_TUTORIAL,
+            &args![manager.wrapping_add(0x4d4), 6u32, class, 0x1f4u32],
+        );
+    }
+}
+
+/// This unit's functions, by exe address (its `DoClick`, `007838a0`, is overridable: callers keep
+/// calling it by address).
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0078_3310, item_mod_menu_item_mod_menu(Ptr) -> Ptr),
         entry!(0x0078_33d0, item_mod_menu_get_class(Ptr) -> u32),
         entry!(0x0078_33e0, item_mod_menu_attach_tile_by_id(Ptr, i32, u32)),
+        entry!(
+            0x0078_3410,
+            item_mod_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+        ),
         entry!(0x0078_3440, item_mod_menu_create() -> u32),
         entry!(0x0078_3640, fn_00783640() -> u32),
+        entry!(0x0078_3650, item_mod_menu_destructor(Ptr)),
         entry!(0x0078_36d0, item_mod_menu_init_func(u32, u32)),
         entry!(0x0078_3810, fn_00783810(u32, u32) -> i32),
+        entry!(0x0078_3af0, item_mod_menu_item_mod_item(Ptr, u32) -> bool),
         entry!(0x0078_3ed0, item_mod_menu_do_enter(Ptr, i32, u32)),
         entry!(0x0078_4050, item_mod_menu_do_leave(Ptr, i32, u32)),
         entry!(
@@ -625,5 +958,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x0078_40f0, item_mod_menu_update()),
         entry!(0x0078_46a0, item_mod_menu_reset_menu()),
+        entry!(0x0078_4710, item_mod_menu_init_item_mod_menu(u32, u8)),
     ]
 }

@@ -11,23 +11,23 @@ use engine_core::prelude::*;
 
 /// The menu's vtable (`010757fc`, RTTI `.?AVPlayerNameEntryMenu@@`).
 const VTABLE: u32 = 0x0107_57fc;
-/// The free `00401030` (`cdecl`, one word).
-const FREE_00401030: u32 = 0x0040_1030;
-/// The entered name (`011daed8`, a string) and its clear `00438390` (`thiscall`, one word).
+/// `operator delete` (`cdecl`, one word).
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+/// The entered name (`011daed8`, a string) and its clear (`thiscall`, one word).
 const ENTERED_NAME: u32 = 0x011d_aed8;
-const STRING_CLEAR_00438390: u32 = 0x0043_8390;
-/// `00a1c520` (thiscall: the menu set up), `007ab810` (no words: the entered name's characters)
-/// and `007ab9a0` (thiscall: a name taken).
-const MENU_SETUP_00A1C520: u32 = 0x00a1_c520;
-const ENTERED_NAME_007AB810: u32 = 0x007a_b810;
-const TAKE_NAME_007AB9A0: u32 = 0x007a_b9a0;
+const STRING_CLEAR: u32 = 0x0043_8390;
+/// The menu base's set-up (thiscall), the entered name's characters getter (no words) and the
+/// taker of a name (thiscall).
+const MENU_BASE: u32 = 0x00a1_c520;
+const ENTERED_NAME_GETTER: u32 = 0x007a_b810;
+const TAKE_ENTERED_NAME: u32 = 0x007a_b9a0;
 
 // Typed from 007ab7a0
 /// Stores the vtable at `+0` of `this` (`ECX`), then hands `this` to `00a1c520`. One word, plain
 /// `RET`, returns nothing.
 pub fn fn_007ab7a0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), VTABLE);
-    e.call(MENU_SETUP_00A1C520, &args![this]);
+    e.call(MENU_BASE, &args![this]);
 }
 
 // Typed from 007ab770
@@ -39,9 +39,9 @@ pub fn player_name_entry_menu_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_007ab7a0(e, this);
+    typed_call!(super::FAMILY, 0x007a_b7a0, fn_007ab7a0(e, this));
     if flags & 1 != 0 {
-        e.call(FREE_00401030, &args![this]);
+        e.call(OPERATOR_DELETE, &args![this]);
     }
     this
 }
@@ -50,19 +50,19 @@ pub fn player_name_entry_menu_scalar_deleting_destructor(
 /// Unnamed in the engine map (no words): clears the entered name at `011daed8` (`00438390` with
 /// 0).
 pub fn fn_007ab7c0(e: &mut Engine) {
-    e.call(STRING_CLEAR_00438390, &args![ENTERED_NAME, 0u32]);
+    e.call(STRING_CLEAR, &args![ENTERED_NAME, 0u32]);
 }
 
 // Typed from 007ab7e0
 /// `PlayerNameEntryMenu::DoIdle` (`thiscall`): when a name has been entered (`007ab810`), the
 /// menu takes it (`007ab9a0`) and the entered name is cleared ([`fn_007ab7c0`]).
 pub fn player_name_entry_menu_do_idle(e: &mut Engine, this: Ptr) {
-    if e.call(ENTERED_NAME_007AB810, &args![]).u32() == 0 {
+    if e.call(ENTERED_NAME_GETTER, &args![]).u32() == 0 {
         return;
     }
-    let name = e.call(ENTERED_NAME_007AB810, &args![]).u32();
-    e.call(TAKE_NAME_007AB9A0, &args![this, name]);
-    fn_007ab7c0(e);
+    let name = e.call(ENTERED_NAME_GETTER, &args![]).u32();
+    e.call(TAKE_ENTERED_NAME, &args![this, name]);
+    typed_call!(super::FAMILY, 0x007a_b7c0, fn_007ab7c0(e));
 }
 
 /// This unit's functions, by exe address.

@@ -100,7 +100,7 @@ const NULL_PARENT_MESSAGE: u32 = 0x0106_eaa0;
 const ITEM_NAME_FORMAT: u32 = 0x0106_ea94;
 const SELECTED_HOTKEY_NAME: u32 = 0x0106_ea84;
 const SELECTED_TEXT_NAME: u32 = 0x0106_ea74;
-/// `"Interface\Icons\"`, `"_HotKeyIcon"`, `"_HotKeyAssigned"` and `"%s (%d)"`.
+/// The interface's icon folder name, `"_HotKeyIcon"`, `"_HotKeyAssigned"` and `"%s (%d)"`.
 const ICON_DIRECTORY: u32 = 0x0106_eb24;
 const HOTKEY_ICON_NAME: u32 = 0x0106_eb18;
 const HOTKEY_ASSIGNED_NAME: u32 = 0x0106_eb08;
@@ -277,7 +277,11 @@ pub fn hotkeys_wheel_get_visible(e: &mut Engine, this: Ptr) -> bool {
 /// parent tile's visible trait to 1 or 0.
 pub fn hotkeys_wheel_set_visible(e: &mut Engine, this: Ptr, visible: bool) {
     if visible {
-        hotkeys_wheel_update_hotkey_list(e, this);
+        typed_call!(
+            super::FAMILY,
+            0x0070_17b0,
+            hotkeys_wheel_update_hotkey_list(e, this)
+        );
         let wheel = e.mem.u32(this.addr().wrapping_add(P_WHEEL));
         set_trait_from_int(e, wheel, TRAIT_VISIBLE, 1);
     } else {
@@ -289,7 +293,7 @@ pub fn hotkeys_wheel_set_visible(e: &mut Engine, this: Ptr, visible: bool) {
 // Typed from 007017b0
 /// `HotKeysWheel::UpdateHotkeyList` (Xbox PDB): with inventory changes for the player, fills each
 /// hotkey tile except number 1 from the player's hotkey entries. An assigned tile gets the icon
-/// (`Interface\Icons\<equip type icon>`, user trait `_HotKeyIcon`), the user trait `_HotKeyAssigned`
+/// (the equip type's icon in the interface's icon folder, user trait `_HotKeyIcon`), the user trait `_HotKeyAssigned`
 /// set to 1 and its string trait set to the item's name (`"<name> (<count>)"` for a count above 1).
 /// An empty tile gets `_HotKeyAssigned` 0 and an empty string. Every entry is destroyed at the end
 /// (also number 1) and the array freed.
@@ -399,7 +403,11 @@ pub fn fn_007019e0(e: &mut Engine, this: Ptr, entry: u32) {
             );
         }
     }
-    hotkeys_wheel_update_hotkey_list(e, this);
+    typed_call!(
+        super::FAMILY,
+        0x0070_17b0,
+        hotkeys_wheel_update_hotkey_list(e, this)
+    );
     let form = e.mem.u32(entry.wrapping_add(8));
     e.call(AFTER_ASSIGN, &args![player, form, 1u32, 0u32]);
     e.mem
@@ -426,7 +434,11 @@ pub fn hotkeys_wheel_move_highlight(e: &mut Engine, this: Ptr, hotkey: i32) -> i
         if hotkey >= 0 {
             result = hotkey;
         }
-        hotkeys_wheel_highlight_hotkey(e, this, result);
+        typed_call!(
+            super::FAMILY,
+            0x0070_1e00,
+            hotkeys_wheel_highlight_hotkey(e, this, result)
+        );
         return result;
     }
     if hotkey < 0 {
@@ -474,7 +486,11 @@ pub fn hotkeys_wheel_move_highlight(e: &mut Engine, this: Ptr, hotkey: i32) -> i
         let elapsed = ticks.wrapping_sub(e.global::<u32>(LAST_ASKED_TICK));
         let delay: f32 = e.global(HIGHLIGHT_DELAY);
         if f64::from(delay) < f64::from(elapsed) || result == -1 || current == -1 {
-            hotkeys_wheel_highlight_hotkey(e, this, result);
+            typed_call!(
+                super::FAMILY,
+                0x0070_1e00,
+                hotkeys_wheel_highlight_hotkey(e, this, result)
+            );
         }
     }
     result

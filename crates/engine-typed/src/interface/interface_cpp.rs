@@ -2723,8 +2723,8 @@ pub fn fn_00705a60(e: &mut Engine) {
 
 // Typed from 007052f0
 /// `cdecl`, six words (the fifth a float, the sixth a byte): inside a scope guard (line 0x901 of
-/// `Interface.cpp`), when the manager is ready and the HUD main menu object (`011d96c0`) exists,
-/// calls `00775380` on it with the six words. Always returns 0.
+/// the interface unit), when the manager is ready and the HUD main menu object (`011d96c0`)
+/// exists, calls `00775380` on it with the six words. Always returns 0.
 pub fn fn_007052f0(
     e: &mut Engine,
     first: u32,
@@ -2738,7 +2738,7 @@ pub fn fn_007052f0(
         typed_call!(
             scene::FAMILY,
             0x0040_4eb0,
-            scene::helpers::scope_enter(e, guard, 0xd, 1, INTERFACE_CPP_PATH, 0x901)
+            scene::helpers::scope_enter(e, guard, 0xd, 1, INTERFACE_UNIT_PATH, 0x901)
         );
         let hud = e.mem.u32(in_place::HUD_MAIN_MENU);
         if ready_manager(e).is_some() && hud != 0 {
@@ -2765,8 +2765,8 @@ pub fn fn_007052f0(
     0
 }
 
-/// `"D:\_Fallout3\Platforms\Common\Code\Fallout\Interface\Interface.cpp"`.
-const INTERFACE_CPP_PATH: u32 = 0x0106_eb78;
+/// The interface unit's source path string, which the scope guard is given.
+const INTERFACE_UNIT_PATH: u32 = 0x0106_eb78;
 /// `HUDMainMenu::ShowSubtitleTimed` (cdecl: the HUD, four words, the time's bits, a flag).
 const HUD_SHOW_SUBTITLE_TIMED: u32 = 0x0077_5380;
 

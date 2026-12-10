@@ -42,10 +42,10 @@ const MINUS_ONE_FLOAT: u32 = 0x0101_2054;
 const QUANTITY_MENU: u32 = 0x011d_a618;
 const RESULT_CALLBACK: u32 = 0x011d_a614;
 /// The game settings: the question text, two button texts, the background alpha.
-const SETTING_011D3AC8: u32 = 0x011d_3ac8;
-const SETTING_011D38B8: u32 = 0x011d_38b8;
-const SETTING_011D29F4: u32 = 0x011d_29f4;
-const SETTING_011D3BC8: u32 = 0x011d_3bc8;
+const QUESTION_TEXT_SETTING: u32 = 0x011d_3ac8;
+const LEFT_BUTTON_SETTING: u32 = 0x011d_38b8;
+const MIDDLE_BUTTON_SETTING: u32 = 0x011d_29f4;
+const BACKGROUND_ALPHA_SETTING: u32 = 0x011d_3bc8;
 /// JIP's `ShowQuantityMenu` seam in [`quantity_menu_do_click`] and the wheel hook in
 /// [`quantity_menu_do_idle`].
 const JIP_QUANTITY_CALLBACK: u32 = 0x007a_becc;
@@ -62,8 +62,8 @@ const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
 /// The audio object (`BSAudio::GetInstance`: the word at `011f6d98`) and the sound handle's
 /// empty destructor (`00483710`, done in place).
 const AUDIO: u32 = 0x011f_6d98;
-const INT_PAIR_00647B70: u32 = 0x0064_7b70;
-const FLOAT_TO_INT_00406D90: u32 = 0x0040_6d90;
+const INT_PAIR_CLAMP: u32 = 0x0064_7b70;
+const FLOAT_TO_INT: u32 = 0x0040_6d90;
 const MENU_INSTANT_FADE_OUT: u32 = 0x00a1_d9e0;
 const MENU_START_FADE_OUT: u32 = 0x00a1_d910;
 
@@ -240,8 +240,8 @@ pub fn quantity_menu_create(e: &mut Engine, count: i32, callback: u32, maximum: 
                 set_float(e, root, 0xfad, x87_store32(depth));
             }
             let limit = smaller(maximum as i32, count) as u32;
-            let mut step = e.call(INT_PAIR_00647B70, &args![count / 0x14, 1i32]).i32();
-            let quarter = e.call(INT_PAIR_00647B70, &args![count / 4, 1i32]).i32();
+            let mut step = e.call(INT_PAIR_CLAMP, &args![count / 0x14, 1i32]).i32();
+            let quarter = e.call(INT_PAIR_CLAMP, &args![count / 4, 1i32]).i32();
             if step > 10 {
                 step -= step % 10;
             }
@@ -257,16 +257,19 @@ pub fn quantity_menu_create(e: &mut Engine, count: i32, callback: u32, maximum: 
             let tile = quantity_tile(e, 0x28);
             set_float(e, tile, 0xff0, 0.0f32.to_bits());
             e.set_global(RESULT_CALLBACK, callback);
-            let text = in_place::setting_text(e, SETTING_011D3AC8);
+            let text = in_place::setting_text(e, QUESTION_TEXT_SETTING);
             let child = child_by_name(e, root, HOW_MANY_TEXT);
             set_string(e, child, 0xfc4, text);
-            for (setting, offset) in [(SETTING_011D38B8, 0x38u32), (SETTING_011D29F4, 0x3c)] {
+            for (setting, offset) in [
+                (LEFT_BUTTON_SETTING, 0x38u32),
+                (MIDDLE_BUTTON_SETTING, 0x3c),
+            ] {
                 let text = in_place::setting_text(e, setting);
                 let tile = quantity_tile(e, offset);
                 set_string(e, tile, 0xfc4, text);
             }
             if on_top {
-                let value = setting_value(SETTING_011D3BC8);
+                let value = setting_value(BACKGROUND_ALPHA_SETTING);
                 let total: f64 = e.global(TWO_FIFTY_FIVE_DOUBLE);
                 let alpha = x87_store32(x87_mul(x87_m32(e.mem.u32(value)), total));
                 let menu_tile = e.mem.u32(quantity_me(e).wrapping_add(4));
@@ -342,8 +345,7 @@ pub fn quantity_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
         4 | 5 => {
             if e.global::<u32>(RESULT_CALLBACK) != 0 {
                 let chosen = if id == 4 {
-                    e.call(FLOAT_TO_INT_00406D90, &args![x87_quiet_bits(current)])
-                        .u32()
+                    e.call(FLOAT_TO_INT, &args![x87_quiet_bits(current)]).u32()
                 } else {
                     0
                 };
@@ -359,7 +361,7 @@ pub fn quantity_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
                     e.call(callback, &args![chosen]);
                 }
             }
-            quantity_menu_close(e);
+            typed_call!(super::FAMILY, 0x007a_bdf0, quantity_menu_close(e));
         }
         1 | 2 => {
             let tile = e.mem.u32(this.addr() + 0x28);
