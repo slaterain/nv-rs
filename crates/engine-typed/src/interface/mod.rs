@@ -65,6 +65,7 @@ pub mod interface_cpp;
 pub mod interface_cpp_p2;
 pub mod interface_cpp_p3;
 pub mod item_list_box;
+pub mod item_mod_menu;
 pub mod map_menu;
 pub mod map_menu_p2;
 pub mod map_menu_p3;
@@ -99,6 +100,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(player_name_entry_menu::funcs());
     all.extend(quantity_menu::funcs());
     all.extend(item_list_box::funcs());
+    all.extend(item_mod_menu::funcs());
     all.extend(small_units::funcs());
     all.extend(stats_menu::funcs());
     all.extend(map_menu::funcs());

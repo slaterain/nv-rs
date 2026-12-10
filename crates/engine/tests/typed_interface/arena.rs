@@ -169,7 +169,9 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
     stand_in(e, 0);
     known_words(e, seed);
     for &at in callees {
-        if without.contains(&at) {
+        // A family member is no stand-in: the family's native code runs there (a double over it
+        // would run on one side only in a Diff of the family).
+        if without.contains(&at) || is_family_member(at) {
             continue;
         }
         match at {
@@ -178,6 +180,21 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
             _ => stand_in(e, at),
         }
     }
+}
+
+/// Whether `addr` is a member of the interface family (the one these tests run).
+fn is_family_member(addr: u32) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static MEMBERS: OnceLock<HashSet<u32>> = OnceLock::new();
+    MEMBERS
+        .get_or_init(|| {
+            (engine_typed::interface::INTERFACE.funcs)()
+                .into_iter()
+                .map(|(addr, _)| addr)
+                .collect()
+        })
+        .contains(&addr)
 }
 
 /// [`seeded_bytes`]'s four blocks.

@@ -92,7 +92,6 @@ const CALLEES: &[u32] = &[
     0x0044_a670,
     0x0044_f560,
     0x0045_0f90,
-    0x0045_3a70,
     0x0045_64f0,
     0x0045_6540,
     0x0045_6610,
@@ -109,12 +108,8 @@ const CALLEES: &[u32] = &[
     0x0047_0470,
     0x0047_6b20,
     0x0047_7ba0,
-    0x0047_9430,
-    0x0047_9540,
     0x0047_e040,
     0x0047_e0e0,
-    0x0048_1090,
-    0x0048_3710,
     0x0048_39c0,
     0x0048_3a00,
     0x0048_73d0,
@@ -126,7 +121,6 @@ const CALLEES: &[u32] = &[
     0x004a_0370,
     0x004a_03c0,
     0x004a_4040,
-    0x004a_8f20,
     0x004a_d050,
     0x004a_d270,
     0x004b_5550,
@@ -142,19 +136,12 @@ const CALLEES: &[u32] = &[
     0x004b_d740,
     0x004b_d820,
     0x004b_da70,
-    0x004b_ddd0,
     0x004b_e060,
     0x004b_e2d0,
     0x004b_e330,
     0x004b_e380,
     0x004b_f220,
-    0x004b_f330,
-    0x004b_f4b0,
     0x004b_f630,
-    0x004b_f660,
-    0x004b_f800,
-    0x004c_0bf0,
-    0x004c_69f0,
     0x004c_8f30,
     0x004c_a330,
     0x004d_e490,
@@ -230,7 +217,6 @@ const CALLEES: &[u32] = &[
     0x0064_50f0,
     0x0064_5380,
     0x0064_6360,
-    0x0064_7b70,
     0x0064_8b50,
     0x0065_3270,
     0x0066_29f0,
@@ -262,7 +248,6 @@ const CALLEES: &[u32] = &[
     0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
-    0x0070_52f0,
     0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
@@ -303,7 +288,6 @@ const CALLEES: &[u32] = &[
     0x0071_7600,
     0x0071_78a0,
     0x0071_7990,
-    0x0071_7a40,
     0x0071_7e30,
     0x0071_81d0,
     0x0071_8630,
@@ -406,8 +390,6 @@ const CALLEES: &[u32] = &[
     0x007a_a5c0,
     0x007a_a6b0,
     0x007a_b690,
-    0x007a_b810,
-    0x007a_b9a0,
     0x007a_c1f0,
     0x007a_c730,
     0x007b_3fa0,
@@ -465,15 +447,11 @@ const CALLEES: &[u32] = &[
     0x0087_f6c0,
     0x0087_f9f0,
     0x0088_c650,
-    0x0088_c790,
-    0x008a_7570,
-    0x008a_ded0,
     0x008c_7aa0,
     0x008c_c6d0,
     0x0090_5330,
     0x0090_5820,
     0x0093_be30,
-    0x0095_0030,
     0x0095_2ba0,
     0x0095_2d60,
     0x0095_2e60,
@@ -523,7 +501,6 @@ const CALLEES: &[u32] = &[
     0x00a1_c520,
     0x00a1_ca20,
     0x00a1_d910,
-    0x00a1_d9e0,
     0x00a1_db20,
     0x00a1_dc20,
     0x00a1_dc70,
@@ -12140,6 +12117,162 @@ fn hotkeys_wheel_is_d_pad_pressed_diff() {
     Diff::new(engine_core::entry!(
         0x0070_2140,
         interface::hotkeys_wheel::hotkeys_wheel_is_d_pad_pressed() -> bool
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The item modification menu ----
+
+/// Pages the item modification menu's random object words point into, and a stand-in at the data
+/// word some vtable slot holds: the runs then go on instead of stopping alike on an unmapped read.
+fn put_item_mod_pages(e: &mut Engine, _: u32) {
+    for page in [
+        0x0001_0000u32,
+        0x0005_0000,
+        0x008d_0000,
+        0x0143_e000,
+        0xa443_e000,
+        0xe800_0000,
+    ] {
+        if !e.mem.is_mapped(page) {
+            e.map(page, 0x1000);
+        }
+    }
+    e.register_double(0x0100_0000, |_, _| Ret::default());
+}
+
+#[test]
+fn item_mod_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3310,
+        interface::item_mod_menu::item_mod_menu_item_mod_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_33d0,
+        interface::item_mod_menu::item_mod_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_33e0,
+        interface::item_mod_menu::item_mod_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3440,
+        interface::item_mod_menu::item_mod_menu_create() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_fn_00783640_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3640,
+        interface::item_mod_menu::fn_00783640() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_36d0,
+        interface::item_mod_menu::item_mod_menu_init_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_sort_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3810,
+        interface::item_mod_menu::fn_00783810(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3ed0,
+        interface::item_mod_menu::item_mod_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_4050,
+        interface::item_mod_menu::item_mod_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_40a0,
+        interface::item_mod_menu::item_mod_menu_do_gamepad_up_event(Ptr, i32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_40f0,
+        interface::item_mod_menu::item_mod_menu_update()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_reset_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_46a0,
+        interface::item_mod_menu::item_mod_menu_reset_menu()
     ))
     .in_arena(&[], CALLEES, &[])
     .run()
