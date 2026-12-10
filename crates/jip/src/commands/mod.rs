@@ -288,7 +288,32 @@ pub const ALL: &[Handlers] = &[
     jip_fn_ui_text::COMMANDS,
 ];
 
-/// How many of JIP's commands have a handler.
+/// The commands a hook module binds itself, with [`crate::table::set_handlers`], instead of
+/// listing them above: each owns the seams its commands need, so it keeps its own list and
+/// installs them beside its patches.
+///
+/// They are built like any other, and the lists here are what the answers below would otherwise
+/// miss - 53 commands, among them `SetCombatDisabled` (`0x2755`, `ai_hooks`) and
+/// `ToggleItemUnique` (`0x28a1`, `world_hooks`). None of them is in [`ALL`] and every one is a
+/// plain command rather than a condition, both pinned by a test, so [`built`] may add the counts
+/// and [`is_built`] need not look at the eval lists for them.
+const HOOK_BOUND: &[&[u32]] = &[
+    &crate::actor_hooks::COMMANDS,
+    &crate::ai_hooks::COMMANDS,
+    &crate::equip_hooks::COMMANDS,
+    &crate::ui_hooks::COMMANDS,
+    &crate::world_hooks::COMMANDS,
+];
+
+/// Three more bound where they are implemented rather than in a list: JIP's two version commands
+/// (`identity`) and `SetGameMainLoopCallback` (`main_loop`).
+const BOUND_WHERE_IMPLEMENTED: &[u32] = &[
+    crate::identity::GET_LN_VERSION,
+    crate::identity::GET_NVSE_VERSION_FULL,
+    crate::main_loop::SET_GAME_MAIN_LOOP_CALLBACK,
+];
+
+/// How many of JIP's commands have a handler, wherever it is bound.
 pub fn built() -> usize {
     ALL.iter().map(|list| list.len()).sum::<usize>()
         + ALL_CONDITIONS.iter().map(|list| list.len()).sum::<usize>()
@@ -296,9 +321,12 @@ pub fn built() -> usize {
             .iter()
             .map(|list| list.len())
             .sum::<usize>()
+        + HOOK_BOUND.iter().map(|list| list.len()).sum::<usize>()
+        + BOUND_WHERE_IMPLEMENTED.len()
 }
 
-/// Whether `opcode` is a built command.
+/// Whether `opcode` is a built command - including the ones a hook module binds itself
+/// ([`HOOK_BOUND`]), which this answered no for until that list existed.
 pub fn is_built(opcode: u32) -> bool {
     ALL.iter()
         .any(|list| list.iter().any(|&(o, _)| o == opcode))
@@ -308,6 +336,8 @@ pub fn is_built(opcode: u32) -> bool {
         || ALL_CONDITIONS_ONLY
             .iter()
             .any(|list| list.iter().any(|&(o, _)| o == opcode))
+        || HOOK_BOUND.iter().any(|list| list.contains(&opcode))
+        || BOUND_WHERE_IMPLEMENTED.contains(&opcode)
 }
 
 /// Gives every built command its handler (a condition its eval too).
@@ -1137,5 +1167,82 @@ mod tests {
         e.mem.set_u32(a, 7);
         e.mem.set_u32(a + 4, a);
         list_items(&e, Ptr::new(a));
+    }
+
+    /// [`is_built`] answers for every command JIP builds, wherever its handler is bound, and
+    /// [`built`] counts exactly those. The slot table is the ground truth here: a slot whose
+    /// kind is not [`crate::table::Kind::Empty`] is one [`install`] gives a handler to, which
+    /// `built_commands_are_in_the_table` checks against the engine's own table in turn.
+    ///
+    /// The two disagreed before [`HOOK_BOUND`] existed, by the 53 commands the five hook modules
+    /// bind themselves: `is_built(0x2755)` (`SetCombatDisabled`) answered no while `ai_hooks`
+    /// installs it, and `built()` returned 1,062 of the 1,118 commands that are really built.
+    /// `table_tests::installed_records` is what noticed: it worked around the old answer by
+    /// listing those same commands again at its call site.
+    #[test]
+    fn is_built_answers_for_every_command_the_slot_table_builds() {
+        let mut built_slots = 0usize;
+        for slot in crate::slots::SLOTS.iter() {
+            let has_handler = slot.kind != crate::table::Kind::Empty;
+            assert_eq!(
+                is_built(slot.opcode),
+                has_handler,
+                "{:04x} {}: is_built disagrees with its slot ({:?})",
+                slot.opcode,
+                slot.name,
+                slot.kind
+            );
+            if has_handler {
+                built_slots += 1;
+            }
+        }
+        assert_eq!(built(), built_slots, "built() is not the slots it builds");
+        // The two named in HOOK_BOUND's own doc, each from a different hook module.
+        assert!(is_built(crate::ai_hooks::SET_COMBAT_DISABLED));
+        assert!(is_built(crate::world_hooks::TOGGLE_ITEM_UNIQUE));
+    }
+
+    /// A hook module's commands are its own: none is also in the lists above, so [`built`] may
+    /// add the counts without counting one twice, and every one is a plain command rather than a
+    /// condition, so [`is_built`] need not look at the eval lists to answer for them.
+    #[test]
+    fn hook_bound_commands_are_disjoint_plain_commands() {
+        let listed: std::collections::BTreeSet<u32> = ALL
+            .iter()
+            .flat_map(|l| l.iter().map(|&(o, _)| o))
+            .chain(
+                ALL_CONDITIONS
+                    .iter()
+                    .flat_map(|l| l.iter().map(|&(o, _, _)| o)),
+            )
+            .chain(
+                ALL_CONDITIONS_ONLY
+                    .iter()
+                    .flat_map(|l| l.iter().map(|&(o, _)| o)),
+            )
+            .collect();
+        let mut hooked = std::collections::BTreeSet::new();
+        for opcode in HOOK_BOUND
+            .iter()
+            .flat_map(|l| l.iter().copied())
+            .chain(BOUND_WHERE_IMPLEMENTED.iter().copied())
+        {
+            assert!(hooked.insert(opcode), "{opcode:04x} bound twice");
+            assert!(
+                !listed.contains(&opcode),
+                "{opcode:04x} is both listed and hook-bound: built() would count it twice"
+            );
+            let slot = crate::slots::SLOTS
+                .iter()
+                .find(|s| s.opcode == opcode)
+                .unwrap_or_else(|| panic!("{opcode:04x} is not in the slot table"));
+            assert_eq!(
+                slot.kind,
+                crate::table::Kind::Command,
+                "{:04x} {} is not a plain command",
+                opcode,
+                slot.name
+            );
+        }
     }
 }
