@@ -3588,3 +3588,102 @@ fn load_3d_names_the_loaded_node() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn init_load_game_resolves_the_saved_ids() {
+    Diff::new(entry!(
+        0x008c_f2c0,
+        run_008ce180::init_load_game(Ptr, u32, u32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Word, Input::Word])
+    .max_cases(16)
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x2000);
+        let variant = case.word(0);
+        let this = slots_object(e, 0xc8, 0x7600_0000);
+        e.mem.set_u32(this + 0xa4, 0x0a01);
+        e.mem.set_u32(this + 0xb0, 0x0b01);
+        if variant & 2 != 0 {
+            let record = e.mem.alloc(0x54);
+            e.mem.set_u32(record, variant & 1);
+            e.mem.set_u32(record + 0x28, 0x0c01);
+            e.mem.set_u32(this + 0x88, record);
+        }
+        e.register(0x0093_2490, |_, _| Ret::default());
+        e.register(0x0048_39c0, |_, a| Ret {
+            eax: a[0] + 0x1000,
+            ..Ret::default()
+        });
+        e.register(0x00ec_43fb, |_, a| Ret {
+            eax: a[0] + 0x10,
+            ..Ret::default()
+        });
+        e.register(0x0096_d470, |_, _| Ret::default());
+        e.register(0x0096_d450, |_, _| Ret::default());
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn finish_init_load_game_defers_finishes_or_drops() {
+    Diff::new(entry!(
+        0x008c_f440,
+        run_008ce180::finish_init_load_game(Ptr, u32, u32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .max_cases(16)
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x2000);
+        e.map(0x0101_2000, 0x1000);
+        e.mem.set_u32(0x011d_e45c, 0x5a1e);
+        e.mem.set_u32(0x011d_fc9c, 0x42);
+        let variant = case.word(0);
+        let this = slots_object(e, 0xc8, 0x7600_0000);
+        if variant & 1 != 0 {
+            let record = e.mem.alloc(0x54);
+            let collidee = e.mem.alloc(0x20);
+            // Both form flags set when bit 3 is: the arrow is dropped.
+            e.mem
+                .set_u32(collidee + 8, if variant & 8 != 0 { 0x820 } else { 0 });
+            e.mem.set_u32(record, variant >> 2 & 1);
+            e.mem.set_u32(record + 0x28, collidee);
+            e.mem.set_u32(record + 0x2c, 0x0004_0002);
+            e.mem.set_u32(this + 0x88, record);
+        }
+        e.register(0x0046_a010, |_, _| Ret::default());
+        e.register_double(0x0043_fcd0, move |_, _| Ret {
+            eax: if variant & 2 != 0 { 0x3d00 } else { 0 },
+            ..Ret::default()
+        });
+        e.register(0x7600_0000 + 0xc4, |_, _| Ret::default());
+        e.register(0x0093_2520, |_, _| Ret::default());
+        e.register(0x0085_f710, |_, _| Ret::default());
+        e.register_double(0x008d_f040, move |_, _| Ret {
+            eax: if variant & 0x40 != 0 { 0x55 } else { 0x1f },
+            ..Ret::default()
+        });
+        e.register_double(0x004b_66d0, move |_, _| Ret {
+            eax: if variant & 4 != 0 { 4 } else { 9 },
+            ..Ret::default()
+        });
+        e.register(0x004b_6980, |_, _| Ret {
+            eax: 0x0e00,
+            ..Ret::default()
+        });
+        e.register(0x004a_ae30, |_, _| Ret {
+            eax: 0x0f00,
+            ..Ret::default()
+        });
+        e.register(0x0040_1030, |_, _| Ret::default());
+        e.register(0x005b_5e40, |_, _| Ret::default());
+        vec![this, 1, 2]
+    })
+    .run()
+    .assert_same();
+}

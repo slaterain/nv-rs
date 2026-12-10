@@ -616,6 +616,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_e180, run_008ce180::remove_arrows(u32, i32, u32, bool, bool)),
         entry!(0x008c_e370, run_008ce180::added_to_inventory(Ptr) -> u8),
         entry!(0x008c_e390, run_008ce180::word_at_8c(Ptr) -> u32),
+        entry!(0x008c_f2c0, run_008ce180::init_load_game(Ptr, u32, u32)),
+        entry!(0x008c_f440, run_008ce180::finish_init_load_game(Ptr, u32, u32)),
         entry!(0x008c_f740, run_008ce180::revert(Ptr, u32)),
         entry!(0x008c_f7a0, run_008ce180::move_to_high(Ptr) -> bool),
         entry!(0x008c_f8f0, run_008ce180::move_to_middle_high(Ptr) -> bool),

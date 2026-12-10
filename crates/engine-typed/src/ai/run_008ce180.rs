@@ -231,3 +231,213 @@ pub fn load_3d(e: &mut Engine, this: Ptr, flag: u32) -> u32 {
     }
     node
 }
+
+/// The arrow's other fields this part reads: the two saved flags, the record's collidee and
+/// closest object, and the record's size.
+const SHOOTER: u32 = 0xa4;
+const ENCHANTMENT: u32 = 0xa8;
+const POISON: u32 = 0xb0;
+const NEEDS_FINISH_INIT_LOAD_GAME: u32 = 0xc0;
+const COLLISION_TYPE: u32 = 0x00;
+const COLLISION_COLLIDEE: u32 = 0x28;
+const COLLISION_CLOSEST_OBJECT: u32 = 0x2c;
+
+/// `004839c0` (the form with an id) and `__RTDynamicCast` with the descriptors of `TESForm`,
+/// `Actor`, `EnchantmentItem`, `AlchemyItem` and `TESObjectREFR`.
+const LOOKUP_FORM: u32 = 0x0048_39c0;
+const FORM_TYPE: u32 = 0x0118_3028;
+const ACTOR_TYPE: u32 = 0x0118_46d4;
+const ENCHANTMENT_TYPE: u32 = 0x0118_3594;
+const ALCHEMY_TYPE: u32 = 0x0118_30cc;
+const REFERENCE_TYPE: u32 = 0x0118_41cc;
+
+/// `MobileObject::InitLoadGame` (`00932490`) and `FinishInitLoadGame` (`00932520`).
+const MOBILE_OBJECT_INIT_LOAD_GAME: u32 = 0x0093_2490;
+const MOBILE_OBJECT_FINISH_INIT_LOAD_GAME: u32 = 0x0093_2520;
+/// `MobileObject::GetCurrentProcessType` (`00931850`, native in [`super::mobile_object`]).
+/// `008df040` (the save's version byte on the save/load game) and `0085f710`.
+const SAVE_VERSION: u32 = 0x008d_f040;
+const AFTER_FINISH: u32 = 0x0085_f710;
+/// `0046a010` (a node setup) and `0043fcd0` (a reference's 3D).
+const NODE_SETUP: u32 = 0x0046_a010;
+const REFERENCE_3D: u32 = 0x0043_fcd0;
+/// `004b66d0` and `004b6980`: a node's collision object count and object.
+const COLLISION_OBJECT_COUNT: u32 = 0x004b_66d0;
+const COLLISION_OBJECT: u32 = 0x004b_6980;
+/// `004aae30` (a saved name lookup).
+const LOOKUP_SAVED_NAME: u32 = 0x004a_ae30;
+/// `005b5e40` (a message) and the message at `01085d9c`.
+const PRINT_MESSAGE: u32 = 0x005b_5e40;
+const MESSAGE_COUNT_CHANGED: u32 = 0x0108_5d9c;
+
+/// The save's version byte (`008df040`).
+fn save_version(e: &mut Engine) -> u32 {
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    u32::from(e.call(SAVE_VERSION, &args![save_load_game]).u8())
+}
+
+/// The form of `id` (`004839c0`) cast from `TESForm` to `target`.
+fn resolve(e: &mut Engine, id: u32, target: u32) -> u32 {
+    let form = e.call(LOOKUP_FORM, &args![id]).u32();
+    e.call(RT_DYNAMIC_CAST, &args![form, 0u32, FORM_TYPE, target, 0u32])
+        .u32()
+}
+
+// Typed from 008cf2c0
+/// `InitLoadGame` of an arrow: the `MobileObject` part (`00932490`), then the loaded ids
+/// resolved (`004839c0`, `__RTDynamicCast` from `TESForm`): the shooter to an `Actor`, the
+/// enchantment to an `EnchantmentItem`, the poison to an `AlchemyItem` and, for a record of type
+/// 0 or 1, the collidee to a `TESObjectREFR`. The arrow is moved out of and back into the
+/// process lists at its process type (`RemoveReference`, `AddReference`).
+pub fn init_load_game(e: &mut Engine, this: Ptr, first: u32, second: u32) {
+    let at = this.addr();
+    e.call(MOBILE_OBJECT_INIT_LOAD_GAME, &args![this, first, second]);
+    for (field, target) in [
+        (SHOOTER, ACTOR_TYPE),
+        (ENCHANTMENT, ENCHANTMENT_TYPE),
+        (POISON, ALCHEMY_TYPE),
+    ] {
+        let id = e.mem.u32(at + field);
+        if id != 0 {
+            let resolved = resolve(e, id, target);
+            e.mem.set_u32(at + field, resolved);
+        }
+    }
+    let record = e.mem.u32(at + COLLISION);
+    if record != 0 {
+        let kind = e.mem.u32(record + COLLISION_TYPE);
+        if kind == 1 || kind == 0 {
+            let id = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+            if id != 0 {
+                let resolved = resolve(e, id, REFERENCE_TYPE);
+                let record = e.mem.u32(at + COLLISION);
+                e.mem.set_u32(record + COLLISION_COLLIDEE, resolved);
+            }
+        }
+    }
+    let kind = typed_call!(
+        FAMILY,
+        0x0093_1850,
+        super::mobile_object::current_process_type(e, this)
+    );
+    e.call(REMOVE_REFERENCE, &args![PROCESS_LISTS, this, kind]);
+    let kind = typed_call!(
+        FAMILY,
+        0x0093_1850,
+        super::mobile_object::current_process_type(e, this)
+    );
+    e.call(
+        ADD_REFERENCE,
+        &args![PROCESS_LISTS, this, kind, 0u32, 0u32, 0u32],
+    );
+}
+
+// Typed from 008cf440
+/// `FinishInitLoadGame` of an arrow (`a`, `b`: the two words the base
+/// `MobileObject::FinishInitLoadGame` takes). After `0046a010(0)`: without 3D, an arrow whose
+/// collidee passes `00440da0` and `00440d80` is dropped (slot 0xC4 with 1, the closest object
+/// cleared); otherwise the finish is left for later (`bNeedsFinishInitLoadGame`,
+/// `iLoadGameFlags` = `a`). With 3D: the controller ([`super::run_008caa70::place_controller`]
+/// with the shooter and 1.0), the base part (`00932520`), and for a record of type 0 or 1 the
+/// closest object resolved: from version 0x20 the saved halves, when the collidee's collision
+/// object count still equals the high half, pick the object (`004b6980`, its `0044ddc0`) unless
+/// the word was -1, else the message `"AI: Collision object count has changed on object %s
+/// %08"`; before 0x20 the saved name is looked up (`004aae30`) and freed. A record left without
+/// one becomes type 3. Last `0085f710` on the save/load game.
+pub fn finish_init_load_game(e: &mut Engine, this: Ptr, a: u32, b: u32) {
+    let at = this.addr();
+    e.call(NODE_SETUP, &args![this, 0u32]);
+    e.call(REFERENCE_3D, &args![this]);
+    if e.call(REFERENCE_3D, &args![this]).u32() == 0 {
+        if e.mem.u32(at + COLLISION) != 0
+            && e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE) != 0
+        {
+            let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+            if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, collidee)) {
+                let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, collidee)) {
+                    e.vcall(at, 0xc4, &args![1u32]);
+                    let record = e.mem.u32(at + COLLISION);
+                    e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, 0);
+                    return;
+                }
+            }
+        }
+        e.mem.set_u8(at + NEEDS_FINISH_INIT_LOAD_GAME, 1);
+        e.mem.set_u32(at + 0xc4, a);
+        return;
+    }
+    let shooter = e.mem.u32(at + SHOOTER);
+    typed_call!(
+        FAMILY,
+        0x008c_aea0,
+        super::run_008caa70::place_controller(e, this, Ptr::new(shooter), 1.0)
+    );
+    e.call(MOBILE_OBJECT_FINISH_INIT_LOAD_GAME, &args![this, a, b]);
+    if e.mem.u32(at + COLLISION) != 0 {
+        let kind = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE);
+        if kind == 1 || kind == 0 {
+            if save_version(e) >= 0x20 {
+                let actor = u32::from(e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE) == 0);
+                let word = e
+                    .mem
+                    .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+                let high = word >> 16;
+                let target = e.mem.u32(at + COLLISION);
+                e.mem.set_u32(target + COLLISION_CLOSEST_OBJECT, 0);
+                if e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE) != 0 {
+                    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                    let node = e.call(REFERENCE_3D, &args![collidee]).u32();
+                    let count = e
+                        .call(COLLISION_OBJECT_COUNT, &args![node, actor, actor, 1u32])
+                        .u16();
+                    if high != u32::from(count) {
+                        let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                        let id =
+                            typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, collidee));
+                        let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                        let name = e.vcall(collidee, 0x130, &[]).u32();
+                        e.call(PRINT_MESSAGE, &args![MESSAGE_COUNT_CHANGED, name, id]);
+                    } else if word != 0xffff_ffff {
+                        let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                        let node = e.call(REFERENCE_3D, &args![collidee]).u32();
+                        let object = e
+                            .call(COLLISION_OBJECT, &args![node, word, actor, actor, 1u32])
+                            .u32();
+                        if object != 0 {
+                            let closest =
+                                typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, object));
+                            let target = e.mem.u32(at + COLLISION);
+                            e.mem.set_u32(target + COLLISION_CLOSEST_OBJECT, closest);
+                        }
+                    }
+                }
+            }
+            if save_version(e) < 0x20 {
+                let name = e
+                    .mem
+                    .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+                if e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE) != 0 {
+                    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+                    let node = e.call(REFERENCE_3D, &args![collidee]).u32();
+                    let closest = e.call(LOOKUP_SAVED_NAME, &args![node, name]).u32();
+                    let target = e.mem.u32(at + COLLISION);
+                    e.mem.set_u32(target + COLLISION_CLOSEST_OBJECT, closest);
+                } else {
+                    let target = e.mem.u32(at + COLLISION);
+                    e.mem.set_u32(target + COLLISION_CLOSEST_OBJECT, 0);
+                }
+                e.call(OPERATOR_DELETE, &args![name]);
+            }
+            if e.mem
+                .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT)
+                == 0
+            {
+                let target = e.mem.u32(at + COLLISION);
+                e.mem.set_u32(target + COLLISION_TYPE, 3);
+            }
+        }
+    }
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    e.call(AFTER_FINISH, &args![save_load_game, this]);
+}
