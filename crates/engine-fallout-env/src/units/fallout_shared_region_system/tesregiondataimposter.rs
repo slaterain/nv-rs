@@ -156,7 +156,7 @@ pub fn tes_region_data_imposter_load_region_data_imposter(
                 e.call(FIX_ID_00401080, &args![slot, 0u32]);
             }
             let id = e.mem.u32(slot.addr());
-            fn_004f2390(e, this, id);
+            e.call(0x004f_2390, &args![this, id]);
         }
     });
     e.call(DEALLOCATE, &args![ids]);

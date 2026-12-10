@@ -174,6 +174,21 @@ pub static FORMS: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x004f_0f80, region::init_region(engine_core::Ptr)),
+        entry!(0x004f_1300, region::save_region_game()),
+        entry!(0x004f_17c0, region::save_grass_data(engine_core::Ptr)),
+        entry!(0x004f_20b0, region::save_imposter_data(engine_core::Ptr)),
+        entry!(0x004f_79f0, region::load_points(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_2620, region::set_imposter_node_flag(engine_core::Ptr, u8)),
+        entry!(0x004f_24e0, region::set_imposter_visible(engine_core::Ptr, u8, u8)),
+        entry!(0x004f_2480, region::set_imposters_visible(engine_core::Ptr, u8, u8)),
+        entry!(0x004f_2390, region::add_imposter(engine_core::Ptr, u32) -> bool),
+        entry!(0x004f_2190, region::load_imposter_data(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_2290, region::init_imposter_data(engine_core::Ptr, engine_core::Ptr)),
+        entry!(0x004f_0ef0, region::clear_region(engine_core::Ptr)),
+        entry!(0x004f_1050, region::update_weather(engine_core::Ptr)),
+        entry!(0x004f_3690, region::construct_region_data(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_3a00, region::load_region_data(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr) -> bool),
         entry!(0x004f_2770, region::player_region_list(engine_core::Ptr) -> u32),
         entry!(0x004f_1260, region::set_world_space(engine_core::Ptr, u32)),
         entry!(0x004f_16c0, region::copy_construct_grass_data(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
