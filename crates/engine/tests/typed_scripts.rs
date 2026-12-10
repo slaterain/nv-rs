@@ -22,7 +22,8 @@ use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
 use engine_typed::scripts::{
-    self, condition, expression, numbers, quest, quest_records, quest_stages, run_manager, value,
+    self, condition, expression, numbers, quest, quest_records, quest_stages, run_manager,
+    script_args, value, vats,
 };
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
@@ -2181,7 +2182,7 @@ fn scripts_condition_item_copies_its_bytes() {
         e.register(0x0040_1460, real_copy);
         let source = e.mem.alloc(0x1c);
         for i in 0..0x1c {
-            e.mem.set_u8(source + i, (i as u32 * case.word(0)) as u8);
+            e.mem.set_u8(source + i, (i * case.word(0)) as u8);
         }
         let node = e.mem.alloc(8);
         e.mem.set_u32(node, source);
@@ -2793,8 +2794,7 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
         e.mem.set_u32(quest + 0xc, 0x0012_3456);
         e.mem.set_u32(item + 0x70, case.word(1));
         let conditions = if case.word(0) != 0 {
-            let node = e.mem.alloc(8);
-            node
+            e.mem.alloc(8)
         } else {
             0
         };
@@ -3423,6 +3423,136 @@ fn scripts_quest_stage_mark_done_sets_every_item() {
             if case.word(2) != 0 { quest } else { 0 },
             case.word(1) & 1,
         ]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The VATS value functions -------------------------------------------------------------------
+
+const VATS: u32 = 0x011f_2250;
+const PLAYER_POINTER: u32 = 0x011d_ea3c;
+
+/// The VATS world: mode at VATS + 8, an action whose target data is `data`, the console flag,
+/// the form (with its vtable slot 0x10c) and the doubles the condition function reaches.
+fn vats_world(e: &mut Engine, mode: u32, console: bool, form: u32, data: u32) -> u32 {
+    e.map(0x011f_2000, 0x1000);
+    e.map(0x011d_e000, 0x1000);
+    e.mem.set_u32(VATS + 8, mode);
+    e.set_global(PLAYER_POINTER, 0x4444u32);
+    let action = e.mem.alloc(0x30);
+    let actor = e.mem.alloc(0x40);
+    e.mem.set_u32(actor + 0x20, 0x9999);
+    e.mem.set_u32(action + 0x14, data);
+    e.mem.set_u32(action + 0xc, actor);
+    e.mem.set_u32(action + 0x10, 0x6666);
+    e.mem.set_u32(action, 0x7777);
+    e.mem.set_u8(action + 4, 1);
+    e.mem.set_u8(action + 6, 1);
+    e.mem.set_u8(action + 7, 1);
+    e.mem.set_u8(action + 0x24, 1);
+    e.register_double(0x009c_71c0, move |_, _| action.into_ret());
+    e.register_double(0x007f_5280, move |_, _| action.into_ret());
+    if form != 0 {
+        let vtable = e.mem.alloc(0x120);
+        e.mem.set_u32(form, vtable);
+        e.mem.set_u32(vtable + 0x10c, 0x7400_010c);
+        e.register(0x7400_010c, |_, _| 0u32.into_ret());
+    }
+    e.register_double(0x005f_65d0, |e, a| (e.mem.u32(a[1]) == 0x1234).into_ret());
+    e.register(0x009a_64d0, |_, _| Ret {
+        st0: 123.5,
+        ..Ret::default()
+    });
+    e.register_double(0x0058_cba0, |_, a| (a[1] == 0x40).into_ret());
+    e.register_double(0x0070_3d50, move |_, _| u32::from(console).into_ret());
+    e.register(0x0070_3c00, |_, _| Ret::default());
+    e.register(0x0044_6390, |_, a| (a[0] & 0xffff).into_ret());
+    let result = e.mem.alloc(8);
+    e.mem.set_f64(result, 9.0);
+    result
+}
+
+#[test]
+fn scripts_vats_value_condition_covers_the_values() {
+    Diff::new(entry!(
+        0x00594e40,
+        vats::get_vats_value_condition_function(u32, i32, u32, Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&[
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            0xffff_ffff,
+        ]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 0x40]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let form = if case.word(1) != 0 { e.mem.alloc(4) } else { 0 };
+        let data = e.mem.alloc(0x60);
+        e.mem
+            .set_u32(data + 0x30, if case.word(3) != 0 { 1 } else { 0x1234 });
+        e.mem
+            .set_u32(data + 0x50, if case.word(3) != 0 { 0x1234 } else { 0 });
+        let mode = case.word(2);
+        let result = vats_world(e, mode, case.word(4) != 0, form, data);
+        vec![0, case.word(0) as i32 as u32, form, result]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_get_vats_value_parses_then_asks_the_condition() {
+    Diff::new(entry!(
+        0x00594dc0,
+        vats::get_vats_value_function(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 0x11]),
+        Input::Of(&[0, 0x1234]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let parse = case.word(0);
+        let value = case.word(1);
+        let form = if case.word(2) != 0 { e.mem.alloc(4) } else { 0 };
+        let data = e.mem.alloc(0x60);
+        let result = vats_world(e, 0, case.word(3) != 0, form, data);
+        e.register_double(PARSE_PARAMETERS, move |e, a| {
+            e.mem.set_u32(a[7], value);
+            e.mem.set_u32(a[8], form);
+            Ret {
+                eax: parse,
+                ..Ret::default()
+            }
+        });
+        vec![1, 2, 3, 4, 5, 6, result, 8]
     })
     .run()
     .assert_same();

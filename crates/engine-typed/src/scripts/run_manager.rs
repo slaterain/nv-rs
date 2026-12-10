@@ -80,6 +80,7 @@ pub fn console_echo(e: &mut Engine) -> u8 {
 /// 0x108-byte buffer (`vsprintf`), prints it on the console while a console command runs
 /// ([`console_echo`]) or logs it otherwise, clears the script's data size and sets the runner's
 /// error byte.
+#[allow(clippy::cast_possible_truncation)] // The exe's varargs list is 32-bit addressed.
 pub fn report_error(e: &mut Engine, this: Ptr, script: Ptr, format: u32, rest: VarArgs) {
     let list = e.mem.alloc(4 * rest.0.len().max(1) as u32);
     for (i, word) in rest.0.iter().enumerate() {

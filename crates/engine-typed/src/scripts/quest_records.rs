@@ -61,7 +61,7 @@ pub fn stage_find_item(e: &mut Engine, this: Ptr, value: u8) -> u32 {
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(slot);
-        if item != 0 && e.call(ITEM_BYTE, &args![item]).u32() as u8 == value {
+        if item != 0 && e.call(ITEM_BYTE, &args![item]).u32() & 0xff == u32::from(value) {
             return item;
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));

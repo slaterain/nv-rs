@@ -53,6 +53,7 @@ const OPCODE_0X1193: u32 = 0x1193;
 
 /// The bits an x87 `FLD qword` / `FSTP dword` pair leaves for `bits`: the value rounded to the
 /// nearest float; a NaN keeps its sign and the top of its payload and comes back quiet.
+#[allow(clippy::cast_possible_truncation)] // The bits are masked to a float's sign and payload.
 fn double_to_float_bits(bits: u64) -> u32 {
     let value = f64::from_bits(bits);
     if value.is_nan() {

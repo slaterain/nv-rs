@@ -426,10 +426,10 @@ pub fn stage_item_get_log_entry(e: &mut Engine, this: Ptr, quest: u32) -> u32 {
         }
         let file = e.call(FILE_THREAD_SAFE, &args![file]).u32();
         let offset = e.mem.u32(this.addr() + RECORD_OFFSET);
-        if e.call(FILE_SET_OFFSET, &args![file, offset]).u32() as u8 == 0 {
+        if e.call(FILE_SET_OFFSET, &args![file, offset]).u32() & 0xff == 0 {
             return 0;
         }
-        let record = u32::from(e.call(FILE_FORM_TYPE, &args![file]).u32() as u8);
+        let record = e.call(FILE_FORM_TYPE, &args![file]).u32() & 0xff;
         let quest_type = e.call(FORM_TYPE, &args![quest]).u32();
         let expected = e
             .mem

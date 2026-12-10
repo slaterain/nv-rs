@@ -41,7 +41,9 @@ pub mod quest_records;
 pub mod quest_stages;
 pub mod run;
 pub mod run_manager;
+pub mod script_args;
 pub mod value;
+pub mod vats;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(11);
@@ -190,5 +192,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_f440, quest::quest_stage_load_data(Ptr, Ptr)),
         entry!(0x0060_f520, quest::quest_stage_item_construct(Ptr) -> Ptr),
         entry!(0x0060_f4a0, quest::quest_stage_mark_done(Ptr, Ptr, u8)),
+        entry!(
+            0x0059_4dc0,
+            vats::get_vats_value_function(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x0059_4e40,
+            vats::get_vats_value_condition_function(u32, i32, u32, Ptr) -> bool
+        ),
     ]
 }
