@@ -1398,3 +1398,62 @@ pub fn note_write(e: &mut Engine, this: Ptr) {
     }
     e.call(CLOSE_FORM, &args![this]);
 }
+
+/// The object's flag getter and the flag test both read-flag setters run (the mask is the
+/// top bit).
+const OBJECT_FLAGS: u32 = 0x0042_8110;
+const OBJECT_FLAGS_OTHER: u32 = 0x0042_ce30;
+const FLAG_TEST: u32 = 0x0042_80f0;
+const FLAG_MASK: u32 = 0x8000_0000;
+/// The form's set and clear of the object (`00484da0` and `004534f0`).
+const SET_OBJECT: u32 = 0x0048_4da0;
+const CLEAR_OBJECT: u32 = 0x0045_34f0;
+
+// Typed from 005e9480
+/// Runs `00484da0(object)` on `this`, then sets the byte at +0x7D to 1 when the flag test
+/// (`004280f0(0x80000000)`) answers true on what `00428110` (on the object, given a stack local)
+/// returns.
+pub fn note_mark_read(e: &mut Engine, this: Ptr, object: u32) {
+    e.call(SET_OBJECT, &args![this, object]);
+    let set = e.with_stack(4, |e, local| {
+        let flags = e.call(OBJECT_FLAGS, &args![object, local]).u32();
+        e.call(FLAG_TEST, &args![flags, FLAG_MASK]).bool()
+    });
+    if set {
+        e.mem.set_u8(this.addr() + NOTE_READ, 1);
+    }
+}
+
+// Typed from 005e94d0
+/// Runs `004534f0(object)` on `this`, then clears the byte at +0x7D when the flag test
+/// (`004280f0(0x80000000)`) answers true on what `0042ce30` (on the object, given a stack local)
+/// returns.
+pub fn note_clear_read(e: &mut Engine, this: Ptr, object: u32) {
+    e.call(CLEAR_OBJECT, &args![this, object]);
+    let set = e.with_stack(4, |e, local| {
+        let flags = e.call(OBJECT_FLAGS_OTHER, &args![object, local]).u32();
+        e.call(FLAG_TEST, &args![flags, FLAG_MASK]).bool()
+    });
+    if set {
+        e.mem.set_u8(this.addr() + NOTE_READ, 0);
+    }
+}
+
+// Typed from 005e9520
+/// A thunk: the deleting destructor at `005e8140` with `this` moved back by 0x30 and the flags
+/// passed on; its answer (EAX).
+pub fn note_thunk(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(0x005e_8140, &args![this.addr().wrapping_sub(0x30), flags])
+        .u32()
+}
+
+/// `BGSPerkEntry`'s vtable (by its RTTI) and `00483710`, the base it runs.
+const PERK_ENTRY_VTABLE: u32 = 0x0104_6b48;
+const PERK_ENTRY_BASE: u32 = 0x0048_3710;
+
+// Typed from 005e9590
+/// `BGSPerkEntry`'s destructor: the vtable, then `00483710` on the object.
+pub fn perk_entry_destruct(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), PERK_ENTRY_VTABLE);
+    e.call(PERK_ENTRY_BASE, &args![this]);
+}

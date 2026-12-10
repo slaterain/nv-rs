@@ -1484,3 +1484,63 @@ fn note_load_reads_the_typed_chunks() {
         .run()
         .assert_same();
 }
+
+// ---- run_005e9480 and run_005e9560: the read flag and the perk entry ----
+
+#[test]
+fn note_mark_and_clear_read_set_the_flag() {
+    Diff::new(entry!(0x005e_9480, run_005e::note_mark_read(Ptr, u32)))
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x0048_4da0, |_, _| Ret::default());
+            e.register(0x0042_8110, |_, a| ret(a[0].wrapping_add(1)));
+            // The test answers true for an odd value.
+            e.register(0x0042_80f0, |_, a| {
+                assert_eq!(a[1], 0x8000_0000);
+                ret(a[0] & 1)
+            });
+            let this = e.mem.alloc(0x80);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005e_94d0, run_005e::note_clear_read(Ptr, u32)))
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x0045_34f0, |_, _| Ret::default());
+            e.register(0x0042_ce30, |_, a| ret(a[0].wrapping_add(2)));
+            e.register(0x0042_80f0, |_, a| {
+                assert_eq!(a[1], 0x8000_0000);
+                ret(u32::from((a[0] & 3) == 1))
+            });
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u8(this + 0x7d, 1);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_thunk_moves_this_back() {
+    Diff::new(entry!(0x005e_9520, run_005e::note_thunk(Ptr, u32) -> u32))
+        .inputs(&[Input::Of(&[0x1030, 0x1000]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.register(0x005e_8140, |_, a| ret(a[0] ^ a[1]));
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn perk_entry_destruct_runs_the_base() {
+    Diff::new(entry!(0x005e_9590, run_005e::perk_entry_destruct(Ptr)))
+        .setup(|e, _| {
+            e.register(0x0048_3710, |_, _| Ret::default());
+            let this = e.mem.alloc(0x10);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}

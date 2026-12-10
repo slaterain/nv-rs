@@ -816,6 +816,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_8270, run_005e::note_release_data(Ptr)),
         entry!(0x005e_8300, run_005e::note_write(Ptr)),
         entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool),
+        entry!(0x005e_9480, run_005e::note_mark_read(Ptr, u32)),
+        entry!(0x005e_94d0, run_005e::note_clear_read(Ptr, u32)),
+        entry!(0x005e_9520, run_005e::note_thunk(Ptr, u32) -> u32),
+        entry!(0x005e_9590, run_005e::perk_entry_destruct(Ptr)),
     ]
 }
 
