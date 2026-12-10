@@ -986,3 +986,415 @@ pub fn head_part_compare(e: &mut Engine, this: Ptr, form: u32) -> bool {
     }
     false
 }
+
+/// The cast `005e7f00` and `005e7f40` do, and the target `0119750c` (`.?AVBGSIdleMarker@@`).
+const IDLE_MARKER_TYPE: u32 = 0x0119_750c;
+
+// Typed from 005e7f00
+/// `BGSIdleMarker`'s copy (the source form): the source cast, then `TESForm::CopyAllComponents`
+/// with the cast source when there is one.
+pub fn idle_marker_copy(e: &mut Engine, this: Ptr, source: u32) {
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![source, 0u32, CAST_SOURCE, IDLE_MARKER_TYPE, 0u32],
+        )
+        .u32();
+    if other != 0 {
+        e.call(COPY_ALL_COMPONENTS, &args![this, other]);
+    }
+}
+
+// Typed from 005e7f40
+/// `BGSIdleMarker`'s compare (the other form; true when they differ): true when the cast fails,
+/// otherwise `TESForm::CompareAllComponents`.
+pub fn idle_marker_compare(e: &mut Engine, this: Ptr, form: u32) -> bool {
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![form, 0u32, CAST_SOURCE, IDLE_MARKER_TYPE, 0u32],
+        )
+        .u32();
+    if other == 0 {
+        return true;
+    }
+    e.call(COMPARE_ALL_COMPONENTS, &args![this, other]).bool()
+}
+
+/// `BGSNote`'s fields on PC: the note data, the speaker, the owner quests' list, the type and the
+/// read flag.
+const NOTE_DATA: u32 = 0x6c;
+const NOTE_SPEAKER: u32 = 0x70;
+const NOTE_OWNER_QUESTS: u32 = 0x74;
+const NOTE_TYPE: u32 = 0x7c;
+const NOTE_READ: u32 = 0x7d;
+/// `BGSNote`'s vtable and its bases' at +0x30, +0x48, +0x54 and +0x60 (by their RTTI).
+const NOTE_VTABLE: u32 = 0x0104_6874;
+const NOTE_MODEL_VTABLE: u32 = 0x0104_6850;
+const NOTE_FULL_NAME_VTABLE: u32 = 0x0104_683c;
+const NOTE_ICON_VTABLE: u32 = 0x0104_681c;
+const NOTE_SOUNDS_VTABLE: u32 = 0x0104_6808;
+/// The bases' destructors: the list (+0x74), the sounds (+0x60), the icon (+0x54), the full
+/// name (+0x48) and the model (+0x30).
+const SIMPLE_LIST_DESTRUCT: u32 = 0x0046_ffb0;
+const SOUNDS_DESTRUCT: u32 = 0x0047_b520;
+const ICON_DESTRUCT: u32 = 0x0040_2c40;
+const FULL_NAME_DESTRUCT: u32 = 0x0059_1300;
+const MODEL_DESTRUCT: u32 = 0x0048_9070;
+/// The deleting destructor of a type-2 note's data (`004f29c0`, `thiscall`).
+const NOTE_DATA_DELETE: u32 = 0x004f_29c0;
+/// The Ni heap's allocator, the fade node's constructor, and a fixed string's makers.
+const NI_ALLOCATE: u32 = 0x00aa_13e0;
+const FADE_NODE_CONSTRUCT: u32 = 0x00b4_e150;
+const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
+const FIXED_STRING_DESTRUCT: u32 = 0x0043_81b0;
+const SET_NAME: u32 = 0x00a5_b950;
+/// The form vtable slot that answers the name the note's node takes.
+const NAME_SLOT: u32 = 0x130;
+/// The note's own members the load calls by address: the type, the data as a file, as a
+/// description, and the sound, speaker and topic setters.
+const NOTE_SET_TYPE: u32 = 0x005e_8f90;
+const NOTE_DATA_AS_FILE: u32 = 0x005e_9160;
+const NOTE_DATA_AS_DESCRIPTION: u32 = 0x005e_91d0;
+const NOTE_SET_SOUND: u32 = 0x005e_9130;
+const NOTE_SET_SPEAKER: u32 = 0x005e_92d0;
+const NOTE_SET_TOPIC: u32 = 0x005e_9270;
+/// The component loader of a note's sound file (`TESSoundFile::SetSoundFile`).
+const SET_SOUND_FILE: u32 = 0x0048_9100;
+/// The description's loader.
+const LOAD_DESCRIPTION: u32 = 0x0048_2d50;
+/// The note's record writer helpers: the form's start and close, the components' saves, the list
+/// of owner quests, the chunk writers and the description's save.
+const START_FORM: u32 = 0x0048_55a0;
+const CLOSE_FORM: u32 = 0x0048_5680;
+const SAVE_FULL_NAME: u32 = 0x0048_7010;
+const SAVE_MODEL: u32 = 0x0048_91d0;
+const SAVE_TEXTURE: u32 = 0x0048_e370;
+const SAVE_SOUNDS: u32 = 0x0047_b560;
+const OWNER_QUEST_LIST: u32 = 0x004f_adc0;
+const WRITE_BYTE_CHUNK: u32 = 0x0048_58f0;
+const WRITE_WORD_CHUNK: u32 = 0x0048_5910;
+const WRITE_ARRAY_CHUNK: u32 = 0x0048_56f0;
+const SAVE_DESCRIPTION: u32 = 0x0048_2cd0;
+const TEXT_LENGTH: u32 = 0x0048_cee0;
+const TEXT_OF: u32 = 0x0040_8da0;
+const NOTE_SOUND_DATA: u32 = 0x005e_9100;
+const NOTE_DESCRIPTION_DATA: u32 = 0x005e_91d0;
+const NOTE_FILE_DATA: u32 = 0x005e_9160;
+const NOTE_TOPIC_DATA: u32 = 0x005e_9240;
+const NOTE_SPEAKER_DATA: u32 = 0x005e_92a0;
+/// The note's chunk tags.
+const CHUNK_FULL: u32 = 0x4c4c_5546;
+const CHUNK_MODL: u32 = 0x4c44_4f4d;
+const CHUNK_MODT: u32 = 0x5444_4f4d;
+const CHUNK_ICON: u32 = 0x4e4f_4349;
+const CHUNK_YNAM: u32 = 0x4d41_4e59;
+const CHUNK_ZNAM: u32 = 0x4d41_4e5a;
+const CHUNK_DATA: u32 = 0x4154_4144;
+const CHUNK_ONAM: u32 = 0x4d41_4e4f;
+const CHUNK_XNAM: u32 = 0x4d41_4e58;
+const CHUNK_SNAM: u32 = 0x4d41_4e53;
+const CHUNK_TNAM: u32 = 0x4d41_4e54;
+/// The form's chunk readers the note's load uses.
+const GET_TES_FORM: u32 = 0x0047_2660;
+const LOAD_FULL_NAME: u32 = 0x0048_7050;
+const LOAD_MODEL_CHUNK: u32 = 0x0048_92d0;
+const LOAD_TEXTURE_CHUNK: u32 = 0x0048_e3d0;
+const IS_TEXTURE_CHUNK: u32 = 0x0048_e3b0;
+const SET_PICKUP_SOUND: u32 = 0x006e_cd40;
+const SET_PUTDOWN_SOUND: u32 = 0x0040_3550;
+const LIST_INSERT: u32 = 0x005a_e3d0;
+/// A dword chunk read into a cleared stack word.
+fn read_word(e: &mut Engine, file: Ptr) -> u32 {
+    e.with_stack(4, |e, word| {
+        e.mem.set_u32(word.addr(), 0);
+        e.call(GET_CHUNK_DATA, &args![file, word]);
+        e.mem.u32(word.addr())
+    })
+}
+/// The component at `this + offset`, or 0 for a null note.
+fn component(this: Ptr, offset: u32) -> u32 {
+    if this.is_null() {
+        0
+    } else {
+        this.addr().wrapping_add(offset)
+    }
+}
+
+// Typed from 005e8240
+/// Clears the type, the note data, the speaker and the read flag.
+pub fn note_clear(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u8(base + NOTE_TYPE, 0);
+    e.mem.set_u32(base + NOTE_DATA, 0);
+    e.mem.set_u32(base + NOTE_SPEAKER, 0);
+    e.mem.set_u8(base + NOTE_READ, 0);
+}
+
+// Typed from 005e8270
+/// Empties the owner quests' list, then releases the note data by type: type 1 frees it, type 2
+/// deletes it (`004f29c0` with 1) when there is one; both clear it.
+pub fn note_release_data(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.call(LIST_CLEAR, &args![base.wrapping_add(NOTE_OWNER_QUESTS)]);
+    match e.mem.u8(base + NOTE_TYPE) {
+        1 => {
+            let data = e.mem.u32(base + NOTE_DATA);
+            e.call(OPERATOR_DELETE, &args![data]);
+            e.mem.set_u32(base + NOTE_DATA, 0);
+        }
+        2 => {
+            let data = e.mem.u32(base + NOTE_DATA);
+            if data != 0 {
+                e.call(NOTE_DATA_DELETE, &args![data, 1u32]);
+            }
+            e.mem.set_u32(base + NOTE_DATA, 0);
+        }
+        _ => {}
+    }
+}
+
+// Typed from 005e8170
+/// `BGSNote`'s destructor body: the five vtables, the note data released, then the bases in
+/// reverse order: the list (+0x74), the sounds (+0x60), the icon (+0x54), the full name (+0x48),
+/// the model (+0x30) and the form base.
+pub fn note_destruct(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u32(base, NOTE_VTABLE);
+    e.mem.set_u32(base.wrapping_add(0x30), NOTE_MODEL_VTABLE);
+    e.mem
+        .set_u32(base.wrapping_add(0x48), NOTE_FULL_NAME_VTABLE);
+    e.mem.set_u32(base.wrapping_add(0x54), NOTE_ICON_VTABLE);
+    e.mem.set_u32(base.wrapping_add(0x60), NOTE_SOUNDS_VTABLE);
+    typed_call!(FAMILY, 0x005e_8270, note_release_data(e, this));
+    e.call(SIMPLE_LIST_DESTRUCT, &args![base.wrapping_add(0x74)]);
+    e.call(SOUNDS_DESTRUCT, &args![base.wrapping_add(0x60)]);
+    e.call(ICON_DESTRUCT, &args![base.wrapping_add(0x54)]);
+    e.call(FULL_NAME_DESTRUCT, &args![base.wrapping_add(0x48)]);
+    e.call(MODEL_DESTRUCT, &args![base.wrapping_add(0x30)]);
+    e.call(FORM_BASE_DESTRUCT, &args![this]);
+}
+
+// Typed from 005e7f90
+/// A new `BSFadeNode` (0xe4 bytes from `00aa13e0`, constructed by `00b4e150` unless the allocation
+/// failed) named after the note (vtable +0x130, through a stack `NiFixedString`, `00a5b950`).
+/// Answers the node. The second word is not read.
+pub fn note_make_fade_node(e: &mut Engine, this: Ptr, _unused_1: u32) -> u32 {
+    let block = e.call(NI_ALLOCATE, &args![0xe4u32]).u32();
+    let node = if block != 0 {
+        e.call(FADE_NODE_CONSTRUCT, &args![block]).u32()
+    } else {
+        0
+    };
+    let name = e.vcall(this.addr(), NAME_SLOT, &args![]).u32();
+    e.with_stack(4, |e, fixed| {
+        let string = e.call(FIXED_STRING_CONSTRUCT, &args![fixed, name]).u32();
+        e.call(SET_NAME, &args![node, string]);
+        e.call(FIXED_STRING_DESTRUCT, &args![fixed]);
+    });
+    node
+}
+
+// Typed from 005e84e0
+/// `BGSNote`'s load (`thiscall`, the file): false for a record that is not form type 0x31.
+/// Otherwise the form loaded, then each chunk until the tag is 0 or the record ends: `EDID`,
+/// `OBND`, `FULL`, `MODL`/`MODT`, `ICON`, `YNAM`/`ZNAM`, `DATA` (the type), `ONAM` (an owner
+/// quest), `XNAM` (a sound file); other tags by the type: 0 `SNAM` (the sound), 1 `TNAM` (the
+/// description), 2 a texture chunk, 3 `SNAM` (the speaker) or `TNAM` (the topic). Answers true.
+pub fn note_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    if e.call(GET_TES_FORM, &args![file]).u32() != 0x31 {
+        return false;
+    }
+    let base = this.addr();
+    e.call(LOAD_FORM, &args![this, file]);
+    loop {
+        let tag = e.call(GET_TES_CHUNK, &args![file]).u32();
+        if tag == 0 {
+            break;
+        }
+        match tag {
+            CHUNK_EDID => {
+                let size = e.call(CHUNK_SIZE, &args![file]).u32();
+                e.with_stack(size.wrapping_add(15) & !15, |e, block| {
+                    e.call(GET_CHUNK_DATA_SIZED, &args![file, block, 0x200u32]);
+                    e.vcall(base, SET_EDITOR_ID_SLOT, &args![block]);
+                });
+            }
+            CHUNK_OBND => {
+                e.vcall(base, LOAD_BOUNDS_SLOT, &args![file]);
+            }
+            CHUNK_FULL => {
+                e.call(LOAD_FULL_NAME, &args![component(this, 0x48), file]);
+            }
+            CHUNK_MODL | CHUNK_MODT => {
+                e.call(LOAD_MODEL_CHUNK, &args![component(this, 0x30), file]);
+            }
+            CHUNK_ICON => {
+                e.call(LOAD_TEXTURE_CHUNK, &args![component(this, 0x54), file]);
+            }
+            CHUNK_YNAM => {
+                let sound = read_word(e, file);
+                e.call(SET_PICKUP_SOUND, &args![base.wrapping_add(0x60), sound]);
+            }
+            CHUNK_ZNAM => {
+                let sound = read_word(e, file);
+                e.call(SET_PUTDOWN_SOUND, &args![base.wrapping_add(0x60), sound]);
+            }
+            CHUNK_DATA => {
+                e.with_stack(4, |e, byte| {
+                    e.mem.set_u8(byte.addr(), 0);
+                    e.call(GET_CHUNK_DATA_SIZED, &args![file, byte, 1u32]);
+                    let note_type = u32::from(e.mem.u8(byte.addr()));
+                    e.call(NOTE_SET_TYPE, &args![this, note_type]);
+                });
+            }
+            CHUNK_ONAM => {
+                let quest = read_word(e, file);
+                e.with_stack(4, |e, item| {
+                    e.mem.set_u32(item.addr(), quest);
+                    e.call(LIST_INSERT, &args![base.wrapping_add(0x74), item]);
+                });
+            }
+            CHUNK_XNAM => {
+                let size = e.call(CHUNK_SIZE, &args![file]).u32();
+                if size != 0 {
+                    e.with_stack(size.wrapping_add(15) & !15, |e, block| {
+                        e.call(GET_CHUNK_DATA_SIZED, &args![file, block, size]);
+                        if e.call(NOTE_DATA_AS_FILE, &args![this]).u32() != 0 {
+                            let sound_file = e.call(NOTE_DATA_AS_FILE, &args![this]).u32();
+                            e.call(SET_SOUND_FILE, &args![sound_file, block]);
+                        }
+                    });
+                }
+            }
+            _ => match i32::from(e.mem.i8(base.wrapping_add(NOTE_TYPE))) {
+                0 => {
+                    if tag == CHUNK_SNAM {
+                        let sound = read_word(e, file);
+                        e.call(NOTE_SET_SOUND, &args![this, sound]);
+                    }
+                }
+                1 => {
+                    if tag == CHUNK_TNAM {
+                        let description = e.call(NOTE_DATA_AS_DESCRIPTION, &args![this]).u32();
+                        if description != 0 {
+                            e.call(LOAD_DESCRIPTION, &args![description, file]);
+                        }
+                    }
+                }
+                2 => {
+                    if e.call(IS_TEXTURE_CHUNK, &args![tag]).bool() {
+                        let texture = e.call(NOTE_DATA_AS_FILE, &args![this]).u32();
+                        if texture != 0 {
+                            e.call(LOAD_TEXTURE_CHUNK, &args![texture, file]);
+                        }
+                    }
+                }
+                3 => {
+                    if tag == CHUNK_SNAM {
+                        let speaker = read_word(e, file);
+                        e.call(NOTE_SET_SPEAKER, &args![this, speaker]);
+                    } else if tag == CHUNK_TNAM {
+                        let topic = read_word(e, file);
+                        e.call(NOTE_SET_TOPIC, &args![this, topic]);
+                    }
+                }
+                _ => {}
+            },
+        }
+        if !e.call(NEXT_CHUNK, &args![file]).bool() {
+            break;
+        }
+    }
+    true
+}
+
+// Typed from 005e8060
+/// The constructor of the type-0x31 form `00465110` makes (0x80 bytes; `BGSNote` by the RTTI of the
+/// vtable `01046874`): the form base and the component constructors, the five vtables, the list at
+/// +0x74, the form type 0x31 and the note's fields cleared. Answers `this`.
+pub fn note_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(0x0050_e820, &args![this]);
+    e.call(0x0048_8f50, &args![base + 0x30]);
+    e.call(0x0040_2d00, &args![base + 0x48]);
+    e.call(0x0040_2c20, &args![base + 0x54]);
+    e.call(0x0047_b4f0, &args![base + 0x60]);
+    e.mem.set_u32(base, NOTE_VTABLE);
+    e.mem.set_u32(base + 0x30, NOTE_MODEL_VTABLE);
+    e.mem.set_u32(base + 0x48, NOTE_FULL_NAME_VTABLE);
+    e.mem.set_u32(base + 0x54, NOTE_ICON_VTABLE);
+    e.mem.set_u32(base + 0x60, NOTE_SOUNDS_VTABLE);
+    e.call(0x0096_a2d0, &args![base + 0x74]);
+    e.call(SET_FORM_TYPE, &args![this, 0x31]);
+    typed_call!(FAMILY, 0x005e_8240, note_clear(e, this));
+    this
+}
+
+// Typed from 005e8300
+/// `BGSNote`'s record writer (vtable slot 0x2C): the form started, the components saved
+/// (+0x48, +0x30 with `MODL`/`MODT`, +0x54 with `ICON`, +0x60), the type byte as `DATA`, the
+/// owner quests' form ids as `ONAM`, then by the type: 0 the sound's id as `SNAM`; 1 the
+/// description saved as `TNAM`; 2 the text's length plus one as the `XNAM` array; 3 the topic's
+/// and the speaker's ids as `TNAM` and `SNAM` (each when set); then the form closed.
+pub fn note_write(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.call(START_FORM, &args![this]);
+    e.call(SAVE_FULL_NAME, &args![base + 0x48]);
+    e.call(
+        SAVE_MODEL,
+        &args![base + 0x30, 0x4c44_4f4du32, 0x5444_4f4du32],
+    );
+    e.call(SAVE_TEXTURE, &args![base + 0x54, 0x4e4f_4349u32]);
+    e.call(SAVE_SOUNDS, &args![base + 0x60]);
+    let kind = e.mem.u8(base + NOTE_TYPE);
+    e.call(WRITE_BYTE_CHUNK, &args![CHUNK_DATA, u32::from(kind)]);
+    let mut node = e.call(OWNER_QUEST_LIST, &args![this]).u32();
+    while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let form = e.mem.u32(slot);
+        let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form));
+        e.call(WRITE_WORD_CHUNK, &args![CHUNK_ONAM, id]);
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+    }
+    match e.mem.i8(base + NOTE_TYPE) {
+        0 => {
+            let sound = e.call(NOTE_SOUND_DATA, &args![this]).u32();
+            if sound != 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, sound));
+                e.call(WRITE_WORD_CHUNK, &args![CHUNK_SNAM, id]);
+            }
+        }
+        1 => {
+            let description = e.call(NOTE_DESCRIPTION_DATA, &args![this]).u32();
+            if description != 0 {
+                e.call(SAVE_DESCRIPTION, &args![description, CHUNK_TNAM]);
+            }
+        }
+        2 => {
+            let file = e.call(NOTE_FILE_DATA, &args![this]).u32();
+            if file != 0 {
+                let length = e.call(TEXT_LENGTH, &args![file]).u32();
+                let text = e.call(TEXT_OF, &args![file]).u32();
+                e.call(
+                    WRITE_ARRAY_CHUNK,
+                    &args![CHUNK_XNAM, text, length.wrapping_add(1)],
+                );
+            }
+        }
+        3 => {
+            let topic = e.call(NOTE_TOPIC_DATA, &args![this]).u32();
+            if topic != 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, topic));
+                e.call(WRITE_WORD_CHUNK, &args![CHUNK_TNAM, id]);
+            }
+            let speaker = e.call(NOTE_SPEAKER_DATA, &args![this]).u32();
+            if speaker != 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, speaker));
+                e.call(WRITE_WORD_CHUNK, &args![CHUNK_SNAM, id]);
+            }
+        }
+        _ => {}
+    }
+    e.call(CLOSE_FORM, &args![this]);
+}

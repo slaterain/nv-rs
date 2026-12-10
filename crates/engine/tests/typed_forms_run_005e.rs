@@ -277,7 +277,6 @@ const RECENT_HASHES: u32 = 0x011c_af04;
 const RECENT_CHOICES: u32 = 0x011c_af2c;
 const RECENT_SLOT: u32 = 0x011c_af36;
 const DEFAULT_TRIPLE: u32 = 0x011f_426c;
-const BGS_BODY_PART_VTABLE: u32 = 0x0104_5404;
 const TES_MODEL_PSA_VTABLE: u32 = 0x0104_540c;
 
 /// The string helpers and patterns the sound picker uses, with the globals' pages.
@@ -816,8 +815,6 @@ fn empty_its_list_clears_the_list() {
 // ---- run_005e78f0: the head part's copy and compare, the idle marker ----
 
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
-const CAST_SOURCE: u32 = 0x0118_3028;
-const CAST_TARGET: u32 = 0x0118_63b8;
 const FORM_LIST: u32 = 0x0062_4700;
 
 /// Forms whose list head is at +0x48: the cast answers its first argument, the list its +0x48,
@@ -899,9 +896,6 @@ fn head_part_compare_checks_each_item_is_held() {
 }
 
 // ---- run_005e78f0: the idle marker's constructor, thunk, destructor and loader ----
-
-const IDLE_MARKER_VTABLE: u32 = 0x0104_664c;
-const IDLE_MARKER_COLLECTION_VTABLE: u32 = 0x0104_6638;
 
 #[test]
 fn idle_marker_construct_builds_the_object() {
@@ -1101,4 +1095,392 @@ fn idle_marker_load_reads_every_chunk() {
     })
     .run()
     .assert_same();
+}
+
+// ---- run_005e7f00: the idle marker's copy and compare, the note and its writer ----
+
+#[test]
+fn idle_marker_copy_copies_the_cast_source() {
+    Diff::new(entry!(0x005e_7f00, run_005e::idle_marker_copy(Ptr, u32)))
+        .inputs(&[Input::Of(&[0, 1, 0x200])])
+        .setup(|e, case| {
+            e.register(DYNAMIC_CAST, |_, a| {
+                ret(if a[0] == 1 { 0 } else { a[0] + 4 })
+            });
+            e.register(0x0048_51b0, |_, _| Ret::default());
+            let this = e.mem.alloc(0x10);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn idle_marker_compare_casts_and_compares() {
+    Diff::new(entry!(
+        0x005e_7f40,
+        run_005e::idle_marker_compare(Ptr, u32) -> bool
+    ))
+    .inputs(&[Input::Of(&[0, 1, 0x200]), Input::Flag])
+    .setup(|e, case| {
+        e.register(DYNAMIC_CAST, |_, a| {
+            ret(if a[0] == 1 { 0 } else { a[0] + 4 })
+        });
+        e.register_double(0x0048_5270, {
+            let differs = case.word(1) != 0;
+            move |_, _| ret(u32::from(differs))
+        });
+        let this = e.mem.alloc(0x10);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn note_make_fade_node_names_the_node() {
+    Diff::new(entry!(
+        0x005e_7f90,
+        run_005e::note_make_fade_node(Ptr, u32) -> u32
+    ))
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(|e, case| {
+        let mut slots = vec![0u32; 0x4e];
+        slots[0x130 / 4] = 0x00ab_1008;
+        e.put_vtable(0x00ab_0000, &slots);
+        e.register(0x00ab_1008, |_, _| 0x0077_0000u32.into_ret());
+        e.register_double(0x00aa_13e0, {
+            let ok = case.word(1) != 0;
+            move |_, _| ret(if ok { 0x0066_0000 } else { 0 })
+        });
+        e.register(0x00b4_e150, |_, a| ret(a[0]));
+        e.register(0x0043_8170, |e, a| {
+            e.mem.set_u32(a[0], a[1] + 1);
+            ret(a[0])
+        });
+        e.register(0x0043_81b0, |_, _| Ret::default());
+        e.register(0x00a5_b950, |_, _| Ret::default());
+        let this = e.mem.alloc(0x80);
+        e.mem.set_u32(this, 0x00ab_0000);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn note_construct_builds_the_object() {
+    Diff::new(entry!(0x005e_8060, run_005e::note_construct(Ptr) -> Ptr))
+        .goes_by_address(&[0x005e_8240])
+        .setup(|e, _| {
+            for callee in [
+                0x0050_e820,
+                0x0048_8f50,
+                0x0040_2d00,
+                0x0040_2c20,
+                0x0047_b4f0,
+                0x0096_a2d0,
+                0x004f_15a0,
+                0x005e_8240,
+            ] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x80);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_clear_clears_its_fields() {
+    Diff::new(entry!(0x005e_8240, run_005e::note_clear(Ptr)))
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x80);
+            for offset in (0x6c..0x7e).step_by(2) {
+                e.mem.set_u16(this + offset, 0xffff);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_release_data_frees_by_type() {
+    Diff::new(entry!(0x005e_8270, run_005e::note_release_data(Ptr)))
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 0x500, 0x600])])
+        .setup(|e, case| {
+            e.register(0x0047_0470, |_, _| Ret::default());
+            e.register(0x0040_1030, |_, _| Ret::default());
+            e.register(0x004f_29c0, |_, _| Ret::default());
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u8(this + 0x7c, case.word(0) as u8);
+            e.mem.set_u32(this + 0x6c, case.word(1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_destruct_runs_the_bases_in_reverse() {
+    Diff::new(entry!(0x005e_8170, run_005e::note_destruct(Ptr)))
+        .goes_by_address(&[0x005e_8270])
+        .setup(|e, _| {
+            for callee in [
+                0x005e_8270,
+                0x0046_ffb0,
+                0x0047_b520,
+                0x0040_2c40,
+                0x0059_1300,
+                0x0048_9070,
+                0x0050_e9f0,
+            ] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x80);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_write_saves_the_components_and_the_list() {
+    Diff::new(entry!(0x005e_8300, run_005e::note_write(Ptr)))
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 0xff])])
+        .setup(|e, case| {
+            for callee in [
+                0x0048_55a0,
+                0x0048_7010,
+                0x0048_91d0,
+                0x0048_e370,
+                0x0047_b560,
+                0x0048_58f0,
+                0x0048_5910,
+                0x0048_56f0,
+                0x0048_2cd0,
+                0x0048_5680,
+                0x0048_cee0,
+                0x0040_8da0,
+            ] {
+                e.register(callee, |_, a| ret(a.first().copied().unwrap_or(0)));
+            }
+            let data = e.mem.alloc(0x20);
+            e.mem.set_u32(data + 0xc, 0x51);
+            for addr in [
+                0x005e_9100,
+                0x005e_91d0,
+                0x005e_9160,
+                0x005e_9240,
+                0x005e_92a0,
+            ] {
+                e.register_double(addr, move |_, _| ret(data));
+            }
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u8(this + 0x7c, case.word(0) as u8);
+            let first = e.mem.alloc(0x10);
+            e.mem.set_u32(first + 0xc, 0x61);
+            let second = e.mem.alloc(0x10);
+            e.mem.set_u32(second + 0xc, 0x62);
+            let next = e.mem.alloc(8);
+            e.mem.set_u32(next, second);
+            e.mem.set_u32(this + 0x74, first);
+            e.mem.set_u32(this + 0x78, next);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- run_005e7f00: the note's load ----
+
+/// The note loader's world: the form's vtable slots, the file's chunks and the note's setters.
+fn note_load_world(e: &mut Engine, record_type: u32, chunks: Vec<(u32, Vec<u8>)>) {
+    const FORM_VTABLE: u32 = 0x00ab_0000;
+    const EDITOR_ID_FN: u32 = 0x00ab_1000;
+    const BOUNDS_FN: u32 = 0x00ab_1004;
+    const NAME_FN: u32 = 0x00ab_1008;
+    let mut slots = vec![0u32; 0x4e];
+    slots[0x134 / 4] = EDITOR_ID_FN;
+    slots[0xe0 / 4] = BOUNDS_FN;
+    slots[0x130 / 4] = NAME_FN;
+    e.put_vtable(FORM_VTABLE, &slots);
+    e.register(EDITOR_ID_FN, |_, _| Ret::default());
+    e.register(BOUNDS_FN, |_, _| Ret::default());
+    e.register(NAME_FN, |_, _| 0x0077_0000u32.into_ret());
+    let state: Chunks = Rc::new(RefCell::new((0, chunks)));
+    let s = state.clone();
+    e.register_double(0x0047_2660, move |_, _| record_type.into_ret());
+    let s2 = s.clone();
+    e.register_double(0x0047_26b0, move |_, _| {
+        let s = s2.borrow();
+        s.1.get(s.0).map_or(0, |c| c.0).into_ret()
+    });
+    let s2 = s.clone();
+    e.register_double(0x0047_26f0, move |_, _| {
+        let mut s = s2.borrow_mut();
+        s.0 += 1;
+        u32::from(s.0 < s.1.len()).into_ret()
+    });
+    let s2 = s.clone();
+    e.register_double(0x0040_1660, move |_, _| {
+        let s = s2.borrow();
+        (s.1[s.0].1.len() as u32).into_ret()
+    });
+    let s2 = s.clone();
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = s2.borrow().1[s2.borrow().0].1.clone();
+        e.mem.write(a[1], &data[..data.len().min(a[2] as usize)]);
+        Ret::default()
+    });
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = s.borrow().1[s.borrow().0].1.clone();
+        e.mem.write(a[1], &data);
+        Ret::default()
+    });
+    e.register(0x005e_8f90, |e, a| {
+        e.mem.set_u8(a[0] + 0x7c, a[1] as u8);
+        Ret::default()
+    });
+    e.register(0x005e_9160, |_, _| 0x0088_0000u32.into_ret());
+    e.register(0x005e_91d0, |_, _| 0x0099_0000u32.into_ret());
+    e.register(0x0048_e3b0, |_, a| {
+        u32::from(a[0] == 0x4f43_4943).into_ret()
+    });
+    for addr in [
+        0x0048_5110,
+        0x0048_7050,
+        0x0048_92d0,
+        0x0048_e3d0,
+        0x0048_2d50,
+        0x006e_cd40,
+        0x0040_3550,
+        0x005a_e3d0,
+        0x0048_9100,
+        0x005e_9130,
+        0x005e_92d0,
+        0x005e_9270,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+}
+
+#[test]
+fn note_load_reads_the_common_chunks() {
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(
+                e,
+                0x31,
+                vec![
+                    (0x4449_4445, b"Note\0".to_vec()),
+                    (0x444e_424f, vec![0; 12]),
+                    (0x4c4c_5546, b"N\0".to_vec()),
+                    (0x4c44_4f4d, b"m.nif\0".to_vec()),
+                    (0x4e4f_4349, b"i.dds\0".to_vec()),
+                    (0x4d41_4e59, 0x11u32.to_le_bytes().to_vec()),
+                    (0x4d41_4e5a, 0x22u32.to_le_bytes().to_vec()),
+                    (0x4154_4144, vec![0]),
+                    (0x4d41_4e4f, 0x33u32.to_le_bytes().to_vec()),
+                    (0x4d41_4e58, b"s.wav\0".to_vec()),
+                    (0x4d41_4e53, 0x44u32.to_le_bytes().to_vec()),
+                ],
+            );
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
+    // Another record type: false.
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(e, 0x30, vec![]);
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_load_reads_the_typed_chunks() {
+    // Type 1: TNAM is the description; SNAM is ignored.
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(
+                e,
+                0x31,
+                vec![
+                    (0x4154_4144, vec![1]),
+                    (0x4d41_4e53, 1u32.to_le_bytes().to_vec()),
+                    (0x4d41_4e54, vec![]),
+                ],
+            );
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
+    // Type 2: a texture chunk goes to the image.
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(
+                e,
+                0x31,
+                vec![
+                    (0x4154_4144, vec![2]),
+                    (0x4f43_4943, vec![]),
+                    (0x4d41_4e54, vec![]),
+                ],
+            );
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
+    // Type 3: SNAM the speaker, TNAM the topic; a zero tag stops.
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(
+                e,
+                0x31,
+                vec![
+                    (0x4154_4144, vec![3]),
+                    (0x4d41_4e53, 5u32.to_le_bytes().to_vec()),
+                    (0x4d41_4e54, 6u32.to_le_bytes().to_vec()),
+                    (0, vec![]),
+                    (0x4d41_4e53, 7u32.to_le_bytes().to_vec()),
+                ],
+            );
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
+    // An empty XNAM reads nothing; a type above 3 ignores SNAM.
+    Diff::new(entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool))
+        .setup(|e, _| {
+            note_load_world(
+                e,
+                0x31,
+                vec![
+                    (0x4d41_4e58, vec![]),
+                    (0x4154_4144, vec![0x80]),
+                    (0x4d41_4e53, 1u32.to_le_bytes().to_vec()),
+                ],
+            );
+            let this = e.mem.alloc(0x80);
+            e.mem.set_u32(this, 0x00ab_0000);
+            vec![this, 0x9000]
+        })
+        .run()
+        .assert_same();
 }

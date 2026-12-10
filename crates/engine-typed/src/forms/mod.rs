@@ -807,6 +807,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_7b40, run_005e::idle_marker_destruct(Ptr)),
         entry!(0x005e_7bb0, run_005e::idle_marker_init_item(Ptr)),
         entry!(0x005e_7bf0, run_005e::idle_marker_load(Ptr, Ptr) -> bool),
+        entry!(0x005e_7f00, run_005e::idle_marker_copy(Ptr, u32)),
+        entry!(0x005e_7f40, run_005e::idle_marker_compare(Ptr, u32) -> bool),
+        entry!(0x005e_7f90, run_005e::note_make_fade_node(Ptr, u32) -> u32),
+        entry!(0x005e_8060, run_005e::note_construct(Ptr) -> Ptr),
+        entry!(0x005e_8170, run_005e::note_destruct(Ptr)),
+        entry!(0x005e_8240, run_005e::note_clear(Ptr)),
+        entry!(0x005e_8270, run_005e::note_release_data(Ptr)),
+        entry!(0x005e_8300, run_005e::note_write(Ptr)),
+        entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool),
     ]
 }
 
