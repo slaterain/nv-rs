@@ -3404,3 +3404,187 @@ fn hit_target_records_lodges_or_drops_the_arrow() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn remove_arrows_drops_or_deletes_matching_arrows() {
+    Diff::new(entry!(
+        0x008c_e180,
+        run_008ce180::remove_arrows(u32, i32, u32, bool, bool)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&[0x1a00]),
+        Input::Of(&[2, 1]),
+        Input::Of(&[0x7a00]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        e.register_double(0x0071_7e50, |_, _| Ret {
+            eax: 0x1150,
+            ..Ret::default()
+        });
+        e.register(0x005b_e5c0, |_, a| Ret {
+            eax: if a[1] == 0 { 4 } else { 2 },
+            ..Ret::default()
+        });
+        let arrows: Vec<u32> = (0..4).map(|_| slots_object(e, 0xc8, ARROW_SLOTS)).collect();
+        for arrow in &arrows {
+            e.mem.set_u32(arrow + 0x20, 0x1a00);
+            e.register(ARROW_SLOTS + 0x10, |_, _| Ret::default());
+        }
+        let list = arrows.clone();
+        e.register_double(0x0096_8670, move |_, a| Ret {
+            eax: list[a[1] as usize],
+            ..Ret::default()
+        });
+        e.register(0x00ec_43fb, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        let first = arrows[0];
+        e.register_double(0x0085_f810, move |_, a| Ret {
+            eax: if a[0] == first { 0x9999 } else { 0x7a00 },
+            ..Ret::default()
+        });
+        e.mem.set_u8(arrows[2] + 0xc1, 1);
+        e.mem.set_u8(arrows[3] + 0xc1, 1);
+        vec![
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            case.word(3),
+            case.word(4),
+        ]
+    })
+    .max_cases(16)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn revert_frees_the_record_on_the_test() {
+    Diff::new(entry!(0x008c_f740, run_008ce180::revert(Ptr, u32)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1]), Input::Word])
+        .setup(|e, case| {
+            e.map(0x011d_e000, 0x1000);
+            e.mem.set_u32(0x011d_e45c, 0x5a1e);
+            e.register(0x0093_2750, |_, _| Ret::default());
+            e.register(0x0040_1030, |_, _| Ret::default());
+            let holds = case.word(0);
+            e.register_double(0x0055_f5b0, move |_, _| Ret {
+                eax: holds,
+                ..Ret::default()
+            });
+            let this = e.mem.alloc(0xc8);
+            if holds != 0 {
+                e.mem.set_u32(this + 0x88, 0x0c0c);
+            }
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The world of the process moves: an arrow with an old process at `level`, the constructor's
+/// new process (its vtable sends slots 4 and 0x48 to `7400_0004` and `7400_0048`), and the
+/// arrow's slots.
+fn process_world(e: &mut Engine, level: u32) -> u32 {
+    let this = slots_object(e, 0xc8, ARROW_SLOTS);
+    let old = slots_object(e, 0x30, OTHER_SLOTS);
+    e.mem.set_u32(old + 0x28, level);
+    e.mem.set_u32(this + 0x68, old);
+    e.register(0x0040_1000, |e, a| Ret {
+        eax: e.mem.alloc(a[0]),
+        ..Ret::default()
+    });
+    for address in [
+        0x0096_d470,
+        0x0096_d450,
+        0x7400_0004,
+        0x7400_0048,
+        0x7400_0000,
+        0x7400_0048,
+        ARROW_SLOTS + 0x1fc,
+    ] {
+        e.register(address, |_, _| Ret::default());
+    }
+    this
+}
+
+#[test]
+fn move_to_high_replaces_the_process() {
+    Diff::new(entry!(0x008c_f7a0, run_008ce180::move_to_high(Ptr) -> bool))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = process_world(e, case.word(0));
+            e.register(0x008d_7510, |e, a| {
+                let made = slots_object(e, 0x100, 0x7400_0000);
+                e.mem.set_u32(a[0], e.mem.u32(made));
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn move_to_middle_high_replaces_the_process() {
+    Diff::new(entry!(
+        0x008c_f8f0,
+        run_008ce180::move_to_middle_high(Ptr) -> bool
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let this = process_world(e, case.word(0));
+        e.register(0x0091_3fe0, |e, a| {
+            let made = slots_object(e, 0x100, 0x7400_0000);
+            e.mem.set_u32(a[0], e.mem.u32(made));
+            e.mem.set_u32(a[0] + 0x28, 1);
+            Ret {
+                eax: a[0],
+                ..Ret::default()
+            }
+        });
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn load_3d_names_the_loaded_node() {
+    Diff::new(entry!(0x008c_fa40, run_008ce180::load_3d(Ptr, u32) -> u32))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1]), Input::Word])
+        .setup(|e, case| {
+            let node_answers = case.word(0);
+            e.register_double(0x0093_35b0, move |e, _| Ret {
+                eax: if node_answers != 0 {
+                    e.mem.alloc(0x20)
+                } else {
+                    0
+                },
+                ..Ret::default()
+            });
+            e.register(0x0043_8170, |_, a| Ret {
+                eax: a[0],
+                ..Ret::default()
+            });
+            e.register(0x00a5_b950, |_, _| Ret::default());
+            e.register(0x0043_81b0, |_, _| Ret::default());
+            vec![0x5000, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
