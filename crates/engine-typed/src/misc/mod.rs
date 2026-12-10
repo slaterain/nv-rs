@@ -10,9 +10,12 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
 
 pub mod calendar;
+pub mod header;
 pub mod history;
+pub mod initial_data;
 pub mod memory;
 pub mod runs;
+pub mod unloaded;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(55);
@@ -34,6 +37,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(history::funcs());
     all.extend(calendar::funcs());
     all.extend(memory::funcs());
+    all.extend(unloaded::funcs());
+    all.extend(initial_data::funcs());
+    all.extend(header::funcs());
     all.sort_by_key(|(address, _)| *address);
     all
 }

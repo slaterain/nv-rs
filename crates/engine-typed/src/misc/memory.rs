@@ -139,16 +139,16 @@ pub fn memory_manager_file_seek(e: &mut Engine, this: Ptr, offset: i32) -> u32 {
 /// `GarbageCollector::ClearAll` (`00868d70`, cdecl, one word).
 const GARBAGE_COLLECTOR_CLEAR_ALL: u32 = 0x0086_8d70;
 /// `00450b80` (cdecl, one word): the object `00b5fd60` then runs on.
-const TES_OBJECT_00450B80: u32 = 0x0045_0b80;
-const SHADER_FREE_00B5FD60: u32 = 0x00b5_fd60;
+const TES_OBJECT: u32 = 0x0045_0b80;
+const SHADER_FREE: u32 = 0x00b5_fd60;
 /// `00c459d0` (cdecl, one word; `BSMain`).
-const MAIN_FREE_00C459D0: u32 = 0x00c4_59d0;
+const MAIN_FREE: u32 = 0x00c4_59d0;
 /// `00651e30` and `00651f40` (no arguments; both work on the face generation manager).
-const FACEGEN_FREE_00651E30: u32 = 0x0065_1e30;
-const FACEGEN_FREE_00651F40: u32 = 0x0065_1f40;
+const FACEGEN_FREE_FIRST: u32 = 0x0065_1e30;
+const FACEGEN_FREE_SECOND: u32 = 0x0065_1f40;
 /// The model loader pointer (`011c3b3c`) and `00448620` (thiscall, one word).
 const MODEL_LOADER: u32 = 0x011c_3b3c;
-const MODEL_LOADER_FREE_00448620: u32 = 0x0044_8620;
+const MODEL_LOADER_FREE: u32 = 0x0044_8620;
 /// The `TES` pointer (`011dea10`) and `TES::CleanUpUnusedTextures` (`00452490`).
 const TES: u32 = 0x011d_ea10;
 const TES_CLEAN_UP_UNUSED_TEXTURES: u32 = 0x0045_2490;
@@ -161,15 +161,15 @@ const TES_CLEAN_UP_UNUSED_TEXTURES: u32 = 0x0045_2490;
 pub fn memory_level_manager_free_released_objects(e: &mut Engine, face_gen: u8) {
     engine_core::draw_thread::finish_at(e, 0x0087_8250);
     e.call(GARBAGE_COLLECTOR_CLEAR_ALL, &args![1u32]);
-    let object = e.call(TES_OBJECT_00450B80, &args![0u32]).u32();
-    e.call(SHADER_FREE_00B5FD60, &args![object]);
-    e.call(MAIN_FREE_00C459D0, &args![0u32]);
+    let object = e.call(TES_OBJECT, &args![0u32]).u32();
+    e.call(SHADER_FREE, &args![object]);
+    e.call(MAIN_FREE, &args![0u32]);
     if face_gen != 0 {
-        e.call(FACEGEN_FREE_00651E30, &[]);
-        e.call(FACEGEN_FREE_00651F40, &[]);
+        e.call(FACEGEN_FREE_FIRST, &[]);
+        e.call(FACEGEN_FREE_SECOND, &[]);
     }
     let loader = e.mem.u32(MODEL_LOADER);
-    e.call(MODEL_LOADER_FREE_00448620, &args![loader, 1u32]);
+    e.call(MODEL_LOADER_FREE, &args![loader, 1u32]);
     let tes = e.mem.u32(TES);
     e.call(TES_CLEAN_UP_UNUSED_TEXTURES, &args![tes, 0u32]);
 }

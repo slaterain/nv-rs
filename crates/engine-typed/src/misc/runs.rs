@@ -217,7 +217,7 @@ pub fn fn_00841120(
 /// `00845b30(this, word)`: the base constructor `00845550` runs.
 const BASE_CONSTRUCTOR: u32 = 0x0084_5b30;
 /// The vtable `00845550` stores.
-const VTABLE_00845550: u32 = 0x0107_ed68;
+const CHANGES_MAP_VTABLE: u32 = 0x0107_ed68;
 /// `006e6da0(size, address)` (cdecl): placement allocation, answers `address`.
 const PLACEMENT: u32 = 0x006e_6da0;
 /// `0096a2d0(this)`: zeroes the two words of an 8-byte element.
@@ -365,7 +365,7 @@ fn bucket_count(e: &mut Engine) -> u32 {
 pub fn fn_00845550(e: &mut Engine, this: Ptr) -> Ptr {
     let buckets = bucket_count(e);
     e.call(BASE_CONSTRUCTOR, &args![this, buckets]);
-    e.mem.set_u32(this.addr(), VTABLE_00845550);
+    e.mem.set_u32(this.addr(), CHANGES_MAP_VTABLE);
     this
 }
 
@@ -374,7 +374,7 @@ pub fn fn_00845550(e: &mut Engine, this: Ptr) -> Ptr {
 /// The save/load manager pointer (`011de134`).
 const SAVE_LOAD_MANAGER: u32 = 0x011d_e134;
 /// `00850760` (`thiscall`, `RET 0x10`).
-const MANAGER_00850760: u32 = 0x0085_0760;
+const MANAGER_SUB_BUFFER: u32 = 0x0085_0760;
 
 // Typed from 008467b0
 /// Unnamed in the engine map (`ECX` only): `00850760` on the save/load manager (`011de134`)
@@ -383,8 +383,11 @@ pub fn fn_008467b0(e: &mut Engine, this: Ptr) -> u32 {
     let first = e.mem.u32(this.addr());
     let second = e.mem.u32(this.addr() + 0x34);
     let manager = e.global::<u32>(SAVE_LOAD_MANAGER);
-    e.call(MANAGER_00850760, &args![manager, first, second, 0u32, 0u32])
-        .u32()
+    e.call(
+        MANAGER_SUB_BUFFER,
+        &args![manager, first, second, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // ---- run_00846b60 ----

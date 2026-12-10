@@ -86,7 +86,7 @@ pub fn bgs_save_load_history_destruct(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 0084e020
-/// `BGSSaveLoadHistory::AddNoteVarArgs` (`__thiscall`, two stack words): when the setting at
+/// `BGSSaveLoadHistory::AddNoteVarArgs` (`thiscall`, two stack words): when the setting at
 /// `011de0a4` is on, formats `format` with the argument list `list` into a 1024-byte buffer and,
 /// if that produced text, appends a heap copy of it to the notes.
 pub fn bgs_save_load_history_add_note_var_args(e: &mut Engine, this: Ptr, format: u32, list: u32) {
@@ -108,7 +108,6 @@ pub fn bgs_save_load_history_add_note_var_args(e: &mut Engine, this: Ptr, format
     });
 }
 
-// Typed from 0084dff0
 /// `BGSSaveLoadHistory::AddNote` (cdecl with variable arguments): hands `format` and the
 /// address of the argument words to `0084e020`.
 fn add_note(e: &mut Engine, this: Ptr, format: u32, arguments: &[u32]) {
@@ -126,6 +125,7 @@ fn add_note(e: &mut Engine, this: Ptr, format: u32, arguments: &[u32]) {
     e.mem.free(list);
 }
 
+// Typed from 0084dff0
 /// Registered form of [`add_note`]: `this`, the format, then any number of argument words.
 pub fn add_note_entry(e: &mut Engine, words: &[u32]) -> Ret {
     assert!(
@@ -138,7 +138,7 @@ pub fn add_note_entry(e: &mut Engine, words: &[u32]) -> Ret {
 }
 
 // Typed from 0084e0d0
-/// `BGSSaveLoadHistory::Save` (`__thiscall`, one stack word): writes the note count (4 bytes)
+/// `BGSSaveLoadHistory::Save` (`thiscall`, one stack word): writes the note count (4 bytes)
 /// and each note string through a `BGSSaveGameBuffer` local, then saves the buffer into `file`.
 pub fn bgs_save_load_history_save(e: &mut Engine, this: Ptr, file: Ptr) {
     e.with_stack(SAVE_BUFFER_SIZE, |e, buffer| {
@@ -161,7 +161,7 @@ pub fn bgs_save_load_history_save(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 0084e190
-/// `BGSSaveLoadHistory::Load` (`__thiscall`, one stack word): loads `file` into a
+/// `BGSSaveLoadHistory::Load` (`thiscall`, one stack word): loads `file` into a
 /// `BGSLoadGameBuffer` local, reads the note count (4 bytes) and appends each loaded string.
 pub fn bgs_save_load_history_load(e: &mut Engine, this: Ptr, file: Ptr) {
     e.with_stack(LOAD_BUFFER_SIZE, |e, buffer| {
@@ -184,7 +184,7 @@ pub fn bgs_save_load_history_load(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 0084e250
-/// `BGSSaveLoadHistory::Rewind` (`__thiscall`, one stack word): when `index` is below the note
+/// `BGSSaveLoadHistory::Rewind` (`thiscall`, one stack word): when `index` is below the note
 /// count, frees the notes from `index` on and removes them from the array.
 pub fn bgs_save_load_history_rewind(e: &mut Engine, this: Ptr, index: u32) {
     let count = e.call(ARRAY_SIZE, &args![this]).u32();
@@ -200,7 +200,7 @@ pub fn bgs_save_load_history_rewind(e: &mut Engine, this: Ptr, index: u32) {
 }
 
 // Typed from 0084e2c0
-/// `BGSSaveLoadHistory::AddHistory` (`__thiscall`, one stack word): adds each note of the
+/// `BGSSaveLoadHistory::AddHistory` (`thiscall`, one stack word): adds each note of the
 /// history `other` to this one through `AddNote`, as the format string with no arguments.
 pub fn bgs_save_load_history_add_history(e: &mut Engine, this: Ptr, other: Ptr) {
     let count = e.call(ARRAY_SIZE, &args![other]).u32();

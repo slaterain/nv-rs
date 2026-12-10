@@ -3,10 +3,11 @@
 //! PC-only stale flag. Every function reads or writes the globals through `TESGlobal`'s value
 //! getter (`00526ac0`) and setter (`0046dce0`).
 
+use super::FAMILY;
 use crate::image;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
-use engine_core::{args, entry, AbiFn, Engine};
+use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 image! {
     /// `Calendar` (Xbox PDB), 0x1C bytes on the Xbox; the PC build adds one byte at +0x1C.
@@ -91,9 +92,9 @@ pub fn calendar_get_time_scale(e: &mut Engine, this: Ptr<Calendar>) -> f32 {
 pub fn calendar_get_date_string(e: &mut Engine, this: Ptr<Calendar>, result: Ptr) -> Ptr {
     let text = e.mem.alloc(8);
     e.call(0x0040_37b0, &args![text]);
-    let year = fn_00867c60(e, this) as u32;
+    let year = typed_call!(FAMILY, 0x0086_7c60, fn_00867c60(e, this)) as u32;
     let day = crate::crt::low_byte(e.call(0x0086_7d60, &args![this]).u32()) as i8;
-    let month = calendar_get_month(e, this);
+    let month = typed_call!(FAMILY, 0x0086_7d20, calendar_get_month(e, this));
     e.call(
         0x0040_6f60,
         &args![text, DATE_FORMAT, month + 1, day as i32, year % 100],
@@ -108,82 +109,6 @@ pub fn calendar_get_date_string(e: &mut Engine, this: Ptr<Calendar>, result: Ptr
 /// Marks the days-passed global as needing a rewrite on the next update.
 pub fn fn_00867a20(e: &mut Engine, this: Ptr<Calendar>) {
     e.set(this, Calendar::bDaysPassedStale, 1);
-}
-
-// Typed from 00867a40
-/// Advances the calendar by `seconds` of real time: scales it by the time scale into game
-/// hours, adds them to the hour global, and carries over into day, month, year and
-/// `iMidnightsPassed` whenever the hour passes 24.
-pub fn fn_00867a40(e: &mut Engine, this: Ptr<Calendar>, seconds: f32) {
-    let time_scale_global = Ptr::new(e.get(this, Calendar::pTimeScale));
-    let time_scale = global_value(e, time_scale_global);
-    let seconds_per_hour: f64 = e.global(SECONDS_PER_HOUR);
-    let elapsed_hours = to_float((time_scale as f64 * seconds as f64) / seconds_per_hour);
-
-    let hour_global = Ptr::new(e.get(this, Calendar::pGameHour));
-    let hour = global_value(e, hour_global);
-    let mut new_hour = to_float(hour as f64 + elapsed_hours as f64);
-
-    // `Calendar::Update`'s `static float` (initialized on the first call).
-    if e.global::<u32>(LAST_HOUR_INITIALIZED) & 1 == 0 {
-        let flags: u32 = e.global(LAST_HOUR_INITIALIZED);
-        e.set_global(LAST_HOUR_INITIALIZED, flags | 1);
-        e.set_global(LAST_HOUR, new_hour);
-    }
-
-    let one: f64 = e.global(ONE);
-    let hours_per_day: f64 = e.global(HOURS_PER_DAY);
-    let last_hour: f32 = e.global(LAST_HOUR);
-    if e.get(this, Calendar::bDaysPassedStale) != 0 || last_hour as f64 + one < new_hour as f64 {
-        let days_passed_global = Ptr::new(e.get(this, Calendar::pGameDaysPassed));
-        let whole_days_value = global_value(e, days_passed_global);
-        let whole_days = float_to_int(e, whole_days_value);
-        let days_passed = to_float(whole_days as f64 + new_hour as f64 / hours_per_day);
-        set_global_value(e, days_passed_global, days_passed);
-        e.set(this, Calendar::bDaysPassedStale, 0);
-    }
-
-    if new_hour as f64 > hours_per_day {
-        let day_global = Ptr::new(e.get(this, Calendar::pGameDay));
-        let mut day = global_value(e, day_global);
-        let month_global = Ptr::new(e.get(this, Calendar::pGameMonth));
-        let mut month = global_value(e, month_global);
-        let year_global = Ptr::new(e.get(this, Calendar::pGameYear));
-        let mut year = global_value(e, year_global);
-
-        let month_index = crate::crt::low_byte(float_to_int(e, month) as u32) as i8;
-        let days_in_month = e.call(DAYS_IN_MONTH, &args![month_index as i32]).u16();
-
-        while new_hour as f64 > hours_per_day {
-            new_hour = to_float(new_hour as f64 - hours_per_day);
-            day = to_float(day as f64 + one);
-        }
-
-        if day as f64 > f64::from(days_in_month) {
-            day = to_float(day as f64 - f64::from(days_in_month));
-            month = to_float(month as f64 + one);
-            let months_per_year: f64 = e.global(MONTHS_PER_YEAR);
-            if month as f64 >= months_per_year {
-                month = to_float(month as f64 - months_per_year);
-                year = to_float(year as f64 + one);
-                set_global_value(e, year_global, year);
-            }
-            set_global_value(e, month_global, month);
-        }
-        set_global_value(e, day_global, day);
-
-        let midnights = e.get(this, Calendar::iMidnightsPassed);
-        e.set(this, Calendar::iMidnightsPassed, midnights.wrapping_add(1));
-    }
-
-    let days_passed_global = Ptr::new(e.get(this, Calendar::pGameDaysPassed));
-    let days_passed = global_value(e, days_passed_global);
-    let days_passed = to_float(days_passed as f64 + elapsed_hours as f64 / hours_per_day);
-    set_global_value(e, days_passed_global, days_passed);
-
-    e.set_global(LAST_HOUR, new_hour);
-    let hour_global = Ptr::new(e.get(this, Calendar::pGameHour));
-    set_global_value(e, hour_global, new_hour);
 }
 
 // Typed from 00867c60
@@ -202,7 +127,7 @@ pub fn fn_00867c60(e: &mut Engine, this: Ptr<Calendar>) -> i32 {
 /// The season of the current month: 0 for March to May, 1 for June to August, 2 for September
 /// to November, 3 for December to February (0 for a month outside 0..12).
 pub fn fn_00867ca0(e: &mut Engine, this: Ptr<Calendar>) -> i32 {
-    let month = calendar_get_month(e, this);
+    let month = typed_call!(FAMILY, 0x0086_7d20, calendar_get_month(e, this));
     match month as u32 {
         0 | 1 | 11 => 3,
         2..=4 => 0,
@@ -244,7 +169,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             calendar_get_date_string(Ptr<Calendar>, Ptr) -> Ptr
         ),
         entry!(0x0086_7a20, fn_00867a20(Ptr<Calendar>)),
-        entry!(0x0086_7a40, fn_00867a40(Ptr<Calendar>, f32)),
         entry!(0x0086_7c60, fn_00867c60(Ptr<Calendar>) -> i32),
         entry!(0x0086_7ca0, fn_00867ca0(Ptr<Calendar>) -> i32),
         entry!(0x0086_7d20, calendar_get_month(Ptr<Calendar>) -> i32),
