@@ -565,27 +565,44 @@ pub fn ni_p_sys_spawn_modifier_spawn_particle(
                 let scaled = e
                     .call(MATRIX_TIMES_SCALAR, &args![f + 0x58, f + 0x180, factor])
                     .ptr::<()>();
-                let sum = ni_matrix3_add(e, Ptr::new(f + 0x104), Ptr::new(f + 0x15c), scaled);
+                let sum = e
+                    .call(
+                        0x00c2_3c00,
+                        &args![Ptr::<()>::new(f + 0x104), Ptr::<()>::new(f + 0x15c), scaled],
+                    )
+                    .u32();
                 let product = e
                     .call(MATRIX_TIMES_MATRIX, &args![f + 0x58, f + 0x128, sum])
                     .u32();
                 let scaled = e
                     .call(MATRIX_TIMES_SCALAR, &args![product, f + 0x58, inverse])
                     .ptr::<()>();
-                ni_matrix3_add(e, Ptr::new(f + 0x104), Ptr::new(f + 0xd0), scaled).addr()
+                e.call(
+                    0x00c2_3c00,
+                    &args![Ptr::<()>::new(f + 0x104), Ptr::<()>::new(f + 0xd0), scaled],
+                )
+                .u32()
             } else {
                 let scaled = e
                     .call(MATRIX_TIMES_SCALAR, &args![f + 0x58, f + 0x128, factor])
                     .ptr::<()>();
-                let difference =
-                    ni_matrix3_subtract(e, Ptr::new(f + 0x104), Ptr::new(f + 0x15c), scaled);
+                let difference = e
+                    .call(
+                        0x00c2_3c70,
+                        &args![Ptr::<()>::new(f + 0x104), Ptr::<()>::new(f + 0x15c), scaled],
+                    )
+                    .u32();
                 let product = e
                     .call(MATRIX_TIMES_MATRIX, &args![f + 0x58, f + 0x180, difference])
                     .u32();
                 let scaled = e
                     .call(MATRIX_TIMES_SCALAR, &args![product, f + 0xd0, inverse])
                     .ptr::<()>();
-                ni_matrix3_subtract(e, Ptr::new(f + 0x104), Ptr::new(f + 0x58), scaled).addr()
+                e.call(
+                    0x00c2_3c70,
+                    &args![Ptr::<()>::new(f + 0x104), Ptr::<()>::new(f + 0x58), scaled],
+                )
+                .u32()
             }
         } else if v2 < 0.0 {
             let minus_one = x87_store32(x87_load32(e.global::<u32>(MINUS_ONE_FLOAT)));

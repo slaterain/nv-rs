@@ -321,9 +321,9 @@ pub fn ni_p_sys_turbulence_field_modifier_update(e: &mut Engine, this: Ptr, time
     if 0.0 == x87_m32(e.mem.u32(t + ATTENUATION)) {
         let time = x87_store32(now);
         if e.mem.u8(t + USE_MAX_DISTANCE) != 0 {
-            ni_p_sys_turbulence_field_modifier_upate_no_attenuation(e, this, time, data);
+            e.call(0x00c2_74c0, &args![this, time, data]);
         } else {
-            fn_00c273d0(e, this, time, data);
+            e.call(0x00c2_73d0, &args![this, time, data]);
         }
         return;
     }

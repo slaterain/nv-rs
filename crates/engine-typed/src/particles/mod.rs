@@ -51,13 +51,25 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod collider;
 pub mod data;
 pub mod emitter_ctlr;
 pub mod emitters;
 mod main24;
 pub mod mesh_emitter;
 pub mod modifiers;
+pub mod objects;
+pub mod reset_on_loop;
+pub mod rotation;
+mod shared;
+pub mod spawn;
+pub mod sphere_emitter;
 pub mod system;
+pub mod turbulence;
+pub mod update_ctlr;
+pub mod update_task;
+pub mod volume_emitter;
+pub mod vortex;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(20);
@@ -321,5 +333,115 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_7090, data::mark_as_changed(Ptr, u32)),
         entry!(0x00a7_5e40, data::strips_triangle_indices(Ptr, u32, Ptr, Ptr, Ptr)),
         entry!(0x00ee_8990, data::answer_false(Ptr) -> bool),
+        entry!(0x00c2_8410, reset_on_loop::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c2_8430, reset_on_loop::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_8490, reset_on_loop::update(Ptr<NiTimeController>, Ptr)),
+        entry!(0x00c2_84f0, reset_on_loop::target_is_required_type(Ptr<NiTimeController>) -> bool),
+        entry!(0x00c2_8520, reset_on_loop::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c28400, reset_on_loop::get_rtti() -> u32),
+        entry!(0x00a2_f8b0, reset_on_loop::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00c2_7120, reset_on_loop::save_binary(Ptr, Ptr)),
+        entry!(0x00c2_83e0, reset_on_loop::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_83f0, reset_on_loop::is_equal(Ptr, Ptr) -> bool),
+        // update_ctlr.rs
+        entry!(0x00c27130, update_ctlr::get_rtti() -> u32),
+        entry!(0x00c27140, update_ctlr::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c2_7160, update_ctlr::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_7290, update_ctlr::set_target(Ptr, Ptr)),
+        entry!(0x00c2_7300, update_ctlr::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c2_70f0, update_ctlr::factory() -> Ptr),
+        // update_task.rs
+        entry!(0x00c25870, update_task::get_rtti() -> u32),
+        entry!(0x00c2_5880, update_task::destructor(Ptr)),
+        entry!(0x00c2_58e0, update_task::set_system_and_time(Ptr, Ptr, u32)),
+        entry!(0x00c2_5930, update_task::do_task(Ptr)),
+        entry!(0x00c2_5990, update_task::array_new(u32) -> u32),
+        entry!(0x00c2_59f0, update_task::vector_deleting_destructor(Ptr, u32) -> u32),
+        entry!(0x00c2_5ac0, update_task::pool_cleanup()),
+        entry!(0x00c2_5b30, update_task::pool_refill(Ptr, u32)),
+        entry!(0x00c2_5be0, update_task::clear(Ptr) -> bool),
+        entry!(0x00c2_5820, update_task::strip_particle_system() -> Ptr),
+        entry!(0x00c2_5850, update_task::update_task_constructor(Ptr) -> Ptr),
+        entry!(0x00c2_5c40, update_task::take_from_pool() -> u32),
+        entry!(0x00c2_5ca0, update_task::strip_psys_data() -> Ptr),
+        // objects.rs
+        entry!(0x00c2_1910, objects::update_wrapper(Ptr, Ptr, u32)),
+        entry!(0x00c2_1f00, objects::emitter_constructor(Ptr) -> Ptr),
+        entry!(0x00c2_1f60, objects::emitter_copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00c2_4c90, objects::psys_data_constructor(Ptr<NiPSysData>) -> Ptr<NiPSysData>),
+        // volume_emitter.rs
+        entry!(0x00c3_1c70, volume_emitter::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c31bc0, volume_emitter::get_rtti() -> u32),
+        entry!(0x00c3_1b20, volume_emitter::load_binary(Ptr, Ptr)),
+        entry!(0x00c3_1b40, volume_emitter::link_object(Ptr, Ptr)),
+        entry!(0x00c3_1c90, volume_emitter::process_clone(Ptr, Ptr)),
+        entry!(0x00c3_1b60, volume_emitter::save_binary(Ptr, Ptr)),
+        entry!(0x00c3_1b80, volume_emitter::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c3_1bd0, volume_emitter::constructor(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00c3_1db0, volume_emitter::get_viewer_strings(Ptr, Ptr)),
+        // sphere_emitter.rs
+        entry!(0x00c20020, sphere_emitter::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c1fe10, sphere_emitter::get_rtti() -> u32),
+        entry!(0x00c1_ffa0, sphere_emitter::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c1_fff0, sphere_emitter::factory() -> Ptr),
+        entry!(0x00c2_0040, sphere_emitter::load_binary(Ptr, Ptr)),
+        entry!(0x00c1_fde0, sphere_emitter::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c2_0080, sphere_emitter::save_binary(Ptr, Ptr)),
+        entry!(0x00c2_00c0, sphere_emitter::get_viewer_strings(Ptr, Ptr)),
+        // rotation.rs
+        entry!(0x00c206a0, rotation::get_rtti() -> u32),
+        entry!(0x00c2_05e0, rotation::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00c2_0640, rotation::factory() -> Ptr),
+        entry!(0x00c2_0980, rotation::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_0a00, rotation::post_link_object(Ptr, Ptr)),
+        entry!(0x00c2_0a60, rotation::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c2_0ae0, rotation::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_0c00, rotation::save_binary(Ptr, Ptr)),
+        entry!(0x00c2_0d00, rotation::get_viewer_strings(Ptr, Ptr)),
+        // spawn.rs
+        entry!(0x00c23ce0, spawn::get_rtti() -> u32),
+        entry!(0x00c2_3b20, spawn::factory() -> Ptr),
+        entry!(0x00c2_3b70, spawn::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c2_3c00, spawn::matrix3_add(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_3c70, spawn::matrix3_subtract(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_3d10, spawn::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_3db0, spawn::spawn_particles(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00c2_3ee0, spawn::spawn_particle(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00c2_47f0, spawn::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_4920, spawn::save_binary(Ptr, Ptr)),
+        entry!(0x00c2_4a50, spawn::get_viewer_strings(Ptr, Ptr)),
+        // turbulence.rs
+        entry!(0x00c2_6920, turbulence::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c273c0, turbulence::get_rtti() -> u32),
+        entry!(0x00c2_7390, turbulence::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c2_73d0, turbulence::update_no_field(Ptr, u32, Ptr)),
+        entry!(0x00c2_74c0, turbulence::upate_no_attenuation(Ptr, u32, Ptr)),
+        entry!(0x00c2_7670, turbulence::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_7700, turbulence::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_77b0, turbulence::update(Ptr, u32, Ptr)),
+        entry!(0x00c2_7a30, turbulence::get_viewer_strings(Ptr, Ptr)),
+        // vortex.rs
+        entry!(0x00c26810, vortex::get_rtti() -> u32),
+        entry!(0x00c2_6790, vortex::factory() -> Ptr),
+        entry!(0x00c2_67d0, vortex::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_6820, vortex::vortex_direction(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_6940, vortex::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_69b0, vortex::update_with_max_distance(Ptr, u32, Ptr)),
+        entry!(0x00c2_6c00, vortex::update_no_attenuation(Ptr, u32, Ptr)),
+        entry!(0x00c2_6de0, vortex::update(Ptr, u32, Ptr)),
+        entry!(0x00c2_7060, vortex::get_viewer_strings(Ptr, Ptr)),
+        // collider.rs
+        entry!(0x00c281f0, collider::get_rtti() -> u32),
+        entry!(0x00c2_7ae0, collider::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c2_7b40, collider::resolve(Ptr, u32, Ptr, Ptr, u32) -> u32),
+        entry!(0x00c2_7e20, collider::update(Ptr, u32, Ptr, u32)),
+        entry!(0x00c2_7f60, collider::set_resolve_constants(Ptr)),
+        entry!(0x00c2_8070, collider::load_binary(Ptr, Ptr)),
+        entry!(0x00c2_80c0, collider::save_binary(Ptr, Ptr)),
+        entry!(0x00c2_8110, collider::constructor(Ptr, u32, u32, u32, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00c2_8200, collider::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c2_8250, collider::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00c2_82a0, collider::factory() -> Ptr),
+        entry!(0x00c2_82d0, collider::get_viewer_strings(Ptr, Ptr)),
     ]
 }
