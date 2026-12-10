@@ -2828,7 +2828,7 @@ mod initial_data_big_tests {
             Ret::default()
         });
         e.register_double(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
-        e.register_double(0x007a_f430, |_, _| 0x4444u32.into_ret());
+        e.register_double(0x007a_f430, move |_, _| form.into_ret());
         e.register_double(0x0068_15c0, |_, a| a[0].into_ret());
         e.mem.set_u32(form + 0x20, 0x3333);
         let _ = location;
@@ -2866,6 +2866,7 @@ mod initial_data_big_tests {
             Input::Of(&[0x39, 0x40, 0x3a]),
             Input::Of(&[0, 2, 4, 8, 0x4000_0000, 0x2000_0000, 0x1000_0000]),
             Input::Flag,
+            Input::Flag,
         ])
         .setup(|e, case| {
             let form = object_with(
@@ -2883,6 +2884,8 @@ mod initial_data_big_tests {
             );
             save_world(e, form, case.word(2), case.word(2) == 0);
             e.mem.set_u8(form + 4, case.word(0) as u8);
+            e.mem
+                .set_u32(form + 0xc, if case.word(3) != 0 { 0xffff_ffff } else { 0 });
             let buffer = e.mem.alloc(0x40);
             vec![buffer, form, case.word(1)]
         })
@@ -3020,7 +3023,7 @@ mod initial_data_big_tests {
         e.register_double(0x004f_e1d0, |_, _| 0x3du32.into_ret());
         e.register_double(0x0040_1170, |e, a| u32::from(e.mem.u8(a[0] + 4)).into_ret());
         e.register_double(0x0046_9860, |_, a| u32::from(a[1] > 0x1000).into_ret());
-        e.register_double(0x00ec_43fb, |_, a| a[1].into_ret());
+        e.register_double(0x00ec_43fb, |_, a| a[0].into_ret());
         e.register_double(0x007a_f430, |_, _| 0x4444u32.into_ret());
         e.register_double(0x0084_e3a0, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
         e.register_double(0x0084_6d20, |e, a| {
@@ -3129,30 +3132,38 @@ mod initial_data_big_tests {
             ) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .goes_by_address(&[0x0048_39c0, 0x0046_9860, 0x00ec_43fb, 0x007a_f430])
+        .goes_by_address(&[
+            0x0048_39c0,
+            0x0046_9860,
+            0x00ec_43fb,
+            0x007a_f430,
+            0x0056_4480,
+            0x0056_5480,
+        ])
         .inputs(&[
             Input::Word,
             Input::Flag,
-            Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 1, 2, 3, 0x2a, 0x2b, 0x33, 0x51]),
         ])
         .setup(|e, case| {
             let form = object_with(e, &[(0xf0, 1), (0x100, 1), (0x128, 0)]);
             e.map(0, 0x1000);
             e.map(0x011c_0000, 0x10000);
+            e.map(0x011d_0000, 0x10000);
             e.map(LOG, 0x4000);
             e.set_global(0x011c_3f2c, 0x3000);
+            e.set_global(0x011d_df38, 0x3000);
             let no_existing = case.word(1);
+            if no_existing != 0 {
+                e.register_double(0x0f00_0000 + 0xf0, |_, _| 0u32.into_ret());
+            }
             e.register_double(0x0048_39c0, move |e, a| {
                 log(e, 0x39c0, a);
-                if no_existing != 0 {
-                    0u32.into_ret()
-                } else {
-                    form.into_ret()
-                }
+                form.into_ret()
             });
             e.register_double(0x0046_9860, move |_, a| u32::from(a[1] > 0x1000).into_ret());
-            e.register_double(0x00ec_43fb, |_, a| a[1].into_ret());
+            e.register_double(0x00ec_43fb, |_, a| a[0].into_ret());
             e.register_double(0x007a_f430, move |_, _| form.into_ret());
             e.register_double(0x005d_43c0, |_, _| 0x8888u32.into_ret());
             e.register_double(0x0042_16f0, |_, _| 0x6666u32.into_ret());
@@ -3163,11 +3174,13 @@ mod initial_data_big_tests {
             });
             e.register_double(0x004f_e1d0, |_, _| 0x3du32.into_ret());
             e.register_double(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
-            e.register_double(0x009a_bf30, |e, a| {
+            let explosion = object_with(e, &[(0x128, 0)]);
+            e.register_double(0x009a_bf30, move |e, a| {
                 log(e, 0xbf30, a);
-                0x3333u32.into_ret()
+                explosion.into_ret()
             });
-            e.register_double(0x0056_4480, |_, _| 0x5555u32.into_ret());
+            let created = object_with(e, &[(0x128, 0)]);
+            e.register_double(0x0056_4480, move |_, _| created.into_ret());
             e.register_double(0x0057_5690, |e, a| {
                 log(e, 0x5690, a);
                 Ret::default()
