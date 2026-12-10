@@ -259,7 +259,7 @@ pub fn fn_004f4480(
 ) -> Ptr<TESRegionDataSound> {
     e.call(REGION_DATA_COPY_CONSTRUCT, &args![this, source]);
     e.mem.set_u32(this.addr(), VTABLE);
-    fn_004f43c0(e, this.at(TESRegionDataSound::sounds));
+    e.call(0x004f_43c0, &args![this.at(TESRegionDataSound::sounds)]);
     let music_type = e.vcall(source.addr(), SLOT_GET_MUSIC_TYPE, &[]).ptr();
     tes_region_data_sound_set_music_type(e, this, music_type);
     let incidentals = e.get(source, TESRegionDataSound::pMediaSetIncidentals);
@@ -275,7 +275,7 @@ pub fn fn_004f4480(
 pub fn fn_004f4520(e: &mut Engine, this: Ptr<TESRegionDataSound>) {
     e.mem.set_u32(this.addr(), VTABLE);
     fn_004f4bd0(e, this);
-    fn_004f4420(e, this.at(TESRegionDataSound::sounds));
+    e.call(0x004f_4420, &args![this.at(TESRegionDataSound::sounds)]);
     e.call(REGION_DATA_DESTRUCT, &args![this]);
 }
 

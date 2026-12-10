@@ -1,5 +1,5 @@
 use super::FAMILY;
-use crate::{crt, draw_f};
+use crate::{crt, draw_f, extra_data, magic, pathing, scene};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -7,8 +7,6 @@ use engine_core::{args, typed_call, Engine, Ptr};
 const SECOND_WORD: u32 = 4;
 const POINT_VALUE: u32 = 8;
 const SET_X: u32 = 0x0052_ce20;
-const POINT_X: u32 = 0x006a_7f50;
-const POINT_Y: u32 = 0x006b_9130;
 const TOLERANCE: u32 = 0x0101_7d00;
 const NEAR_EQUAL: u32 = 0x0040_eb10;
 const OVERRIDE: u32 = 4;
@@ -33,6 +31,54 @@ const GRASS_LIST_SIZE: u32 = 0x14;
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 const WEATHER_LIST_CONSTRUCT: u32 = 0x0058_22c0;
 const SET_OVERRIDE: u32 = 0x004f_15a0;
+const DELETE_FLAG: u32 = 1;
+const MAP_VTABLE: u32 = 0x0102_3d28;
+const LANDSCAPE_VTABLE: u32 = 0x0102_3c8c;
+const DEFAULT_REGION_NAME: u32 = 0x0102_3d10;
+const CANOPY_SHADOW_PATH: u32 = 0x0102_3c70;
+const MAP_NAME: u32 = 8;
+const MAP_SIZE: u32 = 0x10;
+const GET_MAP_NAME_SLOT: u32 = 0x2c;
+const STRING_CONSTRUCT: u32 = 0x0040_37b0;
+const STRING_DESTRUCT: u32 = 0x0040_37d0;
+const STRING_SET: u32 = 0x0040_37f0;
+const IGNORE_CASE: bool = true;
+const TEXTURE: u32 = 8;
+const TEXTURE_SIZE: u32 = 0xc;
+const LANDSCAPE_SIZE: u32 = 0xc;
+const TEXTURE_CONSTRUCT: u32 = 0x0048_e270;
+const TEXTURE_DESTRUCT: u32 = 0x0048_e2e0;
+const TEXTURE_NAME: u32 = 0x0040_8da0;
+const SET_TEXTURE_NAME: u32 = 0x0048_9100;
+const WEATHER_LIST_DESTRUCT: u32 = 0x0058_2320;
+const WEATHER_LIST_MERGE: u32 = 0x0058_25a0;
+const WEATHER_SIZE: u32 = 0x10;
+const SOUND_LIST: u32 = 4;
+const INCIDENTAL_SOUND_LIST: u32 = 0x10;
+
+fn finish_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    if flags & DELETE_FLAG != 0 {
+        typed_call!(
+            draw_f::FAMILY,
+            0x0040_1030,
+            draw_f::memory::operator_delete(e, this)
+        );
+    }
+    this
+}
+
+fn allocate(e: &mut Engine, size: u32) -> Ptr {
+    typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, size))
+}
+
+fn new_texture(e: &mut Engine) -> u32 {
+    let block = allocate(e, TEXTURE_SIZE);
+    if block.is_null() {
+        0
+    } else {
+        e.call(TEXTURE_CONSTRUCT, &args![block]).u32()
+    }
+}
 
 // Typed from 004f1400
 pub fn construct_data(e: &mut Engine, this: Ptr) -> Ptr {
@@ -62,14 +108,7 @@ pub fn destruct_data(e: &mut Engine, this: Ptr) {
 // Typed from 004f1430
 pub fn delete_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
-    if flags & 1 != 0 {
-        typed_call!(
-            draw_f::FAMILY,
-            0x0040_1030,
-            draw_f::memory::operator_delete(e, this)
-        );
-    }
-    this
+    finish_delete(e, this, flags)
 }
 
 // Typed from 004f15c0
@@ -108,11 +147,7 @@ pub fn construct_grass_list(e: &mut Engine, this: Ptr, owns_items: u8) -> Ptr {
 pub fn construct_grass_data(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(FAMILY, 0x004f_1400, construct_data(e, this));
     e.mem.set_u32(this.addr(), GRASS_VTABLE);
-    let block = typed_call!(
-        crt::FAMILY,
-        0x0040_1000,
-        crt::crt_a::operator_new(e, GRASS_LIST_SIZE)
-    );
+    let block = allocate(e, GRASS_LIST_SIZE);
     let block = block.addr();
     let list = if block == 0 {
         0
@@ -145,6 +180,256 @@ pub fn construct_weather_data(e: &mut Engine, this: Ptr) -> Ptr {
         &args![this.addr().wrapping_add(DATA_LIST)],
     );
     this
+}
+
+// Typed from 004f1690
+pub fn delete_grass_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1730, destruct_grass_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f1730
+pub fn destruct_grass_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), GRASS_VTABLE);
+    let list = e.mem.u32(this.addr().wrapping_add(DATA_LIST));
+    if list != 0 {
+        e.vcall(list, 0, &args![DELETE_FLAG]);
+    }
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f1f40
+pub fn delete_imposter_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_2040, destruct_imposter_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f2040
+pub fn destruct_imposter_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), IMPOSTER_VTABLE);
+    typed_call!(FAMILY, 0x004f_2370, clear_imposters(e, this));
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(DATA_LIST)))
+    );
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f2370
+pub fn clear_imposters(e: &mut Engine, this: Ptr) -> bool {
+    let list = typed_call!(
+        extra_data::FAMILY,
+        0x0041_3f40,
+        extra_data::records::plane_center(e, this.addr())
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
+    true
+}
+
+// Typed from 004f2790
+pub fn construct_landscape_data(e: &mut Engine, this: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1400, construct_data(e, this));
+    e.mem.set_u32(this.addr(), LANDSCAPE_VTABLE);
+    let texture = new_texture(e);
+    e.mem.set_u32(this.addr().wrapping_add(TEXTURE), texture);
+    e.call(SET_TEXTURE_NAME, &args![texture, CANOPY_SHADOW_PATH]);
+    this
+}
+
+// Typed from 004f2840
+pub fn delete_landscape_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_2930, destruct_landscape_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f2870
+pub fn copy_construct_landscape_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), LANDSCAPE_VTABLE);
+    let texture = new_texture(e);
+    e.mem.set_u32(this.addr().wrapping_add(TEXTURE), texture);
+    let source_texture = e.mem.u32(source.addr().wrapping_add(TEXTURE));
+    let name = e.call(TEXTURE_NAME, &args![source_texture]).u32();
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    e.call(SET_TEXTURE_NAME, &args![texture, name]);
+    this
+}
+
+// Typed from 004f2930
+pub fn destruct_landscape_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), LANDSCAPE_VTABLE);
+    let texture = e.mem.u32(this.addr().wrapping_add(TEXTURE));
+    if texture != 0 {
+        typed_call!(
+            FAMILY,
+            0x004f_29c0,
+            delete_texture(e, Ptr::new(texture), DELETE_FLAG)
+        );
+    }
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f29c0
+pub fn delete_texture(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(TEXTURE_DESTRUCT, &args![this]);
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f2b10
+pub fn copy_landscape_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, LANDSCAPE_SIZE);
+    if block.is_null() {
+        Ptr::NULL
+    } else {
+        typed_call!(
+            FAMILY,
+            0x004f_2870,
+            copy_construct_landscape_data(e, block, this)
+        )
+    }
+}
+
+// Typed from 004f3ca0
+pub fn construct_map_data(e: &mut Engine, this: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1400, construct_data(e, this));
+    e.mem.set_u32(this.addr(), MAP_VTABLE);
+    e.call(STRING_CONSTRUCT, &args![this.addr().wrapping_add(MAP_NAME)]);
+    e.call(
+        STRING_SET,
+        &args![
+            this.addr().wrapping_add(MAP_NAME),
+            DEFAULT_REGION_NAME,
+            0u32
+        ],
+    );
+    this
+}
+
+// Typed from 004f3d20
+pub fn delete_map_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_3de0, destruct_map_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f3d50
+pub fn copy_construct_map_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), MAP_VTABLE);
+    e.call(STRING_CONSTRUCT, &args![this.addr().wrapping_add(MAP_NAME)]);
+    let name = e.vcall(source.addr(), GET_MAP_NAME_SLOT, &args![]).u32();
+    typed_call!(FAMILY, 0x004f_3f40, set_map_name(e, this, name));
+    this
+}
+
+// Typed from 004f3de0
+pub fn destruct_map_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), MAP_VTABLE);
+    e.call(STRING_DESTRUCT, &args![this.addr().wrapping_add(MAP_NAME)]);
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f3f10
+pub fn get_map_name(e: &mut Engine, this: Ptr, out: Ptr) {
+    let chars = typed_call!(
+        leaf::FAMILY,
+        0x0055_9450,
+        leaf::word_at_0(e, this.addr().wrapping_add(MAP_NAME))
+    );
+    e.call(STRING_SET, &args![out, chars, 0u32]);
+}
+
+// Typed from 004f3f40
+pub fn set_map_name(e: &mut Engine, this: Ptr, name: u32) -> bool {
+    let map_name = this.addr().wrapping_add(MAP_NAME);
+    if typed_call!(
+        magic::FAMILY,
+        0x0040_8a80,
+        magic::effect_setting::str_cmp(e, Ptr::new(map_name), Ptr::new(name), IGNORE_CASE)
+    ) == 0
+    {
+        return false;
+    }
+    e.call(STRING_SET, &args![map_name, name, 0u32]);
+    true
+}
+
+// Typed from 004f3f80
+pub fn copy_map_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, MAP_SIZE);
+    if block.is_null() {
+        Ptr::NULL
+    } else {
+        typed_call!(FAMILY, 0x004f_3d50, copy_construct_map_data(e, block, this))
+    }
+}
+
+// Typed from 004f43c0
+pub fn construct_sound_members(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(LIST_CONSTRUCT, &args![this.addr().wrapping_add(SOUND_LIST)]);
+    e.call(
+        LIST_CONSTRUCT,
+        &args![this.addr().wrapping_add(INCIDENTAL_SOUND_LIST)],
+    );
+    this
+}
+
+// Typed from 004f4420
+pub fn destruct_sound_members(e: &mut Engine, this: Ptr) {
+    for offset in [INCIDENTAL_SOUND_LIST, SOUND_LIST] {
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(offset)))
+        );
+    }
+}
+
+// Typed from 004f50b0
+pub fn delete_weather_data(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x004f_50e0, destruct_weather_data(e, this));
+    finish_delete(e, this, flags)
+}
+
+// Typed from 004f50e0
+pub fn destruct_weather_data(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), WEATHER_VTABLE);
+    e.call(
+        WEATHER_LIST_DESTRUCT,
+        &args![this.addr().wrapping_add(DATA_LIST)],
+    );
+    typed_call!(FAMILY, 0x004f_14a0, destruct_data(e, this));
+}
+
+// Typed from 004f5140
+pub fn copy_construct_weather_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), WEATHER_VTABLE);
+    let list = this.addr().wrapping_add(DATA_LIST);
+    e.call(WEATHER_LIST_CONSTRUCT, &args![list]);
+    e.call(
+        WEATHER_LIST_MERGE,
+        &args![list, source.addr().wrapping_add(DATA_LIST), 0u32],
+    );
+    this
+}
+
+// Typed from 004f5260
+pub fn copy_weather_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, WEATHER_SIZE);
+    if block.is_null() {
+        Ptr::NULL
+    } else {
+        typed_call!(
+            FAMILY,
+            0x004f_5140,
+            copy_construct_weather_data(e, block, this)
+        )
+    }
 }
 
 // Typed from 004f3660
@@ -268,12 +553,29 @@ pub fn construct_point_at(e: &mut Engine, this: Ptr, x: f32, y: f32) -> Ptr {
     this
 }
 
+fn point_coordinate(e: &mut Engine, point: Ptr, second: bool) -> u32 {
+    let value = if second {
+        typed_call!(
+            pathing::FAMILY,
+            0x006b_9130,
+            pathing::search::second_float(e, point.cast())
+        )
+    } else {
+        typed_call!(
+            pathing::FAMILY,
+            0x006a_7f50,
+            pathing::search::first_float(e, point.cast())
+        )
+    };
+    x87_store32(value)
+}
+
 // Typed from 004f70b0
 pub fn points_match(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
-    for getter in [POINT_X, POINT_Y] {
+    for second in [false, true] {
         let tolerance = x87_quiet_bits(e.global::<u32>(TOLERANCE));
-        let theirs = x87_store32(e.call(getter, &args![other]).f64());
-        let mine = x87_store32(e.call(getter, &args![this]).f64());
+        let theirs = point_coordinate(e, other, second);
+        let mine = point_coordinate(e, this, second);
         if !e.call(NEAR_EQUAL, &args![mine, theirs, tolerance]).bool() {
             return false;
         }

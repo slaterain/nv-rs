@@ -23,8 +23,8 @@ use super::enchantment_item::{
 use super::FAMILY;
 use crate::dispatch::layout::{ListNode, ListNodeImage};
 use crate::{
-    ai, ai_queries, animation, crt, dispatch, draw_f, extra_data, game_update, image, interface,
-    multibound, process,
+    ai, ai_queries, animation, crt, dispatch, draw_f, extra_data, forms, game_update, image,
+    interface, multibound, process,
 };
 use engine_core::prelude::*;
 
@@ -109,7 +109,6 @@ const EFFECT_TARGET: u32 = 0x0059_bb30;
 /// (`+4`) and the displacement spell (`+0x44`), and the check of its conditions (seconds, byte).
 const EFFECT_DISPEL: u32 = 0x0080_4210;
 const EFFECT_UPDATE: u32 = 0x0080_4560;
-pub(super) const EFFECT_SET_ELAPSED: u32 = 0x004f_5d90;
 const EFFECT_SET_DISPLACEMENT: u32 = 0x008d_8040;
 const EFFECT_CHECK_CONDITIONS: u32 = 0x0080_43f0;
 /// Cdecl: whether a spell type is 1, 4 or 10.
@@ -949,7 +948,11 @@ pub fn reset_matching(
     let mut node = effect_list(e, this);
     while let Some(existing) = take_effect(e, &mut node) {
         if is_running(e, existing, spell, caster) && alike(e, existing, effect) {
-            e.call(EFFECT_SET_ELAPSED, &args![existing, 0.0f32]);
+            typed_call!(
+                forms::FAMILY,
+                0x004f_5d90,
+                forms::region::set_second_float(e, Ptr::new(existing), 0.0)
+            );
             return true;
         }
     }

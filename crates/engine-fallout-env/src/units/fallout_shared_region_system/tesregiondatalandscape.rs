@@ -178,7 +178,7 @@ pub fn tes_region_data_landscape_scalar_deleting_destructor(
     this: Ptr<TESRegionDataLandscape>,
     flags: u32,
 ) -> Ptr<TESRegionDataLandscape> {
-    fn_004f2930(e, this);
+    e.call(0x004f_2930, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -213,7 +213,7 @@ pub fn fn_004f2930(e: &mut Engine, this: Ptr<TESRegionDataLandscape>) {
     e.mem.set_u32(this.addr(), VTABLE);
     let texture = e.get(this, TESRegionDataLandscape::pCanopyShadowTexture);
     if !texture.is_null() {
-        fn_004f29c0(e, texture, 1);
+        e.call(0x004f_29c0, &args![texture, 1u32]);
     }
     e.call(REGION_DATA_DESTRUCT, &args![this]);
 }
@@ -316,7 +316,7 @@ pub fn tes_region_data_landscape_copy(
     if block.is_null() {
         Ptr::NULL
     } else {
-        fn_004f2870(e, block, this)
+        e.call(0x004f_2870, &args![block, this]).ptr()
     }
 }
 
