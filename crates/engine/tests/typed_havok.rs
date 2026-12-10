@@ -16521,9 +16521,21 @@ fn havok_raycast_jobs_cast_ray_bundle() {
     .setup(|e, c| {
         e.map(0x011b_3000, 0x1000);
         e.set_global(0x011b_3830 + 8, 0x7e57u32);
-        for address in [0x00e4_dde0, 0x00e4_dd90, 0x00d9_9570] {
+        for address in [0x00e4_dde0, 0x00e4_dd90] {
             e.register_double(address, |_, _| Ret::default());
         }
+        // The cast writes over the frame's ray records and saved words, so the copy back
+        // out shows which offsets round-tripped.
+        e.register_double(0x00d9_9570, |e, a| {
+            let l = a[2] - 0x310;
+            for offset in (0..0x60 * 2).step_by(4) {
+                e.mem.set_u32(l + 0x190 + offset, 0xdead_0000 + offset);
+            }
+            for offset in 0..8u32 {
+                e.mem.set_u32(l + 0xf0 + 4 * offset, 0xbeef_0000 + offset);
+            }
+            Ret::default()
+        });
         let bundle = e.mem.alloc(0x100);
         for offset in (0..0xc0).step_by(4) {
             e.mem.set_u32(bundle + offset, 0x1000_0000 + offset);
@@ -18046,4 +18058,35 @@ fn havok_viewers_inertia_callback() {
     })
     .run()
     .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_set_shape() {
+    // Whether the body has an old shape and a world, and whether its extent word is set (so
+    // the extent is recomputed or not).
+    Diff::new(entry!(0x00ca_84b0, rigid_body::rigid_body_set_shape(Ptr, Ptr) -> bool))
+        .hk()
+        .translation_calls_plainly(&[0x00ca_8150, 0x00ca_80d0])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 0x3f80_0000])])
+        .setup(|e, c| {
+            rigid_world(e);
+            sqrt_double(e);
+            e.register_double(0x010c_7888 + 0x1c, aabb_slot);
+            e.register_double(0x010c_7888 + 0x10, any_slot);
+            for address in [0x00c9_0510, 0x00c9_05b0, 0x00cf_fcf0] {
+                e.register_double(address, |_, _| Ret::default());
+            }
+            let this = block(e, 0x240, &[0; 0x90]);
+            let old = object(e, 0x40, &[(0x1c, VT_FN + 0x1c)], &[0x5555_5555; 4]);
+            let shape = object(e, 0x40, &[(0x1c, VT_FN + 0x1c)], &[0x6666_6666; 4]);
+            e.mem.set_u32(this + 0x10, c.word(0) * old);
+            e.mem.set_u32(this + 0x5c, c.word(1));
+            e.mem.set_u32(this + 8, 0);
+            for k in 0..8u32 {
+                e.mem.set_u32(this + 0x40 + 4 * k, 0x4000_0000 + k);
+            }
+            vec![this, shape]
+        })
+        .run()
+        .assert_same();
 }
