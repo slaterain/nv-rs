@@ -11,7 +11,7 @@ use engine_typed::dispatch::DISPATCH;
 use engine_typed::draw_f::DRAW_F;
 use engine_typed::scene::SCENE;
 use engine_typed::sky::{
-    clouds, run_006368f0, run_0063fb70, runs, skyobject, skytexturemanager, SKY,
+    clouds, moon, run_006368f0, run_00639ce0, run_0063fb70, runs, skyobject, skytexturemanager, SKY,
 };
 
 const NODE_DESTRUCT: u32 = 0x0047_02f0;
@@ -309,14 +309,21 @@ fn sky_object_initialize_makes_the_root_and_attaches_it() {
         skyobject::sky_object_initialize(Ptr, u32)
     ))
     .family(&SKY)
-    .goes_by_address(&[0x00aa_13e0, 0x00a5_ecb0, 0x0066_b0d0, 0x0055_9450])
+    .goes_by_address(&[
+        0x00aa_13e0,
+        0x00a5_ecb0,
+        0x0066_b0d0,
+        0x0055_9450,
+        0x0043_b370,
+    ])
     .setup(|e, _| {
         e.register(0x00aa_13e0, |_, _| 0x0060_0000u32.into_ret());
         e.register(0x00a5_ecb0, |_, a| a[0].into_ret());
         e.register(0x00fd_f1c0, |_, _| Ret::default());
         e.register(0x00fd_f1c4, |_, _| Ret::default());
         e.register(NODE_SET_FLAG_004902F0, |_, _| Ret::default());
-        e.register(NODE_SET_FLAG_00635FE0, |_, _| Ret::default());
+        // 00635fe0 is a member of the sky family now; its own callee is doubled instead.
+        e.register(0x0043_b370, |_, _| Ret::default());
         e.register(ATTACH_CHILD, |_, _| Ret::default());
         let parent = object_with(e, 4, &[(0xdc, ATTACH_CHILD)]);
         let this = e.mem.alloc(8);
@@ -1100,4 +1107,212 @@ fn clouds_update_moves_blends_and_hides_the_layers() {
         .setup(|e, case| clouds_update_rig(e, case.word(0)))
         .run()
         .assert_same();
+}
+
+// Moon (0063_4a70 to 0063_67e0).
+
+const HALF_TURN: u32 = 0x0104_ed58;
+
+fn fade_setup(e: &mut Engine) {
+    e.map(HALF_TURN, 8);
+    e.set_global(HALF_TURN, 180.0f64);
+}
+
+#[test]
+fn moon_fade_between_the_angles() {
+    Diff::new(entry!(0x0063_66d0, moon::moon_fade(Ptr) -> f32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            fade_setup(e);
+            let this = e.mem.alloc(0x7c);
+            e.mem.set_u32(this + 0x74, case.word(0));
+            e.mem.set_u32(this + 0x58, 160.0f32.to_bits());
+            e.mem.set_u32(this + 0x5c, 20.0f32.to_bits());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn shadow_fade_between_the_angles() {
+    Diff::new(entry!(0x0063_67e0, moon::shadow_fade(Ptr) -> f32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            fade_setup(e);
+            let this = e.mem.alloc(0x7c);
+            e.mem.set_u32(this + 0x74, case.word(0));
+            e.mem.set_u32(this + 0x5c, 100.0f32.to_bits());
+            e.mem.set_u32(this + 0x60, 25.0f32.to_bits());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_low_bits_of_word_18() {
+    Diff::new(entry!(0x0063_9ce0, run_00639ce0::low_bits_18(Ptr) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x1c);
+            e.mem.set_u32(this + 0x18, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_set_low_bits_keeps_the_top() {
+    Diff::new(entry!(0x0063_9d00, run_00639ce0::set_low_bits_18(Ptr, u32)))
+        .family(&SKY)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x1c);
+            e.mem.set_u32(this + 0x18, case.word(0));
+            let mut words = vec![this];
+            words.extend(case.words());
+            words
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_flag_0x20_setter() {
+    Diff::new(entry!(
+        0x0063_a030,
+        run_00639ce0::sky_set_flag_0x20(u32, bool)
+    ))
+    .family(&SKY)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let sky = e.mem.alloc(0x138);
+        e.mem.set_u32(sky + 0x118, 3);
+        vec![sky, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn moon_constructor_sets_the_defaults() {
+    Diff::new(entry!(
+        0x0063_4a70,
+        moon::moon_constructor(Ptr, Ptr, f32, f32, f32, f32, f32, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .goes_by_address(&[0x0063_3c90, 0x0066_b0d0])
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        quiet_all(
+            e,
+            &[
+                0x00ec_782f,
+                0x0040_6f60,
+                0x0040_4eb0,
+                0x0040_4ee0,
+                0x0063_3c90,
+                0x0066_b0d0,
+            ],
+        );
+        e.map(0x0101_6970, 4);
+        e.mem.set_f32(0x0101_6970, f32::MAX);
+        let this = e.mem.alloc(0x7c);
+        for offset in (0..0x7c).step_by(4) {
+            e.mem.set_u32(this + offset, 0xdead_beef);
+        }
+        let prefix = e.mem.alloc(0x10);
+        e.mem.set_cstr(prefix, b"full");
+        vec![
+            this,
+            prefix,
+            case.word(0),
+            0x4000_0000,
+            0x4040_0000,
+            0x3f80_0000,
+            0x3f00_0000,
+            7,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn moon_destructor_detaches_and_drops() {
+    Diff::new(entry!(0x0063_4ce0, moon::moon_destructor(Ptr)))
+        .family(&SKY)
+        .goes_by_address(&[0x0066_b0d0, 0x0055_9450, 0x0045_cec0, 0x0096_11e0])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            quiet_all(
+                e,
+                &[
+                    0x0066_b0d0,
+                    0x0055_9450,
+                    0x0045_cec0,
+                    0x0096_11e0,
+                    0x00ec_5fce,
+                ],
+            );
+            let parent = object_with(e, 4, &[(0xe8, 0x0000_6000)]);
+            e.register(0x0000_6000, |_, _| Ret::default());
+            let has_parent = case.word(0) != 0;
+            e.register_double(0x0096_11e0, move |_, _| {
+                if has_parent {
+                    parent.into_ret()
+                } else {
+                    0u32.into_ret()
+                }
+            });
+            let this = e.mem.alloc(0x7c);
+            for offset in [4u32, 8, 0xc, 0x10, 0x14] {
+                e.mem.set_u32(this + offset, 0x1000 + offset);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_scalar_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x0063_4cb0,
+        moon::moon_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .goes_by_address(&[
+        0x0066_b0d0,
+        0x0055_9450,
+        0x0045_cec0,
+        0x0096_11e0,
+        0x0040_1030,
+    ])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        quiet_all(
+            e,
+            &[
+                0x0066_b0d0,
+                0x0055_9450,
+                0x0045_cec0,
+                0x0096_11e0,
+                0x00ec_5fce,
+                0x0040_1030,
+            ],
+        );
+        let this = e.mem.alloc(0x7c);
+        for offset in [4u32, 8, 0xc] {
+            e.mem.set_u32(this + offset, 0x1000 + offset);
+        }
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
 }

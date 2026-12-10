@@ -15,6 +15,27 @@ image! {
         0x5b _pad: u8,
     }
 
+    /// `Moon` (Xbox PDB), 0x7c bytes.
+    pub struct Moon / MoonImage: 0x7C {
+        0x00 vtable: u32,
+        0x04 spRoot: u32,
+        0x08 spMoonNode: u32,
+        0x0c spShadowNode: u32,
+        0x10 spMoonMesh: u32,
+        0x14 spShadowMesh: u32,
+        /// Eight `BSStringT<char>` (8 bytes each).
+        0x18 strTextures: [u32; 16],
+        0x58 fAngleFadeStart: u32,
+        0x5c fAngleFadeEnd: u32,
+        0x60 fAngleShadowEarlyFade: u32,
+        0x64 fSpeed: u32,
+        0x68 fZOffset: u32,
+        0x6c iSize: u32,
+        0x70 eUpdateMoonTexture: u32,
+        0x74 fPos: u32,
+        0x78 fLastPosUpdate: u32,
+    }
+
     /// `Stars` (Xbox PDB), 0x10 bytes.
     pub struct Stars / StarsImage: 0x10 {
         0x00 vtable: u32,
