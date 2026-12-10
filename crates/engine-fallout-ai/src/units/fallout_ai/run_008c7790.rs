@@ -185,19 +185,19 @@ fn table(e: &mut Engine) -> u32 {
 /// `008c79e0(table, slot, stage)`.
 fn signal(e: &mut Engine, slot: i32, stage: i32) {
     let this = table(e);
-    fn_008c79e0(e, this, slot, stage);
+    e.call(0x008c_79e0, &args![this, slot as u32, stage as u32]);
 }
 
 /// `008c7a70(table, slot, stage)`.
 fn wait(e: &mut Engine, slot: i32, stage: i32) {
     let this = table(e);
-    fn_008c7a70(e, this, slot, stage);
+    e.call(0x008c_7a70, &args![this, slot as u32, stage as u32]);
 }
 
 /// `008c7d80(table, slot, stage)`.
 fn set_stage(e: &mut Engine, slot: i32, stage: i32) {
     let this = table(e);
-    fn_008c7d80(e, this, slot, stage);
+    e.call(0x008c_7d80, &args![this, slot as u32, stage as u32]);
 }
 
 /// `00408d60` on its object, then `006c0720` / `006c3640` when the byte it
@@ -233,7 +233,7 @@ fn step_float(e: &mut Engine) {
 /// Scalar deleting destructor of the object: `008c77c0`, then `operator
 /// delete` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_008c7790(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    fn_008c77c0(e, this);
+    e.call(0x008c_77c0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -254,7 +254,7 @@ pub fn fn_008c77c0(e: &mut Engine, this: u32) {
 /// Scalar deleting destructor of a second class (`008c7860`, then
 /// `operator delete` when bit 0 of `flags` is set). Returns `this`.
 pub fn fn_008c7830(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    fn_008c7860(e, this);
+    e.call(0x008c_7860, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -268,7 +268,7 @@ pub fn fn_008c7830(e: &mut Engine, this: u32, flags: u32) -> u32 {
 /// (`_CancellationTokenCallback`); that identity is unconfirmed here.
 pub fn fn_008c7860(e: &mut Engine, this: u32) {
     e.call(DESTROY_MEMBER, &args![this.wrapping_add(0x50)]);
-    fn_008c77c0(e, this);
+    e.call(0x008c_77c0, &args![this]);
 }
 
 // Translated from 008c78c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -445,7 +445,7 @@ pub fn fn_008c7bd0(e: &mut Engine) {
     e.call(STEP_0040FBA0, &args![OBJECT_B]);
     step_float(e);
     set_stage(e, 1, 6);
-    fn_008c80d0(e);
+    e.call(0x008c_80d0, &args![]);
     optional_step(e);
     step_current_object(e, STEP_0087A6D0);
     e.call(STEP_005AE270, &args![]);
@@ -495,7 +495,7 @@ pub fn fn_008c7da0(e: &mut Engine) {
     step_current_object(e, STEP_0087A6D0);
     signal(e, 0, 8);
     wait(e, 1, 7);
-    fn_008c80d0(e);
+    e.call(0x008c_80d0, &args![]);
     signal(e, 0, 9);
     optional_step(e);
     e.call(STEP_005AE270, &args![]);
@@ -548,7 +548,7 @@ pub fn fn_008c80c0(e: &mut Engine) {
 // Translated from 008c80d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Calls `008c80b0` (the semaphore wait).
 pub fn fn_008c80d0(e: &mut Engine) {
-    fn_008c80b0(e);
+    e.call(0x008c_80b0, &args![]);
 }
 
 // Translated from 008c80e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -558,7 +558,7 @@ pub fn fn_008c80d0(e: &mut Engine) {
 pub fn fn_008c80e0(e: &mut Engine, value: u8) {
     if e.global::<u8>(SECOND_FLAG_BYTE) != 0 && value == 0 {
         e.set_global::<u8>(SECOND_FLAG_BYTE, value);
-        fn_008c80c0(e);
+        e.call(0x008c_80c0, &args![]);
     }
     e.set_global::<u8>(SECOND_FLAG_BYTE, value);
 }
@@ -815,6 +815,7 @@ mod object_tests {
             assert_eq!(e.call(0x008c_7790, &args![0x1000u32, flags]).u32(), 0x1000);
             let mut expected: Log = vec![
                 (0x008c_7790, vec![0x1000, flags]),
+                (0x008c_77c0, vec![0x1000]),
                 (CLOSE_HANDLE_MEMBER, vec![0x103c]),
                 (CLOSE_HANDLE_MEMBER, vec![0x1030]),
                 (DESTROY_BASE, vec![0x1000]),
@@ -860,7 +861,9 @@ mod object_tests {
             assert_eq!(e.call(0x008c_7830, &args![0x1000u32, flags]).u32(), 0x1000);
             let mut expected: Log = vec![
                 (0x008c_7830, vec![0x1000, flags]),
+                (0x008c_7860, vec![0x1000]),
                 (DESTROY_MEMBER, vec![0x1050]),
+                (0x008c_77c0, vec![0x1000]),
                 (CLOSE_HANDLE_MEMBER, vec![0x103c]),
                 (CLOSE_HANDLE_MEMBER, vec![0x1030]),
                 (DESTROY_BASE, vec![0x1000]),
@@ -880,8 +883,9 @@ mod object_tests {
         e.call(0x008c_7860, &args![0x3000u32]);
         let calls = log(&e);
         assert_eq!(calls[1], (DESTROY_MEMBER, vec![0x3050]));
-        assert_eq!(calls[4], (DESTROY_BASE, vec![0x3000]));
-        assert_eq!(calls.len(), 5);
+        assert_eq!(calls[2], (0x008c_77c0, vec![0x3000]));
+        assert_eq!(calls[5], (DESTROY_BASE, vec![0x3000]));
+        assert_eq!(calls.len(), 6);
     }
 
     #[test]
@@ -1008,6 +1012,7 @@ mod object_tests {
                 (0x008c_80c0, vec![]),
                 (SEMAPHORE_RELEASE, vec![SEMAPHORE_OBJECT]),
                 (0x008c_80d0, vec![]),
+                (0x008c_80b0, vec![]),
                 (SEMAPHORE_WAIT, vec![SEMAPHORE_OBJECT]),
             ]
         );
@@ -1060,10 +1065,20 @@ mod object_tests {
         let mut out = Vec::new();
         for token in sequence.split(' ') {
             match token {
-                "SIG" => out.push(SET_EVENT),
-                "WAIT" => out.push(WAIT_FOR_SINGLE_OBJECT),
-                "SET" => {}
-                "SEMWAIT" => out.push(SEMAPHORE_WAIT),
+                "SIG" => {
+                    out.push(0x008c_79e0);
+                    out.push(SET_EVENT);
+                }
+                "WAIT" => {
+                    out.push(0x008c_7a70);
+                    out.push(WAIT_FOR_SINGLE_OBJECT);
+                }
+                "SET" => out.push(0x008c_7d80),
+                "SEMWAIT" => {
+                    out.push(0x008c_80d0);
+                    out.push(0x008c_80b0);
+                    out.push(SEMAPHORE_WAIT);
+                }
                 hex => {
                     let addr = u32::from_str_radix(hex, 16).unwrap();
                     if optional || (addr != STEP_006C0720 && addr != STEP_006C3640) {
@@ -1092,6 +1107,16 @@ mod object_tests {
         setup(&mut e);
         let this = object(&mut e);
         let mut addrs = expected_addresses(sequence, true);
+        addrs.retain(|addr| {
+            ![
+                0x008c_79e0,
+                0x008c_7a70,
+                0x008c_7d80,
+                0x008c_80d0,
+                0x008c_80b0,
+            ]
+            .contains(addr)
+        });
         addrs.sort_unstable();
         addrs.dedup();
         quiet(&mut e, &addrs);

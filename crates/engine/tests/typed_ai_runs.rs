@@ -9,7 +9,10 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
-use engine_typed::ai::{run_008c6e90, run_008d05c0, run_008d1b30, run_008d40e0, AI};
+use engine_typed::ai::{
+    run_008c51f0, run_008c6e90, run_008c7790, run_008cfbc0, run_008d05c0, run_008d10e0,
+    run_008d1b30, run_008d40e0, AI,
+};
 
 /// A table of 0x4D 8-byte entries plus `extra` bytes, every byte 0xaa (so a write outside the
 /// entries shows).
@@ -48,7 +51,6 @@ fn table_reset_clears_every_entry() {
 fn table_constructor_resets_and_returns_this() {
     Diff::new(entry!(0x008c_6e90, run_008c6e90::construct(Ptr) -> Ptr))
         .family(&AI)
-        .translation_calls_plainly(&[0x008c_6eb0])
         .inputs(&[Input::Of(&[0, 8, 0x10])])
         .setup(|e, case| {
             let this = table(e, 0x20);
@@ -286,7 +288,6 @@ fn child_test_reads_the_flag_the_part_names_and_the_height() {
     Diff::new(entry!(0x008d_40e0, run_008d40e0::is_child(Ptr, u8) -> bool))
         .family(&AI)
         .family(&leaf::LEAVES)
-        .translation_calls_plainly(&[0x008d_41f0])
         .inputs(&[Input::Of(&CHILD_VARIANTS)])
         .setup(|e, case| {
             let variant = case.word(0);
@@ -474,4 +475,1334 @@ fn object_construct_and_forward_hand_this_on() {
         })
         .run()
         .assert_same();
+}
+
+// ── run_008c51f0 ──
+
+const PACKAGE_START_GLOBAL: u32 = 0x0101_2054;
+
+#[test]
+fn record_start_values_write_the_words() {
+    Diff::new(entry!(0x008c_5e20, run_008c51f0::start_values(Ptr) -> Ptr))
+        .family(&AI)
+        .inputs(&[Input::Of(&FLOATS)])
+        .setup(|e, case| {
+            e.map(0x0101_2000, 0x1000);
+            e.mem.set_u32(PACKAGE_START_GLOBAL, case.word(0));
+            let this = e.mem.alloc(0x18);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn record_clear_zeroes_the_word_at_4c() {
+    Diff::new(entry!(0x008c_5330, run_008c51f0::clear_4c(Ptr)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x50);
+            e.mem.set_u32(this + 0x4c, 9);
+            e.mem.set_u32(this + 0x48, 7);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn object_forwarder_hands_the_value_on() {
+    Diff::new(entry!(
+        0x008c_5df0,
+        run_008c51f0::forward_to_object(Ptr, u32)
+    ))
+    .family(&AI)
+    .inputs(&[Input::Word, Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let object = e.mem.alloc(4);
+        let answer = if case.word(1) != 0 { object } else { 0 };
+        e.register_double(0x004a_e750, move |_, _| answer.into_ret());
+        e.register(0x00cb_b150, |_, _| Ret::default());
+        vec![0x3000, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn vector_local_builder_forwards_the_result() {
+    Diff::new(entry!(
+        0x008c_5d90,
+        run_008c51f0::build_and_forward(Ptr, u32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.register(0x004a_3e00, |_, a| Ret {
+            eax: a[0].wrapping_add(0x10),
+            ..Ret::default()
+        });
+        e.register(0x004a_e750, |_, a| Ret {
+            eax: a[0].wrapping_add(0x100),
+            ..Ret::default()
+        });
+        e.register(0x00cb_b150, |_, _| Ret::default());
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The variants of the summon dispel: bit 0 an object, bit 1 a target, bit 2 the summon owned by
+/// another.
+const SUMMON_VARIANTS: [u32; 5] = [0, 1, 2, 3, 7];
+
+#[test]
+fn summon_dispel_walks_the_effect_list() {
+    Diff::new(entry!(
+        0x008c_51f0,
+        run_008c51f0::dispel_summon_effects(Ptr) -> bool
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&SUMMON_VARIANTS)])
+    .setup(|e, case| {
+        let variant = case.word(0);
+        let this = e.mem.alloc(0x80);
+        let object = e.mem.alloc(0x10);
+        e.mem
+            .set_u32(this + 0x68, if variant & 1 != 0 { object } else { 0 });
+        let mut slots = vec![0u32; 0x150];
+        slots[0x52c / 4] = 0x0070_1000;
+        e.put_vtable(0x0070_0000, &slots);
+        e.mem.set_u32(object, 0x0070_0000);
+        let target = e.mem.alloc(0x100);
+        let target_answer = if variant & 2 != 0 { target } else { 0 };
+        e.register_double(0x0070_1000, move |_, _| target_answer.into_ret());
+        e.put_vtable(0x0071_0000, &[0, 0, 0x0071_1000]);
+        e.mem.set_u32(target + 0x94, 0x0071_0000);
+        let nodes = e.mem.alloc(0x40);
+        for (i, effect) in [0x7100u32, 0x7200, 0].iter().enumerate() {
+            e.mem.set_u32(nodes + 0x10 * i as u32, *effect);
+        }
+        e.register_double(0x0071_1000, move |_, _| nodes.into_ret());
+        e.register(0x007d_f1d0, |_, a| Ret {
+            eax: a[0] + 1,
+            ..Ret::default()
+        });
+        e.register(0x0040_3e60, |_, a| Ret {
+            eax: u32::from(a[1] == 0x40000 && a[0] != 0),
+            ..Ret::default()
+        });
+        let casts = e.mem.alloc(0x200);
+        e.register_double(0x00ec_43fb, move |_, a| {
+            (casts + (a[0] - 0x7000) / 2).into_ret()
+        });
+        let owned = casts + 0x80;
+        let owner = if variant & 4 != 0 { 0x9999 } else { 0x6000 };
+        e.register_double(0x0068_a810, move |_, a| {
+            if a[0] == owned {
+                owner.into_ret()
+            } else {
+                0x9999u32.into_ret()
+            }
+        });
+        e.register(0x0080_4210, |_, _| Ret::default());
+        e.mem.set_u32(owned + 0x4c, 0x55);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The world of the stage handlers: the actor (slot 0x360 answers `active`, slot 0xC of its owner
+/// subobject `value`, caster slot 8), the player global (`player`: the actor, else another),
+/// and a double for every callee. `stage_of` answers 0x51 from 5 and 0x52 from 10.
+fn stage_world(
+    e: &mut Engine,
+    active: bool,
+    value: f32,
+    player: bool,
+    stage_of: u32,
+) -> (u32, u32) {
+    e.map(0x0101_2000, 0x1000);
+    e.map(0x0101_6000, 0x1000);
+    e.map(0x011d_e000, 0x1000);
+    e.set_global(0x0101_2060, 0.0f64);
+    e.set_global(0x0101_62c0, 2.0f32);
+    let actor = e.mem.alloc(0x100);
+    let vtable = e.mem.alloc(0x400);
+    e.mem.set_u32(actor, vtable);
+    e.mem.set_u32(vtable + 0x360, 0x00ab_0360);
+    e.register_double(0x00ab_0360, move |_, _| active.into_ret());
+    let owner_vtable = e.mem.alloc(0x10);
+    e.mem.set_u32(actor + 0xa4, owner_vtable);
+    e.mem.set_u32(owner_vtable + 0xc, 0x00ab_000c);
+    e.register_double(0x00ab_000c, move |_, _| Ret {
+        st0: f64::from(value),
+        ..Ret::default()
+    });
+    let caster_vtable = e.mem.alloc(0x10);
+    e.mem.set_u32(actor + 0x88, caster_vtable);
+    e.mem.set_u32(caster_vtable + 8, 0x00ab_0008);
+    e.register(0x00ab_0008, |_, _| Ret::default());
+    e.set_global(0x011d_ea3c, if player { actor } else { 0x0090_0000 });
+    e.register(stage_of, |_, a| {
+        let v = f32::from_bits(a[0]);
+        let stage: u32 = if v >= 10.0 {
+            0x52
+        } else if v >= 5.0 {
+            0x51
+        } else {
+            0
+        };
+        stage.into_ret()
+    });
+    e.register(0x0044_1110, |_, a| Ret {
+        eax: a[0] << 8,
+        ..Ret::default()
+    });
+    e.register(0x0040_3df0, |_, a| Ret {
+        eax: a[0] + 4,
+        ..Ret::default()
+    });
+    e.register(0x0040_8da0, |_, a| Ret {
+        eax: a[0] + 1,
+        ..Ret::default()
+    });
+    for address in [0x00ec_623a, 0x0070_52f0, 0x0082_4400, 0x0082_3c40] {
+        e.register(address, |_, _| Ret::default());
+    }
+    (actor, actor + 0xa4)
+}
+
+/// The old values the stage handlers see (below, at and above a threshold).
+const STAGE_OLD: [u32; 3] = [1.0f32.to_bits(), 6.0f32.to_bits(), 11.0f32.to_bits()];
+/// The deltas (rise, fall, zero, unordered).
+const STAGE_DELTA: [u32; 4] = [5.0f32.to_bits(), (-5.0f32).to_bits(), 0, 0x7fc0_0000];
+/// The variants of the stage world: bit 0 the actor active, bit 1 the player, bit 2 a null owner.
+const STAGE_VARIANTS: [u32; 4] = [1, 3, 0, 2];
+const STAGE_OWNER_NULL: u32 = 4;
+
+#[test]
+fn stage_change_1_swaps_the_effect_and_messages_the_player() {
+    Diff::new(entry!(
+        0x008c_5610,
+        run_008c51f0::stage_change_1(u32, u32, f32, f32)
+    ))
+    .family(&AI)
+    .inputs(&[
+        Input::Of(&STAGE_OLD),
+        Input::Of(&STAGE_DELTA),
+        Input::Of(&STAGE_VARIANTS),
+    ])
+    .max_cases(64)
+    .setup(|e, case| {
+        let variant = case.word(2);
+        let (_, owner) = stage_world(e, variant & 1 != 0, 11.0, variant & 2 != 0, 0x0040_18b0);
+        let owner = if variant & STAGE_OWNER_NULL != 0 {
+            0
+        } else {
+            owner
+        };
+        vec![owner, 3, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn stage_change_2_swaps_the_effect_and_messages_the_player() {
+    Diff::new(entry!(
+        0x008c_5890,
+        run_008c51f0::stage_change_2(u32, u32, f32, f32)
+    ))
+    .family(&AI)
+    .inputs(&[
+        Input::Of(&STAGE_OLD),
+        Input::Of(&STAGE_DELTA),
+        Input::Of(&STAGE_VARIANTS),
+    ])
+    .max_cases(64)
+    .setup(|e, case| {
+        let variant = case.word(2);
+        let (_, owner) = stage_world(e, variant & 1 != 0, 11.0, variant & 2 != 0, 0x0040_2030);
+        let owner = if variant & STAGE_OWNER_NULL != 0 {
+            0
+        } else {
+            owner
+        };
+        vec![owner, 3, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn stage_change_3_swaps_the_effect_and_messages_the_player() {
+    Diff::new(entry!(
+        0x008c_5b10,
+        run_008c51f0::stage_change_3(u32, u32, f32, f32)
+    ))
+    .family(&AI)
+    .inputs(&[
+        Input::Of(&STAGE_OLD),
+        Input::Of(&STAGE_DELTA),
+        Input::Of(&STAGE_VARIANTS),
+    ])
+    .max_cases(64)
+    .setup(|e, case| {
+        let variant = case.word(2);
+        let (_, owner) = stage_world(e, variant & 1 != 0, 11.0, variant & 2 != 0, 0x0040_2760);
+        let owner = if variant & STAGE_OWNER_NULL != 0 {
+            0
+        } else {
+            owner
+        };
+        vec![owner, 3, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn radiation_stage_change_calls_the_player_step_and_messages() {
+    Diff::new(entry!(
+        0x008c_5350,
+        run_008c51f0::radiation_stage_change(u32, u32, f32, f32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&STAGE_OLD),
+        Input::Of(&STAGE_DELTA),
+        Input::Of(&STAGE_VARIANTS),
+    ])
+    .max_cases(64)
+    .setup(|e, case| {
+        let variant = case.word(2);
+        let (actor, owner) = stage_world(e, variant & 1 != 0, 11.0, variant & 2 != 0, 0x0059_2220);
+        // The player step needs a process with its slots and the magic call.
+        let process = e.mem.alloc(0x100);
+        let process_vtable = e.mem.alloc(0x800);
+        e.mem.set_u32(process, process_vtable);
+        for slot in [0x75cu32, 0x764, 0x76c] {
+            let target = 0x00cd_0000 + slot;
+            e.mem.set_u32(process_vtable + slot, target);
+            e.register_double(target, move |_, _| Ret {
+                st0: 3.5,
+                ..Ret::default()
+            });
+        }
+        e.register(0x0077_38c0, |_, _| Ret::default());
+        e.mem.set_u32(actor + 0x68, process);
+        let other = e.mem.alloc(0x80);
+        e.mem.set_u32(other + 0x68, process);
+        e.set_global(0x011d_ea3c, if variant & 2 != 0 { actor } else { other });
+        let owner = if variant & STAGE_OWNER_NULL != 0 {
+            0
+        } else {
+            owner
+        };
+        vec![owner, 3, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ── run_008c7790 ──
+
+const RUNNING_BYTE: u32 = 0x011d_fa19;
+const SECOND_FLAG_BYTE: u32 = 0x011d_fa18;
+const PROCESS_REFERENCE: u32 = 0x011d_ea0c;
+const CURRENT_OBJECT: u32 = 0x0045_37b0;
+const THREAD_TABLE: u32 = 0x0071_3d80;
+const OBJECT_A: u32 = 0x011f_1958;
+const OBJECT_D: u32 = 0x011d_ea10;
+
+/// The event-table object: workers in both slots, 12 + 8 event handles at +0x3c and +0x6c, and
+/// per-slot event arrays whose handle for stage `k` of slot `s` is `0x1000 + s * 0x100 + k`.
+fn event_object(e: &mut Engine) -> u32 {
+    e.map(0x011d_e000, 0x3000);
+    e.map(0x011f_1000, 0x2000);
+    let this = e.mem.alloc(0xb0);
+    for i in 0..12 {
+        e.mem.set_u32(this + 0x3c + i * 4, 0x100 + i);
+    }
+    for i in 0..8 {
+        e.mem.set_u32(this + 0x6c + i * 4, 0x200 + i);
+    }
+    e.mem.set_u32(this, 0xaaa0);
+    e.mem.set_u32(this + 4, 0xaaa4);
+    for slot in 0..2 {
+        let events = e.mem.alloc(0x40);
+        for stage in 0..16 {
+            e.mem
+                .set_u32(events + stage * 4, 0x1000 + slot * 0x100 + stage);
+        }
+        e.mem.set_u32(this + 0x8c + slot * 4, events);
+    }
+    this
+}
+
+#[test]
+fn deleting_destructors_close_members_and_delete_on_bit_zero() {
+    Diff::new(entry!(0x008c_7790, run_008c7790::delete_this(u32, u32) -> u32))
+        .family(&AI)
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            for address in [0x0055_a2d0, 0x00aa_63c0, 0x0040_1030] {
+                e.register(address, |_, _| Ret::default());
+            }
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_77c0, run_008c7790::destroy(u32)))
+        .family(&AI)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            for address in [0x0055_a2d0, 0x00aa_63c0] {
+                e.register(address, |_, _| Ret::default());
+            }
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_7830, run_008c7790::delete_second(u32, u32) -> u32))
+        .family(&AI)
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            for address in [0x0055_a2d0, 0x00aa_63c0, 0x0052_d240, 0x0040_1030] {
+                e.register(address, |_, _| Ret::default());
+            }
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_7860, run_008c7790::destroy_second(u32)))
+        .family(&AI)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            for address in [0x0055_a2d0, 0x00aa_63c0, 0x0052_d240] {
+                e.register(address, |_, _| Ret::default());
+            }
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn event_table_reset_and_stop_talk_to_the_workers() {
+    Diff::new(entry!(0x008c_78c0, run_008c7790::reset(u32)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = event_object(e);
+            if case.word(0) == 0 {
+                e.mem.set_u32(this + 4, 0);
+            }
+            e.mem.set_u32(this + 0x0c, 5);
+            e.mem.set_u32(this + 0x10, 6);
+            e.register(0x00fd_f1cc, |_, _| Ret::default());
+            e.register(0x008c_9fb0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_7990, run_008c7790::stop(u32)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = event_object(e);
+            if case.word(0) == 0 {
+                e.mem.set_u32(this, 0);
+            }
+            e.set_global::<u8>(RUNNING_BYTE, 1);
+            e.register(0x008c_7490, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn stage_events_are_signalled_waited_and_recorded() {
+    Diff::new(entry!(
+        0x008c_79e0,
+        run_008c7790::signal_stage(u32, i32, i32)
+    ))
+    .family(&AI)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0u32, 1, 2]),
+        Input::Of(&[0u32, 5, 15]),
+    ])
+    .setup(|e, case| {
+        let this = event_object(e);
+        e.register(0x00fd_f0d0, |_, _| Ret::default());
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x008c_7a70, run_008c7790::wait_stage(u32, i32, i32)))
+        .family(&AI)
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0u32, 1, 2]),
+            Input::Of(&[0u32, 5, 15]),
+        ])
+        .setup(|e, case| {
+            let this = event_object(e);
+            let extra = e.mem.alloc(0x40);
+            e.mem.set_u32(this + 0x94, extra);
+            e.register(0x00fd_f1c8, |_, _| Ret::default());
+            vec![this, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008c_7d80,
+        run_008c7790::set_stage_word(u32, i32, i32)
+    ))
+    .family(&AI)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0u32, 1, 2]),
+        Input::Of(&[0u32, 5, 15]),
+    ])
+    .setup(|e, case| {
+        let this = event_object(e);
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn semaphore_wrappers_and_the_second_flag() {
+    Diff::new(entry!(0x008c_80b0, run_008c7790::semaphore_wait()))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0044_24e0, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_80c0, run_008c7790::semaphore_release()))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0044_2550, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_80d0, run_008c7790::wait_semaphore()))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0044_24e0, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008c_80e0, run_008c7790::set_second_flag(u8)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1, 4, 5])])
+        .setup(|e, case| {
+            e.map(0x011d_e000, 0x3000);
+            let before = if case.word(0) % 2 == 0 { 0 } else { 3 };
+            e.set_global::<u8>(SECOND_FLAG_BYTE, before);
+            e.register(0x0044_2550, |_, _| Ret::default());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn members_are_destroyed_as_an_array() {
+    Diff::new(entry!(0x008c_8110, run_008c7790::destroy_members(u32)))
+        .family(&AI)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x00ec_5fce, |_, _| Ret::default());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The world of the three sequences: the event object, the globals they read, a double for
+/// every step (none of them a family member, so the family is not named), and JIP's H12 seam
+/// when `jip`.
+fn sequence_world(e: &mut Engine, optional: bool, jip: bool) -> u32 {
+    let this = event_object(e);
+    e.mem.set_u32(PROCESS_REFERENCE, 0x8888);
+    e.mem.set_u32(OBJECT_D, 0xd000);
+    e.mem.set_u32(OBJECT_A, 0xa000);
+    let flag = e.mem.alloc(1);
+    e.mem.set_u8(flag, if optional { 1 } else { 0 });
+    for address in [
+        0x0086_fd70,
+        0x0087_a6b0,
+        0x0087_a6d0,
+        0x005c_42d0,
+        0x0099_1500,
+        0x0099_1dc0,
+        0x0040_fbf0,
+        0x0040_fba0,
+        0x0096_cca0,
+        0x0096_cda0,
+        0x0097_84c0,
+        0x0096_bcd0,
+        0x0096_c330,
+        0x0096_db30,
+        0x008d_0600,
+        0x0096_c7c0,
+        0x0096_cb50,
+        0x0096_d520,
+        0x0045_5640,
+        0x0045_3550,
+        0x0047_72f0,
+        0x005a_e270,
+        0x005a_9d60,
+        0x006c_3640,
+        0x00fd_f0d0,
+        0x00fd_f1c8,
+        0x0044_24e0,
+    ] {
+        e.register(address, |_, _| Ret::default());
+    }
+    e.register_double(THREAD_TABLE, move |_, _| this.into_ret());
+    e.register(CURRENT_OBJECT, |_, _| 0x7777u32.into_ret());
+    e.register(0x005c_42d0, |_, _| 1u32.into_ret());
+    e.register(0x0045_3850, |_, _| Ret {
+        st0: 2.5,
+        ..Ret::default()
+    });
+    e.register_double(0x0040_8d60, move |_, _| flag.into_ret());
+    e.register(0x006c_0720, |_, _| 0x6c00u32.into_ret());
+    if jip {
+        e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+        e.on_site_for_test(0x008c_7c4e, |_, a| {
+            assert_eq!(a, &[0xd000][..]);
+            Some(0)
+        });
+        e.on_site_for_test(0x008c_7e18, |_, a| {
+            assert_eq!(a, &[0xd000][..]);
+            Some(0)
+        });
+    }
+    this
+}
+
+#[test]
+fn the_three_sequences_call_their_steps_in_order() {
+    for jip in [false, true] {
+        Diff::new(entry!(0x008c_7bd0, run_008c7790::sequence_1()))
+            .goes_by_address(&[0x008c_80d0])
+            .inputs(&[Input::Of(&[0, 1])])
+            .setup(move |e, case| {
+                sequence_world(e, case.word(0) != 0, jip);
+                vec![]
+            })
+            .max_cases(4)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x008c_7da0, run_008c7790::sequence_2()))
+            .goes_by_address(&[0x008c_80d0])
+            .inputs(&[Input::Of(&[0, 1])])
+            .setup(move |e, case| {
+                sequence_world(e, case.word(0) != 0, jip);
+                vec![]
+            })
+            .max_cases(4)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x008c_7f50, run_008c7790::sequence_3()))
+            .goes_by_address(&[0x008c_80d0])
+            .inputs(&[Input::Of(&[0, 1])])
+            .setup(move |e, case| {
+                sequence_world(e, case.word(0) != 0, jip);
+                vec![]
+            })
+            .max_cases(4)
+            .run()
+            .assert_same();
+    }
+}
+
+// ── run_008d10e0 ──
+
+const LISTENER_ARROW: u32 = 0x650;
+const PLAYER_WORD: u32 = 0x011d_ea3c;
+
+#[test]
+fn listener_constructor_destructor_and_thunk() {
+    Diff::new(entry!(
+        0x008d_10e0,
+        run_008d10e0::construct_listener(Ptr, u32, u32) -> Ptr
+    ))
+    .family(&AI)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.register(0x00c7_41e0, |_, _| Ret::default());
+        let this = e.mem.alloc(0x654);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x008d_1130,
+        run_008d10e0::delete_listener(Ptr, u32) -> Ptr
+    ))
+    .family(&AI)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        e.register(0x00c7_05c0, |_, _| Ret::default());
+        e.register(0x0087_e9b0, |_, _| Ret::default());
+        let this = e.mem.alloc(0x654);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x008d_1160, run_008d10e0::destroy_listener(Ptr)))
+        .family(&AI)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x00c7_05c0, |_, _| Ret::default());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008d_1550,
+        run_008d10e0::move_this_thunk(Ptr, u32) -> u32
+    ))
+    .family(&AI)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        e.register(0x00c7_05c0, |_, _| Ret::default());
+        e.register(0x0087_e9b0, |_, _| Ret::default());
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_list_add_and_distance_controller() {
+    Diff::new(entry!(0x008d_15b0, run_008d10e0::add_to_process_list(u32)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 0x1234])])
+        .setup(|e, case| {
+            e.register(0x0090_5330, |_, _| Ret::default());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008d_15d0,
+        run_008d10e0::construct_distance_controller(Ptr) -> Ptr
+    ))
+    .family(&AI)
+    .inputs(&[Input::Of(&[0, 8])])
+    .setup(|e, case| {
+        e.register(0x00a6_d220, |_, _| Ret::default());
+        let this = e.mem.alloc(0x40);
+        e.mem.set_u32(this + 0x34, 9);
+        e.mem.set_u32(this + 0x38, 9);
+        vec![this + case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn contact_reset_walks_the_entry_list() {
+    Diff::new(entry!(
+        0x008d_1180,
+        run_008d10e0::reset_contacts(Ptr, u32, u32)
+    ))
+    .family(&AI)
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x1000);
+        e.set_global(PLAYER_WORD, 0x9a7e);
+        let list = e.mem.alloc(0x50);
+        let entries = e.mem.alloc(0x40 * 4);
+        e.mem.set_u32(list + 0x48, entries);
+        e.mem.set_u32(list + 0x4c, 4);
+        let contacts: Vec<u32> = (0..4)
+            .map(|i| {
+                let c = e.mem.alloc(0x4c);
+                e.mem.set_u32(c + 0x48, 0xb0d0 + i);
+                c
+            })
+            .collect();
+        e.register_double(0x0080_7770, move |_, a| Ret {
+            eax: contacts[a[1] as usize],
+            ..Ret::default()
+        });
+        e.register(0x004b_59f0, |_, a| Ret {
+            eax: u32::from(a[0] >= 0xb0d2),
+            ..Ret::default()
+        });
+        e.register(0x0043_b540, |_, a| Ret {
+            eax: if a[0] == 0xb0d1 { 0x1e } else { 5 },
+            ..Ret::default()
+        });
+        e.register(0x008c_71b0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register(0x0043_b4d0, |e, a| Ret {
+            eax: e.mem.u32(a[0]) & 0x7f,
+            ..Ret::default()
+        });
+        e.register(0x009c_69e0, |_, _| Ret {
+            eax: 0x5e5e,
+            ..Ret::default()
+        });
+        let matching = case.word(0) != 0;
+        e.register_double(0x0089_f4e0, move |_, _| Ret {
+            eax: if matching { 0x5e5e } else { 0x9999 },
+            ..Ret::default()
+        });
+        e.register(0x0080_7080, |_, _| Ret {
+            eax: 0x7e10,
+            ..Ret::default()
+        });
+        e.register(0x004a_3f10, |_, _| Ret::default());
+        e.register(0x0055_32a0, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        vec![0x4000, 0x5000, list]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The world of the contact handlers for variant `variant`; answers the four arguments
+/// (arrow, body, point, normal).
+fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
+    e.map(0x011d_e000, 0x1000);
+    e.set_global(PLAYER_WORD, 0x9a7e);
+    let body = e.mem.alloc(0x100);
+    let arrow = e.mem.alloc(0x40);
+    let point = e.mem.alloc(0x10);
+    let normal = e.mem.alloc(0x10);
+    // The actor, its process and their vtables.
+    let actor = e.mem.alloc(0x100);
+    let actor_vtable = e.mem.alloc(0x300);
+    e.mem.set_u32(actor, actor_vtable);
+    let process = e.mem.alloc(0x100);
+    let process_vtable = e.mem.alloc(0x500);
+    e.mem.set_u32(process, process_vtable);
+    e.mem.set_u32(actor + 0x68, process);
+    e.register_double(0x00aa_022c, move |_, _| Ret {
+        eax: u32::from(variant == 2),
+        ..Ret::default()
+    });
+    e.mem.set_u32(actor_vtable + 0x22c, 0x00aa_022c);
+    e.register_double(0x00aa_0214, move |_, _| Ret {
+        eax: if variant == 4 { 4 } else { 2 },
+        ..Ret::default()
+    });
+    e.mem.set_u32(actor_vtable + 0x214, 0x00aa_0214);
+    e.register_double(0x00aa_040c, move |_, _| Ret {
+        eax: match variant {
+            3 => 3,
+            4 => 6,
+            _ => 0,
+        },
+        ..Ret::default()
+    });
+    e.mem.set_u32(process_vtable + 0x40c, 0x00aa_040c);
+    let marked = matches!(variant, 2 | 3 | 4 | 9);
+    let actor_answer = if matches!(variant, 1 | 2 | 3 | 4) {
+        actor
+    } else {
+        0
+    };
+    e.register_double(0x009c_69e0, move |_, _| Ret {
+        eax: match variant {
+            7 => 0x5e5e,
+            8 => 0,
+            _ => 0x5e00,
+        },
+        ..Ret::default()
+    });
+    e.register_double(0x00ec_43fb, move |_, _| Ret {
+        eax: actor_answer,
+        ..Ret::default()
+    });
+    e.register_double(0x004b_5950, move |_, _| Ret {
+        eax: u32::from(marked),
+        ..Ret::default()
+    });
+    let group = match variant {
+        5 => 1,
+        6 => 0x42,
+        _ => 3,
+    };
+    e.register_double(0x0043_b540, move |_, _| Ret {
+        eax: group << 16,
+        ..Ret::default()
+    });
+    e.register(0x008c_71b0, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+    e.register(0x004a_3a20, |e, a| Ret {
+        eax: e.mem.u32(a[0]) >> 16,
+        ..Ret::default()
+    });
+    e.register(0x008c_ddb0, |_, _| Ret {
+        eax: 0x42,
+        ..Ret::default()
+    });
+    e.register(0x0089_f4e0, |_, _| Ret {
+        eax: 0x5e5e,
+        ..Ret::default()
+    });
+    for address in [
+        0x0045_8620,
+        0x004a_3970,
+        0x008c_c740,
+        0x008c_ba30,
+        0x008c_c730,
+    ] {
+        e.register(address, |_, _| Ret::default());
+    }
+    e.register(0x008a_ce90, |_, _| Ret::default());
+    e.register(0x004b_59f0, |_, _| Ret {
+        eax: 0x0b0b,
+        ..Ret::default()
+    });
+    e.register(0x004b_5a80, |_, _| Ret {
+        eax: 0x0c0c,
+        ..Ret::default()
+    });
+    vec![arrow, body, point, normal]
+}
+
+#[test]
+fn contact_hit_checks_the_owner_and_dispatches() {
+    Diff::new(entry!(
+        0x008d_12e0,
+        run_008d10e0::contact_hit(u32, u32, u32, u32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
+    .setup(|e, case| contact_world(e, case.word(0)))
+    .max_cases(16)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn arrow_contact_passes_a_flying_arrows_contact() {
+    Diff::new(entry!(0x008d_14e0, run_008d10e0::arrow_contact(Ptr, u32)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            let words = contact_world(e, case.word(0));
+            let arrow = words[0];
+            let listener = e.mem.alloc(0x654);
+            let mode = case.word(1);
+            e.mem
+                .set_u32(listener + LISTENER_ARROW, if mode == 0 { 0 } else { arrow });
+            e.register_double(0x008c_e390, move |_, _| Ret {
+                eax: if mode == 2 { 2 } else { 0 },
+                ..Ret::default()
+            });
+            let contact = e.mem.alloc(0x4c);
+            e.mem.set_u32(contact + 0x48, 0xb0d0);
+            e.register(0x0046_0140, |_, _| Ret {
+                eax: 0x2222,
+                ..Ret::default()
+            });
+            vec![listener, contact]
+        })
+        .max_cases(16)
+        .run()
+        .assert_same();
+}
+
+// ── run_008cfbc0 ──
+
+const ZERO_POINT: u32 = 0x011f_426c;
+const POST_FORCE: u32 = 0xc3;
+const COLLISION: u32 = 0x88;
+const COLLISION_COLLIDEE: u32 = 0x28;
+
+/// An object of `size` whose vtable (0x100 bytes) has `base + slot` in every slot.
+fn node_object(e: &mut Engine, size: u32, base: u32) -> u32 {
+    let this = e.mem.alloc(size);
+    let table = e.mem.alloc(0x100);
+    for slot in (0..0x100).step_by(4) {
+        e.mem.set_u32(table + slot, base + slot);
+    }
+    e.mem.set_u32(this, table);
+    this
+}
+
+#[test]
+fn base_constructor_sets_the_vtable_and_starts_the_member() {
+    Diff::new(entry!(0x008d_0270, run_008cfbc0::construct_base(Ptr) -> Ptr))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.map(0x0101_2000, 0x1000);
+            e.mem.set_u32(0x0101_2054, 0x3f80_0000);
+            let this = e.mem.alloc(0x30);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn flag_filler_passes_whether_the_word_is_set() {
+    Diff::new(entry!(0x008c_fff0, run_008cfbc0::fill_flag(Ptr, Ptr) -> Ptr))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 0x55]), Input::Word])
+        .setup(|e, case| {
+            e.register(0x0062_2570, |_, _| Ret::default());
+            let this = e.mem.alloc(0xc);
+            e.mem.set_u32(this + 8, case.word(0));
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn object_byte_reads_the_objects_byte_between_two_empty_calls() {
+    Diff::new(entry!(0x008c_ffa0, run_008cfbc0::object_byte(Ptr) -> u8))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let object = e.mem.alloc(0xc);
+            e.mem.set_u32(object + 8, case.word(0) / 2);
+            let answer = if case.word(0) == 0 { 0 } else { object };
+            e.register_double(0x0062_0b80, move |_, _| Ret {
+                eax: answer,
+                ..Ret::default()
+            });
+            e.register(0x00a2_9680, |_, _| Ret::default());
+            e.register(0x0062_2570, |e, a| {
+                e.mem.set_u8(a[0], a[1] as u8);
+                Ret::default()
+            });
+            e.register(0x0056_09f0, |e, a| Ret {
+                eax: 0x100 | u32::from(e.mem.u8(a[0])),
+                ..Ret::default()
+            });
+            vec![0x5000]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn speed_reads_the_float_at_0x98() {
+    Diff::new(entry!(0x008d_01e0, run_008cfbc0::speed(Ptr) -> f32))
+        .family(&AI)
+        .inputs(&[Input::Of(&FLOATS)])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x9c);
+            e.mem.set_u32(this + 0x98, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ray_walks_the_node_tree_and_scales_the_distance() {
+    Diff::new(entry!(
+        0x008c_fbc0,
+        run_008cfbc0::ray(Ptr, u32, u32, u32, u32, u32, u32, Ptr, bool) -> Ptr
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
+    .max_cases(16)
+    .setup(|e, case| {
+        let variant = case.word(0);
+        let root = node_object(e, 0x10, 0x7100_0000);
+        let child = node_object(e, 0x10, 0x7200_0000);
+        let node = if variant & 2 != 0 { 0 } else { root };
+        e.register_double(0x0043_b610, move |_, a| Ret {
+            eax: if a[0] == child { 0xc00 } else { 0 },
+            ..Ret::default()
+        });
+        let body = node_object(e, 0x10, 0x7300_0000);
+        e.register_double(0x006f_a820, move |_, _| Ret {
+            eax: body,
+            ..Ret::default()
+        });
+        e.register(0x004a_e6a0, |_, _| Ret {
+            eax: 0x5a00,
+            ..Ret::default()
+        });
+        e.register(0x0043_b4f0, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        e.register_double(0x0043_b4d0, move |_, _| Ret {
+            eax: if variant & 4 != 0 { 7 } else { 8 },
+            ..Ret::default()
+        });
+        e.register_double(0x0062_40b0, move |_, _| Ret {
+            eax: if variant & 8 != 0 {
+                0x12
+            } else if variant & 16 != 0 {
+                0x13
+            } else if variant & 32 != 0 {
+                1
+            } else {
+                2
+            },
+            ..Ret::default()
+        });
+        e.register(0x7100_000c, |_, _| Ret {
+            eax: 0x1c00,
+            ..Ret::default()
+        });
+        e.register(0x7200_000c, |_, _| Ret::default());
+        e.register(0x0043_b480, |_, _| Ret {
+            eax: 1,
+            ..Ret::default()
+        });
+        e.register_double(0x0043_b4a0, move |_, _| Ret {
+            eax: child,
+            ..Ret::default()
+        });
+        e.register(0x0045_bb20, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        e.register(0x0043_9e90, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        for address in [
+            0x004a_3e00,
+            0x0063_2ca0,
+            0x004a_3d20,
+            0x0056_ded0,
+            0x00c7_f690,
+            0x0063_2c30,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        e.register(0x7300_00f4, |_, _| Ret::default());
+        e.register_double(0x0043_b300, move |_, a| Ret {
+            eax: u32::from(
+                (variant & 64 != 0 && a[0] == 0x0126_7e64)
+                    || (variant & 128 != 0 && a[0] == 0x0126_83c8),
+            ),
+            ..Ret::default()
+        });
+        e.register_double(0x004a_7bd0, move |_, _| Ret {
+            st0: if variant & 256 != 0 { 2.0 } else { 1.0 },
+            ..Ret::default()
+        });
+        e.register(0x0046_1130, |_, _| Ret {
+            eax: 0x7070,
+            ..Ret::default()
+        });
+        for address in [0x0056_df80, 0x0063_2b40, 0x008c_d6a0, 0x00cb_2240] {
+            e.register(address, |_, _| Ret::default());
+        }
+        e.register(0x0043_6aa0, |_, _| Ret {
+            eax: 0x0e00,
+            ..Ret::default()
+        });
+        e.register(0x0089_1170, |_, _| Ret {
+            eax: 0x0e01,
+            ..Ret::default()
+        });
+        e.register(0x004a_e750, |_, _| Ret {
+            eax: 0x5a01,
+            ..Ret::default()
+        });
+        e.register(0x0063_2c60, |e, a| {
+            e.mem.set_f32(a[0] + 0x10, 0.25);
+            Ret {
+                eax: a[0],
+                ..Ret::default()
+            }
+        });
+        e.register_double(0x0056_09f0, move |_, _| Ret {
+            eax: u32::from(variant & 512 == 0),
+            ..Ret::default()
+        });
+        let distance = e.mem.alloc(4);
+        e.mem.set_f32(distance, 512.0);
+        vec![
+            node,
+            1.0f32.to_bits(),
+            2.0f32.to_bits(),
+            3.0f32.to_bits(),
+            0,
+            1.0f32.to_bits(),
+            0,
+            distance,
+            u32::from(variant & 1 != 0),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn push_scales_the_speed_and_marks_the_arrow() {
+    Diff::new(entry!(
+        0x008d_0020,
+        run_008cfbc0::push(Ptr, u32, u32, u32, u32, u32, u32, Ptr)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
+    .max_cases(16)
+    .setup(|e, case| {
+        let variant = case.word(0);
+        let this = e.mem.alloc(0xc8);
+        e.mem.set_f32(this + 0x98, 10.0);
+        if variant == 1 {
+            e.mem.set_u8(this + POST_FORCE, 1);
+        }
+        let body = node_object(e, 0x10, 0x7300_0000);
+        let lock = if variant == 3 { 0 } else { 0x1100 };
+        e.register_double(0x7300_0098, move |_, _| Ret {
+            eax: lock,
+            ..Ret::default()
+        });
+        e.register(0x0043_b4f0, |_, _| Ret::default());
+        let kind = match variant {
+            4 => 10,
+            5 => 14,
+            6 => 0x20,
+            _ => 8,
+        };
+        e.register_double(0x0043_b4d0, move |_, _| Ret {
+            eax: kind,
+            ..Ret::default()
+        });
+        let settings = [
+            0x011c_ecac,
+            0x011c_f9d4,
+            0x011c_e3e4,
+            0x011c_e798,
+            0x011c_f114,
+            0x011c_e224,
+        ];
+        let table: Vec<(u32, u32)> = settings
+            .iter()
+            .map(|&setting| {
+                let at = e.mem.alloc(4);
+                let value = match setting {
+                    0x011c_f114 => 4.0f32,
+                    0x011c_e224 => 3.0,
+                    _ => 2.0,
+                };
+                e.mem.set_f32(at, value);
+                (setting, at)
+            })
+            .collect();
+        e.register_double(0x0040_3e20, move |_, a| Ret {
+            eax: table.iter().find(|(s, _)| *s == a[0]).unwrap().1,
+            ..Ret::default()
+        });
+        e.register_double(0x004b_5400, move |_, _| Ret {
+            st0: if variant == 7 { 5.0 } else { 1.0 },
+            ..Ret::default()
+        });
+        for address in [
+            0x004a_3e00,
+            0x0062_aea0,
+            0x005d_bf20,
+            0x0062_7920,
+            0x0048_3710,
+            0x0081_f1e0,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        e.register(0x004a_e750, |_, _| Ret {
+            eax: 0x5a01,
+            ..Ret::default()
+        });
+        let body = if variant == 2 { 0 } else { body };
+        vec![this, 1, 2, 3, 4, 5, 6, body]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn post_force_byte_collidee_and_zero_vector() {
+    Diff::new(entry!(0x008d_0200, run_008cfbc0::post_force(Ptr) -> u8))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 0xff, 0x100])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0xc8);
+            e.mem.set_u32(this + POST_FORCE, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008d_0220, run_008cfbc0::set_post_force(Ptr, u8)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 0xff, 0x1ff])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0xc8);
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x008d_0240, run_008cfbc0::clear_collidee(Ptr)))
+        .family(&AI)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0xc8);
+            let record = e.mem.alloc(0x54);
+            e.mem.set_u32(record + COLLISION_COLLIDEE, 0x7a00);
+            if case.word(0) != 0 {
+                e.mem.set_u32(this + COLLISION, record);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x008d_02a0,
+        run_008cfbc0::zero_vector(Ptr, Ptr, u32) -> Ptr
+    ))
+    .family(&AI)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        e.map(ZERO_POINT, 12);
+        e.mem.set_f32(ZERO_POINT + 4, 2.5);
+        let result = e.mem.alloc(12);
+        e.mem.set_u32(result, 9);
+        vec![case.word(0), result, case.word(1)]
+    })
+    .run()
+    .assert_same();
 }

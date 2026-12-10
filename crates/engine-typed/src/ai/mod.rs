@@ -105,8 +105,12 @@ pub mod mobile_object;
 pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
+pub mod run_008c51f0;
 pub mod run_008c6e90;
+pub mod run_008c7790;
+pub mod run_008cfbc0;
 pub mod run_008d05c0;
+pub mod run_008d10e0;
 pub mod run_008d1b30;
 pub mod run_008d40e0;
 
@@ -130,6 +134,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0040_1280, base_process::empty_name(Ptr) -> u32),
         entry!(0x0086_7d60, middle_low_process::calendar_day(Ptr) -> u32),
+        entry!(0x008c_51f0, run_008c51f0::dispel_summon_effects(Ptr) -> bool),
+        entry!(0x008c_5330, run_008c51f0::clear_4c(Ptr)),
+        entry!(0x008c_5350, run_008c51f0::radiation_stage_change(u32, u32, f32, f32)),
+        entry!(0x008c_5610, run_008c51f0::stage_change_1(u32, u32, f32, f32)),
+        entry!(0x008c_5890, run_008c51f0::stage_change_2(u32, u32, f32, f32)),
+        entry!(0x008c_5b10, run_008c51f0::stage_change_3(u32, u32, f32, f32)),
+        entry!(0x008c_5d90, run_008c51f0::build_and_forward(Ptr, u32)),
+        entry!(0x008c_5df0, run_008c51f0::forward_to_object(Ptr, u32)),
+        entry!(0x008c_5e20, run_008c51f0::start_values(Ptr) -> Ptr),
         entry!(0x008c_5e70, actor_package::destroy_data(Ptr)),
         entry!(0x008c_5ec0, actor_package::handle_deleted_reference(Ptr, u32)),
         entry!(0x008c_5ef0, actor_package::clear(Ptr)),
@@ -153,6 +166,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_6e90, run_008c6e90::construct(Ptr) -> Ptr),
         entry!(0x008c_6eb0, run_008c6e90::reset(Ptr)),
         entry!(0x008c_6f00, run_008c6e90::set_entry(Ptr, i32, f32)),
+        entry!(0x008c_fbc0, run_008cfbc0::ray(Ptr, u32, u32, u32, u32, u32, u32, Ptr, bool) -> Ptr),
+        entry!(0x008c_ffa0, run_008cfbc0::object_byte(Ptr) -> u8),
+        entry!(0x008c_fff0, run_008cfbc0::fill_flag(Ptr, Ptr) -> Ptr),
+        entry!(0x008d_0020, run_008cfbc0::push(Ptr, u32, u32, u32, u32, u32, u32, Ptr)),
+        entry!(0x008d_01e0, run_008cfbc0::speed(Ptr) -> f32),
+        entry!(0x008d_0200, run_008cfbc0::post_force(Ptr) -> u8),
+        entry!(0x008d_0220, run_008cfbc0::set_post_force(Ptr, u8)),
+        entry!(0x008d_0240, run_008cfbc0::clear_collidee(Ptr)),
+        entry!(0x008d_0270, run_008cfbc0::construct_base(Ptr) -> Ptr),
+        entry!(0x008d_02a0, run_008cfbc0::zero_vector(Ptr, Ptr, u32) -> Ptr),
         entry!(0x008d_02d0, base_process::last_time_detected(Ptr, u32, u32) -> f32),
         entry!(0x008d_02f0, base_process::false_6(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
         entry!(0x008d_0300, base_process::false_2(Ptr, u32, u32) -> bool),
@@ -212,6 +235,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_1050, base_process::finish_load_game(Ptr, u32)),
         entry!(0x008d_1070, base_process::revert_buffer(Ptr, u32)),
         entry!(0x008d_10c0, base_process::breath_timer(Ptr) -> f32),
+        entry!(0x008d_10e0, run_008d10e0::construct_listener(Ptr, u32, u32) -> Ptr),
+        entry!(0x008d_1130, run_008d10e0::delete_listener(Ptr, u32) -> Ptr),
+        entry!(0x008d_1160, run_008d10e0::destroy_listener(Ptr)),
+        entry!(0x008d_1180, run_008d10e0::reset_contacts(Ptr, u32, u32)),
+        entry!(0x008d_12e0, run_008d10e0::contact_hit(u32, u32, u32, u32)),
+        entry!(0x008d_14e0, run_008d10e0::arrow_contact(Ptr, u32)),
+        entry!(0x008d_1550, run_008d10e0::move_this_thunk(Ptr, u32) -> u32),
+        entry!(0x008d_15b0, run_008d10e0::add_to_process_list(u32)),
+        entry!(0x008d_15d0, run_008d10e0::construct_distance_controller(Ptr) -> Ptr),
         entry!(0x008d_05c0, run_008d05c0::destroy_by_value(Ptr, u32, u32, u32, u32)),
         entry!(0x008d_05e0, run_008d05c0::empty_3(Ptr, u32, u32, u32)),
         entry!(0x008d_05f0, run_008d05c0::zero_float(Ptr, u32) -> f32),
@@ -529,12 +561,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008f_ec10, actor_step::fade_update(Ptr, u32) -> bool),
         entry!(0x009a_d5f0, actor_step::without_cell(Ptr) -> bool),
         entry!(0x009b_17a0, actor_step::explosion_step(Ptr, u32)),
+        entry!(0x008c_7790, run_008c7790::delete_this(u32, u32) -> u32),
+        entry!(0x008c_77c0, run_008c7790::destroy(u32)),
+        entry!(0x008c_7830, run_008c7790::delete_second(u32, u32) -> u32),
+        entry!(0x008c_7860, run_008c7790::destroy_second(u32)),
+        entry!(0x008c_78c0, run_008c7790::reset(u32)),
+        entry!(0x008c_7990, run_008c7790::stop(u32)),
+        entry!(0x008c_79e0, run_008c7790::signal_stage(u32, i32, i32)),
+        entry!(0x008c_7a70, run_008c7790::wait_stage(u32, i32, i32)),
         entry!(0x008c_7bc0, actor_update::second_flag() -> u8),
         entry!(0x0071_3d90, actor_update::enabled_flag() -> u8),
         entry!(0x0045_37b0, actor_update::current_object() -> u32),
         entry!(0x0071_3d80, actor_update::thread_table() -> u32),
         entry!(0x008c_7a30, actor_update::thread_stage(Ptr, i32) -> u32),
         entry!(0x008c_7aa0, actor_update::thread_is_special() -> bool),
+        entry!(0x008c_7bd0, run_008c7790::sequence_1()),
+        entry!(0x008c_7d80, run_008c7790::set_stage_word(u32, i32, i32)),
+        entry!(0x008c_7da0, run_008c7790::sequence_2()),
+        entry!(0x008c_7f50, run_008c7790::sequence_3()),
+        entry!(0x008c_80b0, run_008c7790::semaphore_wait()),
+        entry!(0x008c_80c0, run_008c7790::semaphore_release()),
+        entry!(0x008c_80d0, run_008c7790::wait_semaphore()),
+        entry!(0x008c_80e0, run_008c7790::set_second_flag(u8)),
+        entry!(0x008c_8110, run_008c7790::destroy_members(u32)),
         entry!(0x008a_ced0, actor_update::process_flag(Ptr, u32) -> bool),
         entry!(0x0089_3500, actor_update::fatigue(Ptr) -> f64),
         entry!(0x008a_5170, actor_update::flag_bit_0(Ptr) -> bool),
