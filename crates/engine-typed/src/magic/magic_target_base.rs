@@ -81,7 +81,11 @@ pub fn magic_target_destruct(e: &mut Engine, this: Ptr) {
 /// A scalar deleting destructor (`thiscall`, `RET 4`): the destructor `00822a00`, then
 /// `00401030` when bit 0 of `flags` is set. Returns `this`.
 pub fn magic_target_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    projectile_destruct(e, this);
+    typed_call!(
+        super::FAMILY,
+        0x0082_2a00,
+        magic_projectile_destruct_forward(e, this)
+    );
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

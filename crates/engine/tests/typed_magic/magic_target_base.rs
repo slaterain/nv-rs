@@ -8,7 +8,7 @@
 use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::magic_target_base;
+use engine_typed::magic::{self, magic_target_base};
 
 const BLOCK: u32 = 0x0320_0000;
 const VTABLE: u32 = 0x0320_1000;
@@ -98,6 +98,7 @@ fn magic_target_deletes() {
         0x0082_29d0,
         magic_target_base::magic_target_delete(Ptr, u32) -> Ptr
     ))
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);

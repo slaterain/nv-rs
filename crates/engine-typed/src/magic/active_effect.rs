@@ -112,7 +112,7 @@ pub fn construct(
         && node != 0
         && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
     {
-        or_flags(e, this, 0x80);
+        typed_call!(super::FAMILY, 0x0080_3e80, set_flags(e, this, 0x80));
     }
     this
 }
@@ -173,7 +173,7 @@ fn destruct_effect(e: &mut Engine, this: Ptr<ActiveEffect>) {
 /// destructor body (`00803ed0`) and frees `this` (`00401030`) when bit 0 of the flags is set.
 /// Returns `this`.
 pub fn delete_effect(e: &mut Engine, this: Ptr<ActiveEffect>, flags: u32) -> Ptr<ActiveEffect> {
-    destruct_effect(e, this);
+    typed_call!(super::FAMILY, 0x0080_3ed0, destruct(e, this));
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

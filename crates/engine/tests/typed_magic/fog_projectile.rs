@@ -7,7 +7,7 @@
 use super::{ret, st0};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::fog_projectile;
+use engine_typed::magic::{self, fog_projectile};
 
 const BLOCK: u32 = 0x0350_0000;
 const VTABLE: u32 = 0x0350_1000;
@@ -60,7 +60,14 @@ fn add_target_pair() {
         fog_projectile::add_target_pair(Ptr, u32, u32) -> bool
     ))
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
+    .family(&magic::MAGIC)
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
         e.mem.map(VTABLE, 0x1000);
@@ -70,7 +77,14 @@ fn add_target_pair() {
         e.mem.set_u32(VTABLE + 4, 0x00ff_6004);
         e.register_double(0x00ff_6004, |_, _| ret(0xaaa0));
         e.register_double(0x0081_0fd0, |e, a| ret(e.mem.u32(a[0] + 0x98)));
-        e.register_double(0x0040_1000, |e, _| ret(e.mem.alloc(0xc)));
+        let allocation_fails = c.word(4) != 0;
+        e.register_double(0x0040_1000, move |e, _| {
+            ret(if allocation_fails {
+                0
+            } else {
+                e.mem.alloc(0xc)
+            })
+        });
         let first = e.mem.alloc(8);
         e.mem.set_u32(first, VTABLE);
         let second = e.mem.alloc(0x10);
@@ -130,7 +144,7 @@ fn save_size() {
 fn add_debug_sphere() {
     Diff::new(entry!(0x0081_aab0, fog_projectile::add_debug_sphere(Ptr)))
         .family(&leaf::LEAVES)
-        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+        .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, c| {
             e.mem.map(BLOCK, 0x1000);
             e.mem.map(VTABLE, 0x1000);
@@ -146,11 +160,12 @@ fn add_debug_sphere() {
             e.mem.set_u32(object, OBJECT_VTABLE);
             let has_object = c.word(0) != 0;
             let has_display = c.word(1) != 0;
+            let no_node = c.word(3) != 0;
             e.register_double(0x00ff_6010, move |_, _| {
                 ret(if has_object { object } else { 0 })
             });
             e.register_double(0x00ff_6014, move |_, _| ret(u32::from(has_display)));
-            e.register_double(0x00ff_6018, |_, a| ret(a[0]));
+            e.register_double(0x00ff_6018, move |_, a| ret(if no_node { 0 } else { a[0] }));
             e.register_double(0x00ff_601c, nothing);
             e.register_double(0x0043_8170, |_, a| ret(a[0]));
             e.register_double(0x0043_81b0, nothing);

@@ -38,7 +38,8 @@ fn world(e: &mut Engine, list_word: u32) {
     e.register_double(0x0041_a250, nothing);
     e.register_double(0x0040_4390, |_, _| ret(25));
     e.register_double(0x0040_44d0, |_, _| ret((-3i32) as u32));
-    e.register_double(0x0040_9140, |_, _| ret(LIST));
+    // `00409140` is a family member: it runs, answering the item's +0x1c.
+    e.mem.set_u32(EFFECT + 0x1c, LIST);
     e.mem.set_u32(LIST, list_word);
     e.mem.set_u32(LIST + 4, 0);
 }
@@ -50,6 +51,7 @@ fn active_effect_constructs() {
         active_effect::construct(Ptr<ActiveEffect>, u32, u32, u32) -> Ptr<ActiveEffect>
     ))
     .family(&leaf::LEAVES)
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag, Input::Word, Input::Flag, Input::Flag])
     .setup(|e, c| {
         world(e, c.word(3));
@@ -125,6 +127,7 @@ fn active_effect_deletes() {
         active_effect::delete_effect(Ptr<ActiveEffect>, u32) -> Ptr<ActiveEffect>
     ))
     .family(&leaf::LEAVES)
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, c| {
         destruct_world(e, c.word(0) != 0, c.word(1) != 0);

@@ -79,7 +79,7 @@ pub fn shader_word(e: &mut Engine) -> u32 {
 /// other case it fails, first finishing the reference's shader hit effect (`00974a50`) when
 /// `flag` is set.
 pub fn shader_hit_distance_test(e: &mut Engine, reference: u32, flag: u8) -> bool {
-    let shader = hit_shader(e);
+    let shader = typed_call!(super::FAMILY, 0x0080_d0d0, shader_word(e));
     let player: u32 = e.global(PLAYER);
     if shader == 0
         || reference == 0
@@ -184,7 +184,11 @@ const SUB_BUFFER_CONSTRUCT: u32 = 0x0044_dee0;
 /// (+0x28) cleared. Returns `this`.
 pub fn magic_model_hit_effect_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(0x0081_b650, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0081_b650,
+        magic_hit_effect_construct(e, this)
+    );
     e.mem.set_u32(base, 0x0107_b24c);
     e.call(POINTER_CONSTRUCT, &args![base + 0x30, 0u32]);
     e.call(POINTER_CONSTRUCT, &args![base + 0x34, 0u32]);
@@ -211,7 +215,11 @@ const ARRAY_50_CONSTRUCT: u32 = 0x0082_2580;
 /// `fAddonAlpha` (+0x60) and `fAddonScale` (+0x64) 1.0. Returns `this`.
 pub fn magic_shader_hit_effect_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(0x0081_b650, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0081_b650,
+        magic_hit_effect_construct(e, this)
+    );
     e.mem.set_u32(base, 0x0107_b70c);
     e.call(ARRAY_38_CONSTRUCT, &args![base + 0x38]);
     e.call(POINTER_CONSTRUCT, &args![base + 0x48, 0u32]);

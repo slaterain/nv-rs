@@ -7,7 +7,7 @@
 use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::arrays;
+use engine_typed::magic::{self, arrays};
 
 const BLOCK: u32 = 0x0330_0000;
 const SEEN: u32 = 0x0330_1000;
@@ -66,6 +66,7 @@ fn array_object_construct() {
         0x0082_2860,
         arrays::array_object_construct(Ptr, u32, u32)
     ))
+    .family(&magic::MAGIC)
     .inputs(&[Input::Of(&[0, 2, 5]), Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
         world(e);
@@ -79,6 +80,7 @@ fn array_object_construct() {
 #[test]
 fn destroy_elements() {
     Diff::new(entry!(0x0082_2820, arrays::destroy_elements(Ptr, u32, u32)))
+        .family(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Of(&[0, 1, 3])])
         .setup(|e, c| {
             world(e);

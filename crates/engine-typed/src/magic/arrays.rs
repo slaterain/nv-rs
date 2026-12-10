@@ -59,7 +59,11 @@ pub fn array_object_construct(e: &mut Engine, this: Ptr, size: u32, used: u32) {
     }
     if used != 0 {
         let block = e.mem.u32(base + 4);
-        build_elements(e, block, used);
+        typed_call!(
+            super::FAMILY,
+            0x0082_2780,
+            construct_elements(e, this, block, used)
+        );
         e.mem.set_u32(base + 8, used);
     }
 }
@@ -88,7 +92,11 @@ pub fn element_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `block + index * 4` with 0 (destroy without freeing).
 pub fn destroy_elements(e: &mut Engine, _this: Ptr, block: u32, count: u32) {
     for index in 0..count {
-        delete_element(e, Ptr::new(block.wrapping_add(index.wrapping_mul(4))), 0);
+        typed_call!(
+            super::FAMILY,
+            0x0082_28f0,
+            element_delete(e, Ptr::new(block.wrapping_add(index.wrapping_mul(4))), 0)
+        );
     }
 }
 

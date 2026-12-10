@@ -174,7 +174,11 @@ fn draw_contact_side(e: &mut Engine, holder: u32, scale: u32, rows: u32, point: 
 /// (or 0), `hit` and 0.
 pub fn contact(e: &mut Engine, this: Ptr, contact: u32) {
     let first = e.mem.u32(contact.wrapping_add(0x20));
-    let object = reference_of_body(e, first);
+    let object = typed_call!(
+        super::FAMILY,
+        0x0080_7730,
+        reference_of_body_entry(e, this, first)
+    );
     let mut caster = e
         .call(
             DYNAMIC_CAST,
@@ -194,7 +198,11 @@ pub fn contact(e: &mut Engine, this: Ptr, contact: u32) {
         return;
     }
     let second = e.mem.u32(contact.wrapping_add(0x48));
-    let hit = reference_of_body(e, second);
+    let hit = typed_call!(
+        super::FAMILY,
+        0x0080_7730,
+        reference_of_body_entry(e, this, second)
+    );
     let actor = if hit != 0 && e.vcall(hit, 0x100, &[]).bool() {
         hit
     } else {
@@ -320,7 +328,11 @@ pub fn telekinesis_listener_construct(
     e.mem.set_u32(base.wrapping_add(0x14), third);
     e.mem.set_u8(base.wrapping_add(0x18), 0);
     let world = e.mem.u32(base.wrapping_add(0x10));
-    proxy_add(e, Ptr::new(world), base);
+    typed_call!(
+        super::FAMILY,
+        0x0080_78b0,
+        listener_proxy_add(e, Ptr::new(world), base)
+    );
     let second_base = if base != 0 { base.wrapping_add(4) } else { 0 };
     let world = e.mem.u32(base.wrapping_add(0x10));
     e.call(ADD_LISTENER_4, &args![world, second_base]);
@@ -356,7 +368,7 @@ pub fn listener_destruct_entry(e: &mut Engine, this: Ptr) {
 /// The scalar deleting destructor of the `bhkTelekinesisListener` class (`thiscall`, `RET 4`):
 /// the destructor body (`00807910`) and `00401030` when bit 0 is set. Returns `this`.
 pub fn listener_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    listener_destruct(e, this);
+    typed_call!(super::FAMILY, 0x0080_7910, listener_destruct_entry(e, this));
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -445,8 +457,12 @@ pub fn array_header_init(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed (`thiscall`, plain `RET`): initialises the two array headers at `this` and
 /// `this + 8` (`00807d10`) and returns `this`.
 pub fn two_array_headers_init(e: &mut Engine, this: Ptr) -> Ptr {
-    header_init(e, this);
-    header_init(e, this.byte_add(8));
+    typed_call!(super::FAMILY, 0x0080_7d10, array_header_init(e, this));
+    typed_call!(
+        super::FAMILY,
+        0x0080_7d10,
+        array_header_init(e, this.byte_add(8))
+    );
     this
 }
 
@@ -481,17 +497,21 @@ pub fn array_free_words(e: &mut Engine, data: u32, count: u32, _unused_2: u32) {
 /// stays on the stack as the third word of the cdecl call.
 pub fn array_header_release(e: &mut Engine, this: Ptr) {
     if e.mem.u16(this.addr() + 6) & 0x8000 == 0 {
-        let capacity = capacity_of(e, this);
+        let capacity = typed_call!(super::FAMILY, 0x0080_7da0, array_capacity(e, this));
         let data = e.mem.u32(this.addr());
-        // The same work as `00807dc0` (the translation of this small callee is inlined).
-        free_array_words(e, data, capacity);
+        // The exe's 0x18 is the third word of the cdecl call.
+        typed_call!(
+            super::FAMILY,
+            0x0080_7dc0,
+            array_free_words(e, data, capacity, 0x18)
+        );
     }
 }
 
 // Typed from 00807d40
 /// A forwarder: hands `this` to `00807d60`.
 pub fn array_header_release_forward(e: &mut Engine, this: Ptr) {
-    e.call(0x0080_7d60, &args![this]);
+    typed_call!(super::FAMILY, 0x0080_7d60, array_header_release(e, this));
 }
 
 // Typed from 00807cb0
@@ -517,16 +537,24 @@ pub fn entity_steps(e: &mut Engine, object: u32, entity: u32) {
 /// Thunk: moves `this` back by 0x4 (`SUB ECX,0x4`) and jumps to `008078e0` (`RET 4`), which
 /// reads bit 0 of the one stack word. The caller gets its `EAX`.
 pub fn listener_delete_thunk_4(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
-    e.call(0x0080_78e0, &args![this.addr().wrapping_sub(0x4), flags])
-        .u32()
+    typed_call!(
+        super::FAMILY,
+        0x0080_78e0,
+        listener_delete(e, Ptr::new(this.addr().wrapping_sub(0x4)), flags)
+    )
+    .addr()
 }
 
 // Typed from 00807e00
 /// Thunk: moves `this` back by 0x8 (`SUB ECX,0x8`) and jumps to `008078e0` (`RET 4`), which
 /// reads bit 0 of the one stack word. The caller gets its `EAX`.
 pub fn listener_delete_thunk_8(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
-    e.call(0x0080_78e0, &args![this.addr().wrapping_sub(0x8), flags])
-        .u32()
+    typed_call!(
+        super::FAMILY,
+        0x0080_78e0,
+        listener_delete(e, Ptr::new(this.addr().wrapping_sub(0x8)), flags)
+    )
+    .addr()
 }
 
 /// The unit's functions, by exe address.
