@@ -10,9 +10,7 @@ use super::{sphere, FAMILY};
 use crate::dispatch;
 use crate::pathing;
 use engine_core::ptr::Ptr;
-use engine_core::x87::{
-    x87_add, x87_load32, x87_m32, x87_quiet_bits, x87_store32, x87_sub,
-};
+use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_quiet_bits, x87_store32, x87_sub};
 use engine_core::{args, typed_call, Engine};
 
 /// `Axis` (the nine orientation floats), `HalfExtents` and `Center` (PC offsets).
@@ -83,8 +81,11 @@ fn start_point(e: &mut Engine, to: u32) {
 /// the x87.
 fn load_axis(e: &mut Engine, this: Ptr, axis: u32, to: u32) {
     for row in 0..3 {
-        let value = e.mem.u32(this.addr().wrapping_add(AXIS + 4 * axis + 12 * row));
-        e.mem.set_u32(to.wrapping_add(4 * row), x87_quiet_bits(value));
+        let value = e
+            .mem
+            .u32(this.addr().wrapping_add(AXIS + 4 * axis + 12 * row));
+        e.mem
+            .set_u32(to.wrapping_add(4 * row), x87_quiet_bits(value));
     }
 }
 
@@ -93,7 +94,7 @@ fn float_abs(e: &mut Engine, bits: u32) -> u32 {
     let magnitude = typed_call!(
         crate::crt::FAMILY,
         0x00ec_6cde,
-        crate::crt::math::fabs(e, f64::from(x87_load32(bits)))
+        crate::crt::math::fabs(e, x87_load32(bits))
     );
     x87_store32(magnitude)
 }
@@ -117,7 +118,9 @@ fn plane_distance_exceeds(
     ));
     let offset = x87_store32(x87_sub(dot, x87_m32(e.mem.u32(normal.wrapping_add(0xc)))));
     let distance = x87_quiet_bits(float_abs(e, offset));
-    let extent = e.mem.u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * plane));
+    let extent = e
+        .mem
+        .u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * plane));
     x87_sub(x87_load32(distance), x87_m32(extent)) > limit
 }
 
@@ -125,7 +128,10 @@ fn plane_distance_exceeds(
 fn with_planes<R>(e: &mut Engine, this: Ptr, body: impl FnOnce(&mut Engine, u32) -> R) -> R {
     e.with_stack(0x30, |e, planes| {
         for plane in 0..3 {
-            e.call(PLANE_CONSTRUCT, &args![planes.addr().wrapping_add(0x10 * plane)]);
+            e.call(
+                PLANE_CONSTRUCT,
+                &args![planes.addr().wrapping_add(0x10 * plane)],
+            );
         }
         typed_call!(FAMILY, 0x00c3_7e00, get_planes(e, this, planes));
         body(e, planes.addr())
@@ -174,7 +180,12 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 /// `BSMultiBoundOBB::CopyMembers`: the `BSMultiBoundAABB` part, then the nine `Axis` words.
 pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning: Ptr) {
     e.call(AABB_COPY_MEMBERS, &args![this, clone, cloning]);
-    copy_words(e, this.addr().wrapping_add(AXIS), clone.addr().wrapping_add(AXIS), 9);
+    copy_words(
+        e,
+        this.addr().wrapping_add(AXIS),
+        clone.addr().wrapping_add(AXIS),
+        9,
+    );
 }
 
 // Typed from 00c36400
@@ -190,7 +201,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 // Typed from 00c36450
 /// `BSMultiBoundOBB::RegisterStreamables`: the body at `00c38020`, its byte normalized.
 pub fn register_streamables(e: &mut Engine, this: Ptr, stream: Ptr) -> bool {
-    typed_call!(FAMILY, 0x00c3_8020, sphere::register_streamables_a(e, this, stream))
+    typed_call!(
+        FAMILY,
+        0x00c3_8020,
+        sphere::register_streamables_a(e, this, stream)
+    )
 }
 
 // Typed from 00c36480
@@ -213,7 +228,10 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     }
     e.call(
         MATRIX_EQUALS,
-        &args![this.addr().wrapping_add(AXIS), other.addr().wrapping_add(AXIS)],
+        &args![
+            this.addr().wrapping_add(AXIS),
+            other.addr().wrapping_add(AXIS)
+        ],
     )
     .bool()
 }
@@ -293,13 +311,19 @@ pub fn check_bound(e: &mut Engine, this: Ptr, sphere: Ptr) -> u32 {
             ));
             let offset = x87_store32(x87_sub(other, own));
             let distance = x87_m32(x87_quiet_bits(float_abs(e, offset)));
-            let extent = x87_load32(e.mem.u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index)));
+            let extent = x87_load32(
+                e.mem
+                    .u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index)),
+            );
             if inside {
                 let reach = x87_sub(extent, x87_m32(radius));
                 inside &= x87_sub(distance, reach) <= zero;
             }
             let reach = x87_add(
-                x87_load32(e.mem.u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index))),
+                x87_load32(
+                    e.mem
+                        .u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index)),
+                ),
                 x87_m32(radius),
             );
             touching &= x87_sub(distance, reach) <= zero;
@@ -319,8 +343,14 @@ fn vertices_within(e: &mut Engine, this: Ptr, vertices: u32) -> u32 {
     with_planes(e, this, |e, planes| {
         for vertex in 0..8u32 {
             for plane in 0..3u32 {
-                if plane_distance_exceeds(e, this, planes, plane, vertices.wrapping_add(12 * vertex), zero)
-                {
+                if plane_distance_exceeds(
+                    e,
+                    this,
+                    planes,
+                    plane,
+                    vertices.wrapping_add(12 * vertex),
+                    zero,
+                ) {
                     return 0;
                 }
             }
@@ -545,6 +575,8 @@ pub fn make_debug_geom(
                 }
                 for corner in 0..3u32 {
                     let index = triangle * 3 + corner;
+                    // The exe stores the index as a 16-bit word.
+                    #[allow(clippy::cast_possible_truncation)]
                     e.mem.set_u16(list.wrapping_add(2 * index), index as u16);
                 }
             }
@@ -585,7 +617,10 @@ pub fn get_vertices(e: &mut Engine, this: Ptr, out: Ptr) {
         }
         for (index, axis) in (0u32..).zip(axes) {
             load_axis(e, this, index, axis);
-            let extent = x87_quiet_bits(e.mem.u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index)));
+            let extent = x87_quiet_bits(
+                e.mem
+                    .u32(this.addr().wrapping_add(HALF_EXTENTS + 4 * index)),
+            );
             typed_call!(
                 pathing::FAMILY,
                 0x0043_9180,

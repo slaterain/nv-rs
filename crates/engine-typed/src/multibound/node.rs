@@ -31,8 +31,8 @@ const NI_NODE_REGISTER_STREAMABLES: u32 = 0x00a5_e5b0;
 const NI_NODE_SAVE_BINARY: u32 = 0x00a5_e880;
 const NI_NODE_IS_EQUAL: u32 = 0x00a5_e600;
 const NI_NODE_GET_VIEWER_STRINGS: u32 = 0x00a5_ea70;
-/// The stream's link-id reads (`00a645b0`, `NiStream::GetObjectFromLinkID` `00a63430`).
-const STREAM_00A645B0: u32 = 0x00a6_45b0;
+/// `NiStream::GetObjectFromLinkID` (`00a63430`); the link-id read beside it (`00a645b0`) has no
+/// name and is called by address.
 const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 /// `NiGetViewerString` (`00a7d330`), its two-word overload (`00a7d5e0`) and the strings' add
 /// (`0096a610`).
@@ -73,7 +73,11 @@ fn add_viewer_string(e: &mut Engine, strings: Ptr, text: u32) {
 /// `this`.
 pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    typed_call!(scene::FAMILY, 0x00c5_f570, scene::bsninode::construct(e, this.cast()));
+    typed_call!(
+        scene::FAMILY,
+        0x00c5_f570,
+        scene::bsninode::construct(e, this.cast())
+    );
     e.mem.set_u32(base, BS_MULTI_BOUND_NODE_VTABLE);
     let pointer = base.wrapping_add(MULTI_BOUND);
     e.mem.set_u32(pointer, 0);
@@ -87,7 +91,8 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
         scene::helpers::pointer_assign(e, Ptr::new(pointer), Ptr::NULL)
     );
     let flags = e.mem.u32(base.wrapping_add(AV_OBJECT_FLAGS));
-    e.mem.set_u32(base.wrapping_add(AV_OBJECT_FLAGS), flags | 0x800);
+    e.mem
+        .set_u32(base.wrapping_add(AV_OBJECT_FLAGS), flags | 0x800);
     this
 }
 
@@ -136,14 +141,22 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     {
         e.vcall(held, 4, &[]);
     }
-    typed_call!(scene::FAMILY, 0x00c5_faa0, scene::bsninode::destruct(e, this.cast()));
+    typed_call!(
+        scene::FAMILY,
+        0x00c5_faa0,
+        scene::bsninode::destruct(e, this.cast())
+    );
 }
 
 // Typed from 00c46ba0
 /// `BSMultiBoundNode::CreateClone`: allocates 0xb4 bytes and constructs the clone (null when
 /// the allocation fails), then copies the members into it. Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = typed_call!(crt::FAMILY, 0x00aa_13e0, crt::ni_file::allocate(e, BS_MULTI_BOUND_NODE_SIZE));
+    let block = typed_call!(
+        crt::FAMILY,
+        0x00aa_13e0,
+        crt::ni_file::allocate(e, BS_MULTI_BOUND_NODE_SIZE)
+    );
     let clone = if block != 0 {
         typed_call!(FAMILY, 0x00c4_6970, construct(e, Ptr::new(block)))
     } else {
@@ -182,7 +195,7 @@ pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning: Ptr) {
 /// `BSMultiBoundNode::LoadBinary`: `NiNode::LoadBinary`, then the stream's link-id read.
 pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
     e.call(NI_NODE_LOAD_BINARY, &args![this, stream]);
-    e.call(STREAM_00A645B0, &args![stream]);
+    e.call(0x00a6_45b0, &args![stream]);
 }
 
 // Typed from 00c46cd0
@@ -206,7 +219,10 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// `BSMultiBoundNode::RegisterStreamables`: false when `NiNode::RegisterStreamables` answers
 /// false; else the multi-bound's slot +0x54 with the stream, and true.
 pub fn register_streamables(e: &mut Engine, this: Ptr, stream: Ptr) -> bool {
-    if !e.call(NI_NODE_REGISTER_STREAMABLES, &args![this, stream]).bool() {
+    if !e
+        .call(NI_NODE_REGISTER_STREAMABLES, &args![this, stream])
+        .bool()
+    {
         return false;
     }
     let multi_bound = e.mem.u32(this.addr().wrapping_add(MULTI_BOUND));
@@ -236,7 +252,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// The `BSMultiBoundNode` factory: 0xb4 bytes allocated, constructed; null when the
 /// allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let block = typed_call!(crt::FAMILY, 0x00aa_13e0, crt::ni_file::allocate(e, BS_MULTI_BOUND_NODE_SIZE));
+    let block = typed_call!(
+        crt::FAMILY,
+        0x00aa_13e0,
+        crt::ni_file::allocate(e, BS_MULTI_BOUND_NODE_SIZE)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -259,11 +279,17 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
     } else {
         CULL_MODE_ALLFAIL
     };
-    let text = e.call(NI_GET_VIEWER_STRING_OV11, &args![CULL_MODE_LABEL, mode]).u32();
+    let text = e
+        .call(NI_GET_VIEWER_STRING_OV11, &args![CULL_MODE_LABEL, mode])
+        .u32();
     add_viewer_string(e, strings, text);
     let multi_bound = e.mem.u32(this.addr().wrapping_add(MULTI_BOUND));
     if multi_bound != 0 && e.mem.u32(multi_bound.wrapping_add(0xc)) != 0 {
-        let shape = e.mem.u32(e.mem.u32(this.addr().wrapping_add(MULTI_BOUND)).wrapping_add(0xc));
+        let shape = e.mem.u32(
+            e.mem
+                .u32(this.addr().wrapping_add(MULTI_BOUND))
+                .wrapping_add(0xc),
+        );
         e.vcall(shape, 0x60, &args![strings]);
     }
 }
@@ -303,14 +329,22 @@ pub fn q_point_within(e: &mut Engine, this: Ptr, point: Ptr) -> u32 {
 // Typed from 00c47570
 /// `BSMultiBoundNode::CheckBound`: the multi-bound's shape slot +0x98 with the word.
 pub fn check_bound(e: &mut Engine, this: Ptr, bound: Ptr) -> u32 {
-    let shape = e.mem.u32(e.mem.u32(this.addr().wrapping_add(MULTI_BOUND)).wrapping_add(0xc));
+    let shape = e.mem.u32(
+        e.mem
+            .u32(this.addr().wrapping_add(MULTI_BOUND))
+            .wrapping_add(0xc),
+    );
     e.vcall(shape, 0x98, &args![bound]).u32()
 }
 
 // Typed from 00c475c0
 /// `BSMultiBoundNode::CheckBound`, the other overload: the shape's slot +0x94.
 pub fn check_bound_ov2(e: &mut Engine, this: Ptr, bound: Ptr) -> u32 {
-    let shape = e.mem.u32(e.mem.u32(this.addr().wrapping_add(MULTI_BOUND)).wrapping_add(0xc));
+    let shape = e.mem.u32(
+        e.mem
+            .u32(this.addr().wrapping_add(MULTI_BOUND))
+            .wrapping_add(0xc),
+    );
     e.vcall(shape, 0x94, &args![bound]).u32()
 }
 
@@ -357,9 +391,17 @@ pub fn visible_against_active_occluders(
             OCCLUSION_PLANE_GET_FRUSTUM_PLANES,
             &args![occluder, x, y, z, planes],
         );
-        let shape = e.mem.u32(e.mem.u32(this.addr().wrapping_add(MULTI_BOUND)).wrapping_add(0xc));
+        let shape = e.mem.u32(
+            e.mem
+                .u32(this.addr().wrapping_add(MULTI_BOUND))
+                .wrapping_add(0xc),
+        );
         if e.vcall(shape, 0xa0, &args![planes]).bool() {
-            let shape = e.mem.u32(e.mem.u32(this.addr().wrapping_add(MULTI_BOUND)).wrapping_add(0xc));
+            let shape = e.mem.u32(
+                e.mem
+                    .u32(this.addr().wrapping_add(MULTI_BOUND))
+                    .wrapping_add(0xc),
+            );
             e.mem.set_u32(shape.wrapping_add(8), 2);
             false
         } else {
@@ -367,4 +409,3 @@ pub fn visible_against_active_occluders(
         }
     })
 }
-
