@@ -45,7 +45,7 @@ const TIME_STEP: u32 = 0x0109_0008;
 /// null.
 pub fn fn_009baee0(e: &mut Engine, this: Ptr) -> u32 {
     let object = e.mem.u32(this.addr() + 0x14);
-    if object != 0 && fn_009baf30(e, Ptr::new(object)) as u8 != 0 {
+    if object != 0 && e.call(0x009b_af30, &args![object]).u32() as u8 != 0 {
         let object = e.mem.u32(this.addr() + 0x14);
         return e.call(GET_ENTRY, &args![object]).u32();
     }

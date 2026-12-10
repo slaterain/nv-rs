@@ -19,7 +19,7 @@ const HIT_DATA_CONSTRUCT: u32 = 0x009b_4d90;
 /// Unnamed in the engine map (`ECX` only): the constructor; initializes the fields
 /// (`fn_009ca500`) and returns `this`.
 pub fn fn_009ca4a0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_009ca500(e, this);
+    e.call(0x009c_a500, &args![this]);
     this
 }
 

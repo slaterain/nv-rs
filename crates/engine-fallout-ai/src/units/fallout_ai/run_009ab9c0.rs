@@ -308,7 +308,7 @@ pub fn fn_009abd00(e: &mut Engine, this: Ptr, node: u32, length: f32, size: f32)
         // unordered compare sets C2 and C3 and goes on.
         if x87_load32(divisor) != zero {
             let factor = x87_store32(x87_div(x87_load32(length.to_bits()), x87_m32(divisor)));
-            fn_009aba90(e, this, node, f32::from_bits(x87_quiet_bits(factor)));
+            e.call(0x009a_ba90, &args![this, node, x87_quiet_bits(factor)]);
         }
         return;
     }
@@ -319,12 +319,14 @@ pub fn fn_009abd00(e: &mut Engine, this: Ptr, node: u32, length: f32, size: f32)
     let mut index = 0u32;
     while index < e.call(CHILD_COUNT, &args![children]).u32() {
         let child = e.call(CHILD_AT, &args![children, index]).u32();
-        fn_009abd00(
-            e,
-            this,
-            child,
-            f32::from_bits(x87_quiet_bits(length.to_bits())),
-            f32::from_bits(x87_quiet_bits(size.to_bits())),
+        e.call(
+            0x009a_bd00,
+            &args![
+                this,
+                child,
+                x87_quiet_bits(length.to_bits()),
+                x87_quiet_bits(size.to_bits())
+            ],
         );
         index = index.wrapping_add(1);
     }
@@ -353,7 +355,7 @@ pub fn fn_009abe40(e: &mut Engine, this: Ptr, node: u32) {
     let mut index = 0u32;
     while index < e.call(CHILD_COUNT, &args![children]).u32() {
         let child = e.call(CHILD_AT, &args![children, index]).u32();
-        fn_009abe40(e, this, child);
+        e.call(0x009a_be40, &args![this, child]);
         index = index.wrapping_add(1);
     }
 }

@@ -6696,6 +6696,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     // Each checked in its typed body (2026-11-25): the `e.site` call at the seam, behind the
     // same extender test as the translation's.
     const KEPT: &[(u32, &str)] = &[
+        (0x009b_7e14, "ai"),
+        (0x009b_ad76, "ai"),
         (0x006b_10a3, "pathing"),
         (0x0040_f9d7, "cell_refs"),
         (0x0045_234e, "cell_refs"),
