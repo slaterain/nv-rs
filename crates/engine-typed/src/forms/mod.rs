@@ -137,8 +137,12 @@ pub mod ai_form;
 pub mod animation;
 pub mod attributes;
 pub mod bgs_clip_rounds_form;
+pub mod bgs_constructible_object;
+pub mod bgs_debris;
 pub mod bgs_default_object_manager;
+pub mod bgs_entry_point;
 pub mod bgs_equip_type;
+pub mod bgs_head_part;
 pub mod bgs_idle_collection;
 pub mod bgs_idle_marker;
 pub mod conditions;
@@ -767,6 +771,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x004f_9f10, bgs_debris::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_95a0, bgs_constructible_object::init_item(engine_core::Ptr)),
+        entry!(0x004f_96f0, bgs_constructible_object::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_9a90, bgs_constructible_object::save(engine_core::Ptr)),
         entry!(0x0047_5100, bgs_clip_rounds_form::initialize_data_component(u32)),
         entry!(0x0047_5120, bgs_clip_rounds_form::copy_component(u32, u32)),
         entry!(0x0047_5170, bgs_clip_rounds_form::compare_component(u32, u32) -> bool),
@@ -783,10 +791,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0047_9fb0, bgs_idle_collection::any_idle_usable(u32, u32, u32) -> bool),
         entry!(0x0047_a030, bgs_idle_collection::get_idles_for_actor(u32, u32, u32, u32) -> u32),
         entry!(0x005e_7ed0, bgs_idle_marker::save(u32)),
+        entry!(0x005e_7790, bgs_head_part::add_extra_part(engine_core::Ptr, u32)),
+        entry!(0x005e_7530, bgs_head_part::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x005e_77b0, bgs_head_part::init_item(engine_core::Ptr)),
+        entry!(0x005e_7480, bgs_head_part::save(engine_core::Ptr)),
+        entry!(0x005e_5b30, bgs_entry_point::function_argument_count(u32) -> u8),
+        entry!(0x005e_5b40, bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)),
+        (0x005e_58f0, bgs_entry_point::handle_entry_point_words as AbiFn),
         entry!(0x0047_9350, bgs_equip_type::save(u32)),
         entry!(0x0047_9380, bgs_equip_type::copy_component(u32, u32)),
         entry!(0x0047_93d0, bgs_equip_type::compare_component(u32, u32) -> bool),
         entry!(0x0047_9430, bgs_equip_type::get_equip_type(u32) -> u32),
+        entry!(0x0047_9570, bgs_equip_type::generate_default_menu_icons()),
         entry!(0x0047_9510, bgs_equip_type::default_menu_icon(i32) -> u32),
         entry!(0x0047_9540, bgs_equip_type::get_equip_type_icon_filename(i32) -> u32),
         entry!(0x0058_d680, bgs_default_object_manager::instance() -> u32),

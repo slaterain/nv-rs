@@ -9,8 +9,8 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::forms::{
-    bgs_clip_rounds_form, bgs_default_object_manager, bgs_equip_type, bgs_idle_collection,
-    bgs_idle_marker,
+    bgs_clip_rounds_form, bgs_constructible_object, bgs_debris, bgs_default_object_manager,
+    bgs_entry_point, bgs_equip_type, bgs_head_part, bgs_idle_collection, bgs_idle_marker,
 };
 
 /// `__RTDynamicCast`, stood in by every world that casts.
@@ -1077,4 +1077,766 @@ fn dom_get_default_object() {
     })
     .run()
     .assert_same();
+}
+
+// ---- bgs_debris ---------------------------------------------------------------------------
+
+/// The debris world: a debris form with the vtable slots `Load` uses, a file, and the chunk
+/// reader over `chunks` (a `DATA` chunk's first byte a percentage, then a model name and a flag
+/// byte).
+fn debris_world(e: &mut Engine, record_type: u32, chunks: Vec<(u32, Vec<u8>)>) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let this = e.mem.alloc(0x30);
+    let vtable = e.mem.alloc(0x140);
+    for (slot, target) in [
+        (0x18u32, 0x0090_0000u32),
+        (0x134, 0x0090_0010),
+        (0xe0, 0x0090_0020),
+        (0x130, 0x0090_0030),
+    ] {
+        e.mem.set_u32(vtable + slot, target);
+    }
+    e.mem.set_u32(this, vtable);
+    for target in [0x0090_0000, 0x0090_0010, 0x0090_0020] {
+        e.register(target, |_, _| Ret::default());
+    }
+    e.register(0x0090_0030, |_, _| 0x6000u32.into_ret());
+    let file = e.mem.alloc(8);
+    let list = Rc::new(chunks);
+    let current = Rc::new(Cell::new(0usize));
+    e.register_double(0x0047_2660, move |_, _| record_type.into_ret());
+    let (l, c) = (list.clone(), current.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(c.get()).map_or(0, |chunk| chunk.0).into_ret()
+    });
+    let (l, c) = (list.clone(), current.clone());
+    e.register_double(0x0047_26f0, move |_, _| {
+        c.set(c.get() + 1);
+        u32::from(c.get() < l.len()).into_ret()
+    });
+    let (l, c) = (list.clone(), current.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[c.get()].1.len() as u32).into_ret()
+    });
+    let (l, c) = (list, current);
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[c.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0].max(1)).into_ret());
+    e.register(0x0040_1030, |_, _| Ret::default());
+    e.register(0x0044_a670, |e, a| {
+        (e.mem.cstr(a[0]).len() as u32).into_ret()
+    });
+    let entry = e.mem.alloc(0x10);
+    e.mem.set_u32(entry + 4, 0x5555);
+    e.register_double(0x004f_a500, move |_, _| entry.into_ret());
+    e.register(0x0048_9940, |_, _| Ret::default());
+    e.register(0x005b_5e40, |_, _| Ret::default());
+    e.register(0x0048_8fd0, |_, _| Ret::default());
+    e.register(0x0048_8ff0, |_, _| Ret::default());
+    e.register(0x0048_5110, |_, _| Ret::default());
+    e.register(0x0048_4ab0, |_, _| Ret::default());
+    e.register(0x0084_e3a0, |_, _| 0x0001_2345u32.into_ret());
+    (this, file)
+}
+
+#[test]
+fn debris_load() {
+    Diff::new(entry!(0x004f_9f10, bgs_debris::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[
+            0x0048_5110,
+            0x0048_4ab0,
+            0x0044_a670,
+            0x0040_1000,
+            0x0040_1030,
+            0x0084_e3a0,
+        ])
+        .inputs(&[Input::Of(&[0x51, 0x52])])
+        .setup(|e, case| {
+            let chunks = if case.word(0) == 0x52 {
+                vec![
+                    (0x4449_4445, b"Debris\0".to_vec()),
+                    (0x444e_424f, vec![0; 12]),
+                    (0x4154_4144, b"\x32a.nif\0\x07".to_vec()),
+                    (0x5444_4f4d, vec![1, 2]),
+                    (0x4154_4144, b"\x10b.nif\0".to_vec()),
+                    (0x4154_4144, vec![]),
+                ]
+            } else {
+                vec![]
+            };
+            let (this, file) = debris_world(e, case.word(0), chunks);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn debris_load_warns_without_last_data() {
+    Diff::new(entry!(0x004f_9f10, bgs_debris::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[
+            0x0048_5110,
+            0x0048_4ab0,
+            0x0044_a670,
+            0x0040_1000,
+            0x0040_1030,
+            0x0084_e3a0,
+        ])
+        .inputs(&[Input::Of(&[0x52])])
+        .setup(|e, _| {
+            let (this, file) = debris_world(
+                e,
+                0x52,
+                vec![(0x5444_4f4d, vec![1]), (0x4449_4445, b"Zone\0".to_vec())],
+            );
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- bgs_equip_type: GenerateDefaultMenuIcons ---------------------------------------------
+
+/// The menu icon world: the globals the function reads and writes, and the doubles of
+/// everything it calls. Ids below `found_below` already have an icon.
+fn menu_icon_world(e: &mut Engine, found_below: u32, guard: u32) {
+    e.map(0x011c_4000, 0x1000);
+    e.map(0x0118_6000, 0x1000);
+    e.map(0x011c_3000, 0x1000);
+    e.set_global(0x011c_4ba0, guard);
+    for equip_type in 0..14u32 {
+        e.mem
+            .set_u32(0x0118_69bc + equip_type * 4, 0x0a00_0000 + equip_type);
+    }
+    e.set_global(0x011c_3f2c, 0x0555_0000u32);
+    e.register(0x0044_a670, |_, _| 17u32.into_ret());
+    e.register_double(0x0048_39c0, move |_, a| {
+        if a[0] < found_below {
+            (0x0900_0000 + a[0]).into_ret()
+        } else {
+            0u32.into_ret()
+        }
+    });
+    e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+    e.register(0x0059_0210, |e, a| {
+        e.mem.set_u32(a[0], 0x0f01_2000);
+        a[0].into_ret()
+    });
+    e.put_vtable(0x0f01_2000, &[0; 0x4e]);
+    e.mem.set_u32(0x0f01_2128, 0x0f01_2228);
+    e.mem.set_u32(0x0f01_2134, 0x0f01_2234);
+    for addr in [
+        0x0f01_2228,
+        0x0f01_2234,
+        0x0040_6d30,
+        0x0040_6d50,
+        0x0048_9100,
+        0x0046_03b0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+}
+
+#[test]
+fn equip_type_generate_default_menu_icons() {
+    Diff::new(entry!(
+        0x0047_9570,
+        bgs_equip_type::generate_default_menu_icons()
+    ))
+    .goes_by_address(&[0x0044_a670, 0x0048_39c0, 0x0040_1000])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        menu_icon_world(e, 0x258 + 13, case.word(0));
+        vec![]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bgs_entry_point ----------------------------------------------------------------------
+
+/// The entry point table's word at entry 5, the function argument counts and the function
+/// table, as the translation's tests lay them out.
+const ENTRY_POINT_TABLE: u32 = 0x0119_6ee0;
+const FUNCTION_ARGUMENT_COUNTS: u32 = 0x0119_7400;
+const FUNCTION_TABLE: u32 = 0x0119_7390;
+
+#[test]
+fn entry_point_function_argument_count() {
+    Diff::new(entry!(
+        0x005e_5b30,
+        bgs_entry_point::function_argument_count(u32) -> u8
+    ))
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
+    .setup(|e, case| {
+        e.map(FUNCTION_ARGUMENT_COUNTS, 0x10);
+        e.mem.set_u8(FUNCTION_ARGUMENT_COUNTS, 4);
+        e.mem.set_u8(FUNCTION_ARGUMENT_COUNTS + 4, 1);
+        e.mem.set_u8(FUNCTION_ARGUMENT_COUNTS + 8, 0xff);
+        vec![case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entry_point_run_function() {
+    Diff::new(entry!(
+        0x005e_5b40,
+        bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0x10]),
+        Input::Of(&[0x20]),
+        Input::Of(&[0x1ff]),
+        Input::Of(&[0x40]),
+        Input::Of(&[0x50]),
+    ])
+    .setup(|e, case| {
+        e.map(FUNCTION_TABLE, 0x30);
+        e.mem.set_u32(FUNCTION_TABLE + 0xc, 0x0650_0000);
+        e.register(0x0650_0000, |_, _| Ret::default());
+        case.words()
+    })
+    .run()
+    .assert_same();
+}
+
+thread_local! {
+    static ENTRY_SITE_ASKED: std::cell::RefCell<Vec<Vec<u32>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static ENTRY_SITE_ANSWER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+fn entry_site_handler(_: &mut Engine, a: &[u32]) -> Option<u32> {
+    ENTRY_SITE_ASKED.with(|s| s.borrow_mut().push(a.to_vec()));
+    ENTRY_SITE_ANSWER.with(std::cell::Cell::get)
+}
+
+/// The world of `HandleEntryPoint`: entry point 5 with 2 filters and function type 1 of 1
+/// argument, a perk entry list for the actor, and the vtable slots' stand-ins.
+fn entry_point_world(e: &mut Engine, conditions: bool) -> u32 {
+    e.map(0x011d_ea3c, 4);
+    e.map(ENTRY_POINT_TABLE, 0x100);
+    e.mem.set_u32(ENTRY_POINT_TABLE + 0x50, 0x0105_0000);
+    e.mem.set_u8(ENTRY_POINT_TABLE + 0x54, 2);
+    e.mem.set_u8(ENTRY_POINT_TABLE + 0x5c, 1);
+    e.map(FUNCTION_ARGUMENT_COUNTS, 0x10);
+    e.mem.set_u8(FUNCTION_ARGUMENT_COUNTS + 4, 1);
+    e.map(FUNCTION_TABLE, 0x30);
+    e.mem.set_u32(FUNCTION_TABLE + 0x18, 0x0650_0000);
+    e.register_double(0x0650_0000, |e, a| {
+        assert_eq!(e.mem.u32(a[3]), 0x77);
+        Ret::default()
+    });
+    e.register(0x0068_15c0, |_, a| a[0].into_ret());
+    e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
+    e.register(0x0056_6950, |_, _| false.into_ret());
+    e.register(0x005b_5e40, |_, _| Ret::default());
+    let perk_vtable = e.mem.alloc(12);
+    for (slot, target) in [(0u32, 0x0650_0100u32), (4, 0x0650_0104), (8, 0x0650_0108)] {
+        e.mem.set_u32(perk_vtable + slot, target);
+    }
+    e.register_double(0x0650_0100, move |e, a| {
+        assert_eq!(a[1], 2);
+        assert_eq!(e.mem.u32(a[2] + 4), 0x66);
+        conditions.into_ret()
+    });
+    e.register(0x0650_0104, |_, _| 2u32.into_ret());
+    e.register(0x0650_0108, |_, _| 0x99u32.into_ret());
+    let perk = e.mem.alloc(4);
+    e.mem.set_u32(perk, perk_vtable);
+    let list = e.mem.alloc(8);
+    e.mem.set_u32(list, perk);
+    let actor_vtable = e.mem.alloc(0x4b0);
+    e.mem.set_u32(actor_vtable + 0x4ac, 0x0650_0200);
+    e.register_double(0x0650_0200, move |_, _| list.into_ret());
+    let actor = e.mem.alloc(4);
+    e.mem.set_u32(actor, actor_vtable);
+    actor
+}
+
+#[test]
+fn entry_point_handle_entry_point() {
+    use engine_core::abi::AbiFn;
+    Diff::new((
+        0x005e_58f0,
+        bgs_entry_point::handle_entry_point_words as AbiFn,
+    ))
+    .goes_by_address(&[0x0068_15c0, 0x0072_6070, 0x005e_5b30, 0x005e_5b40])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Of(&[0x77, 0])])
+    .setup(|e, case| {
+        let conditions = case.word(0) % 2 == 0;
+        let actor = entry_point_world(e, conditions);
+        match case.word(0) {
+            3 | 4 => {
+                // A teammate: the actor test passes. Case 4 has JIP's switch on with an
+                // answer, so the teammate's own entries are asked; case 3 has no answer.
+                e.register(0x0056_6950, |_, _| true.into_ret());
+                let player = e.mem.alloc(4);
+                let vtable = e.mem.u32(actor);
+                e.mem.set_u32(player, vtable);
+                e.set_global(0x011d_ea3c, player);
+                if case.word(0) == 4 {
+                    e.on_site_for_test(0x005e_592f, entry_site_handler);
+                    ENTRY_SITE_ASKED.with(|s| s.borrow_mut().clear());
+                    ENTRY_SITE_ANSWER.with(|c| c.set(Some(1)));
+                    e.set_jip_patches(engine_core::extend::jip_patches::NPC_PERKS);
+                }
+            }
+            _ => {}
+        }
+        vec![5, actor, 0x66, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- bgs_constructible_object --------------------------------------------------------------
+
+/// An object of 0xc0 bytes with a vtable whose every slot is the name stand-in `0x7777`.
+fn co_object(e: &mut Engine) -> u32 {
+    e.put_vtable(0x0170_0000, &[0x0000_3000; 0x50]);
+    e.register(0x0000_3000, |_, _| 0x7777u32.into_ret());
+    let this = e.mem.alloc(0xc0);
+    e.mem.set_u32(this, 0x0170_0000);
+    this
+}
+
+/// The world of `InitItem`: the form id resolution's doubles. `skip` makes the form skip it,
+/// `found` is what the cast adds to a found form (0: nothing is found).
+fn co_init_world(e: &mut Engine, skip: bool, found: u32) {
+    e.register_double(0x0040_13e0, move |_, _| u32::from(skip).into_ret());
+    e.register(0x0051_a9a0, |_, _| Ret::default());
+    e.register(0x0048_4e60, |_, _| 0x55u32.into_ret());
+    e.register(0x0048_5d50, |e, a| {
+        let id = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], id | 0x0200_0000);
+        Ret::default()
+    });
+    e.register(0x0048_39c0, |_, a| (a[0] ^ 0x0200_0000).into_ret());
+    e.register_double(0x00ec_43fb, move |_, a| {
+        if found != 0 { a[0] + found } else { 0 }.into_ret()
+    });
+    e.register(0x0084_e3a0, |_, _| 0x1234u32.into_ret());
+    e.register(0x005b_5e40, |_, _| Ret::default());
+    e.register(0x0048_4ab0, |_, _| Ret::default());
+}
+
+#[test]
+fn constructible_object_init_item() {
+    Diff::new(entry!(
+        0x004f_95a0,
+        bgs_constructible_object::init_item(Ptr)
+    ))
+    .goes_by_address(&[
+        0x0048_4e60,
+        0x0048_5d50,
+        0x0048_39c0,
+        0x0084_e3a0,
+        0x0048_4ab0,
+    ])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 0x10]),
+        Input::Of(&[0, 0x41]),
+        Input::Of(&[0, 0x42]),
+    ])
+    .setup(|e, case| {
+        co_init_world(e, case.word(0) != 0, case.word(1));
+        let this = co_object(e);
+        e.mem.set_u32(this + 0xac, case.word(2));
+        e.mem.set_u32(this + 0xb0, case.word(3));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The record world of `Load`: a file whose chunks are read in order, and an object with the
+/// vtable slots `Load` calls.
+fn co_load_world(e: &mut Engine, chunks: &[(u32, &[u8])]) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let this = co_object(e);
+    let file = e.mem.alloc(0x40);
+    let list: Vec<(u32, Vec<u8>)> = chunks.iter().map(|(s, d)| (*s, d.to_vec())).collect();
+    let list = Rc::new(list);
+    let position = Rc::new(Cell::new(0usize));
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(p.get()).map_or(0, |c| c.0).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26f0, move |_, _| {
+        p.set(p.get() + 1);
+        u32::from(p.get() < l.len()).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[p.get()].1.len() as u32).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (l, p) = (list, position);
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = 4.min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    e.register(0x0040_3570, |_, _| 0x1_0005u32.into_ret());
+    for addr in [
+        0x0048_7050,
+        0x0048_92d0,
+        0x0048_a7b0,
+        0x0048_e3d0,
+        0x0047_a290,
+        0x006e_cd40,
+        0x0048_cd90,
+        0x0047_81e0,
+        0x0048_61f0,
+        0x0048_5110,
+        0x0048_4ab0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    (this, file)
+}
+
+#[test]
+fn constructible_object_load() {
+    let chunks: &[(u32, &[u8])] = &[
+        (0x4449_4445, b"Editor\0"),
+        (0x4154_4144, &[0; 4]),
+        (0x444e_424f, &[0; 12]),
+        (0x4c4c_5546, b"Name\0"),
+        (0x4c44_4f4d, b"m\0"),
+        (0x5444_4f4d, &[0; 4]),
+        (0x5344_4f4d, &[1, 2, 3]),
+        (0x4e4f_4349, &[0; 4]),
+        (0x4f43_494d, &[0; 4]),
+        (0x4952_4353, &[0x34, 0x12, 0, 0]),
+        (0x5453_4544, &[0; 4]),
+        (0x4454_5344, &[0; 4]),
+        (0x4d41_4e52, &[0x11, 0, 0, 0]),
+        (0x4d41_4e43, &[0x22, 0, 0, 0]),
+        (0x5858_5858, &[0; 4]),
+    ];
+    Diff::new(entry!(
+        0x004f_96f0,
+        bgs_constructible_object::load(Ptr, Ptr) -> bool
+    ))
+    .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        let (this, file) = co_load_world(e, chunks);
+        vec![this, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn constructible_object_load_of_a_null_object() {
+    Diff::new(entry!(
+        0x004f_96f0,
+        bgs_constructible_object::load(Ptr, Ptr) -> bool
+    ))
+    .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        let (_, file) = co_load_world(
+            e,
+            &[
+                (0x4c4c_5546, &[0]),
+                (0x4c44_4f4d, &[0]),
+                (0x5453_4544, &[0]),
+            ],
+        );
+        vec![0, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn constructible_object_save() {
+    Diff::new(entry!(0x004f_9a90, bgs_constructible_object::save(Ptr)))
+        .goes_by_address(&[0x0048_55a0, 0x0048_5680, 0x0048_5910, 0x0084_e3a0])
+        .inputs(&[Input::Of(&[0]), Input::Flag])
+        .setup(|e, case| {
+            for addr in [
+                0x0048_55a0,
+                0x0048_5680,
+                0x0048_5910,
+                0x0048_7010,
+                0x0048_a520,
+                0x0048_e370,
+                0x0047_a240,
+                0x0048_cca0,
+                0x0047_7f20,
+                0x0048_5e00,
+            ] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(0x0084_e3a0, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+            let this = co_object(e);
+            if case.word(1) != 0 {
+                for offset in [0xacu32, 0xb0] {
+                    let form = e.mem.alloc(0x10);
+                    e.mem.set_u32(form + 0xc, 0x9000 + offset);
+                    e.mem.set_u32(this + offset, form);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- bgs_head_part ------------------------------------------------------------------------
+
+const HP_VTABLE: u32 = 0x0200_0000;
+const HP_SET_EDITOR_ID: u32 = 0x0300_0000;
+const HP_LOAD_BOUNDS: u32 = 0x0300_0010;
+const HP_NAME: u32 = 0x0300_0020;
+
+/// A head part of 0x50 bytes whose vtable answers the editor id, bounds and name slots.
+fn hp_part(e: &mut Engine) -> u32 {
+    e.map(HP_VTABLE, 0x200);
+    e.mem.set_u32(HP_VTABLE + 0x134, HP_SET_EDITOR_ID);
+    e.mem.set_u32(HP_VTABLE + 0xe0, HP_LOAD_BOUNDS);
+    e.mem.set_u32(HP_VTABLE + 0x130, HP_NAME);
+    e.register(HP_SET_EDITOR_ID, |_, _| Ret::default());
+    e.register(HP_LOAD_BOUNDS, |_, _| Ret::default());
+    e.register(HP_NAME, |_, _| 0x0aaeu32.into_ret());
+    let part = e.mem.alloc(0x50);
+    e.mem.set_u32(part, HP_VTABLE);
+    part
+}
+
+#[test]
+fn head_part_add_extra_part() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let added: Rc<RefCell<Vec<(u32, u32)>>> = Rc::new(RefCell::new(vec![]));
+    let seen = added.clone();
+    Diff::new(entry!(0x005e_7790, bgs_head_part::add_extra_part(Ptr, u32)))
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x77])])
+        .setup(move |e, case| {
+            let sink = seen.clone();
+            e.register_double(0x005a_e3d0, move |e, a| {
+                sink.borrow_mut().push((a[0], e.mem.u32(a[1])));
+                Ret::default()
+            });
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The load world: a head part, a file, and the chunk reader over `chunks`.
+fn hp_load_world(e: &mut Engine, form_type: u32, chunks: &[(u32, &[u8])]) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let part = hp_part(e);
+    let file = e.mem.alloc(0x300);
+    let list: Vec<(u32, Vec<u8>)> = chunks.iter().map(|(s, d)| (*s, d.to_vec())).collect();
+    let list = Rc::new(list);
+    let position = Rc::new(Cell::new(0usize));
+    e.register_double(0x0047_2660, move |_, _| form_type.into_ret());
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(p.get()).map_or(0, |c| c.0).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[p.get()].1.len() as u32).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = 4.min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (_, p) = (list, position);
+    e.register_double(0x0047_26f0, move |_, _| {
+        p.set(p.get() + 1);
+        u32::from(p.get() < 0x100).into_ret()
+    });
+    e.register(0x0040_3570, |_, _| 0x1_0005u32.into_ret());
+    for addr in [
+        0x0048_5110,
+        0x0048_92d0,
+        0x0048_a7b0,
+        0x0048_7050,
+        0x005a_e3d0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    (part, file)
+}
+
+#[test]
+fn head_part_load() {
+    let chunks: &[(u32, &[u8])] = &[
+        (0x4449_4445, b"HairA\0"),
+        (0x444e_424f, &[0; 12]),
+        (0x4c4c_5546, b"x\0"),
+        (0x4c44_4f4d, b"m\0"),
+        (0x4444_4f4d, &[0; 4]),
+        (0x4453_4f4d, &[0; 4]),
+        (0x5444_4f4d, &[0; 4]),
+        (0x5344_4f4d, &[1, 2, 3]),
+        (0x4154_4144, &[9]),
+        (0x4d41_4e48, &[0x34, 0x12, 0, 0]),
+    ];
+    Diff::new(entry!(0x005e_7530, bgs_head_part::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0048_5110, 0x005e_7790])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[8, 9])])
+        .setup(move |e, case| {
+            let chunks = if case.word(1) == 9 && case.word(0) == 0 {
+                chunks
+            } else if case.word(1) == 9 {
+                &[(0x4c4c_5546u32, &[0u8][..]), (0x4c44_4f4d, &[0])][..]
+            } else {
+                &[]
+            };
+            let (part, file) = hp_load_world(e, case.word(1), chunks);
+            vec![if case.word(0) == 0 { part } else { 0 }, file]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The world of `InitItem`: a head part and the list of extra-part ids.
+fn hp_init_world(e: &mut Engine, ids: &[u32]) -> (u32, Vec<u32>) {
+    let part = hp_part(e);
+    let mut nodes = vec![];
+    let mut next = 0;
+    for &id in ids.iter().rev() {
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, id);
+        e.mem.set_u32(node + 4, next);
+        next = node;
+        nodes.insert(0, node);
+    }
+    e.register(0x0040_13e0, |_, _| 0u32.into_ret());
+    e.register(0x0048_aa80, |_, _| Ret::default());
+    e.register_double(0x0062_4700, move |_, _| next.into_ret());
+    e.register(0x0082_56d0, |_, _| 0u32.into_ret());
+    e.register(0x0068_15c0, |_, a| a[0].into_ret());
+    e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
+    e.register(0x0048_4e60, |_, _| 0x0f11eu32.into_ret());
+    e.register(0x0048_5d50, |e, a| {
+        let id = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], id | 0x0100_0000);
+        Ret::default()
+    });
+    e.register(0x0048_39c0, |_, a| a[0].into_ret());
+    // Ids with bit 0x10 set are missing.
+    e.register(0x00ec_43fb, |_, a| {
+        if a[0] & 0x10 != 0 { 0 } else { a[0] + 1 }.into_ret()
+    });
+    e.register(0x0084_e3a0, |_, _| 0x0abcu32.into_ret());
+    e.register(0x0090_5330, |e, a| {
+        let next = e.mem.u32(a[0] + 4);
+        let after = e.mem.u32(next + 4);
+        e.mem.set_u32(a[0] + 4, after);
+        Ret::default()
+    });
+    e.register(0x0072_6c60, |e, a| {
+        let value = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], value);
+        Ret::default()
+    });
+    for addr in [0x005b_5e40, 0x0063_f7b0, 0x0048_4ab0] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    (part, nodes)
+}
+
+#[test]
+fn head_part_init_item() {
+    Diff::new(entry!(0x005e_77b0, bgs_head_part::init_item(Ptr)))
+        .goes_by_address(&[
+            0x0082_56d0,
+            0x0068_15c0,
+            0x0048_4e60,
+            0x0048_5d50,
+            0x0048_39c0,
+            0x0084_e3a0,
+            0x0072_6070,
+            0x0048_4ab0,
+        ])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let (part, _) = hp_init_world(e, &[0x1, 0x12, 0x3]);
+            vec![part]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn head_part_save() {
+    Diff::new(entry!(0x005e_7480, bgs_head_part::save(Ptr)))
+        .goes_by_address(&[
+            0x0048_55a0,
+            0x0048_58f0,
+            0x0048_5910,
+            0x0048_5680,
+            0x0082_56d0,
+            0x0068_15c0,
+            0x0072_6070,
+            0x0084_e3a0,
+        ])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            for addr in [
+                0x0048_55a0,
+                0x0048_7010,
+                0x0048_a520,
+                0x0048_58f0,
+                0x0048_5910,
+                0x0048_5680,
+            ] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(0x0062_4700, |_, a| (a[0] + 0x48).into_ret());
+            e.register(0x0082_56d0, |e, a| (e.mem.u32(a[0]) == 0).into_ret());
+            e.register(0x0068_15c0, |_, a| a[0].into_ret());
+            e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
+            e.register(0x0084_e3a0, |_, a| (a[0] | 0x0100_0000).into_ret());
+            let this = e.mem.alloc(0x60);
+            e.mem.set_u8(this + 0x44, 0x83);
+            let next = e.mem.alloc(8);
+            e.mem.set_u32(next, 0x22);
+            e.mem.set_u32(this + 0x48, 0x11);
+            e.mem.set_u32(this + 0x4c, next);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }

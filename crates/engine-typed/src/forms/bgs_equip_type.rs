@@ -8,7 +8,8 @@
 //!
 //! No floats.
 
-use super::{tesform, FAMILY};
+use super::{debug_string, tesform, FAMILY};
+use crate::crt;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
@@ -19,6 +20,9 @@ const CHUNK_ETYP: u32 = 0x5059_5445;
 /// The `BaseFormComponent` and `BGSEquipType` type descriptors (`01183040`, `01183290`).
 const TYPE_BASE_FORM_COMPONENT: u32 = 0x0118_3040;
 const TYPE_BGS_EQUIP_TYPE: u32 = 0x0118_3290;
+/// `.?AVTESForm@@` and `.?AVBGSMenuIcon@@`.
+const TYPE_TES_FORM: u32 = 0x0118_3028;
+const TYPE_MENU_ICON: u32 = 0x0118_63f0;
 /// `__RTDynamicCast` (`00ec43fb`, `cdecl`, five words).
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 /// `006ecd40` (`ECX` = object, `RET 4`): stores its argument at +4.
@@ -29,6 +33,27 @@ const EMPTY_STRING: u32 = 0x0101_1584;
 /// The table of default menu icons (`011c4b54`) and its length.
 const DEFAULT_MENU_ICONS: u32 = 0x011c_4b54;
 const EQUIP_TYPE_COUNT: i32 = 14;
+/// The menu icon name's static (`011c4ba0`), its length (`011c4b9c`) and the three strings.
+const NAME_GUARD: u32 = 0x011c_4ba0;
+const NAME_LENGTH: u32 = 0x011c_4b9c;
+const MENU_ICON_PREFIX: u32 = 0x0101_aa48;
+const ICON_PATH_PREFIX: u32 = 0x0101_aa2c;
+const ICON_PATH_SUFFIX: u32 = 0x0101_aa24;
+/// The fourteen equip type names (`011869bc`).
+const EQUIP_TYPE_NAMES: u32 = 0x0118_69bc;
+/// The first equip type menu icon's form id (0x258, one per type after it).
+const FIRST_ICON_ID: u32 = 0x258;
+/// `BGSMenuIcon::BGSMenuIcon` (`00590210`).
+const MENU_ICON_CTOR: u32 = 0x0059_0210;
+/// `strcpy_s` and `strcat_s` (cdecl: destination, size, source).
+const STRCPY_S: u32 = 0x0040_6d30;
+const STRCAT_S: u32 = 0x0040_6d50;
+/// `TESSoundFile::SetSoundFile`'s body (`00489100`): copies a C string into the `BSStringT` at
+/// `this + 4`.
+const SET_STRING: u32 = 0x0048_9100;
+/// The data handler (`011c3f2c`) and its `AddFormToDataHandler` (`004603b0`).
+const DATA_HANDLER: u32 = 0x011c_3f2c;
+const ADD_FORM_TO_DATA_HANDLER: u32 = 0x0046_03b0;
 
 /// `other` cast from `BaseFormComponent` to `BGSEquipType`, 0 when it is not one.
 fn cast_to_equip_type(e: &mut Engine, other: u32) -> u32 {
@@ -132,4 +157,64 @@ pub fn get_equip_type_icon_filename(e: &mut Engine, equip_type: i32) -> u32 {
         return EMPTY_STRING;
     }
     e.call(STRING_TEXT, &args![icon + 0x18]).u32()
+}
+
+// Typed from 00479570
+/// `BGSEquipType::GenerateDefaultMenuIcons`, no words: the first time (bit 0 of `011c4ba0`) the
+/// length of `"MenuIconEquipType"` is kept in `011c4b9c`; then for each of the fourteen equip
+/// types the menu icon form `0x258 + type` is looked up and cast to `BGSMenuIcon`. A missing
+/// one is made (0x24 bytes and its constructor, null when the allocation fails) with that form
+/// id (slot +0x128 with 1), the editor id `"MenuIconEquipType"` + the type's name (slot
+/// +0x134), the texture `"TypeIcons\hot_keys_icon_"` + name + `".dds"` (`00489100` on +0x18),
+/// built in a 0x104-byte stack buffer, and is filed in the data handler. The icon (found or
+/// made) is kept in `011c4b54 + type * 4`.
+pub fn generate_default_menu_icons(e: &mut Engine) {
+    let guard = e.global::<u32>(NAME_GUARD);
+    if guard & 1 == 0 {
+        e.set_global(NAME_GUARD, guard | 1);
+        let length = typed_call!(
+            FAMILY,
+            0x0044_a670,
+            debug_string::text_length(e, MENU_ICON_PREFIX)
+        );
+        e.set_global(NAME_LENGTH, length);
+    }
+    e.with_stack(0x104, |e, name| {
+        for equip_type in 0..EQUIP_TYPE_COUNT as u32 {
+            let id = equip_type + FIRST_ICON_ID;
+            let form = typed_call!(FAMILY, 0x0048_39c0, tesform::form_by_id(e, id));
+            let mut icon = e
+                .call(
+                    DYNAMIC_CAST,
+                    &args![form, 0u32, TYPE_TES_FORM, TYPE_MENU_ICON, 0u32],
+                )
+                .u32();
+            if icon == 0 {
+                let block = typed_call!(
+                    crate::crt::FAMILY,
+                    0x0040_1000,
+                    crt::crt_a::operator_new(e, 0x24)
+                )
+                .addr();
+                icon = if block != 0 {
+                    e.call(MENU_ICON_CTOR, &args![block]).u32()
+                } else {
+                    0
+                };
+                e.vcall(icon, 0x128, &args![id, 1u32]);
+                let type_name = e.global::<u32>(EQUIP_TYPE_NAMES + equip_type * 4);
+                e.call(STRCPY_S, &args![name, 0x104u32, MENU_ICON_PREFIX]);
+                e.call(STRCAT_S, &args![name, 0x104u32, type_name]);
+                e.vcall(icon, 0x134, &args![name]);
+                e.call(STRCPY_S, &args![name, 0x104u32, ICON_PATH_PREFIX]);
+                let type_name = e.global::<u32>(EQUIP_TYPE_NAMES + equip_type * 4);
+                e.call(STRCAT_S, &args![name, 0x104u32, type_name]);
+                e.call(STRCAT_S, &args![name, 0x104u32, ICON_PATH_SUFFIX]);
+                e.call(SET_STRING, &args![icon + 0x18, name]);
+                let data_handler = e.global::<u32>(DATA_HANDLER);
+                e.call(ADD_FORM_TO_DATA_HANDLER, &args![data_handler, icon]);
+            }
+            e.set_global(DEFAULT_MENU_ICONS + equip_type * 4, icon);
+        }
+    });
 }
