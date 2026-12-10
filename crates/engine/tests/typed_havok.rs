@@ -22,7 +22,7 @@ use engine_typed::havok::{
     hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
     hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
     keyframe, maths, mopp, motion, objects, ragdoll, raycast_jobs, rigid_body, shapes, solver,
-    world,
+    viewers, world,
 };
 use std::cell::Cell;
 
@@ -4530,6 +4530,9 @@ fn warp_body(e: &mut Engine, real: bool) -> u32 {
     let slots: &[(u32, u32)] = if real { &[(0x38, 0x00c8_63e0)] } else { &[] };
     let vt = vtable(e, slots);
     e.mem.set_u32(body + 0xe0, vt);
+    // No world: the warped-body update after the motion call returns at once (it is native
+    // now, so it can't be a stand-in here).
+    e.mem.set_u32(body + 8, 0);
     body
 }
 
@@ -4545,7 +4548,6 @@ fn havok_body_set_position_and_rotation() {
     .setup(|e, c| {
         world(e);
         e.register(0x00cf_1f80, words_slot);
-        e.register(0x00ca_8700, words_slot);
         e.register(VT_FN + 0x38, any_slot);
         let body = warp_body(e, c.word(0) == 1);
         vec![body, 0x0bad_000b, 0x0bad_000c]
@@ -4563,10 +4565,10 @@ fn havok_set_pos_rot() {
         .setup(|e, c| {
             world(e);
             e.register(0x00cf_1f80, words_slot);
-            e.register(0x00ca_8700, words_slot);
             e.register(VT_FN + 0x38, any_slot);
             let body = warp_body(e, c.word(1) == 1);
-            e.mem.set_u32(body + 8, 0x0bad_000d);
+            // The world the setter asks for: zero stops the warped-body update at once.
+            e.mem.set_u32(body + 8, 0);
             let this = match c.word(0) {
                 2 => block(e, 0x10, &[0x5555_5555, 0, body, 0]),
                 1 => block(e, 0x10, &[0; 4]),
@@ -17521,4 +17523,527 @@ fn havok_rigid_body_clone() {
         })
         .run()
         .assert_same();
+}
+
+// ---- The viewers (`viewers`) ----
+
+/// A world with listener arrays with room, islands holding entities, and the doubles the
+/// viewers' walks call.
+fn viewer_world(e: &mut Engine) -> (u32, u32) {
+    e.map(LOG, 0x4000);
+    e.map(0x0126_8000, 0x1000);
+    e.mem.set_u32(0x0126_8108, 7);
+    let allocator_table = e.mem.alloc(0x40);
+    e.mem.set_u32(allocator_table + 0x14, 0x0087_0014);
+    e.mem.set_u32(allocator_table + 0xc, 0x0087_000c);
+    e.mem.set_u32(allocator_table + 0x10, 0x0087_0010);
+    e.register_double(0x0087_0010, |_, _| Ret::default());
+    let allocator = e.mem.alloc(0x10);
+    e.mem.set_u32(allocator, allocator_table);
+    let router = e.mem.alloc(0x20);
+    e.mem.set_u32(router + 0x10, allocator);
+    e.mem.set_u32(LOG + 0x3f00, router);
+    e.mem.set_u32(0x0126_835c, 9);
+    let granted = e.mem.alloc(0x400);
+    e.register_double(0x0087_0014, move |e, a| {
+        let request = a[3];
+        let bytes = e.mem.u32(request);
+        e.mem.set_u32(request, bytes);
+        ret(granted)
+    });
+    e.register_double(0x0087_000c, move |e, a| {
+        let request = a[1];
+        let bytes = e.mem.u32(request);
+        e.mem.set_u32(request, bytes);
+        ret(granted)
+    });
+    e.register_double(0x00fd_f044, move |e, a| {
+        let answer = match a[0] {
+            7 => e.mem.u32(LOG + 0x3f00),
+            9 => LOG + 0x3f40,
+            _ => 0,
+        };
+        ret(answer)
+    });
+    let world = block(e, 0x400, &[0; 0x100]);
+    for array_offset in [0x128u32, 0x164] {
+        let listeners = e.mem.alloc(0x10);
+        e.mem.set_u32(world + array_offset, listeners);
+        e.mem.set_u32(world + array_offset + 4, 0);
+        e.mem.set_u32(world + array_offset + 8, 4);
+    }
+    for (array, count) in [(0x28u32, 0x2cu32), (0x34, 0x38)] {
+        let islands = e.mem.alloc(0x40);
+        e.mem.set_u32(world + array, islands);
+        e.mem.set_u32(world + count, 2);
+        for index in 0..2u32 {
+            let island = e.mem.alloc(0x60);
+            let entities = e.mem.alloc(0x40);
+            e.mem.set_u32(island + 0x48, entities);
+            e.mem.set_u32(island + 0x4c, 2);
+            for entity in 0..2u32 {
+                e.mem
+                    .set_u32(entities + 4 * entity, 0x100 + 0x10 * index + entity);
+            }
+            e.mem.set_u32(islands + 4 * index, island);
+        }
+    }
+    let fixed = e.mem.alloc(0x60);
+    let entities = e.mem.alloc(0x40);
+    e.mem.set_u32(fixed + 0x48, entities);
+    e.mem.set_u32(fixed + 0x4c, 1);
+    e.mem.set_u32(entities, 0x333);
+    e.mem.set_u32(world + 0x20, fixed);
+    // The viewer: its entity listener's slots 4 and 8 are doubles.
+    let this = block(e, 0x80, &[0; 0x20]);
+    let listener = e.mem.alloc(0x40);
+    e.mem.set_u32(this + 0x28, listener);
+    for slot in [4u32, 8] {
+        e.mem.set_u32(listener + slot, 0x0074_0000 + slot);
+        e.register_double(0x0074_0000 + slot, |_, _| Ret::default());
+    }
+    (this, world)
+}
+
+#[test]
+fn havok_viewers_world_walks() {
+    Diff::new(entry!(0x00d6_9b20, viewers::world_removal(Ptr, Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            vec![this, world]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_9c10, viewers::world_addition(Ptr, Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            vec![this, world]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_9fa0, viewers::removal_thunk(Ptr, Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x00d6_9b20])
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            vec![this + 0x20, world]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_9fb0, viewers::addition_thunk(Ptr, Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x00d6_9c10])
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            vec![this + 0x20, world]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_viewers_add_to_every_world() {
+    Diff::new(entry!(0x00d6_9f60, viewers::add_to_every_world(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x00d6_9c10])
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            let context = e.mem.alloc(0x80);
+            let worlds = e.mem.alloc(0x10);
+            e.mem.set_u32(worlds, world);
+            e.mem.set_u32(worlds + 4, world);
+            e.mem.set_u32(context + 0x6c, worlds);
+            e.mem.set_u32(context + 0x70, 2);
+            e.mem.set_u32(this + 0x24, context);
+            vec![this + 8]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_viewers_array_first_and_append() {
+    // The value removed or appended; the array's size and capacity.
+    Diff::new(entry!(0x00d6_9fc0, viewers::array_remove_first(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0x11, 0x12, 0x99]), Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            let data = block(e, 0x10, &[0x11, 0x22, 0x33, 0x44]);
+            let this = block(e, 0x20, &[0, 0, data, c.word(1), 8, 0]);
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_a000, viewers::array_append(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0x55, 0x66]), Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            let data = block(e, 0x10, &[0x11, 0x22, 0x33, 0x44]);
+            let capacity = c.word(1);
+            let this = block(e, 0x20, &[0, 0, data, 2, capacity | 0x8000_0000, 0]);
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            e.map(0x0126_8000, 0x1000);
+            e.map(LOG, 0x4000);
+            e.mem.set_u32(0x0126_8108, 7);
+            let allocator_table = e.mem.alloc(0x40);
+            e.mem.set_u32(allocator_table + 0x14, 0x0086_0014);
+            e.mem.set_u32(allocator_table + 0xc, 0x0086_000c);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, allocator_table);
+            let router_block = e.mem.alloc(0x20);
+            e.mem.set_u32(router_block + 0x10, allocator);
+            e.mem.set_u32(LOG + 0x3f00, router_block);
+            let granted = e.mem.alloc(0x200);
+            e.register_double(0x0086_0014, move |e, a| {
+                let request = a[3];
+                let bytes = e.mem.u32(request);
+                e.mem.set_u32(request, bytes);
+                ret(granted)
+            });
+            e.register_double(0x0086_000c, move |e, a| {
+                let request = a[1];
+                let bytes = e.mem.u32(request);
+                e.mem.set_u32(request, bytes);
+                ret(granted)
+            });
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_viewers_construct_and_destruct() {
+    Diff::new(entry!(0x00d6_a040, viewers::viewer_construct(Ptr, u32) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            e.register_double(0x00dd_ccb0, |_, _| Ret::default());
+            vec![block(e, 0x80, &[0xcdcd_cdcd; 0x20]), c.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_a0a0, viewers::viewer_destruct(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x00d6_9b20])
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            let (this, world) = viewer_world(e);
+            let context = e.mem.alloc(0x80);
+            let worlds = e.mem.alloc(0x10);
+            e.mem.set_u32(worlds, world);
+            e.mem.set_u32(context + 0x6c, worlds);
+            e.mem.set_u32(context + 0x70, 1);
+            e.mem.set_u32(this + 0x24, c.word(1) * context);
+            e.mem.set_u32(this + 0x30, 0x7000);
+            e.mem.set_u32(this + 0x34, 3);
+            e.mem.set_u32(this + 0x38, c.word(1) * 0x4000_0005);
+            e.register_double(0x00dd_cc60, |_, _| Ret::default());
+            // The entity listener vtable the destructor stores, and slot 8 the walk calls.
+            e.map(0x010d_2000, 0x1000);
+            e.mem.set_u32(0x010d_225c + 8, 0x0088_0008);
+            e.register_double(0x0088_0008, |_, _| Ret::default());
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            e.mem.set_u32(0x0126_8108, 7);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havokers_viewers_register_and_create() {
+    Diff::new(entry!(
+        0x00d6_a180,
+        viewers::centre_of_mass_register_viewer()
+    ))
+    .hk()
+    .setup(|e, _c| {
+        e.map(0x0126_8000, 0x2000);
+        e.set_global(0x0126_9cd0, 0xfac0u32);
+        e.register_double(0x00dd_9380, |_, _| ret(0x4a));
+        vec![]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00d6_78c0, viewers::inertia_register_viewer()))
+        .hk()
+        .setup(|e, _c| {
+            e.map(0x0126_8000, 0x2000);
+            e.set_global(0x0126_9cd0, 0xfac0u32);
+            e.register_double(0x00dd_9380, |_, _| ret(0x4b));
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_a140, viewers::centre_of_mass_creator(u32) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0x1234])])
+        .setup(|e, _c| {
+            // The real constructor, whose base call is a double.
+            e.register_double(0x00dd_ccb0, |_, a| ret(a[0]));
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 4, 0x0080_0004);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, table);
+            let router_block = e.mem.alloc(0x20);
+            e.mem.set_u32(router_block + 0x10, allocator);
+            e.map(LOG, 0x4000);
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(LOG + 0x3f00, router_block);
+            e.mem.set_u32(0x0126_8108, 7);
+            e.mem.set_u32(LOG, 0);
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            e.register_double(0x0080_0004, |e, a| {
+                let block_at = e.mem.alloc(a[1]);
+                ret(block_at)
+            });
+            vec![0x1234]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d6_7880, viewers::inertia_creator(u32) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0x1234])])
+        .setup(|e, _c| {
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 4, 0x0080_0004);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, table);
+            let router_block = e.mem.alloc(0x20);
+            e.mem.set_u32(router_block + 0x10, allocator);
+            e.map(LOG, 0x4000);
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(LOG + 0x3f00, router_block);
+            e.mem.set_u32(0x0126_8108, 7);
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            e.register_double(0x0080_0004, |e, a| {
+                let block_at = e.mem.alloc(a[1]);
+                ret(block_at)
+            });
+            e.register_double(0x00d6_71f0, |_, a| ret(a[0]));
+            vec![0x1234]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_viewers_centre_of_mass_callback() {
+    Diff::new(entry!(
+        0x00d6_9d00,
+        viewers::post_simulation_callback(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1, 2])])
+    .setup(|e, c| {
+        e.map(0x011b_3000, 0x1000);
+        e.map(0x011b_6000, 0x1000);
+        e.map(0x0101_1000, 0x1000);
+        e.set_global(0x0101_1d78, 0.0f32);
+        e.set_global(0x011b_6194, 2.0f32);
+        e.map(0x0126_9000, 0x1000);
+        e.set_global(0x0126_9020, 0x77u32);
+        e.map(0x0126_8000, 0x1000);
+        e.mem.set_u32(0x0126_835c, 9);
+        e.map(LOG, 0x4000);
+        e.register_double(0x00fd_f044, move |e, a| {
+            let answer = match a[0] {
+                9 => LOG + 0x3f40,
+                _ => 0,
+            };
+            ret(answer)
+        });
+        let body = block(e, 0x400, &[0; 0x100]);
+        for k in 0..4u32 {
+            e.mem.set_f32(body + 0x140 + 4 * k, 1.0 + k as f32);
+        }
+        for (base, value) in [(0xf0u32, 10.0f32), (0x100, 20.0), (0x110, 30.0)] {
+            for k in 0..4u32 {
+                e.mem.set_f32(body + base + 4 * k, value + k as f32);
+            }
+        }
+        let array = e.mem.alloc(0x10);
+        e.mem.set_u32(array, body);
+        let block_at = e.mem.alloc(0x60);
+        let this = block_at + 0x20;
+        let handler_vtable = e.mem.alloc(0x40);
+        e.mem.set_u32(handler_vtable + 0x24, 0x0081_0024);
+        e.register_double(0x0081_0024, |_, _| Ret::default());
+        let handler = e.mem.alloc(0x10);
+        e.mem.set_u32(handler, handler_vtable);
+        e.mem.set_u32(this - 0x14, handler);
+        e.mem.set_u32(this + 4, array);
+        e.mem.set_u32(this + 8, 1);
+        let mass = match c.word(1) {
+            0 => 2.0,
+            1 => 0.0,
+            _ => f64::NAN,
+        };
+        e.register_double(0x00c8_6430, move |_, _| ret_f(mass));
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_viewers_inertia_callback() {
+    // The number of bodies (the two below) and their masses.
+    Diff::new(entry!(
+        0x00d6_7340,
+        viewers::inertia_post_simulation_callback(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[1, 0, 2])])
+    .setup(|e, c| {
+        for page in [
+            0x0101_1000,
+            0x0101_6000,
+            0x0103_4000,
+            0x0103_5000,
+            0x010d_0000,
+            0x0126_8000,
+        ] {
+            e.map(page, 0x1000);
+        }
+        e.set_global(0x0103_4208, 6.0f64);
+        e.set_global(0x0103_5710, 12.0f64);
+        e.set_global(0x010d_0f68, f64::from(1.01f32));
+        e.set_global(0x0101_1588, 0.5f64);
+        e.set_global(0x0101_1d78, 0.0f32);
+        e.set_global(0x0126_8ffc, 0x66u32);
+        e.map(LOG, 0x4000);
+        e.mem.set_u32(0x0126_8108, 7);
+        e.mem.set_u32(0x0126_835c, 9);
+        let allocator_table = e.mem.alloc(0x40);
+        e.mem.set_u32(allocator_table + 0x14, 0x0082_0014);
+        e.mem.set_u32(allocator_table + 0xc, 0x0082_000c);
+        e.mem.set_u32(allocator_table + 0x10, 0x0082_0010);
+        e.register_double(0x0082_0010, |_, _| Ret::default());
+        let allocator = e.mem.alloc(0x10);
+        e.mem.set_u32(allocator, allocator_table);
+        let router_block = e.mem.alloc(0x20);
+        e.mem.set_u32(router_block + 0x10, allocator);
+        e.mem.set_u32(LOG + 0x3f00, router_block);
+        e.register_double(0x00fd_f044, move |e, a| {
+            let answer = match a[0] {
+                7 => e.mem.u32(LOG + 0x3f00),
+                9 => LOG + 0x3f40,
+                _ => 0,
+            };
+            ret(answer)
+        });
+        let granted = e.mem.alloc(0x400);
+        e.register_double(0x0082_0014, move |e, a| {
+            let request = a[3];
+            let bytes = e.mem.u32(request);
+            e.mem.set_u32(request, bytes);
+            ret(granted)
+        });
+        e.register_double(0x0082_000c, move |e, a| {
+            let request = a[1];
+            let bytes = e.mem.u32(request);
+            e.mem.set_u32(request, bytes);
+            ret(granted)
+        });
+        // The bodies: two watched, each with its inertia matrix.
+        let motion_table = e.mem.alloc(0x40);
+        e.mem.set_u32(motion_table + 0x14, 0x0083_0014);
+        let inertia = [[6.0f32, 15.0, 15.0], [12.0, 30.0, 30.0]];
+        let masses = e.mem.alloc(0x10);
+        e.mem.set_u32(masses, 0x3f80_0000);
+        e.mem.set_u32(masses + 4, 0x4000_0000);
+        let mut index = 0;
+        e.register_double(0x0083_0014, move |e, a| {
+            for (offset, value) in [0x00u32, 0x14, 0x28].into_iter().zip(inertia[index % 2]) {
+                e.mem.set_f32(a[1] + offset, value);
+            }
+            index += 1;
+            Ret::default()
+        });
+        let bodies = e.mem.alloc(0x10);
+        for k in 0..2u32 {
+            let body = e.mem.alloc(0x180);
+            e.mem.set_u32(body + 0xe0, motion_table);
+            for column in 0..4u32 {
+                for lane in 0..4u32 {
+                    let value = 1.0 + column as f32 + lane as f32 + k as f32;
+                    e.mem.set_f32(body + 0xf0 + 0x10 * column + 4 * lane, value);
+                }
+            }
+            for lane in 0..4u32 {
+                e.mem
+                    .set_f32(body + 0x170 + 4 * lane, (lane + 1) as f32 * 0.5);
+            }
+            e.mem.set_u32(bodies + 4 * k, body);
+        }
+        let mut asked = 0;
+        e.register_double(0x00c8_6430, move |_, _| {
+            let bits = if asked % 3 == 1 { 0u32 } else { 0x3f80_0000 };
+            asked += 1;
+            ret_f(f64::from(f32::from_bits(bits)))
+        });
+        e.register_double(0x00ec_6040, |_, a| {
+            let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+            ret_f(value.sqrt())
+        });
+        // The display boxes.
+        let box_table = e.mem.alloc(0x10);
+        e.mem.set_u32(box_table, 0x0084_0000);
+        e.register_double(0x0084_0000, |_, _| Ret::default());
+        e.register_double(0x00de_1fc0, move |e, a| {
+            e.mem.set_u32(a[0], box_table);
+            Ret::default()
+        });
+        e.register_double(0x00de_2010, |_, _| Ret::default());
+        // The display handler.
+        let handler_vtable = e.mem.alloc(0x40);
+        e.mem.set_u32(handler_vtable + 0x38, 0x0085_0038);
+        e.register_double(0x0085_0038, |_, _| Ret::default());
+        let handler = e.mem.alloc(0x10);
+        e.mem.set_u32(handler, handler_vtable);
+        // The viewer.
+        let block_at = e.mem.alloc(0x80);
+        let this = block_at + 0x20;
+        e.mem.set_u32(this - 0x14, handler);
+        e.mem.set_u32(this + 4, bodies);
+        e.mem.set_u32(this + 8, 2);
+        e.mem.set_u32(this + 0x18, 0x8000_0000);
+        let _ = c;
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
 }

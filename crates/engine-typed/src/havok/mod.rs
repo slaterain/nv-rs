@@ -119,6 +119,7 @@ pub mod raycast_jobs;
 pub mod rigid_body;
 pub mod shapes;
 pub mod solver;
+pub mod viewers;
 pub mod world;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -689,6 +690,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ca_9270, rigid_body::sphere_motion_construct(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00ca_92a0, rigid_body::rigid_body_copy_properties(Ptr, Ptr)),
         entry!(0x00cf_5ea0, rigid_body::rigid_body_cinfo_construct(Ptr) -> Ptr),
+        entry!(0x00d6_9b20, viewers::world_removal(Ptr, Ptr)),
+        entry!(0x00d6_9c10, viewers::world_addition(Ptr, Ptr)),
+        entry!(0x00d6_9d00, viewers::post_simulation_callback(Ptr, u32)),
+        entry!(0x00d6_9f60, viewers::add_to_every_world(Ptr)),
+        entry!(0x00d6_9fa0, viewers::removal_thunk(Ptr, Ptr)),
+        entry!(0x00d6_9fb0, viewers::addition_thunk(Ptr, Ptr)),
+        entry!(0x00d6_9fc0, viewers::array_remove_first(Ptr, u32)),
+        entry!(0x00d6_a000, viewers::array_append(Ptr, u32)),
+        entry!(0x00d6_a040, viewers::viewer_construct(Ptr, u32) -> Ptr),
+        entry!(0x00d6_a0a0, viewers::viewer_destruct(Ptr)),
+        entry!(0x00d6_a140, viewers::centre_of_mass_creator(u32) -> u32),
+        entry!(0x00d6_a180, viewers::centre_of_mass_register_viewer()),
+        entry!(0x00d6_7340, viewers::inertia_post_simulation_callback(Ptr, u32)),
+        entry!(0x00d6_7880, viewers::inertia_creator(u32) -> u32),
+        entry!(0x00d6_78c0, viewers::inertia_register_viewer()),
 
     ]
 }

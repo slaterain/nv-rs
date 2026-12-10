@@ -218,7 +218,12 @@ pub fn reorient_action_apply_action(e: &mut Engine, this: Ptr, info: Ptr) {
     let dot = sum3(zip(direction, rotated_target, |a, b| a * b));
     // `FABS; FSTP; FLD; FCOMP`: below 1.0 or unordered goes to `acos`.
     let one = e.global::<f32>(ONE_F32);
-    let mut angle = if !(dot.abs() >= one) {
+    // `FCOMP` then `TEST AH,0x41`/`JP`: below 1.0 or unordered.
+    let below = matches!(
+        dot.abs().partial_cmp(&one),
+        Some(std::cmp::Ordering::Less) | None
+    );
+    let mut angle = if below {
         e.call(ACOS, &args![f64::from(dot)]).f32()
     } else {
         // `FLDZ; FCOM; TEST AH,5; JP`: pi unless zero is below the dot product (a NaN has

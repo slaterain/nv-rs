@@ -149,9 +149,8 @@ pub fn cast_one_ray(e: &mut Engine, tree: u32, ray: Ptr, limit: u32, collector: 
         let float_24 = e.mem.u32(ray_at.wrapping_add(0x24));
         e.mem.set_u32(l.wrapping_add(0x60), float_24);
         let masked = if ray_flag != 0 { limit } else { 0 };
-        for (slot, vtable) in CAST_VTABLES.into_iter().enumerate() {
-            e.mem
-                .set_u32(l.wrapping_add(0x10 + 4 * slot as u32), vtable);
+        for (slot, vtable) in (0u32..).zip(CAST_VTABLES) {
+            e.mem.set_u32(l.wrapping_add(0x10 + 4 * slot), vtable);
         }
         e.mem.set_u8(l.wrapping_add(0x28), 0);
         e.mem.set_u32(l.wrapping_add(0x20), limit);

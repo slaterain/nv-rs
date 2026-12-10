@@ -120,6 +120,14 @@ fn is_non_positive(value: f32) -> bool {
     )
 }
 
+/// The low byte of a word, what an 8-bit store keeps.
+fn low_byte(word: u32) -> u8 {
+    #[allow(clippy::cast_possible_truncation)]
+    {
+        word as u8
+    }
+}
+
 /// The exe's `double` at `at` at the running thread's precision: exactly on the Havok threads,
 /// rounded to a float on main (where the x87 works in 24 bits).
 fn load_double<R: Real>(e: &Engine, at: u32) -> R {
@@ -246,7 +254,9 @@ pub fn rigid_body_update_cached_shape_info(e: &mut Engine, this: Ptr, shape: Ptr
         }
     });
     let root = e.call(X87_SQRT, &args![f64::from(distance)]).f64();
-    e.mem.set_f32(t.wrapping_add(0x190), x87_quiet(root as f32));
+    let stored = at_precision!(R::narrow(root).store());
+    e.mem
+        .set_f32(t.wrapping_add(0x190), x87_quiet(f32::from_bits(stored)));
 }
 
 // Typed from 00ca84b0
@@ -618,9 +628,9 @@ pub fn rigid_body_set_motion_type(e: &mut Engine, this: Ptr, first: u32, second:
             let op = operation.addr();
             e.mem.set_u8(op, 4);
             e.mem.set_u32(op.wrapping_add(4), this.addr());
-            e.mem.set_u8(op.wrapping_add(8), first as u8);
-            e.mem.set_u8(op.wrapping_add(9), second as u8);
-            e.mem.set_u8(op.wrapping_add(0xa), third as u8);
+            e.mem.set_u8(op.wrapping_add(8), low_byte(first));
+            e.mem.set_u8(op.wrapping_add(9), low_byte(second));
+            e.mem.set_u8(op.wrapping_add(0xa), low_byte(third));
             e.call(WORLD_QUEUE_OPERATION, &args![world, operation]);
         });
         return;
@@ -857,12 +867,12 @@ pub fn rigid_body_ctor(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
     e.mem.set_u16(t.wrapping_add(0x1fe), word);
     let level = e.mem.u8(c.wrapping_add(0xba));
     if (level as i8) < 0 {
-        let limit = e.call(SHAPE_KEY_LEVEL_LIMIT, &args![shape_word]).u32() as u8;
+        let limit = low_byte(e.call(SHAPE_KEY_LEVEL_LIMIT, &args![shape_word]).u32());
         e.mem.set_u8(t.wrapping_add(0xd1), limit);
     } else {
         e.mem.set_u8(t.wrapping_add(0xd1), level);
         if level != 0 {
-            let limit = e.call(SHAPE_KEY_LEVEL_LIMIT, &args![shape_word]).u32() as u8;
+            let limit = low_byte(e.call(SHAPE_KEY_LEVEL_LIMIT, &args![shape_word]).u32());
             if level < limit {
                 e.with_stack(0x210, |e, stream| {
                     let text = stream.addr().wrapping_add(0x10);
