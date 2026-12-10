@@ -254,3 +254,416 @@ fn script_variable_differs() {
     .run()
     .assert_same();
 }
+
+// ---- run_005e3630: the sound picker, the body part and its members ----
+
+const WAV_PATTERN: u32 = 0x0104_51c4;
+const OGG_PATTERN: u32 = 0x0104_51bc;
+const STRING_COPY: u32 = 0x0040_6d30;
+const STRING_APPEND: u32 = 0x0040_6d50;
+const FILE_FINDER_BUILD_FILE_LIST: u32 = 0x00af_e420;
+const ARCHIVE_FIND: u32 = 0x00af_7400;
+const LIST_COUNT: u32 = 0x005a_e380;
+const RANDOM_INDEX: u32 = 0x0048_7f50;
+const NAME_HASH: u32 = 0x00ae_9d80;
+const REDRAW_INDEX: u32 = 0x005a_00a0;
+const LIST_CLEAR: u32 = 0x0047_0470;
+const LIST_DELETE: u32 = 0x0047_02f0;
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+const USE_FILE_LISTS_FLAG: u32 = 0x011a_cdf9;
+const RECENT_HASHES: u32 = 0x011c_af04;
+const RECENT_CHOICES: u32 = 0x011c_af2c;
+const RECENT_SLOT: u32 = 0x011c_af36;
+const DEFAULT_TRIPLE: u32 = 0x011f_426c;
+const BGS_BODY_PART_VTABLE: u32 = 0x0104_5404;
+const TES_MODEL_PSA_VTABLE: u32 = 0x0104_540c;
+
+/// The string helpers and patterns the sound picker uses, with the globals' pages.
+fn sound_world(e: &mut Engine) {
+    e.map(0x011a_c000, 0x1000);
+    e.map(0x011c_a000, 0x1000);
+    e.map(0x0104_5000, 0x1000);
+    e.mem.set_cstr(WAV_PATTERN, b"*.wav");
+    e.mem.set_cstr(OGG_PATTERN, b"*.ogg");
+    e.register(STRING_COPY, |e, a| {
+        let text = e.mem.cstr(a[2]);
+        e.mem.set_cstr(a[0], &text);
+        Ret::default()
+    });
+    e.register(STRING_APPEND, |e, a| {
+        let mut text = e.mem.cstr(a[0]);
+        text.extend(e.mem.cstr(a[2]));
+        e.mem.set_cstr(a[0], &text);
+        Ret::default()
+    });
+    e.register(LIST_COUNT, |e, a| {
+        let mut node = a[0];
+        let mut count = 0u32;
+        while node != 0 {
+            if e.mem.u32(node) != 0 {
+                count += 1;
+            }
+            node = e.mem.u32(node + 4);
+        }
+        count.into_ret()
+    });
+    for callee in [OPERATOR_DELETE, LIST_CLEAR, LIST_DELETE] {
+        e.register(callee, |_, _| Ret::default());
+    }
+}
+
+/// A list of `names`, one node each: the name's string at +0, the next node at +4.
+fn name_list(e: &mut Engine, names: &[&[u8]]) -> u32 {
+    let mut next = 0;
+    for name in names.iter().rev() {
+        let text = e.mem.alloc(0x10);
+        e.mem.set_cstr(text, name);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, text);
+        e.mem.set_u32(node + 4, next);
+        next = node;
+    }
+    next
+}
+
+#[test]
+fn pick_sound_file_without_the_flag() {
+    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            sound_world(e);
+            e.register(ARCHIVE_FIND, |e, a| {
+                assert_eq!(e.mem.cstr(a[0]), b"sound/x*.wav".to_vec());
+                e.mem.set_cstr(a[1], b"found.wav");
+                ret(1)
+            });
+            let path = e.mem.alloc(0x104);
+            e.mem.set_cstr(path, b"sound/x");
+            vec![path]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pick_sound_file_with_lists() {
+    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            sound_world(e);
+            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
+            let list = name_list(e, &[b"a.ogg", b"b.ogg", b"c.ogg"]);
+            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |e, a| {
+                if e.mem.cstr(a[0]).ends_with(b".ogg") {
+                    ret(list)
+                } else {
+                    ret(0)
+                }
+            });
+            e.register(RANDOM_INDEX, |_, _| 7u32.into_ret());
+            e.register(NAME_HASH, |_, _| 0xabcdu32.into_ret());
+            let path = e.mem.alloc(0x104);
+            e.mem.set_cstr(path, b"p");
+            vec![path]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pick_sound_file_redraws_a_remembered_choice() {
+    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            sound_world(e);
+            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
+            e.mem.set_u32(RECENT_HASHES + 12, 0x77);
+            e.mem.set_u8(RECENT_CHOICES + 3, 1);
+            e.mem.set_u8(RECENT_SLOT, 2);
+            let list = name_list(e, &[b"a.wav", b"b.wav"]);
+            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |e, a| {
+                if e.mem.cstr(a[0]).ends_with(b".ogg") {
+                    ret(0)
+                } else {
+                    ret(list)
+                }
+            });
+            e.register(RANDOM_INDEX, |_, _| 5u32.into_ret());
+            e.register(NAME_HASH, |_, _| 0x77u32.into_ret());
+            e.register(REDRAW_INDEX, |_, _| 0u32.into_ret());
+            let path = e.mem.alloc(0x104);
+            e.mem.set_cstr(path, b"q");
+            vec![path]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pick_sound_file_fails_without_a_list() {
+    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            sound_world(e);
+            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
+            e.register(FILE_FINDER_BUILD_FILE_LIST, |_, _| Ret::default());
+            let path = e.mem.alloc(0x104);
+            e.mem.set_cstr(path, b"r");
+            vec![path]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn pick_sound_file_deletes_an_empty_list() {
+    Diff::new(entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .setup(|e, _| {
+            sound_world(e);
+            e.mem.set_u8(USE_FILE_LISTS_FLAG, 1);
+            // A list whose only node has no item counts 0 entries.
+            let node = e.mem.alloc(8);
+            e.register_double(FILE_FINDER_BUILD_FILE_LIST, move |_, _| ret(node));
+            let path = e.mem.alloc(0x104);
+            e.mem.set_cstr(path, b"s");
+            vec![path]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn use_file_lists_reads_the_flag() {
+    Diff::new(entry!(0x005e_39a0, run_005e::use_file_lists() -> u8))
+        .inputs(&[Input::Of(&[0, 1, 0x101, 0xffff_ffff])])
+        .setup(|e, case| {
+            e.map(0x011a_c000, 0x1000);
+            e.mem.set_u8(USE_FILE_LISTS_FLAG, case.word(0) as u8);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn map_sound_flags_priority() {
+    Diff::new(entry!(0x005e_39b0, run_005e::map_sound_flags(u32) -> u32))
+        .inputs(&[Input::Of(&[0, 0x10, 0x610, 0x600, 0x400, 0x1, 0xffff_ffff])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn body_part_defaults_sets_the_start_values() {
+    Diff::new(entry!(0x005e_3a00, run_005e::body_part_defaults(Ptr)))
+        .setup(|e, _| {
+            e.map(0x011f_4000, 0x1000);
+            e.mem.set_u32(DEFAULT_TRIPLE, 11);
+            e.mem.set_u32(DEFAULT_TRIPLE + 4, 22);
+            e.mem.set_u32(DEFAULT_TRIPLE + 8, 33);
+            let block = e.mem.alloc(0x58);
+            for i in 0..0x58 {
+                e.mem.set_u8(block + i, 0xcc);
+            }
+            vec![block]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn body_part_construct_builds_the_part() {
+    Diff::new(entry!(
+        0x005e_3af0,
+        run_005e::body_part_construct(Ptr) -> Ptr
+    ))
+    .family(&FORMS)
+    .family(&leaf::LEAVES)
+    .setup(|e, _| {
+        e.map(0x011f_4000, 0x1000);
+        e.mem.set_u32(DEFAULT_TRIPLE, 11);
+        e.mem.set_u32(DEFAULT_TRIPLE + 4, 22);
+        e.mem.set_u32(DEFAULT_TRIPLE + 8, 33);
+        e.register(0x0040_37b0, |_, _| Ret::default());
+        e.register(0x0048_8f50, |e, a| {
+            e.mem.set_u32(a[0], 0x0200_0000);
+            Ret::default()
+        });
+        e.register(0x0040_3d30, |_, _| Ret::default());
+        e.put_vtable(0x0200_0000, &[0x0090_0000]);
+        e.put_vtable(TES_MODEL_PSA_VTABLE, &[0x0090_0020]);
+        e.register(0x0090_0000, |_, _| Ret::default());
+        e.register(0x0090_0020, |_, _| Ret::default());
+        let this = e.mem.alloc(0xb0);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn model_psa_construct_sets_the_vtable() {
+    Diff::new(entry!(
+        0x005e_3be0,
+        run_005e::model_psa_construct(Ptr) -> Ptr
+    ))
+    .setup(|e, _| {
+        e.register(0x0048_8f50, |_, _| Ret::default());
+        let this = e.mem.alloc(0x50);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn forward_members_returns_this() {
+    Diff::new(entry!(0x005e_3c00, run_005e::forward_members(Ptr) -> Ptr))
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .setup(|_e, case| vec![case.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn body_part_deleting_destructor_deletes_on_flag_one() {
+    Diff::new(entry!(
+        0x005e_3c30,
+        run_005e::body_part_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .inputs(&[
+        Input::Of(&[0x4000, 0x5000]),
+        Input::Of(&[0, 2, 1, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        e.register(0x0051_b950, |_, _| Ret::default());
+        e.register(OPERATOR_DELETE, |_, _| Ret::default());
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+fn two_members() -> Engine {
+    let mut e = Engine::new();
+    e.put_vtable(0x0200_0000, &[0x0090_0000, 0x0090_0010]);
+    e.put_vtable(0x0200_0100, &[0x0090_0020, 0x0090_0030]);
+    for target in [0x0090_0000, 0x0090_0010, 0x0090_0020, 0x0090_0030] {
+        e.register(target, |_, _| Ret::default());
+    }
+    e
+}
+
+#[test]
+fn members_slot_0_calls_both_members() {
+    Diff::new(entry!(0x005e_3d20, run_005e::members_slot_0(Ptr)))
+        .setup(|e, _| {
+            *e = two_members();
+            let this = e.mem.alloc(0x50);
+            e.mem.set_u32(this + 0x2c, 0x0200_0000);
+            e.mem.set_u32(this + 0x44, 0x0200_0100);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn members_slot_1_calls_both_members() {
+    Diff::new(entry!(0x005e_3d50, run_005e::members_slot_1(Ptr)))
+        .setup(|e, _| {
+            *e = two_members();
+            let this = e.mem.alloc(0x50);
+            e.mem.set_u32(this + 0x2c, 0x0200_0000);
+            e.mem.set_u32(this + 0x44, 0x0200_0100);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn resolve_loaded_ids_resolves_every_id() {
+    Diff::new(entry!(0x005e_3d80, run_005e::resolve_loaded_ids(Ptr, Ptr)))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&[
+            0x0046_0140, // the list's first node: inlined by the native get_file
+            0x0047_c850, // the save/load stub: the native add_compile_index knows it answers false
+        ])
+        .setup(|e, _| {
+            // The form map, the save/load game and the other globals are 0.
+            e.map(0x011c_5000, 0x1000);
+            e.map(0x011d_e000, 0x1000);
+            e.register(0x0040_13e0, |_, _| Ret::default());
+            e.register(0x00ec_43fb, |_, a| ret(a[0] + 0x1000 * (a[3] & 0xfff)));
+            e.register(0x004f_b070, |e, a| e.mem.u32(a[0] + 0x80).into_ret());
+            e.register(0x0040_7840, |e, a| e.mem.u32(a[0] + 0x7c).into_ret());
+            e.register(0x004f_d400, |e, a| e.mem.u32(a[0] + 0x90).into_ret());
+            e.register(0x0050_0a20, |_, _| Ret::default());
+            e.register(0x0099_4ef0, |_, _| Ret::default());
+            let this = e.mem.alloc(0xb0);
+            let file = e.mem.alloc(0x20);
+            e.mem.set_u32(this + 0x6c, 0x1);
+            e.mem.set_u32(this + 0x68, 0x2);
+            e.mem.set_u32(this + 0x80, 0x3);
+            e.mem.set_u32(this + 0x7c, 0x4);
+            e.mem.set_u32(this + 0x90, 0x5);
+            e.mem.set_u32(this + 0xa4, 0x6);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn resolve_loaded_ids_stops_for_a_null_file_or_a_true_check() {
+    Diff::new(entry!(0x005e_3d80, run_005e::resolve_loaded_ids(Ptr, Ptr)))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&[0x0046_0140, 0x0047_c850])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.map(0x011c_5000, 0x1000);
+            e.map(0x011d_e000, 0x1000);
+            e.register_double(0x0040_13e0, {
+                let flag = case.word(0);
+                move |_, _| ret(flag)
+            });
+            let this = e.mem.alloc(0xb0);
+            let file = e.mem.alloc(0x20);
+            e.mem.set_u32(this + 0x68, 0x2);
+            vec![this, if case.word(0) == 0 { file } else { 0 }]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn the_id_getters_read_their_members() {
+    Diff::new(entry!(0x005e_3fa0, run_005e::explosion_id(Ptr) -> u32))
+        .setup(|e, _| {
+            let this = e.mem.alloc(0xb0);
+            e.mem.set_u32(this + 0x6c, 11);
+            e.mem.set_u32(this + 0xa4, 22);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005e_3fc0, run_005e::impact_set_id(Ptr) -> u32))
+        .setup(|e, _| {
+            let this = e.mem.alloc(0xb0);
+            e.mem.set_u32(this + 0x6c, 11);
+            e.mem.set_u32(this + 0xa4, 22);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}

@@ -208,3 +208,346 @@ pub fn script_variable_differs(e: &mut Engine, this: Ptr, other: u32) -> bool {
     e.call(0x0050_1c30, &args![base + 0x18, other + 0x18])
         .bool()
 }
+
+/// `"*.wav"` and `"*.ogg"`, the sound picker's patterns.
+const WAV_PATTERN: u32 = 0x0104_51c4;
+const OGG_PATTERN: u32 = 0x0104_51bc;
+/// The string copy and append (cdecl: destination, size, source).
+const STRING_COPY: u32 = 0x0040_6d30;
+const STRING_APPEND: u32 = 0x0040_6d50;
+/// `FileFinder::BuildFileList` (pattern, buffer, 8, 0) and the archive's find (pattern, buffer, 8).
+const FILE_FINDER_BUILD_FILE_LIST: u32 = 0x00af_e420;
+const ARCHIVE_FIND: u32 = 0x00af_7400;
+/// A file list's entry count (`this` in `ECX`).
+const LIST_COUNT: u32 = 0x005a_e380;
+/// The random index, the name hash and its redraw, the list's clear and delete.
+const RANDOM_INDEX: u32 = 0x0048_7f50;
+const NAME_HASH: u32 = 0x00ae_9d80;
+const REDRAW_INDEX: u32 = 0x005a_00a0;
+const LIST_CLEAR: u32 = 0x0047_0470;
+const LIST_DELETE: u32 = 0x0047_02f0;
+/// `operator delete`.
+const OPERATOR_DELETE: u32 = 0x0040_1030;
+/// The file-lists flag, the ten remembered name hashes, their choices and the slot.
+const USE_FILE_LISTS_FLAG: u32 = 0x011a_cdf9;
+const RECENT_HASHES: u32 = 0x011c_af04;
+const RECENT_CHOICES: u32 = 0x011c_af2c;
+const RECENT_SLOT: u32 = 0x011c_af36;
+/// The three words the body part's block copies to +0x2C and +0x38.
+const DEFAULT_TRIPLE: u32 = 0x011f_426c;
+/// `BGSBodyPart`'s and `TESModelPSA`'s vtables (by their RTTI).
+const BGS_BODY_PART_VTABLE: u32 = 0x0104_5404;
+const TES_MODEL_PSA_VTABLE: u32 = 0x0104_540c;
+
+/// The low byte of a word, as a byte store keeps it.
+#[allow(clippy::cast_possible_truncation)]
+fn low_byte(word: u32) -> u8 {
+    word as u8
+}
+
+// Typed from 005e3630
+/// Picks a sound file for the name buffer at `path` (`char[0x104]`, written back) and answers
+/// whether one was found. Without the file-lists flag: the archive's find for `path` + `"*.wav"`
+/// (the found name copied back). With it: the file list of `"*.ogg"` (of `"*.wav"` when empty), a
+/// random entry redrawn while it is the choice remembered for the path's name hash, the pair
+/// remembered in the slot (`011caf36`), the entry's name copied back, every entry's name freed,
+/// and the list cleared and deleted.
+pub fn pick_sound_file(e: &mut Engine, path: Ptr) -> bool {
+    e.with_stack(0x318, |e, locals| {
+        let wav = locals.addr();
+        let base = locals.addr() + 0x108;
+        let ogg = locals.addr() + 0x210;
+        e.call(STRING_COPY, &args![wav, 0x104u32, path]);
+        e.call(STRING_COPY, &args![base, 0x104u32, path]);
+        e.call(STRING_APPEND, &args![wav, 0x104u32, WAV_PATTERN]);
+        e.call(STRING_COPY, &args![ogg, 0x104u32, path]);
+        e.call(STRING_APPEND, &args![ogg, 0x104u32, OGG_PATTERN]);
+        if typed_call!(FAMILY, 0x005e_39a0, use_file_lists(e)) == 0 {
+            let found = e.call(ARCHIVE_FIND, &args![wav, base, 8u32]).u8();
+            if found != 0 {
+                e.call(STRING_COPY, &args![path, 0x104u32, base]);
+            }
+            return found != 0;
+        }
+        let mut list = e
+            .call(FILE_FINDER_BUILD_FILE_LIST, &args![ogg, base, 8u32, 0u32])
+            .u32();
+        if list == 0 {
+            list = e
+                .call(FILE_FINDER_BUILD_FILE_LIST, &args![wav, base, 8u32, 0u32])
+                .u32();
+        }
+        if list == 0 {
+            return false;
+        }
+        let count = e.call(LIST_COUNT, &args![list]).u32();
+        if count == 0 {
+            e.call(LIST_DELETE, &args![list, 1u32]);
+            return false;
+        }
+        let mut choice = e.call(RANDOM_INDEX, &args![]).u32() % count;
+        if count > 1 {
+            let hash = e.call(NAME_HASH, &args![path]).u32();
+            let mut index = 0u32;
+            while index < 10 {
+                if e.mem
+                    .u32(RECENT_HASHES.wrapping_add(4u32.wrapping_mul(index)))
+                    == hash
+                {
+                    let remembered = i32::from(e.mem.i8(RECENT_CHOICES + index)) as u32;
+                    while choice == remembered {
+                        choice = e.call(REDRAW_INDEX, &args![count]).u32();
+                    }
+                    break;
+                }
+                index += 1;
+            }
+            let slot = i32::from(e.mem.i8(RECENT_SLOT));
+            let at = RECENT_HASHES.wrapping_add(slot.wrapping_mul(4) as u32);
+            e.mem.set_u32(at, hash);
+            e.mem
+                .set_u8(RECENT_CHOICES.wrapping_add(slot as u32), low_byte(choice));
+            let slot = i32::from(e.mem.i8(RECENT_SLOT));
+            e.mem.set_u8(RECENT_SLOT, low_byte((slot % 10) as u32));
+        }
+        let mut node = list;
+        while node != 0 {
+            let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+            if e.mem.u32(item) != 0 {
+                if choice == 0 {
+                    let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+                    let name = e.mem.u32(item);
+                    e.call(STRING_COPY, &args![path, 0x104u32, name]);
+                }
+                let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+                let name = e.mem.u32(item);
+                e.call(OPERATOR_DELETE, &args![name]);
+            }
+            choice = choice.wrapping_sub(1);
+            node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+        }
+        e.call(LIST_CLEAR, &args![list]);
+        e.call(LIST_DELETE, &args![list, 1u32]);
+        true
+    })
+}
+
+// Typed from 005e39a0
+/// The byte flag at `011acdf9`: whether the sound picker uses file lists.
+pub fn use_file_lists(e: &mut Engine) -> u8 {
+    e.mem.u8(USE_FILE_LISTS_FLAG)
+}
+
+// Typed from 005e39b0
+/// Maps sound flags to one value: 0x10 for bit 0x10, else 0x2000000 for bit 0x200, else 0x4000000
+/// for bit 0x400, else 0.
+pub fn map_sound_flags(_e: &mut Engine, flags: u32) -> u32 {
+    if flags & 0x10 != 0 {
+        0x10
+    } else if flags & 0x200 != 0 {
+        0x0200_0000
+    } else if flags & 0x400 != 0 {
+        0x0400_0000
+    } else {
+        0
+    }
+}
+
+// Typed from 005e3a00
+/// Sets the 0x54-byte block at `this` to its start values: the bytes +6 = 5, +7 = 0xFF, +8 = 100,
+/// +9 and +0xA = 0; the floats +0, +0x18, +0x28 and +0x50 = 1.0, +0x14 = 0.0; the words +0xC,
+/// +0x10, +0x20, +0x24, +0x44, +0x48 = 0; the bytes +0x1C, +0x4C, +0x4D = 0; and the three
+/// words at `011f426c` copied to +0x2C and to +0x38.
+pub fn body_part_defaults(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u8(base + 0x6, 5);
+    e.mem.set_f32(base, 1.0);
+    e.mem.set_u8(base + 0x7, 0xff);
+    e.mem.set_u8(base + 0x8, 100);
+    e.mem.set_u8(base + 0x9, 0);
+    e.mem.set_u8(base + 0xa, 0);
+    e.mem.set_u32(base + 0xc, 0);
+    e.mem.set_u32(base + 0x10, 0);
+    e.mem.set_f32(base + 0x14, 0.0);
+    e.mem.set_f32(base + 0x18, 1.0);
+    e.mem.set_f32(base + 0x50, 1.0);
+    e.mem.set_u8(base + 0x1c, 0);
+    e.mem.set_u32(base + 0x20, 0);
+    e.mem.set_u32(base + 0x24, 0);
+    e.mem.set_f32(base + 0x28, 1.0);
+    for target in [base + 0x2c, base + 0x38] {
+        for word in 0..3 {
+            let value = e.mem.u32(DEFAULT_TRIPLE + 4 * word);
+            e.mem.set_u32(target + 4 * word, value);
+        }
+    }
+    e.mem.set_u32(base + 0x44, 0);
+    e.mem.set_u32(base + 0x48, 0);
+    e.mem.set_u8(base + 0x4c, 0);
+    e.mem.set_u8(base + 0x4d, 0);
+}
+
+// Typed from 005e3af0
+/// `BGSBodyPart`'s constructor: the vtable, the five strings at +0x4, +0xC, +0x14, +0x1C, +0x24,
+/// the component at +0x2C, the `TESModelPSA` at +0x44, the block at +0x5C (cleared, then set to
+/// its start values), and the members' slot 0. Answers `this`.
+pub fn body_part_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.mem.set_u32(base, BGS_BODY_PART_VTABLE);
+    for offset in [0x4, 0xc, 0x14, 0x1c, 0x24] {
+        e.call(0x0040_37b0, &args![base + offset]);
+    }
+    e.call(0x0048_8f50, &args![base + 0x2c]);
+    typed_call!(
+        FAMILY,
+        0x005e_3be0,
+        model_psa_construct(e, Ptr::new(base + 0x44))
+    );
+    typed_call!(
+        FAMILY,
+        0x005e_3c00,
+        forward_members(e, Ptr::new(base + 0x5c))
+    );
+    e.call(0x0040_3d30, &args![base + 0x5c, 0u32, 0x54u32]);
+    typed_call!(
+        FAMILY,
+        0x005e_3a00,
+        body_part_defaults(e, Ptr::new(base + 0x5c))
+    );
+    typed_call!(FAMILY, 0x005e_3d20, members_slot_0(e, this));
+    this
+}
+
+// Typed from 005e3be0
+/// `TESModelPSA`'s constructor: the base constructor `00488f50`, then the vtable. Answers `this`.
+pub fn model_psa_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(0x0048_8f50, &args![this]);
+    e.mem.set_u32(this.addr(), TES_MODEL_PSA_VTABLE);
+    this
+}
+
+// Typed from 005e3c00
+/// Runs `006815c0` on the members at `this + 0x2C` and `this + 0x38`. Answers `this`.
+pub fn forward_members(e: &mut Engine, this: Ptr) -> Ptr {
+    typed_call!(
+        leaf::FAMILY,
+        0x0068_15c0,
+        leaf::same_word(e, this.byte_add(0x2c))
+    );
+    typed_call!(
+        leaf::FAMILY,
+        0x0068_15c0,
+        leaf::same_word(e, this.byte_add(0x38))
+    );
+    this
+}
+
+// Typed from 005e3c30
+/// `BGSBodyPart`'s scalar deleting destructor: the destructor body `0051b950`, then `operator
+/// delete` on bit 0 of `flags`. Answers `this`.
+pub fn body_part_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(0x0051_b950, &args![this]);
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 005e3d20
+/// Calls slot 0 of the member objects at `this + 0x2C` and `this + 0x44` (each its own `this`).
+pub fn members_slot_0(e: &mut Engine, this: Ptr) {
+    e.vcall(this.addr() + 0x2c, 0x0, &args![]);
+    e.vcall(this.addr() + 0x44, 0x0, &args![]);
+}
+
+// Typed from 005e3d50
+/// Calls slot 1 of the member objects at `this + 0x2C` and `this + 0x44` (each its own `this`).
+pub fn members_slot_1(e: &mut Engine, this: Ptr) {
+    e.vcall(this.addr() + 0x2c, 0x4, &args![]);
+    e.vcall(this.addr() + 0x44, 0x4, &args![]);
+}
+
+/// `TESForm::GetFile` (`ECX` = the form, one stack word: the index) and `AddCompileIndex`
+/// (cdecl: the form id's address, the file).
+const TES_FORM_GET_FILE: u32 = 0x0048_4e60;
+const TES_FORM_ADD_COMPILE_INDEX: u32 = 0x0048_5d50;
+/// The form lookup by id, the cast, and the `TESForm` type descriptor.
+const FORM_LOOKUP: u32 = 0x0048_39c0;
+const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const TYPE_TES_FORM: u32 = 0x0118_3028;
+/// `BGSExplosion`'s, `BGSDebris`'s and `BGSImpactDataSet`'s type descriptors.
+const TYPE_BGS_EXPLOSION: u32 = 0x0118_620c;
+const TYPE_BGS_DEBRIS: u32 = 0x0118_61f4;
+const TYPE_BGS_IMPACT_DATA_SET: u32 = 0x0118_62dc;
+
+/// One form id resolved against `file`: its file's compile index added to a stack copy, the id
+/// looked up and cast from `TESForm` to `target`.
+fn resolve_form_id(e: &mut Engine, file: Ptr, form_id: u32, target: u32) -> u32 {
+    e.with_stack(4, |e, local| {
+        e.mem.set_u32(local.addr(), form_id);
+        let compile_file = e
+            .call(TES_FORM_GET_FILE, &args![file, 0xffff_ffffu32])
+            .u32();
+        e.call(TES_FORM_ADD_COMPILE_INDEX, &args![local, compile_file]);
+        let id = e.mem.u32(local.addr());
+        let found = e.call(FORM_LOOKUP, &args![id]).u32();
+        e.call(
+            RT_DYNAMIC_CAST,
+            &args![found, 0u32, TYPE_TES_FORM, target, 0u32],
+        )
+        .u32()
+    })
+}
+
+// Typed from 005e3d80
+/// Resolves the form ids this object holds after loading, against `file`: nothing when `file` is
+/// null or `004013e0` on it is true; otherwise each non-zero id (`+0x6C`, `+0x68`, `+0x80`,
+/// `+0x7C`, `+0x90` passed to `00500a20`, `+0xA4` passed to `00994ef0`) is looked up and cast to
+/// its type, the first four stored back where they were read.
+pub fn resolve_loaded_ids(e: &mut Engine, this: Ptr, file: Ptr) {
+    if file.is_null() || e.call(0x0040_13e0, &args![file]).bool() {
+        return;
+    }
+    let id = typed_call!(FAMILY, 0x005e_3fa0, explosion_id(e, this));
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_EXPLOSION);
+        e.mem.set_u32(this.addr() + 0x6c, form);
+    }
+    let id = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_DEBRIS);
+        e.mem.set_u32(this.addr() + 0x68, form);
+    }
+    let id = e.call(0x004f_b070, &args![this]).u32();
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_EXPLOSION);
+        e.mem.set_u32(this.addr() + 0x80, form);
+    }
+    let id = e.call(0x0040_7840, &args![this]).u32();
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_DEBRIS);
+        e.mem.set_u32(this.addr() + 0x7c, form);
+    }
+    let id = e.call(0x004f_d400, &args![this]).u32();
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_IMPACT_DATA_SET);
+        e.call(0x0050_0a20, &args![this, form]);
+    }
+    let id = typed_call!(FAMILY, 0x005e_3fc0, impact_set_id(e, this));
+    if id != 0 {
+        let form = resolve_form_id(e, file, id, TYPE_BGS_IMPACT_DATA_SET);
+        e.call(0x0099_4ef0, &args![this, form]);
+    }
+}
+
+// Typed from 005e3fa0
+/// The word at `this + 0x6C`.
+pub fn explosion_id(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr() + 0x6c)
+}
+
+// Typed from 005e3fc0
+/// The word at `this + 0xA4`.
+pub fn impact_set_id(e: &mut Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr() + 0xa4)
+}

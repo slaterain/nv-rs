@@ -121,7 +121,13 @@ mod tests {
         assert_eq!(e.call(0x005e_28b0, &[variable]).u32(), variable);
         assert_eq!(e.mem.u32(variable), 0);
         let log = e.call_log.take().unwrap();
-        assert_eq!(log[1..], [(STRING_CONSTRUCT, vec![variable + 0x18])]);
+        assert_eq!(
+            log[1..],
+            [
+                (0x005e_28e0, vec![variable]),
+                (STRING_CONSTRUCT, vec![variable + 0x18])
+            ]
+        );
     }
 }
 
@@ -157,6 +163,7 @@ mod n041_tests {
         assert_eq!(
             log[1..],
             [
+                (0x005e_28e0, vec![copy]),
                 (STRING_CONSTRUCT, vec![copy + 0x18]),
                 (0x0050_1c10, vec![copy + 0x18, source + 0x18])
             ]

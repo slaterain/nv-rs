@@ -778,6 +778,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_28e0, run_005e::zero_script_variable(Ptr) -> Ptr),
         entry!(0x005e_2910, run_005e::copy_script_variable(Ptr, u32) -> Ptr),
         entry!(0x005e_29a0, run_005e::script_variable_differs(Ptr, u32) -> bool),
+        entry!(0x005e_3630, run_005e::pick_sound_file(Ptr) -> bool),
+        entry!(0x005e_39a0, run_005e::use_file_lists() -> u8),
+        entry!(0x005e_39b0, run_005e::map_sound_flags(u32) -> u32),
+        entry!(0x005e_3a00, run_005e::body_part_defaults(Ptr)),
+        entry!(0x005e_3af0, run_005e::body_part_construct(Ptr) -> Ptr),
+        entry!(0x005e_3be0, run_005e::model_psa_construct(Ptr) -> Ptr),
+        entry!(0x005e_3c00, run_005e::forward_members(Ptr) -> Ptr),
+        entry!(0x005e_3c30, run_005e::body_part_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005e_3d20, run_005e::members_slot_0(Ptr)),
+        entry!(0x005e_3d50, run_005e::members_slot_1(Ptr)),
+        entry!(0x005e_3d80, run_005e::resolve_loaded_ids(Ptr, Ptr)),
+        entry!(0x005e_3fa0, run_005e::explosion_id(Ptr) -> u32),
+        entry!(0x005e_3fc0, run_005e::impact_set_id(Ptr) -> u32),
     ]
 }
 
