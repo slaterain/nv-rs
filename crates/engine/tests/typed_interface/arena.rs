@@ -642,6 +642,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x00a5_9c60,
     0x0072_6070,
     0x0045_cd60,
+    0x0043_d450,
     0x0055_9450,
     0x0068_15c0,
     0x0082_56d0,
@@ -700,6 +701,16 @@ pub trait InArena {
         args: &'static [Arg],
         callees: &'static [u32],
         plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
+    /// [`InArena::in_arena_after`] with no stand-in at `without`'s addresses, as
+    /// [`InArena::in_arena_without`].
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
         after: fn(&mut Engine, &[u32]),
     ) -> Diff;
 }
@@ -777,6 +788,17 @@ impl InArena for Diff {
         after: fn(&mut Engine, &[u32]),
     ) -> Diff {
         arena_diff(self, args, callees, plain, &[], None, true, Some(after))
+    }
+
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, without, None, true, Some(after))
     }
 }
 

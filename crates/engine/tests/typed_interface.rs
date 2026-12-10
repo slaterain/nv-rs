@@ -386,7 +386,17 @@ const CALLEES: &[u32] = &[
     0x007b_5520,
     0x007b_6fb0,
     0x007b_8d30,
-    0x007b_bcf0,
+    0x0071_48c0,
+    0x0045_c670,
+    0x008d_80e0,
+    0x00c4_f270,
+    0x007f_d640,
+    0x004a_0fd0,
+    0x00b6_bee0,
+    0x00b6_c0d0,
+    0x00c4_f2d0,
+    0x0045_0b80,
+    0x0043_c490,
     0x007b_fb30,
     0x007b_fc30,
     0x007c_01b0,
@@ -3183,7 +3193,7 @@ fn fn_00709b20_diff() {
         0x0070_9b20,
         interface::interface_cpp_p2::fn_00709b20()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_after_without(&[], CALLEES, &[], &[0x0070_9ac0], quiet_increment_setup)
     .run()
     .assert_same();
 }
@@ -6732,6 +6742,9 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_955d, "hud"),
         (0x0079_d330, "interface"),
         (0x007b_800e, "interface"),
+        (0x007b_d47d, "interface"),
+        (0x007b_d4a0, "interface"),
+        (0x007b_d4dd, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
@@ -12643,7 +12656,9 @@ const ROULETTE_CALLEES: &[u32] = &[
     0x00408820, 0x00715d40, 0x00ec658f, 0x00a1d910, 0x00504e60, 0x00504e40, 0x00737e30, 0x00575610,
     0x008adcf0, 0x00482720, 0x007052f0, 0x0060c9c0, 0x00481610, 0x004818e0, 0x004821a0, 0x00481680,
     0x004037d0, 0x00406f60, 0x0047aab0, 0x0047b220, 0x00508100, 0x00456610, 0x00450f90, 0x00438170,
-    0x004381b0, 0x0063f7b0, 0x004839c0,
+    0x004381b0, 0x0063f7b0, 0x004839c0, 0x00a5d680, 0x00aa13e0, 0x00a5ecb0, 0x0047a520, 0x0048fef0,
+    0x00a6d2d0, 0x00a5c570, 0x0084d030, 0x00b5ca70, 0x007c2180, 0x00401460, 0x00fdf094, 0x00447080,
+    0x00fdf060,
 ];
 
 /// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
@@ -12841,6 +12856,33 @@ fn put_roulette_click(e: &mut Engine, words: &[u32]) {
     e.mem.set_u32(menu + 0x3fe4, 9); // iNumBetsSet
 }
 
+/// The bet tiles' world: the menu's fields, the grid's children found by name, and the
+/// world bounds at the arena's objects (their bounds' words zero, so the positions copied are
+/// 0 and the radius is no NaN).
+fn put_bet_tiles(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    // A node whose m_vtable (its first word) is a table of quiet stand-ins, its world bound
+    // the node itself (its bounds' words zero). Slot +0x9c (the child by name) answers the node.
+    let node = arena::object(5);
+    let vtable = arena::VTABLES + 0x400 * 3;
+    e.mem.set_u32(node, vtable);
+    e.register_double(0x004a_ae30, move |_, _| node.into_ret());
+    e.register_double(vtable + 0x9c, move |_, _| node.into_ret());
+    // The controller manager's sequence lookup: the sequence at the table's first animation.
+    e.register_double(0x0047_a520, |_, _| 0x0502_0000u32.into_ret());
+}
+
+/// The creation's world: the casino, its key, the player and the casino data list, and the
+/// menu's fields.
+fn put_roulette_create(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    let casino = arena::object(5);
+    e.mem.set_u32(0x011d_a880, casino);
+    e.mem.set_u32(casino + 0xc, 0x1234);
+    e.mem.set_u32(0x011d_ea3c, arena::object(6));
+    e.mem.set_u32(0x011d_a87c, arena::object(7));
+}
+
 /// The chip text's world: the menu's fields, and `strlen` answering a short length so the padding
 /// loop writes inside the buffer.
 fn put_chip_text(e: &mut Engine, words: &[u32]) {
@@ -12848,17 +12890,29 @@ fn put_chip_text(e: &mut Engine, words: &[u32]) {
     e.register_double(0x0044_a670, |_, _| 0x10u32.into_ret());
 }
 
-/// No 3D camera, as a menu without one has it; and the interlocked increment at 00fdf1c0 (under
-/// the smart pointer constructor the native does in place) does its one increment without using
-/// the stand-ins' sequence or its log page.
+/// No 3D camera, as a menu without one has it; and the reference count's increment quieted.
 fn clear_roulette_camera(e: &mut Engine, _words: &[u32]) {
     e.mem.set_u32(0x011d_a8d0, 0);
+    quiet_increment(e);
+}
+
+/// The interlocked increment at 00fdf1c0 (under the smart pointer constructor the roulette
+/// render's native does in place) does its one increment without using the stand-ins' sequence
+/// or its log page.
+fn quiet_increment(e: &mut Engine) {
     e.register_double(0x00fd_f1c0, |e, words| {
         let at = words[0];
         let value = e.mem.u32(at).wrapping_add(1);
         e.mem.set_u32(at, value);
         (value as i32).into_ret()
     });
+}
+
+fn quiet_increment_setup(e: &mut Engine, _words: &[u32]) {
+    quiet_increment(e);
+    // The camera's field-of-view setting a normal float: the seeded word can be a denormal,
+    // where the exe's x87 steps and the native's 24-bit ones round apart.
+    e.mem.set_f32(0x0120_3154, 1.0);
 }
 
 #[test]
@@ -13105,6 +13159,52 @@ fn roulette_do_idle_other_diff() {
         ROULETTE_CALLEES,
         ROULETTE_IDLE_PLAIN,
         put_roulette_idle_other,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_prepare_3d_elements_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_94c0,
+        interface::roulette_menu::roulette_menu_prepare_3d_elements(Ptr)
+    ))
+    .in_arena_after(
+        &[Arg::Object],
+        ROULETTE_CALLEES,
+        &[0x007b_9c40, 0x007b_f7a0, 0x007b_f840],
+        put_bet_tiles,
+    )
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_prepare_bet_tiles_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_9c40,
+        interface::roulette_menu::roulette_menu_prepare_bet_tiles(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_bet_tiles)
+    .max_calls(4000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_be20,
+        interface::roulette_menu::roulette_menu_create(u32, i32, i32, i32) -> u32
+    ))
+    .in_arena_after(
+        &[Arg::Word, Arg::Int, Arg::Int, Arg::Int],
+        ROULETTE_CALLEES,
+        &[0x007b_94c0, 0x007b_f9e0],
+        put_roulette_create,
     )
     .max_calls(4000)
     .run()
