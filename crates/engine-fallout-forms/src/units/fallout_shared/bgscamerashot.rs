@@ -103,7 +103,7 @@ pub fn bgs_camera_shot_destructor(e: &mut Engine, this: Ptr<BgsCameraShot>) {
     e.mem.set_u32(base, 0x0103_27f4);
     e.mem.set_u32(base + 0x18, 0x0103_27cc);
     e.mem.set_u32(base + 0x30, 0x0103_27b8);
-    bgs_camera_shot_free_camera(e, this);
+    e.call(0x0058ce50, &args![this]);
     for member in [IMAGESPACE_TARGET, CAMERA_NODE, TARGET_NODE, LOCATION_NODE] {
         e.call(NI_POINTER_DESTROY, &args![base + member]);
     }
@@ -503,11 +503,11 @@ pub fn fn_0058c4d0(e: &mut Engine, this: Ptr<BgsCameraShot>) {
     e.call(0x0048_55a0, &args![this]);
     e.call(0x0048_91d0, &args![base + MODEL, CHUNK_MODL, CHUNK_MODT]);
     if e.call(SAVE_SWAPS_ENDIAN, &args![]).bool() {
-        fn_0058c3c0(e, Ptr::new(base + 0x38));
+        e.call(0x0058c3c0, &args![base + 0x38]);
     }
     e.call(0x0048_5e20, &args![this, base + 0x38, 0x28u32]);
     if e.call(SAVE_SWAPS_ENDIAN, &args![]).bool() {
-        fn_0058c3c0(e, Ptr::new(base + 0x38));
+        e.call(0x0058c3c0, &args![base + 0x38]);
     }
     e.call(0x0048_7450, &args![base + IMAGE_SPACE_FORM]);
     e.call(0x0048_5680, &args![this]);
@@ -582,7 +582,7 @@ pub fn bgs_camera_shot_init_camera(
                 UPDATE_DATA,
                 &args![update, x87_quiet_bits(time), 1u32, 0u32],
             );
-            if fn_0058cac0(e, this) {
+            if e.call(0x0058cac0, &args![this]).bool() {
                 // FLD; FCHS; FSTP: the time negated.
                 let negated = x87_quiet_bits(time) ^ 0x8000_0000;
                 let node = typed_call!(
@@ -626,7 +626,7 @@ pub fn bgs_camera_shot_init_camera(
                         e.mem.set_u8(base + 0x74, 1);
                     }
                 }
-                if second != 0 && fn_0058cae0(e, Ptr::new(second)) as u8 != 0 {
+                if second != 0 && e.call(0x0058cae0, &args![second]).u8() != 0 {
                     e.mem.set_u8(base + 0x74, 1);
                 }
                 if e.mem.u8(base + 0x74) as i8 == -1 {
@@ -778,7 +778,7 @@ pub fn fn_0058cf60(e: &mut Engine, this: Ptr<BgsCameraShot>, time: u32) {
         let reached = e.with_stack(0x18, |e, scratch| {
             let shot_point = scratch.addr();
             let difference = scratch.addr() + 0xc;
-            let at = fn_0058d510(e, this, Ptr::new(shot_point)).addr();
+            let at = e.call(0x0058d510, &args![this, shot_point]).u32();
             let offset = e.call(POINT_SUB, &args![at, difference, point]).u32();
             let distance = e.call(POINT_LENGTH, &args![offset]).f64();
             let limit = e.call(SETTING_FLOAT, &args![0x011c_a7d0u32]).u32();
@@ -802,7 +802,7 @@ fn camera_update_world(e: &mut Engine, this: Ptr<BgsCameraShot>, point: u32, tim
         copy_point(e, copy, point);
         // `0058ccd0`: whether the flags (+0x44) have bit 1.
         if e.call(0x0058_ccd0, &args![this]).bool() {
-            let by_target = fn_0058d4f0(e, this)
+            let by_target = e.call(0x0058d4f0, &args![this]).bool()
                 && e.get(this, BgsCameraShot::pTargetRef) != 0
                 && e.get(this, BgsCameraShot::eLocation) == 2;
             let reference = if by_target {

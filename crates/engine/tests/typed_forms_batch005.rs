@@ -9,9 +9,9 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::forms::{
-    bgs_clip_rounds_form, bgs_constructible_object, bgs_debris, bgs_default_object_manager,
-    bgs_encounter_zone, bgs_entry_point, bgs_equip_type, bgs_explosion, bgs_head_part,
-    bgs_idle_collection, bgs_idle_marker,
+    bgs_camera_shot, bgs_clip_rounds_form, bgs_constructible_object, bgs_debris,
+    bgs_default_object_manager, bgs_encounter_zone, bgs_entry_point, bgs_equip_type, bgs_explosion,
+    bgs_head_part, bgs_idle_collection, bgs_idle_marker,
 };
 
 /// `__RTDynamicCast`, stood in by every world that casts.
@@ -2990,6 +2990,667 @@ fn encounter_zone_create_no_zone() {
             e.register(EZ_SET_FORM_ID, |_, _| Ret::default());
             e.register(EZ_SET_EDITOR_ID, |_, _| Ret::default());
             vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- bgs_camera_shot ----------------------------------------------------------------------
+
+/// The shot's fields and the slots its calls use.
+const CS_MODEL: u32 = 0x18;
+const CS_DATA: u32 = 0x38;
+const CS_ACTION: u32 = 0x38;
+const CS_FLAGS: u32 = 0x44;
+const CS_GLOBAL_TIME_MULT: u32 = 0x50;
+const CS_TARGET_NODE: u32 = 0x64;
+const CS_CAMERA_NODE: u32 = 0x6c;
+const CS_SLOT_LOAD_BOUND: u32 = 0xe0;
+const CS_SLOT_NAME: u32 = 0x130;
+const CS_SLOT_SET_EDITOR_ID: u32 = 0x134;
+const CS_MODEL_PATH_SLOT: u32 = 0x14;
+const CS_LOAD_BOUND: u32 = 0x00cc_00e0;
+const CS_NAME: u32 = 0x00cc_0130;
+const CS_SET_EDITOR_ID: u32 = 0x00cc_0134;
+const CS_MODEL_PATH: u32 = 0x00cc_0014;
+
+/// A camera shot of 0x78 bytes whose vtable and model vtable answer the slots it uses.
+fn camera_shot(e: &mut Engine) -> u32 {
+    let this = e.mem.alloc(0x78);
+    let vtable = e.mem.alloc(0x140);
+    for (slot, target) in [
+        (CS_SLOT_LOAD_BOUND, CS_LOAD_BOUND),
+        (CS_SLOT_NAME, CS_NAME),
+        (CS_SLOT_SET_EDITOR_ID, CS_SET_EDITOR_ID),
+    ] {
+        e.mem.set_u32(vtable + slot, target);
+    }
+    e.mem.set_u32(this, vtable);
+    let model_vtable = e.mem.alloc(0x20);
+    e.mem
+        .set_u32(model_vtable + CS_MODEL_PATH_SLOT, CS_MODEL_PATH);
+    e.mem.set_u32(this + CS_MODEL, model_vtable);
+    for addr in [CS_LOAD_BOUND, CS_SET_EDITOR_ID] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(CS_NAME, |_, _| 0x0aaeu32.into_ret());
+    e.register(CS_MODEL_PATH, |_, _| 0x8800u32.into_ret());
+    this
+}
+
+#[test]
+fn camera_shot_destructor() {
+    Diff::new(entry!(0x0058_be90, bgs_camera_shot::destructor(Ptr)))
+        .goes_by_address(&[0x0058_ce50, 0x0048_3630])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0058_ce50, |_, _| Ret::default());
+            e.register(0x0048_3630, |_, _| Ret::default());
+            e.register(0x0045_cec0, |_, _| Ret::default());
+            e.register(0x0048_9070, |_, _| Ret::default());
+            vec![camera_shot(e)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_data_defaults() {
+    Diff::new(entry!(0x0058_bf50, bgs_camera_shot::data_defaults(Ptr)))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x78);
+            for i in 0x38..0x60 {
+                e.mem.set_u8(this + i, 0xff);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The record world of the shot's `Load`: chunks read in order.
+fn cs_load_world(
+    e: &mut Engine,
+    form_type: u32,
+    chunks: &[(u32, &[u8])],
+    swaps: bool,
+) -> (u32, u32) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let this = camera_shot(e);
+    let file = e.mem.alloc(0x40);
+    let list: Vec<(u32, Vec<u8>)> = chunks.iter().map(|(s, d)| (*s, d.to_vec())).collect();
+    let list = Rc::new(list);
+    let position = Rc::new(Cell::new(0usize));
+    e.register_double(0x0047_2660, move |_, _| form_type.into_ret());
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26b0, move |_, _| {
+        l.get(p.get()).map_or(0, |c| c.0).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_26f0, move |_, _| {
+        p.set(p.get() + 1);
+        u32::from(p.get() < l.len()).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0040_1660, move |_, _| {
+        (l[p.get()].1.len() as u32).into_ret()
+    });
+    let (l, p) = (list.clone(), position.clone());
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = (a[2] as usize).min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    let (l, p) = (list, position);
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = &l[p.get()].1;
+        let n = 4.min(data.len());
+        e.mem.write(a[1], &data[..n]);
+        Ret::default()
+    });
+    e.register_double(0x0040_1680, move |_, _| u32::from(swaps).into_ret());
+    e.register(0x0040_1080, |e, a| {
+        let w = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], w.swap_bytes());
+        Ret::default()
+    });
+    e.register(0x0048_5110, |_, _| Ret::default());
+    e.register(0x0048_92d0, |_, _| Ret::default());
+    e.register(0x0048_61f0, |e, a| {
+        let n = a[3].min(0x20);
+        for i in 0..n {
+            let b = e.mem.u8(a[1] + 0x10 + i);
+            e.mem.set_u8(a[2] + i, b);
+        }
+        Ret::default()
+    });
+    e.register(0x0040_3d30, |e, a| {
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, a[1] as u8);
+        }
+        Ret::default()
+    });
+    (this, file)
+}
+
+#[test]
+fn camera_shot_load() {
+    let chunks: &[(u32, &[u8])] = &[
+        (0x4c44_4f4d, b"m\0"),
+        (0x5444_4f4d, &[0; 4]),
+        (0x4449_4445, b"Shot\0"),
+        (0x444e_424f, &[]),
+        (0x4d41_4e4d, &[1, 0, 0, 0]),
+        // The older 0x20-byte data.
+        (0x4154_4144, &[0x11; 0x20]),
+        // The 0x28-byte data read in place.
+        (0x4154_4144, &[0x22; 0x28]),
+        (0x5858_5858, &[0]),
+    ];
+    Diff::new(entry!(0x0058_c090, bgs_camera_shot::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0048_5110, 0x0058_c2e0, 0x0058_c3c0, 0x0040_3d30])
+        .inputs(&[Input::Of(&[0x5b, 0x5a]), Input::Flag])
+        .setup(move |e, case| {
+            let chunks = if case.word(0) == 0x5b { chunks } else { &[] };
+            let (this, file) = cs_load_world(e, case.word(0), chunks, case.word(1) != 0);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_init_item() {
+    Diff::new(entry!(0x0058_c550, bgs_camera_shot::init_item(Ptr)))
+        .goes_by_address(&[0x0048_4ab0])
+        .inputs(&[Input::F32, Input::Flag])
+        .setup(|e, case| {
+            e.map(0x0103_2000, 0x1000);
+            e.map(0x0101_e000, 0x2000);
+            e.set_global(0x0103_2980, 0.5f64);
+            e.set_global(0x0101_e2bc, 1.0f32);
+            let this = e.mem.alloc(0x78);
+            let vtable = e.mem.alloc(0x140);
+            e.mem.set_u32(vtable + CS_SLOT_NAME, CS_NAME);
+            e.mem.set_u32(this, vtable);
+            e.mem.set_f32(this + CS_GLOBAL_TIME_MULT, case.f32(0));
+            e.mem.set_u8(this + 8, 0);
+            let skip = case.word(1);
+            e.register_double(0x0040_13e0, move |_, _| skip.into_ret());
+            e.register(0x0048_7490, |_, _| Ret::default());
+            e.register(0x005b_5e40, |_, _| Ret::default());
+            e.register(0x0048_4ab0, |_, _| Ret::default());
+            e.register(CS_NAME, |_, _| 0x0aaeu32.into_ret());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_free_camera() {
+    Diff::new(entry!(0x0058_ce50, bgs_camera_shot::free_camera(Ptr)))
+        .goes_by_address(&[0x0055_9450])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.map(0x011c_3000, 0x1000);
+            e.map(0x011c_a000, 0x1000);
+            e.map(0x011f_2000, 0x1000);
+            e.set_global(0x011c_3b3c, 0x4444u32);
+            e.set_global(0x011c_a729, case.word(1) as u8);
+            let list_count = case.word(2);
+            e.register_double(0x005a_e380, move |_, _| list_count.into_ret());
+            e.register(0x0066_b0d0, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x0045_a5e0, |_, _| Ret::default());
+            for addr in [0x0045_3a70, 0x00ad_7550, 0x00ad_8830, 0x0048_3710] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            let this = camera_shot(e);
+            if case.word(0) != 0 {
+                e.mem.set_u32(this + CS_CAMERA_NODE, 0x5000);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_is_initialized() {
+    Diff::new(entry!(
+        0x0058_d630,
+        bgs_camera_shot::is_initialized(Ptr) -> bool
+    ))
+    .goes_by_address(&[0x0055_9450])
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let path_length = case.word(1);
+        e.register_double(0x0048_cee0, move |_, _| path_length.into_ret());
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        let this = camera_shot(e);
+        e.mem.set_u32(this + CS_ACTION, case.word(0));
+        if case.word(2) != 0 {
+            e.mem.set_u32(this + CS_CAMERA_NODE, 0x5000);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_shot_copy_and_compare() {
+    Diff::new(entry!(0x0058_bfc0, bgs_camera_shot::copy(Ptr, u32)))
+        .goes_by_address(&[0x0048_51b0, 0x0040_1460])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x00ec_43fb, |_, a| {
+                if a[0] == 0x1234 { 0 } else { a[0] }.into_ret()
+            });
+            e.register(0x0048_51b0, |_, _| Ret::default());
+            e.register(0x0040_1460, |e, a| {
+                for i in 0..a[2] {
+                    let b = e.mem.u8(a[1] + i);
+                    e.mem.set_u8(a[0] + i, b);
+                }
+                ret(a[0])
+            });
+            let this = camera_shot(e);
+            let other = camera_shot(e);
+            for i in 0..0x28 {
+                e.mem.set_u8(other + CS_DATA + i, i as u8);
+            }
+            vec![this, if case.word(0) == 0 { 0x1234 } else { other }]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0058_c020,
+        bgs_camera_shot::compare(Ptr, u32) -> bool
+    ))
+    .goes_by_address(&[0x0048_5270, 0x00ec_4835])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x00ec_43fb, |_, a| {
+            if a[0] == 0x1234 { 0 } else { a[0] }.into_ret()
+        });
+        e.register(0x0048_5270, |_, _| 0u32.into_ret());
+        e.register(0x00ec_4835, |e, a| {
+            let mut answer = 0;
+            for i in 0..a[2] {
+                if e.mem.u8(a[0] + i) != e.mem.u8(a[1] + i) {
+                    answer = 1;
+                    break;
+                }
+            }
+            answer.into_ret()
+        });
+        let this = camera_shot(e);
+        let other = camera_shot(e);
+        if case.word(0) != 0 {
+            e.mem.set_u8(other + CS_DATA + 3, 9);
+        }
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_shot_byte_swaps() {
+    Diff::new(entry!(0x0058_c2e0, bgs_camera_shot::swap_old_data(Ptr)))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0040_1080, |e, a| {
+                let w = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], w.swap_bytes());
+                Ret::default()
+            });
+            let data = e.mem.alloc(0x20);
+            for i in 0..8 {
+                e.mem.set_u32(data + 4 * i, 0x0101_0101 * (i + 1));
+            }
+            vec![data]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0058_c3c0, bgs_camera_shot::swap_data(Ptr)))
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0040_1080, |e, a| {
+                let w = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], w.swap_bytes());
+                Ret::default()
+            });
+            let data = e.mem.alloc(0x28);
+            for i in 0..10 {
+                e.mem.set_u32(data + 4 * i, 0x0303_0303 * (i + 1));
+            }
+            vec![data]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_save() {
+    Diff::new(entry!(0x0058_c4d0, bgs_camera_shot::save(Ptr)))
+        .goes_by_address(&[0x0058_c3c0, 0x0048_55a0, 0x0048_5680])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.map(0x011c_5000, 0x1000);
+            e.set_global(0x011c_54ba, 1u8);
+            e.register(0x0040_1080, |e, a| {
+                let w = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], w.swap_bytes());
+                Ret::default()
+            });
+            for addr in [
+                0x0048_55a0,
+                0x0048_91d0,
+                0x0048_5e20,
+                0x0048_7450,
+                0x0048_5680,
+            ] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(0x0040_1500, |e, _| {
+                u32::from(e.mem.u8(0x011c_54ba)).into_ret()
+            });
+            let this = camera_shot(e);
+            for i in 0..0x28 {
+                e.mem.set_u8(this + CS_DATA + i, (i as u8).wrapping_mul(7));
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_flag_helpers() {
+    Diff::new(entry!(0x0058_cac0, bgs_camera_shot::flag_20(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 0x20, 0x40])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x78);
+            e.mem.set_u32(this + CS_FLAGS, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0058_d4f0, bgs_camera_shot::flag_4_clear(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 4, 8])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x78);
+            e.mem.set_u32(this + CS_FLAGS, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0058_cae0, bgs_camera_shot::flag_test_20(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0x5000])])
+        .setup(|e, case| {
+            e.register_double(0x0047_b4d0, move |_, a| (a[1] & 0x20).into_ret());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_point() {
+    Diff::new(entry!(0x0058_d510, bgs_camera_shot::shot_point(Ptr, Ptr) -> Ptr))
+        .goes_by_address(&[0x0055_9450])
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            for addr in [0x011f_4000u32, 0x011c_a000, 0x011f_2000, 0x0101_2000] {
+                e.map(addr, 0x1000);
+            }
+            for i in 0..3 {
+                e.mem.set_u32(0x011f_426c + 4 * i, 0x1111_0000 + i);
+            }
+            let distance: f64 = match case.word(0) {
+                0 => 0.0,
+                1 => 1.5,
+                2 => -1.0,
+                _ => f64::NAN,
+            };
+            e.register_double(0x0063_9b20, move |_, _| Ret {
+                st0: distance,
+                ..Ret::default()
+            });
+            e.register(0x009c_9fe0, |e, a| {
+                for i in 0..3 {
+                    e.mem.set_u32(a[1] + 4 * i, 0x2222_0000 + i);
+                }
+                ret(a[1])
+            });
+            let target_at = e.mem.alloc(0x10);
+            for i in 0..3 {
+                e.mem.set_u32(target_at + 4 * i, 0x3333_0000 + i);
+            }
+            e.register_double(0x0045_bb80, move |_, _| ret(target_at));
+            e.register(0x006a_9540, |_, _| ret(0x4444));
+            e.register(0x00a5_92c0, |e, a| {
+                for i in 0..3 {
+                    e.mem.set_u32(a[1] + 4 * i, 0x5555_0000 + i);
+                }
+                Ret::default()
+            });
+            e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+            let this = camera_shot(e);
+            if case.word(1) != 0 {
+                e.mem.set_u32(this + CS_TARGET_NODE, 0x7000);
+            }
+            if case.word(2) != 0 {
+                e.mem.set_u8(this + 0x74, 1);
+            }
+            if case.word(3) != 0 {
+                e.mem.set_u32(this + CS_CAMERA_NODE, 0x7004);
+            }
+            let out = e.mem.alloc(0x10);
+            vec![this, out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn camera_shot_init_camera() {
+    Diff::new(entry!(
+        0x0058_c5d0,
+        bgs_camera_shot::init_camera(Ptr, u32, u32)
+    ))
+    .goes_by_address(&[0x0058_cac0, 0x0058_cae0, 0x0055_9450, 0x0047_b4d0])
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        for addr in [
+            0x011c_a000u32,
+            0x011c_3000,
+            0x011e_0000,
+            0x011f_2000,
+            0x011f_4000,
+            0x0103_2000,
+            0x0101_2000,
+            0x011d_e000,
+        ] {
+            e.map(addr, 0x1000);
+        }
+        e.set_global(0x0103_2980, 0.74f64);
+        e.set_global(0x0103_2a00, 0.74f64);
+        e.set_global(0x0101_2070, 1.0f64);
+        e.set_global(0x0101_2060, 0.0f64);
+        e.set_global(0x011f_21d4, 0.25f32.to_bits());
+        e.set_global(0x011d_ea3c, 0x4321u32);
+        e.set_global(0x011c_3b3c, 0x1234u32);
+        let model_name = case.word(0);
+        e.register_double(0x0048_cee0, move |_, _| model_name.into_ret());
+        e.register(0x0044_7080, |_, _| 0x8800u32.into_ret());
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register_double(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0045_bc00, |_, a| (a[0] + 0x10).into_ret());
+        let has_camera = case.word(1);
+        e.register_double(0x0065_3270, move |_, a| {
+            u32::from(has_camera != 0 && a[0] == 0x011f_4a18).into_ret()
+        });
+        let frustum = e.mem.alloc(0x1c);
+        for (i, v) in [0.0f32, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0].iter().enumerate() {
+            e.mem.set_f32(frustum + 4 * i as u32, *v);
+        }
+        e.register_double(0x0045_bbe0, move |_, _| frustum.into_ret());
+        e.register(0x0043_c490, |_, _| 0x0aaau32.into_ret());
+        e.register(0x0043_90c0, |_, _| 0u32.into_ret());
+        e.register(0x00a5_c570, |_, _| 0u32.into_ret());
+        let setting = e.mem.alloc(4);
+        e.mem.set_u32(setting, 0.75f32.to_bits());
+        e.register_double(0x0040_3e20, move |_, _| setting.into_ret());
+        let action = e.mem.alloc(0x18);
+        e.mem.set_u32(action + 0x14, 0x77);
+        let action_list = if case.word(2) != 0 { action } else { 0 };
+        e.register_double(0x009c_71c0, move |_, _| action_list.into_ret());
+        for addr in [
+            0x005b_5e40,
+            0x0045_a5e0,
+            0x0043_d410,
+            0x00a5_9c60,
+            0x004b_70f0,
+            0x0045_3a70,
+            0x00ad_7550,
+            0x00ad_8830,
+            0x0048_3710,
+            0x0095_edf0,
+        ] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        e.register(0x0058_cba0, |_, a| u32::from(a[1] == 8).into_ret());
+        let this = camera_shot(e);
+        if case.word(3) != 0 {
+            e.mem.set_u32(this + CS_CAMERA_NODE, 0x7000);
+            e.mem.set_u8(this + 0x74, 0xff);
+        }
+        e.mem.set_u32(this + CS_ACTION, case.word(4) + 1);
+        e.mem.set_u32(this + 0x58, 2.0f32.to_bits());
+        e.mem.set_u32(this + CS_FLAGS, 0x20);
+        let target = 0x5150;
+        let mode = case.word(3);
+        vec![this, target, mode]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn camera_shot_update() {
+    Diff::new(entry!(0x0058_cf60, bgs_camera_shot::update(Ptr, u32)))
+        .goes_by_address(&[0x0058_d510, 0x0058_d4f0, 0x0055_9450])
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::F32,
+        ])
+        .setup(|e, case| {
+            for addr in [
+                0x011f_4000u32,
+                0x011c_a000,
+                0x011e_0000,
+                0x011f_2000,
+                0x0101_2000,
+                0x011d_e000,
+            ] {
+                e.map(addr, 0x1000);
+            }
+            e.set_global(0x011d_ea3c, 0x4321u32);
+            e.set_global(0x0101_2070, 1.0f64);
+            e.set_global(0x0101_2060, 0.0f64);
+            let this = camera_shot(e);
+            if case.word(0) != 0 {
+                e.mem.set_u32(this + CS_CAMERA_NODE, 0x7000);
+            }
+            e.mem.set_u8(this + 0x75, case.word(1) as u8);
+            let flags = if case.word(2) != 0 { 2 } else { 0 };
+            e.mem.set_u32(this + CS_FLAGS, flags);
+            e.mem.set_u32(this + 0x34, 0);
+            e.mem.set_u32(this + 0x3c, 0);
+            e.mem.set_u32(this + 0x68, 0);
+            e.mem.set_u32(this + 0x74, 0);
+            e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x0043_9ef0, |_, _| 0x6100u32.into_ret());
+            e.register(0x0045_7990, |_, _| Ret {
+                st0: 1.0,
+                ..Ret::default()
+            });
+            let setting = e.mem.alloc(4);
+            e.mem.set_u32(setting, 0.5f32.to_bits());
+            e.register_double(0x0040_3e20, move |_, _| setting.into_ret());
+            let translated = e.mem.alloc(0xc);
+            e.register_double(0x0043_c490, move |_, _| translated.into_ret());
+            let player_vtable = e.mem.alloc(0x240);
+            e.mem.set_u32(player_vtable + 0x22c, 0x00dd_022c);
+            e.mem.set_u32(0x011d_ea3c, player_vtable);
+            e.register(0x00dd_022c, |_, _| 0u32.into_ret());
+            e.register(0x0095_0110, |_, _| Ret::default());
+            e.register(0x00a5_9c60, |_, _| Ret::default());
+            e.register(0x0043_d410, |_, _| Ret::default());
+            e.register(0x0058_ccd0, |_, _| 0u32.into_ret());
+            e.register(0x0043_90c0, |_, _| 0u32.into_ret());
+            e.register(0x0045_bb80, |_, _| 0x6300u32.into_ret());
+            e.register(0x006a_9540, |_, _| 0x6400u32.into_ret());
+            e.register(0x00a5_92c0, |_, _| Ret::default());
+            e.register(0x0063_c8a0, |_, _| Ret::default());
+            e.register(0x0094_a0c0, |_, _| Ret::default());
+            e.register(0x0045_c670, |_, _| 0x6500u32.into_ret());
+            e.register(0x0066_29f0, |_, _| 0x6600u32.into_ret());
+            e.register(0x0043_c4b0, |_, _| 0x6700u32.into_ret());
+            e.register(0x004d_ee10, |_, _| 1920u32.into_ret());
+            e.register(0x004d_ee70, |_, _| 1080u32.into_ret());
+            e.register(0x00a6_faf0, |_, _| Ret::default());
+            let frustum = e.mem.alloc(0x1c);
+            for i in 0..7 {
+                e.mem.set_u32(frustum + 4 * i, 0x3f80_0000 + i);
+            }
+            e.register_double(0x0045_bbe0, move |_, _| frustum.into_ret());
+            e.register(0x0043_9e90, |_, _| 0x6800u32.into_ret());
+            e.register(0x0045_bb20, |_, _| 0x6900u32.into_ret());
+            e.register(0x0058_d510, |e, a| {
+                e.mem.set_u32(a[1], 0x1111_0000);
+                e.mem.set_u32(a[1] + 4, 0x1111_0004);
+                e.mem.set_u32(a[1] + 8, 0x1111_0008);
+                a[1].into_ret()
+            });
+            e.register(0x0058_d4f0, |_, _| 0u32.into_ret());
+            e.register(0x0058_cac0, |_, _| 0u32.into_ret());
+            e.register(0x0045_3a70, |_, _| Ret::default());
+            e.register(0x00ad_7550, |_, _| Ret::default());
+            e.register(0x00ad_8830, |_, _| Ret::default());
+            e.register(0x0048_3710, |_, _| Ret::default());
+            let time = case.f32(3).to_bits();
+            vec![this, time]
         })
         .run()
         .assert_same();

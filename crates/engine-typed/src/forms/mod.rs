@@ -136,6 +136,7 @@ pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod bgs_camera_shot;
 pub mod bgs_clip_rounds_form;
 pub mod bgs_constructible_object;
 pub mod bgs_debris;
@@ -856,6 +857,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0052_62a0, bgs_encounter_zone::is_ready(engine_core::Ptr) -> bool),
         entry!(0x0052_6320, bgs_encounter_zone::flag_bit_0(engine_core::Ptr) -> bool),
         entry!(0x0052_6340, bgs_encounter_zone::create_no_zone()),
+        entry!(0x0058_be90, bgs_camera_shot::destructor(engine_core::Ptr)),
+        entry!(0x0058_bf50, bgs_camera_shot::data_defaults(engine_core::Ptr)),
+        entry!(0x0058_c090, bgs_camera_shot::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_c550, bgs_camera_shot::init_item(engine_core::Ptr)),
+        entry!(0x0058_ce50, bgs_camera_shot::free_camera(engine_core::Ptr)),
+        entry!(0x0058_d630, bgs_camera_shot::is_initialized(engine_core::Ptr) -> bool),
+        entry!(0x0058_bfc0, bgs_camera_shot::copy(engine_core::Ptr, u32)),
+        entry!(0x0058_c020, bgs_camera_shot::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0058_c2e0, bgs_camera_shot::swap_old_data(engine_core::Ptr)),
+        entry!(0x0058_c3c0, bgs_camera_shot::swap_data(engine_core::Ptr)),
+        entry!(0x0058_c4d0, bgs_camera_shot::save(engine_core::Ptr)),
+        entry!(0x0058_cac0, bgs_camera_shot::flag_20(engine_core::Ptr) -> bool),
+        entry!(0x0058_cae0, bgs_camera_shot::flag_test_20(engine_core::Ptr) -> u32),
+        entry!(0x0058_d4f0, bgs_camera_shot::flag_4_clear(engine_core::Ptr) -> bool),
+        entry!(0x0058_d510, bgs_camera_shot::shot_point(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0058_c5d0, bgs_camera_shot::init_camera(engine_core::Ptr, u32, u32)),
+        entry!(0x0058_cf60, bgs_camera_shot::update(engine_core::Ptr, u32)),
     ]
 }
 
