@@ -461,7 +461,7 @@ const SETTING_ADDRESS: u32 = 0x0040_8d60;
 const SAVING_FORM: u32 = 0x004f_d3e0;
 const LOADING_FORM: u32 = 0x004f_d3c0;
 const ERROR: u32 = 0x0040_fbe0;
-/// `"D:\_Fallout3\Platforms\Common\Code\Fallout\Ai\ArrowProjectile.cpp"`.
+/// The arrow projectile's source file name, as the save messages print it.
 const SOURCE_FILE: u32 = 0x0108_5d58;
 /// The block tag `'BLOK'`.
 const BLOCK_TAG: u32 = 0x424c_4f4b;
@@ -666,7 +666,8 @@ pub fn save_game(e: &mut Engine, this: Ptr, flags: u32) {
             if now > block.wrapping_add(0xffff) {
                 e.call(PRINT_MESSAGE, &args![0x0101_5318, SOURCE_FILE, 0x8ea]);
             }
-            e.mem.set_u16(block, now.wrapping_sub(block) as u16);
+            let size = now.wrapping_sub(block);
+            e.mem.set_u16(block, u16::try_from(size & 0xffff).unwrap());
         }
     });
 }
@@ -711,8 +712,8 @@ fn save_collidee(e: &mut Engine, this: Ptr, id: u32, halves: u32) {
             e.mem.set_u16(low, index);
         } else {
             let word = e.mem.u32(record(e) + COLLISION_CLOSEST_OBJECT);
-            e.mem.set_u16(high, (word >> 16) as u16);
-            e.mem.set_u16(low, word as u16);
+            e.mem.set_u16(high, u16::try_from(word >> 16).unwrap());
+            e.mem.set_u16(low, u16::try_from(word & 0xffff).unwrap());
         }
     }
     e.call(SAVE_DATA, &args![this, high, 2u32]);
