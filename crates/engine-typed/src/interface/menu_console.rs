@@ -22,7 +22,7 @@ const DEBUG_TEXT_INSTANCE: u32 = 0x00a0_d9e0;
 const DEBUG_TEXT_PRINT: u32 = 0x00a0_f8b0;
 const DEBUG_TEXT_DELETE_ALL: u32 = 0x00a0_de80;
 /// The interface's `007023a0` test, its `0070ecf0` test and the console's `00ba8b70`.
-const INTERFACE_007023A0: u32 = 0x0070_23a0;
+const INTERFACE_IS_ACCEPTING_INPUT: u32 = 0x0070_23a0;
 /// `MenuConsole::pInstance`.
 const CONSOLE_INSTANCE: u32 = 0x011d_8ce8;
 /// `iConsoleFont:Menu`, `iConsoleTextXPos:Menu` and `iConsoleTextYPos:Menu`.
@@ -54,7 +54,7 @@ const INPUTS_LIST: u32 = 0x10;
 /// Allocator (`operator new` replacement).
 const ALLOCATE: u32 = 0x0040_1000;
 /// The string lists' constructors.
-const LIST_CONSTRUCT_0048F200: u32 = 0x0048_f200;
+const STRING_LIST_CONSTRUCT: u32 = 0x0048_f200;
 /// The console's `ScriptCompiler` constructor.
 const COMPILER_CONSTRUCT: u32 = 0x005a_ea50;
 /// The `Font` array (`[0x011f33f8]`, `005bd5b0`).
@@ -95,8 +95,8 @@ fn debug_text_print(e: &mut Engine, text: u32, x: f32, y: f32, font: u32) {
 /// position and font metrics from the console settings (line spacing is the console font's
 /// height plus 3). Returns `this`.
 pub fn fn_0071af10(e: &mut Engine, this: Ptr<MenuConsole>) -> Ptr<MenuConsole> {
-    e.call(LIST_CONSTRUCT_0048F200, &args![this.addr() + STRINGS_LIST]);
-    e.call(LIST_CONSTRUCT_0048F200, &args![this.addr() + INPUTS_LIST]);
+    e.call(STRING_LIST_CONSTRUCT, &args![this.addr() + STRINGS_LIST]);
+    e.call(STRING_LIST_CONSTRUCT, &args![this.addr() + INPUTS_LIST]);
     e.set(this, MenuConsole::bIsActive, false);
     e.set(this, MenuConsole::pConsoleCompiler, Ptr::NULL);
     e.set(this, MenuConsole::iLastString, 0);
@@ -215,7 +215,9 @@ pub fn fn_0071d620(e: &mut Engine, this: Ptr<MenuConsole>, state: i8) {
         );
         let interface = in_place::manager(e);
         let (x, y) = console_position(e, this);
-        if e.call(INTERFACE_007023A0, &args![interface]).bool() {
+        if e.call(INTERFACE_IS_ACCEPTING_INPUT, &args![interface])
+            .bool()
+        {
             let font = setting_int(e, CONSOLE_FONT);
             debug_text_print(e, CURSOR_TEXT, x, y, font as u32);
             let count = e.mem.u32(this.addr() + STRINGS_LIST + 8) as i32;
