@@ -12634,12 +12634,12 @@ fn repair_update_diff() {
 
 /// The callees of [`interface::roulette_menu`]'s natives: a logging stand-in in these tests.
 const ROULETTE_CALLEES: &[u32] = &[
-    0x00401030, 0x00406d30, 0x0043b4a0, 0x0043c490, 0x0043d410, 0x0043fa80, 0x00439ef0, 0x0044a670,
-    0x00450b80, 0x00457990, 0x0045a5e0, 0x0045bb80, 0x0045cec0, 0x0046ffb0, 0x00470470, 0x004702f0,
-    0x004a0c90, 0x004a0fd0, 0x004aae30, 0x004bc1f0, 0x0045c670, 0x00504e00, 0x00572160, 0x006629f0,
-    0x0066b0d0, 0x00700320, 0x007148c0, 0x007fd640, 0x008d80e0, 0x00944460, 0x00969b20, 0x00a01290,
-    0x00a012d0, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180, 0x00b6bee0, 0x00b6c0d0,
-    0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0,
+    0x00401030, 0x00406d00, 0x00406d30, 0x0043b4a0, 0x0043c490, 0x0043d410, 0x0043fa80, 0x00439ef0,
+    0x0044a670, 0x00450b80, 0x00457990, 0x0045a5e0, 0x0045bb80, 0x0045cec0, 0x0046ffb0, 0x00470470,
+    0x004702f0, 0x004a0c90, 0x004a0fd0, 0x004aae30, 0x004bc1f0, 0x0045c670, 0x00504e00, 0x00572160,
+    0x006629f0, 0x0066b0d0, 0x00700320, 0x007148c0, 0x007fd640, 0x008d80e0, 0x00944460, 0x00969b20,
+    0x00a01290, 0x00a012d0, 0x00a01350, 0x00a1c520, 0x00a59c60, 0x00ad7550, 0x00ad8830, 0x00b5d180,
+    0x00b6bee0, 0x00b6c0d0, 0x00c4f270, 0x00c4f2d0, 0x00ec5fce, 0x00fdf1c0,
 ];
 
 /// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
@@ -12828,6 +12828,13 @@ fn roulette_render_diff() {
     .assert_same();
 }
 
+/// The chip text's world: the menu's fields, and `strlen` answering a short length so the padding
+/// loop writes inside the buffer.
+fn put_chip_text(e: &mut Engine, words: &[u32]) {
+    put_roulette_menu(e, words);
+    e.register_double(0x0044_a670, |_, _| 0x10u32.into_ret());
+}
+
 /// No 3D camera, as a menu without one has it; and the interlocked increment at 00fdf1c0 (under
 /// the smart pointer constructor the native does in place) does its one increment without using
 /// the stand-ins' sequence or its log page.
@@ -12925,6 +12932,17 @@ fn roulette_set_bet_chip_diff() {
         interface::roulette_menu::roulette_menu_set_bet_chip(Ptr)
     ))
     .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_roulette_menu)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn roulette_chip_text_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_f9e0,
+        interface::roulette_menu::fn_007bf9e0(Ptr)
+    ))
+    .in_arena_after(&[Arg::Object], ROULETTE_CALLEES, &[], put_chip_text)
     .run()
     .assert_same();
 }

@@ -148,6 +148,17 @@ const POINT_LENGTH: u32 = 0x0045_7990;
 /// `BSSoundHandle::Play` (`00ad8830`, `RET 4`).
 const GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
 const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
+/// The chip text's setting (`011d3e08`), format (`01070e80`), the name format (`01012058`) and
+/// the padded count format (`01029ca8`).
+const CHIP_SETTING: u32 = 0x011d_3e08;
+const CHIPS_FORMAT: u32 = 0x0107_0e80;
+const NAME_FORMAT: u32 = 0x0101_2058;
+const PADDED_FORMAT: u32 = 0x0102_9ca8;
+/// `Tile::SetString` (`00a01350`, `RET 0xc`), `sprintf_s` (`00406d00`) and the menu's trait
+/// (`011da870`).
+const TILE_SET_STRING: u32 = 0x00a0_1350;
+const SPRINTF_S: u32 = 0x0040_6d00;
+const MENU_TRAIT: u32 = 0x011d_a870;
 /// The menu sounds (`.rdata`): bet, remove, change, spin, win, invalid and refuse.
 const SOUND_BET: u32 = 0x0107_6324;
 const MODEL_LOADER_RELEASE: u32 = 0x0045_a5e0;
@@ -1020,6 +1031,59 @@ fn fn_007bbcf0_in(e: &mut Engine) {
     });
 }
 
+// Translated from 007bf9e0
+/// Unnamed (`thiscall` on the roulette menu): the chip count text. `"%s %s %i"`-like
+/// (`01070e80`) of the casino's name (+0x18), the game setting `011d3e08` and the casino
+/// data's +4; under 0x17 characters it is rewritten from `01012058` (name and setting),
+/// padded with spaces from one before the old length (each step writes a space and a 0,
+/// the step counter on the stack just below the buffer as the code has it), and the
+/// count appended (`01029ca8`). The text goes to tile +0x34 (`pTiles[2]`) with the trait
+/// at `011da870`.
+pub fn fn_007bf9e0(e: &mut Engine, this: Ptr) {
+    // The frame from `EBP - 0x118`: `this` (+0), the step counter (+4), the buffer (+8).
+    e.with_stack(0x110, |e, frame| {
+        let counter = frame.addr().wrapping_add(4);
+        let buffer = frame.addr().wrapping_add(8);
+        e.mem.set_u32(frame.addr(), this.addr());
+        let data = e.global::<u32>(CASINO_DATA);
+        let count = e.mem.u32(data.wrapping_add(4));
+        let setting = in_place::setting_text(e, CHIP_SETTING);
+        let casino = e.global::<u32>(CASINO);
+        let name = in_place::string_text(e, casino.wrapping_add(0x18));
+        e.call(
+            SPRINTF_S,
+            &[buffer, 0x104, CHIPS_FORMAT, name, setting, count],
+        );
+        let length = e.call(STRLEN, &args![buffer]).i32();
+        if length < 0x17 {
+            let setting = in_place::setting_text(e, CHIP_SETTING);
+            let casino = e.global::<u32>(CASINO);
+            let name = in_place::string_text(e, casino.wrapping_add(0x18));
+            e.call(SPRINTF_S, &[buffer, 0x104, NAME_FORMAT, name, setting]);
+            e.mem.set_u32(counter, 0);
+            while (e.mem.u32(counter) as i32) < 0x17i32.wrapping_sub(length) {
+                let step = e.mem.u32(counter);
+                let at = buffer
+                    .wrapping_add(length as u32)
+                    .wrapping_add(step)
+                    .wrapping_sub(1);
+                e.mem.set_u8(at, 0x20);
+                let step = e.mem.u32(counter);
+                let at = buffer.wrapping_add(length as u32).wrapping_add(step);
+                e.mem.set_u8(at, 0);
+                let step = e.mem.u32(counter).wrapping_add(1);
+                e.mem.set_u32(counter, step);
+            }
+            let data = e.global::<u32>(CASINO_DATA);
+            let count = e.mem.u32(data.wrapping_add(4));
+            e.call(SPRINTF_S, &[buffer, 0x104, PADDED_FORMAT, buffer, count]);
+        }
+        let trait_id = e.global::<u32>(MENU_TRAIT);
+        let menu_tile = e.mem.u32(this.addr().wrapping_add(0x34));
+        e.call(TILE_SET_STRING, &args![menu_tile, trait_id, buffer, 1u32]);
+    });
+}
+
 /// This file's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -1051,5 +1115,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x007b_f7a0, roulette_menu_reset_bet_chips(Ptr)),
         entry!(0x007b_f840, roulette_menu_set_bet_chip(Ptr)),
+        entry!(0x007b_f9e0, fn_007bf9e0(Ptr)),
     ]
 }
