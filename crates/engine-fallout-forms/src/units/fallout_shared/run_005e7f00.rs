@@ -178,7 +178,7 @@ pub fn fn_005e8170(e: &mut Engine, this: Ptr<BGSNote>) {
         .set_u32(base.wrapping_add(0x48), NOTE_FULL_NAME_VTABLE);
     e.mem.set_u32(base.wrapping_add(0x54), NOTE_ICON_VTABLE);
     e.mem.set_u32(base.wrapping_add(0x60), NOTE_SOUNDS_VTABLE);
-    fn_005e8270(e, this);
+    e.call(0x005e_8270, &args![this]);
     e.call(SIMPLE_LIST_DESTRUCT, &args![base.wrapping_add(0x74)]);
     e.call(SOUNDS_DESTRUCT, &args![base.wrapping_add(0x60)]);
     e.call(ICON_DESTRUCT, &args![base.wrapping_add(0x54)]);
@@ -622,6 +622,7 @@ mod b025_tests {
         assert_eq!(
             order,
             vec![
+                (0x005e_8270, vec![a]),
                 (SIMPLE_LIST_REMOVE_ALL, vec![a + 0x74]),
                 (SIMPLE_LIST_DESTRUCT, vec![a + 0x74]),
                 (SOUNDS_DESTRUCT, vec![a + 0x60]),
