@@ -3851,6 +3851,8 @@ fn load_game_reads_the_arrow_back() {
                 eax: 0x100,
                 ..Ret::default()
             });
+            // The record's type is 1, so its collidee and the two halves are read:
+            // high 0x0003, low 0xfffe (sign-extended).
             let values: Vec<u32> = vec![
                 0x424c_4f4b,
                 0x30,
@@ -3864,12 +3866,13 @@ fn load_game_reads_the_arrow_back() {
                 0,
                 0x0b01,
                 1,
-                0,
-                7,
+                1,
+                1,
                 8,
                 9,
                 0x11,
                 0x0c01,
+                0x0003,
                 0x0003,
                 0xfffe,
                 1,
