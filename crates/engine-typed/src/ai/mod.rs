@@ -108,6 +108,8 @@ pub mod process_lists;
 pub mod run_008c51f0;
 pub mod run_008c6e90;
 pub mod run_008c7790;
+pub mod run_008caa70;
+pub mod run_008ce180;
 pub mod run_008cfbc0;
 pub mod run_008d05c0;
 pub mod run_008d10e0;
@@ -584,6 +586,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_80d0, run_008c7790::wait_semaphore()),
         entry!(0x008c_80e0, run_008c7790::set_second_flag(u8)),
         entry!(0x008c_8110, run_008c7790::destroy_members(u32)),
+        entry!(0x008c_aa70, run_008caa70::copy_three_words(Ptr, Ptr) -> Ptr),
+        entry!(0x008c_aab0, run_008caa70::construct_base(Ptr) -> Ptr),
+        entry!(0x008c_aae0, run_008caa70::clear_word_c(Ptr) -> Ptr),
+        entry!(0x008c_ab00, run_008caa70::delete_critical_section(Ptr)),
+        entry!(0x008c_c6d0, run_008caa70::set_word_8c(Ptr, u32)),
+        entry!(0x008c_c6f0, run_008caa70::construct_collision_record(Ptr) -> Ptr),
+        entry!(0x008c_c730, run_008caa70::nothing(Ptr, u32, u32, u32, u32)),
+        entry!(0x008c_d6a0, run_008caa70::forward_two_words(Ptr, u32, u32)),
+        entry!(0x008c_dd90, run_008caa70::word_at_a8(Ptr) -> u32),
+        entry!(0x008c_ddb0, run_008caa70::cached_layer() -> u32),
+        entry!(0x008c_e370, run_008ce180::added_to_inventory(Ptr) -> u8),
+        entry!(0x008c_e390, run_008ce180::word_at_8c(Ptr) -> u32),
         entry!(0x008a_ced0, actor_update::process_flag(Ptr, u32) -> bool),
         entry!(0x0089_3500, actor_update::fatigue(Ptr) -> f64),
         entry!(0x008a_5170, actor_update::flag_bit_0(Ptr) -> bool),

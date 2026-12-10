@@ -312,7 +312,7 @@ fn new_collision(e: &mut Engine, this: Ptr) -> u32 {
     let record = if block == 0 {
         0
     } else {
-        fn_008cc6f0(e, Ptr::new(block)).addr()
+        e.call(0x008c_c6f0, &args![block]).u32()
     };
     e.mem.set_u32(this.addr() + COLLISION, record);
     record
@@ -558,7 +558,7 @@ pub fn fn_008caea0(e: &mut Engine, this: Ptr, shooter: Ptr, value: f32) {
                 let shape = e.call(0x0093_1ed0, &args![shooter, filter]).u32();
                 e.call(FILTER_HIGH_HALF, &args![shape]).u32()
             } else {
-                fn_008cddb0(e)
+                e.call(0x008c_ddb0, &args![]).u32()
             };
             e.call(0x0081_0590, &args![info, 6u32, layer]);
             e.call(0x0081_0570, &args![info, 6u32]);
@@ -1137,10 +1137,10 @@ fn actor_hit(
 
     if e.vcall(target_at, 0x21c, &[]).bool() && !e.vcall(target_at, 0x38c, &[]).bool() {
         fn_008ccfb0(e, this, target);
-        fn_008cc6d0(e, this, 3);
+        e.call(0x008c_c6d0, &args![this, 3u32]);
         return;
     }
-    if fn_008cdd90(e, this) == 0 {
+    if e.call(0x008c_dd90, &args![this]).u32() == 0 {
         let roll = e.call(0x0048_7f50, &[]).u32() % 100;
         let chance = e.call(SETTING_INT_VALUE, &args![SETTING_KEEP_CHANCE]).u32();
         if roll < e.mem.u32(chance) {
@@ -1345,8 +1345,8 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
         e.call(0x008d_0600, &args![process, point, 0u32]);
     }
     if e.mem.u32(at + SHOOTER) != 0 {
-        if fn_008cdd90(e, this) != 0 {
-            let item = fn_008cdd90(e, this);
+        if e.call(0x008c_dd90, &args![this]).u32() != 0 {
+            let item = e.call(0x008c_dd90, &args![this]).u32();
             cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
         }
         if e.call(0x009e_e040, &args![this]).u32() != 0 {
@@ -1358,8 +1358,8 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
             cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
         }
     }
-    if fn_008cdd90(e, this) != 0 {
-        fn_008cc6d0(e, this, 3);
+    if e.call(0x008c_dd90, &args![this]).u32() != 0 {
+        e.call(0x008c_c6d0, &args![this, 3u32]);
     }
 }
 
@@ -1634,7 +1634,7 @@ pub fn fn_008cd6d0(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
         e.call(0x0081_0f90, &args![filter, 0u32]);
         let word = e.mem.u32(filter);
         e.call(BODY_SET_FILTER, &args![body, word]);
-        let group = fn_008cddb0(e);
+        let group = e.call(0x008c_ddb0, &args![]).u32();
         let made = e
             .call(MAKE_FILTER, &args![fresh, 0xfu32, group, 0u32])
             .u32();
@@ -1674,7 +1674,7 @@ pub fn fn_008cd780(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
     e.call(SET_MOTION, &args![node, 1u32, 1u32, 0u32, 1u32]);
     e.with_stack(0xc0, |e, frame| {
         let local = |offset: u32| frame.addr() + 0xc0 - offset;
-        let group = fn_008cddb0(e);
+        let group = e.call(0x008c_ddb0, &args![]).u32();
         let made = e
             .call(MAKE_FILTER, &args![local(0x6c), 4u32, group, 0u32])
             .u32();
@@ -1811,7 +1811,7 @@ pub fn fn_008cdaf0(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
             let word = e.mem.u32(made);
             e.call(BODY_SET_FILTER, &args![body, word]);
         } else {
-            let group = fn_008cddb0(e);
+            let group = e.call(0x008c_ddb0, &args![]).u32();
             let made = e
                 .call(MAKE_FILTER, &args![frame.addr(), 4u32, group, 0u32])
                 .u32();
