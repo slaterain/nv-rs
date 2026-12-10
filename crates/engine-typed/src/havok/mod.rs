@@ -71,6 +71,7 @@ macro_rules! at_precision {
     };
 }
 
+pub mod actions;
 pub mod agents;
 pub mod area_bound;
 pub mod arrays;
@@ -114,6 +115,7 @@ pub mod mopp;
 pub mod motion;
 pub mod objects;
 pub mod ragdoll;
+pub mod raycast_jobs;
 pub mod shapes;
 pub mod solver;
 pub mod world;
@@ -646,6 +648,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d4_f270, ragdoll::ragdoll_limits_set_cone_flag(Ptr, u8)),
         entry!(0x00d4_f290, ragdoll::ragdoll_limits_get_type(Ptr) -> u32),
         entry!(0x00d4_f2a0, ragdoll::ragdoll_limits_construct(Ptr) -> Ptr),
+        entry!(0x00e4_44f0, actions::reorient_action_construct(Ptr, u32, Ptr, Ptr, f32, f32) -> Ptr),
+        entry!(0x00e4_4540, actions::reorient_action_clone(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00e4_45b0, actions::reorient_action_apply_action(Ptr, Ptr)),
+        entry!(
+            0x00e2_aa70,
+            raycast_jobs::initialize_build_setup_jobs(u32, i32, u32, u32, i32, Ptr)
+        ),
+        entry!(0x00e2_ab00, raycast_jobs::transpose_rows(Ptr, Ptr, Ptr)),
+        entry!(0x00e2_abf0, raycast_jobs::cast_one_ray(u32, Ptr, u32, Ptr)),
+        entry!(0x00e2_acf0, raycast_jobs::cast_ray_bundle(u32, Ptr, u32, Ptr)),
 
     ]
 }
