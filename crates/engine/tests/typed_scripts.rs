@@ -22,8 +22,8 @@ use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
 use engine_typed::scripts::{
-    self, condition, expression, messages, numbers, quest, quest_records, quest_stages,
-    run_manager, script_args, value, vats,
+    self, condition, dialogue, expression, messages, numbers, quest, quest_records, quest_stages,
+    race, run_manager, script_args, value, vats,
 };
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
@@ -3883,6 +3883,553 @@ fn scripts_message_answer_gives_it_once() {
             result,
             0,
         ]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The race functions ------------------------------------------------------------------------
+
+const RACE_VTABLE: u32 = 0x0300_0000;
+const RACE_SLOT_0: u32 = 0x0300_1000;
+const RACE_SLOT_4: u32 = 0x0300_1400;
+const RACE_SLOT_18: u32 = 0x0300_1800;
+
+/// `base + stride * a + size * b`.
+fn race_element(base: u32, stride: u32, a: u32, size: u32, b: u32) -> u32 {
+    base.wrapping_add(stride.wrapping_mul(a))
+        .wrapping_add(size.wrapping_mul(b))
+}
+
+/// Every model and texture element of a race.
+fn race_elements(race: u32) -> Vec<u32> {
+    let mut all = vec![];
+    for sex in 0..2 {
+        for part in 0..8 {
+            all.push(race_element(race + 0xb0, 0xc0, sex, 0x18, part));
+            all.push(race_element(race + 0x230, 0x60, sex, 0xc, part));
+        }
+    }
+    for sex in 0..2 {
+        for part in 0..3 {
+            all.push(race_element(race + 0x2f0, 0x24, sex, 0xc, part));
+            all.push(race_element(race + 0x338, 0x48, sex, 0x18, part));
+        }
+        all.push(race_element(race + 0x3c8, 0x18, sex, 0, 0));
+    }
+    all
+}
+
+/// A race with every element's vtable set, the voice globals, the path tables and the model
+/// constructors' doubles.
+fn race_world(e: &mut Engine) -> u32 {
+    e.map(0x011c_b000, 0x1000);
+    e.map(0x0119_9fbc, 0x1000);
+    e.map(RACE_VTABLE, 0x1000);
+    let mut slots = [0u32; 0x20];
+    slots[0] = RACE_SLOT_0;
+    slots[1] = RACE_SLOT_4;
+    slots[6] = RACE_SLOT_18;
+    e.put_vtable(RACE_VTABLE, &slots);
+    e.register(RACE_SLOT_0, |_, _| Ret::default());
+    e.register(RACE_SLOT_4, |_, _| Ret::default());
+    e.register(RACE_SLOT_18, |_, _| Ret::default());
+    let race = e.mem.alloc(0x524);
+    for at in race_elements(race) {
+        e.mem.set_u32(at, RACE_VTABLE);
+    }
+    e.mem.set_u32(0x011c_b298, 0xaaa);
+    e.mem.set_u32(0x011c_b29c, 0xbbb);
+    for i in 0..0x100 {
+        e.mem.set_u32(0x0119_9fbc + 4 * i, 0x0100 + i);
+    }
+    e.register(0x005d_9fb0, |_, a| (0x0c00 + a[1]).into_ret());
+    e.register(0x0065_21e0, |_, _| 0x0defu32.into_ret());
+    e.register(0x0065_29a0, |_, _| Ret::default());
+    e.register(0x0065_21f0, |_, _| Ret::default());
+    e.register(0x0048_9100, |_, _| Ret::default());
+    e.register(0x0061_3850, |_, _| Ret::default());
+    e.register(0x0061_3950, |_, _| Ret::default());
+    race
+}
+
+#[test]
+fn scripts_race_body_model_and_text() {
+    Diff::new(entry!(
+        0x0061_04a0,
+        race::body_model_construct(Ptr<_>) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        e.register(0x0048_8f50, |_, _| Ret::default());
+        let model = e.mem.alloc(0x20);
+        vec![model]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0061_0430, race::race_text(Ptr<_>) -> u32))
+        .family(&scripts::SCRIPTS)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let race = e.mem.alloc(0x524);
+            e.mem
+                .set_u32(race + 0x50c, if case.word(0) != 0 { 0x7000 } else { 0 });
+            vec![race]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_race_clear_data_clears_every_element() {
+    Diff::new(entry!(0x0061_0ac0, race::race_clear_data(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .setup(|e, _| {
+            let race = race_world(e);
+            vec![race]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_race_initialize_data_sets_the_defaults() {
+    Diff::new(entry!(0x0061_06a0, race::race_initialize_data(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .setup(|e, _| {
+            let race = race_world(e);
+            e.mem.set_u32(race + 0x504, 0xffff_ffff);
+            e.mem.set_u32(race + 0x508, 0xffff_ffff);
+            e.mem.set_u32(race + 0x94, 0xffff_ffff);
+            e.mem.set_u32(race + 0xa0, 0xffff_ffff);
+            e.mem.set_u16(race + 0x4f8, 0xffff);
+            vec![race]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_race_construct_builds_the_object() {
+    Diff::new(entry!(0x0061_0210, race::race_construct(Ptr<_>) -> Ptr<_>))
+        .family(&scripts::SCRIPTS)
+        .setup(|e, _| {
+            let race = race_world(e);
+            for addr in [
+                0x0048_3370,
+                0x0040_2d00,
+                0x0048_2c50,
+                0x0048_cfe0,
+                0x0048_ba00,
+                0x0047_ff70,
+                0x0096_a2d0,
+                0x0040_37b0,
+                0x0060_b9e0,
+                0x004f_15a0,
+            ] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            e.register(0x00ec_782f, |e, a| {
+                for i in 0..a[2] {
+                    e.mem.set_u32(a[0] + i * a[1], RACE_VTABLE);
+                }
+                Ret::default()
+            });
+            vec![race]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_race_destructor_tears_down_in_order() {
+    Diff::new(entry!(0x0061_04c0, race::race_destructor(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .translation_calls_plainly(&[0x0061_0ac0])
+        .setup(|e, _| {
+            let race = race_world(e);
+            for addr in [
+                0x0060_13a0,
+                0x0040_37d0,
+                0x00ec_5fce,
+                0x0046_ffb0,
+                0x0047_ffa0,
+                0x0048_ba70,
+                0x0048_d060,
+                0x0059_1300,
+                0x0048_3630,
+            ] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            vec![race]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_race_deleting_destructor_frees_on_flag_one() {
+    Diff::new(entry!(
+        0x0061_0470,
+        race::race_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .translation_calls_plainly(&[0x0061_04c0, 0x0061_0ac0])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let race = race_world(e);
+        for addr in [
+            0x0060_13a0,
+            0x0040_37d0,
+            0x00ec_5fce,
+            0x0046_ffb0,
+            0x0047_ffa0,
+            0x0048_ba70,
+            0x0048_d060,
+            0x0059_1300,
+            0x0048_3630,
+            0x0040_1030,
+        ] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        vec![race, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The dialogue commands ---------------------------------------------------------------------
+
+const D_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const D_GUARD_GET: u32 = 0x0043_d4d0;
+const D_GUARD_SET: u32 = 0x0045_ce80;
+const D_STOP_DIALOGUE: u32 = 0x0093_4250;
+const D_PROCESS_TYPE: u32 = 0x0093_1850;
+const D_WITH_OTHER: u32 = 0x0057_bd60;
+const D_SLEEPING: u32 = 0x0094_df60;
+const D_PLAYER: u32 = 0x011d_ea3c;
+const D_ESSENTIAL: u32 = 0x0087_f3d0;
+const D_ACTOR_STATE: u32 = 0x004f_8960;
+const D_CREATE_ITEM: u32 = 0x0061_b320;
+const D_FIRST_RESPONSE: u32 = 0x0083_c7b0;
+const D_CURRENT_RESPONSE: u32 = 0x0083_c820;
+const D_RUN_RESULT: u32 = 0x0083_c850;
+const D_PLUS_44: u32 = 0x005d_43c0;
+const D_SET_ACTION_FLAG: u32 = 0x005a_c750;
+const D_REFR_OBJECT: u32 = 0x005e_3fa0;
+const D_SET_TOPIC: u32 = 0x0057_ad20;
+const D_SET_TOPIC_INFO: u32 = 0x0057_ace0;
+const D_SET_CALLBACK: u32 = 0x00ad_8e60;
+const D_SOUND_DTOR: u32 = 0x0048_3710;
+const D_CREATE_REFERENCE: u32 = 0x0056_4480;
+const D_SET_TEMPORARY: u32 = 0x0048_4490;
+const D_SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
+const D_SET_LOCATION: u32 = 0x0057_5830;
+const D_MINUS_ONE: u32 = 0x0101_2054;
+const D_PLAYER_FN: u32 = 0x0095_2830;
+const D_ITEM_DTOR: u32 = 0x0083_c670;
+const D_DELETE: u32 = 0x0040_1030;
+const SPEAKER_SLOTS: u32 = 0x7100_0000;
+const PROCESS_SLOTS: u32 = 0x7200_0000;
+
+/// An object whose vtable's slots are doubles, one address a slot.
+fn slotted(e: &mut Engine, size: u32, base: u32, slots: &[u32]) -> u32 {
+    let object = e.mem.alloc(size);
+    let vtable = e.mem.alloc(0x800);
+    e.mem.set_u32(object, vtable);
+    for slot in slots {
+        e.mem.set_u32(vtable + slot, base + slot);
+        e.register(base + slot, |_, _| Ret::default());
+    }
+    object
+}
+
+/// The outside doubles of the dialogue commands, and the result pointer.
+fn dialogue_common(e: &mut Engine, parsed: [u32; 5], parse: bool, cast: bool) -> u32 {
+    let result = e.mem.alloc(8);
+    e.mem.set_f64(result, 5.0);
+    e.register_double(PARSE_PARAMETERS, move |e, a| {
+        if parse {
+            for (i, value) in parsed.iter().enumerate() {
+                if let Some(slot) = a.get(7 + i) {
+                    e.mem.set_u32(*slot, *value);
+                }
+            }
+        }
+        u32::from(parse).into_ret()
+    });
+    e.register_double(D_DYNAMIC_CAST, move |_, a| {
+        (if cast { a[0] } else { 0 }).into_ret()
+    });
+    let guard_word = e.mem.alloc(4);
+    e.mem.set_u32(guard_word, 0x1234);
+    e.register_double(D_GUARD_GET, move |_, _| guard_word.into_ret());
+    e.register(D_GUARD_SET, |_, _| Ret::default());
+    e.register(D_STOP_DIALOGUE, |_, _| Ret::default());
+    e.register(D_PROCESS_TYPE, |_, _| 0u32.into_ret());
+    e.register(D_WITH_OTHER, |_, _| Ret::default());
+    e.register(D_SLEEPING, |_, _| 0u32.into_ret());
+    e.map(D_PLAYER, 4);
+    e.set_global(D_PLAYER, 0x9999u32);
+    e.register(D_ESSENTIAL, |_, _| 0u32.into_ret());
+    e.register(D_ACTOR_STATE, |_, _| 0u32.into_ret());
+    let item = e.mem.alloc(0x20);
+    e.mem.set_u32(item + 0xc, 0x6601);
+    e.register_double(D_CREATE_ITEM, move |_, _| item.into_ret());
+    for callee in [
+        D_FIRST_RESPONSE,
+        D_CURRENT_RESPONSE,
+        D_RUN_RESULT,
+        D_SET_ACTION_FLAG,
+        D_ITEM_DTOR,
+        D_DELETE,
+        D_SET_TOPIC,
+        D_SET_TOPIC_INFO,
+        D_SET_CALLBACK,
+        D_SOUND_DTOR,
+        D_SET_TEMPORARY,
+        D_SET_OBJECT_REFERENCE,
+        D_SET_LOCATION,
+    ] {
+        e.register(callee, |_, _| Ret::default());
+    }
+    e.register(D_PLUS_44, |_, a| (a[0] + 0x44).into_ret());
+    e.register(D_REFR_OBJECT, |_, _| Ret::default());
+    result
+}
+
+#[test]
+fn scripts_say_to_says_or_runs_the_line() {
+    Diff::new(entry!(
+        0x005c9100,
+        dialogue::say_to(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x005c_90d0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])])
+    .setup(|e, case| {
+        let mode = case.word(0);
+        let actor = matches!(mode, 0..=5 | 10 | 11);
+        let speaks = matches!(mode, 6 | 10);
+        let can_speak = mode == 7;
+        let target_object = e.mem.alloc(0x80);
+        let target = if matches!(mode, 5 | 10) {
+            0
+        } else {
+            target_object
+        };
+        let fourth = if mode == 1 { 1 } else { 0 };
+        let parse = mode != 9;
+        let speaker = slotted(
+            e,
+            0x80,
+            SPEAKER_SLOTS,
+            &[0x100, 0x22c, 0x1d0, 0xfc, 0x13c, 0x408, 0x1f4, 0x10],
+        );
+        let process = slotted(e, 0x10, PROCESS_SLOTS, &[0x370, 0x224, 0x648, 0x628, 0x2a4]);
+        if actor {
+            e.register(SPEAKER_SLOTS + 0x100, |_, _| 1u32.into_ret());
+        }
+        if mode == 4 {
+            e.register(SPEAKER_SLOTS + 0x22c, |_, _| 1u32.into_ret());
+        }
+        if speaks {
+            e.register(SPEAKER_SLOTS + 0x1d0, |_, _| 1u32.into_ret());
+        }
+        if can_speak {
+            e.register(SPEAKER_SLOTS + 0xfc, |_, _| 1u32.into_ret());
+        }
+        let object = slotted(e, 0x10, 0x7300_0000, &[0x1d0]);
+        e.register(0x7300_01d0, |_, _| 1u32.into_ret());
+        e.mem
+            .set_u32(speaker + 0x68, if mode == 5 { 0 } else { process });
+        e.mem.set_u32(target_object + 0x68, process);
+        e.mem.set_u32(speaker + 0x28, u32::from(mode == 2));
+        if mode == 3 {
+            e.register(D_PROCESS_TYPE, |_, _| 1u32.into_ret());
+        }
+        if mode == 11 {
+            e.register(D_ESSENTIAL, |_, _| 1u32.into_ret());
+            e.register(D_ACTOR_STATE, |_, _| 6u32.into_ret());
+        }
+        let result = dialogue_common(e, [target, 0x8800, 1, fourth, 0], parse, actor);
+        if can_speak {
+            e.register_double(D_REFR_OBJECT, move |_, _| object.into_ret());
+        }
+        vec![1, 2, speaker, 4, 5, 6, result, 8]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_say_handler_runs_or_says() {
+    Diff::new(entry!(
+        0x005c8a50,
+        dialogue::fn_005c8a50(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x005c_90d0])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])])
+    .setup(|e, case| {
+        let mode = case.word(0);
+        let actor = matches!(mode, 0..=4 | 10);
+        let has_process = !matches!(mode, 4);
+        let refuses = mode == 3;
+        let speaks = mode == 6;
+        let topic = if mode == 8 { 0 } else { 0x3000 };
+        let reference = if mode == 5 { 0x5000 } else { 0 };
+        let int_b = if mode == 2 { 7 } else { 0 };
+        let process_type = if mode == 2 { 1 } else { 0 };
+        let sleeping = mode == 1;
+        let parse = mode != 9;
+        let speaker = slotted(
+            e,
+            0x80,
+            SPEAKER_SLOTS,
+            &[0x10, 0x22c, 0x1d0, 0xfc, 0x13c, 0x408, 0x1f4],
+        );
+        let process = slotted(
+            e,
+            0x10,
+            PROCESS_SLOTS,
+            &[0x370, 0xac, 0x674, 0x648, 0x628, 0x224, 0x2a4, 0x88],
+        );
+        if has_process {
+            e.mem.set_u32(speaker + 0x68, process);
+        }
+        if refuses {
+            e.register(SPEAKER_SLOTS + 0x22c, |_, _| 1u32.into_ret());
+        }
+        if speaks {
+            e.register(SPEAKER_SLOTS + 0x1d0, |_, _| 1u32.into_ret());
+        }
+        e.register_double(D_PROCESS_TYPE, move |_, _| process_type.into_ret());
+        if sleeping {
+            e.register(D_SLEEPING, |_, _| 1u32.into_ret());
+        }
+        if mode == 10 {
+            e.register(D_ESSENTIAL, |_, _| 1u32.into_ret());
+            e.register(D_ACTOR_STATE, |_, _| 6u32.into_ret());
+        }
+        e.map(D_MINUS_ONE, 0x1000);
+        e.set_global(D_MINUS_ONE, (-1.0f32).to_bits());
+        let result = dialogue_common(e, [topic, 1, reference, int_b, 0], parse, actor);
+        if mode == 5 {
+            e.register_double(D_CREATE_REFERENCE, move |_, _| speaker.into_ret());
+        }
+        vec![1, 2, speaker, 4, 5, 6, result, 8]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_evp_and_reset_ai_pass_their_flag() {
+    Diff::new(entry!(
+        0x005c9530,
+        dialogue::reset_ai(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let actor = e.mem.alloc(0x80);
+        let vtable = e.mem.alloc(0x400);
+        e.mem.set_u32(actor, vtable);
+        e.mem.set_u32(vtable + 0x360, 0x7000_0360);
+        let busy = case.word(3);
+        e.register_double(0x7000_0360, move |_, _| busy.into_ret());
+        e.mem
+            .set_u32(actor + 8, case.word(1) * 0x800 + case.word(2) * 0x20);
+        let cast = case.word(0);
+        e.register_double(D_DYNAMIC_CAST, move |_, a| {
+            (if cast != 0 { a[0] } else { 0 }).into_ret()
+        });
+        e.register(0x008a_6ce0, |_, _| Ret::default());
+        vec![1, 2, actor, 4, 5, 6, 0, 8]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c95a0,
+        dialogue::evaluate_package(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let actor = e.mem.alloc(0x80);
+        let vtable = e.mem.alloc(0x400);
+        e.mem.set_u32(actor, vtable);
+        e.mem.set_u32(vtable + 0x360, 0x7000_0360);
+        let busy = case.word(3);
+        e.register_double(0x7000_0360, move |_, _| busy.into_ret());
+        e.mem
+            .set_u32(actor + 8, case.word(1) * 0x800 + case.word(2) * 0x20);
+        let cast = case.word(0);
+        e.register_double(D_DYNAMIC_CAST, move |_, a| {
+            (if cast != 0 { a[0] } else { 0 }).into_ret()
+        });
+        e.register(0x008a_6ce0, |_, _| Ret::default());
+        vec![1, 2, actor, 4, 5, 6, 0, 8]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_player_command_hands_the_word_to_the_player() {
+    Diff::new(entry!(
+        0x005c9610,
+        dialogue::player_command(script_args::ScriptArgs) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Flag, Input::Of(&[0, 0x77])])
+    .setup(|e, case| {
+        e.map(D_PLAYER, 4);
+        e.set_global(D_PLAYER, 0x9999u32);
+        let parse = case.word(0) != 0;
+        let value = case.word(1);
+        e.register_double(PARSE_PARAMETERS, move |e, a| {
+            if parse {
+                e.mem.set_u32(a[7], value);
+            }
+            u32::from(parse).into_ret()
+        });
+        e.register(D_PLAYER_FN, |_, _| Ret::default());
+        vec![0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_dialogue_item_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x005c90d0,
+        dialogue::dialogue_item_scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(D_ITEM_DTOR, |_, _| Ret::default());
+        e.register(D_DELETE, |_, _| Ret::default());
+        let item = e.mem.alloc(0x10);
+        vec![item, case.word(0)]
     })
     .run()
     .assert_same();

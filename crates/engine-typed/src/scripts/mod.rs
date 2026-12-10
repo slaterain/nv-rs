@@ -34,12 +34,14 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod condition;
+pub mod dialogue;
 pub mod expression;
 pub mod messages;
 pub mod numbers;
 pub mod quest;
 pub mod quest_records;
 pub mod quest_stages;
+pub mod race;
 pub mod run;
 pub mod run_manager;
 pub mod script_args;
@@ -193,6 +195,31 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_f440, quest::quest_stage_load_data(Ptr, Ptr)),
         entry!(0x0060_f520, quest::quest_stage_item_construct(Ptr) -> Ptr),
         entry!(0x0060_f4a0, quest::quest_stage_mark_done(Ptr, Ptr, u8)),
+        entry!(
+            0x005c_8a50,
+            dialogue::fn_005c8a50(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005c_90d0,
+            dialogue::dialogue_item_scalar_deleting_destructor(Ptr, u32) -> Ptr
+        ),
+        entry!(0x005c_9100, dialogue::say_to(script_args::ScriptArgs) -> bool),
+        entry!(0x005c_9530, dialogue::reset_ai(script_args::ScriptArgs) -> bool),
+        entry!(
+            0x005c_95a0,
+            dialogue::evaluate_package(script_args::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005c_9610,
+            dialogue::player_command(script_args::ScriptArgs) -> bool
+        ),
+        entry!(0x0061_0210, race::race_construct(Ptr) -> Ptr),
+        entry!(0x0061_0430, race::race_text(Ptr) -> u32),
+        entry!(0x0061_0470, race::race_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_04a0, race::body_model_construct(Ptr) -> Ptr),
+        entry!(0x0061_04c0, race::race_destructor(Ptr)),
+        entry!(0x0061_06a0, race::race_initialize_data(Ptr)),
+        entry!(0x0061_0ac0, race::race_clear_data(Ptr)),
         entry!(
             0x005b_4550,
             messages::show_text_box(script_args::ScriptArgs) -> bool
