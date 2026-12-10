@@ -2647,3 +2647,230 @@ fn hit_fall_takes_the_actor_controller_group() {
     .run()
     .assert_same();
 }
+
+/// The variants of the process-level move: bit 0 a 3D, bit 1 the model loader's test, bits 2-3
+/// the state (0 flying, 1, 2 stuck), bit 4 stuck in the player, bit 5 cell loaded with the flag,
+/// bit 6 loaded without it, bits 8-9 the process level.
+const LEVEL_VARIANTS: [u32; 12] = [
+    0x101, 0x120, 0x124, 0x103, 0x31, 0x300, 0x10a, 0x20a, 0x105, 0x100, 0x13a, 0x23a,
+];
+
+#[test]
+fn process_level_move_follows_the_cell() {
+    Diff::new(entry!(
+        0x008c_dbf0,
+        run_008caa70::process_level_move(Ptr) -> bool
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&LEVEL_VARIANTS)])
+    .setup(|e, case| {
+        let variant = case.word(0);
+        e.map(0x011d_e000, 0x2000);
+        e.map(0x011c_3000, 0x1000);
+        e.mem.set_u32(0x011d_ea3c, 0x9a7e);
+        e.mem.set_u32(0x011d_ea10, 0x7e5);
+        let this = slots_object(e, 0xc8, ARROW_SLOTS);
+        let process = slots_object(e, 0x40, OTHER_SLOTS);
+        e.mem.set_u32(this + 0x68, process);
+        e.mem.set_u32(process + 0x28, (variant >> 8) & 3);
+        e.mem.set_u32(this + ARROW_STATE, (variant >> 2) & 3);
+        if variant & 0x10 != 0 {
+            let record = e.mem.alloc(0x54);
+            e.mem.set_u32(record + RECORD_COLLIDEE, 0x9a7e);
+            e.mem.set_u32(this + ARROW_COLLISION, record);
+        }
+        e.register_double(0x008d_6f30, |_, a| Ret {
+            eax: if a[0] == 0x9a7e { 0xce12 } else { 0xce11 },
+            ..Ret::default()
+        });
+        e.register(0x0044_5750, |_, _| Ret {
+            eax: 0,
+            ..Ret::default()
+        });
+        e.register_double(0x0045_11e0, move |_, a| Ret {
+            eax: u32::from(
+                (a[2] == 1 && variant & 0x20 != 0) || (a[2] == 0 && variant & 0x40 != 0),
+            ),
+            ..Ret::default()
+        });
+        e.register_double(ARROW_SLOTS + 0x1d0, move |_, _| Ret {
+            eax: variant & 1,
+            ..Ret::default()
+        });
+        for slot in [0x240u32, 0x24c, 0x10] {
+            e.register(ARROW_SLOTS + slot, |_, _| Ret::default());
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The data the controller placement reads: 50.0, 0.1, the lowest float and 8.0.
+fn map_controller_data(e: &mut Engine) {
+    map_arrow_data(e);
+    e.map(0x0101_5000, 0x1000);
+    e.map(0x0101_b000, 0x1000);
+    e.map(0x0101_e000, 0x1000);
+    e.map(0x0102_4000, 0x1000);
+    e.mem.set_f32(0x0101_b268, 50.0);
+    e.mem.set_f32(0x0101_e2bc, 0.1);
+    e.mem.set_f32(0x0101_5f5c, f32::MIN);
+    e.mem.set_f64(0x0102_40b0, 8.0);
+}
+
+const CONTROLLER_SLOTS: u32 = 0x7600_0000;
+
+#[test]
+fn place_controller_builds_or_places_the_controller() {
+    Diff::new(entry!(
+        0x008c_aea0,
+        run_008caa70::place_controller(Ptr, Ptr, f32)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::F32])
+    .setup(|e, case| {
+        map_controller_data(e);
+        let variant = case.word(0);
+        let shooter_on = case.word(1) != 0;
+        e.mem.set_u32(0x011d_fc9c, 0x42);
+        let this = slots_object(e, 0xc8, ARROW_SLOTS);
+        let process = slots_object(e, 0x100, OTHER_SLOTS);
+        e.mem.set_u32(this + 0x68, process);
+        e.mem.set_u32(process + 0x28, u32::from(variant == 2));
+        e.register(ARROW_SLOTS + 0x1d0, |_, _| Ret {
+            eax: 0x3d00,
+            ..Ret::default()
+        });
+        let position = e.mem.alloc(0x10);
+        e.mem.set_f32(position, 1.0);
+        e.mem.set_f32(position + 4, 2.0);
+        e.mem.set_f32(position + 8, 3.0);
+        e.register_double(ARROW_SLOTS + 0x1f4, move |_, _| Ret {
+            eax: position,
+            ..Ret::default()
+        });
+        let controller = slots_object(e, 0x100, CONTROLLER_SLOTS);
+        e.register_double(OTHER_SLOTS + 0x28c, move |_, _| Ret {
+            eax: if variant == 1 { controller } else { 0 },
+            ..Ret::default()
+        });
+        e.register(OTHER_SLOTS + 0x290, |_, _| Ret::default());
+        e.register_double(0x008d_6f30, |_, _| Ret {
+            eax: 0xce11,
+            ..Ret::default()
+        });
+        let world = slots_object(e, 0x100, 0x7900_0000);
+        e.register(0x7900_00d0, |_, _| Ret::default());
+        e.register_double(0x0045_43c0, move |_, _| Ret {
+            eax: if variant == 1 { world } else { 0 },
+            ..Ret::default()
+        });
+        e.register(0x0054_71e0, |_, _| Ret {
+            st0: -7.0,
+            ..Ret::default()
+        });
+        e.register(0x00c7_41e0, |_, _| Ret::default());
+        e.register(0x0040_1000, |e, a| Ret {
+            eax: e.mem.alloc(a[0]),
+            ..Ret::default()
+        });
+        for address in [
+            0x00c6_da50,
+            0x0081_0550,
+            0x0066_ef20,
+            0x0040_7860,
+            0x008a_c890,
+            0x0081_0510,
+            0x0085_7230,
+            0x0081_05c0,
+            0x0081_0530,
+            0x0081_0590,
+            0x0081_0570,
+            0x0081_06b0,
+            0x0081_0610,
+            0x0081_05e0,
+            0x0081_0640,
+            0x00c6_de10,
+            0x0057_b1d0,
+            0x00c7_0c90,
+            0x00c6_d7a0,
+            0x0056_20e0,
+            0x00c6_a350,
+            0x00c6_9ee0,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        e.register(0x0070_c440, |e, a| {
+            e.mem.set_u32(a[1], 0x99);
+            Ret {
+                eax: a[1],
+                ..Ret::default()
+            }
+        });
+        e.register(0x0052_5420, |_, _| Ret {
+            eax: 0x0301,
+            ..Ret::default()
+        });
+        e.register(0x00aa_13e0, |_, _| Ret {
+            eax: 0x5a00,
+            ..Ret::default()
+        });
+        e.register(0x0056_e950, |_, _| Ret {
+            eax: 0x5a01,
+            ..Ret::default()
+        });
+        e.register(0x0055_3300, |e, _| Ret {
+            eax: e.mem.alloc(0x660),
+            ..Ret::default()
+        });
+        e.register(0x0063_3c90, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret {
+                eax: a[0],
+                ..Ret::default()
+            }
+        });
+        e.register(0x0064_6660, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])) + f64::from(f32::from_bits(a[1])),
+            ..Ret::default()
+        });
+        e.register_double(0x0062_1ad0, move |_, _| Ret {
+            eax: if variant == 1 { 0x0ad0 } else { 0 },
+            ..Ret::default()
+        });
+        e.register_double(0x0081_0660, move |_, _| Ret {
+            eax: if variant == 1 { 0x1234 } else { 0x3d00 },
+            ..Ret::default()
+        });
+        e.register(0x004b_ae00, |_, _| Ret {
+            eax: 1,
+            ..Ret::default()
+        });
+        e.register(0x00b6_b910, |_, _| Ret::default());
+        e.register(0x00a4_3a20, |_, _| Ret {
+            eax: 0x0007,
+            ..Ret::default()
+        });
+        e.register(TARGET_SLOTS + 0xd0, |_, _| Ret::default());
+        e.register(CONTROLLER_SLOTS + 0xd0, |_, _| Ret::default());
+        let shooter = if shooter_on {
+            let shooter = slots_object(e, 0x100, 0x7700_0000);
+            let shooter_process = slots_object(e, 0x100, 0x7800_0000);
+            e.mem.set_u32(shooter + 0x68, shooter_process);
+            e.register(0x7800_028c, |_, _| Ret {
+                eax: 0x7701,
+                ..Ret::default()
+            });
+            shooter
+        } else {
+            0
+        };
+        vec![this, shooter, case.f32(2).to_bits()]
+    })
+    .max_cases(16)
+    .run()
+    .assert_same();
+}

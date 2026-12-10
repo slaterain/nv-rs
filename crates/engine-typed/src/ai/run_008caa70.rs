@@ -8,7 +8,9 @@
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::{x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
+use engine_core::x87::{
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32,
+};
 use engine_core::{args, typed_call, Engine};
 
 /// `0044fae0`: the base constructor of the object at `008caab0`.
@@ -914,4 +916,281 @@ pub fn hit_fall(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
         e.call(WAKE_OBJECT, &args![object, 1u32]);
     }
     true
+}
+
+/// The player global (`011dea3c`), `TES` (`011dea10`), the model loader (`011c3b3c`),
+/// `008d6f30` (a reference's parent cell), `00445750` (the model loader's test) and
+/// `004511e0` (`TES::IsCellLoaded`-like: `(tes, cell, flag)`).
+const PLAYER: u32 = 0x011d_ea3c;
+const TES: u32 = 0x011d_ea10;
+const MODEL_LOADER: u32 = 0x011c_3b3c;
+const PARENT_CELL: u32 = 0x008d_6f30;
+const MODEL_LOADER_TEST: u32 = 0x0044_5750;
+const CELL_LOADED: u32 = 0x0045_11e0;
+
+// Typed from 008cdbf0
+/// Moves the arrow to the process level its cell calls for. The wanted level is 0 when
+/// `TES::IsCellLoaded(cell, 1)`, else 1 when `IsCellLoaded(cell, 0)`, else 3; it is only worked
+/// out when the arrow has 3D or the model loader's test (`00445750`) holds. The cell is the
+/// arrow's, or for a stuck arrow (state 2) the collidee's; an arrow stuck in the player only
+/// moves to high (slot 0x240) when not already there and returns true. Same level: true.
+/// Level 0: slot 0x240 (to high). Level 1 while not flying (state not 0): slot 0x24C (to middle
+/// high). Otherwise the arrow deletes itself (slot 0x10 with 1) and false is returned.
+pub fn process_level_move(e: &mut Engine, this: Ptr) -> bool {
+    let at = this.addr();
+    let process = e.mem.u32(at + PROCESS);
+    let level = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process));
+    let mut wanted = 3u32;
+    let mut cell = e.call(PARENT_CELL, &args![this]).u32();
+    if e.mem.u32(at + STATE) == 2 && e.mem.u32(at + COLLISION) != 0 {
+        let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+        if collidee != 0 {
+            if collidee == e.mem.u32(PLAYER) {
+                if level != 0 {
+                    e.vcall(at, 0x240, &[]);
+                }
+                return true;
+            }
+            cell = e.call(PARENT_CELL, &args![collidee]).u32();
+        }
+    }
+    let has_3d = e.vcall(at, 0x1d0, &[]).u32() != 0;
+    let model_loader = e.mem.u32(MODEL_LOADER);
+    if has_3d || e.call(MODEL_LOADER_TEST, &args![model_loader, this]).bool() {
+        let tes = e.mem.u32(TES);
+        if e.call(CELL_LOADED, &args![tes, cell, 1u32]).bool() {
+            wanted = 0;
+        } else {
+            let tes = e.mem.u32(TES);
+            if e.call(CELL_LOADED, &args![tes, cell, 0u32]).bool() {
+                wanted = 1;
+            }
+        }
+    }
+    let flying = e.mem.u32(at + STATE) == 0;
+    if level == wanted {
+        return true;
+    }
+    match wanted {
+        0 => {
+            e.vcall(at, 0x240, &[]);
+            true
+        }
+        1 if !flying => {
+            e.vcall(at, 0x24c, &[]);
+            true
+        }
+        _ => {
+            // `this` is never null here; the exe still tests it.
+            if at != 0 {
+                e.vcall(at, 0x10, &args![1u32]);
+            }
+            false
+        }
+    }
+}
+
+/// The construction of the arrow's character controller and the calls that place it:
+/// `004543c0` (a cell's world), `00c6da50` ... `00c6de10` (the construction record),
+/// `00810550`, `0066ef20`, `00646660`, `00407860`, `008ac890`, `00810510`, `00857230`,
+/// `00aa13e0`, `0056e950`, `008105c0`, `00810530`, `00931ed0`, `00810590`, `00810570`,
+/// `00553300`, `008106b0`, `00525420`, `00810610`, `008105e0`, `00633c90`, `00810640`,
+/// `005471e0` (a cell's water height), `0057b1d0` (set the controller's water height),
+/// `00621ad0` (the controller's world), `00c70c90` (set it), `00810660` (the controller's
+/// object), `00c6d7a0` (set it), `004bae00` (a world test), `00b6b910`, `005620e0` (set the
+/// controller's position), `0070c440` (its filter) and `00c69f50` (update the world's position).
+const CELL_WORLD: u32 = 0x0045_43c0;
+const INFO_CONSTRUCT: u32 = 0x00c6_da50;
+const INFO_SET_FLOAT: u32 = 0x0081_0550;
+const SHAPE_STEP: u32 = 0x0066_ef20;
+const BLEND: u32 = 0x0064_6660;
+const INFO_SET_BLEND: u32 = 0x0040_7860;
+const INFO_SET_NODE: u32 = 0x008a_c890;
+const INFO_SET_POSITION: u32 = 0x0081_0510;
+const INFO_SET_WORLD: u32 = 0x0085_7230;
+const SHAPE_ALLOC: u32 = 0x00aa_13e0;
+const SPHERE_SHAPE: u32 = 0x0056_e950;
+const INFO_SET_SHAPE: u32 = 0x0081_05c0;
+const INFO_SET_RADIUS: u32 = 0x0081_0530;
+const SHOOTER_FILTER: u32 = 0x0093_1ed0;
+const INFO_SET_LAYER: u32 = 0x0081_0590;
+const INFO_SET_GROUP: u32 = 0x0081_0570;
+const CONTROLLER_ALLOC: u32 = 0x0055_3300;
+const CONTROLLER_SCALE: u32 = 0x0081_06b0;
+const FLAG_GET: u32 = 0x0052_5420;
+const CONTROLLER_SET_FLAG: u32 = 0x0081_0610;
+const CONTROLLER_SET_OTHER: u32 = 0x0081_05e0;
+const POINTER_BUILD: u32 = 0x0063_3c90;
+const CONTROLLER_SET_OBJECT: u32 = 0x0081_0640;
+const INFO_DESTRUCT: u32 = 0x00c6_de10;
+const CELL_WATER_HEIGHT: u32 = 0x0054_71e0;
+const SET_WATER_HEIGHT: u32 = 0x0057_b1d0;
+const CONTROLLER_WORLD: u32 = 0x0062_1ad0;
+const SET_CONTROLLER_WORLD: u32 = 0x00c7_0c90;
+const CONTROLLER_OBJECT: u32 = 0x0081_0660;
+const SET_CONTROLLER_OBJECT: u32 = 0x00c6_d7a0;
+const WORLD_TEST: u32 = 0x004b_ae00;
+const OBJECT_WAKE: u32 = 0x00b6_b910;
+const SET_CONTROLLER_POSITION: u32 = 0x0056_20e0;
+const CONTROLLER_FILTER: u32 = 0x0070_c440;
+const UPDATE_POSITION: u32 = 0x00c6_9f50;
+
+/// `float` 50.0 at `0101b268`, 0.1 at `0101e2bc`, the lowest at `01015f5c`; `double` 8.0 at
+/// `010240b0`.
+const FLOAT_FIFTY: u32 = 0x0101_b268;
+const FLOAT_TENTH: u32 = 0x0101_e2bc;
+const FLOAT_LOWEST: u32 = 0x0101_5f5c;
+const DOUBLE_EIGHT: u32 = 0x0102_40b0;
+
+// Typed from 008caea0
+/// Gives the arrow its Havok character controller and puts it in its cell's world. Nothing
+/// happens without a process or when the process level (`0045cd60`) is not 0. Without a
+/// controller one is built (`008d10e0`, 0x660 bytes from `00553300`) from a construction record
+/// (`00c6da50` ... `00c6de10` on the 0xD8-byte local) holding the arrow's 3D and position, the
+/// cell's world, a sphere shape of radius 0.1 (`0056e950`), the collision layer of `shooter`'s
+/// shape (`00931ed0`) or of [`cached_layer`], and with a `shooter` the value
+/// `00646660(value, 50.0)`; the process is given it (slot 0x290, as an `NiPointer` built by
+/// `00633c90`). Then the controller is placed: the cell's water height
+/// (`TESObjectCELL::GetWaterHeight`) or `-FLT_MAX`, the world (`bhkCharacterController::SetWorld`),
+/// the 3D (`SetNiObject`, wireframe and motion 4 when it changes), its position (8 higher when
+/// the world changed) and the world's add (slot 0xD0) with the controller's layer.
+pub fn place_controller(e: &mut Engine, this: Ptr, shooter: Ptr, value: f32) {
+    let at = this.addr();
+    let process = e.mem.u32(at + PROCESS);
+    if process == 0 || typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) != 0 {
+        return;
+    }
+    let mut controller = typed_call!(
+        FAMILY,
+        0x0093_06d0,
+        super::mobile_object::char_controller(e, this)
+    );
+    let cell = e.call(PARENT_CELL, &args![this]).u32();
+    let world = if cell == 0 {
+        0
+    } else {
+        e.call(CELL_WORLD, &args![cell]).u32()
+    };
+
+    if controller == 0 {
+        controller = e.with_stack(0xe0, |e, locals| {
+            let info = locals.addr();
+            let filter = info + 0xd8;
+            e.call(INFO_CONSTRUCT, &args![info, 1u32]);
+            e.call(INFO_SET_FLOAT, &args![info, 0.0f32]);
+            if !shooter.is_null() {
+                // The integer value is pushed only to reserve the stack slot that the blend
+                // below overwrites.
+                e.call(SHAPE_STEP, &args![shooter.addr() + 0xa4, 0xbu32]);
+                let fifty = x87_quiet_bits(e.mem.u32(FLOAT_FIFTY));
+                let blended = e
+                    .call(BLEND, &args![x87_quiet(value), f32::from_bits(fifty)])
+                    .f64();
+                e.call(INFO_SET_BLEND, &args![info, x87_store32(blended)]);
+            }
+            let node = e.vcall(at, 0x1d0, &[]).u32();
+            e.call(INFO_SET_NODE, &args![info, node]);
+            let position = e.vcall(at, 0x1f4, &[]).u32();
+            e.call(INFO_SET_POSITION, &args![info, position]);
+            e.call(INFO_SET_WORLD, &args![info, world]);
+            let block = e.call(SHAPE_ALLOC, &args![0x14u32]).u32();
+            let shape = if block == 0 {
+                0
+            } else {
+                let radius = x87_quiet_bits(e.mem.u32(FLOAT_TENTH));
+                e.call(SPHERE_SHAPE, &args![block, radius, 1u32]).u32()
+            };
+            e.call(INFO_SET_SHAPE, &args![info, shape]);
+            e.call(INFO_SET_RADIUS, &args![info, 0u32]);
+            let layer = if !shooter.is_null() {
+                let shape = e.call(SHOOTER_FILTER, &args![shooter, filter]).u32();
+                e.call(FILTER_HIGH_HALF, &args![shape]).u32()
+            } else {
+                typed_call!(FAMILY, 0x008c_ddb0, cached_layer(e))
+            };
+            e.call(INFO_SET_LAYER, &args![info, 6u32, layer]);
+            e.call(INFO_SET_GROUP, &args![info, 6u32]);
+            let block = e.call(CONTROLLER_ALLOC, &args![0x660u32]).u32();
+            let controller: u32 = if block == 0 {
+                0
+            } else {
+                let listener = typed_call!(
+                    FAMILY,
+                    0x008d_10e0,
+                    super::run_008d10e0::construct_listener(e, Ptr::new(block), info, this.addr())
+                );
+                listener.addr()
+            };
+            e.call(CONTROLLER_SCALE, &args![controller, 1.0f32]);
+            let flag = e.call(FLAG_GET, &args![]).u8();
+            e.call(CONTROLLER_SET_FLAG, &args![controller, u32::from(flag)]);
+            e.call(CONTROLLER_SET_OTHER, &args![controller, 1u32]);
+            // The process takes the controller as an `NiPointer` by value, built in its
+            // argument slot.
+            let pointer = e.with_stack(4, |e, slot| {
+                e.call(POINTER_BUILD, &args![slot, controller]);
+                e.mem.u32(slot.addr())
+            });
+            let process = e.mem.u32(at + PROCESS);
+            e.vcall(process, 0x290, &args![pointer]);
+            e.call(CONTROLLER_SET_OBJECT, &args![controller, this]);
+            e.call(INFO_DESTRUCT, &args![info]);
+            controller
+        });
+    }
+
+    if controller == 0 {
+        return;
+    }
+    if cell != 0 && world != 0 {
+        let height = e.call(CELL_WATER_HEIGHT, &args![cell]).f64();
+        e.call(SET_WATER_HEIGHT, &args![controller, x87_store32(height)]);
+    } else {
+        let lowest = x87_quiet_bits(e.mem.u32(FLOAT_LOWEST));
+        e.call(SET_WATER_HEIGHT, &args![controller, lowest]);
+    }
+    let old_world = e.call(CONTROLLER_WORLD, &args![controller]).u32();
+    e.call(SET_CONTROLLER_WORLD, &args![controller, world]);
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    let current = e.call(CONTROLLER_OBJECT, &args![controller]).u32();
+    let mut moved = true;
+    if current != node {
+        e.call(SET_CONTROLLER_OBJECT, &args![controller, node]);
+        if world != 0 && e.call(WORLD_TEST, &args![world]).bool() {
+            e.vcall(controller, 0xd0, &args![0u32]);
+            let object = e.call(CONTROLLER_OBJECT, &args![controller]).u32();
+            e.call(OBJECT_WAKE, &args![object, 1u32]);
+        }
+        e.call(SET_MOTION, &args![node, 4u32, 1u32, 0u32, 1u32]);
+        moved = true;
+    }
+    // The position (EBP-0x130) and the filter word (EBP-0x134).
+    e.with_stack(0x10, |e, locals| {
+        let position = locals.addr();
+        let filter = position + 0xc;
+        let source = e.vcall(at, 0x1f4, &[]).u32();
+        copy_words(e, position, source, 3);
+        if old_world != world {
+            if old_world != 0 {
+                e.call(REMOVE_OBJECTS, &args![node, 1u32, 0u32]);
+            }
+            let z = x87_load32(e.mem.u32(position + 8));
+            let eight = e.mem.f64(DOUBLE_EIGHT);
+            e.mem.set_u32(position + 8, x87_store32(x87_add(z, eight)));
+            moved = true;
+        }
+        if world == 0 {
+            return;
+        }
+        e.call(SET_CONTROLLER_POSITION, &args![controller, position]);
+        // `moved` is set on every path above, so the exe's branch to
+        // `bhkWorld::UpdatePosition` below never runs; it is kept as the exe has it.
+        if moved {
+            e.call(CONTROLLER_FILTER, &args![controller, filter]);
+            let layer = e.call(FILTER_HIGH_HALF, &args![filter]).u32();
+            e.vcall(world, 0xd0, &args![node, 1u32, 0u32, layer, 0u32]);
+        } else {
+            e.call(UPDATE_POSITION, &args![node, 1u32, 0u32]);
+        }
+    });
 }
