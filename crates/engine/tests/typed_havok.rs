@@ -21,7 +21,8 @@ use engine_typed::havok::{
     hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
     hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
     hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
-    keyframe, maths, mopp, motion, objects, ragdoll, raycast_jobs, shapes, solver, world,
+    keyframe, maths, mopp, motion, objects, ragdoll, raycast_jobs, rigid_body, shapes, solver,
+    world,
 };
 use std::cell::Cell;
 
@@ -16545,4 +16546,979 @@ fn havok_raycast_jobs_cast_ray_bundle() {
     })
     .run()
     .assert_same();
+}
+
+// ---- The rigid body (`rigid_body`) ----
+
+/// The rigid body constants: the extent half and scale, the default extent, the unset value,
+/// minus one, the damping table and the inertia ratio.
+fn rigid_world(e: &mut Engine) {
+    world(e);
+    for page in [
+        0x0101_2000,
+        0x0101_6000,
+        0x0101_8000,
+        0x0101_e000,
+        0x0102_1000,
+        0x0102_2000,
+        0x0102_3000,
+        0x0104_d000,
+        0x0104_e000,
+        0x0108_c000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.set_global(0x0101_6248, 0.5f32);
+    e.set_global(0x010c_78a8, 0.2f64);
+    e.set_global(0x0101_e2bc, 0x7f80_0001u32);
+    e.set_global(0x0104_e138, 3.402_823_466_385_288_6e38f64);
+    e.set_global(0x0101_2054, -1.0f32);
+    e.set_global(0x0104_da48, 0x7f80_0001u32);
+    e.set_global(0x0102_17d8, 0.8f64);
+    e.set_global(0x0108_cb00, 1.0e6f32);
+    for k in 0..8u32 {
+        e.set_global(0x010c_7948 + 4 * k, 0.25 * (k + 1) as f32);
+    }
+}
+
+/// The CRT square root as a double: the argument is the leading `f64`.
+fn sqrt_double(e: &mut Engine) {
+    e.register_double(0x00ec_6040, |_, a| {
+        let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        Ret {
+            st0: value.sqrt(),
+            ..Ret::default()
+        }
+    });
+}
+
+#[test]
+fn havok_rigid_body_accessors() {
+    Diff::new(entry!(
+        0x00ca_80a0,
+        rigid_body::rigid_body_destructor_body(Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000])])
+    .setup(|e, _c| {
+        e.register_double(0x00c9_cf60, |_, _| Ret::default());
+        vec![block(e, 0x60, &[0xcdcd_cdcd; 0x18])]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00ca_80b0, rigid_body::rigid_body_get_motion_state(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, _c| vec![block(e, 0x120, &[0xcdcd_cdcd; 0x48])])
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ca_80c0, rigid_body::rigid_body_has_deactivation(Ptr) -> bool))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0xff, 0, 0x37])])
+        .setup(|e, c| {
+            let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+            e.mem.set_u8(this + 0xe9, c.word(1) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_set_extent() {
+    // The vector's three floats (the fourth lane is not read); the target's old float.
+    Diff::new(entry!(
+        0x00ca_80d0,
+        rigid_body::rigid_body_set_extent(Ptr, Ptr)
+    ))
+    .hk()
+    // The x87 product: at the main thread's 24 bits the native rounds it where the
+    // translation rounds once, so the float can differ in its last bit.
+    .control_words(&[OTHER_THREADS])
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        rigid_world(e);
+        let vector = swept(e, c, 0);
+        let target = block(e, 0x60, &[0xcdcd_cdcd; 0x18]);
+        vec![vector, target]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_update_cached_shape_info() {
+    // The box words the shape's slot 0x1c answers, and the centre at +0x170.
+    Diff::new(entry!(
+        0x00ca_8150,
+        rigid_body::rigid_body_update_cached_shape_info(Ptr, Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        rigid_world(e);
+        sqrt_double(e);
+        let shape = object(e, 0x80, &[(0x1c, VT_FN + 0x1c)], &[0x5555_5555; 4]);
+        for k in 0..8u32 {
+            let word = floats(c, 0, k as usize, 1)[0];
+            e.mem.set_u32(shape + 0x40 + 4 * k, word);
+        }
+        let this = block(e, 0x1a0, &[0xcdcd_cdcd; 0x68]);
+        for k in 0..4u32 {
+            e.mem
+                .set_u32(this + 0x170 + 4 * k, floats(c, 0, 8 + k as usize, 1)[0]);
+        }
+        let out = block(e, 0x10, &[0xcdcd_cdcd; 4]);
+        vec![this, shape, out]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_set_center_of_mass_local() {
+    Diff::new(entry!(
+        0x00ca_85f0,
+        rigid_body::rigid_body_set_center_of_mass_local(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00ca_8150])
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        rigid_world(e);
+        sqrt_double(e);
+        let this = block(e, 0x1a0, &[0xcdcd_cdcd; 0x68]);
+        let shape = object(e, 0x80, &[(0x1c, VT_FN + 0x1c)], &[0x5555_5555; 4]);
+        for k in 0..8u32 {
+            let word = floats(c, 0, k as usize, 1)[0];
+            e.mem.set_u32(shape + 0x40 + 4 * k, word);
+        }
+        e.mem.set_u32(this + 0x10, shape);
+        let motion_table = e.mem.alloc(0x40);
+        e.mem.set_u32(motion_table + 0x2c, 0x0070_002c);
+        e.register_double(0x0070_002c, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion_table);
+        let centre = swept(e, c, 2);
+        vec![this, centre]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_apply_deactivation() {
+    // The flag; the body's byte +0xD4 and the world's three bytes.
+    Diff::new(entry!(
+        0x00ca_8630,
+        rigid_body::rigid_body_apply_deactivation(Ptr, u8)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 0x100]),
+        Input::Of(&[0x1a, 0x0f]),
+        Input::Of(&[0, 0x1234]),
+    ])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+        e.mem.set_u8(this + 0xd4, c.word(1) as u8);
+        let world = block(e, 0x400, &[0xcdcd_cdcd; 0x100]);
+        e.mem
+            .set_u32(this + 8, if c.word(2) == 0 { 0 } else { world });
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_motion_floats_and_slot() {
+    for (address, function) in [
+        (
+            0x00ca_88c0u32,
+            entry!(
+                0x00ca_88c0,
+                rigid_body::rigid_body_set_motion_float_c(Ptr, f32)
+            )
+            .1,
+        ),
+        (
+            0x00ca_88e0,
+            entry!(
+                0x00ca_88e0,
+                rigid_body::rigid_body_set_motion_float_10(Ptr, f32)
+            )
+            .1,
+        ),
+    ] {
+        let _ = (address, function);
+    }
+    Diff::new(entry!(
+        0x00ca_88c0,
+        rigid_body::rigid_body_set_motion_float_c(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::F32])
+    .setup(|e, c| {
+        let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+        let motion_table = e.mem.alloc(0x40);
+        e.mem.set_u32(motion_table + 0xc, 0x0070_000c);
+        e.register_double(0x0070_000c, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion_table);
+        vec![this, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_88e0,
+        rigid_body::rigid_body_set_motion_float_10(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::F32])
+    .setup(|e, c| {
+        let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+        let motion_table = e.mem.alloc(0x40);
+        e.mem.set_u32(motion_table + 0x10, 0x0070_0010);
+        e.register_double(0x0070_0010, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion_table);
+        vec![this, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8920,
+        rigid_body::rigid_body_motion_slot_1c(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+    .setup(|e, c| {
+        let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+        let motion_table = e.mem.alloc(0x40);
+        e.mem.set_u32(motion_table + 0x1c, 0x0070_001c);
+        e.register_double(0x0070_001c, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion_table);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_shape_key_fits() {
+    // The shape kind; whether the motion type is 4 or 5; the counts the slots answer.
+    Diff::new(entry!(0x00ca_8bf0, rigid_body::rigid_body_shape_key_fits(Ptr, Ptr) -> Ptr))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 0xa, 8, 0x17, 7, 9, 0xf, 3]),
+            Input::Of(&[0, 4, 5]),
+            Input::Of(&[0x64, 0x65, 0]),
+        ])
+        .setup(|e, c| {
+            rigid_world(e);
+            let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+            let kind = c.word(0);
+            let inner = block(e, 0x40, &[0x7777_7777; 0x10]);
+            let shape = object(e, 0x40, &[], &[0, 0, 0, kind]);
+            e.mem.set_u32(shape + 0xc, kind);
+            e.mem.set_u32(shape + 0x10, inner);
+            e.mem.set_u32(this + 0x10, shape);
+            e.mem.set_u8(this + 0xe8, c.word(1) as u8);
+            let count = c.word(2);
+            // Slot 0x10 of the shape answers the inner object; slot 4 of both answers the
+            // count.
+            let shape_table = e.mem.alloc(0x40);
+            e.mem.set_u32(shape, shape_table);
+            e.mem.set_u32(shape_table + 0x10, 0x0071_0010);
+            e.mem.set_u32(shape_table + 4, 0x0071_0004);
+            let inner_table = e.mem.alloc(0x40);
+            e.mem.set_u32(inner, inner_table);
+            e.mem.set_u32(inner_table + 4, 0x0071_0004);
+            // The shapes of kinds 7, 0x17 and 9 call slot 4 of the object at shape + 0x10
+            // directly, so that block's second word is a slot too.
+            e.mem.set_u32(inner + 4, 0x0071_0004);
+            e.register_double(0x0071_0010, move |_, _| ret(inner));
+            e.register_double(0x0071_0004, move |_, _| ret(count));
+            let out = block(e, 4, &[0xaaaa_aaaa]);
+            vec![this, out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_motion_constructors() {
+    Diff::new(entry!(0x00ca_9240, rigid_body::character_motion_construct(Ptr, Ptr, Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            e.register_double(0x00c8_6530, |_, _| Ret::default());
+            let this = block(e, 0x200, &[0xcdcd_cdcd; 0x80]);
+            vec![this, c.word(0), c.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ca_9270, rigid_body::sphere_motion_construct(Ptr, Ptr, Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+        .setup(|e, c| {
+            e.register_double(0x00c8_6530, |_, _| Ret::default());
+            let this = block(e, 0x200, &[0xcdcd_cdcd; 0x80]);
+            vec![this, c.word(0), c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_deleting_destructor() {
+    Diff::new(entry!(0x00ca_9210, rigid_body::rigid_body_deleting_destructor(Ptr, u8) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1, 0xfe, 0xffff_ff03])])
+        .setup(|e, c| {
+            e.map(LOG, 0x4000);
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(0x0126_8108, 7);
+            e.register_double(0x00c9_cf60, |_, _| Ret::default());
+            let allocate = 0x0070_0008;
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 8, allocate);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, table);
+            let router = e.mem.alloc(0x20);
+            e.mem.set_u32(router + 0x10, allocator);
+            e.mem.set_u32(LOG + 0x3f00, router);
+            e.register_double(allocate, |_, _| Ret::default());
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    9 => LOG + 0x3f40,
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+            e.mem.set_u16(this + 4, 0x1234);
+            vec![this, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_copy_properties() {
+    // The array's capacity word and size, the other's size, and the source words.
+    Diff::new(entry!(
+        0x00ca_92a0,
+        rigid_body::rigid_body_copy_properties(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 4, 0x8000_0002]), Input::Of(&[0, 1, 2, 5])])
+    .setup(|e, c| {
+        e.map(0x0126_8000, 0x1000);
+        e.map(LOG, 0x4000);
+        let array = e.mem.alloc(0x40);
+        let this = block(e, 0x120, &[0xcdcd_cdcd; 0x48]);
+        e.mem.set_u32(this + 0x78, array);
+        e.mem.set_u32(this + 0x7c, c.word(1));
+        e.mem.set_u32(this + 0x80, c.word(0));
+        e.mem.set_u32(array + 4, 2);
+        e.mem.set_u32(array + 8, c.word(0));
+        let other = block(e, 0x120, &[0xeeee_eeee; 0x48]);
+        let source = e.mem.alloc(0x80);
+        e.mem.set_u32(other + 0x78, source);
+        e.mem.set_u32(other + 0x7c, c.word(1));
+        for k in 0..8u32 {
+            e.mem.set_u32(source + 4 * k, 0x1000_0000 + k);
+        }
+        e.register_double(0x00fd_f044, move |e, a| {
+            let answer = match a[0] {
+                7 => e.mem.u32(LOG + 0x3f00),
+                _ => 0,
+            };
+            ret(answer)
+        });
+        e.mem.set_u32(0x0126_8108, 7);
+        // The allocator's realloc (slot 0x14) and allocate (slot 0xc) grant what was asked.
+        let allocator_table = e.mem.alloc(0x40);
+        e.mem.set_u32(allocator_table + 0x14, 0x0071_0014);
+        e.mem.set_u32(allocator_table + 0xc, 0x0071_000c);
+        let allocator = e.mem.alloc(0x10);
+        e.mem.set_u32(allocator, allocator_table);
+        let router_block = e.mem.alloc(0x20);
+        e.mem.set_u32(router_block + 0x10, allocator);
+        e.mem.set_u32(LOG + 0x3f00, router_block);
+        let granted = e.mem.alloc(0x100);
+        e.register_double(0x0071_0014, move |e, a| {
+            let request = a[3];
+            let bytes = e.mem.u32(request);
+            e.mem.set_u32(request, bytes);
+            ret(granted)
+        });
+        e.register_double(0x0071_000c, move |e, a| {
+            let request = a[1];
+            let bytes = e.mem.u32(request);
+            e.mem.set_u32(request, bytes);
+            ret(granted)
+        });
+        vec![this, other]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_cinfo_construct() {
+    Diff::new(entry!(0x00cf_5ea0, rigid_body::rigid_body_cinfo_construct(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, _c| {
+            rigid_world(e);
+            for at in [0x010c_71b0, 0x010c_71b4, 0x010c_71b8, 0x010c_71bc] {
+                e.set_global(at, 0x7fa0_0000u32);
+            }
+            e.set_global(0x010c_71bc, 0x3f80_0000u32);
+            for (at, value) in [
+                (0x0101_81bc, 0x7fa0_0001u32),
+                (0x0101_6248, 0x3f00_0000),
+                (0x0102_31a8, 0x4000_0000),
+                (0x0102_226c, 0x7f80_0002),
+                (0x0101_2054, 0xbf80_0000),
+            ] {
+                e.set_global(at, value);
+            }
+            vec![block(e, 0xc0, &[0xcdcd_cdcd; 0x30])]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A motion constructor double at `address`: writes a vtable whose slots 0x1c, 0x2c and 0xc are
+/// doubles into the buffer, and answers it.
+fn motion_construct_double(e: &mut Engine, address: u32) {
+    e.register_double(address, |e, a| {
+        let buffer = a[0];
+        let table = e.mem.alloc(0x40);
+        for slot in [0x1cu32, 0x2c, 0xc] {
+            e.mem.set_u32(table + slot, 0x0072_0000 + slot);
+        }
+        e.mem.set_u32(buffer, table);
+        ret(buffer)
+    });
+    for slot in [0x1cu32, 0x2c, 0xc] {
+        e.register_double(0x0072_0000 + slot, |_, _| Ret::default());
+    }
+}
+
+#[test]
+fn havok_rigid_body_create_dynamic_rigid_motion() {
+    // The motion type; whether there is a buffer; the mass and the two damping values; an
+    // ordered inertia diagonal or not.
+    Diff::new(entry!(
+        0x00ca_8240,
+        rigid_body::create_dynamic_rigid_motion(u32, Ptr, Ptr, f32, Ptr, u32, f32, f32, Ptr)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[1, 3, 4, 6, 9]),
+        Input::Of(&[1]),
+        Input::F32,
+        Input::F32,
+        Input::F32,
+        Input::Flag,
+    ])
+    .setup(|e, c| {
+        rigid_world(e);
+        let position = block(e, 0x10, &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0]);
+        let rotation = block(e, 0x10, &[0, 0, 0, 0x3f80_0000]);
+        let inertia = block(
+            e,
+            0x40,
+            &[
+                0x4120_0000,
+                0,
+                0,
+                0,
+                0x4100_0000,
+                0,
+                0,
+                0,
+                0x4080_0000,
+                0,
+                0,
+                0,
+                0x1234,
+                0,
+                0,
+                0,
+            ],
+        );
+        if c.word(5) == 1 {
+            e.mem.set_f32(inertia, 100.0);
+            e.mem.set_f32(inertia + 0x14, 90.0);
+            e.mem.set_f32(inertia + 0x28, 80.0);
+        }
+        let buffer = if c.word(1) != 0 {
+            e.mem.alloc(0x200)
+        } else {
+            0
+        };
+        for constructor in [0x00d1_e690, 0x00d1_dfa0, 0x00d2_1930, 0x00d1_e160] {
+            motion_construct_double(e, constructor);
+        }
+        for helper in [0x00c9_e0f0, 0x00c9_8210] {
+            e.register_double(helper, |_, a| ret(a[0]));
+        }
+        vec![
+            c.word(0),
+            position,
+            rotation,
+            c.f32(2).to_bits(),
+            inertia,
+            0x80,
+            c.f32(3).to_bits(),
+            c.f32(4).to_bits(),
+            buffer,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_set_motion_type() {
+    // The world (none, unlocked, locked); the three arguments.
+    Diff::new(entry!(
+        0x00ca_8420,
+        rigid_body::rigid_body_set_motion_type(Ptr, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 4, 0x1ff]),
+        Input::Of(&[1, 5]),
+        Input::Of(&[2, 6]),
+    ])
+    .setup(|e, c| {
+        rigid_world(e);
+        for address in [
+            0x00cb_6f70,
+            0x00d0_06e0,
+            0x00cf_fda0,
+            0x00fd_f044,
+            0x00fd_f05c,
+            0x00fd_f100,
+        ] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let this = block(e, 0x120, &[0; 0x48]);
+        let world = block(e, 0x400, &[0; 0x100]);
+        e.mem
+            .set_u32(this + 8, if c.word(0) == 0 { 0 } else { world });
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A body ready for the world-walking functions: a world (lock count `locked`), an island that
+/// makes `hkpEntity::activate` return at once, an active entity, and doubles for every call.
+fn warped_world(e: &mut Engine, locked: u32) -> u32 {
+    let this = block(e, 0x120, &[0; 0x48]);
+    let world = block(e, 0x400, &[0; 0x100]);
+    e.mem.set_u32(world + 0x94, locked);
+    e.mem.set_u32(this + 8, world);
+    let island = block(e, 0x40, &[0; 0x10]);
+    e.mem.set_u8(island + 0x26, 4);
+    e.mem.set_u32(this + 0xcc, island);
+    for address in [
+        0x00cf_9c60,
+        0x00d0_17b0,
+        0x00fd_f04c,
+        0x00fd_f05c,
+        0x00fd_f100,
+    ] {
+        e.register_double(address, |_, _| Ret::default());
+    }
+    // The thread's memory router (a TLS read) with an allocator that grants what it is asked.
+    e.map(LOG, 0x4000);
+    e.mem.set_u32(0x0126_8108, 7);
+    let allocator_table = e.mem.alloc(0x40);
+    e.mem.set_u32(allocator_table + 0x14, 0x0077_0014);
+    e.mem.set_u32(allocator_table + 0xc, 0x0077_000c);
+    let allocator = e.mem.alloc(0x10);
+    e.mem.set_u32(allocator, allocator_table);
+    let router = e.mem.alloc(0x20);
+    e.mem.set_u32(router + 0x10, allocator);
+    e.mem.set_u32(LOG + 0x3f00, router);
+    e.register_double(0x00fd_f044, move |e, a| {
+        let answer = match a[0] {
+            7 => e.mem.u32(LOG + 0x3f00),
+            9 => LOG + 0x3f40,
+            _ => 0,
+        };
+        ret(answer)
+    });
+    let granted = e.mem.alloc(0x200);
+    e.register_double(0x0077_0014, move |e, a| {
+        let request = a[3];
+        let bytes = e.mem.u32(request);
+        e.mem.set_u32(request, bytes);
+        ret(granted)
+    });
+    e.register_double(0x0077_000c, move |e, a| {
+        let request = a[1];
+        let bytes = e.mem.u32(request);
+        e.mem.set_u32(request, bytes);
+        ret(granted)
+    });
+    // The embedded motion: its own vtable (so a slot read finds it), with the slots these
+    // functions pass to.
+    let motion = e.mem.alloc(0x60);
+    e.mem.set_u32(motion, motion);
+    for slot in [0x30u32, 0x34, 0x38, 0x3c, 0x4c, 0x50, 0x54] {
+        e.mem.set_u32(motion + slot, 0x0075_0000 + slot);
+        e.register_double(0x0075_0000 + slot, |_, _| Ret::default());
+    }
+    e.mem.set_u32(this + 0xe0, motion);
+    // The reference-count lock record, with locking off.
+    e.map(0x0126_8000, 0x1000);
+    let lock_record = e.mem.alloc(0x40);
+    e.mem.set_u32(0x0126_81d4, lock_record);
+    e.mem.set_u32(0x0126_81d8, 7);
+    e.register_double(0x00c9_bff0, |e, a| {
+        e.mem.set_u8(a[1], 1);
+        ret(a[1])
+    });
+    let simulation = block(e, 0x40, &[0; 0x10]);
+    let simulation_table = e.mem.alloc(0x40);
+    e.mem.set_u32(simulation, simulation_table);
+    e.mem.set_u32(simulation_table + 0x20, 0x0073_0020);
+    e.register_double(0x0073_0020, |_, _| Ret::default());
+    e.mem.set_u32(world + 8, simulation);
+    let listener = block(e, 0x40, &[0; 0x10]);
+    let listener_table = e.mem.alloc(0x40);
+    e.mem.set_u32(listener, listener_table);
+    e.mem.set_u32(listener_table + 0x14, 0x0074_0014);
+    e.register_double(0x0074_0014, |_, _| Ret::default());
+    e.mem.set_u32(world + 0x5c, listener);
+    this
+}
+
+#[test]
+fn havok_rigid_body_warped() {
+    // The lock count the world starts with.
+    Diff::new(entry!(0x00ca_8700, rigid_body::rigid_body_warped(Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, c| {
+            rigid_world(e);
+            let this = warped_world(e, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_set_position_rotation_transform() {
+    Diff::new(entry!(
+        0x00ca_8800,
+        rigid_body::rigid_body_set_position(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00ca_8700])
+    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, c.word(0));
+        let motion = e.mem.alloc(0x40);
+        e.mem.set_u32(motion + 0x30, 0x0075_0030);
+        e.register_double(0x0075_0030, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8830,
+        rigid_body::rigid_body_set_rotation(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00ca_8700])
+    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, c.word(0));
+        let motion = e.mem.alloc(0x40);
+        e.mem.set_u32(motion + 0x34, 0x0075_0034);
+        e.register_double(0x0075_0034, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8890,
+        rigid_body::rigid_body_set_transform(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00ca_8700])
+    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, c.word(0));
+        let motion = e.mem.alloc(0x40);
+        e.mem.set_u32(motion + 0x3c, 0x0075_003c);
+        e.register_double(0x0075_003c, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_queued_operations() {
+    // The two vectors' words. The body has no world, so the motion slots and the early returns
+    // of the warped-body update are what runs.
+    Diff::new(entry!(
+        0x00ca_8960,
+        rigid_body::rigid_body_move(Ptr, Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, 0);
+        e.mem.set_u32(this + 8, 0);
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8a80,
+        rigid_body::rigid_body_queue_vector_1b(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, 0);
+        e.mem.set_u32(this + 8, 0);
+        let vector = block(
+            e,
+            0x10,
+            &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0x7f80_0001],
+        );
+        vec![this, vector]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8af0,
+        rigid_body::rigid_body_queue_pair_1c(Ptr, Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, 0);
+        e.mem.set_u32(this + 8, 0);
+        vec![this, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ca_8b80,
+        rigid_body::rigid_body_queue_vector_1d(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000])])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = warped_world(e, 0);
+        e.mem.set_u32(this + 8, 0);
+        let vector = block(
+            e,
+            0x10,
+            &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0x7f80_0001],
+        );
+        vec![this, vector]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_ctor_fixed_motion() {
+    // The quality byte (+0xB7), the shape key level (+0xBA) and whether the extents word is set.
+    Diff::new(entry!(0x00ca_8c90, rigid_body::rigid_body_ctor(Ptr, Ptr) -> Ptr))
+        .hk()
+        .translation_calls_plainly(&[0x00ca_8630])
+        .inputs(&[
+            Input::Of(&[0x1000]),
+            Input::Of(&[0x2000]),
+            Input::Of(&[0, 0xff, 1]),
+            Input::Of(&[0, 0x80, 2]),
+            Input::Of(&[0, 0x3f80_0000]),
+        ])
+        .setup(|e, c| {
+            rigid_world(e);
+            let this = block(e, 0x240, &[0; 0x90]);
+            let cinfo = block(e, 0xc0, &[0; 0x30]);
+            // A fixed motion (type 5), a shape, no held object.
+            e.mem.set_u8(cinfo + 0xb4, 5);
+            e.mem.set_u8(cinfo + 0xb5, 1);
+            e.mem.set_u8(cinfo + 0xb7, c.word(2) as u8);
+            e.mem.set_u8(cinfo + 0xba, c.word(3) as u8);
+            e.mem.set_u32(cinfo + 0x08, 0);
+            e.mem.set_u32(cinfo + 0x04, 0);
+            e.mem.set_u32(cinfo + 0xb0, c.word(4));
+            for address in [
+                0x00c9_cce0,
+                0x00d1_e160,
+                0x00ca_9360,
+                0x00c8_6420,
+                0x00d2_1960,
+                0x00cb_1600,
+                0x00cc_01c0,
+                0x00cc_00e0,
+            ] {
+                e.register_double(address, |_, _| Ret::default());
+            }
+            vec![this, cinfo]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_get_cinfo() {
+    Diff::new(entry!(
+        0x00ca_8f50,
+        rigid_body::rigid_body_get_cinfo(Ptr, Ptr)
+    ))
+    .hk()
+    .ignore_calls(&[0x00ca_80c0])
+    .inputs(&[
+        Input::Of(&[0x1000]),
+        Input::Of(&[0x2000]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, c| {
+        rigid_world(e);
+        let this = block(e, 0x240, &[0; 0x90]);
+        // The bytes the reverse reads: flags, quality, shape key level and the indexes.
+        e.mem.set_u8(this + 0x21, c.word(2) as u8);
+        e.mem.set_u8(this + 0xd0, 3);
+        e.mem.set_u8(this + 0xd1, 4);
+        e.mem.set_u16(this + 0xaa, 0x1234);
+        e.mem.set_u8(this + 0x8c, 5);
+        e.mem.set_u8(this + 0xe8, 6);
+        e.mem.set_u8(this + 0x19e, 7);
+        e.mem.set_u8(this + 0x19c, 1);
+        e.mem.set_u8(this + 0x19d, 2);
+        e.mem.set_u8(this + 0x2a, 8);
+        e.mem.set_u16(this + 0x1fe, 0x9abc);
+        e.mem.set_u32(this + 0x210, 0x1111);
+        e.mem.set_u32(this + 0x2c, 0x2222);
+        e.mem.set_u32(this + 0x10, 0x3333);
+        e.mem.set_f32(this + 0x5c, 0.75);
+        for k in 0..4u32 {
+            e.mem.set_u32(this + 0x1b0 + 4 * k, 0x1000_0000 + k);
+            e.mem.set_u32(this + 0x1c0 + 4 * k, 0x2000_0000 + k);
+            e.mem.set_u32(this + 0x120 + 4 * k, 0x3000_0000 + k);
+            e.mem.set_u32(this + 0x160 + 4 * k, 0x4000_0000 + k);
+            e.mem.set_u32(this + 0x170 + 4 * k, 0x5000_0000 + k);
+        }
+        e.register_double(0x00c8_6430, |_, _| ret_f(2.5));
+        let motion = block(e, 0x60, &[0; 0x18]);
+        e.mem.set_u32(motion, motion);
+        e.mem.set_u32(motion + 0x14, 0x0079_0014);
+        e.register_double(0x0079_0014, |_, _| Ret::default());
+        e.mem.set_u32(this + 0xe0, motion);
+        let cinfo = block(e, 0xc0, &[0xcdcd_cdcd; 0x30]);
+        vec![this, cinfo]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_clone() {
+    // A minimal body: no extra data, no property, no name.
+    Diff::new(entry!(0x00ca_90c0, rigid_body::rigid_body_clone(Ptr) -> Ptr))
+        .hk()
+        .translation_calls_plainly(&[0x00ca_8f50, 0x00ca_8c90, 0x00ca_92a0])
+        .ignore_calls(&[0x00ca_80c0, 0x00ca_8630])
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, _c| {
+            rigid_world(e);
+            let this = block(e, 0x240, &[0; 0x90]);
+            e.mem.set_u8(this + 0xb4, 5);
+            e.mem.set_u8(this + 0x21, 1);
+            e.mem.set_u8(this + 0xd0, 3);
+            e.mem.set_u8(this + 0xd1, 4);
+            e.mem.set_u8(this + 0xe8, 5);
+            e.mem.set_u8(this + 0xe9, 0xff);
+            e.mem.set_u8(this + 0x19c, 1);
+            e.mem.set_u8(this + 0x19d, 2);
+            e.mem.set_u32(this + 0x74, 0x1235);
+            e.mem.set_u32(this + 0xc, 0x42);
+            let motion = block(e, 0x60, &[0; 0x18]);
+            e.mem.set_u32(motion, motion);
+            e.mem.set_u32(motion + 0x14, 0x0079_0014);
+            e.register_double(0x0079_0014, |_, _| Ret::default());
+            e.mem.set_u32(this + 0xe0, motion);
+            // The cinfo constructor and the callees of the new body's construction.
+            for address in [
+                0x00c9_cce0,
+                0x00d1_e160,
+                0x00ca_9360,
+                0x00c8_6420,
+                0x00d2_1960,
+                0x00cb_0c10,
+            ] {
+                e.register_double(address, |_, _| Ret::default());
+            }
+            e.register_double(0x00c8_6430, |_, _| ret_f(1.0));
+            let allocator_table = e.mem.alloc(0x40);
+            e.mem.set_u32(allocator_table + 4, 0x0078_0004);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, allocator_table);
+            let router_block = e.mem.alloc(0x20);
+            e.mem.set_u32(router_block + 0x10, allocator);
+            e.mem.set_u32(LOG + 0x3f00, router_block);
+            let block_one = e.mem.alloc(0x220);
+            let block_two = e.mem.alloc(0x40);
+            let next = std::cell::Cell::new(0u32);
+            let blocks = [block_one, block_two];
+            e.register_double(0x0078_0004, move |_, a| {
+                let n = next.get();
+                next.set(n + 1);
+                let _ = a;
+                ret(blocks[(n as usize).min(1)])
+            });
+            e.register_double(0x00fd_f044, move |e, a| {
+                let answer = match a[0] {
+                    7 => e.mem.u32(LOG + 0x3f00),
+                    9 => LOG + 0x3f40,
+                    _ => 0,
+                };
+                ret(answer)
+            });
+            e.mem.set_u32(0x0126_8108, 7);
+            // The new body's slot 0x10 and the source property's slot 0xC.
+            e.mem.set_u32(0x010c_7888 + 0x10, 0x0079_0010);
+            e.register_double(0x0079_0010, |_, _| ret(0x0caf_e000));
+            let property_table = e.mem.alloc(0x20);
+            e.mem.set_u32(property_table + 0xc, 0x0079_000c);
+            e.register_double(0x0079_000c, |_, _| ret(0x7777));
+            let property = e.mem.alloc(0x10);
+            e.mem.set_u32(property, property_table);
+            e.mem.set_u32(this + 0xa0, property);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }

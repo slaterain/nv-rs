@@ -116,6 +116,7 @@ pub mod motion;
 pub mod objects;
 pub mod ragdoll;
 pub mod raycast_jobs;
+pub mod rigid_body;
 pub mod shapes;
 pub mod solver;
 pub mod world;
@@ -658,6 +659,36 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e2_ab00, raycast_jobs::transpose_rows(Ptr, Ptr, Ptr)),
         entry!(0x00e2_abf0, raycast_jobs::cast_one_ray(u32, Ptr, u32, Ptr)),
         entry!(0x00e2_acf0, raycast_jobs::cast_ray_bundle(u32, Ptr, u32, Ptr)),
+        entry!(0x00ca_80a0, rigid_body::rigid_body_destructor_body(Ptr)),
+        entry!(0x00ca_80b0, rigid_body::rigid_body_get_motion_state(Ptr) -> Ptr),
+        entry!(0x00ca_80c0, rigid_body::rigid_body_has_deactivation(Ptr) -> bool),
+        entry!(0x00ca_80d0, rigid_body::rigid_body_set_extent(Ptr, Ptr)),
+        entry!(0x00ca_8150, rigid_body::rigid_body_update_cached_shape_info(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8240, rigid_body::create_dynamic_rigid_motion(u32, Ptr, Ptr, f32, Ptr, u32, f32, f32, Ptr)),
+        entry!(0x00ca_8420, rigid_body::rigid_body_set_motion_type(Ptr, u32, u32, u32)),
+        entry!(0x00ca_84b0, rigid_body::rigid_body_set_shape(Ptr, Ptr) -> bool),
+        entry!(0x00ca_85f0, rigid_body::rigid_body_set_center_of_mass_local(Ptr, Ptr)),
+        entry!(0x00ca_8630, rigid_body::rigid_body_apply_deactivation(Ptr, u8)),
+        entry!(0x00ca_8700, rigid_body::rigid_body_warped(Ptr)),
+        entry!(0x00ca_8800, rigid_body::rigid_body_set_position(Ptr, Ptr)),
+        entry!(0x00ca_8830, rigid_body::rigid_body_set_rotation(Ptr, Ptr)),
+        entry!(0x00ca_8890, rigid_body::rigid_body_set_transform(Ptr, Ptr)),
+        entry!(0x00ca_88c0, rigid_body::rigid_body_set_motion_float_c(Ptr, f32)),
+        entry!(0x00ca_88e0, rigid_body::rigid_body_set_motion_float_10(Ptr, f32)),
+        entry!(0x00ca_8920, rigid_body::rigid_body_motion_slot_1c(Ptr, Ptr)),
+        entry!(0x00ca_8960, rigid_body::rigid_body_move(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8a80, rigid_body::rigid_body_queue_vector_1b(Ptr, Ptr)),
+        entry!(0x00ca_8af0, rigid_body::rigid_body_queue_pair_1c(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8b80, rigid_body::rigid_body_queue_vector_1d(Ptr, Ptr)),
+        entry!(0x00ca_8bf0, rigid_body::rigid_body_shape_key_fits(Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_8c90, rigid_body::rigid_body_ctor(Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_8f50, rigid_body::rigid_body_get_cinfo(Ptr, Ptr)),
+        entry!(0x00ca_90c0, rigid_body::rigid_body_clone(Ptr) -> Ptr),
+        entry!(0x00ca_9210, rigid_body::rigid_body_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00ca_9240, rigid_body::character_motion_construct(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_9270, rigid_body::sphere_motion_construct(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_92a0, rigid_body::rigid_body_copy_properties(Ptr, Ptr)),
+        entry!(0x00cf_5ea0, rigid_body::rigid_body_cinfo_construct(Ptr) -> Ptr),
 
     ]
 }
