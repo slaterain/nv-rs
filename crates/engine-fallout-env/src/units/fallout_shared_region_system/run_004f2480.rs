@@ -61,7 +61,7 @@ pub fn fn_004f2480(e: &mut Engine, this: Ptr, visible: u8, force: u8) {
         if e.mem.u32(item_address) != 0 {
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
-            fn_004f24e0(e, Ptr::new(item), visible, force);
+            e.call(0x004f_24e0, &args![item, visible, force]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
@@ -101,14 +101,14 @@ pub fn fn_004f24e0(e: &mut Engine, reference: Ptr, visible: u8, force: u8) {
             let root = e.vcall(r, 0x1d0, &args![]).u32();
             e.call(NODE_FLAG_00450F90, &args![root, hidden]);
             let root = e.vcall(r, 0x1d0, &args![]).u32();
-            fn_004f2620(e, Ptr::new(root), visible);
+            e.call(0x004f_2620, &args![root, visible]);
         }
     } else if visible != 0 {
         let root = e.vcall(r, 0x1d0, &args![]).u32();
         e.call(NODE_FLAG_00450F90, &args![root, 0u32]);
-        fn_004f2620(e, Ptr::new(node), 1);
+        e.call(0x004f_2620, &args![node, 1u32]);
     } else {
-        fn_004f2620(e, Ptr::new(node), 0);
+        e.call(0x004f_2620, &args![node, 0u32]);
     }
 }
 
@@ -127,7 +127,7 @@ pub fn fn_004f2620(e: &mut Engine, this: Ptr, flag: u8) {
 /// (`GetWorldLocation` with 1, `GetCell`, `GetRegionList`, +4).
 pub fn fn_004f2640(e: &mut Engine, form: u32) -> bool {
     let player = e.global::<u32>(PLAYER);
-    let regions = fn_004f2770(e, Ptr::new(player));
+    let regions = e.call(0x004f_2770, &args![player]).u32();
     let mut node = if regions == 0 {
         0
     } else {

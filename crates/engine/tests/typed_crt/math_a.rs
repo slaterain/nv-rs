@@ -457,6 +457,59 @@ fn acos() {
 }
 
 #[test]
+fn region_acos_and_normalized_vector_use_the_real_crt() {
+    use engine_typed::forms::{region, FORMS};
+    const ROUNDING_BY_THREAD: [u16; 2] = [engine_core::typed::MAIN_THREAD, OTHER_THREADS];
+    const REGION_ARGUMENTS: &[u32] = &[
+        0,
+        0x8000_0000,
+        0x3f80_0000,
+        0xbf80_0000,
+        0x3f80_0001,
+        0x3eaa_aaab,
+        0x7f80_0000,
+        0xff80_0001,
+    ];
+    let setup = |vector| {
+        maths(move |e, case| {
+            const UNITIZE: u32 = 0x0045_7910;
+            e.register(UNITIZE, |e, a| {
+                let z = e.mem.f32(a[0] + 8);
+                e.mem.set_f32(a[0], -0.375);
+                e.mem.set_f32(a[0] + 4, 0.625);
+                e.mem.set_f32(a[0] + 8, z);
+                1.234_567_890_123f64.into_ret()
+            });
+            if vector {
+                vec![(-2.75f32).to_bits(), 4.125f32.to_bits(), case.word(0)]
+            } else {
+                vec![case.word(0)]
+            }
+        })
+    };
+    Diff::new(entry!(0x004f_6e40, region::float_acos(f32) -> f32))
+        .common()
+        .family(&FORMS)
+        .translation_calls_plainly(&[0x00ec_a228, 0x00ed_9b1e])
+        .control_words(&ROUNDING_BY_THREAD)
+        .allow_nan_payloads()
+        .inputs(&[Input::Of(REGION_ARGUMENTS), Input::Of(ENTRY_GLOBALS)])
+        .setup(setup(false))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004f_6e00, region::vector_angle(f32, f32, f32) -> f32))
+        .common()
+        .family(&FORMS)
+        .translation_calls_plainly(&[0x00ec_a228, 0x00ed_9b1e])
+        .control_words(&ROUNDING_BY_THREAD)
+        .allow_nan_payloads()
+        .inputs(&[Input::Of(REGION_ARGUMENTS), Input::Of(ENTRY_GLOBALS)])
+        .setup(setup(true))
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn ci_acos() {
     Diff::new(entry!(0x00ec_a1d0, math_a::ci_acos(f64) -> f64))
         .entry(&[0x00ec_a228, 0x00ed_9b1e])

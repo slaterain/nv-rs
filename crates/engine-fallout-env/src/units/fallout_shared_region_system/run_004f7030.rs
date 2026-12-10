@@ -76,7 +76,7 @@ pub fn fn_004f7070(e: &mut Engine, this: Ptr, x: f32, y: f32) -> Ptr {
 // Translated from 004f72a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`cdecl`: two points and a y): the x at which
 /// the line through the points reaches `y`, from the second point:
-/// `x1 + (x0 - x1) / (y0 - y1) * (y1 - y)` in the exe's x87 order (both
+/// `x1 - (x0 - x1) / (y0 - y1) * (y1 - y)` in the exe's x87 order (both
 /// point coordinates of the second point stored as floats first). 0.0
 /// (`FLDZ`) without either point.
 pub fn fn_004f72a0(e: &mut Engine, first: Ptr, second: Ptr, y: f32) -> f32 {
@@ -315,7 +315,7 @@ pub fn fn_004f71f0(e: &mut Engine, this: Ptr, other: Ptr) -> f64 {
     if other.is_null() {
         return x87_load32(e.global::<u32>(MINUS_ONE));
     }
-    let squared = fn_004f7230(e, this, other);
+    let squared = e.call(0x004f_7230, &args![this, other]).f32();
     let pushed = x87_store32(f64::from(squared));
     e.call(FLOAT_ROUTINE_004019D0, &args![pushed]).f64()
 }
@@ -356,7 +356,8 @@ pub fn fn_004f7620(e: &mut Engine, this: Ptr, other: Ptr, value: f32) -> bool {
     if !e.call(NEAR_EQUAL, &args![value, own, tolerance]).bool() {
         return false;
     }
-    fn_004f70b0(e, other, this)
+    const POINTS_MATCH: u32 = 0x004f_70b0;
+    e.call(POINTS_MATCH, &args![other, this]).bool()
 }
 
 /// `004f77c0`'s array: `elements` 8-byte points (`00401000` with

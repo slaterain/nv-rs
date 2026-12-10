@@ -67,7 +67,7 @@ pub fn fn_004f5e80(e: &mut Engine, this: Ptr, item: u32) -> bool {
     if held {
         return false;
     }
-    fn_004f5ec0(e, this, item);
+    e.call(0x004f_5ec0, &args![this, item]);
     true
 }
 
@@ -152,13 +152,13 @@ pub fn fn_004f6060(e: &mut Engine, this: Ptr, target: u32) -> u32 {
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
             let copy = e.vcall(item, 0x14, &args![0u32]).u32();
-            if !fn_004f5e80(e, Ptr::new(target), copy) && copy != 0 {
+            if !e.call(0x004f_5e80, &args![target, copy]).bool() && copy != 0 {
                 e.vcall(copy, 8, &args![1u32]);
             }
         } else {
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
-            fn_004f5e80(e, Ptr::new(target), item);
+            e.call(0x004f_5e80, &args![target, item]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
@@ -212,7 +212,7 @@ pub fn fn_004f61d0(e: &mut Engine, this: Ptr, first: f32, source: u32, second: f
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
             let copy = e.vcall(item, 0x14, &args![0u32]).u32();
-            fn_004f5e80(e, this, copy);
+            e.call(0x004f_5e80, &args![this, copy]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }

@@ -187,7 +187,7 @@ pub fn fn_004f0f80(e: &mut Engine, this: Ptr) {
         .u32()
     });
     if world != 0 {
-        fn_004f1260(e, this, world);
+        e.call(0x004f_1260, &args![this, world]);
     }
     e.call(FORM_SET_FLAG, &args![this, 1u32]);
     let mut node = e.call(DATA_LIST_OF, &args![this]).u32();
@@ -272,7 +272,7 @@ pub fn tes_region_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         e.call(GET_CHUNK_DATA, &args![file, word]);
                         e.mem.u32(word.addr())
                     });
-                    fn_004f1260(e, this, id);
+                    e.call(0x004f_1260, &args![this, id]);
                 }
                 CHUNK_RPLI => {
                     let value = e.with_stack(4, |e, word| {

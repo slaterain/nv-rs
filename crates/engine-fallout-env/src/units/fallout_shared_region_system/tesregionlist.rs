@@ -165,7 +165,7 @@ fn node_item(e: &mut Engine, node: u32) -> u32 {
 /// (`0046ffb0` on +4).
 pub fn fn_004f64b0(e: &mut Engine, this: Ptr<TESRegionList>) {
     e.mem.set_u32(this.addr(), VTABLE);
-    fn_004f6640(e, this);
+    e.call(0x004f_6640, &args![this]);
     if e.get(this, TESRegionList::bOwnsRegionMemory) != 0 {
         let count = e.global::<u32>(OWNING_LISTS).wrapping_sub(1);
         e.set_global(OWNING_LISTS, count);
@@ -279,7 +279,8 @@ pub fn tes_region_list_get_derived_data(
         e.call(REGION_POINT_SET_X_0052CE20, &args![local, x]);
         let y = x87_quiet_bits(e.mem.u32(point.addr().wrapping_add(4)));
         e.call(REGION_POINT_SET_Y_004F5D90, &args![local, y]);
-        fn_004f6850(e, this, kind, local.addr(), worldspace)
+        e.call(0x004f_6850, &args![this, kind, local, worldspace])
+            .u32()
     })
 }
 
@@ -317,7 +318,7 @@ pub fn fn_004f6850(
     let mut new_list = if memory == 0 {
         0
     } else {
-        tes_region_list_tes_region_list(e, Ptr::new(memory), 0).addr()
+        e.call(0x004f_6320, &args![memory, 0u32]).u32()
     };
 
     while node != 0 && node_item(e, node) != 0 {
@@ -352,20 +353,23 @@ pub fn fn_004f6850(
                     & 0xff
                     != 0
                 {
-                    fn_004f6600(e, Ptr::new(new_list), region);
+                    e.call(0x004f_6600, &args![new_list, region]);
                     break;
                 }
                 lists = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, lists));
             }
         } else {
-            fn_004f6600(e, Ptr::new(new_list), region);
+            e.call(0x004f_6600, &args![new_list, region]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
 
     let slot = pair_slot(kind);
     let cached_list = e.mem.u32(slot + 4);
-    if e.mem.u32(slot) != 0 && cached_list != 0 && fn_004f6730(e, Ptr::new(cached_list), new_list) {
+    if e.mem.u32(slot) != 0
+        && cached_list != 0
+        && e.call(0x004f_6730, &args![cached_list, new_list]).bool()
+    {
         e.call(LIST_CLEAR_00470470, &args![new_list.wrapping_add(4)]);
         if new_list != 0 {
             e.vcall(new_list, 0, &args![1u32]);
