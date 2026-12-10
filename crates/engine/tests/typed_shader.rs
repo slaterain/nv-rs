@@ -33,6 +33,8 @@ mod creators;
 mod distant_tree;
 #[path = "typed_shader/effects.rs"]
 mod effects;
+#[path = "typed_shader/loaders.rs"]
+mod loaders;
 #[path = "typed_shader/misc.rs"]
 mod misc;
 #[path = "typed_shader/particle_property.rs"]

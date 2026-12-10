@@ -207,11 +207,13 @@ pub fn pass_each(e: &mut Engine, this: Ptr) {
 /// `filters[i]`, then stored at `index` of the array at `this + 0x38` through a local holding the
 /// block's address.
 fn set_inputs(e: &mut Engine, this: Ptr, index: u32, textures: &[u32], filters: &[u32]) {
-    let size = 8 * textures.len() as u32;
+    let count = u32::try_from(textures.len()).expect("a small input list");
+    let size = 8 * count;
     let block = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
     for (i, (texture, filter)) in textures.iter().zip(filters).enumerate() {
-        e.mem.set_u32(block + 8 * i as u32, *texture);
-        e.mem.set_u32(block + 8 * i as u32 + 4, *filter);
+        let i = u32::try_from(i).expect("a small input list");
+        e.mem.set_u32(block + 8 * i, *texture);
+        e.mem.set_u32(block + 8 * i + 4, *filter);
     }
     e.with_stack(4, |e, local| {
         e.mem.set_u32(local.addr(), block);

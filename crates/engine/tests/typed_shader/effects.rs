@@ -14,11 +14,7 @@ use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::shader;
 
 /// The stand-in slots' table and the objects' addresses.
-const SLOTS: u32 = 0x0600_0000;
-const EFFECT: u32 = 0x0700_0000;
-const MANAGER: u32 = 0x0700_1000;
 const PARAM: u32 = 0x0700_2000;
-const FOG: u32 = 0x0700_3000;
 const TEXTURE: u32 = 0x0700_4000;
 
 fn slots(e: &mut Engine, list: &[u32]) {
@@ -66,8 +62,7 @@ fn world(e: &mut Engine) {
     e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
     e.register(0x00ba_3aa0, |_, _| Ret::default());
     e.register(0x00ba_3780, |_, _| ret(TEXTURE));
-    e.mem
-        .set_u32(0x0109_9378, f32::from(4_294_967_296.0f32).to_bits());
+    e.mem.set_u32(0x0109_9378, 4_294_967_296.0f32.to_bits());
     e.mem.set_u32(0x0108_cb00, 0x3f80_0000);
 }
 

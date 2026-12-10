@@ -45,10 +45,12 @@ pub mod effects;
 pub mod geometry;
 pub mod layout;
 pub mod lighting;
+pub mod loaders;
 pub mod misc;
 pub mod particle_property;
 pub mod pp_lighting;
 pub mod property;
+mod shader_inline;
 pub mod shadow_maps;
 pub mod sky;
 pub mod sky_property;
@@ -479,6 +481,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00bb_1a70, bs_shader::start_pass_384(Ptr<_>)),
         entry!(0x00bb_0770, bs_shader::precipitation_pass(Ptr<_>) -> bool),
+        entry!(0x00bb_01c0, loaders::precipitation_vertex_shaders(Ptr<_>)),
+        entry!(0x00bb_0360, loaders::precipitation_pixel_shaders(Ptr<_>)),
+        entry!(0x00bb_13d0, loaders::leaf_shaders(Ptr<_>)),
         // The PP lighting property's derived class (run_00bb4520).
         entry!(0x00bb_44f0, pp_lighting::jump_68dc0(Ptr<_>, u32)),
         entry!(0x00bb_4500, pp_lighting::jump_667e0(Ptr<_>, u32) -> bool),

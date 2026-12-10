@@ -12,7 +12,7 @@
 
 use super::{ret, set, vtable, Common};
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Case, Diff, Input};
+use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::shader;
 
@@ -337,10 +337,7 @@ fn sky_property_load_save() {
             Ret::default()
         });
         let read = 0x00ff_3000u32;
-        e.register(read, |_, a| {
-            a[1];
-            ret(4)
-        });
+        e.register(read, |_, _| ret(4));
         set(e, READER + 8, read);
         set(e, READER + 4, 0x10);
         let this = property(e);

@@ -159,7 +159,7 @@ fn pp_lighting_more_slots() {
     ))
     .common()
     .inputs(&[Input::Of(&[0x0b10_0000])])
-    .setup(|e, case| {
+    .setup(|e, _case| {
         e.register(0x00b6_6f50, |_, _| Ret::default());
         let this = e.mem.alloc(0x108);
         e.mem.write(this, &[0xcc; 0x108]);

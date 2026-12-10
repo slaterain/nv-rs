@@ -13,7 +13,6 @@ use engine_typed::shader;
 
 const SHADER: u32 = 0x0c00_0000;
 const DECLARATION: u32 = 0x0c01_0000;
-const OBJECT: u32 = 0x0c02_0000;
 
 fn pages(e: &mut Engine) {
     for page in [

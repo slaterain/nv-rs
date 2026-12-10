@@ -281,6 +281,7 @@ fn in_context<R>(e: &mut Engine, context: u32, body: impl FnOnce(&mut Engine) ->
 /// unread words): with the allocation context at 0x29, when the key differs from +0x38, the
 /// render-pass array is made, emptied, given pass 0x2cf for the geometry and `high << 8 | key`
 /// stored at +0x38. Answers the array at +0x3c.
+#[allow(clippy::too_many_arguments)]
 pub fn rebuild_passes(
     e: &mut Engine,
     this: Ptr,
