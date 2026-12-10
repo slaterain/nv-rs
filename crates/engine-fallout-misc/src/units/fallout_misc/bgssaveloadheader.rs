@@ -301,7 +301,9 @@ pub fn bgssaveloadheader_load_header(e: &mut Engine, file: Ptr<BGSSaveLoadFile>)
                 let height = scratch.addr() + 0xc;
                 e.call(READER_LOAD_RAW, &args![reader, header_size, 4u32]);
                 if e.mem.u32(header_size) == FULL_HEADER_SIZE {
-                    let current = fn_0084da90(e, reader.cast::<BGSLoadGameBuffer>());
+                    let current = e
+                        .call(0x0084da90, &args![reader.cast::<BGSLoadGameBuffer>()])
+                        .u32();
                     if e.mem.i8(current.wrapping_add(4)) != 0x7c {
                         e.call(READER_LOAD_RAW, &args![reader, name_block, 0x40u32]);
                     }
@@ -369,16 +371,18 @@ pub fn fn_0084dab0(e: &mut Engine, file: Ptr<BGSSaveLoadFile>, entry: Ptr) {
                 let size = e.mem.u32(header_size);
                 e.call(0x0040_e500, &args![entry, size]);
                 if size == FULL_HEADER_SIZE {
-                    let current = fn_0084da90(e, reader.cast::<BGSLoadGameBuffer>());
+                    let current = e
+                        .call(0x0084da90, &args![reader.cast::<BGSLoadGameBuffer>()])
+                        .u32();
                     if e.mem.i8(current.wrapping_add(4)) == 0x7c {
-                        entry_set_name_block(e, entry, DEFAULT_NAME);
+                        e.call(0x0084dd70, &args![entry, DEFAULT_NAME]);
                     } else {
                         e.call(READER_LOAD_RAW, &args![reader, name_block, 0x40u32]);
-                        entry_set_name_block(e, entry, name_block);
+                        e.call(0x0084dd70, &args![entry, name_block]);
                     }
                 } else {
                     e.call(READER_LOAD_RAW, &args![reader, name_block, 0x40u32]);
-                    entry_set_name_block(e, entry, name_block);
+                    e.call(0x0084dd70, &args![entry, name_block]);
                 }
                 e.call(READER_LOAD_RAW, &args![reader, width, 4u32]);
                 e.call(READER_LOAD_RAW, &args![reader, height, 4u32]);

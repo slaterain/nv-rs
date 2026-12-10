@@ -12,7 +12,7 @@ const SUB_BUFFER_CONSTRUCT: u32 = 0x0044_dee0;
 /// Unnamed in the engine map (`ECX` only): the map item's constructor
 /// (`008659a0`); answers `this`.
 pub fn fn_00865980(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_008659a0(e, this);
+    e.call(0x008659a0, &args![this]);
     this
 }
 

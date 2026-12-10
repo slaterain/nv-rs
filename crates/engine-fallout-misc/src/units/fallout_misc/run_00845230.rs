@@ -70,7 +70,7 @@ pub fn fn_00845260(e: &mut Engine, _this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_008452e0(e, Ptr::new(block))
+    Ptr::new(e.call(0x008452e0, &args![Ptr::<()>::new(block)]).u32())
 }
 
 // Translated from 008452e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -86,7 +86,7 @@ pub fn fn_008452e0(e: &mut Engine, this: Ptr) -> Ptr {
 /// `008453a0(this, 0, 0)`. Returns `this`.
 pub fn fn_00845430(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), SIMPLE_ARRAY_VTABLE);
-    fn_008453a0(e, this, 0, 0);
+    e.call(0x008453a0, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -174,7 +174,7 @@ pub fn fn_008453a0(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
     }
     if count != 0 {
         let array = e.mem.u32(t + 4);
-        fn_00845300(e, this, Ptr::new(array), count);
+        e.call(0x00845300, &args![this, Ptr::<()>::new(array), count]);
         e.mem.set_u32(t + 8, count);
     }
 }
@@ -326,7 +326,8 @@ mod tests {
         let log = e.call_log.take().unwrap();
         assert_ne!(object, 0);
         assert_eq!(log[1], (OPERATOR_NEW, vec![0x10]));
-        assert_eq!(log[2], (PAIR_INITIALIZER, vec![object]));
+        assert_eq!(log[2], (0x008452e0, vec![object]));
+        assert_eq!(log[3], (PAIR_INITIALIZER, vec![object]));
         // A failed allocation returns 0 without constructing.
         e.register(OPERATOR_NEW, |_, _| 0u32.into_ret());
         e.call_log = Some(vec![]);
@@ -354,7 +355,9 @@ mod tests {
         }
         e.call_log = Some(vec![]);
         assert_eq!(e.call(0x00845430, &args![this]).u32(), this);
-        assert_eq!(e.call_log.take().unwrap().len(), 1, "no reservation");
+        let log = e.call_log.take().unwrap();
+        assert_eq!(log.len(), 2, "no reservation");
+        assert_eq!(log[1], (0x008453a0, vec![this, 0, 0]));
         assert_eq!(e.mem.u32(this), SIMPLE_ARRAY_VTABLE);
         assert_eq!(e.mem.bytes(this + 4, 12), vec![0; 12]);
     }
