@@ -92,6 +92,7 @@ const CALLEES: &[u32] = &[
     0x0044_a670,
     0x0044_f560,
     0x0045_0f90,
+    0x0045_3a70,
     0x0045_64f0,
     0x0045_6540,
     0x0045_6610,
@@ -110,6 +111,7 @@ const CALLEES: &[u32] = &[
     0x0047_7ba0,
     0x0047_e040,
     0x0047_e0e0,
+    0x0048_3710,
     0x0048_39c0,
     0x0048_3a00,
     0x0048_73d0,
@@ -119,6 +121,7 @@ const CALLEES: &[u32] = &[
     0x0049_5460,
     0x0049_ed90,
     0x004a_0370,
+    0x004a_8f20,
     0x004a_03c0,
     0x004a_4040,
     0x004a_d050,
@@ -217,6 +220,7 @@ const CALLEES: &[u32] = &[
     0x0064_50f0,
     0x0064_5380,
     0x0064_6360,
+    0x0064_7b70,
     0x0064_8b50,
     0x0065_3270,
     0x0066_29f0,
@@ -501,6 +505,7 @@ const CALLEES: &[u32] = &[
     0x00a1_c520,
     0x00a1_ca20,
     0x00a1_d910,
+    0x00a1_d9e0,
     0x00a1_db20,
     0x00a1_dc20,
     0x00a1_dc70,
@@ -11858,6 +11863,109 @@ fn map_menu_fn_007a19a0_diff() {
         interface::map_menu_p3::fn_007a19a0(Ptr, u32)
     ))
     .in_map_world(&[Arg::Object, Arg::Object], &[0], 200)
+    .run()
+    .assert_same();
+}
+
+// ---- The quantity menu ----
+
+#[test]
+fn quantity_menu_fn_007abdb0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bdb0,
+        interface::quantity_menu::fn_007abdb0(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_fn_007abda0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bda0,
+        interface::quantity_menu::fn_007abda0() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_ba00,
+        interface::quantity_menu::quantity_menu_create(i32, u32, u32) -> u32
+    ))
+    .in_arena(&[Arg::Int, Arg::Word, Arg::Word], CALLEES, &[0x007a_bda0, 0x007a_bdb0])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bdf0,
+        interface::quantity_menu::quantity_menu_close()
+    ))
+    .in_arena_of_translations(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_be40,
+        interface::quantity_menu::quantity_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena_of_translations_and(
+        &[Arg::Ptr, Arg::Small, Arg::Word],
+        CALLEES,
+        &[],
+        &[0],
+        |e, _| {
+            // The result callback a stand-in, and the open menu an object: the callback branch
+            // runs instead of stopping on the arena's random callback word.
+            e.mem.set_u32(0x011d_a614, arena::CODE + 0x40);
+            e.mem.set_u32(0x011d_a618, arena::object(3));
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_gamepad_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bf80,
+        interface::quantity_menu::quantity_menu_do_gamepad(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::GamepadCode, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_c130,
+        interface::quantity_menu::quantity_menu_do_gamepad_up_event(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_c170,
+        interface::quantity_menu::quantity_menu_do_idle(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
     .run()
     .assert_same();
 }

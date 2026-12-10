@@ -69,6 +69,7 @@ pub mod map_menu_p2;
 pub mod map_menu_p3;
 pub mod menu_manager;
 pub mod menu_manager_p2;
+pub mod quantity_menu;
 pub mod small_units;
 pub mod stats_menu;
 
@@ -93,6 +94,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(interface_cpp_p3::funcs());
     all.extend(menu_manager::funcs());
     all.extend(menu_manager_p2::funcs());
+    all.extend(quantity_menu::funcs());
     all.extend(item_list_box::funcs());
     all.extend(small_units::funcs());
     all.extend(stats_menu::funcs());

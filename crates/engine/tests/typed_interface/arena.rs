@@ -468,6 +468,9 @@ pub enum Arg {
     Key,
     /// The stats menu's page steps: back (4) and on (3).
     PageKey,
+    /// The quantity menu's gamepad button codes: down and up by the quarter step (13, 14), by
+    /// the tenth step (15, 16), the accept (10) and one no case takes (0).
+    GamepadCode,
     /// The map menu world's menu (object 255, `MapMenu::pMe` there).
     MapMenu,
     /// The map menu's enter and leave ids: -1, 14, 15, 0x17, 0x18, 0x19, 0 and 0x16.
@@ -510,6 +513,7 @@ const CLICK_IDS: [u32; 10] = [6, 2, 0x1d, 9, 5, 0x31, 0x3b, 0x3c, 0xffff_ffff, 7
 const STATS_TILES: [u32; 3] = [0, ARENA + 116 * OBJECT, ARENA + 107 * OBJECT];
 const KEYS: [u32; 10] = [1, 0xd, 4, 3, 0xb, 2, 9, 0xc, 0xe, 0x20];
 const PAGE_KEYS: [u32; 2] = [4, 3];
+const GAMEPAD_CODES: [u32; 6] = [13, 14, 15, 16, 10, 0];
 const MAP_MENUS: [u32; 1] = [ARENA + 255 * OBJECT];
 const MAP_IDS: [u32; 8] = [0xffff_ffff, 14, 15, 0x17, 0x18, 0x19, 0, 0x16];
 const ACTOR_VALUES: [u32; 11] = [0x10, 0xc, 0x18, 0x36, 0x14, 0x17, 0x19, 0x1e, 0x1f, 5, 0x20];
@@ -550,6 +554,7 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::StatsTile => &STATS_TILES,
         Arg::Key => &KEYS,
         Arg::PageKey => &PAGE_KEYS,
+        Arg::GamepadCode => &GAMEPAD_CODES,
         Arg::MapMenu => &MAP_MENUS,
         Arg::MapId => &MAP_IDS,
         Arg::Group => &GROUPS,
@@ -588,6 +593,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x0047_e040,
     0x0047_e0e0,
     0x0040_4010,
+    0x0040_ebd0,
     0x00a0_1290,
     0x0040_1460,
     0x0044_1110,
@@ -621,6 +627,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x00a0_1440,
     0x00a5_9c60,
     0x00ec_68e4,
+    0x0040_8820,
 ];
 
 /// The world's settings for a Diff of the family.
@@ -638,6 +645,24 @@ pub trait InArena {
         callees: &'static [u32],
         plain: &[u32],
         without: &'static [u32],
+    ) -> Diff;
+    /// [`InArena::in_arena`] with the family left off: its functions run as their translations
+    /// on both sides, for a test whose call tree reaches a native whose translation logs a call
+    /// the native makes differently (the direct run's calls of family members).
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff;
+    /// [`InArena::in_arena_of_translations`] with [`InArena::in_arena_and`]'s one more input.
+    fn in_arena_of_translations_and(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        extra: &'static [u32],
+        put: fn(&mut Engine, u32),
     ) -> Diff;
     /// [`InArena::in_arena`] with one more input that is no argument: each of `extra`'s values in
     /// turn, which `put` writes into the world once it is built (a queue's words, say), so a
@@ -667,6 +692,26 @@ impl InArena for Diff {
         self.in_arena_without(args, callees, plain, &[])
     }
 
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, false)
+    }
+
+    fn in_arena_of_translations_and(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        extra: &'static [u32],
+        put: fn(&mut Engine, u32),
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], Some((extra, put)), false)
+    }
+
     fn in_arena_without(
         self,
         args: &'static [Arg],
@@ -674,7 +719,7 @@ impl InArena for Diff {
         plain: &[u32],
         without: &'static [u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, None)
+        arena_diff(self, args, callees, plain, without, None, true)
     }
 
     fn in_arena_and(
@@ -685,7 +730,7 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], Some((extra, put)))
+        arena_diff(self, args, callees, plain, &[], Some((extra, put)), true)
     }
 
     fn in_arena_without_and(
@@ -697,7 +742,15 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            Some((extra, put)),
+            true,
+        )
     }
 }
 
@@ -712,14 +765,19 @@ fn arena_diff(
     plain: &[u32],
     without: &'static [u32],
     extra: Option<Extra>,
+    family: bool,
 ) -> Diff {
     let mut inputs = vec![Input::Of(SEEDS)];
     inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
     if let Some((list, _)) = extra {
         inputs.push(Input::Of(list));
     }
-    diff.family(&engine_typed::interface::INTERFACE)
-        .translation_calls_plainly(plain)
+    let diff = if family {
+        diff.family(&engine_typed::interface::INTERFACE)
+    } else {
+        diff
+    };
+    diff.translation_calls_plainly(plain)
         .ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
         .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
         .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
