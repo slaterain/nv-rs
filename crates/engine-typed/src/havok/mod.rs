@@ -76,10 +76,12 @@ pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod bshavok;
 pub mod casts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod height_field_bv_tree;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
@@ -114,7 +116,16 @@ pub mod motion;
 pub mod objects;
 pub mod shapes;
 pub mod solver;
+pub mod transform_shape;
+pub mod triangle_shape;
+pub mod unary_action;
+pub mod velocity_constraint_motor;
+pub mod water_phantom;
+pub mod wheel_constraint;
+pub mod wind_listener;
 pub mod world;
+pub mod world_m;
+pub mod world_object;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -584,6 +595,106 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00ca_ff80, height_field_bv_tree::destructor(Ptr)),
+        entry!(0x00ca_fff0, height_field_bv_tree::copy_members(Ptr, u32, u32)),
+        entry!(0x00cb_0030, height_field_bv_tree::copy_cinfo(Ptr, u32)),
+        entry!(0x00cb_00a0, height_field_bv_tree::load_binary(Ptr, u32)),
+        entry!(0x00cb_0120, height_field_bv_tree::save_binary(Ptr, u32)),
+        entry!(0x00cb_01f0, height_field_bv_tree::collide_spheres(Ptr, u32, u32)),
+        entry!(0x00cb_05d0, height_field_bv_tree::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cb_06c0, height_field_bv_tree::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cb_0780, height_field_bv_tree::kill_cinfo(Ptr, u32)),
+        entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)),
+        entry!(0x00cb_09b0, height_field_bv_tree::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c8_bed0, transform_shape::destructor(Ptr)),
+        entry!(0x00c8_bf40, transform_shape::is_equal(Ptr, Ptr) -> u8),
+        entry!(0x00c8_bf50, transform_shape::matrix3_renormalize(Ptr)),
+        entry!(0x00c8_c020, transform_shape::endian(u32)),
+        entry!(0x00c8_c090, transform_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00c8_c130, transform_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_c1e0, transform_shape::load_binary(Ptr, u32)),
+        entry!(0x00c8_c260, transform_shape::save_binary(Ptr, u32)),
+        entry!(0x00c8_c330, transform_shape::link_object(Ptr, u32)),
+        entry!(0x00c8_c390, transform_shape::register_streamables(Ptr, u32) -> u8),
+        entry!(0x00c8_c3d0, transform_shape::can_share(Ptr, u32) -> u8),
+        entry!(0x00c8_c410, transform_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_c4d0, transform_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00c8_c5b0, transform_shape::init(Ptr, u32)),
+        entry!(0x00c8_c770, transform_shape::release_child(Ptr)),
+        entry!(0x00c8_c810, transform_shape::link(Ptr, u32)),
+        entry!(0x00c8_c860, transform_shape::build_display_geometry(Ptr, u32, u32)),
+        entry!(0x00c8_ca60, transform_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00c8_cb20, transform_shape::get_viewer_strings(Ptr, u32)),
+        entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)),
+        entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32),
+        entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr),
+        entry!(0x00cc_a9a0, triangle_shape::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_a9c0, triangle_shape::scale_vertices(Ptr, f32)),
+        entry!(0x00cc_aa30, triangle_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00cc_aa80, triangle_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00cc_aaf0, triangle_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00cc_ab60, triangle_shape::load_binary(Ptr, u32)),
+        entry!(0x00cc_abf0, triangle_shape::save_binary(Ptr, u32)),
+        entry!(0x00cc_acf0, triangle_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cc_adb0, triangle_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cc_ae90, triangle_shape::free_cinfo(Ptr, u32)),
+        entry!(0x00cc_aee0, triangle_shape::init(Ptr, u32)),
+        entry!(0x00cc_b080, triangle_shape::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c8_6720, unary_action::destructor(Ptr)),
+        entry!(0x00c8_6790, unary_action::load_binary(Ptr, u32)),
+        entry!(0x00c8_67d0, unary_action::fill_cinfo(Ptr, u32)),
+        entry!(0x00c8_6800, unary_action::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_6870, unary_action::link_object(Ptr, u32)),
+        entry!(0x00c8_68b0, unary_action::save_binary(Ptr, u32)),
+        entry!(0x00c8_68f0, unary_action::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6940, unary_action::process_entity(Ptr, u32)),
+        entry!(0x00c8_6ab0, unary_action::add(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6b80, unary_action::get_viewer_strings(Ptr, u32)),
+        entry!(0x00cc_5090, wheel_constraint::destruct(Ptr)),
+        entry!(0x00cc_5100, wheel_constraint::get_rtti() -> u32),
+        entry!(0x00cc_5110, wheel_constraint::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_5130, wheel_constraint::factory() -> u32),
+        entry!(0x00cc_51c0, wheel_constraint::cinfo_block_construct(Ptr) -> Ptr),
+        entry!(0x00cc_51e0, wheel_constraint::cinfo_clone_data(Ptr, u32, u32) -> u32),
+        entry!(0x00cc_5340, wheel_constraint::cinfo_create_data(Ptr) -> u32),
+        entry!(0x00cc_53f0, wheel_constraint::create_clone(Ptr, u32) -> u32),
+        entry!(0x00cc_54d0, wheel_constraint::create_cinfo(Ptr, u32) -> u32),
+        entry!(0x00cc_55a0, wheel_constraint::load_binary(Ptr, u32)),
+        entry!(0x00cc_5730, wheel_constraint::save_binary(Ptr, u32)),
+        entry!(0x00cf_43f0, velocity_constraint_motor::get_rtti() -> u32),
+        entry!(0x00cf_4400, velocity_constraint_motor::load_binary(Ptr, u32)),
+        entry!(0x00cf_4490, velocity_constraint_motor::save_binary(Ptr, u32)),
+        entry!(0x00cf_4520, velocity_constraint_motor::get_viewer_strings(u32, u32)),
+        entry!(0x00c9_e610, water_phantom::phantom_enter_event(u32, u32, u32, u32)),
+        entry!(0x00c9_e670, water_phantom::phantom_leave_event(u32, u32, u32)),
+        entry!(0x00c9_e700, water_phantom::cast_ray_with_collector(u32, u32, u32, u32)),
+        entry!(0x00c8_5790, world_object::destruct(Ptr)),
+        entry!(0x00c8_5800, world_object::is_equal(Ptr, u32) -> u8),
+        entry!(0x00c8_5810, world_object::add(Ptr, u32) -> bool),
+        entry!(0x00c8_5880, world_object::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_5900, world_object::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_59e0, world_object::link_object(Ptr, u32)),
+        entry!(0x00c8_5ac0, world_object::register_streamables(Ptr, u32) -> u32),
+        entry!(0x00c8_5b00, world_object::release_linked(Ptr)),
+        entry!(0x00c8_5ba0, world_object::link(Ptr, u32)),
+        entry!(0x00c8_5c10, world_object::set_av_object(Ptr, u32, u32)),
+        entry!(0x00c8_5c80, world_object::get_av_object(Ptr, u32) -> u32),
+        entry!(0x00c8_5ce0, world_object::set_filter_group(Ptr, u32)),
+        entry!(0x00c8_5d20, world_object::set_filter_flag(Ptr, u32)),
+        entry!(0x00c8_5d70, world_object::create_display_geometry(Ptr, u32) -> u32),
+        entry!(0x00c8_5ec0, world_object::destroy_display_geometry(Ptr)),
+        entry!(0x00c8_5f20, world_object::load_binary(Ptr, Ptr)),
+        entry!(0x00c8_6060, world_object::save_binary(Ptr, Ptr)),
+        entry!(0x00c8_6190, world_object::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c9_9fe0, world_m::get_rtti() -> u32),
+        entry!(0x00c9_9ff0, world_m::construct(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00c9_a040, world_m::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_a070, world_m::wrap(Ptr, u32)),
+        entry!(0x00c9_a1f0, world_m::bounds(Ptr, u32) -> bool),
+        entry!(0x00c9_a2c0, world_m::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c7_4570, wind_listener::update(Ptr, f32)),
+        entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr),
+        entry!(0x00c7_4780, wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr),
 
     ]
 }
