@@ -71,6 +71,7 @@ pub(crate) mod pixel;
 pub mod synthetic;
 mod triangle;
 
+pub use dds::{byte_len, DDS_HEADER_LEN};
 #[doc(hidden)]
 pub use device::choose;
 pub use device::table_formats;
