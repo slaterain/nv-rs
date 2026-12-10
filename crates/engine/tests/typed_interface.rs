@@ -12721,3 +12721,27 @@ fn menu_console_fn_0071d620_diff() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn repair_menu_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_57f0,
+        interface::repair_menu::repair_menu_init_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5950_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5950,
+        interface::repair_menu::fn_007b5950(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}

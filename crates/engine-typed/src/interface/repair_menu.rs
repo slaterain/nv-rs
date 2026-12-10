@@ -13,6 +13,7 @@
 
 use super::interface_cpp::in_place;
 use super::interface_cpp_p2::interface_play_menu_sound;
+use crate::dispatch;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
@@ -80,12 +81,24 @@ const STACKING_TYPE_TWO: u32 = 0x0107_04e8;
 const TRAIT_STACKING_TYPE: i32 = 0xfa7;
 const TRAIT_DEPTH: i32 = 0xfad;
 
-/// Tile functions: the integer setter, the string setter, `Tile::HasFadeControl`,
-/// `Tile::AddFadeControl`.
+/// Tile functions: the integer setter, the string setter, the float getter and setter, the
+/// child by id, `Tile::IsTrue`, `Tile::HasFadeControl`, `Tile::AddFadeControl`.
 const TILE_SET_INT: u32 = 0x0070_0320;
 const TILE_SET_STRING: u32 = 0x00a0_1350;
 const TILE_HAS_FADE_CONTROL: u32 = 0x00a0_7ed0;
 const TILE_ADD_FADE_CONTROL: u32 = 0x00a0_7c60;
+const TILE_GET_CHILD_BY_ID: u32 = 0x00a0_3eb0;
+/// `ItemChange`'s health and worn question, and the player's skill owner.
+const ITEM_GET_HEALTH: u32 = 0x004b_cdb0;
+const ITEM_GET_WORN: u32 = 0x004b_ddd0;
+const PLAYER: u32 = 0x011d_ea3c;
+const GET_CLAMPED_ACTOR_VALUE: u32 = 0x0066_ef20;
+const GET_REPAIRED_CONDITION: u32 = 0x0064_8090;
+/// The `double`s `0.0`, `0.6`, `100.0` and `255.0`.
+const ZERO_DOUBLE: u32 = 0x0101_2060;
+const SIX_TENTHS_DOUBLE: u32 = 0x0102_90b8;
+const HUNDRED_DOUBLE: u32 = 0x0101_7a40;
+const TWO_FIFTY_FIVE_DOUBLE: u32 = 0x0101_e568;
 /// The list box's unfiltered count.
 const LIST_BOX_NUM_UNFILTERED: u32 = 0x0071_ae60;
 
@@ -325,6 +338,197 @@ pub fn repair_menu_reset_menu(e: &mut Engine) {
     e.call(TILE_SET_INT, &args![tile, 0xfa3u32, 0u32]);
 }
 
+/// `0040ebd0`: the smaller of two floats (`a` when `b > a`, else `b`, also when either is NaN),
+/// quieted as its `FLD` does.
+fn float_min(a: u32, b: u32) -> f64 {
+    let (a, b) = (x87_load32(a), x87_load32(b));
+    if b > a {
+        a
+    } else {
+        b
+    }
+}
+
+// Typed from 007b57f0
+/// `RepairMenu::InitFunc` (Xbox PDB, `cdecl`: a tile and its `ItemChange`): with both, gives the
+/// tile trait `0xfaa` 0xe, shows it (`0xfa3`) when its index (`0xfac`) is not below `0.0`, sets
+/// the health bar (`0xfb1` of child 0xf) to the item's health times 0.6, marks a worn item
+/// (`0xfa3` of the tile list's element), and sets `0x1004` to the condition the broken item
+/// would reach repaired with it (`GetRepairedCondition / 100`, at most 1).
+pub fn repair_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
+    if tile == 0 || item == 0 {
+        return;
+    }
+    let health = x87_store32(e.call(ITEM_GET_HEALTH, &args![item, 1u32]).f64());
+    set_int(e, tile, 0xfaa, 0xe);
+    let index = f64::from(get_float(e, tile, 0xfac));
+    let zero: f64 = e.global(ZERO_DOUBLE);
+    // `FCOMP double 0.0; TEST AH,1; JNZ`: hidden when below `0.0` or NaN.
+    let shown = !matches!(
+        index.partial_cmp(&zero),
+        Some(std::cmp::Ordering::Less) | None
+    );
+    set_int(e, tile, 0xfa3, i32::from(shown));
+    let factor: f64 = e.global(SIX_TENTHS_DOUBLE);
+    let bar = x87_store32(x87_mul(x87_m32(health), factor));
+    let child = e.call(TILE_GET_CHILD_BY_ID, &args![tile, 0xfu32]).u32();
+    set_float(e, child, 0xfb1, x87_quiet_bits(bar));
+    if e.call(ITEM_GET_WORN, &args![item, 0u32]).bool() {
+        // `00559450` and `006317a0` (in place): the tile list's head node, then its item.
+        let node = e.mem.u32(tile.wrapping_add(4));
+        let worn = e.mem.u32(node.wrapping_add(8));
+        set_int(e, worn, 0xfa3, 1);
+    }
+    let broken = broken(e);
+    let broken_health = x87_store32(e.call(ITEM_GET_HEALTH, &args![broken, 1u32]).f64());
+    // `0x7B58DB` (JIP LN NVSE's `SetRepairListValuesHook`, O2, with `bEnableFO3Repair`): JIP's
+    // repair amount from the two healths replaces the condition below (to `0x7B592A`). One load
+    // while off.
+    let jip = if e.jip_patches() & engine_core::extend::jip_patches::ENABLE_FO3_REPAIR != 0 {
+        e.site(0x007b_58db, &[health, broken_health])
+    } else {
+        None
+    };
+    let limited = match jip {
+        Some(bits) => f64::from(f32::from_bits(bits)),
+        None => repaired_limit(e, health, broken_health),
+    };
+    set_float(e, tile, 0x1004, x87_store32(limited));
+}
+
+/// The menu singleton.
+fn broken(e: &Engine) -> u32 {
+    e.global::<u32>(BROKEN_ITEM)
+}
+
+/// [`repair_menu_init_func`]'s condition the broken item (health `broken_health`) would reach
+/// repaired with an item of health `health`: `GetRepairedCondition / 100`, at most 1.
+fn repaired_limit(e: &mut Engine, health: u32, broken_health: u32) -> f64 {
+    let fraction = e.with_stack(4, |e, extra| {
+        e.mem.set_u32(extra.addr(), 0xffff_ffff);
+        let player = e.global::<u32>(PLAYER);
+        let skill = e
+            .call(GET_CLAMPED_ACTOR_VALUE, &args![player + 0xa4, 0x27u32])
+            .u32();
+        let condition = e
+            .call(
+                GET_REPAIRED_CONDITION,
+                &args![skill, broken_health, health, extra],
+            )
+            .f64();
+        let hundred: f64 = e.global(HUNDRED_DOUBLE);
+        x87_store32(x87_div(condition, hundred))
+    });
+    // `0040ebd0` (in place): the smaller of the two floats, 1.0 as its bits.
+    float_min(fraction, 1.0f32.to_bits())
+}
+
+/// [`fn_007b5950`]'s "below full alpha": the alpha (`0xfa9`) of the item's tile below `255.0`
+/// (`FCOMP; TEST AH,5; JP`: ordered).
+fn below_full_alpha(e: &mut Engine, tile: u32) -> bool {
+    // `007b5370` (in place): the slot `[tile + 4 + 4] + 8`.
+    let slot = e.mem.u32(tile.wrapping_add(8)).wrapping_add(8);
+    let item_tile = e.mem.u32(slot);
+    let alpha = f64::from(get_float(e, item_tile, 0xfa9));
+    alpha < e.global::<f64>(TWO_FIFTY_FIVE_DOUBLE)
+}
+
+/// The health order of two `ItemChange`s as the compare functions read it: 1 when the second's
+/// health is above the first's, -1 when below, 0 otherwise (or unordered).
+fn health_order(e: &mut Engine, first: u32, second: u32, flag: u32) -> i32 {
+    let a = e.call(ITEM_GET_HEALTH, &args![first, flag]).f64();
+    let b = e.call(ITEM_GET_HEALTH, &args![second, flag]).f64();
+    if b > a {
+        return 1;
+    }
+    let a = e.call(ITEM_GET_HEALTH, &args![first, flag]).f64();
+    let b = e.call(ITEM_GET_HEALTH, &args![second, flag]).f64();
+    if b < a {
+        -1
+    } else {
+        0
+    }
+}
+
+// Typed from 007b5950
+/// Unnamed (`cdecl`: two list items; the repair list's sort order): items whose tile has
+/// `iUT_IsRepairItem`-like trait set come first, then items at full alpha; then by health
+/// (higher first, the order reversed when both are below full alpha); then worn items first.
+pub fn fn_007b5950(e: &mut Engine, first: u32, second: u32) -> i32 {
+    let trait_id = e.global::<u32>(IS_REPAIR_ITEM_TRAIT);
+    let first_tile = e.mem.u32(first);
+    let first_set = set_true(e, first_tile, trait_id);
+    let trait_id = e.global::<u32>(IS_REPAIR_ITEM_TRAIT);
+    let second_tile = e.mem.u32(second);
+    let second_set = set_true(e, second_tile, trait_id);
+    let first_tile = e.mem.u32(first);
+    let first_dim = below_full_alpha(e, first_tile);
+    let second_tile = e.mem.u32(second);
+    let second_dim = below_full_alpha(e, second_tile);
+    if first_set && !second_set {
+        return -1;
+    }
+    if !first_set && second_set {
+        return 1;
+    }
+    if first_dim && !second_dim {
+        return 1;
+    }
+    if !first_dim && second_dim {
+        return -1;
+    }
+    let first_item = e.mem.u32(first + 4);
+    let second_item = e.mem.u32(second + 4);
+    let mut order = health_order(e, first_item, second_item, 1);
+    if first_dim && second_dim {
+        order = order.wrapping_neg();
+    }
+    if order == 0 {
+        if e.call(ITEM_GET_WORN, &args![first_item, 0u32]).bool() {
+            order = -1;
+        } else if e.call(ITEM_GET_WORN, &args![second_item, 0u32]).bool() {
+            order = 1;
+        }
+    }
+    order
+}
+
+/// `Tile::IsTrue` (the dispatch family's).
+fn set_true(e: &mut Engine, tile: u32, trait_id: u32) -> bool {
+    typed_call!(
+        dispatch::FAMILY,
+        0x00a0_1230,
+        dispatch::tile::is_true(e, Ptr::new(tile), trait_id as i32)
+    )
+}
+
+/// `Tile::GetFloat` (the dispatch family's).
+fn get_float(e: &mut Engine, tile: u32, trait_id: i32) -> f32 {
+    typed_call!(
+        dispatch::FAMILY,
+        0x00a0_11b0,
+        dispatch::tile::get_float(e, Ptr::new(tile), trait_id)
+    )
+}
+
+/// `Tile::SetFloat` with the flag 1 (the dispatch family's), the float's bits.
+fn set_float(e: &mut Engine, tile: u32, trait_id: i32, bits: u32) {
+    typed_call!(
+        dispatch::FAMILY,
+        0x00a0_12d0,
+        dispatch::tile::set_float(e, Ptr::new(tile), trait_id, f32::from_bits(bits), 1)
+    );
+}
+
+/// `Tile::SetInt` (the dispatch family's).
+fn set_int(e: &mut Engine, tile: u32, trait_id: i32, value: i32) {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0070_0320,
+        dispatch::tile::set_int(e, Ptr::new(tile), trait_id, value)
+    );
+}
+
 /// This unit's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -339,6 +543,8 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x007b_5720, fn_007b5720() -> u32),
         entry!(0x007b_5730, fn_007b5730(Ptr) -> bool),
         entry!(0x007b_5770, fn_007b5770(Ptr)),
+        entry!(0x007b_57f0, repair_menu_init_func(u32, u32)),
+        entry!(0x007b_5950, fn_007b5950(u32, u32) -> i32),
         entry!(0x007b_6970, repair_menu_show_error_message(Ptr, u32)),
         entry!(0x007b_6a00, repair_menu_do_leave(Ptr, i32, u32)),
         entry!(
