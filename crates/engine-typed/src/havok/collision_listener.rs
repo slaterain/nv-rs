@@ -15,8 +15,9 @@ use engine_core::{args, typed_call, Engine};
 
 use super::FAMILY;
 
-/// The function `fn_00624050` calls on the member (`00577bf0`).
-const CALLEE_00577BF0: u32 = 0x0057_7bf0;
+/// The sound level of a sound property object: the unnamed getter at `00577bf0` that
+/// `00624050` calls on the member.
+const PROPERTY_SOUND_LEVEL: u32 = 0x0057_7bf0;
 
 /// `hkpContactListener`'s vtable (its RTTI name).
 const CONTACT_LISTENER_VTABLE: u32 = 0x0104_dd7c;
@@ -542,7 +543,7 @@ pub fn contact_point_added(e: &mut Engine, this: Ptr, event: Ptr) {
 /// Thin wrapper: calls `00577bf0` with `ECX` = `this + 0x4` and passes on its `float` result
 /// (`ST0`).
 pub fn impact_sound_level(e: &mut Engine, this: Ptr) -> f32 {
-    e.call(CALLEE_00577BF0, &args![this.byte_add(4)]).f32()
+    e.call(PROPERTY_SOUND_LEVEL, &args![this.byte_add(4)]).f32()
 }
 
 // Typed from 006240f0

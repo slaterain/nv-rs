@@ -24,9 +24,8 @@ const LISTENER_VTABLE: u32 = 0x0104_d8e8;
 const REF_MAP_VTABLE: u32 = 0x0104_d948;
 /// `NiTMapBase<DFALL<NiTMapItem<TESObjectREFR *,int>>,TESObjectREFR *,int>` vtable (RTTI).
 const REF_MAP_BASE_VTABLE: u32 = 0x0104_d968;
-/// The global reference these callbacks compare against (other units read it as the player
-/// character; not confirmed here).
-const REFERENCE_GLOBAL_011DEA3C: u32 = 0x011d_ea3c;
+/// The player character pointer (`PlayerCharacter *`) these callbacks compare against.
+const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
 
 /// `TESHavokUtilities::FindCollidableRef` (Xbox PDB), another unit.
 const FIND_COLLIDABLE_REF: u32 = 0x0062_b4e0;
@@ -82,13 +81,13 @@ pub fn destructor_body(e: &mut Engine, this: Ptr) {
 /// `BGSAcousticSpaceListener::entityRemovedCallback` (Xbox PDB): clears the acoustic space when
 /// the removed entity belongs to the reference in the global at `011dea3c`.
 pub fn entity_removed_callback(e: &mut Engine, _this: Ptr, entity: Ptr) {
-    let reference: u32 = e.global(REFERENCE_GLOBAL_011DEA3C);
+    let reference: u32 = e.global(PLAYER_CHARACTER);
     if reference == 0 {
         return;
     }
     if e.call(0x004e_af60, &args![reference]).bool() {
         let removed = e.call(0x0046_0140, &args![entity]).u32();
-        let reference: u32 = e.global(REFERENCE_GLOBAL_011DEA3C);
+        let reference: u32 = e.global(PLAYER_CHARACTER);
         let holder = typed_call!(FAMILY, 0x0061_f6c0, holder_getter(e, Ptr::new(reference)));
         let own = e.call(0x0043_b560, &args![holder]).u32();
         if removed == own {
@@ -97,7 +96,7 @@ pub fn entity_removed_callback(e: &mut Engine, _this: Ptr, entity: Ptr) {
     } else {
         let collidable = e.call(0x0046_0140, &args![entity]).u32();
         let found = e.call(FIND_COLLIDABLE_REF, &args![collidable]).u32();
-        if found == e.global::<u32>(REFERENCE_GLOBAL_011DEA3C) {
+        if found == e.global::<u32>(PLAYER_CHARACTER) {
             e.call(CLEAR_ACOUSTIC_SPACE, &args![0u32]);
         }
     }
@@ -116,10 +115,10 @@ pub fn holder_getter(e: &mut Engine, this: Ptr) -> u32 {
 /// The reference on the other side of a contact with the global reference, as both contact
 /// callbacks compute it (0 when the contact is not with it).
 fn contact_partner(e: &mut Engine, event: Ptr) -> u32 {
-    let reference: u32 = e.global(REFERENCE_GLOBAL_011DEA3C);
+    let reference: u32 = e.global(PLAYER_CHARACTER);
     let mut partner = 0;
     if e.call(0x004e_af60, &args![reference]).bool() {
-        let reference: u32 = e.global(REFERENCE_GLOBAL_011DEA3C);
+        let reference: u32 = e.global(PLAYER_CHARACTER);
         let holder = typed_call!(FAMILY, 0x0061_f6c0, holder_getter(e, Ptr::new(reference)));
         let own = e.call(0x0043_b560, &args![holder]).u32();
         if e.mem.u32(event.addr().wrapping_add(0x48)) == own {
@@ -129,7 +128,7 @@ fn contact_partner(e: &mut Engine, event: Ptr) -> u32 {
     } else {
         let first = e.mem.u32(event.addr().wrapping_add(0x48));
         let found = e.call(FIND_COLLIDABLE_REF, &args![first]).u32();
-        if found == e.global::<u32>(REFERENCE_GLOBAL_011DEA3C) {
+        if found == e.global::<u32>(PLAYER_CHARACTER) {
             let other = e.mem.u32(event.addr().wrapping_add(0x20));
             partner = e.call(FIND_COLLIDABLE_REF, &args![other]).u32();
         }
