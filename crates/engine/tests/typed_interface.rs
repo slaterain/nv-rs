@@ -12854,6 +12854,11 @@ fn put_roulette_click(e: &mut Engine, words: &[u32]) {
     let menu = words[0];
     e.mem.set_u32(menu + 0x28, 4); // eRouletteState
     e.mem.set_u32(menu + 0x3fe4, 9); // iNumBetsSet
+    e.mem.set_u32(menu + 0x3fe8, words[2]); // iCurrentBet, from the unread tile word
+    e.mem.set_u32(menu + 0x3fec, 0); // iTotalBet
+    e.mem.set_u32(menu + 0x3ff0, 0x1000); // iChipCount
+    e.mem.set_u32(menu + 0x3ffc, 5); // iMinBet
+    e.mem.set_u32(menu + 0x4000, 0x1000); // iMaxBet
 }
 
 /// The bet tiles' world: the menu's fields, the grid's children found by name, and the
@@ -13010,7 +13015,7 @@ fn roulette_do_click_diff() {
         interface::roulette_menu::roulette_menu_do_click(Ptr, u32, u32)
     ))
     .in_arena_after(
-        &[Arg::Object, Arg::BetClick, Arg::Word],
+        &[Arg::Object, Arg::BetClick, Arg::Bet],
         ROULETTE_CALLEES,
         &[
             0x007b_9480,
