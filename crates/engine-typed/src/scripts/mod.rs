@@ -16,9 +16,9 @@
 //!
 //! What stays by address: the tokenizer (`00593870`; a built-in of it reaches every caller there),
 //! the operand reader (`005ac7a0`, a script or frame function of `overridable.tsv`), the CRT's
-//! `atol` and `atof`, every script command's handler, the error reports, and the seams the
-//! extenders hook: xNVSE's command call inside `Eval` (`005949d4`), JIP LN's double precision
-//! operators (`00593fbc`) and the seam before a command's handler in the operand reader
+//! `atol` and `atof`, the script command bodies no typed family covers, the error reports, and the
+//! seams the extenders hook: xNVSE's command call inside `Eval` (`005949d4`), JIP LN's double
+//! precision operators (`00593fbc`) and the seam before a command's handler in the operand reader
 //! (`005acb9d`).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them; each function stays
