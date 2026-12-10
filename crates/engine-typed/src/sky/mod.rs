@@ -8,7 +8,11 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
 
+pub mod run_006368f0;
+pub mod run_0063fb70;
 pub mod runs;
+pub mod skyobject;
+pub mod skytexturemanager;
 
 pub const FAMILY: FamilyId = FamilyId::new(55);
 
@@ -22,5 +26,10 @@ pub static SKY: Family = Family {
 };
 
 fn funcs() -> Vec<(u32, AbiFn)> {
-    runs::funcs()
+    let mut all = runs::funcs();
+    all.extend(run_006368f0::funcs());
+    all.extend(run_0063fb70::funcs());
+    all.extend(skyobject::funcs());
+    all.extend(skytexturemanager::funcs());
+    all
 }
