@@ -71,17 +71,23 @@ macro_rules! at_precision {
     };
 }
 
+pub mod acoustic_space;
 pub mod agents;
 pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
 pub mod bshavok;
+pub mod camera_caster;
 pub mod casts;
+pub mod cell_mopp;
+pub mod collision_listener;
+pub mod decal_caster;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
 pub mod height_field_bv_tree;
+pub mod hit_caster;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
@@ -109,11 +115,13 @@ pub mod hkpworld_h;
 pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
+pub mod island_activation;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
 pub mod motion;
 pub mod objects;
+pub mod run_0061fba0;
 pub mod shapes;
 pub mod solver;
 pub mod transform_shape;
@@ -126,6 +134,7 @@ pub mod wind_listener;
 pub mod world;
 pub mod world_m;
 pub mod world_object;
+pub mod zone_target;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -696,5 +705,105 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr),
         entry!(0x00c7_4780, wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr),
 
+        entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0062_0850, camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr),
+        entry!(0x0062_1d90, cell_mopp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_1dc0, cell_mopp::destructor_body(Ptr)),
+        entry!(0x0062_1e40, cell_mopp::list_destructor(Ptr)),
+        entry!(0x0062_1e60, cell_mopp::remove_bodies_and_clear(Ptr)),
+        entry!(0x0062_1e80, cell_mopp::remove_bodies(Ptr)),
+        entry!(0x0062_1ef0, cell_mopp::owner_of_bodies(Ptr) -> u32),
+        entry!(0x0062_1f60, cell_mopp::cell_mopp_create(Ptr, u32, u32, f32) -> bool),
+        entry!(0x0062_2290, cell_mopp::pack3(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x0062_22c0, cell_mopp::pack3_body(Ptr, u32, u32, u32)),
+        entry!(0x0062_22f0, cell_mopp::set_shape_words(Ptr, u32)),
+        entry!(0x0062_2310, cell_mopp::tri_sampled_height_field_bv_tree_shape_construct(Ptr, u32) -> Ptr),
+        entry!(0x0062_2390, cell_mopp::bv_tree_shape_construct(Ptr) -> Ptr),
+        entry!(0x0062_23c0, cell_mopp::bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_23d0, cell_mopp::bv_tree_shape_find_shape_collection(Ptr) -> u32),
+        entry!(0x0062_23f0, cell_mopp::bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_2420, cell_mopp::tri_sampled_height_field_bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_2440, cell_mopp::tri_sampled_height_field_bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_27b0, cell_mopp::list_push(Ptr, u32) -> u32),
+        entry!(0x0062_2d60, decal_caster::decal_caster_init(Ptr, f32, u32)),
+        entry!(0x0062_2f20, decal_caster::name_phantom(Ptr, u32)),
+        entry!(0x0062_2f60, decal_caster::assign_phantom_name(Ptr, u32)),
+        entry!(0x0062_2f80, decal_caster::cast_target(Ptr, u32, u32, f32) -> u32),
+        entry!(0x0062_3070, decal_caster::list_link(Ptr) -> u32),
+        entry!(0x0062_3090, decal_caster::pair_records(Ptr, u32, Ptr)),
+        entry!(0x0062_30f0, decal_caster::consume_record(Ptr, u32)),
+        entry!(0x0062_3150, decal_caster::target_pointer_slot(Ptr, u32)),
+        entry!(0x0062_31a0, decal_caster::decal_caster_add(Ptr, u32)),
+        entry!(0x0062_3230, decal_caster::current_target(Ptr) -> u32),
+        entry!(0x0062_3310, decal_caster::owner_set_value(Ptr, f32)),
+        entry!(0x0062_3510, collision_listener::hkp_contact_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3540, collision_listener::listener_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3570, collision_listener::contact_listener_construct(Ptr) -> Ptr),
+        entry!(0x0062_3590, collision_listener::fo_collision_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_35c0, collision_listener::fo_collision_listener_destructor(Ptr)),
+        entry!(0x0062_3640, collision_listener::process_damage_queue(Ptr)),
+        entry!(0x0062_3820, collision_listener::damage_record_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3850, collision_listener::damage_record_destructor(Ptr)),
+        entry!(0x0062_38b0, collision_listener::contact_damage(Ptr, f32, u32, u32, u32, u32)),
+        entry!(0x0062_3bd0, collision_listener::damage_record_construct(Ptr) -> Ptr),
+        entry!(0x0062_3c50, collision_listener::clear_records(Ptr)),
+        entry!(0x0062_3cb0, collision_listener::contact_point_added(Ptr, Ptr)),
+        entry!(0x0062_4050, collision_listener::impact_sound_level(Ptr) -> f32),
+        entry!(0x0062_40f0, collision_listener::offer_contact(Ptr, u32, Ptr)),
+        entry!(0x0062_08d0, camera_caster::camera_caster_release(Ptr)),
+        entry!(0x0062_0930, camera_caster::make_camera_phantoms(Ptr, f32, u32)),
+        entry!(0x0062_0ba0, camera_caster::world_object_value(u32, u32)),
+        entry!(0x0062_0bc0, camera_caster::camera_caster_pick(Ptr, u32, u32, u32) -> bool),
+        entry!(0x0062_0ff0, camera_caster::all_cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1060, camera_caster::cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1080, camera_caster::cd_point_collector_reset(u32)),
+        entry!(0x0062_10a0, camera_caster::cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_10d0, camera_caster::cd_point_collector_free(u32)),
+        entry!(0x0062_1100, camera_caster::cd_point_collector_destructor(u32)),
+        entry!(0x0062_1120, camera_caster::all_cd_point_collector_reset(u32)),
+        entry!(0x0062_1140, camera_caster::all_cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_1170, camera_caster::all_cd_point_collector_free(u32)),
+        entry!(0x0062_11b0, camera_caster::all_cd_point_collector_destructor(u32)),
+        entry!(0x0062_1210, camera_caster::has_hits(u32, u32) -> u32),
+        entry!(0x0062_1240, camera_caster::controller_flag(u32) -> bool),
+        entry!(0x0062_1290, camera_caster::linear_cast_input_init(u32) -> u32),
+        entry!(0x0062_12c0, camera_caster::root_cd_point_assign(u32, u32) -> u32),
+        entry!(0x0062_1a40, camera_caster::character_proxy_hk_position(u32) -> u32),
+        entry!(0x0062_1b40, camera_caster::hit_array_destructor(u32)),
+        entry!(0x0062_1bc0, camera_caster::hit_array_construct(u32, u32) -> u32),
+        entry!(0x00c9_eba0, camera_caster::world_linear_cast(u32, u32, u32, u32, u32)),
+        entry!(0x0061_fc10, run_0061fba0::zone_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fc50, run_0061fba0::zone_entry_destroy(Ptr)),
+        entry!(0x0062_0130, zone_target::remove_target(Ptr, Ptr)),
+        entry!(0x0061_ff30, zone_target::set_current_target(Ptr, Ptr)),
+        entry!(0x0062_0110, zone_target::listener_destructor_body(Ptr)),
+        entry!(0x0061_fc70, zone_target::zone_entry_add_target(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fd70, zone_target::zone_entry_add_target_derived(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fe70, zone_target::zone_entry_derived_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fea0, zone_target::release_entries(Ptr)),
+        entry!(0x0061_fef0, zone_target::next_entry(Ptr) -> u32),
+        entry!(0x0061_ffb0, zone_target::listener_construct(Ptr) -> Ptr),
+        entry!(0x0061_ffe0, zone_target::small_entry_create(Ptr, u32, u32) -> u32),
+        entry!(0x0062_0060, zone_target::create_target_entry(Ptr, u32, u32) -> u32),
+        entry!(0x0062_00e0, zone_target::listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_01c0, zone_target::clear_targets(Ptr)),
+        entry!(0x0062_6d20, hit_caster::hit_caster_add(Ptr, u32)),
+        entry!(0x0062_41e0, island_activation::island_activation_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5a0, acoustic_space::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5d0, acoustic_space::destructor_body(Ptr)),
+        entry!(0x0061_f630, acoustic_space::entity_removed_callback(Ptr, Ptr)),
+        entry!(0x0061_f6c0, acoustic_space::holder_getter(Ptr) -> u32),
+        entry!(0x0061_f6e0, acoustic_space::contact_point_added_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f7b0, acoustic_space::contact_point_removed_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f870, acoustic_space::queue_removal(Ptr, Ptr)),
+        entry!(0x0061_f890, acoustic_space::cancel_removal(Ptr, Ptr, bool) -> u8),
+        entry!(0x0061_f8e0, acoustic_space::flush_removals(Ptr, u32)),
+        entry!(0x0061_f940, acoustic_space::update(Ptr, u32)),
+        entry!(0x0061_fa10, acoustic_space::map_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa40, acoustic_space::map_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa70, acoustic_space::map_base_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fae0, acoustic_space::map_destructor_body(Ptr)),
+        entry!(0x0061_fb40, acoustic_space::map_base_destructor_body(Ptr)),
+        entry!(0x0061_fb70, acoustic_space::map_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }

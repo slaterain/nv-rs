@@ -6520,6 +6520,7 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
+        ("havok", 0x0062_3cb0),
         ("pathing", 0x0068_f320),
         ("dispatch", 0x00a0_9330),
         ("dispatch", 0x00a0_9410),
