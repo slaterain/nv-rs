@@ -15,13 +15,13 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::havok::{
-    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hkdataobject_a,
-    hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a, hkdataobjectdict_b,
-    hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
-    hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
-    hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
-    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    self, agents, arrays, bodies, bounds, casts, contacts, filter, gsk, height_field,
+    hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
+    hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e,
+    hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
+    hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
+    hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
+    keyframe, maths, mopp, motion, objects, ragdoll, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -15130,4 +15130,1126 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
     })
     .run()
     .assert_same();
+}
+
+// ---- The misc units of the batch: the MOPP modifier and the chassis listener ----
+
+#[test]
+fn havok_mopp_modifier_scalar_deleting_destructor() {
+    // The block release is a callee of both sides; its own work is not this test's.
+    Diff::new(entry!(
+        0x00e0_0910,
+        mopp::mopp_modifier_scalar_deleting_destructor(Ptr, u8) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000_0000]), Input::Flag])
+    .setup(|e, c| {
+        e.register_double(0x0040_1030, |_, _| Ret::default());
+        vec![block(e, 0x20, &[0xcdcd_cdcd; 8]), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The contact-side units (`contacts`) ----
+
+#[test]
+fn havok_contacts_reject_chassis_listener_destruct() {
+    Diff::new(entry!(
+        0x00e3_60f0,
+        contacts::reject_chassis_listener_destruct(Ptr)
+    ))
+    .hk()
+    .setup(|e, _| vec![block(e, 0x20, &[0xcdcd_cdcd; 8])])
+    .run()
+    .assert_same();
+}
+
+/// The modifier functions' doubles: the lookup answers `found`, the add and the allocator log
+/// and do nothing else. The router is the TLS one (`agent_world`), its allocator's slot 4 the
+/// allocator double.
+fn modifier_doubles(e: &mut Engine, found: u32, allocated: u32) {
+    e.register_double(FIND_MODIFIER, move |_, _| ret(found));
+    e.register_double(ADD_MODIFIER, |_, _| Ret::default());
+    e.register_double(REMOVE_MODIFIER, |_, _| Ret::default());
+    let allocate = 0x0070_0004;
+    let table = e.mem.alloc(0x10);
+    e.mem.set_u32(table + 4, allocate);
+    let allocator = e.mem.alloc(0x10);
+    e.mem.set_u32(allocator, table);
+    let router = e.mem.alloc(0x20);
+    e.mem.set_u32(router + 0x10, allocator);
+    e.mem.set_u32(LOG + 0x3f00, router);
+    e.register_double(allocate, move |_, _| ret(allocated));
+    // The router read without the shared TLS double's logging, which would fill the log
+    // into the router's block.
+    e.register_double(0x00fd_f044, move |e, a| {
+        let answer = match a[0] {
+            7 => e.mem.u32(LOG + 0x3f00),
+            9 => LOG + 0x3f40,
+            _ => 0,
+        };
+        ret(answer)
+    });
+}
+
+const FIND_MODIFIER: u32 = 0x00d2_77c0;
+const ADD_MODIFIER: u32 = 0x00d2_7960;
+const REMOVE_MODIFIER: u32 = 0x00d2_7690;
+
+#[test]
+fn havok_contacts_response_modifier_set_surface_velocity() {
+    // Whether the source answers an instance; the entity argument; whether a modifier exists.
+    Diff::new(entry!(
+        0x00cd_fcd0,
+        contacts::response_modifier_set_surface_velocity(Ptr, u32, Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Flag, Input::Of(&[7, 8]), Input::Flag])
+    .setup(|e, c| {
+        agent_world(e);
+        let instance = block(e, 0x40, &[0x1111_1111; 16]);
+        e.mem.set_u32(instance + 0x14, 7);
+        let source = object(e, 0x10, &[], &[c.word(0) * instance]);
+        let owner = object(e, 0x10, &[], &[0x2222_2222]);
+        let velocity = block(e, 0x10, &[ONE, MINUS_ONE, 0, NAN]);
+        let modifier = block(e, 0x40, &[0x3333_3333; 16]);
+        let fresh = e.mem.alloc(0x30);
+        modifier_doubles(e, c.word(2) * modifier, fresh);
+        vec![source, c.word(1), owner, velocity]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_response_modifier_disable_constraint() {
+    // Whether the marker already exists.
+    Diff::new(entry!(
+        0x00cd_ff60,
+        contacts::response_modifier_disable_constraint(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Flag])
+    .setup(|e, c| {
+        agent_world(e);
+        let instance = block(e, 0x40, &[0x1111_1111; 16]);
+        let owner = object(e, 0x10, &[], &[0x2222_2222]);
+        let fresh = e.mem.alloc(0x20);
+        modifier_doubles(e, c.word(0) * 0x1234, fresh);
+        vec![instance, owner]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_response_modifier_enable_constraint() {
+    // Whether the instance has solver results; the count the constraint data reports.
+    Diff::new(entry!(
+        0x00ce_0020,
+        contacts::response_modifier_enable_constraint(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Flag, Input::Of(&[0, 3, 0xffff_fffe])])
+    .setup(|e, c| {
+        agent_world(e);
+        let instance = block(e, 0x40, &[0x1111_1111; 16]);
+        let owner = object(e, 0x10, &[], &[0x2222_2222]);
+        modifier_doubles(e, 0, 0);
+        let internal = block(e, 0x20, &[0; 8]);
+        let results = c.word(0) * e.mem.alloc(0x40);
+        e.mem.set_u32(internal + 0x1c, results);
+        e.mem.set_u32(instance + 0x30, internal);
+        let runtime_info = 0x0073_0024;
+        let table = e.mem.alloc(0x40);
+        e.mem.set_u32(table + 0x24, runtime_info);
+        let data = e.mem.alloc(0x10);
+        e.mem.set_u32(data, table);
+        e.mem.set_u32(instance + 0xc, data);
+        let count = c.word(1);
+        e.register_double(runtime_info, move |e, a| {
+            e.mem.set_u32(a[2] + 4, count);
+            Ret::default()
+        });
+        vec![instance, owner]
+    })
+    .run()
+    .assert_same();
+}
+
+/// An entity for the contact manager: position, linear and angular velocity, the callback word
+/// and a world.
+fn contact_entity(
+    e: &mut Engine,
+    position: [u32; 4],
+    linear: [u32; 4],
+    angular: [u32; 4],
+    callbacks: u16,
+) -> u32 {
+    let entity = block(e, 0x400, &[0; 0x100]);
+    words(e, entity + 0x140, &position);
+    words(e, entity + 0x1b0, &linear);
+    words(e, entity + 0x1c0, &angular);
+    e.mem.set_u16(entity + 0x204, callbacks);
+    e.mem.set_u32(entity + 8, 0x5000_0001);
+    entity
+}
+
+/// A contact manager over two entities with a vtable whose slots 0x14 and 0x20 are doubles.
+fn contact_manager(e: &mut Engine, first: u32, second: u32) -> u32 {
+    let remove_point = 0x0070_0014;
+    let remove_toi = 0x0070_0020;
+    let table = e.mem.alloc(0x40);
+    e.mem.set_u32(table + 0x14, remove_point);
+    e.mem.set_u32(table + 0x20, remove_toi);
+    e.register_double(remove_point, |_, _| Ret::default());
+    e.register_double(remove_toi, |_, _| Ret::default());
+    let mgr = block(e, 0x40, &[0; 0x10]);
+    e.mem.set_u32(mgr, table);
+    e.mem.set_u32(mgr + 0xc, 0x6000_0002);
+    e.mem.set_u32(mgr + 0x10, first);
+    e.mem.set_u32(mgr + 0x14, second);
+    e.mem.set_u16(mgr + 0x18, 0x7777);
+    mgr
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_construct() {
+    // The two entities' words at +0xAA.
+    Diff::new(entry!(
+        0x00cf_c5a0,
+        contacts::report_contact_mgr_construct(Ptr, u32, Ptr, Ptr) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[5, 9, 0xffff, 0]), Input::Of(&[9, 5, 1, 0xffff])])
+    .setup(|e, c| {
+        let first = block(e, 0x100, &[0; 0x40]);
+        let second = block(e, 0x100, &[0; 0x40]);
+        e.mem.set_u16(first + 0xaa, c.word(0) as u16);
+        e.mem.set_u16(second + 0xaa, c.word(1) as u16);
+        vec![block(e, 0x40, &[0xcdcd_cdcd; 16]), 0x1234, first, second]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The event constructor double: the status at +0x20 and the countdown at +0x32.
+fn contact_event_double(e: &mut Engine, status: u32, countdown: u16) {
+    e.register_double(0x00cf_cba0, move |e, a| {
+        e.mem.set_u32(a[0] + 0x20, status);
+        e.mem.set_u16(a[0] + 0x32, countdown);
+        Ret::default()
+    });
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_add_contact_point_impl() {
+    // The event's status; the entities' callback words; two argument words.
+    Diff::new(entry!(
+        0x00cf_c5f0,
+        contacts::report_contact_mgr_add_contact_point_impl(Ptr, u32, u32, u32, Ptr, u32, Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0x11, 0x22, 0x33, 0x55]),
+    ])
+    .setup(|e, c| {
+        agent_world(e);
+        contact_event_double(e, c.word(0), 0x1234);
+        for address in [0x00d0_1850, 0x00d0_0110] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let first = contact_entity(
+            e,
+            [0x3f80_0000, 0x4000_0000, 0x4040_0000, 0],
+            [0x3f00_0000, 0, 0, 0],
+            [0, 0, ONE, 0],
+            c.word(1) as u16,
+        );
+        let second = contact_entity(
+            e,
+            [0; 4],
+            [0, ONE, 0, 0],
+            [ONE, 0, 0, 0],
+            c.word(2) as u16,
+        );
+        let mgr = contact_manager(e, first, second);
+        let point = block(e, 0x30, &[0x4000_0000, 0x4000_0000, 0x4000_0000, 0]);
+        words(e, point + 0x10, &[0, 0x3f19_999a, 0x3f4c_cccd, 0]);
+        let slot_words = block(e, 8, &[0, 0x77]);
+        vec![
+            mgr,
+            c.word(3),
+            c.word(3).wrapping_add(1),
+            c.word(3).wrapping_add(2),
+            slot_words,
+            c.word(3).wrapping_add(4),
+            point,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_add_toi_impl() {
+    // The event's status; the entities' callback words.
+    Diff::new(entry!(
+        0x00cf_c760,
+        contacts::report_contact_mgr_add_toi_impl(Ptr, u32, u32, u32, Ptr, f32, u32, u32, Ptr, Ptr) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        agent_world(e);
+        let status = c.word(0);
+        e.register_double(0x00d0_1850, move |e, a| {
+            e.mem.set_u32(a[1] + 0x20, status);
+            e.mem.set_u32(a[1] + 0x1c, 0x3e80_0000);
+            Ret::default()
+        });
+        e.register_double(0x00d0_0110, |_, _| Ret::default());
+        let first = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(1) as u16);
+        let second = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(2) as u16);
+        let mgr = contact_manager(e, first, second);
+        let slot_words = block(e, 8, &[0, 0x77]);
+        let fraction = block(e, 4, &[0x3f00_0000]);
+        let out = block(e, 0x10, &[0xcdcd_cdcd; 4]);
+        vec![
+            mgr,
+            0x11,
+            0x22,
+            0x33,
+            slot_words,
+            0x7f80_0001,
+            0x66,
+            0x7777,
+            fraction,
+            out,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_remove_events() {
+    // The entities' callback words; the id and a word.
+    Diff::new(entry!(
+        0x00cf_c860,
+        contacts::report_contact_mgr_remove_toi_impl(Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[0, 0xdead_beef]),
+    ])
+    .setup(|e, c| {
+        agent_world(e);
+        for address in [0x00d0_1900, 0x00d0_01c0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let first = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(0) as u16);
+        let second = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(1) as u16);
+        let mgr = contact_manager(e, first, second);
+        vec![mgr, c.word(2), c.word(2).wrapping_add(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cf_c8e0,
+        contacts::report_contact_mgr_remove_contact_point_impl(Ptr, u16, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1]),
+        Input::Of(&[1, 0]),
+        Input::Of(&[0, 0xdead_beef]),
+    ])
+    .setup(|e, c| {
+        agent_world(e);
+        for address in [0x00d0_1900, 0x00d0_01c0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let first = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(0) as u16);
+        let second = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(1) as u16);
+        let mgr = contact_manager(e, first, second);
+        vec![mgr, c.word(2), c.word(2).wrapping_add(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_confirm_toi() {
+    // The entities' callback words; the record's words.
+    Diff::new(entry!(
+        0x00cf_c960,
+        contacts::report_contact_mgr_confirm_toi(Ptr, Ptr, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 0]), Input::Word])
+    .setup(|e, c| {
+        agent_world(e);
+        for address in [0x00d0_0ca0, 0x00cf_ff00] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let first = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(0) as u16);
+        let second = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(1) as u16);
+        let record = block(e, 0x60, &[0xcdcd_cdcd; 0x18]);
+        e.mem.set_u32(record + 0xc, first);
+        e.mem.set_u32(record + 0x10, second);
+        vec![0x9999, record, c.word(2), c.word(2).wrapping_add(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_factory_construct() {
+    Diff::new(entry!(
+        0x00cf_ca20,
+        contacts::report_contact_mgr_factory_construct(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .setup(|e, c| vec![block(e, 0x20, &[0xcdcd_cdcd; 8]), c.word(0)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_factory_create_contact_mgr() {
+    // The signed offsets of the two collidables and their entities' words at +0xAA.
+    Diff::new(entry!(
+        0x00cf_ca40,
+        contacts::report_contact_mgr_factory_create_contact_mgr(Ptr, Ptr, Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00cf_c5a0])
+    .inputs(&[
+        Input::Of(&[8, 0xf0]),
+        Input::Of(&[0xf0, 8]),
+        Input::Of(&[4, 3]),
+    ])
+    .setup(|e, c| {
+        agent_world(e);
+        let allocate = 0x0070_0004;
+        let table = e.mem.alloc(0x10);
+        e.mem.set_u32(table + 4, allocate);
+        let allocator = e.mem.alloc(0x10);
+        e.mem.set_u32(allocator, table);
+        let router = e.mem.alloc(0x20);
+        e.mem.set_u32(router + 0x10, allocator);
+        e.mem.set_u32(LOG + 0x3f00, router);
+        let block_at = e.mem.alloc(0x1c);
+        e.register_double(allocate, move |_, _| ret(block_at));
+        e.register_double(0x00fd_f044, move |e, a| {
+            let answer = match a[0] {
+                7 => e.mem.u32(LOG + 0x3f00),
+                9 => LOG + 0x3f40,
+                _ => 0,
+            };
+            ret(answer)
+        });
+        let buffer = e.mem.alloc(0x800);
+        let (first, second) = (buffer + 0x200, buffer + 0x500);
+        let offset = |word: u32| i32::from(word as u8 as i8) as u32;
+        e.mem.set_u8(first + 0x10, c.word(0) as u8);
+        e.mem.set_u8(second + 0x10, c.word(1) as u8);
+        e.mem.set_u16(
+            first.wrapping_add(offset(c.word(0))).wrapping_add(0xaa),
+            c.word(2) as u16,
+        );
+        e.mem
+            .set_u16(second.wrapping_add(offset(c.word(1))).wrapping_add(0xaa), 3);
+        let factory = block(e, 0x10, &[0, 0, 0x4242, 0]);
+        vec![factory, first, second, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_contacts_report_contact_mgr_process_contact_impl() {
+    // The countdown; the contact slots; the entities' callback words.
+    Diff::new(entry!(
+        0x00cf_ca90,
+        contacts::report_contact_mgr_process_contact_impl(Ptr, Ptr, Ptr, u32, Ptr)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, c| {
+        agent_world(e);
+        for address in [0x00d0_19b0, 0x00d0_0270] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let first = contact_entity(e, [0; 4], [0; 4], [0; 4], c.word(2) as u16);
+        let second = contact_entity(e, [0; 4], [0; 4], [0; 4], 1);
+        e.mem.set_u16(first + 0xaa, 9);
+        e.mem.set_u16(second + 0xaa, 6);
+        let mgr = contact_manager(e, first, second);
+        e.mem.set_u16(mgr + 0x18, c.word(0) as u16);
+        let list = block(e, 0x10 + 0x30 * 3, &[0; 0x10 + 0x18]);
+        e.mem.set_u32(list, list + 0x10 + 0x30 * c.word(1));
+        vec![mgr, first, second, 0, list]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The ragdoll data (`ragdoll`) ----
+
+/// The ragdoll constants: the vector helpers' zero, three and half, the rotation bias, and the
+/// pages of the constructor's floats.
+fn ragdoll_world(e: &mut Engine) {
+    world(e);
+    e.map(0x010f_2000, 0x1000);
+    e.mem.set_u16(0x010f_2a98, 0x027f);
+    for page in [
+        0x0101_6000,
+        0x0101_7000,
+        0x0101_f000,
+        0x0102_4000,
+        0x0103_0000,
+        0x0103_1000,
+        0x0104_d000,
+        0x010c_b000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.set_global(0x0101_1d78, 0.0f32);
+    e.set_global(0x0101_7718, 3.0f32);
+    e.set_global(0x0101_6248, 0.5f32);
+    e.set_global(0x0101_1588, 0.5f64);
+    for lane in 0..4u32 {
+        e.set_global(0x010c_71e0 + 4 * lane, -0.5f32);
+    }
+}
+
+/// A 16-byte vector of the case's swept floats at `shift`.
+fn swept(e: &mut Engine, c: &Case, shift: usize) -> u32 {
+    let at = e.mem.alloc(0x10);
+    words(e, at, &floats(c, 0, shift, 4));
+    at
+}
+
+#[test]
+fn havok_ragdoll_scalar_accessors() {
+    Diff::new(entry!(
+        0x00cd_e960,
+        ragdoll::ragdoll_set_max_linear_impulse(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::F32])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00cd_e970, ragdoll::ragdoll_get_max_linear_impulse(Ptr) -> f32))
+        .hk()
+        .inputs(&[Input::F32])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0x13c, c.f32(0).to_bits());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00cd_e980,
+        ragdoll::ragdoll_set_body_to_notify(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x1000]),
+        Input::Of(&[0, 3, 7, 8, 0x23, 0x103, 0xffff_ff1f]),
+    ])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00cd_e9a0, ragdoll::ragdoll_get_notified_body_index(Ptr) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 0x80, 0xff])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u8(this + 0x13a, c.word(0) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00cd_e9b0,
+        ragdoll::ragdoll_get_constraint_info(Ptr, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000, 0x2000])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        e.register_double(0x00d2_1a60, |_, _| Ret::default());
+        vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cd_e9d0,
+        ragdoll::ragdoll_get_runtime_info(Ptr, u32, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        let info = block(e, 0x10, &[0xcdcd_cdcd; 4]);
+        vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.word(0), info]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cd_e9f0,
+        ragdoll::ragdoll_set_max_friction_torque(Ptr, f32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::F32])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00cd_ea00, ragdoll::ragdoll_set_flag_byte(Ptr, u8)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1, 0x100, 0x80, 0xff])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), c.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_ead0, ragdoll::ragdoll_get_type(Ptr) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_motors() {
+    Diff::new(entry!(0x00cd_ea20, ragdoll::ragdoll_get_twist_motor(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0xe0, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_ea80, ragdoll::ragdoll_get_cone_motor(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0xe8, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_eaa0, ragdoll::ragdoll_get_plane_motor(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0xe4, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00cd_ea30,
+        ragdoll::ragdoll_set_motor(Ptr, u32, Ptr)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x1000]),
+        Input::Of(&[0, 1, 2, 5]),
+        Input::Of(&[0, 0x2000_0001]),
+    ])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        for address in [0x00c9_0510, 0x00c9_05b0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        for slot in 0..3u32 {
+            e.mem.set_u32(this + 0xe0 + 4 * slot, 0x1000_0002 + slot);
+        }
+        vec![this, c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cd_ea70,
+        ragdoll::ragdoll_set_twist_motor(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00cd_ea30])
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        for address in [0x00c9_0510, 0x00c9_05b0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        e.mem.set_u32(this + 0xe0, 0x1000_0002);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cd_ea90,
+        ragdoll::ragdoll_set_cone_motor(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00cd_ea30])
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        for address in [0x00c9_0510, 0x00c9_05b0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        e.mem.set_u32(this + 0xe8, 0x1000_0002);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00cd_eab0,
+        ragdoll::ragdoll_set_plane_motor(Ptr, Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x00cd_ea30])
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 0x2000_0001])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        for address in [0x00c9_0510, 0x00c9_05b0] {
+            e.register_double(address, |_, _| Ret::default());
+        }
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        e.mem.set_u32(this + 0xe4, 0x1000_0002);
+        vec![this, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_set_in_body_space() {
+    Diff::new(entry!(
+        0x00cd_ed30,
+        ragdoll::ragdoll_set_in_body_space(Ptr, u32, u32, u32, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        ragdoll_world(e);
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        let [pivot_a, pivot_b, second_a, second_b, axis_a, axis_b] =
+            [0, 1, 2, 3, 4, 5].map(|shift| swept(e, c, shift));
+        vec![this, pivot_a, pivot_b, second_a, second_b, axis_a, axis_b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_set_in_world_space() {
+    Diff::new(entry!(
+        0x00cd_eae0,
+        ragdoll::ragdoll_set_in_world_space(Ptr, u32, u32, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        ragdoll_world(e);
+        e.register_double(0x00c7_f690, |_, _| Ret::default());
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        let [transform_a, transform_b, pivot, axis_a, axis_b] =
+            [0, 1, 2, 3, 4].map(|shift| swept(e, c, shift));
+        // The two transforms are 0x30-byte row sets.
+        for at in [transform_a, transform_b] {
+            for row in 0..3u32 {
+                words(e, at + 0x10 * row, &floats(c, 0, row as usize, 4));
+            }
+        }
+        vec![this, transform_a, transform_b, pivot, axis_a, axis_b]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_twist_limit() {
+    Diff::new(entry!(
+        0x00cd_ef90,
+        ragdoll::ragdoll_twist_limit(Ptr, f32, f32)
+    ))
+    .hk()
+    // No float sweep: a swept NaN angle reaches an open CRT function.
+    .float_sweep(0)
+    .family(&engine_typed::crt::CRT)
+    .family(&engine_core::typed::leaf::LEAVES)
+    .inputs(&SWEPT8)
+    .setup(|e, c| {
+        ragdoll_world(e);
+        // The CRT sine's NaN path asks for the errno word.
+        let errno = e.mem.alloc(4);
+        e.register_double(0x00fd_f094, move |_, _| errno.into_ret());
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        for row in 0..3u32 {
+            words(e, this + 0x60 + 0x10 * row, &floats(c, 0, row as usize, 4));
+        }
+        vec![this, c.f32(0).to_bits(), c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_is_valid() {
+    // Whether the first and second rotation pass, and the words at the range checks.
+    Diff::new(entry!(0x00cd_f090, ragdoll::ragdoll_is_valid(Ptr, u32) -> u32))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+        ])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let answers = [c.word(0), c.word(1)];
+            let mut asked = 0;
+            e.register_double(0x00cb_2e70, move |e, a| {
+                let answer = answers[asked.min(1)];
+                asked += 1;
+                e.mem.set_u8(a[1], answer as u8);
+                ret(a[1])
+            });
+            e.set_global(0x0101_7d00, 0.001f32);
+            e.set_global(0x0102_4108, -100.0f64);
+            e.set_global(0x0101_ff40, f64::from(std::f32::consts::PI));
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_f32(this + 0x118, -100.0);
+            e.mem.set_f32(this + 0x11c, 1.0);
+            e.mem.set_f32(this + 0x12c, 1.0);
+            e.mem.set_f32(this + 0x130, 2.0);
+            e.mem.set_f32(this + 0x104, -3.0);
+            e.mem.set_f32(this + 0x108, 3.0);
+            // The selector breaks one check at a time.
+            match c.word(2) {
+                1 => e.mem.set_f32(this + 0x118, -99.0),
+                2 => e.mem.set_f32(this + 0x11c, -0.5),
+                3 => e.mem.set_f32(this + 0x11c, 3.2),
+                4 => e.mem.set_f32(this + 0x130, 0.5),
+                5 => e.mem.set_f32(this + 0x108, -3.5),
+                6 => e.mem.set_f32(this + 0x11c, f32::NAN),
+                _ => {}
+            }
+            let valid = block(e, 4, &[0xaaaa_aaaa]);
+            vec![this, valid]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_rotation_copies_and_destructor() {
+    Diff::new(entry!(0x00cd_f190, ragdoll::ragdoll_rotation_a(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000, 0x2000]), Input::Of(&[0x3000, 0x4000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let out = e.mem.alloc(0x30);
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), out]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_f1c0, ragdoll::ragdoll_rotation_b(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000, 0x2000]), Input::Of(&[0x3000, 0x4000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let out = e.mem.alloc(0x30);
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50]), out]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_f1f0, ragdoll::ragdoll_destructor_body(Ptr)))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            for address in [0x00c9_0510, 0x00c9_05b0] {
+                e.register_double(address, |_, _| Ret::default());
+            }
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0xe0, c.word(0));
+            e.mem.set_u32(this + 0xe4, c.word(0) >> 1);
+            e.mem.set_u32(this + 0xe8, c.word(0) & 2);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_set_target() {
+    Diff::new(entry!(0x00cd_f230, ragdoll::ragdoll_set_target(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000, 0x2000]), Input::Of(&[0x3000, 0x4000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            e.register_double(0x00cd_55b0, |_, _| Ret::default());
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u32(this + 0x60, c.word(1));
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_set_motors_active() {
+    Diff::new(entry!(
+        0x00cd_f290,
+        ragdoll::ragdoll_set_motors_active(Ptr, u32, u8)
+    ))
+    .hk()
+    .inputs(&[
+        Input::Of(&[0x1000]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 0x100, 0xff]),
+    ])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+        let runtime = block(e, 0x40, &[0; 16]);
+        let block_at = block(e, 0x40, &[0x3f80_0000; 16]);
+        let instance = block(e, 0x40, &[0; 16]);
+        e.mem.set_u32(instance + 0x30, c.word(1) * runtime);
+        e.mem.set_u32(runtime + 0x1c, c.word(1) * block_at);
+        vec![this, instance, c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_atoms_and_constructor() {
+    Diff::new(entry!(0x00cd_f460, ragdoll::ragdoll_atoms_construct(Ptr) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            e.register_double(0x00ca_9360, |_, _| Ret::default());
+            e.set_global(0x0104_da48, 0x7f80_0001u32);
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50])]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00cd_f2f0, ragdoll::ragdoll_constructor(Ptr) -> Ptr))
+        .hk()
+        .translation_calls_plainly(&[0x00cd_f460, 0x00cd_ea00])
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            e.register_double(0x00ca_9360, |_, _| Ret::default());
+            for (at, value) in [
+                (0x010c_b764, 0x7fa0_0000u32),
+                (0x010c_b760, 0x3f00_0001),
+                (0x0103_0ff0, 0x4b80_0000),
+                (0x0102_4100, 0xc2c8_0000),
+                (0x010c_b75c, 0x3dcc_cccd),
+                (0x0103_13d4, 0x4110_0000),
+                (0x0104_da48, 0x7f80_0001),
+            ] {
+                e.set_global(at, value);
+            }
+            vec![block(e, 0x140, &[0xcdcd_cdcd; 0x50])]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_deleting_destructor() {
+    Diff::new(entry!(0x00cd_f530, ragdoll::ragdoll_deleting_destructor(Ptr, u8) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1, 0xfe, 0xffff_ff03])])
+        .setup(|e, c| {
+            agent_world(e);
+            let allocate = 0x0070_0004;
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 8, allocate);
+            let allocator = e.mem.alloc(0x10);
+            e.mem.set_u32(allocator, table);
+            let router = e.mem.alloc(0x20);
+            e.mem.set_u32(router + 0x10, allocator);
+            e.mem.set_u32(LOG + 0x3f00, router);
+            e.register_double(allocate, |_, _| Ret::default());
+            // The router read without the shared TLS double's logging, which would fill the log
+            // into the router's block.
+            e.register_double(TLS_GET_VALUE, move |e, a| {
+                let answer = if a[0] == 7 {
+                    e.mem.u32(LOG + 0x3f00)
+                } else {
+                    0
+                };
+                ret(answer)
+            });
+            let this = block(e, 0x140, &[0xcdcd_cdcd; 0x50]);
+            e.mem.set_u16(this + 4, 0x1234);
+            for slot in 0..3u32 {
+                e.mem.set_u32(this + 0xe0 + 4 * slot, 0);
+            }
+            vec![this, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_ragdoll_limits_units() {
+    Diff::new(entry!(
+        0x00d4_f130,
+        ragdoll::ragdoll_limits_get_constraint_info(Ptr, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        e.register_double(0x00d2_1a60, |_, _| Ret::default());
+        let info = e.mem.alloc(0x20);
+        vec![block(e, 0x100, &[0xcdcd_cdcd; 0x40]), info]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00d4_f150,
+        ragdoll::ragdoll_limits_get_runtime_info(Ptr, u32, Ptr)
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        let info = block(e, 0x10, &[0xcdcd_cdcd; 4]);
+        vec![block(e, 0x100, &[0xcdcd_cdcd; 0x40]), c.word(0), info]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00d4_f170, ragdoll::ragdoll_limits_is_valid(Ptr, Ptr) -> Ptr))
+        .hk()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+        ])
+        .setup(|e, c| {
+            ragdoll_world(e);
+            let answers = [c.word(0), c.word(1)];
+            let mut asked = 0;
+            e.register_double(0x00cb_2e70, move |e, a| {
+                let answer = answers[asked.min(1)];
+                asked += 1;
+                e.mem.set_u8(a[1], answer as u8);
+                ret(a[1])
+            });
+            e.set_global(0x0101_7d00, 0x3a83_126fu32);
+            e.set_global(0x0102_4108, -100.0f64);
+            e.set_global(0x0101_ff40, f64::from(std::f32::consts::PI));
+            let this = block(e, 0x100, &[0xcdcd_cdcd; 0x40]);
+            e.mem.set_f32(this + 0x9c, -100.0);
+            e.mem.set_f32(this + 0xa0, 0.5);
+            e.mem.set_f32(this + 0xb0, -0.1);
+            e.mem.set_f32(this + 0xb4, 0.1);
+            e.mem.set_f32(this + 0x88, -1.0);
+            e.mem.set_f32(this + 0x8c, 1.0);
+            match c.word(2) {
+                1 => e.mem.set_f32(this + 0x9c, -99.0),
+                2 => e.mem.set_f32(this + 0xa0, -0.5),
+                3 => e.mem.set_f32(this + 0xa0, 3.2),
+                4 => e.mem.set_f32(this + 0xb0, 0.2),
+                5 => e.mem.set_f32(this + 0x88, 2.0),
+                6 => e.mem.set_f32(this + 0xa0, f32::NAN),
+                _ => {}
+            }
+            let result = block(e, 4, &[0xaaaa_aaaa]);
+            vec![this, result]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x00d4_f270,
+        ragdoll::ragdoll_limits_set_cone_flag(Ptr, u8)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1, 0x100, 0x80, 0xff])])
+    .setup(|e, c| {
+        ragdoll_world(e);
+        vec![block(e, 0x100, &[0xcdcd_cdcd; 0x40]), c.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x00d4_f290, ragdoll::ragdoll_limits_get_type(Ptr) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, _| {
+            ragdoll_world(e);
+            vec![block(e, 0x100, &[0xcdcd_cdcd; 0x40])]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00d4_f2a0, ragdoll::ragdoll_limits_construct(Ptr) -> Ptr))
+        .hk()
+        .translation_calls_plainly(&[0x00d4_f270])
+        .inputs(&[Input::Of(&[0x1000])])
+        .setup(|e, _| {
+            ragdoll_world(e);
+            for (at, value) in [
+                (0x010c_b764, 0x7fa0_0000u32),
+                (0x010c_b760, 0x3f00_0001),
+                (0x0103_0ff0, 0x4b80_0000),
+                (0x0102_4100, 0xc2c8_0000),
+                (0x010c_b75c, 0x3dcc_cccd),
+                (0x0103_13d4, 0x4110_0000),
+            ] {
+                e.set_global(at, value);
+            }
+            vec![block(e, 0xc0, &[0xcdcd_cdcd; 0x30])]
+        })
+        .run()
+        .assert_same();
 }

@@ -77,6 +77,7 @@ pub mod arrays;
 pub mod bodies;
 pub mod bounds;
 pub mod casts;
+pub mod contacts;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
@@ -112,6 +113,7 @@ pub mod maths;
 pub mod mopp;
 pub mod motion;
 pub mod objects;
+pub mod ragdoll;
 pub mod shapes;
 pub mod solver;
 pub mod world;
@@ -234,6 +236,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5_4810, mopp::shape_query_aabb(Ptr, Ptr, u32, u32) -> u32),
         entry!(0x00dd_2ed0, mopp::long_ray(Ptr, u32, Ptr, Ptr, u32, Ptr)),
         entry!(0x00d5_4720, mopp::shape_cast_ray(Ptr, u32, Ptr, u32)),
+        entry!(0x00e0_0910, mopp::mopp_modifier_scalar_deleting_destructor(Ptr, u8) -> Ptr),
         entry!(0x00da_9880, gsk::convert_feature(Ptr, Ptr, Ptr)),
         entry!(0x00da_9790, gsk::export_cache(Ptr, Ptr)),
         entry!(0x00da_bca0, gsk::closest_point(Ptr, Ptr, Ptr, Ptr) -> u32),
@@ -584,6 +587,65 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00e3_60f0, contacts::reject_chassis_listener_destruct(Ptr)),
+        entry!(0x00cd_fcd0, contacts::response_modifier_set_surface_velocity(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00cd_ff60, contacts::response_modifier_disable_constraint(Ptr, Ptr)),
+        entry!(0x00ce_0020, contacts::response_modifier_enable_constraint(Ptr, Ptr)),
+        entry!(0x00cf_c5a0, contacts::report_contact_mgr_construct(Ptr, u32, Ptr, Ptr) -> Ptr),
+        entry!(
+            0x00cf_c5f0,
+            contacts::report_contact_mgr_add_contact_point_impl(Ptr, u32, u32, u32, Ptr, u32, Ptr) -> u32
+        ),
+        entry!(
+            0x00cf_c760,
+            contacts::report_contact_mgr_add_toi_impl(Ptr, u32, u32, u32, Ptr, f32, u32, u32, Ptr, Ptr) -> u32
+        ),
+        entry!(0x00cf_c860, contacts::report_contact_mgr_remove_toi_impl(Ptr, u32, u32)),
+        entry!(0x00cf_c8e0, contacts::report_contact_mgr_remove_contact_point_impl(Ptr, u16, u32)),
+        entry!(0x00cf_c960, contacts::report_contact_mgr_confirm_toi(Ptr, Ptr, u32, u32)),
+        entry!(0x00cf_ca20, contacts::report_contact_mgr_factory_construct(Ptr, u32) -> Ptr),
+        entry!(
+            0x00cf_ca40,
+            contacts::report_contact_mgr_factory_create_contact_mgr(Ptr, Ptr, Ptr, u32) -> Ptr
+        ),
+        entry!(0x00cf_ca90, contacts::report_contact_mgr_process_contact_impl(Ptr, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00cd_e960, ragdoll::ragdoll_set_max_linear_impulse(Ptr, f32)),
+        entry!(0x00cd_e970, ragdoll::ragdoll_get_max_linear_impulse(Ptr) -> f32),
+        entry!(0x00cd_e980, ragdoll::ragdoll_set_body_to_notify(Ptr, u32)),
+        entry!(0x00cd_e9a0, ragdoll::ragdoll_get_notified_body_index(Ptr) -> u32),
+        entry!(0x00cd_e9b0, ragdoll::ragdoll_get_constraint_info(Ptr, u32)),
+        entry!(0x00cd_e9d0, ragdoll::ragdoll_get_runtime_info(Ptr, u32, Ptr)),
+        entry!(0x00cd_e9f0, ragdoll::ragdoll_set_max_friction_torque(Ptr, f32)),
+        entry!(0x00cd_ea00, ragdoll::ragdoll_set_flag_byte(Ptr, u8)),
+        entry!(0x00cd_ea20, ragdoll::ragdoll_get_twist_motor(Ptr) -> Ptr),
+        entry!(0x00cd_ea30, ragdoll::ragdoll_set_motor(Ptr, u32, Ptr)),
+        entry!(0x00cd_ea70, ragdoll::ragdoll_set_twist_motor(Ptr, Ptr)),
+        entry!(0x00cd_ea80, ragdoll::ragdoll_get_cone_motor(Ptr) -> Ptr),
+        entry!(0x00cd_ea90, ragdoll::ragdoll_set_cone_motor(Ptr, Ptr)),
+        entry!(0x00cd_eaa0, ragdoll::ragdoll_get_plane_motor(Ptr) -> Ptr),
+        entry!(0x00cd_eab0, ragdoll::ragdoll_set_plane_motor(Ptr, Ptr)),
+        entry!(0x00cd_ead0, ragdoll::ragdoll_get_type(Ptr) -> u32),
+        entry!(0x00cd_eae0, ragdoll::ragdoll_set_in_world_space(Ptr, u32, u32, u32, u32, u32)),
+        entry!(
+            0x00cd_ed30,
+            ragdoll::ragdoll_set_in_body_space(Ptr, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(0x00cd_ef90, ragdoll::ragdoll_twist_limit(Ptr, f32, f32)),
+        entry!(0x00cd_f090, ragdoll::ragdoll_is_valid(Ptr, u32) -> u32),
+        entry!(0x00cd_f190, ragdoll::ragdoll_rotation_a(Ptr, u32)),
+        entry!(0x00cd_f1c0, ragdoll::ragdoll_rotation_b(Ptr, u32)),
+        entry!(0x00cd_f1f0, ragdoll::ragdoll_destructor_body(Ptr)),
+        entry!(0x00cd_f230, ragdoll::ragdoll_set_target(Ptr, u32)),
+        entry!(0x00cd_f290, ragdoll::ragdoll_set_motors_active(Ptr, u32, u8)),
+        entry!(0x00cd_f2f0, ragdoll::ragdoll_constructor(Ptr) -> Ptr),
+        entry!(0x00cd_f460, ragdoll::ragdoll_atoms_construct(Ptr) -> Ptr),
+        entry!(0x00cd_f530, ragdoll::ragdoll_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00d4_f130, ragdoll::ragdoll_limits_get_constraint_info(Ptr, Ptr)),
+        entry!(0x00d4_f150, ragdoll::ragdoll_limits_get_runtime_info(Ptr, u32, Ptr)),
+        entry!(0x00d4_f170, ragdoll::ragdoll_limits_is_valid(Ptr, Ptr) -> Ptr),
+        entry!(0x00d4_f270, ragdoll::ragdoll_limits_set_cone_flag(Ptr, u8)),
+        entry!(0x00d4_f290, ragdoll::ragdoll_limits_get_type(Ptr) -> u32),
+        entry!(0x00d4_f2a0, ragdoll::ragdoll_limits_construct(Ptr) -> Ptr),
 
     ]
 }
