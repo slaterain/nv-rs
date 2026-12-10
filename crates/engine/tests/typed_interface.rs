@@ -394,6 +394,8 @@ const CALLEES: &[u32] = &[
     0x007a_a5c0,
     0x007a_a6b0,
     0x007a_b690,
+    0x007a_b810,
+    0x007a_b9a0,
     0x007a_c1f0,
     0x007a_c730,
     0x007b_3fa0,
@@ -11964,6 +11966,54 @@ fn quantity_menu_do_idle_diff() {
     Diff::new(engine_core::entry!(
         0x007a_c170,
         interface::quantity_menu::quantity_menu_do_idle(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The player name entry menu ----
+
+#[test]
+fn player_name_entry_menu_fn_007ab7a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7a0,
+        interface::player_name_entry_menu::fn_007ab7a0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b770,
+        interface::player_name_entry_menu::player_name_entry_menu_scalar_deleting_destructor(
+            Ptr, u32
+        ) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_fn_007ab7c0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7c0,
+        interface::player_name_entry_menu::fn_007ab7c0()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7e0,
+        interface::player_name_entry_menu::player_name_entry_menu_do_idle(Ptr)
     ))
     .in_arena(&[Arg::Ptr], CALLEES, &[])
     .run()
