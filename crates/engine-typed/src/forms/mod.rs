@@ -798,6 +798,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_73a0, run_005e::head_part_destruct(Ptr)),
         entry!(0x005e_7440, run_005e::clear_part_flag(Ptr)),
         entry!(0x005e_7460, run_005e::empty_its_list(Ptr)),
+        entry!(0x005e_78f0, run_005e::head_part_copy(Ptr, u32)),
+        entry!(0x005e_79a0, run_005e::head_part_compare(Ptr, u32) -> bool),
+        entry!(0x005e_7a60, run_005e::part_flag_set(Ptr) -> bool),
+        entry!(0x005e_7a80, run_005e::idle_marker_thunk(Ptr, u32) -> u32),
+        entry!(0x005e_7a90, run_005e::idle_marker_construct(Ptr) -> Ptr),
+        entry!(0x005e_7b10, run_005e::idle_marker_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005e_7b40, run_005e::idle_marker_destruct(Ptr)),
+        entry!(0x005e_7bb0, run_005e::idle_marker_init_item(Ptr)),
+        entry!(0x005e_7bf0, run_005e::idle_marker_load(Ptr, Ptr) -> bool),
     ]
 }
 

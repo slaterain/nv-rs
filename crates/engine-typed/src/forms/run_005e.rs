@@ -685,3 +685,304 @@ pub fn head_part_destruct(e: &mut Engine, this: Ptr) {
     e.call(HEAD_PART_DESTRUCT_18, &args![base + 0x18]);
     e.call(TES_FORM_DESTRUCT, &args![this]);
 }
+
+/// `BGSIdleMarker`'s vtable and its idle collection's (by their RTTI).
+const IDLE_MARKER_VTABLE: u32 = 0x0104_664c;
+const IDLE_MARKER_COLLECTION_VTABLE: u32 = 0x0104_6638;
+/// The idle collection's constructor, destructor and `InitItem`.
+const IDLE_COLLECTION_CONSTRUCT: u32 = 0x0047_9790;
+const IDLE_COLLECTION_DESTRUCT: u32 = 0x0047_97c0;
+const IDLE_COLLECTION_INIT_ITEM: u32 = 0x0047_9b00;
+/// The form base's destructor (`TESBoundObject`'s).
+const FORM_BASE_DESTRUCT: u32 = 0x0050_e9f0;
+/// A form's load, its flag set, and the bool that makes `InitItem` do nothing.
+const LOAD_FORM: u32 = 0x0048_5110;
+const FORM_SET_FLAG: u32 = 0x0048_4ab0;
+const FORM_SKIPS_INIT: u32 = 0x0040_13e0;
+/// `005e7370`, the deleting destructor the thunk at `005e7a80` jumps into.
+const THUNK_DESTRUCTOR: u32 = 0x005e_7370;
+/// The file's chunk readers: the current chunk's tag, the next chunk, the data and its sized
+/// form, the chunk's size and whether ids need fixing up.
+const GET_TES_CHUNK: u32 = 0x0047_26b0;
+const NEXT_CHUNK: u32 = 0x0047_26f0;
+const GET_CHUNK_DATA: u32 = 0x0047_27f0;
+const GET_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
+const CHUNK_SIZE: u32 = 0x0040_1660;
+const FILE_FIXES_IDS: u32 = 0x0040_1680;
+/// Fixes up one form id (`cdecl`: its address, a byte).
+const FIX_UP_FORM_ID: u32 = 0x0040_1080;
+/// `operator new` (the free is `operator delete`).
+const ALLOCATE: u32 = 0x0040_1000;
+/// Fills memory (`cdecl`: address, byte, count).
+const FILL_MEMORY: u32 = 0x0040_3d30;
+/// The `PTDT` helpers: the 16-byte data fixed up, a second local built from it, and the finish on
+/// that local.
+const FIX_UP_TARGET_DATA: u32 = 0x0067_ff10;
+const BUILD_TARGET: u32 = 0x0067_ffa0;
+const TARGET_FINISH: u32 = 0x0048_3710;
+/// The form vtable slots the load calls: the editor id read and the bounds load.
+const SET_EDITOR_ID_SLOT: u32 = 0x134;
+const LOAD_BOUNDS_SLOT: u32 = 0xe0;
+/// The chunk tags the loader knows.
+const CHUNK_EDID: u32 = 0x4449_4445;
+const CHUNK_OBND: u32 = 0x444e_424f;
+const CHUNK_IDLA: u32 = 0x414c_4449;
+const CHUNK_IDLC: u32 = 0x434c_4449;
+const CHUNK_IDLF: u32 = 0x464c_4449;
+const CHUNK_IDLT: u32 = 0x544c_4449;
+const CHUNK_PTDT: u32 = 0x5444_5450;
+
+// Typed from 005e7a90
+/// The constructor of the type-0x30 form `00465110` makes (0x40 bytes; `BGSIdleMarker` by the RTTI
+/// of the vtable `0104664c`): the form base, the idle collection at +0x30, the two vtables and the
+/// form type 0x30. Answers `this`.
+pub fn idle_marker_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(0x0050_e820, &args![this]);
+    e.call(IDLE_COLLECTION_CONSTRUCT, &args![base + 0x30]);
+    e.mem.set_u32(base, IDLE_MARKER_VTABLE);
+    e.mem.set_u32(base + 0x30, IDLE_MARKER_COLLECTION_VTABLE);
+    e.call(SET_FORM_TYPE, &args![this, 0x30]);
+    this
+}
+
+// Typed from 005e7a80
+/// A thunk: the deleting destructor at `005e7370` with `this` moved back by 0x24 and the flags
+/// passed on; its answer (the object pointer in EAX).
+pub fn idle_marker_thunk(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(
+        THUNK_DESTRUCTOR,
+        &args![this.addr().wrapping_sub(0x24), flags],
+    )
+    .u32()
+}
+
+// Typed from 005e7b10
+/// A scalar deleting destructor: the destructor body `005e7b40`, then `operator delete` on bit 0
+/// of `flags`. Answers `this`.
+pub fn idle_marker_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x005e_7b40, idle_marker_destruct(e, this));
+    if flags & 1 != 0 {
+        e.call(OPERATOR_DELETE, &args![this]);
+    }
+    this
+}
+
+// Typed from 005e7a60
+/// Whether bit 0 of the byte at `this + 0x44` is set (the byte signed, then masked).
+pub fn part_flag_set(e: &mut Engine, this: Ptr) -> bool {
+    i32::from(e.mem.i8(this.addr().wrapping_add(0x44))) & 1 != 0
+}
+
+// Typed from 005e7b40
+/// `BGSIdleMarker`'s destructor body: the two vtables, the idle collection at +0x30 destroyed,
+/// then the form base.
+pub fn idle_marker_destruct(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u32(base, IDLE_MARKER_VTABLE);
+    e.mem
+        .set_u32(base.wrapping_add(0x30), IDLE_MARKER_COLLECTION_VTABLE);
+    e.call(IDLE_COLLECTION_DESTRUCT, &args![base.wrapping_add(0x30)]);
+    e.call(FORM_BASE_DESTRUCT, &args![this]);
+}
+
+// Typed from 005e7bb0
+/// `BGSIdleMarker`'s `InitItem`: unless `004013e0` answers true, the idle collection at +0x30
+/// initialised with the marker, then `00484ab0` with 1.
+pub fn idle_marker_init_item(e: &mut Engine, this: Ptr) {
+    if e.call(FORM_SKIPS_INIT, &args![this]).bool() {
+        return;
+    }
+    e.call(
+        IDLE_COLLECTION_INIT_ITEM,
+        &args![this.addr().wrapping_add(0x30), this],
+    );
+    e.call(FORM_SET_FLAG, &args![this, 1u32]);
+}
+
+// Typed from 005e7bf0
+/// `BGSIdleMarker`'s load (`thiscall`, the file): the form loaded and its flag cleared, then each
+/// chunk until the tag is 0 or the record ends: `EDID` (at most 0x200 bytes into a stack block of
+/// the chunk's size, then vtable +0x134), `OBND` (vtable +0xe0), `IDLF` (+0x34), `IDLC` (+0x35,
+/// one byte, or a word's low byte; a non-zero count frees the old array at +0x38 and allocates a
+/// cleared `count * 4`), `IDLA` (the ids when the chunk is exactly `count * 4` bytes, each fixed
+/// up by `00401080` when `00401680` says so), `IDLT` (+0x3C), `PTDT` (16 cleared bytes, fixed up
+/// when asked, a second local built from them and finished). Answers true.
+pub fn idle_marker_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
+    let base = this.addr();
+    e.call(LOAD_FORM, &args![this, file]);
+    e.call(FORM_SET_FLAG, &args![this, 0u32]);
+    loop {
+        let tag = e.call(GET_TES_CHUNK, &args![file]).u32();
+        if tag == 0 {
+            break;
+        }
+        match tag {
+            CHUNK_EDID => {
+                let size = e.call(CHUNK_SIZE, &args![file]).u32();
+                e.with_stack(size.wrapping_add(15) & !15, |e, block| {
+                    e.call(GET_CHUNK_DATA_SIZED, &args![file, block, 0x200u32]);
+                    e.vcall(base, SET_EDITOR_ID_SLOT, &args![block]);
+                });
+            }
+            CHUNK_OBND => {
+                e.vcall(base, LOAD_BOUNDS_SLOT, &args![file]);
+            }
+            CHUNK_IDLF => {
+                e.call(
+                    GET_CHUNK_DATA_SIZED,
+                    &args![file, base.wrapping_add(0x34), 1u32],
+                );
+            }
+            CHUNK_IDLC => {
+                if e.call(CHUNK_SIZE, &args![file]).u32() == 1 {
+                    e.call(
+                        GET_CHUNK_DATA_SIZED,
+                        &args![file, base.wrapping_add(0x35), 1u32],
+                    );
+                } else {
+                    e.with_stack(4, |e, word| {
+                        e.mem.set_u32(word.addr(), 0);
+                        e.call(GET_CHUNK_DATA, &args![file, word]);
+                        let count = e.mem.u8(word.addr());
+                        e.mem.set_u8(base.wrapping_add(0x35), count);
+                    });
+                }
+                if e.mem.u8(base.wrapping_add(0x35)) != 0 {
+                    let old = e.mem.u32(base.wrapping_add(0x38));
+                    if old != 0 {
+                        e.call(OPERATOR_DELETE, &args![old]);
+                    }
+                    let count = u32::from(e.mem.u8(base.wrapping_add(0x35)));
+                    let size = count.checked_mul(4).unwrap_or(0xffff_ffff);
+                    let array = e.call(ALLOCATE, &args![size]).u32();
+                    e.mem.set_u32(base.wrapping_add(0x38), array);
+                    let bytes = u32::from(e.mem.u8(base.wrapping_add(0x35))) << 2;
+                    let array = e.mem.u32(base.wrapping_add(0x38));
+                    e.call(FILL_MEMORY, &args![array, 0u32, bytes]);
+                }
+            }
+            CHUNK_IDLA => {
+                if e.mem.u32(base.wrapping_add(0x38)) != 0 {
+                    let bytes = u32::from(e.mem.u8(base.wrapping_add(0x35))) << 2;
+                    if e.call(CHUNK_SIZE, &args![file]).u32() == bytes {
+                        let array = e.mem.u32(base.wrapping_add(0x38));
+                        e.call(GET_CHUNK_DATA_SIZED, &args![file, array, bytes]);
+                        if e.call(FILE_FIXES_IDS, &args![file]).bool() {
+                            let mut index: i32 = 0;
+                            while index < i32::from(e.mem.u8(base.wrapping_add(0x35))) {
+                                let slot = e
+                                    .mem
+                                    .u32(base.wrapping_add(0x38))
+                                    .wrapping_add((index as u32).wrapping_mul(4));
+                                e.call(FIX_UP_FORM_ID, &args![slot, 0u32]);
+                                index = index.wrapping_add(1);
+                            }
+                        }
+                    }
+                }
+            }
+            CHUNK_IDLT => {
+                e.call(GET_CHUNK_DATA, &args![file, base.wrapping_add(0x3c)]);
+            }
+            CHUNK_PTDT => {
+                e.with_stack(0x20, |e, locals| {
+                    let target = locals.addr();
+                    let data = target + 0x10;
+                    e.call(FILL_MEMORY, &args![data, 0u32, 0x10u32]);
+                    e.call(GET_CHUNK_DATA_SIZED, &args![file, data, 0x10u32]);
+                    if e.call(FILE_FIXES_IDS, &args![file]).bool() {
+                        e.call(FIX_UP_TARGET_DATA, &args![data]);
+                    }
+                    e.call(BUILD_TARGET, &args![target, data]);
+                    e.call(TARGET_FINISH, &args![target]);
+                });
+            }
+            _ => {}
+        }
+        if !e.call(NEXT_CHUNK, &args![file]).bool() {
+            break;
+        }
+    }
+    true
+}
+
+/// The cast `005e78f0` and `005e79a0` do, its source type descriptor, and the target
+/// (`011863b8`, `.?AVBGSHeadPart@@`).
+const DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const CAST_SOURCE: u32 = 0x0118_3028;
+const CAST_TARGET: u32 = 0x0118_63b8;
+/// `TESForm::CopyAllComponents` and `CompareAllComponents`.
+const COPY_ALL_COMPONENTS: u32 = 0x0048_51b0;
+const COMPARE_ALL_COMPONENTS: u32 = 0x0048_5270;
+/// Adds an item to a head part's list (`005e7790`) and whether a list holds an item (`005f65d0`).
+const ADD_TO_HEAD_PART_LIST: u32 = 0x005e_7790;
+const LIST_CONTAINS: u32 = 0x005f_65d0;
+
+// Typed from 005e78f0
+/// `BGSHeadPart`'s copy (the source form): nothing when the source cast fails; otherwise the
+/// components copied from the uncast source, the byte at +0x44, then this form's list emptied and
+/// each item of the source's list added (the next node taken before the add), up to an empty node.
+pub fn head_part_copy(e: &mut Engine, this: Ptr, source: u32) {
+    let base = this.addr();
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![source, 0u32, CAST_SOURCE, CAST_TARGET, 0u32],
+        )
+        .u32();
+    if other == 0 {
+        return;
+    }
+    e.call(COPY_ALL_COMPONENTS, &args![this, source]);
+    let byte = e.mem.u8(other + 0x44);
+    e.mem.set_u8(base + 0x44, byte);
+    let list = e.call(LIST_OF_THE_FORM, &args![this]).u32();
+    e.call(LIST_CLEAR, &args![list]);
+    let mut node = e.call(LIST_OF_THE_FORM, &args![other]).u32();
+    while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let item = e.mem.u32(slot);
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+        e.call(ADD_TO_HEAD_PART_LIST, &args![this, item]);
+    }
+}
+
+// Typed from 005e79a0
+/// `BGSHeadPart`'s compare (the other form; true when they differ): true when the cast fails,
+/// `00485270` answers true or the bytes at +0x44 differ; then for each item of the other's list,
+/// up to an empty node, true when this form's list does not hold it (`005f65d0`, given the item's
+/// address on the stack). False otherwise.
+pub fn head_part_compare(e: &mut Engine, this: Ptr, form: u32) -> bool {
+    let base = this.addr();
+    let other = e
+        .call(
+            DYNAMIC_CAST,
+            &args![form, 0u32, CAST_SOURCE, CAST_TARGET, 0u32],
+        )
+        .u32();
+    if other == 0 {
+        return true;
+    }
+    if e.call(COMPARE_ALL_COMPONENTS, &args![this, other]).bool() {
+        return true;
+    }
+    if e.mem.i8(other + 0x44) != e.mem.i8(base + 0x44) {
+        return true;
+    }
+    let mut node = e.call(LIST_OF_THE_FORM, &args![other]).u32();
+    while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
+        let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let item = e.mem.u32(slot);
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+        let held = e.with_stack(4, |e, local| {
+            e.mem.set_u32(local.addr(), item);
+            let list = e.call(LIST_OF_THE_FORM, &args![this]).u32();
+            e.call(LIST_CONTAINS, &args![list, local]).bool()
+        });
+        if !held {
+            return true;
+        }
+    }
+    false
+}

@@ -11,6 +11,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::forms::{run_005e, FORMS};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -809,4 +811,294 @@ fn empty_its_list_clears_the_list() {
         })
         .run()
         .assert_same();
+}
+
+// ---- run_005e78f0: the head part's copy and compare, the idle marker ----
+
+const DYNAMIC_CAST: u32 = 0x00ec_43fb;
+const CAST_SOURCE: u32 = 0x0118_3028;
+const CAST_TARGET: u32 = 0x0118_63b8;
+const FORM_LIST: u32 = 0x0062_4700;
+
+/// Forms whose list head is at +0x48: the cast answers its first argument, the list its +0x48,
+/// a node is empty when its item is 0, an item is a node's first word and the next is its +4.
+fn head_part_world(e: &mut Engine) {
+    e.register(DYNAMIC_CAST, |_, a| ret(a[0]));
+    e.register(FORM_LIST, |_, a| ret(a[0] + 0x48));
+}
+
+/// The form's list with `a` then `b`.
+fn set_two_items(e: &mut Engine, form: u32, a: u32, b: u32) {
+    let second = e.mem.alloc(8);
+    e.mem.set_u32(form + 0x48, a);
+    e.mem.set_u32(form + 0x4c, second);
+    e.mem.set_u32(second, b);
+}
+
+#[test]
+fn head_part_copy_copies_the_byte_and_the_list() {
+    Diff::new(entry!(0x005e_78f0, run_005e::head_part_copy(Ptr, u32)))
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            head_part_world(e);
+            for callee in [0x0048_51b0, 0x0047_0470, 0x005e_7790] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x50);
+            let other = e.mem.alloc(0x50);
+            e.mem.set_u8(other + 0x44, 9);
+            set_two_items(e, other, 0x11, 0x22);
+            if case.word(0) != 0 {
+                vec![this, other]
+            } else {
+                // The cast fails: nothing.
+                e.register(DYNAMIC_CAST, |_, _| ret(0));
+                vec![this, other]
+            }
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn head_part_compare_checks_each_item_is_held() {
+    Diff::new(entry!(0x005e_79a0, run_005e::head_part_compare(Ptr, u32) -> bool))
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            head_part_world(e);
+            e.register_double(0x0048_5270, {
+                let answer = case.word(1) != 0;
+                move |_, _| ret(u32::from(answer))
+            });
+            // Held when the item is 0x11 or 0x22.
+            e.register(0x005f_65d0, |e, a| {
+                let item = e.mem.u32(a[1]);
+                ret(u32::from(item == 0x11 || item == 0x22))
+            });
+            let this = e.mem.alloc(0x50);
+            let other = e.mem.alloc(0x50);
+            match case.word(0) {
+                1 => set_two_items(e, other, 0x11, 0x22),
+                2 => set_two_items(e, other, 0x11, 0x33),
+                3 => {
+                    set_two_items(e, other, 0x11, 0x22);
+                    e.mem.set_u8(other + 0x44, 1);
+                }
+                4 => e.register(DYNAMIC_CAST, |_, _| ret(0)),
+                _ => {}
+            }
+            if case.word(2) != 0 {
+                e.mem.set_u32(other + 0x48, 0);
+            }
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- run_005e78f0: the idle marker's constructor, thunk, destructor and loader ----
+
+const IDLE_MARKER_VTABLE: u32 = 0x0104_664c;
+const IDLE_MARKER_COLLECTION_VTABLE: u32 = 0x0104_6638;
+
+#[test]
+fn idle_marker_construct_builds_the_object() {
+    Diff::new(entry!(
+        0x005e_7a90,
+        run_005e::idle_marker_construct(Ptr) -> Ptr
+    ))
+    .setup(|e, _| {
+        for callee in [0x0050_e820, 0x0047_9790, 0x004f_15a0] {
+            e.register(callee, |_, _| Ret::default());
+        }
+        let this = e.mem.alloc(0x40);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn idle_marker_thunk_moves_this_back() {
+    Diff::new(entry!(
+        0x005e_7a80,
+        run_005e::idle_marker_thunk(Ptr, u32) -> u32
+    ))
+    .inputs(&[Input::Of(&[0x2000, 0x2024]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.register(0x005e_7370, |_, a| ret(a[0] ^ a[1]));
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn idle_marker_deleting_destructor_deletes_on_flag_one() {
+    Diff::new(entry!(
+        0x005e_7b10,
+        run_005e::idle_marker_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .goes_by_address(&[0x005e_7b40])
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0xffff_ffff])])
+    .setup(|e, case| {
+        e.register(0x005e_7b40, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn part_flag_set_tests_bit_0() {
+    Diff::new(entry!(0x005e_7a60, run_005e::part_flag_set(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 1, 0x80, 0x81, 0xff])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x48);
+            e.mem.set_u8(this + 0x44, case.word(0) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn idle_marker_destruct_runs_the_bases() {
+    Diff::new(entry!(0x005e_7b40, run_005e::idle_marker_destruct(Ptr)))
+        .setup(|e, _| {
+            for callee in [0x0047_97c0, 0x0050_e9f0] {
+                e.register(callee, |_, _| Ret::default());
+            }
+            let this = e.mem.alloc(0x48);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn idle_marker_init_item_initialises_the_collection() {
+    Diff::new(entry!(0x005e_7bb0, run_005e::idle_marker_init_item(Ptr)))
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register_double(0x0040_13e0, {
+                let skip = case.word(0) != 0;
+                move |_, _| ret(u32::from(skip))
+            });
+            e.register(0x0047_9b00, |_, _| Ret::default());
+            e.register(0x0048_4ab0, |_, _| Ret::default());
+            let this = e.mem.alloc(0x48);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The chunks a file answers, in order, and where the loader is in them.
+type Chunks = Rc<RefCell<(usize, Vec<(u32, Vec<u8>)>)>>;
+
+/// The loader's world: the form's vtable slots, the file's chunks and the allocator.
+fn load_world(e: &mut Engine, chunks: Vec<(u32, Vec<u8>)>) {
+    const FORM_VTABLE: u32 = 0x00ab_0000;
+    const EDITOR_ID_FN: u32 = 0x00ab_1000;
+    const BOUNDS_FN: u32 = 0x00ab_1004;
+    let state: Chunks = Rc::new(RefCell::new((0, chunks)));
+    let s = state.clone();
+    e.register_double(0x0047_26b0, move |_, _| {
+        let s = s.borrow();
+        s.1.get(s.0).map_or(0, |c| c.0).into_ret()
+    });
+    let s = state.clone();
+    e.register_double(0x0047_26f0, move |_, _| {
+        let mut s = s.borrow_mut();
+        s.0 += 1;
+        u32::from(s.0 < s.1.len()).into_ret()
+    });
+    let s = state.clone();
+    e.register_double(0x0040_1660, move |_, _| {
+        let s = s.borrow();
+        (s.1[s.0].1.len() as u32).into_ret()
+    });
+    let s = state.clone();
+    e.register_double(0x0047_2890, move |e, a| {
+        let data = s.borrow().1[s.borrow().0].1.clone();
+        e.mem.write(a[1], &data[..data.len().min(a[2] as usize)]);
+        Ret::default()
+    });
+    let s = state;
+    e.register_double(0x0047_27f0, move |e, a| {
+        let data = s.borrow().1[s.borrow().0].1.clone();
+        e.mem.write(a[1], &data);
+        Ret::default()
+    });
+    e.register(0x0040_3d30, |e, a| {
+        for i in 0..a[2] {
+            e.mem.set_u8(a[0] + i, a[1] as u8);
+        }
+        Ret::default()
+    });
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+    e.register(0x0040_1680, |_, _| 1u32.into_ret());
+    for addr in [
+        0x0048_5110,
+        0x0048_4ab0,
+        0x0040_1030,
+        0x0040_1080,
+        0x0067_ff10,
+        0x0067_ffa0,
+        0x0048_3710,
+        EDITOR_ID_FN,
+        BOUNDS_FN,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    let mut slots = vec![0u32; 0x4e];
+    slots[0x134 / 4] = EDITOR_ID_FN;
+    slots[0xe0 / 4] = BOUNDS_FN;
+    e.put_vtable(FORM_VTABLE, &slots);
+}
+
+#[test]
+fn idle_marker_load_reads_every_chunk() {
+    Diff::new(entry!(
+        0x005e_7bf0,
+        run_005e::idle_marker_load(Ptr, Ptr) -> bool
+    ))
+    .setup(|e, _| {
+        load_world(
+            e,
+            vec![
+                (0x4449_4445, b"Marker\0".to_vec()),
+                (0x444e_424f, vec![0; 12]),
+                (0x464c_4449, vec![1]),
+                (0x434c_4449, vec![2, 0, 0, 0]),
+                (0x414c_4449, vec![7; 8]),
+                (0x544c_4449, 1.5f32.to_bits().to_le_bytes().to_vec()),
+                (0x5444_5450, vec![9; 16]),
+            ],
+        );
+        let this = e.mem.alloc(0x48);
+        e.mem.set_u32(this, 0x00ab_0000);
+        vec![this, 0x9000]
+    })
+    .run()
+    .assert_same();
+    // A one-byte count over an old array frees it; a zero tag stops.
+    Diff::new(entry!(
+        0x005e_7bf0,
+        run_005e::idle_marker_load(Ptr, Ptr) -> bool
+    ))
+    .setup(|e, _| {
+        load_world(e, vec![(0x434c_4449, vec![1]), (0, vec![])]);
+        let this = e.mem.alloc(0x48);
+        e.mem.set_u32(this, 0x00ab_0000);
+        e.mem.set_u8(this + 0x34, 1);
+        e.mem.set_u32(this + 0x38, 0x4444);
+        vec![this, 0x9000]
+    })
+    .run()
+    .assert_same();
 }
