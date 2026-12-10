@@ -1366,7 +1366,7 @@ fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
         eax: 0x5e5e,
         ..Ret::default()
     });
-    for address in [0x0045_8620, 0x004a_3970, 0x008c_ba30] {
+    for address in [0x0045_8620, 0x004a_3970] {
         e.register(address, |_, _| Ret::default());
     }
     // The ground-hit record builder (0x008c_c740) now runs for real: its data
@@ -1398,7 +1398,11 @@ fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
         st0: 1.0,
         ..Ret::default()
     });
-    e.register(0x008a_ce90, |_, _| Ret::default());
+    // The actor hit (008cba30) has its own test; this one keeps its contact.
+    e.register(0x008a_ce90, |_, _| Ret {
+        eax: 1,
+        ..Ret::default()
+    });
     e.register(0x004b_59f0, |_, _| Ret {
         eax: 0x0b0b,
         ..Ret::default()
@@ -2039,6 +2043,15 @@ fn arrow_word_and_byte_readers() {
     .assert_same();
 }
 
+/// A three-float point at a fresh block.
+fn point(e: &mut Engine, x: f32, y: f32, z: f32) -> u32 {
+    let p = e.mem.alloc(12);
+    e.mem.set_f32(p, x);
+    e.mem.set_f32(p + 4, y);
+    e.mem.set_f32(p + 8, z);
+    p
+}
+
 /// An object of `size` bytes whose vtable sends slot `n` to `base + n`.
 fn slots_object(e: &mut Engine, size: u32, base: u32) -> u32 {
     let this = e.mem.alloc(size);
@@ -2185,6 +2198,14 @@ fn arrow_deleting_destructor_frees_only_with_bit_0() {
 /// builders copy from.
 fn map_arrow_data(e: &mut Engine) {
     e.map(0x0101_1000, 0x1000);
+    e.map(0x0102_3000, 0x1000);
+    e.map(0x0102_2000, 0x1000);
+    e.map(0x0104_7000, 0x1000);
+    e.map(0x0108_5000, 0x1000);
+    e.mem.set_f32(0x0102_31a0, 512.0);
+    e.mem.set_f32(0x0102_226c, 200.0);
+    e.mem.set_f32(0x0104_7224, 18.0);
+    e.mem.set_f32(0x0108_5c58, -1024.0);
     e.map(0x0104_e000, 0x1000);
     e.mem.set_f32(0x0104_e0e8, 24.0);
     e.map(0x0101_2000, 0x1000);
@@ -3126,6 +3147,260 @@ fn hit_ground_record_records_and_casts() {
         vec![this, point, normal]
     })
     .max_cases(16)
+    .run()
+    .assert_same();
+}
+
+/// The variants of the actor hit: bit 0 a target, bit 1 the ray's node, bit 2 the ray finds it,
+/// bit 3 the block test, bit 4 a body from the second search, bit 5 a bounce material, bit 6 the
+/// target's slot 0x21C, bit 7 the keep chance hits, bit 8 the shooter.
+const HIT_VARIANTS: [u32; 12] = [
+    0x0, 0x1, 0x3, 0x7, 0xb, 0x1b, 0x43, 0x83, 0x1a3, 0x1c3, 0x263, 0x3a3,
+];
+
+#[test]
+fn hit_target_records_lodges_or_drops_the_arrow() {
+    Diff::new(entry!(
+        0x008c_ba30,
+        run_008caa70::hit_target(Ptr, Ptr, Ptr, Ptr)
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    // The native looking getter (00931d70) does in its body what the
+    // translation calls 00430830 for.
+    .ignore_calls(&[0x0043_0830])
+    .inputs(&[Input::Of(&HIT_VARIANTS)])
+    .max_cases(32)
+    .setup(|e, case| {
+        let variant = case.word(0);
+        map_arrow_data(e);
+        e.register(0x0040_1000, |e, a| Ret {
+            eax: e.mem.alloc(a[0]),
+            ..Ret::default()
+        });
+        let this = slots_object(e, 0xc8, ARROW_SLOTS);
+        // Already pushed: the push does nothing.
+        e.mem.set_u8(this + 0xc3, 1);
+        let target = slots_object(e, 0x100, TARGET_SLOTS);
+        e.register(ARROW_SLOTS + 0x1d0, |_, _| Ret {
+            eax: 0x3d00,
+            ..Ret::default()
+        });
+        let position = point(e, 1.0, 2.0, 3.0);
+        e.register_double(ARROW_SLOTS + 0x1f4, move |_, _| Ret {
+            eax: position,
+            ..Ret::default()
+        });
+        e.register(ARROW_SLOTS + 0x2bc, |_, _| Ret {
+            st0: 0.0,
+            ..Ret::default()
+        });
+        let ray_node = slots_object(e, 0x100, 0x7800_0000);
+        e.register(0x7800_000c, |_, _| Ret::default());
+        e.register_double(TARGET_SLOTS + 0x1d0, move |_, _| Ret {
+            eax: if variant & 2 != 0 { ray_node } else { 0 },
+            ..Ret::default()
+        });
+        for address in [
+            0x008a_5300,
+            0x005d_43c0,
+            0x005a_c750,
+            0x004a_0c90,
+            0x0052_4ac0,
+            0x0043_9f50,
+            0x0052_5340,
+            TARGET_SLOTS + 0x38c,
+            TARGET_SLOTS + 0x190,
+            0x0047_6a80,
+            0x004b_4880,
+            0x004b_46a0,
+            0x0043_b610,
+            0x0048_7f50,
+            0x004a_3e00,
+            0x008a_50f0,
+            0x008a_50d0,
+            0x0062_40d0,
+            0x00c7_f690,
+            0x0063_2ca0,
+            0x004a_3d20,
+            0x0056_ded0,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        let asked = e.mem.alloc(4);
+        e.register_double(TARGET_SLOTS + 0x22c, move |e, _| {
+            let n = e.mem.u32(asked);
+            e.mem.set_u32(asked, n + 1);
+            Ret {
+                eax: u32::from(n % 2 == 1),
+                ..Ret::default()
+            }
+        });
+        e.register_double(TARGET_SLOTS + 0x21c, move |_, _| Ret {
+            eax: u32::from(variant & 0x40 != 0),
+            ..Ret::default()
+        });
+        e.register(0x0043_fcd0, |_, _| Ret {
+            eax: 0x3e00,
+            ..Ret::default()
+        });
+        e.register(0x0043_9e90, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        e.register(0x0045_bb20, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        let product = e.mem.alloc(36);
+        e.mem.set_f32(product + 32, 7.0);
+        e.register(0x0043_f8d0, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        e.mem.set_f32(product + 32, 7.0);
+        e.register(0x0053_d280, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        e.register(0x0043_9ef0, |_, a| Ret {
+            eax: a[0],
+            ..Ret::default()
+        });
+        e.register(0x004b_4500, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        e.register(0x0052_4c40, |e, _| Ret {
+            eax: e.mem.alloc(12),
+            ..Ret::default()
+        });
+        e.register(0x0046_1130, |_, _| Ret {
+            eax: 0x7070,
+            ..Ret::default()
+        });
+        e.register(0x004b_5260, |_, _| Ret {
+            eax: 0x0b00,
+            ..Ret::default()
+        });
+        let body = slots_object(e, 0x100, BODY_SLOTS);
+        e.register_double(0x006f_a820, move |_, _| Ret {
+            eax: body,
+            ..Ret::default()
+        });
+        e.register(0x7300_00f4, |_, _| Ret::default());
+        let chance = e.mem.alloc(4);
+        e.mem
+            .set_u32(chance, if variant & 0x80 != 0 { 100 } else { 0 });
+        e.register_double(0x0043_d4d0, move |_, _| Ret {
+            eax: chance,
+            ..Ret::default()
+        });
+        e.register_double(0x009a_6ae0, move |_, _| Ret {
+            eax: u32::from(variant & 8 != 0),
+            ..Ret::default()
+        });
+        e.register_double(0x0043_6aa0, move |_, _| Ret {
+            eax: position,
+            ..Ret::default()
+        });
+        e.register_double(0x00c8_06b0, move |_, _| Ret {
+            eax: if variant & 0x10 != 0 { 0xb0d0 } else { 0 },
+            ..Ret::default()
+        });
+        e.register(0x00c7_ff40, |_, _| Ret {
+            eax: 0xb0e1,
+            ..Ret::default()
+        });
+        e.register(0x004a_e750, |_, _| Ret {
+            eax: 0x0b02,
+            ..Ret::default()
+        });
+        let owner = e.mem.alloc(0x20);
+        e.register_double(0x004b_5a20, move |_, _| Ret {
+            eax: owner,
+            ..Ret::default()
+        });
+        e.register_double(TARGET_SLOTS + 0x1f4, move |_, _| Ret {
+            eax: position,
+            ..Ret::default()
+        });
+        e.register(0x0043_b4f0, |_, a| Ret {
+            eax: a[1],
+            ..Ret::default()
+        });
+        e.register(0x0043_b4d0, |_, _| Ret {
+            eax: 8,
+            ..Ret::default()
+        });
+        e.register(0x0062_40b0, |_, _| Ret {
+            eax: 0x20,
+            ..Ret::default()
+        });
+        e.register_double(0x0062_05a0, move |_, _| Ret {
+            eax: if variant & 0x20 != 0 { 3 } else { 4 },
+            ..Ret::default()
+        });
+        e.register(0x004a_e6a0, |_, _| Ret {
+            eax: 0x0e01,
+            ..Ret::default()
+        });
+        e.register_double(0x0056_09f0, move |_, _| Ret {
+            eax: u32::from(variant & 4 != 0),
+            ..Ret::default()
+        });
+        e.register(0x0063_2c60, |_, _| Ret {
+            eax: 0x2c60,
+            ..Ret::default()
+        });
+        e.register(0x0063_2c30, |_, _| Ret::default());
+        e.register(0x0043_b300, |_, _| Ret::default());
+        e.register(0x0043_b480, |_, _| Ret::default());
+        let shooter = if variant & 0x100 != 0 {
+            let shooter = slots_object(e, 0x100, 0x7700_0000);
+            let caster = e.mem.alloc(0x100);
+            e.mem.set_u32(shooter + 0x88, caster);
+            e.mem.set_u32(this + 0xa4, shooter);
+            e.register(0x7700_0428, |_, _| Ret {
+                eax: 0x7000,
+                ..Ret::default()
+            });
+            e.register(0x011d_ea3c, |_, _| Ret::default());
+            shooter
+        } else {
+            0
+        };
+        let _ = shooter;
+        e.register(0x0049_3bb0, |_, _| Ret {
+            eax: 1,
+            ..Ret::default()
+        });
+        let setting = e.mem.alloc(4);
+        e.mem.set_f32(setting, 2.5);
+        e.register_double(0x0040_3e20, move |_, _| Ret {
+            eax: setting,
+            ..Ret::default()
+        });
+        for address in [
+            0x0064_66e0,
+            0x00cb_9650,
+            0x004a_0c10,
+            0x0062_b660,
+            0x00c6_a350,
+            0x0043_d410,
+            0x00a5_9c60,
+        ] {
+            e.register(address, |_, _| Ret::default());
+        }
+        let hit_point = point(e, 1.0, 2.0, 3.0);
+        let normal = point(e, 0.0, 0.0, 1.0);
+        vec![
+            this,
+            hit_point,
+            normal,
+            if variant & 1 != 0 { target } else { 0 },
+        ]
+    })
     .run()
     .assert_same();
 }

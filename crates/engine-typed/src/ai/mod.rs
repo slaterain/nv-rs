@@ -596,6 +596,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008c_aea0, run_008caa70::place_controller(Ptr, Ptr, f32)),
         entry!(0x008c_b380, run_008caa70::frame_time_step(Ptr, u32)),
         entry!(0x008c_b3c0, run_008caa70::update(Ptr, f32)),
+        entry!(0x008c_ba30, run_008caa70::hit_target(Ptr, Ptr, Ptr, Ptr)),
         entry!(0x008c_c6d0, run_008caa70::set_word_8c(Ptr, u32)),
         entry!(0x008c_c6f0, run_008caa70::construct_collision_record(Ptr) -> Ptr),
         entry!(0x008c_c730, run_008caa70::nothing(Ptr, u32, u32, u32, u32)),

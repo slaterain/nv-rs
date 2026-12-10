@@ -491,6 +491,7 @@ const SAVE_LOAD_TEST: u32 = 0x0047_c850;
 /// `010162c0`.
 const DOUBLE_ZERO: u32 = 0x0101_2060;
 const DOUBLE_HALF: u32 = 0x0101_1588;
+const DOUBLE_TWO: u32 = 0x0101_1590;
 const FLOAT_MINUS_ONE: u32 = 0x0101_2054;
 const FLOAT_TWO: u32 = 0x0101_62c0;
 
@@ -551,6 +552,8 @@ const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
 const SCALE_INTO: u32 = 0x004a_3760;
 const NORMALIZE: u32 = 0x0052_5340;
 const POINT_SUBTRACT: u32 = 0x0043_9ef0;
+/// `00439e90` (`thiscall(out, other)`): `this + other` written to `out`.
+const POINT_ADD: u32 = 0x0043_9e90;
 const REFLECT: u32 = 0x0063_c8a0;
 const SET_LINEAR_VELOCITY: u32 = 0x0056_15d0;
 const MATRIX_INVERSE: u32 = 0x004b_46a0;
@@ -1547,4 +1550,455 @@ fn cast_on_hit(e: &mut Engine, this: Ptr, spell: u32) {
     let item = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
     let caster = e.mem.u32(this.addr() + SHOOTER) + 0x88;
     e.call(RELEASE_CAST, &args![caster, item]);
+}
+
+/// `float` 512.0, 2.0, 200.0, 18.0 at `010231a0`, `010162c0`, `0102226c`, `01047224`; `double`
+/// 18.0 and 2.0 at `010356f0`, `01011590`; `float` -1024.0 at `01085c58`.
+const FLOAT_512: u32 = 0x0102_31a0;
+const FLOAT_200: u32 = 0x0102_226c;
+const FLOAT_EIGHTEEN: u32 = 0x0104_7224;
+const DOUBLE_EIGHTEEN: u32 = 0x0103_56f0;
+const FLOAT_MINUS_1024: u32 = 0x0108_5c58;
+/// The settings the actor hit reads: the impulse (`011cf624`) and the chance of keeping the
+/// arrow (`011cf510`, read as an integer through `0043d4d0`).
+const SETTING_IMPULSE: u32 = 0x011c_f624;
+const SETTING_KEEP_CHANCE: u32 = 0x011c_f510;
+const SETTING_INT_VALUE: u32 = 0x0043_d4d0;
+/// `00493bb0` (a reference test), `008a5300` (an actor hit), `005d43c0` and `005ac750`
+/// (the hit's item and actor), `00950bb0` (the player's 3D), `004a0c90`, `00524ac0`,
+/// `0043f8d0` (a matrix product), `00439f50` (a matrix from a heading and a pitch),
+/// `0053d280` (scale a vector), `00894d60` (a block test), `009a6ae0` (a point test),
+/// `00436aa0` (a reference's position), `006240d0`, `004a3e00`, `008a50f0`, `008a50d0`
+/// (the pick record), `00c7ff40` and `00c806b0` (two world searches), `004ae750` and
+/// `004b5a20` (an object of a body), `0043b610` (a
+/// collision object's body), `004ae6a0` (a body's material), `006205a0` (its kind),
+/// `0064 66e0` (an impulse), `00cb9650` (release a node's force), `004a0c10` and
+/// `0062b660` (push).
+const REFERENCE_TEST: u32 = 0x0049_3bb0;
+const ACTOR_HIT: u32 = 0x008a_5300;
+const HIT_ITEM: u32 = 0x005d_43c0;
+const HIT_ACTOR: u32 = 0x005a_c750;
+const PLAYER_3D: u32 = 0x0095_0bb0;
+const ANGLE_SET: u32 = 0x004a_0c90;
+const PITCH_SET: u32 = 0x0052_4ac0;
+const MATRIX_PRODUCT: u32 = 0x0043_f8d0;
+const ORIENTATION: u32 = 0x0043_9f50;
+const SCALE_VECTOR: u32 = 0x0053_d280;
+const BLOCK_TEST: u32 = 0x0089_4d60;
+const POINT_TEST: u32 = 0x009a_6ae0;
+const REFERENCE_POSITION: u32 = 0x0043_6aa0;
+const PICK_CONSTRUCT: u32 = 0x0062_40d0;
+const VECTOR_FROM_POINT: u32 = 0x004a_3e00;
+const PICK_SET_FROM: u32 = 0x008a_50f0;
+const PICK_SET_RADIUS: u32 = 0x008a_50d0;
+const PICK_BLOCKED: u32 = 0x00c7_ff40;
+const PICK_ALIVE: u32 = 0x00c8_06b0;
+const BODY_OBJECT: u32 = 0x004a_e750;
+const OBJECT_OWNER: u32 = 0x004b_5a20;
+const CLOSEST_BODY: u32 = 0x0043_b610;
+const BODY_MATERIAL: u32 = 0x004a_e6a0;
+const MATERIAL_KIND_OF: u32 = 0x0062_05a0;
+const IMPULSE: u32 = 0x0064_66e0;
+const RELEASE_FORCE: u32 = 0x00cb_9650;
+const FORWARD_NORMALIZE: u32 = 0x004a_0c10;
+const PUSH_BODY: u32 = 0x0062_b660;
+/// The arrow's item (`007af430`, a leaf) and the actor process getter `008d8520` (a leaf).
+/// The word at +0x20 of the arrow is the item form.
+/// `00487f50`: a random number.
+const RANDOM: u32 = 0x0048_7f50;
+
+// Typed from 008cba30
+/// The arrow hits `target` at `point` (surface `normal`): a new collision record of type 0
+/// (point, normal, identity rotation, the controller's velocity) and state 1. With a `target`:
+/// the shooter's process hears of it, the target is recorded and told; when the shooter is the
+/// player (or `00493bb0` holds for it), the target's slot 0x22C (with 0) answers false and then
+/// true, and slot 0x21C is false or slot 0x38C true, the target's 3D is pushed with
+/// `006466e0(impulse setting, 1)` from 1024 units behind the arrow along its forward axis.
+/// Then a ray (`008cfbc0`, 9 words) from 512 units behind the arrow along its heading (slot
+/// 0x2BC) and pitch (`00931d70`) finds a node of the target's 3D: the record gets the point 18
+/// units deeper and the rotation in that node's space, and the node's collision body is kept.
+/// When nothing was found, or `00894d60`, the target's process and `009a6ae0` hold and the point
+/// is at or above the target's position plus half its height (`008853a0`), a second search
+/// (`00c7ff40` with 7 in the latter case, else `00c806b0` with a 200-unit pick at `point`)
+/// gives the node; without one the arrow falls and stops. A found body takes the hit
+/// (`008d0020`). A kind (`006205a0` of the node's body's `004ae6a0`) that the exe's byte map
+/// sends there makes the arrow bounce; when slot 0x21C holds and slot 0x38C does not, the arrow
+/// falls and drops (`008cc6d0(3)`); otherwise, without an enchantment, `00487f50() % 100` below
+/// the keep-chance setting gives the target the arrow's item (slot 0x190 with it, 0, 1) and
+/// sets `bAddedToInventory`.
+pub fn hit_target(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr, target: Ptr) {
+    let at = this.addr();
+    let record = new_collision(e, this);
+    e.mem.set_u32(record + COLLISION_TYPE, 0);
+    let record = e.mem.u32(at + COLLISION);
+    e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, 0);
+    let record = e.mem.u32(at + COLLISION);
+    e.mem.set_u32(record + COLLISION_COLLIDEE, 0);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_NORMAL, normal.addr(), 3);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_POINT, point.addr(), 3);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_ROTATION, IDENTITY_ROTATION, 9);
+    let record = e.mem.u32(at + COLLISION);
+    copy_words(e, record + COLLISION_VELOCITY, ZERO_POINT, 3);
+    take_controller_velocity(e, this);
+    e.mem.set_u32(at + STATE, 1);
+    if target.is_null() {
+        return;
+    }
+    e.with_stack(0x320, |e, frame| {
+        let local = |offset: u32| frame.addr() + 0x320 - offset;
+        actor_hit(e, this, point, normal, target, &local);
+    });
+}
+
+/// The part of [`hit_target`] after the record is built (`target` not null); `local(n)` is the
+/// address of the exe's `EBP - n`.
+fn actor_hit(
+    e: &mut Engine,
+    this: Ptr,
+    point: Ptr,
+    normal: Ptr,
+    target: Ptr,
+    local: &dyn Fn(u32) -> u32,
+) {
+    let at = this.addr();
+    let target_at = target.addr();
+    let node = e.vcall(at, 0x1d0, &[]).u32();
+    let shooter = e.mem.u32(at + SHOOTER);
+    if shooter != 0 && e.vcall(shooter, 0x428, &[]).u32() != 0 {
+        let position = e.vcall(target_at, 0x1f4, &[]).u32();
+        let shooter = e.mem.u32(at + SHOOTER);
+        let process = e.vcall(shooter, 0x428, &[]).u32();
+        e.call(PROCESS_TOLD, &args![process, position, 1u32]);
+    }
+    let record = e.mem.u32(at + COLLISION);
+    e.mem.set_u32(record + COLLISION_COLLIDEE, target_at);
+    e.call(ACTOR_HIT, &args![target]);
+    let collidee = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_COLLIDEE);
+    let collidee_word = e.call(HIT_ITEM, &args![collidee]).u32();
+    let item = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
+    e.call(HIT_ACTOR, &args![item, collidee_word, 0x100u32]);
+
+    let shooter = e.mem.u32(at + SHOOTER);
+    if shooter != 0
+        && (shooter == e.mem.u32(PLAYER) || e.call(REFERENCE_TEST, &args![shooter]).bool())
+        && !e.vcall(target_at, 0x22c, &args![0u32]).bool()
+        && e.vcall(target_at, 0x22c, &args![0u32]).bool()
+        && (!e.vcall(target_at, 0x21c, &[]).bool() || e.vcall(target_at, 0x38c, &[]).bool())
+    {
+        let target_node = e.call(REFERENCE_3D, &args![target]).u32();
+        if target_node != 0 {
+            push_target(e, this, node, target_node, local);
+        }
+    }
+
+    let mut body = 0u32;
+    let player = e.mem.u32(PLAYER);
+    let ray_root = if target_at == player {
+        e.call(PLAYER_3D, &args![player, 0u32]).u32()
+    } else {
+        e.call(REFERENCE_3D, &args![target]).u32()
+    };
+    let distance = local(0xcc);
+    e.mem
+        .set_u32(distance, x87_quiet_bits(e.mem.u32(FLOAT_512)));
+    let direction = local(0xd8);
+    let heading = local(0xfc);
+    let pitch = local(0x120);
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, direction));
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, heading));
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, pitch));
+    let angle = e.vcall(at, 0x2bc, &args![0u32]).f64();
+    e.call(ANGLE_SET, &args![heading, x87_store32(angle)]);
+    let looking = e.call(0x0093_1d70, &args![this]).f64();
+    e.call(PITCH_SET, &args![pitch, x87_store32(looking)]);
+    let product = e
+        .call(MATRIX_PRODUCT, &args![heading, local(0x144), pitch])
+        .u32();
+    copy_words(e, heading, product, 9);
+    e.call(ORIENTATION, &args![heading, 1u32, direction]);
+    e.call(NORMALIZE, &args![direction]);
+    let two = x87_quiet_bits(e.mem.u32(FLOAT_TWO));
+    let reach = x87_quiet_bits(e.mem.u32(distance));
+    let ahead = e
+        .call(POINT_SCALE, &args![direction, local(0x15c), reach])
+        .u32();
+    let back = e.call(SCALE_VECTOR, &args![ahead, local(0x150), two]).u32();
+    let position = e.vcall(at, 0x1f4, &[]).u32();
+    let start = local(0x168);
+    e.call(POINT_SUBTRACT, &args![position, start, back]);
+
+    let mut found = false;
+    let alive = !e.vcall(target_at, 0x22c, &args![1u32]).bool();
+    let target_node = e.vcall(target_at, 0x1d0, &[]).u32();
+    let mut ray = vec![target_node];
+    for i in 0..3 {
+        ray.push(e.mem.u32(start + 4 * i));
+    }
+    for i in 0..3 {
+        ray.push(e.mem.u32(direction + 4 * i));
+    }
+    ray.push(distance);
+    ray.push(u32::from(alive));
+    let mut bone = e.call(0x008c_fbc0, &ray).u32();
+    if bone != 0 {
+        let depth = x87_add(x87_load32(e.mem.u32(distance)), e.mem.f64(DOUBLE_EIGHTEEN));
+        let depth = x87_store32(depth);
+        e.call(
+            POINT_SCALE,
+            &args![direction, local(0x180), x87_quiet_bits(depth)],
+        );
+        place_on_bone(
+            e,
+            this,
+            node,
+            bone,
+            Some(start),
+            local(0x180),
+            local,
+            BoneLocals::FIRST,
+        );
+        let object = e.call(FIND_FIRST_COLLISION_OBJECT, &args![bone]).u32();
+        if object != 0 {
+            body = e.call(COLLISION_OBJECT_BODY, &args![object]).u32();
+        }
+        found = true;
+    }
+
+    let mut blocked = false;
+    if e.call(BLOCK_TEST, &args![target]).bool()
+        && typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, target)) != 0
+        && e.call(POINT_TEST, &args![target, this, 0u32]).bool()
+    {
+        let source = e.call(REFERENCE_POSITION, &args![target]).u32();
+        let feet = local(0x228);
+        copy_words(e, feet, source, 3);
+        let height = e.call(0x0088_53a0, &args![target]).f64();
+        let half = x87_div(height, e.mem.f64(DOUBLE_TWO));
+        let top = x87_store32(x87_add(half, x87_m32(e.mem.u32(feet + 8))));
+        // `FCOMPP; TEST AH,1; JNZ`: the point's height at or above the middle (not unordered)
+        // marks it blocked.
+        if x87_load32(e.mem.u32(point.addr() + 8)) >= x87_load32(top) {
+            blocked = true;
+        }
+    }
+
+    if !found || blocked {
+        let pick = local(0x240);
+        let from = local(0x250);
+        e.call(PICK_CONSTRUCT, &args![pick]);
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, from));
+        e.call(VECTOR_FROM_POINT, &args![from, point]);
+        e.call(PICK_SET_FROM, &args![pick, from]);
+        let radius = x87_quiet_bits(e.mem.u32(FLOAT_200));
+        e.call(PICK_SET_RADIUS, &args![pick, radius]);
+        let picked = if blocked {
+            e.call(PICK_BLOCKED, &args![ray_root, 7u32]).u32()
+        } else {
+            let alive = !e.vcall(target_at, 0x22c, &args![1u32]).bool();
+            e.call(PICK_ALIVE, &args![ray_root, pick, u32::from(alive)])
+                .u32()
+        };
+        if picked != 0 {
+            body = picked;
+            let object = e.call(BODY_OBJECT, &args![body]).u32();
+            let owner = e.call(OBJECT_OWNER, &args![object]).u32();
+            if owner != 0 {
+                bone = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, owner));
+                let depth = x87_quiet_bits(e.mem.u32(FLOAT_EIGHTEEN));
+                e.call(POINT_SCALE, &args![direction, local(0x264), depth]);
+                place_on_bone(
+                    e,
+                    this,
+                    node,
+                    bone,
+                    None,
+                    local(0x264),
+                    local,
+                    BoneLocals::SECOND,
+                );
+            }
+        }
+        if e.mem
+            .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT)
+            == 0
+        {
+            typed_call!(FAMILY, 0x008c_cfb0, fall(e, this, target));
+            return;
+        }
+    }
+
+    if body != 0 {
+        let rotation = e.call(NODE_ROTATION, &args![node]).u32();
+        let forward = e
+            .call(
+                MATRIX_TIMES_POINT,
+                &args![rotation, local(0x304), FORWARD_AXIS],
+            )
+            .u32();
+        let mut words = Vec::with_capacity(7);
+        for i in 0..3 {
+            words.push(e.mem.u32(point.addr() + 4 * i));
+        }
+        for i in 0..3 {
+            words.push(e.mem.u32(forward + 4 * i));
+        }
+        words.push(body);
+        let mut hit = vec![at];
+        hit.extend(words);
+        e.call(0x008d_0020, &hit);
+    }
+
+    let closest = e
+        .mem
+        .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+    if closest != 0 {
+        let closest = e
+            .mem
+            .u32(e.mem.u32(at + COLLISION) + COLLISION_CLOSEST_OBJECT);
+        let object = e.call(CLOSEST_BODY, &args![closest]).u32();
+        let rigid = if object == 0 {
+            0
+        } else {
+            e.call(COLLISION_OBJECT_BODY, &args![object]).u32()
+        };
+        let material = if rigid == 0 {
+            0
+        } else {
+            e.call(BODY_MATERIAL, &args![rigid]).u32()
+        };
+        if material != 0 {
+            let kind = e.call(MATERIAL_KIND_OF, &args![material]).u32();
+            if takes_bounce_path(kind) {
+                typed_call!(FAMILY, 0x008c_cce0, bounce(e, this, point, normal));
+                return;
+            }
+        }
+    }
+
+    if e.vcall(target_at, 0x21c, &[]).bool() && !e.vcall(target_at, 0x38c, &[]).bool() {
+        typed_call!(FAMILY, 0x008c_cfb0, fall(e, this, target));
+        typed_call!(FAMILY, 0x008c_c6d0, set_word_8c(e, this, 3));
+        return;
+    }
+    if typed_call!(FAMILY, 0x008c_dd90, word_at_a8(e, this)) == 0 {
+        let roll = e.call(RANDOM, &[]).u32() % 100;
+        let chance = e.call(SETTING_INT_VALUE, &args![SETTING_KEEP_CHANCE]).u32();
+        if roll < e.mem.u32(chance) {
+            let item = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
+            e.vcall(target_at, 0x190, &args![item, 0u32, 1u32]);
+            e.mem.set_u8(at + ADDED_TO_INVENTORY, 1);
+        }
+    }
+}
+
+/// The locals one bone placement of [`hit_target`] uses (the exe's `EBP - n`): the inverse
+/// transform, the sum, the result point, the inverse rotation and the product.
+struct BoneLocals {
+    transform: u32,
+    sum: u32,
+    result: u32,
+    rotation: u32,
+    product: u32,
+}
+
+impl BoneLocals {
+    const FIRST: BoneLocals = BoneLocals {
+        transform: 0x1b4,
+        sum: 0x1c0,
+        result: 0x1cc,
+        rotation: 0x1f0,
+        product: 0x214,
+    };
+    const SECOND: BoneLocals = BoneLocals {
+        transform: 0x298,
+        sum: 0x2a4,
+        result: 0x2b0,
+        rotation: 0x2d4,
+        product: 0x2f8,
+    };
+}
+
+/// One bone placement of [`hit_target`]: the record's point becomes `origin + depth` in the
+/// bone's space (`origin` the ray start, or with `None` the bone's own position `0045bb80`,
+/// read where the exe reads it) (`00476a80`, the inverse of the bone's transform `004b4880`,
+/// `00439e90`, `00524c40`), its rotation the inverse of the bone's rotation (`004b46a0`)
+/// times the arrow's (`0043f8d0`), and its closest object the bone.
+#[allow(clippy::too_many_arguments)]
+fn place_on_bone(
+    e: &mut Engine,
+    this: Ptr,
+    node: u32,
+    bone: u32,
+    origin: Option<u32>,
+    depth: u32,
+    local: &dyn Fn(u32) -> u32,
+    locals: BoneLocals,
+) {
+    let transform = local(locals.transform);
+    e.call(0x0047_6a80, &args![transform]);
+    let world = e.call(NODE_ROTATION, &args![bone]).u32();
+    e.call(0x004b_4880, &args![world, transform]);
+    let origin = match origin {
+        Some(origin) => origin,
+        None => e.call(0x0045_bb80, &args![bone]).u32(),
+    };
+    let sum = e
+        .call(POINT_ADD, &args![origin, local(locals.sum), depth])
+        .u32();
+    let result = e
+        .call(0x0052_4c40, &args![transform, local(locals.result), sum])
+        .u32();
+    let record = e.mem.u32(this.addr() + COLLISION);
+    copy_words(e, record + COLLISION_POINT, result, 3);
+    let rotation = local(locals.rotation);
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, rotation));
+    let world = e.call(NODE_ROTATION, &args![bone]).u32();
+    e.call(MATRIX_INVERSE, &args![world, rotation]);
+    let own = e.call(NODE_ROTATION, &args![node]).u32();
+    let product = e
+        .call(MATRIX_PRODUCT, &args![rotation, local(locals.product), own])
+        .u32();
+    let record = e.mem.u32(this.addr() + COLLISION);
+    copy_words(e, record + COLLISION_ROTATION, product, 9);
+    let record = e.mem.u32(this.addr() + COLLISION);
+    e.mem.set_u32(record + COLLISION_CLOSEST_OBJECT, bone);
+}
+
+/// The impulse part of [`hit_target`]: the target's 3D is released from its force
+/// (`00cb9650`) and set to motion 1, updated, and pushed (`0062b660`) along the arrow's
+/// forward axis from 1024 units behind its position with the impulse `006466e0(setting, 1)`.
+fn push_target(e: &mut Engine, this: Ptr, node: u32, target_node: u32, local: &dyn Fn(u32) -> u32) {
+    let at = this.addr();
+    let setting = e.call(SETTING_VALUE, &args![SETTING_IMPULSE]).u32();
+    let value = x87_quiet_bits(e.mem.u32(setting));
+    let impulse = e.call(IMPULSE, &args![value, 1u32]).f64();
+    let impulse = x87_store32(impulse);
+    e.call(RELEASE_FORCE, &args![target_node]);
+    e.call(SET_MOTION, &args![target_node, 1u32, 1u32, 0u32, 1u32]);
+    let update = local(0x84);
+    e.call(UPDATE_DATA, &args![update, 0.0f32, 0u32, 0u32]);
+    e.call(NODE_UPDATE, &args![target_node, update]);
+    let forward = local(0x90);
+    let rotation = e.call(NODE_ROTATION, &args![node]).u32();
+    e.call(MATRIX_TIMES_POINT, &args![rotation, forward, FORWARD_AXIS]);
+    e.call(FORWARD_NORMALIZE, &args![forward]);
+    let back = x87_quiet_bits(e.mem.u32(FLOAT_MINUS_1024));
+    let offset = e
+        .call(POINT_SCALE, &args![forward, local(0x9c), back])
+        .u32();
+    let position = e.vcall(at, 0x1f4, &[]).u32();
+    let from = e
+        .call(POINT_ADD, &args![position, local(0xa8), offset])
+        .u32();
+    copy_words(e, forward, from, 3);
+    let origin = local(0xc0);
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, origin));
+    e.call(VECTOR_FROM_POINT, &args![origin, forward]);
+    e.call(
+        PUSH_BODY,
+        &args![target_node, origin, x87_quiet_bits(impulse), 0u32],
+    );
 }
