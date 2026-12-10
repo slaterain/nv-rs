@@ -406,7 +406,7 @@ pub fn fn_008cab20(e: &mut Engine, this: Ptr) -> Ptr {
 /// The scalar deleting destructor: the destructor body (`fn_008cac60`), then
 /// `operator delete(this)` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_008cac30(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008cac60(e, this);
+    e.call(0x008c_ac60, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

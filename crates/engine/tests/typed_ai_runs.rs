@@ -2009,3 +2009,145 @@ fn arrow_word_and_byte_readers() {
     .run()
     .assert_same();
 }
+
+/// An object of `size` bytes whose vtable sends slot `n` to `base + n`.
+fn slots_object(e: &mut Engine, size: u32, base: u32) -> u32 {
+    let this = e.mem.alloc(size);
+    let table = e.mem.alloc(0x800);
+    for slot in (0..0x800).step_by(4) {
+        e.mem.set_u32(table + slot, base + slot);
+    }
+    e.mem.set_u32(this, table);
+    this
+}
+
+/// The arrow's globals and fields for the constructor and destructor: the arrow count at
+/// `011dfc98`, the data handler at `011c3f2c`.
+const ARROW_COUNT: u32 = 0x011d_fc98;
+const DATA_HANDLER: u32 = 0x011c_3f2c;
+const ARROW_SLOTS: u32 = 0x7100_0000;
+const TARGET_SLOTS: u32 = 0x7200_0000;
+const BODY_SLOTS: u32 = 0x7300_0000;
+const OTHER_SLOTS: u32 = 0x7400_0000;
+
+#[test]
+fn arrow_constructor_builds_its_process_and_counts() {
+    Diff::new(entry!(0x008c_ab20, run_008caa70::construct(Ptr) -> Ptr))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 4])])
+        .setup(|e, case| {
+            e.map(0x011a_0000, 0x60000);
+            e.mem.set_u32(ARROW_COUNT, 4);
+            e.register(0x0092_eb50, |_, _| Ret::default());
+            e.register(0x0046_a010, |_, _| Ret::default());
+            e.register(0x008d_7510, |_, _| Ret {
+                eax: 0x7500,
+                ..Ret::default()
+            });
+            e.register(0x0040_1000, |e, a| Ret {
+                eax: e.mem.alloc(a[0]),
+                ..Ret::default()
+            });
+            let this = e.mem.alloc(0xc8);
+            vec![this + case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The world of the destructor: the arrow, its record and the objects the record names. Bits
+/// of the variant: 0 a record, 1 a 3D, 2 needs the load finish, 3 a collidee, 4 the record type
+/// 1 instead of 0, 5 the data handler's byte.
+const DESTRUCTOR_VARIANTS: [u32; 8] = [0, 1, 3, 0xb, 0x1b, 0x13, 0x23, 0x33];
+
+#[test]
+fn arrow_destructor_releases_the_list_force_and_record() {
+    Diff::new(entry!(0x008c_ac60, run_008caa70::destroy(Ptr)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&DESTRUCTOR_VARIANTS)])
+        .setup(|e, case| {
+            let variant = case.word(0);
+            e.map(0x011a_0000, 0x60000);
+            e.mem.set_u32(ARROW_COUNT, 4);
+            e.mem.set_u32(DATA_HANDLER, 0x1111);
+            let this = slots_object(e, 0xc8, ARROW_SLOTS);
+            let body = slots_object(e, 0x10, BODY_SLOTS);
+            if variant & 1 != 0 {
+                let record = e.mem.alloc(0x54);
+                e.mem.set_u32(this + 0x88, record);
+                e.mem
+                    .set_u32(record, if variant & 0x10 != 0 { 1 } else { 0 });
+                if variant & 8 != 0 {
+                    let collidee = slots_object(e, 0x100, TARGET_SLOTS);
+                    let process = slots_object(e, 0x10, OTHER_SLOTS);
+                    e.mem.set_u32(record + 0x28, collidee);
+                    e.mem.set_u32(record + 0x2c, 0x4444);
+                    e.mem.set_u32(collidee + 0x68, process);
+                }
+            }
+            e.register(TARGET_SLOTS + 0x100, |_, _| Ret {
+                eax: 1,
+                ..Ret::default()
+            });
+            e.register(OTHER_SLOTS + 0x6a8, |_, _| Ret::default());
+            e.register(BODY_SLOTS + 0xf0, |_, _| Ret::default());
+            e.mem.set_u8(this + 0xc0, u8::from(variant & 4 != 0));
+            e.register(0x0046_10f0, |_, _| Ret {
+                eax: 0x5150,
+                ..Ret::default()
+            });
+            e.register(0x0090_5330, |_, _| Ret::default());
+            e.register_double(0x0043_fcd0, move |_, _| Ret {
+                eax: if variant & 2 != 0 { 0x3d00 } else { 0 },
+                ..Ret::default()
+            });
+            e.register(0x004b_5260, |_, _| Ret {
+                eax: 0x0b00,
+                ..Ret::default()
+            });
+            e.register_double(0x006f_a820, move |_, _| Ret {
+                eax: body,
+                ..Ret::default()
+            });
+            e.register(0x0062_ab60, |_, _| Ret::default());
+            e.register(0x0057_02e0, |_, _| Ret::default());
+            e.register_double(0x0042_26e0, move |_, _| Ret {
+                eax: variant >> 5 & 1,
+                ..Ret::default()
+            });
+            e.register(0x0092_ed60, |_, _| Ret::default());
+            e.register(0x0092_ec40, |_, _| Ret::default());
+            e.register(0x0040_1030, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn arrow_deleting_destructor_frees_only_with_bit_0() {
+    Diff::new(entry!(
+        0x008c_ac30,
+        run_008caa70::delete_this(Ptr, u32) -> Ptr
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.map(0x011a_0000, 0x60000);
+        e.mem.set_u32(ARROW_COUNT, 4);
+        let this = slots_object(e, 0xc8, ARROW_SLOTS);
+        e.register(0x0046_10f0, |_, _| Ret::default());
+        e.register(0x0043_fcd0, |_, _| Ret::default());
+        e.register(0x0057_02e0, |_, _| Ret::default());
+        e.register(0x0042_26e0, |_, _| Ret::default());
+        e.register(0x0092_ed60, |_, _| Ret::default());
+        e.register(0x0092_ec40, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
