@@ -441,3 +441,491 @@ pub fn finish_init_load_game(e: &mut Engine, this: Ptr, a: u32, b: u32) {
     let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
     e.call(AFTER_FINISH, &args![save_load_game, this]);
 }
+
+/// `TESSaveLoadGame::UseSaveGameBlocks` (`00862110`), the save buffer's position
+/// (`00825c00`), the raw write/read (`008579b0`, `008579e0`), the form's save/load of data and
+// numeric ids (`00484ce0`, `00484d00`, `00484d20`, `00484d40`) and the debug setting `011de4e8`
+/// with `00408d60`.
+const USE_SAVE_GAME_BLOCKS: u32 = 0x0086_2110;
+const SAVE_POSITION: u32 = 0x0082_5c00;
+const SAVE_WRITE: u32 = 0x0085_79b0;
+const SAVE_READ: u32 = 0x0085_79e0;
+const SAVE_DATA: u32 = 0x0048_4ce0;
+const LOAD_DATA: u32 = 0x0048_4d00;
+const SAVE_NUMERIC_ID: u32 = 0x0048_4d20;
+const LOAD_NUMERIC_ID: u32 = 0x0048_4d40;
+const SAVE_DEBUG_SETTING: u32 = 0x011d_e4e8;
+const SETTING_ADDRESS: u32 = 0x0040_8d60;
+/// `004fd3e0` / `004fd3c0` (the record of the form being saved / loaded) and `0040fbe0`
+/// (`Error`).
+const SAVING_FORM: u32 = 0x004f_d3e0;
+const LOADING_FORM: u32 = 0x004f_d3c0;
+const ERROR: u32 = 0x0040_fbe0;
+/// `"D:\_Fallout3\Platforms\Common\Code\Fallout\Ai\ArrowProjectile.cpp"`.
+const SOURCE_FILE: u32 = 0x0108_5d58;
+/// The block tag `'BLOK'`.
+const BLOCK_TAG: u32 = 0x424c_4f4b;
+/// The collision record's constructor (`008cc6f0`) and its size, `MobileObject`'s save size and
+/// save (`00931ff0`, `00932070`), its load (`009320e0`) and `00857bd0` (skip bytes in the save
+/// buffer), `00403d30` (fill memory).
+const COLLISION_CONSTRUCT: u32 = 0x008c_c6f0;
+const COLLISION_SIZE: u32 = 0x54;
+const MOBILE_OBJECT_SAVE_SIZE: u32 = 0x0093_1ff0;
+const MOBILE_OBJECT_SAVE: u32 = 0x0093_2070;
+const MOBILE_OBJECT_LOAD: u32 = 0x0093_20e0;
+const SKIP_BYTES: u32 = 0x0085_7bd0;
+const FILL_MEMORY: u32 = 0x0040_3d30;
+/// `00a6df40` (a matrix as a quaternion) and `004f0180` (a quaternion as a matrix).
+const MATRIX_QUATERNION: u32 = 0x00a6_df40;
+const QUATERNION_MATRIX: u32 = 0x004f_0180;
+/// `004b6810` (a node's collision object index) and `004a8b00` (an object's shape).
+const COLLISION_OBJECT_INDEX: u32 = 0x004b_6810;
+const OBJECT_SHAPE: u32 = 0x004a_8b00;
+
+/// Whether the save code's debug byte (`00408d60` on `011de4e8`) is set.
+fn save_debug(e: &mut Engine) -> bool {
+    let setting = e.call(SETTING_ADDRESS, &args![SAVE_DEBUG_SETTING]).u32();
+    e.mem.u8(setting) != 0
+}
+
+/// Whether the save uses blocks (`TESSaveLoadGame::UseSaveGameBlocks`).
+fn uses_blocks(e: &mut Engine) -> bool {
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    e.call(USE_SAVE_GAME_BLOCKS, &args![save_load_game]).bool()
+}
+
+/// The record of the form being saved and the size the debug messages of the save functions
+/// print: `Error(long, size, form id, name, flags, line, file)` with the form (`004839c0`, its
+/// name from slot 0x130), else `Error(short, size, line, file)`.
+fn report_save_size(e: &mut Engine, size: u32, line: u32, long: u32, short: u32) {
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    let record = e.call(SAVING_FORM, &args![save_load_game]).u32();
+    if record == 0 {
+        e.call(ERROR, &args![short, size, line, SOURCE_FILE]);
+        return;
+    }
+    let id = e.mem.u32(record);
+    let form = e.call(LOOKUP_FORM, &args![id]).u32();
+    let flags = e.mem.u32(record + 5);
+    let name = e.vcall(form, 0x130, &[]).u32();
+    let id = e.mem.u32(record);
+    e.call(
+        ERROR,
+        &args![long, size, id, name, flags, line, SOURCE_FILE],
+    );
+}
+
+// Typed from 008ce3b0
+/// `GetSaveSize` of an arrow (the exe's messages name it): the `MobileObject` size (`00931ff0`
+/// with `flags`), 6 more with save blocks, 0x31 for the fields, and with a collision record 0x28
+/// more, 0x10 for the rotation from version 0x50 and 8 for a record of type 0 or 1; one byte
+/// each from versions 0x54 and 0x55. With the debug byte set the size is printed (`Error`, line
+/// 0x87E).
+pub fn get_save_size(e: &mut Engine, this: Ptr, flags: u32) -> u16 {
+    let at = this.addr();
+    let base = e.call(MOBILE_OBJECT_SAVE_SIZE, &args![this, flags]).u16();
+    let mut size = base;
+    if uses_blocks(e) {
+        size = size.wrapping_add(4).wrapping_add(2);
+    }
+    // `eState`, five floats, `DeltaS`, three form ids, the record flag.
+    size = size.wrapping_add(4 + 4 * 5 + 0xc + 4 * 3 + 1);
+    if e.mem.u32(at + COLLISION) != 0 {
+        size = size.wrapping_add(4 + 0xc * 3);
+        if save_version(e) >= 0x50 {
+            size = size.wrapping_add(0x10);
+        }
+        let kind = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE);
+        if kind == 1 || kind == 0 {
+            size = size.wrapping_add(4 + 2 + 2);
+        }
+    }
+    if save_version(e) >= 0x54 {
+        size = size.wrapping_add(1);
+    }
+    if save_version(e) >= 0x55 {
+        size = size.wrapping_add(1);
+    }
+    if save_debug(e) {
+        let printed = u32::from(size).wrapping_sub(u32::from(base));
+        report_save_size(e, printed, 0x87e, 0x0101_2cb0, 0x0101_2c78);
+    }
+    size
+}
+
+/// `ArrowProjectile` fields the save writes: state, the five floats from +0x90 (fade, age,
+/// speed, damage, water speed), DeltaS, shooter, enchantment, poison, the pending load byte and
+/// the two saved flags; the record's point, normal, velocity, rotation, collidee and closest
+/// object.
+const STATE: u32 = 0x8c;
+const DELTA: u32 = 0xb4;
+const ADDED_TO_INVENTORY: u32 = 0xc1;
+const BOW_IGNORES_WEAPONS_RESIST: u32 = 0xc2;
+const COLLISION_POINT: u32 = 0x04;
+const COLLISION_NORMAL: u32 = 0x10;
+const COLLISION_VELOCITY: u32 = 0x1c;
+const COLLISION_ROTATION: u32 = 0x30;
+/// The identity rotation at `011a9448`.
+const IDENTITY_ROTATION: u32 = 0x011a_9448;
+
+// Typed from 008ce610
+/// `SaveGame` of an arrow (the exe's messages name it): the `MobileObject` part (`00932070`
+/// with `flags`), then (in a `'BLOK'` block with a 16-bit size when the save uses blocks)
+/// `eState`, the five floats from +0x90, `DeltaS`, the ids of shooter, enchantment and poison,
+/// whether there is a collision record and, with one, its type, point, normal and velocity, its
+/// rotation as a quaternion (`00a6df40`) from version 0x50, and for types 0 and 1 the collidee's
+/// id and the closest object as two 16-bit halves (the collision object counts
+/// `004b66d0`/`004b6810` of the collidee's 3D, or the stored halves while a load is pending);
+/// `bAddedToInventory` from version 0x54 and `bBowIgnoresWeaponsResist` from 0x55. The debug byte
+/// prints the size (`Error`, line 0x8EA); a block over 0xFFFF bytes is reported (`005b5e40`).
+pub fn save_game(e: &mut Engine, this: Ptr, flags: u32) {
+    let at = this.addr();
+    e.call(MOBILE_OBJECT_SAVE, &args![this, flags]);
+    e.with_stack(0x28, |e, frame| {
+        let block_size = frame.addr();
+        let tag = block_size + 4;
+        let id = block_size + 8;
+        let flag = block_size + 0xc;
+        let quaternion = block_size + 0x10;
+        let halves = block_size + 0x20;
+        e.mem.set_u16(block_size, 0);
+        let mut block = 0u32;
+        let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+        let mut start = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+        if save_debug(e) {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            start = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+        }
+        if uses_blocks(e) {
+            e.mem.set_u32(tag, BLOCK_TAG);
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SAVE_WRITE, &args![save_load_game, tag, 4u32]);
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            block = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SAVE_WRITE, &args![save_load_game, block_size, 2u32]);
+        }
+        let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+        e.call(SAVE_WRITE, &args![save_load_game, at + STATE, 4u32]);
+        for offset in [0x90, 0x94, 0x98, 0x9c, 0xa0] {
+            e.call(SAVE_DATA, &args![this, at + offset, 4u32]);
+        }
+        e.call(SAVE_DATA, &args![this, at + DELTA, 0xcu32]);
+        for field in [SHOOTER, ENCHANTMENT, POISON] {
+            e.mem.set_u32(id, 0);
+            let form = e.mem.u32(at + field);
+            if form != 0 {
+                let saved = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form));
+                e.mem.set_u32(id, saved);
+            }
+            e.call(SAVE_NUMERIC_ID, &args![this, id, 4u32]);
+        }
+        let has_record = e.mem.u32(at + COLLISION) != 0;
+        e.mem.set_u8(flag, u8::from(has_record));
+        e.call(SAVE_DATA, &args![this, flag, 1u32]);
+        if e.mem.u8(flag) != 0 {
+            let record = e.mem.u32(at + COLLISION);
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SAVE_WRITE, &args![save_load_game, record, 4u32]);
+            for offset in [COLLISION_POINT, COLLISION_NORMAL, COLLISION_VELOCITY] {
+                let record = e.mem.u32(at + COLLISION);
+                e.call(SAVE_DATA, &args![this, record + offset, 0xcu32]);
+            }
+            if save_version(e) >= 0x50 {
+                typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, quaternion));
+                let record = e.mem.u32(at + COLLISION);
+                e.call(
+                    MATRIX_QUATERNION,
+                    &args![quaternion, record + COLLISION_ROTATION],
+                );
+                let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+                e.call(SAVE_WRITE, &args![save_load_game, quaternion, 0x10u32]);
+            }
+            let kind = e.mem.u32(e.mem.u32(at + COLLISION) + COLLISION_TYPE);
+            if kind == 1 || kind == 0 {
+                save_collidee(e, this, id, halves);
+            }
+        }
+        if save_version(e) >= 0x54 {
+            e.call(SAVE_DATA, &args![this, at + ADDED_TO_INVENTORY, 1u32]);
+        }
+        if save_version(e) >= 0x55 {
+            e.call(
+                SAVE_DATA,
+                &args![this, at + BOW_IGNORES_WEAPONS_RESIST, 1u32],
+            );
+        }
+        if save_debug(e) {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            let now = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+            report_save_size(e, now.wrapping_sub(start), 0x8ea, 0x0101_53a0, 0x0101_536c);
+        }
+        if uses_blocks(e) {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            let now = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+            if now > block.wrapping_add(0xffff) {
+                e.call(PRINT_MESSAGE, &args![0x0101_5318, SOURCE_FILE, 0x8ea]);
+            }
+            e.mem.set_u16(block, now.wrapping_sub(block) as u16);
+        }
+    });
+}
+
+/// The type 0/1 part of [`save_game`]: the collidee's id and the closest object's two halves,
+/// in the locals at `id` and `halves` (two words).
+fn save_collidee(e: &mut Engine, this: Ptr, id: u32, halves: u32) {
+    let at = this.addr();
+    let record = |e: &Engine| e.mem.u32(at + COLLISION);
+    e.mem.set_u32(id, 0);
+    let collidee = e.mem.u32(record(e) + COLLISION_COLLIDEE);
+    if collidee != 0 {
+        let saved = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, collidee));
+        e.mem.set_u32(id, saved);
+    }
+    e.call(SAVE_NUMERIC_ID, &args![this, id, 4u32]);
+    let high = halves;
+    let low = halves + 4;
+    e.mem.set_u16(high, 0);
+    e.mem.set_u16(low, 0xffff);
+    if e.mem.u32(record(e) + COLLISION_COLLIDEE) != 0
+        && e.mem.u32(record(e) + COLLISION_CLOSEST_OBJECT) != 0
+    {
+        if e.mem.u8(at + NEEDS_FINISH_INIT_LOAD_GAME) == 0 {
+            let actor = u32::from(e.mem.u32(record(e) + COLLISION_TYPE) == 0);
+            let collidee = e.mem.u32(record(e) + COLLISION_COLLIDEE);
+            let node = e.call(REFERENCE_3D, &args![collidee]).u32();
+            let count = e
+                .call(COLLISION_OBJECT_COUNT, &args![node, actor, actor, 1u32])
+                .u16();
+            e.mem.set_u16(high, count);
+            let closest = e.mem.u32(record(e) + COLLISION_CLOSEST_OBJECT);
+            let object = e.call(OBJECT_SHAPE, &args![closest]).u32();
+            let collidee = e.mem.u32(record(e) + COLLISION_COLLIDEE);
+            let node = e.call(REFERENCE_3D, &args![collidee]).u32();
+            let index = e
+                .call(
+                    COLLISION_OBJECT_INDEX,
+                    &args![node, object, actor, actor, 1u32],
+                )
+                .u16();
+            e.mem.set_u16(low, index);
+        } else {
+            let word = e.mem.u32(record(e) + COLLISION_CLOSEST_OBJECT);
+            e.mem.set_u16(high, (word >> 16) as u16);
+            e.mem.set_u16(low, word as u16);
+        }
+    }
+    e.call(SAVE_DATA, &args![this, high, 2u32]);
+    e.call(SAVE_DATA, &args![this, low, 2u32]);
+}
+
+/// A load message with the form being loaded: `005b5e40(long, file, line, form id, name,
+/// version, flags)` with the form, else `005b5e40(short, file, line, version)`; `value` (when
+/// given) goes after the format.
+fn report_load(e: &mut Engine, value: Option<u32>, line: u32, long: u32, short: u32) {
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    let record = e.call(LOADING_FORM, &args![save_load_game]).u32();
+    let mut words = vec![];
+    if record == 0 {
+        let version = save_version(e);
+        words.push(short);
+        words.extend(value);
+        words.extend([SOURCE_FILE, line, version]);
+    } else {
+        let id = e.mem.u32(record);
+        let form = e.call(LOOKUP_FORM, &args![id]).u32();
+        let flags = e.mem.u32(record + 5);
+        let version = u32::from(e.mem.u8(record + 9));
+        let name = e.vcall(form, 0x130, &[]).u32();
+        let id = e.mem.u32(record);
+        words.push(long);
+        words.extend(value);
+        words.extend([SOURCE_FILE, line, id, name, version, flags]);
+    }
+    e.call(PRINT_MESSAGE, &words);
+}
+
+// Typed from 008ceb50
+/// `LoadGame` of an arrow, the reverse of [`save_game`]: the `MobileObject` part
+/// (`009320e0`), the block header (a wrong tag is reported, line 0x8F5), the fields and ids
+/// (stored unresolved), 8 bytes skipped (`00857bd0`) before version 0x20, the record flag (from
+/// version 0x20; before it, states 1 and 2 have a record), and with a record a new one
+/// (identity rotation) with type, point, normal, velocity, the rotation from its quaternion
+/// (`004f0180`) from version 0x50, and for types 0 and 1 the collidee id and the closest
+/// object (two 16-bit halves from version 0x20, the low one sign-extended; before it a length
+/// byte and that many bytes of a zeroed `operator new` block, kept as the pointer). Versions
+/// 0x54/0x55 add the two flags. A block whose end does not match the position is reported (line
+/// 0x965).
+pub fn load_game(e: &mut Engine, this: Ptr, first: u32, second: u32) {
+    let at = this.addr();
+    e.call(MOBILE_OBJECT_LOAD, &args![this, first, second]);
+    e.with_stack(0x60, |e, frame| {
+        let block_size = frame.addr();
+        let tag = block_size + 4;
+        let id = block_size + 8;
+        let flag = block_size + 0xc;
+        let quaternion = block_size + 0x10;
+        let matrix = block_size + 0x20;
+        let halves = block_size + 0x44;
+        let length = block_size + 0x58;
+        e.mem.set_u16(block_size, 0);
+        let mut block = 0u32;
+        if uses_blocks(e) {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SAVE_READ, &args![save_load_game, tag, 4u32]);
+            if e.mem.u32(tag) != BLOCK_TAG {
+                report_load(e, None, 0x8f5, 0x0101_5718, 0x0101_56a8);
+            }
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            block = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SAVE_READ, &args![save_load_game, block_size, 2u32]);
+        }
+        let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+        e.call(SAVE_READ, &args![save_load_game, at + STATE, 4u32]);
+        for offset in [0x90, 0x94, 0x98, 0x9c, 0xa0] {
+            e.call(LOAD_DATA, &args![this, at + offset, 4u32]);
+        }
+        e.call(LOAD_DATA, &args![this, at + DELTA, 0xcu32]);
+        for field in [SHOOTER, ENCHANTMENT, POISON] {
+            e.call(LOAD_NUMERIC_ID, &args![this, id, 4u32]);
+            let loaded = e.mem.u32(id);
+            e.mem.set_u32(at + field, loaded);
+        }
+        if save_version(e) < 0x20 {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            e.call(SKIP_BYTES, &args![save_load_game, 8u32]);
+        }
+        e.mem.set_u8(flag, 0);
+        if save_version(e) >= 0x20 {
+            e.call(LOAD_DATA, &args![this, flag, 1u32]);
+        }
+        if save_version(e) < 0x20 {
+            let state = e.mem.u32(at + STATE);
+            e.mem.set_u8(flag, u8::from(state == 1 || state == 2));
+        }
+        if e.mem.u8(flag) != 0 {
+            load_record(e, this, quaternion, matrix, halves, length);
+        }
+        if save_version(e) >= 0x54 {
+            e.call(LOAD_DATA, &args![this, at + ADDED_TO_INVENTORY, 1u32]);
+        }
+        if save_version(e) >= 0x55 {
+            e.call(
+                LOAD_DATA,
+                &args![this, at + BOW_IGNORES_WEAPONS_RESIST, 1u32],
+            );
+        }
+        if uses_blocks(e) {
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            let now = e.call(SAVE_POSITION, &args![save_load_game]).u32();
+            let end = u32::from(e.mem.u16(block_size)).wrapping_add(block);
+            let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+            let record = e.call(LOADING_FORM, &args![save_load_game]).u32();
+            if record != 0 {
+                let form_id = e.mem.u32(record);
+                let form = e.call(LOOKUP_FORM, &args![form_id]).u32();
+                let message = if now > end {
+                    Some((0x0101_5588, now.wrapping_sub(end)))
+                } else if now < end {
+                    Some((0x0101_5500, end.wrapping_sub(now)))
+                } else {
+                    None
+                };
+                if let Some((format, difference)) = message {
+                    let flags = e.mem.u32(record + 5);
+                    let version = u32::from(e.mem.u8(record + 9));
+                    let name = e.vcall(form, 0x130, &[]).u32();
+                    let form_id = e.mem.u32(record);
+                    e.call(
+                        PRINT_MESSAGE,
+                        &[
+                            format,
+                            difference,
+                            SOURCE_FILE,
+                            0x965,
+                            form_id,
+                            name,
+                            version,
+                            flags,
+                        ],
+                    );
+                }
+            } else if now > end {
+                let version = save_version(e);
+                let difference = now.wrapping_sub(end);
+                e.call(
+                    PRINT_MESSAGE,
+                    &[0x0101_54a0, difference, SOURCE_FILE, 0x965, version],
+                );
+            } else if now < end {
+                let version = save_version(e);
+                let difference = end.wrapping_sub(now);
+                e.call(
+                    PRINT_MESSAGE,
+                    &[0x0101_5440, difference, SOURCE_FILE, 0x965, version],
+                );
+            }
+        }
+    });
+}
+
+/// The record part of [`load_game`].
+fn load_record(e: &mut Engine, this: Ptr, quaternion: u32, matrix: u32, halves: u32, length: u32) {
+    let at = this.addr();
+    let record = |e: &Engine| e.mem.u32(at + COLLISION);
+    let block = e.call(OPERATOR_NEW, &args![COLLISION_SIZE]).u32();
+    let created = if block == 0 {
+        0
+    } else {
+        e.call(COLLISION_CONSTRUCT, &args![block]).u32()
+    };
+    e.mem.set_u32(at + COLLISION, created);
+    e.mem.set_u32(record(e) + COLLISION_CLOSEST_OBJECT, 0);
+    e.mem.set_u32(record(e) + COLLISION_COLLIDEE, 0);
+    for i in 0..9 {
+        let word = e.mem.u32(IDENTITY_ROTATION + 4 * i);
+        e.mem.set_u32(record(e) + COLLISION_ROTATION + 4 * i, word);
+    }
+    let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+    let destination = record(e);
+    e.call(SAVE_READ, &args![save_load_game, destination, 4u32]);
+    for offset in [COLLISION_POINT, COLLISION_NORMAL, COLLISION_VELOCITY] {
+        let destination = record(e) + offset;
+        e.call(LOAD_DATA, &args![this, destination, 0xcu32]);
+    }
+    if save_version(e) >= 0x50 {
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, quaternion));
+        let save_load_game = e.mem.u32(SAVE_LOAD_GAME);
+        e.call(SAVE_READ, &args![save_load_game, quaternion, 0x10u32]);
+        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, matrix));
+        let destination = record(e) + COLLISION_ROTATION;
+        e.call(QUATERNION_MATRIX, &args![quaternion, destination]);
+    }
+    let kind = e.mem.u32(record(e) + COLLISION_TYPE);
+    if kind != 1 && kind != 0 {
+        return;
+    }
+    let collidee = halves + 0x10;
+    e.call(LOAD_NUMERIC_ID, &args![this, collidee, 4u32]);
+    let loaded = e.mem.u32(collidee);
+    e.mem.set_u32(record(e) + COLLISION_COLLIDEE, loaded);
+    if save_version(e) >= 0x20 {
+        let high = halves;
+        let low = halves + 4;
+        e.call(LOAD_DATA, &args![this, high, 2u32]);
+        e.call(LOAD_DATA, &args![this, low, 2u32]);
+        let value =
+            (u32::from(e.mem.u16(high)) << 16).wrapping_add(e.mem.u16(low) as i16 as i32 as u32);
+        e.mem.set_u32(record(e) + COLLISION_CLOSEST_OBJECT, value);
+    }
+    if save_version(e) < 0x20 {
+        e.call(LOAD_DATA, &args![this, length, 1u32]);
+        let size = u32::from(e.mem.u8(length)) + 1;
+        let name = e.call(OPERATOR_NEW, &args![size]).u32();
+        e.call(FILL_MEMORY, &args![name, 0u32, size]);
+        let count = u32::from(e.mem.u8(length));
+        e.call(LOAD_DATA, &args![this, name, count]);
+        e.mem.set_u32(record(e) + COLLISION_CLOSEST_OBJECT, name);
+    }
+}

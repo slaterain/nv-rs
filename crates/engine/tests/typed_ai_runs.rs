@@ -3687,3 +3687,215 @@ fn finish_init_load_game_defers_finishes_or_drops() {
     .run()
     .assert_same();
 }
+
+/// The arrow's data for the save functions: the save/load game word, the debug byte's setting
+/// and the identity rotation.
+fn map_save_data(e: &mut Engine, debug: bool) {
+    e.map(0x011a_0000, 0x50000);
+    e.map(0x011d_e000, 0x2000);
+    e.mem.set_u32(0x011d_e45c, 0x5a1e);
+    for i in 0..9 {
+        let value = if i % 4 == 0 { 1.0f32 } else { 0.0 };
+        e.mem.set_f32(0x011a_9448 + 4 * i, value);
+    }
+    let setting = e.mem.alloc(4);
+    e.mem.set_u8(setting, u8::from(debug));
+    e.register_double(0x0040_8d60, move |_, _| Ret {
+        eax: setting,
+        ..Ret::default()
+    });
+}
+
+#[test]
+fn get_save_size_counts_the_saved_bytes() {
+    const VARIANTS: [u32; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    Diff::new(entry!(
+        0x008c_e3b0,
+        run_008ce180::get_save_size(Ptr, u32) -> u16
+    ))
+    .family(&AI)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&VARIANTS), Input::Word])
+    .setup(|e, case| {
+        let variant = case.word(0);
+        map_save_data(e, variant & 4 != 0);
+        e.register(0x0093_1ff0, |_, _| Ret {
+            eax: 0x100,
+            ..Ret::default()
+        });
+        e.register_double(0x008d_f040, move |_, _| Ret {
+            eax: if variant & 2 != 0 { 0x55 } else { 0x4f },
+            ..Ret::default()
+        });
+        e.register_double(0x0086_2110, move |_, _| Ret {
+            eax: u32::from(variant & 1 != 0),
+            ..Ret::default()
+        });
+        e.register(0x004f_d3e0, |_, _| Ret::default());
+        let this = e.mem.alloc(0xc8);
+        if variant & 2 != 0 || variant & 1 != 0 {
+            let record = e.mem.alloc(0x54);
+            e.mem.set_u32(record, 0);
+            e.mem.set_u32(this + 0x88, record);
+        }
+        vec![this, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn save_game_writes_the_arrow() {
+    const VARIANTS: [u32; 4] = [0, 1, 2, 3];
+    Diff::new(entry!(0x008c_e610, run_008ce180::save_game(Ptr, u32)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&VARIANTS), Input::Word])
+        .setup(|e, case| {
+            let variant = case.word(0);
+            map_save_data(e, variant & 2 != 0);
+            e.register(0x0093_2070, |_, _| Ret::default());
+            e.register_double(0x008d_f040, |_, _| Ret {
+                eax: 0x55,
+                ..Ret::default()
+            });
+            e.register_double(0x0086_2110, move |_, _| Ret {
+                eax: u32::from(variant & 1 != 0),
+                ..Ret::default()
+            });
+            let buffer = e.mem.alloc(0x100);
+            let positions = [buffer, buffer + 4, buffer + 0x40, buffer + 0x80];
+            let next = std::rc::Rc::new(std::cell::Cell::new(0usize));
+            e.register_double(0x0082_5c00, move |_, _| {
+                let n = next.get();
+                next.set(n + 1);
+                Ret {
+                    eax: positions[(n + 2).min(3)],
+                    ..Ret::default()
+                }
+            });
+            for address in [
+                0x0085_79b0,
+                0x0048_4ce0,
+                0x0048_4d20,
+                0x00a6_df40,
+                0x005b_5e40,
+            ] {
+                e.register(address, |_, _| Ret::default());
+            }
+            let form = slots_object(e, 0x40, 0x7800_0000);
+            e.register(0x7800_0130, |_, _| Ret::default());
+            e.register_double(0x0048_39c0, move |_, _| Ret {
+                eax: form,
+                ..Ret::default()
+            });
+            e.register(0x004f_d3e0, |e, _| Ret {
+                eax: e.mem.alloc(0x10),
+                ..Ret::default()
+            });
+            let this = slots_object(e, 0xc8, 0x7600_0000);
+            let shooter = e.mem.alloc(0x10);
+            e.mem.set_u32(shooter + 0xc, 0x0a0c);
+            e.mem.set_u32(this + 0xa4, shooter);
+            let poison = e.mem.alloc(0x10);
+            e.mem.set_u32(poison + 0xc, 0x0b0c);
+            e.mem.set_u32(this + 0xb0, poison);
+            if variant & 1 != 0 {
+                let record = e.mem.alloc(0x54);
+                let collidee = e.mem.alloc(0x20);
+                e.mem.set_u32(collidee + 0xc, 0x0b0c);
+                e.mem.set_u32(record + 0x28, collidee);
+                e.mem.set_u32(record + 0x2c, 0x0003_0004);
+                e.mem.set_u32(this + 0x88, record);
+            }
+            e.register(0x0043_fcd0, |_, _| Ret::default());
+            e.register(0x004b_66d0, |_, _| Ret::default());
+            e.register(0x004a_8b00, |_, _| Ret::default());
+            e.register(0x004b_6810, |_, _| Ret::default());
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn load_game_reads_the_arrow_back() {
+    const VARIANTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
+    Diff::new(entry!(0x008c_eb50, run_008ce180::load_game(Ptr, u32, u32)))
+        .family(&AI)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&VARIANTS), Input::Word, Input::Word])
+        .setup(|e, case| {
+            let variant = case.word(0);
+            map_save_data(e, false);
+            e.register(0x0093_20e0, |_, _| Ret::default());
+            e.register(0x0085_7bd0, |_, _| Ret::default());
+            e.register(0x004f_0180, |_, _| Ret::default());
+            e.register(0x0040_3d30, |e, a| {
+                let data = vec![0u8; a[2] as usize];
+                e.mem.write(a[0], &data);
+                Ret::default()
+            });
+            e.register(0x005b_5e40, |_, _| Ret::default());
+            e.register(0x004f_d3c0, |_, _| Ret::default());
+            e.register(0x0048_39c0, |_, _| Ret::default());
+            e.register_double(0x008d_f040, move |_, _| Ret {
+                eax: if variant & 2 != 0 { 0x55 } else { 0x1f },
+                ..Ret::default()
+            });
+            e.register_double(0x0086_2110, move |_, _| Ret {
+                eax: u32::from(variant & 1 != 0),
+                ..Ret::default()
+            });
+            e.register_double(0x0082_5c00, |_, _| Ret {
+                eax: 0x100,
+                ..Ret::default()
+            });
+            let values: Vec<u32> = vec![
+                0x424c_4f4b,
+                0x30,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                0x0a01,
+                0,
+                0x0b01,
+                1,
+                0,
+                7,
+                8,
+                9,
+                0x11,
+                0x0c01,
+                0x0003,
+                0xfffe,
+                1,
+                1,
+            ];
+            let next = std::rc::Rc::new(std::cell::Cell::new(0usize));
+            let reader = move |e: &mut Engine, a: &[u32]| {
+                let n = next.get();
+                next.set(n + 1);
+                let value = values.get(n).copied().unwrap_or(0);
+                let bytes = value.to_le_bytes();
+                let size = a[2] as usize;
+                let data: Vec<u8> = (0..size)
+                    .map(|i| if i < 4 { bytes[i] } else { 0 })
+                    .collect();
+                e.mem.write(a[1], &data);
+                Ret::default()
+            };
+            let shared = std::rc::Rc::new(std::cell::RefCell::new(reader));
+            for callee in [0x0085_79e0, 0x0048_4d00, 0x0048_4d40] {
+                let shared = shared.clone();
+                e.register_double(callee, move |e, a| (shared.borrow_mut())(e, a));
+            }
+            let this = slots_object(e, 0xc8, 0x7600_0000);
+            vec![this, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
