@@ -45,7 +45,6 @@ fn audio_marker_data_load() {
         0x0058_9600,
         extra_data::audio_marker::load(u32, u32) -> bool
     ))
-    .family(&extra_data::EXTRA_DATA)
     .local_at(GET_CHUNK_WORD, 1, 4)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]), Input::Flag])
     .setup(|e, case| {
@@ -91,7 +90,6 @@ fn audio_marker_data_copy() {
         0x0058_9770,
         extra_data::audio_marker::copy(u32, u32)
     ))
-    .family(&extra_data::EXTRA_DATA)
     .inputs(&[
         Input::Of(&[0, 0x7f80_0001, 0x3f80_0000, 0xffc0_0001]),
         Input::Of(&[0, 1, 0xff]),
@@ -137,7 +135,6 @@ fn audio_marker_data_compare() {
         0x0058_97c0,
         extra_data::audio_marker::compare(u32, u32) -> bool
     ))
-    .family(&extra_data::EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
     .setup(|e, case| {
         let mut slots = vec![0u32; 0x10 / 4];
@@ -170,7 +167,6 @@ fn audio_buoy_marker_data_load() {
         0x0058_9890,
         extra_data::audio_marker::buoy_load(u32, u32) -> bool
     ))
-    .family(&extra_data::EXTRA_DATA)
     .inputs(&[Input::Of(&[CHUNK_MMRK, CHUNK_FULL, 0]), Input::Flag])
     .setup(|e, case| {
         e.register(GET_TES_CHUNK, |e, a| ret(e.mem.u32(a[0])));
