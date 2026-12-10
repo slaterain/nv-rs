@@ -41,7 +41,7 @@ pub fn script_variable_load(e: &mut Engine, this: Ptr, file: Ptr) {
     }
     e.call(FILE_GET_CHUNK_DATA, &args![file, this, SCRIPT_LOCAL_SIZE]);
     if e.call(FILE_SWAP_FLAG, &args![file]).bool() {
-        fn_005e2870(e, this);
+        e.call(0x005e_2870, &args![this]);
     }
 }
 

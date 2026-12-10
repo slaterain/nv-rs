@@ -21,7 +21,7 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
-use engine_typed::scripts::{self, expression, numbers, value};
+use engine_typed::scripts::{self, expression, numbers, run_manager, value};
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
 /// CRT's SSE2 switch.
@@ -1320,4 +1320,175 @@ fn real_scda_expressions() {
     .run()
     .assert_same();
     eprintln!("{count} real expressions compared");
+}
+
+// ---- The run manager's small members -----------------------------------------------------------
+
+/// The file reader's swap of four and eight bytes, in place.
+fn swap_doubles(e: &mut Engine) {
+    e.register(0x0040_1080, |e, a| {
+        let word = e.mem.u32(a[0]);
+        e.mem.set_u32(a[0], word.swap_bytes());
+        Ret::default()
+    });
+    e.register(0x0047_17f0, |e, a| {
+        let low = e.mem.u32(a[0]).swap_bytes();
+        let high = e.mem.u32(a[0] + 4).swap_bytes();
+        e.mem.set_u32(a[0], high);
+        e.mem.set_u32(a[0] + 4, low);
+        Ret::default()
+    });
+}
+
+#[test]
+fn scripts_profiler_timer_adds_seconds() {
+    Diff::new(entry!(
+        0x005e_1140,
+        run_manager::profiler_add_seconds(Ptr<_>, f32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word, Input::F32])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x40);
+        e.mem.set_u32(this + 0x34, case.word(0));
+        vec![this, case.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_console_echo_reads_the_thread_byte() {
+    Diff::new(entry!(0x005e_23f0, run_manager::console_echo() -> u8))
+        .family(&scripts::SCRIPTS)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let tls = e.tls();
+            e.mem.set_u32(tls + 0x268, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_runner_reports_an_error() {
+    Diff::new(entry!(
+        0x005e_2410,
+        run_manager::report_error(Ptr<_>, Ptr<_>, u32, run_manager::VarArgs)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x20);
+        let script = e.mem.alloc(0x60);
+        e.mem.set_u32(script + 0x18 + 8, 0x40);
+        let tls = e.tls();
+        e.mem.set_u8(tls + 0x268, case.word(0) as u8);
+        let echo = case.word(1);
+        e.register_double(0x0040_7000, move |e, a| {
+            e.mem.set_u32(a[0], echo);
+            Ret::default()
+        });
+        e.register(0x0046_4f30, |_, a| a[0].into_ret());
+        e.register(0x0070_3c00, |_, _| Ret::default());
+        e.register(0x005b_5e40, |_, _| Ret::default());
+        let arguments = match case.word(2) {
+            0 => vec![],
+            1 => vec![0x1111],
+            _ => vec![0x2222, 0x3333],
+        };
+        let mut words = vec![this, script, 0x0103_0000];
+        words.extend(arguments);
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_runner_stores_an_error_code() {
+    Diff::new(entry!(
+        0x005e_24b0,
+        run_manager::set_error_code(Ptr<_>, u32, u32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this + 0x18, 0xaaaa_aaaa);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_manager_clear_frees_the_runner() {
+    Diff::new(entry!(0x005e_2550, run_manager::manager_clear(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(8);
+            if case.word(0) != 0 {
+                let runner = e.mem.alloc(0x10);
+                e.mem.set_u32(this, runner);
+            }
+            e.mem.set_u32(this + 4, 0x1234);
+            e.register(0x0040_1030, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_script_variable_swaps_its_words() {
+    Diff::new(entry!(
+        0x005e_2870,
+        run_manager::swap_script_variable(Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        swap_doubles(e);
+        let this = e.mem.alloc(0x20);
+        e.mem.set_u32(this, case.word(0));
+        e.mem
+            .set_u64(this + 8, u64::from(case.word(0)) << 32 | 0x1234);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_script_variable_load_reads_slsd() {
+    Diff::new(entry!(
+        0x005e_2a20,
+        run_manager::script_variable_load(Ptr<_>, Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        swap_doubles(e);
+        let this = e.mem.alloc(0x20);
+        let file = if case.word(0) == 0 { 0 } else { e.mem.alloc(8) };
+        if file != 0 {
+            // 1, 2: the SLSD chunk (swapping or not); 3: another chunk.
+            let chunk = if case.word(0) == 3 {
+                0x4d41_4e43
+            } else {
+                0x4453_4c53
+            };
+            e.mem.set_u32(file, chunk);
+            e.mem.set_u32(file + 4, u32::from(case.word(0) == 2));
+        }
+        e.register(0x0047_26b0, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0047_2890, |_, _| Ret::default());
+        e.register(0x0040_1680, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        vec![this, file]
+    })
+    .run()
+    .assert_same();
 }

@@ -36,6 +36,7 @@ use engine_core::{entry, AbiFn};
 pub mod expression;
 pub mod numbers;
 pub mod run;
+pub mod run_manager;
 pub mod value;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -96,5 +97,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005a_9290, run::set_variable(Ptr, u32, f64)),
         entry!(0x005a_90b0, run::find_action(Ptr, u32, bool) -> Ptr),
         entry!(0x005a_8e20, run::set_locals_action_flag(Ptr, u32, u32) -> bool),
+        entry!(0x005e_1140, run_manager::profiler_add_seconds(Ptr, f32)),
+        entry!(0x005e_23f0, run_manager::console_echo() -> u8),
+        entry!(
+            0x005e_2410,
+            run_manager::report_error(Ptr, Ptr, u32, run_manager::VarArgs)
+        ),
+        entry!(0x005e_24b0, run_manager::set_error_code(Ptr, u32, u32)),
+        entry!(0x005e_2550, run_manager::manager_clear(Ptr)),
+        entry!(0x005e_2870, run_manager::swap_script_variable(Ptr)),
+        entry!(0x005e_2a20, run_manager::script_variable_load(Ptr, Ptr)),
     ]
 }
