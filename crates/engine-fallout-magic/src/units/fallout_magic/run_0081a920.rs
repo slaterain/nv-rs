@@ -129,7 +129,8 @@ pub fn fn_0081a960(e: &mut Engine, this: Ptr, first: u32, second: u32) -> bool {
         0
     } else {
         let next = e.mem.u32(base + TARGET_LIST);
-        fn_0081aa80(e, Ptr::new(block), key, value, next).addr()
+        e.call(0x0081_aa80, &args![Ptr::<()>::new(block), key, value, next])
+            .u32()
     };
     e.mem.set_u32(base + TARGET_LIST, head);
     true

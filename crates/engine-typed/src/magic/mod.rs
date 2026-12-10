@@ -24,15 +24,23 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
 
+pub mod active_effect;
 pub mod alchemy_item;
+pub mod arrays;
 pub mod effect_archetype;
+pub mod effect_classes;
 pub mod effect_item_list;
 pub mod effect_setting;
 pub mod effect_setting_collection;
 pub mod enchantment_item;
+pub mod fog_projectile;
+pub mod hit_effects;
 pub mod ingredient_item;
 pub mod magic_target;
 pub mod magic_target_adding;
+pub mod magic_target_base;
+pub mod projectiles;
+pub mod telekinesis;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(51);
@@ -51,13 +59,21 @@ pub static MAGIC: Family = Family {
 /// The family's functions, by exe address: each file's list.
 fn funcs() -> Vec<(u32, AbiFn)> {
     let mut all = alchemy_item::funcs();
+    all.extend(active_effect::funcs());
+    all.extend(arrays::funcs());
     all.extend(effect_archetype::funcs());
+    all.extend(effect_classes::funcs());
     all.extend(effect_item_list::funcs());
     all.extend(effect_setting::funcs());
     all.extend(effect_setting_collection::funcs());
     all.extend(enchantment_item::funcs());
+    all.extend(fog_projectile::funcs());
+    all.extend(hit_effects::funcs());
     all.extend(ingredient_item::funcs());
     all.extend(magic_target::funcs());
     all.extend(magic_target_adding::funcs());
+    all.extend(magic_target_base::funcs());
+    all.extend(projectiles::funcs());
+    all.extend(telekinesis::funcs());
     all
 }

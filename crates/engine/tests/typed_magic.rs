@@ -62,3 +62,27 @@ mod enchantments;
 // The magic targets' active effects.
 #[path = "typed_magic/magic_target.rs"]
 mod magic_target;
+// The active effects' constructor, destructor and flags.
+#[path = "typed_magic/active_effect.rs"]
+mod active_effect;
+// The effect classes' constructors, factories and destructors.
+#[path = "typed_magic/effect_units.rs"]
+mod effect_units;
+// The magic target's base.
+#[path = "typed_magic/magic_target_base.rs"]
+mod magic_target_base;
+// The arrays of 4-byte elements.
+#[path = "typed_magic/arrays.rs"]
+mod arrays;
+// The projectiles.
+#[path = "typed_magic/projectiles.rs"]
+mod projectiles;
+// The magic fog projectile.
+#[path = "typed_magic/fog_projectile.rs"]
+mod fog_projectile;
+// The magic hit effects.
+#[path = "typed_magic/hit_effects.rs"]
+mod hit_effects;
+// The telekinesis listener and the Havok array headers.
+#[path = "typed_magic/telekinesis.rs"]
+mod telekinesis;
