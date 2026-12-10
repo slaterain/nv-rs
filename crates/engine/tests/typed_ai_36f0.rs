@@ -477,7 +477,7 @@ fn grenade_update() {
     const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
     const CHECK_EXPLOSION: u32 = 0x009c_3190;
     Diff::new(entry!(0x009b_41b0, run_009b36f0::grenade_update(Ptr, f32)))
-        .goes_by_address(&[IS_DISABLED, PROJECTILE_FORM])
+        .goes_by_address(&[IS_DISABLED, PROJECTILE_FORM, 0x009b_4440])
         .inputs(&[Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             constants(e);
@@ -556,7 +556,13 @@ fn grenade_impact() {
         0x009b_4460,
         run_009b36f0::grenade_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool
     ))
-    .goes_by_address(&[ARRAY_COUNT, NODE_ITEM, LIST_IS_EMPTY])
+    .goes_by_address(&[
+        ARRAY_COUNT,
+        NODE_ITEM,
+        LIST_IS_EMPTY,
+        0x009b_4670,
+        0x009b_4740,
+    ])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         constants(e);
@@ -785,7 +791,7 @@ fn ray_test() {
     const NODE_ITEM: u32 = 0x0068_15c0;
     const ARRAY_COUNT: u32 = 0x0044_ddc0;
     Diff::new(entry!(0x009b_36f0, run_009b36f0::ray_test(Ptr) -> bool))
-        .goes_by_address(&[NODE_ITEM, ARRAY_COUNT, 0x0055_9450])
+        .goes_by_address(&[NODE_ITEM, ARRAY_COUNT, 0x0055_9450, 0x009b_3cb0])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             constants(e);

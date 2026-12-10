@@ -282,7 +282,13 @@ fn impact_dispatch() {
         0x009b_abe0,
         run_009ba550::impact_dispatch(Ptr<MissileProjectile>)
     ))
-    .goes_by_address(&[LIST_NEXT, LIST_IS_EMPTY, NODE_ITEM, 0x009b_a660])
+    .goes_by_address(&[
+        LIST_NEXT,
+        LIST_IS_EMPTY,
+        NODE_ITEM,
+        0x009b_a660,
+        0x009b_90b0,
+    ])
     .inputs(&[Input::Of(&[0, 1, 3, 4])])
     .setup(|e, case| {
         let state = case.word(0);
@@ -375,10 +381,17 @@ fn impact_handling() {
         0x009b_a660,
         run_009ba550::impact_handling(Ptr<MissileProjectile>)
     ))
-    .goes_by_address(&[LIST_IS_EMPTY, HOLDER_GET, SELF_GETTER])
-    .inputs(&[Input::Of(&[0, 1])])
+    .goes_by_address(&[
+        LIST_IS_EMPTY,
+        HOLDER_GET,
+        SELF_GETTER,
+        0x009b_7cb0,
+        0x009b_8c90,
+    ])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
-        let missing_target = case.word(0) != 0;
+        let missing_target = case.word(0) == 1;
+        let motion = if case.word(0) == 2 { 4 } else { 5 };
         e.map(STICK_VALUE, 8);
         e.map(STICK_TIME, 8);
         e.map(IMPACT_QUERY_OBJECT, 8);
@@ -413,7 +426,7 @@ fn impact_handling() {
         e.register(0x0045_bb20, |_, _| ret(0x22));
         e.register(0x0043_9e90, |_, _| ret(0x33));
         e.register(0x009b_8c90, |_, _| Ret::default());
-        e.register(0x0051_7630, |_, _| ret(5));
+        e.register_double(0x0051_7630, move |_, _| ret(motion));
         e.register_double(0x0046_1130, |_, a| ret(0x1000 + a[0]));
         e.register(0x009b_7cb0, |_, _| ret(0x66));
         let transform = e.mem.alloc(0x34);

@@ -25,6 +25,8 @@ use engine_core::x87::{
 };
 use engine_core::{args, typed_call, Engine};
 
+use super::FAMILY;
+
 /// `009c52f0` (named `Projectile::LoadGame` in the engine map): the base body the wrapper
 /// forwards to; `thiscall`, `this` plus one stack word (`RET 4`).
 const PROJECTILE_LOAD_GAME_BASE: u32 = 0x009c_52f0;
@@ -442,10 +444,10 @@ pub fn ray_test(e: &mut Engine, this: Ptr) -> bool {
                 e.call(FILTER_SET_GROUP, &args![filter, key]);
             }
         }
-        if e.call(0x009b_3cb0, &args![this]).u32() != 0 {
-            let ignored = e.call(0x009b_3cb0, &args![this]).u32();
+        if typed_call!(FAMILY, 0x009b_3cb0, ignored_object(e, this)) != 0 {
+            let ignored = typed_call!(FAMILY, 0x009b_3cb0, ignored_object(e, this));
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, ignored)) != 0 {
-                let ignored = e.call(0x009b_3cb0, &args![this]).u32();
+                let ignored = typed_call!(FAMILY, 0x009b_3cb0, ignored_object(e, this));
                 let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, ignored));
                 e.call(RAY_SET_IGNORED, &args![ray, count]);
             }
@@ -635,7 +637,11 @@ pub fn particle_size(e: &mut Engine, node: u32) -> f32 {
     let mut index = 0u32;
     while index < e.call(CHILD_COUNT, &args![children]).u32() {
         let child = e.call(CHILD_AT, &args![children, index]).u32();
-        let child_size = x87_store32(f64::from(e.call(0x009b_3da0, &args![child]).f32()));
+        let child_size = x87_store32(f64::from(typed_call!(
+            FAMILY,
+            0x009b_3da0,
+            particle_size(e, child)
+        )));
         // `FCOMPP` of the size against the child's, `TEST AH,0x5; JP`: taken when C0
         // alone is set (the size is below).
         if x87_load32(size) < x87_load32(child_size) {
@@ -843,10 +849,10 @@ pub fn grenade_update(e: &mut Engine, this: Ptr, time: f32) {
         }
     }
     if e.call(HAS_FLAG, &args![this, 0x400u32]).u8() != 0
-        && e.call(0x009b_4440, &args![this]).u32() != 0
+        && typed_call!(FAMILY, 0x009b_4440, attached_reference(e, this)) != 0
     {
         e.call(PROJECTILE_DETACH, &args![this]);
-        let attached = e.call(0x009b_4440, &args![this]).u32();
+        let attached = typed_call!(FAMILY, 0x009b_4440, attached_reference(e, this));
         let position = e.vcall(attached, 0x1f4, &[]).u32();
         e.call(SET_LOCATION_ON_REFERENCE, &args![this, position]);
     }
@@ -911,7 +917,11 @@ pub fn grenade_impact(
                         let f = x87_quiet_bits(factor);
                         e.call(VECTOR_SET, &args![vector, f, f, f, 0.0f32.to_bits()]);
                         let other = e.call(BODY_VECTOR, &args![body]).u32();
-                        e.call(0x009b_4670, &args![vector, other]);
+                        typed_call!(
+                            FAMILY,
+                            0x009b_4670,
+                            multiply_vector(e, Ptr::new(vector), other)
+                        );
                         e.call(BODY_SET_VECTOR, &args![body, vector]);
                     }
                 });
@@ -948,7 +958,7 @@ pub fn grenade_impact(
         let zero = f64::from_bits(e.mem.u64(ZERO));
         // `TEST AH,0x44; JP`: on only when C3 alone is set (equal to 0.0).
         if e.call(AGE, &args![this]).f64() == zero {
-            e.call(0x009b_4740, &args![this]);
+            typed_call!(FAMILY, 0x009b_4740, bounce(e, this));
             e.mem.set_u8(p + 0x90, 1);
         }
     }
