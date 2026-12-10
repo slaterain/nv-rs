@@ -36,6 +36,7 @@ use engine_core::{entry, AbiFn};
 pub mod condition;
 pub mod expression;
 pub mod numbers;
+pub mod quest;
 pub mod quest_records;
 pub mod quest_stages;
 pub mod run;
@@ -171,5 +172,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x0060_fdb0,
             quest_stages::stage_item_get_log_entry(Ptr, u32) -> u32
         ),
+        entry!(0x0060_caf0, quest::tes_quest_set_failed(Ptr, u8)),
+        entry!(0x0060_cba0, quest::quest_init_item(Ptr)),
+        entry!(0x0060_cd00, quest::quest_set_data_bit_4(Ptr, u8)),
+        entry!(0x0060_cd60, quest::tes_quest_save(Ptr)),
+        entry!(0x0060_ce80, quest::quest_swap_delay(Ptr)),
+        entry!(0x0060_ceb0, quest::quest_load(Ptr, Ptr) -> bool),
+        entry!(0x0060_d490, quest::stage_item_set_log_entry(Ptr, u8)),
+        entry!(0x0060_d4b0, quest::stage_item_set_index(Ptr, u8)),
+        entry!(0x0060_d510, quest::tes_quest_set_stage_done(Ptr, u8) -> bool),
+        entry!(0x0060_d5e0, quest::quest_data_bit_3(Ptr) -> bool),
+        entry!(0x0060_d600, quest::tes_quest_stage_done_byte(Ptr, u8) -> u8),
+        entry!(0x0060_d670, quest::tes_quest_raise_current_stage(Ptr)),
+        entry!(0x0060_d700, quest::tes_quest_current_stage(Ptr) -> u8),
+        entry!(0x0060_f210, quest::quest_stage_construct(Ptr) -> Ptr),
+        entry!(0x0060_f320, quest::stage_init_items(Ptr, Ptr)),
+        entry!(0x0060_f440, quest::quest_stage_load_data(Ptr, Ptr)),
+        entry!(0x0060_f520, quest::quest_stage_item_construct(Ptr) -> Ptr),
+        entry!(0x0060_f4a0, quest::quest_stage_mark_done(Ptr, Ptr, u8)),
     ]
 }
