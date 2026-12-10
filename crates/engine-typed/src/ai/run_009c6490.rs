@@ -17,6 +17,8 @@ use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
+use super::FAMILY;
+
 /// `009c6ba0` (`thiscall`, no stack word; engine map `VATS::ClearData`).
 const CLEAR_DATA: u32 = 0x009c_6ba0;
 /// `0045cec0` (`thiscall`, no stack word): the member destructor run on +0x34.
@@ -161,7 +163,11 @@ pub fn contact_listener(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
         return;
     }
     let collidable_word = e.mem.u32(hit.wrapping_add(0x48));
-    let target = reference_of_collidable(e, collidable_word);
+    let target = typed_call!(
+        FAMILY,
+        0x009c_69e0,
+        reference_of_collidable(e, collidable_word)
+    );
     e.with_stack(0x580, |e, frame| {
         let base = frame.addr().wrapping_add(0x580);
         let at = |offset: u32| base.wrapping_sub(offset);
