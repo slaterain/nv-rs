@@ -70,6 +70,7 @@ pub mod lock_pick_menu;
 pub mod map_menu;
 pub mod map_menu_p2;
 pub mod map_menu_p3;
+pub mod menu_console;
 pub mod menu_manager;
 pub mod menu_manager_p2;
 pub mod player_name_entry_menu;
@@ -105,6 +106,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(item_list_box::funcs());
     all.extend(item_mod_menu::funcs());
     all.extend(lock_pick_menu::funcs());
+    all.extend(menu_console::funcs());
     all.extend(small_units::funcs());
     all.extend(stats_menu::funcs());
     all.extend(map_menu::funcs());

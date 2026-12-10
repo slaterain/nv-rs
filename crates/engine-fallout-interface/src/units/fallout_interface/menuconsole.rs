@@ -224,12 +224,12 @@ pub fn menu_console_instance(e: &mut Engine, create: u8) -> Ptr<MenuConsole> {
     }
     let memory = e.call(ALLOCATE, &args![0x914u32]).u32();
     let console = if memory != 0 {
-        fn_0071af10(e, Ptr::new(memory)).addr()
+        e.call(0x0071af10, &args![memory]).u32()
     } else {
         0
     };
     e.set_global(CONSOLE_INSTANCE, console);
-    menu_console_init(e, Ptr::new(console));
+    e.call(0x0071b0e0, &args![console]);
     Ptr::new(e.global::<u32>(CONSOLE_INSTANCE))
 }
 
@@ -517,7 +517,7 @@ pub fn fn_0071d620(e: &mut Engine, this: Ptr<MenuConsole>, state: i8) {
         let instance = e.call(DEBUG_TEXT_INSTANCE, &args![1u32]).u32();
         e.call(DEBUG_TEXT_DELETE_ALL, &args![instance]);
         let interface = e.call(INTERFACE_GETTER, &args![]).u32();
-        fn_0071d750(e, Ptr::new(interface));
+        e.call(0x0071d750, &args![interface]);
     }
 }
 
@@ -1434,12 +1434,12 @@ fn idle_run_command(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, interface:
     }
     if starts_with_b(e, ebp, NEW_FONTS_COMMAND, 9) {
         let fonts = e.call(FONT_ARRAY_GETTER, &args![]).u32();
-        fn_0071d010(e, Ptr::new(fonts), 1);
+        e.call(0x0071d010, &args![fonts, 1u32]);
         return;
     }
     if starts_with_b(e, ebp, OLD_FONTS_COMMAND, 9) {
         let fonts = e.call(FONT_ARRAY_GETTER, &args![]).u32();
-        fn_0071d010(e, Ptr::new(fonts), 0);
+        e.call(0x0071d010, &args![fonts, 0u32]);
         return;
     }
     if starts_with_b(e, ebp, ISO_COMMAND, 3) {

@@ -218,6 +218,7 @@ const CALLEES: &[u32] = &[
     0x005a_3370,
     0x005a_5e70,
     0x005a_e3d0,
+    0x005a_ea50,
     0x005b_5e40,
     0x005c_5420,
     0x005c_bb70,
@@ -12612,6 +12613,71 @@ fn repair_menu_reset_menu_diff() {
         interface::repair_menu::repair_menu_reset_menu()
     ))
     .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The debug console ----
+
+#[test]
+fn menu_console_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_af10,
+        interface::menu_console::fn_0071af10(
+            Ptr<interface::menu_console::MenuConsole>,
+        ) -> Ptr<interface::menu_console::MenuConsole>
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The font setting: 0, so the font array's element index stays in the array.
+        e.mem.set_u32(0x011d_8d3c, 0);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_init_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_b0e0,
+        interface::menu_console::menu_console_init(Ptr<interface::menu_console::MenuConsole>)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_instance_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_b160,
+        interface::menu_console::menu_console_instance(u8) -> Ptr
+    ))
+    .in_arena_and(&[Arg::Byte], CALLEES, &[], &[0], |e, _| {
+        // The font setting: 0, so the font array's element index stays in the array.
+        e.mem.set_u32(0x011d_8d3c, 0);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d010_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d010,
+        interface::menu_console::fn_0071d010(Ptr, u8)
+    ))
+    .in_arena(&[Arg::Object, Arg::Byte], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d750_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d750,
+        interface::menu_console::fn_0071d750(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
     .run()
     .assert_same();
 }
