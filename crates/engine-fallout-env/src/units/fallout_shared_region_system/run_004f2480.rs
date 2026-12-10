@@ -127,7 +127,7 @@ pub fn fn_004f2620(e: &mut Engine, this: Ptr, flag: u8) {
 /// (`GetWorldLocation` with 1, `GetCell`, `GetRegionList`, +4).
 pub fn fn_004f2640(e: &mut Engine, form: u32) -> bool {
     let player = e.global::<u32>(PLAYER);
-    let regions = fn_004f2770(e, Ptr::new(player));
+    let regions = e.call(0x004f_2770, &args![player]).u32();
     let mut node = if regions == 0 {
         0
     } else {

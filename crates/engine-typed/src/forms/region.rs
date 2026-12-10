@@ -1,6 +1,7 @@
 use super::actor_base_data::{node_item, node_next as next_node};
 use super::FAMILY;
-use crate::{crt, draw_f, extra_data, magic, pathing, scene};
+use crate::native::{self, Real};
+use crate::{ai, crt, draw_f, extra_data, magic, pathing, scene};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -123,6 +124,309 @@ const HEADER_SIZE: u32 = 8;
 const HEADER_PRIORITY_BYTE: u32 = 5;
 const DATA_CHUNK: u32 = 0x5441_4452;
 const WEATHER_CHUNK: u32 = 0x5457_4452;
+const PLAYER_REGION_LIST: u32 = 0x764;
+const WORLD_SPACE: u32 = 0x20;
+const TES: u32 = 0x011c_3f2c;
+const REGION_TEST: u32 = 0x0054_9580;
+const TES_TEST: u32 = 0x0048_2f20;
+const WORLD_SPACE_SET: u32 = 0x0058_6280;
+const WARNING_COUNT: u32 = 0x0046_e8a0;
+const DISABLE_WARNINGS: u32 = 0x0043_b2b0;
+const LOAD_WEATHER: u32 = 0x0058_2940;
+const FORM_TEXT_SLOT: u32 = 0x130;
+const WARNING: u32 = 0x005b_5e40;
+const WEATHER_WARNING: u32 = 0x0102_3e40;
+const MINUS_ONE: u32 = 0x0101_2054;
+const POINT_SIZE: u32 = 8;
+const POINT_LIST_CLEAR: u32 = 0x004f_7dd0;
+const POINT_LIST_ARRAY: u32 = 8;
+const POINT_LIST_MIN: u32 = 0x10;
+const POINT_LIST_MAX: u32 = 0x18;
+const POINT_LIST_RANGE: u32 = 0x20;
+const POINT_LIST_COUNT: u32 = 0x24;
+const BOUND_MIN: u32 = 0x0101_6970;
+const BOUND_MAX: u32 = 0x0101_5f5c;
+const UNITIZE_GET_LENGTH: u32 = 0x0045_7910;
+const VECTOR_SIZE: u32 = 12;
+const GRASS_DATA_SIZE: u32 = 12;
+
+// Typed from 004f2770
+pub fn player_region_list(_e: &mut Engine, this: Ptr) -> u32 {
+    this.addr().wrapping_add(PLAYER_REGION_LIST)
+}
+
+// Typed from 004f1260
+pub fn set_world_space(e: &mut Engine, this: Ptr, world: u32) {
+    e.mem.set_u32(this.addr().wrapping_add(WORLD_SPACE), world);
+    if e.mem.u32(this.addr().wrapping_add(WORLD_SPACE)) == 0
+        || !e.call(REGION_TEST, &args![this]).bool()
+    {
+        return;
+    }
+    let tes = e.global::<u32>(TES);
+    if !e.call(TES_TEST, &args![tes]).bool() {
+        let world = e.mem.u32(this.addr().wrapping_add(WORLD_SPACE));
+        e.call(WORLD_SPACE_SET, &args![world, 1u32]);
+    }
+}
+
+// Typed from 004f16c0
+pub fn copy_construct_grass_data(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    typed_call!(FAMILY, 0x004f_1460, copy_construct_data(e, this, source));
+    e.mem.set_u32(this.addr(), GRASS_VTABLE);
+    let source_list = Ptr::new(e.mem.u32(source.addr().wrapping_add(DATA_LIST)));
+    let copy = typed_call!(
+        FAMILY,
+        0x004f_6060,
+        copy_grass_list(e, source_list, Ptr::NULL)
+    );
+    e.mem
+        .set_u32(this.addr().wrapping_add(DATA_LIST), copy.addr());
+    this
+}
+
+// Typed from 004f1b60
+pub fn copy_grass_data(e: &mut Engine, this: Ptr) -> Ptr {
+    let block = allocate(e, GRASS_DATA_SIZE);
+    if block.is_null() {
+        return block;
+    }
+    typed_call!(
+        FAMILY,
+        0x004f_16c0,
+        copy_construct_grass_data(e, block, this)
+    )
+}
+
+// Typed from 004f51f0
+pub fn load_weather_data(e: &mut Engine, this: Ptr, file: Ptr, form: Ptr) {
+    let before = e.call(WARNING_COUNT, &args![]).i32();
+    e.call(DISABLE_WARNINGS, &args![1u32]);
+    e.call(LOAD_WEATHER, &args![this.byte_add(DATA_LIST), file, form]);
+    e.call(DISABLE_WARNINGS, &args![0u32]);
+    let after = e.call(WARNING_COUNT, &args![]).i32();
+    if after > before && !form.is_null() {
+        let text = e.vcall(form.addr(), FORM_TEXT_SLOT, &args![]).u32();
+        e.call(WARNING, &args![WEATHER_WARNING, text]);
+    }
+}
+
+// Typed from 004f6e60
+pub fn contains_form(e: &mut Engine, this: Ptr, form: u32, all: u8, typed: u8) -> bool {
+    if form == 0 {
+        return false;
+    }
+    let held = e.with_stack(SECOND_WORD, |e, slot| {
+        e.mem.set_u32(slot.addr(), form);
+        e.call(LIST_CONTAINS, &args![this.byte_add(LIST_HEAD), slot])
+            .bool()
+    });
+    if held {
+        return true;
+    }
+    if all == 0 && typed == 0 {
+        return false;
+    }
+    let mut node = if this.is_null() {
+        0
+    } else {
+        this.addr().wrapping_add(LIST_HEAD)
+    };
+    while node != 0 && node_item(e, node) != 0 {
+        let search = all != 0
+            || (typed != 0 && {
+                let item = node_item(e, node);
+                e.vcall(item, GET_OBJECT_SLOT, &args![]).u32() != 0 && {
+                    let item = Ptr::new(node_item(e, node));
+                    typed_call!(FAMILY, 0x004f_6f70, grass_has_list_form(e, item))
+                }
+            });
+        if search {
+            let item = Ptr::new(node_item(e, node));
+            let nested = typed_call!(ai::FAMILY, 0x005f_36f0, ai::movement::word_at_34(e, item));
+            if typed_call!(
+                FAMILY,
+                0x004f_6e60,
+                contains_form(e, Ptr::new(nested), form, all, typed)
+            ) {
+                return true;
+            }
+        }
+        node = next_node(e, node);
+    }
+    false
+}
+
+// Typed from 004f61d0
+pub fn blend_grass_list(e: &mut Engine, this: Ptr, weight: f32, source: Ptr, other_weight: f32) {
+    let normalize = |value: f32| {
+        if value > 1.0 {
+            let divided = if native::float_precision() {
+                f64::from(value / 100.0)
+            } else {
+                f64::from(value) / 100.0
+            };
+            native::to_float(divided)
+        } else {
+            value
+        }
+    };
+    let weight = normalize(weight);
+    let other_weight = normalize(other_weight);
+    if source.is_null() || weight < 0.0 || weight > 1.0 || other_weight < 0.0 || other_weight > 1.0
+    {
+        return;
+    }
+    let mut node = source.addr().wrapping_add(LIST_HEAD);
+    while node != 0 && node_item(e, node) != 0 {
+        let item = node_item(e, node);
+        if e.vcall(item, GET_OBJECT_SLOT, &args![]).u32() != 0 {
+            let item = node_item(e, node);
+            let copy = e.vcall(item, COPY_SLOT, &args![0u32]).u32();
+            typed_call!(FAMILY, 0x004f_5e80, add_grass(e, this, copy));
+        }
+        node = next_node(e, node);
+    }
+}
+
+// Typed from 004f7130
+pub fn copy_point(e: &mut Engine, this: Ptr, target: Ptr) -> Ptr {
+    let target = if target.is_null() {
+        let block = allocate(e, POINT_SIZE);
+        if block.is_null() {
+            block
+        } else {
+            typed_call!(FAMILY, 0x004f_6fc0, construct_point(e, block))
+        }
+    } else {
+        target
+    };
+    let x = point_coordinate(e, this, false);
+    e.call(SET_X, &args![target, x]);
+    let y = f32::from_bits(point_coordinate(e, this, true));
+    typed_call!(FAMILY, 0x004f_5d90, set_second_float(e, target, y));
+    target
+}
+
+fn squared_distance<R: Real>(e: &mut Engine, this: Ptr, other: Ptr) -> f32 {
+    if other.is_null() {
+        return f32::from_bits(x87_quiet_bits(e.global::<u32>(MINUS_ONE)));
+    }
+    let dx = R::load(point_coordinate(e, this, false)) - R::load(point_coordinate(e, other, false));
+    let dx = R::load(dx.store());
+    let dy = R::load(point_coordinate(e, this, true)) - R::load(point_coordinate(e, other, true));
+    let dy = R::load(dy.store());
+    f32::from_bits((dx * dx + dy * dy).store())
+}
+
+// Typed from 004f7230
+pub fn point_distance_squared(e: &mut Engine, this: Ptr, other: Ptr) -> f32 {
+    if native::float_precision() {
+        squared_distance::<f32>(e, this, other)
+    } else {
+        squared_distance::<f64>(e, this, other)
+    }
+}
+
+// Typed from 004f71f0
+pub fn point_distance(e: &mut Engine, this: Ptr, other: Ptr) -> f64 {
+    if other.is_null() {
+        return f64::from(f32::from_bits(x87_quiet_bits(e.global::<u32>(MINUS_ONE))));
+    }
+    let squared = typed_call!(FAMILY, 0x004f_7230, point_distance_squared(e, this, other));
+    f64::from(typed_call!(
+        pathing::FAMILY,
+        0x0040_19d0,
+        pathing::point::root_rounded(e, squared)
+    ))
+}
+
+fn line_x<R: Real>(e: &mut Engine, first: Ptr, second: Ptr, y: f32) -> f32 {
+    if first.is_null() || second.is_null() {
+        return 0.0;
+    }
+    let x1 = R::load(point_coordinate(e, second, false));
+    let y1 = R::load(point_coordinate(e, second, true));
+    let drop = y1 - R::load(y.to_bits());
+    let dx = R::load(point_coordinate(e, first, false)) - x1;
+    let dy = R::load(point_coordinate(e, first, true)) - y1;
+    f32::from_bits((x1 - (dx / dy) * drop).store())
+}
+
+// Typed from 004f72a0
+pub fn line_x_at_y(e: &mut Engine, first: Ptr, second: Ptr, y: f32) -> f32 {
+    if native::float_precision() {
+        line_x::<f32>(e, first, second, y)
+    } else {
+        line_x::<f64>(e, first, second, y)
+    }
+}
+
+// Typed from 004f7680
+pub fn construct_point_list(e: &mut Engine, this: Ptr, kind: u8) -> Ptr {
+    e.call(LIST_CONSTRUCT, &args![this]);
+    for offset in [POINT_LIST_MIN, POINT_LIST_MAX] {
+        typed_call!(
+            leaf::FAMILY,
+            0x0068_15c0,
+            leaf::same_word(e, this.byte_add(offset))
+        );
+    }
+    e.mem.set_u8(this.addr().wrapping_add(OWNS_ITEMS), kind);
+    e.mem
+        .set_u32(this.addr().wrapping_add(POINT_LIST_RANGE), 0x400);
+    e.mem.set_u32(this.addr().wrapping_add(POINT_LIST_COUNT), 0);
+    for (offset, constant) in [
+        (POINT_LIST_MIN + SECOND_WORD, BOUND_MIN),
+        (POINT_LIST_MIN, BOUND_MIN),
+        (POINT_LIST_MAX + SECOND_WORD, BOUND_MAX),
+        (POINT_LIST_MAX, BOUND_MAX),
+    ] {
+        let value = x87_quiet_bits(e.global::<u32>(constant));
+        e.mem.set_u32(this.addr().wrapping_add(offset), value);
+    }
+    e.mem.set_u32(this.addr().wrapping_add(POINT_LIST_ARRAY), 0);
+    this
+}
+
+// Typed from 004f7740
+pub fn destruct_point_list(e: &mut Engine, this: Ptr) {
+    e.call(POINT_LIST_CLEAR, &args![this]);
+    let array = e.mem.u32(this.addr().wrapping_add(POINT_LIST_ARRAY));
+    if array != 0 {
+        finish_delete(e, Ptr::new(array), DELETE_FLAG);
+    }
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, this)
+    );
+}
+
+// Typed from 004f6e40
+pub fn float_acos(e: &mut Engine, value: f32) -> f32 {
+    let value = f64::from(f32::from_bits(x87_quiet_bits(value.to_bits())));
+    let result = typed_call!(crt::FAMILY, 0x00ec_a190, crt::math_a::acos(e, value));
+    native::to_float(result)
+}
+
+// Typed from 004f6e00
+pub fn vector_angle(e: &mut Engine, x: f32, y: f32, z: f32) -> f32 {
+    e.with_stack(VECTOR_SIZE, |e, point| {
+        for (offset, value) in [(0, x), (SECOND_WORD, y), (POINT_SIZE, z)] {
+            e.mem
+                .set_u32(point.addr().wrapping_add(offset), value.to_bits());
+        }
+        let length = native::to_float(e.call(UNITIZE_GET_LENGTH, &args![point]).f64());
+        let unit_z = f32::from_bits(e.mem.u32(point.addr().wrapping_add(POINT_SIZE)));
+        let ratio = if native::float_precision() {
+            unit_z / length
+        } else {
+            native::to_float(f64::from(unit_z) / f64::from(length))
+        };
+        typed_call!(FAMILY, 0x004f_6e40, float_acos(e, ratio))
+    })
+}
 
 fn discard_region_pairs(e: &mut Engine) {
     for pair in 0..REGION_PAIR_COUNT {

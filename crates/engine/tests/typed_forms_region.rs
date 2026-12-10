@@ -2,7 +2,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::forms::{region, FORMS};
-use engine_typed::{crt, dispatch, draw_f, extra_data, magic, pathing, scene};
+use engine_typed::{ai, crt, dispatch, draw_f, extra_data, magic, pathing, scene};
 
 #[path = "rtti/records.rs"]
 mod rtti_records;
@@ -99,6 +99,350 @@ const MANAGER_REALLOC: u32 = 0x00aa_4150;
 const MEMORY_MANAGER: u32 = 0x0040_1020;
 const SAVE_SWAPS: u32 = 0x0040_1500;
 const SWAP_CHUNK_HEADER: u32 = 0x0041_41e0;
+
+#[test]
+fn player_region_list_is_embedded_and_world_change_notifies_only_active_worlds() {
+    record_diff(entry!(0x004f_2770, region::player_region_list(Ptr) -> u32))
+        .inputs(&[Input::Of(&[0, 0x1234_5678, u32::MAX])])
+        .run()
+        .assert_same();
+    record_diff(entry!(0x004f_1260, region::set_world_space(Ptr, u32)))
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            const TES: u32 = 0x011c_3f2c;
+            e.map(TES, WORD_SIZE);
+            e.set_global(TES, 0x1234_5678u32);
+            let active = case.word(1);
+            let testing = case.word(2);
+            e.register_double(0x0054_9580, move |_, _| active.into_ret());
+            e.register_double(0x0048_2f20, move |_, _| testing.into_ret());
+            e.register(0x0058_6280, |_, _| Ret::default());
+            vec![dirty_region(e, 0x24), case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grass_data_copy_preserves_header_and_deep_copies_owned_lists() {
+    for function in [
+        entry!(0x004f_16c0, region::copy_construct_grass_data(Ptr, Ptr) -> Ptr),
+        entry!(0x004f_1b60, region::copy_grass_data(Ptr) -> Ptr),
+    ] {
+        record_diff(function)
+            .inputs(&[Input::Of(NODE_COUNTS), Input::Of(&[0, 1, 2])])
+            .setup(move |e, case| {
+                install_region_lists(e, if case.word(1) == 2 { 1 } else { 0 });
+                let source = dirty_region(e, RECORD_SIZE);
+                let list = dirty_region(e, RECORD_SIZE);
+                region_list(e, list + WORD_SIZE, case.word(0));
+                e.mem.set_u8(list + LIST_OWNS, u8::from(case.word(1) != 0));
+                e.mem.set_u32(source + DATA_OVERRIDE, 0xa735_91fe);
+                e.mem.set_u32(source + MEMBER, list);
+                if function.0 == 0x004f_16c0 {
+                    vec![dirty_region(e, RECORD_SIZE), source]
+                } else {
+                    vec![source]
+                }
+            })
+            .expect_stops(move |case| {
+                function.0 == 0x004f_16c0 && case.word(0) != 0 && case.word(1) == 2
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn weather_load_restores_warnings_and_reports_only_signed_count_growth_with_a_form() {
+    record_diff(entry!(
+        0x004f_51f0,
+        region::load_weather_data(Ptr, Ptr, Ptr)
+    ))
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let (before, after) = match case.word(1) {
+            0 => (7i32, 7i32),
+            1 => (7, 8),
+            2 => (7, 6),
+            _ => (i32::MAX, i32::MIN),
+        };
+        let mut first = true;
+        e.register_double(0x0046_e8a0, move |_, _| {
+            let count = if first { before } else { after };
+            first = false;
+            count.into_ret()
+        });
+        for at in [0x0043_b2b0, 0x0058_2940, 0x005b_5e40] {
+            e.register(at, |_, _| Ret::default());
+        }
+        e.put_vtable(TEST_VTABLE, &[VIRTUAL_NAME]);
+        e.mem.set_u32(TEST_VTABLE + 0x130, VIRTUAL_NAME);
+        e.register(VIRTUAL_NAME, |_, _| 0x1234_5678u32.into_ret());
+        let form = dirty_region(e, RECORD_SIZE);
+        e.mem.set_u32(form, TEST_VTABLE);
+        vec![
+            dirty_region(e, RECORD_SIZE),
+            0x2345_6789,
+            if case.word(0) == 0 { 0 } else { form },
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+fn nested_grass_fixture(e: &mut Engine, mode: u32) -> Vec<u32> {
+    install_region_lists(e, 0);
+    let this = dirty_region(e, RECORD_SIZE);
+    region_list(e, this + WORD_SIZE, 0);
+    if mode != 1 {
+        for _ in 0..3 {
+            let item = dirty_region(e, 0x38);
+            e.mem.set_u32(item, TEST_VTABLE);
+            insert_list_item(e, this + WORD_SIZE, item);
+        }
+    }
+    let nested = dirty_region(e, RECORD_SIZE);
+    region_list(e, nested + WORD_SIZE, 0);
+    let wanted = if mode == 0 { 0 } else { 0x1234_5678 };
+    if mode != 4 {
+        insert_list_item(e, nested + WORD_SIZE, wanted);
+    }
+    let mut node = this + WORD_SIZE;
+    let mut index = 0;
+    while node != 0 && e.mem.u32(node) != 0 {
+        let item = e.mem.u32(node);
+        let empty = dirty_region(e, RECORD_SIZE);
+        region_list(e, empty + WORD_SIZE, 0);
+        e.mem
+            .set_u32(item + 0x34, if index == 2 { nested } else { empty });
+        let object = dirty_region(e, RECORD_SIZE);
+        let vtable = e.mem.alloc(WORD_SIZE * 2) + WORD_SIZE;
+        let records = e.mem.alloc(0x100);
+        rtti_records::Rtti::name_types(e, &[CAST_FORM, CAST_LIST_FORM]);
+        let finds = if mode == 6 {
+            Vec::new()
+        } else {
+            vec![(CAST_LIST_FORM, 0)]
+        };
+        let locator = rtti_records::Rtti::new(e, records, 0x100).class(e, &finds, &[CAST_FORM]);
+        rtti_records::Rtti::give(e, vtable, locator);
+        e.mem.set_u32(object, vtable);
+        e.mem
+            .set_u32(item + WORD_SIZE, if mode == 5 { 0 } else { object });
+        node = e.mem.u32(node + WORD_SIZE);
+        index += 1;
+    }
+    if mode == 2 {
+        insert_list_item(e, this + WORD_SIZE, wanted);
+    }
+    vec![this, wanted]
+}
+
+#[test]
+fn recursive_contains_checks_direct_nested_and_rtti_filtered_lists() {
+    record_diff(entry!(0x004f_6e60, region::contains_form(Ptr, u32, u8, u8) -> bool))
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            let mut args = nested_grass_fixture(e, case.word(0));
+            args.extend([case.word(1), case.word(2)]);
+            args
+        })
+        .run()
+        .assert_same();
+    let mut e = Engine::new();
+    let args = nested_grass_fixture(&mut e, 3);
+    e.call_log = Some(Vec::new());
+    assert!(region::contains_form(
+        &mut e,
+        Ptr::new(args[0]),
+        args[1],
+        1,
+        0
+    ));
+    assert_eq!(
+        e.call_log
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter(|(at, _)| *at == LIST_CONTAINS)
+            .count(),
+        4
+    );
+}
+
+fn grass_blend_fixture(e: &mut Engine, count: u32) -> (u32, u32) {
+    install_region_lists(e, 0);
+    e.map(0x0101_2000, 0x1000);
+    e.mem.set_u64(0x0101_2060, 0.0f64.to_bits());
+    e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    e.map(0x0101_7a40, WORD_SIZE * 2);
+    e.mem.set_u64(0x0101_7a40, 100.0f64.to_bits());
+    let this = dirty_region(e, RECORD_SIZE);
+    region_list(e, this + WORD_SIZE, 0);
+    e.mem.set_u32(this + LIST_VALUE, 0);
+    let source = dirty_region(e, RECORD_SIZE);
+    region_list(e, source + WORD_SIZE, count);
+    if count > 1 {
+        let item = e.mem.u32(source + WORD_SIZE);
+        e.mem.set_u32(item + WORD_SIZE, 0);
+    }
+    (this, source)
+}
+
+#[test]
+fn grass_blend_accepts_zero_and_nan_but_rejects_out_of_range_weights() {
+    const WEIGHTS: &[u32] = &[
+        0,
+        0x8000_0000,
+        0x3f00_0000,
+        0x3f80_0000,
+        0x3f80_0001,
+        0x42c8_0000,
+        0x42c8_0001,
+        0xbf00_0000,
+        0x7fc0_1234,
+    ];
+    record_diff(entry!(
+        0x004f_61d0,
+        region::blend_grass_list(Ptr, f32, Ptr, f32)
+    ))
+    .control_words(&ROUNDING_BY_THREAD)
+    .inputs(&[
+        Input::Of(WEIGHTS),
+        Input::Of(WEIGHTS),
+        Input::Of(&[0, 1, 3, 4]),
+    ])
+    .max_cases(WEIGHTS.len() * WEIGHTS.len() * 4)
+    .setup(|e, case| {
+        let (this, source) = grass_blend_fixture(e, case.word(2).min(3));
+        vec![
+            this,
+            case.word(0),
+            if case.word(2) == 4 { 0 } else { source },
+            case.word(1),
+        ]
+    })
+    .run()
+    .assert_same();
+    let mut e = Engine::new();
+    let (this, source) = grass_blend_fixture(&mut e, 3);
+    e.call_log = Some(Vec::new());
+    region::blend_grass_list(&mut e, Ptr::new(this), 0.5, Ptr::new(source), 0.25);
+    assert_eq!(
+        e.call_log
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter(|(at, _)| *at == VIRTUAL_COPY)
+            .count(),
+        2
+    );
+    assert_eq!(e.mem.u32(this + LIST_VALUE), 2);
+}
+
+#[test]
+fn point_copy_handles_existing_and_allocated_targets_and_allocation_failure() {
+    record_diff(entry!(0x004f_7130, region::copy_point(Ptr, Ptr) -> Ptr))
+        .control_words(&ROUNDING_BY_THREAD)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            install_record_resources(e, u32::from(case.word(0) == 2));
+            install_x_setter(e);
+            let source = dirty_point(e);
+            e.mem.set_u32(source, 0xff80_0001);
+            e.mem.set_f32(source + Y, -19.25);
+            vec![source, if case.word(0) == 0 { dirty_point(e) } else { 0 }]
+        })
+        .expect_stops(|case| case.word(0) == 2)
+        .run()
+        .assert_same();
+}
+
+fn geometry_points(e: &mut Engine, seed: u32) -> (u32, u32) {
+    e.map(0x0101_2054, WORD_SIZE);
+    e.set_global(0x0101_2054, -1.0f32);
+    let first = dirty_point(e);
+    let second = dirty_point(e);
+    let coords = match seed {
+        0 => [1.234_567f32, -2.345_678, 7.654_321, 9.876_543],
+        1 => [16_777_216.0, 1.000_000_1, 1.0, -7.000_001],
+        2 => [-3.25, 5.5, 4.75, 5.5],
+        _ => [f32::NAN, 1.0, -2.0, 3.0],
+    };
+    for (at, value) in [first, first + Y, second, second + Y]
+        .into_iter()
+        .zip(coords)
+    {
+        e.mem.set_f32(at, value);
+    }
+    (first, second)
+}
+
+#[test]
+fn point_geometry_keeps_subtraction_order_and_thread_rounding() {
+    for function in [
+        entry!(0x004f_7230, region::point_distance_squared(Ptr, Ptr) -> f32),
+        entry!(0x004f_71f0, region::point_distance(Ptr, Ptr) -> f64),
+        entry!(0x004f_72a0, region::line_x_at_y(Ptr, Ptr, f32) -> f32),
+    ] {
+        record_diff(function)
+            .control_words(&ROUNDING_BY_THREAD)
+            .allow_nan_payloads()
+            .ignore_calls(&[0x00ec_6054])
+            .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
+            .setup(move |e, case| {
+                let seed = if function.0 == 0x004f_71f0 && case.word(0) == 3 {
+                    0
+                } else {
+                    case.word(0)
+                };
+                let (first, second) = geometry_points(e, seed);
+                vec![
+                    if function.0 == 0x004f_72a0 && case.word(1) == 2 {
+                        0
+                    } else {
+                        first
+                    },
+                    if case.word(1) == 1 { 0 } else { second },
+                    1.123_456_7f32.to_bits(),
+                ]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn point_list_lifecycle_initializes_bounds_and_releases_optional_array() {
+    for function in [
+        entry!(0x004f_7680, region::construct_point_list(Ptr, u8) -> Ptr),
+        entry!(0x004f_7740, region::destruct_point_list(Ptr)),
+    ] {
+        record_diff(function)
+            .control_words(&ROUNDING_BY_THREAD)
+            .inputs(&[Input::Of(&[0, 1, 0x80])])
+            .setup(move |e, case| {
+                install_record_resources(e, 0);
+                e.map(0x0101_6970, WORD_SIZE);
+                e.set_global(0x0101_6970, f32::MAX);
+                e.map(0x0101_5f5c, WORD_SIZE);
+                e.set_global(0x0101_5f5c, -f32::MAX);
+                e.register(0x004f_7dd0, |_, _| Ret::default());
+                let this = dirty_region(e, 0x28);
+                region_list(e, this, 0);
+                let array = if case.word(0) == 0 { 0 } else { dirty_point(e) };
+                e.mem.set_u32(this + MEMBER, array);
+                vec![this, case.word(0)]
+            })
+            .run()
+            .assert_same();
+    }
+}
 
 fn region_cache(e: &mut Engine, count: u32) -> usize {
     e.map(
@@ -1129,6 +1473,7 @@ fn record_diff(entry: (u32, AbiFn)) -> Diff {
         .family(&scene::SCENE)
         .family(&extra_data::EXTRA_DATA)
         .family(&magic::MAGIC)
+        .family(&ai::AI)
 }
 
 fn install_record_resources(e: &mut Engine, fail_on: u32) {

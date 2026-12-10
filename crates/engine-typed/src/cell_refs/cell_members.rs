@@ -118,8 +118,6 @@ const SLOT_TESTED_KIND_0: u32 = 0x2c;
 const SLOT_TESTED_KIND_1: u32 = 0x28;
 /// The two tests: `(tested, query, 1, 0)` and `(tested, main id, linked id)`, the linked id -1
 /// without a linked form.
-const TEST_QUERY: u32 = 0x004f_6e60;
-const TEST_IDS: u32 = 0x004f_5f80;
 const NO_LINKED_ID: u32 = u32::MAX;
 
 /// The static the unit keeps a cell in (`011c7a60`), and its word at `011d5c44`.
@@ -343,7 +341,11 @@ fn data_passes_query(e: &mut Engine, data: u32, query: u32) -> bool {
         let groups = e.call(DATA_HANDLER_GROUPS, &args![handler]).u32();
         let group = e.vcall(groups, SLOT_GROUP_KIND_0, &args![data]).u32();
         let tested = e.vcall(group, SLOT_TESTED_KIND_0, &args![]).u32();
-        return e.call(TEST_QUERY, &args![tested, query, 1u32, 0u32]).bool();
+        return typed_call!(
+            forms::FAMILY,
+            0x004f_6e60,
+            forms::region::contains_form(e, Ptr::new(tested), query, 1, 0)
+        );
     }
     if e.vcall(data, SLOT_DATA_TYPE, &args![]).u32() == DATA_TYPE_QUERY_KIND_1
         && query != 0
@@ -362,7 +364,11 @@ fn data_passes_query(e: &mut Engine, data: u32, query: u32) -> bool {
         let main = e.vcall(query, SLOT_QUERY_MAIN, &args![]).u32();
         let main_id = form_id(e, main);
         let tested = e.vcall(group, SLOT_TESTED_KIND_1, &args![]).u32();
-        return e.call(TEST_IDS, &args![tested, main_id, linked_id]).u32() != 0;
+        return typed_call!(
+            forms::FAMILY,
+            0x004f_5f80,
+            forms::region::find_grass(e, Ptr::new(tested), main_id, linked_id as i32)
+        ) != 0;
     }
     true
 }

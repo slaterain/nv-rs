@@ -174,6 +174,21 @@ pub static FORMS: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x004f_2770, region::player_region_list(engine_core::Ptr) -> u32),
+        entry!(0x004f_1260, region::set_world_space(engine_core::Ptr, u32)),
+        entry!(0x004f_16c0, region::copy_construct_grass_data(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_1b60, region::copy_grass_data(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_51f0, region::load_weather_data(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr)),
+        entry!(0x004f_6e60, region::contains_form(engine_core::Ptr, u32, u8, u8) -> bool),
+        entry!(0x004f_61d0, region::blend_grass_list(engine_core::Ptr, f32, engine_core::Ptr, f32)),
+        entry!(0x004f_7130, region::copy_point(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_7230, region::point_distance_squared(engine_core::Ptr, engine_core::Ptr) -> f32),
+        entry!(0x004f_71f0, region::point_distance(engine_core::Ptr, engine_core::Ptr) -> f64),
+        entry!(0x004f_72a0, region::line_x_at_y(engine_core::Ptr, engine_core::Ptr, f32) -> f32),
+        entry!(0x004f_7680, region::construct_point_list(engine_core::Ptr, u8) -> engine_core::Ptr),
+        entry!(0x004f_7740, region::destruct_point_list(engine_core::Ptr)),
+        entry!(0x004f_6e40, region::float_acos(f32) -> f32),
+        entry!(0x004f_6e00, region::vector_angle(f32, f32, f32) -> f32),
         entry!(0x004f_6320, region::construct_region_list(engine_core::Ptr, u8) -> engine_core::Ptr),
         entry!(0x004f_6480, region::delete_region_list(engine_core::Ptr, u32) -> engine_core::Ptr),
         entry!(0x004f_64b0, region::destruct_region_list(engine_core::Ptr)),
