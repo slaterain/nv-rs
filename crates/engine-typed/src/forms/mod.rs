@@ -129,13 +129,14 @@
 //! floats are done.
 
 use engine_core::typed::{Family, FamilyId, Threads};
-use engine_core::{entry, AbiFn};
+use engine_core::{entry, AbiFn, Ptr};
 
 pub mod actor_base;
 pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod caravan;
 pub mod conditions;
 pub mod debug_string;
 pub mod object;
@@ -762,6 +763,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0059_a370, caravan::card_construct(Ptr) -> Ptr),
+        entry!(0x0059_a620, caravan::card_release_members(Ptr)),
+        entry!(0x0059_a670, caravan::card_init_members(Ptr)),
+        entry!(0x0059_a4f0, caravan::card_destruct(Ptr)),
+        entry!(0x0059_a4c0, caravan::card_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0059_bd50, caravan::deck_copy(Ptr, u32)),
+        entry!(0x0059_be50, caravan::deck_differs(Ptr, u32) -> bool),
+        entry!(0x0059_bf40, caravan::card_base_deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf50, caravan::card_base_thunk_00616640(Ptr, u32, u32) -> u32),
+        entry!(0x0059_bf60, caravan::card_base_thunk_0059adb0(Ptr, u32) -> u32),
+        entry!(0x0059_bf70, caravan::card_base_scalar_deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf80, caravan::card_base_thunk_005a7770(Ptr, u32) -> u32),
+        entry!(0x0059_bf90, caravan::card_base_thunk_0059b850(Ptr, u32) -> u32),
     ]
 }
 
