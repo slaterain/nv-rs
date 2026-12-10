@@ -842,6 +842,7 @@ mod n038_tests {
         assert_eq!(
             log,
             vec![
+                (0x0040_f2a0, vec![swap, 1]),
                 (IMPACT_SWAP_DESTRUCT, vec![swap]),
                 (OPERATOR_DELETE, vec![swap]),
                 (EXTRA_DATA_DESTRUCT, vec![this]),
