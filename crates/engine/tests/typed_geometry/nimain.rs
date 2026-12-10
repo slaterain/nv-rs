@@ -89,46 +89,10 @@ fn four_float_sum_and_difference() {
         .assert_same();
 }
 
-/// `00a92660` and `00a926b0`: four floats equal or differing at each position, with NaNs, signed
-/// zeros and equal pairs.
+/// `00a926b0`: four floats differing at each position, with NaNs, signed zeros and equal pairs.
+/// (`00a92660`, the equality, is the culling family's.)
 #[test]
 fn four_float_comparisons() {
-    Diff::new(entry!(0x00a9_2660, vectors::equal(Ptr, Ptr) -> bool))
-        .family(&geometry::GEOMETRY)
-        .inputs(&[
-            Input::F32,
-            Input::F32,
-            Input::F32,
-            Input::F32,
-            Input::F32,
-            Input::Of(&[0, 1, 2, 3, 4]),
-        ])
-        .max_cases(256)
-        .setup(|e, c| {
-            let this = block(
-                e,
-                [
-                    c.f32(0).to_bits(),
-                    c.f32(1).to_bits(),
-                    c.f32(2).to_bits(),
-                    c.f32(3).to_bits(),
-                ],
-            );
-            let mut words = [
-                c.f32(0).to_bits(),
-                c.f32(1).to_bits(),
-                c.f32(2).to_bits(),
-                c.f32(3).to_bits(),
-            ];
-            let at = c.word(5);
-            if at < 4 {
-                words[at as usize] = c.f32(4).to_bits();
-            }
-            let other = block(e, words);
-            vec![this, other]
-        })
-        .run()
-        .assert_same();
     Diff::new(entry!(0x00a9_26b0, vectors::unequal(Ptr, Ptr) -> u32))
         .family(&geometry::GEOMETRY)
         .inputs(&[
@@ -534,6 +498,317 @@ mod objects {
             let this = e.mem.alloc(0xc);
             e.mem.set_u32(this, 0x3333);
             vec![this]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The NiMain objects that call into each other and the small global-state steps: the light
+/// copies, the point light's creation, the shade property, the skin partition, its sort
+/// comparisons, a transform's save and the frustum planes' set.
+mod objects_more {
+    use super::*;
+    use engine_typed::geometry::nimain_objects;
+
+    const LIGHT_BASE_COPY: u32 = 0x00a6_8d40;
+    const OPERATOR_NEW: u32 = 0x00aa_13e0;
+    const NI_LIGHT_CONSTRUCT: u32 = 0x00a7_1f60;
+    const NI_FREE: u32 = 0x00aa_10f0;
+    const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
+    const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
+    const OBJECT_BASE_CONSTRUCTOR: u32 = 0x00a5_c200;
+    const SHADE_PROPERTY_SLOT: u32 = 0x011f_5ae8;
+    const FRUSTUM_PLANES_SET: u32 = 0x00a7_4e10;
+    const MATRIX_SAVE_BINARY: u32 = 0x00a5_9a90;
+    const THREE_FLOATS_SAVE_BINARY: u32 = 0x00a6_9780;
+    const WRITE: u32 = 0x0300_0000;
+    /// The cell closures read to vary with the case.
+    const CELL: u32 = 0x0400_0000;
+
+    fn cell(e: &mut Engine, value: u32) {
+        e.map(CELL, 4);
+        e.mem.set_u32(CELL, value);
+    }
+
+    #[test]
+    fn light_copies() {
+        Diff::new(entry!(
+            0x00a7_1ec0,
+            nimain_objects::light_copy_members(Ptr, Ptr, Ptr)
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            e.register(LIGHT_BASE_COPY, |_, _| Ret::default());
+            let this = e.mem.alloc(0x100);
+            let clone = e.mem.alloc(0x100);
+            for offset in (0..0x100u32).step_by(4) {
+                e.mem.set_u32(this + offset, c.word(0) ^ offset);
+                e.mem.set_u32(clone + offset, 0xaaaa_aaaa);
+            }
+            e.mem.set_u32(this + 0xc4, 0x7f80_0001);
+            vec![this, clone, 0x3000]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x00a7_d6a0,
+            nimain_objects::point_light_copy_members(Ptr, Ptr, Ptr)
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            e.register(LIGHT_BASE_COPY, |_, _| Ret::default());
+            let this = e.mem.alloc(0xfc);
+            let clone = e.mem.alloc(0xfc);
+            for offset in [0xf0u32, 0xf4, 0xf8] {
+                e.mem.set_u32(this + offset, c.word(0) ^ offset);
+                e.mem.set_u32(clone + offset, 0xaaaa_aaaa);
+            }
+            e.mem.set_u32(this + 0xf8, 0x7f80_0001);
+            vec![this, clone, 0x77]
+        })
+        .run()
+        .assert_same();
+    }
+
+    fn seam_size(e: &mut Engine, _: &[u32]) -> Option<u32> {
+        let value = e.mem.u32(CELL);
+        if value == 0 {
+            None
+        } else {
+            Some(value)
+        }
+    }
+
+    #[test]
+    fn point_light_construct_and_create() {
+        Diff::new(entry!(
+            0x00a7_d670,
+            nimain_objects::point_light_construct(Ptr) -> Ptr
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            e.register(NI_LIGHT_CONSTRUCT, |_, _| Ret::default());
+            let this = e.mem.alloc(0xfc);
+            e.mem.write(this, &[0xaa; 0xfc]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x00a7_d6e0,
+            nimain_objects::point_light_create() -> Ptr
+        ))
+        .family(&geometry::GEOMETRY)
+        .translation_calls_plainly(&[0x00a7_d670])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            cell(e, c.word(0) * 0x110);
+            e.on_site_for_test(0x00a7_d6e2, seam_size);
+            e.set_jip_patches(if c.word(0) != 0 {
+                engine_core::extend::jip_patches::INSTALLED
+            } else {
+                0
+            });
+            e.register_double(OPERATOR_NEW, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(NI_LIGHT_CONSTRUCT, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn shade_properties() {
+        Diff::new(entry!(
+            0x00a8_14e0,
+            nimain_objects::shade_property_create() -> Ptr
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Flag])
+        .setup(|e, c| {
+            cell(e, c.word(0));
+            e.register_double(OPERATOR_NEW, |e, a| {
+                if e.mem.u32(CELL) != 0 {
+                    e.mem.alloc(a[0]).into_ret()
+                } else {
+                    0u32.into_ret()
+                }
+            });
+            e.register(OBJECT_BASE_CONSTRUCTOR, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(0x00a8_1520, nimain_objects::shade_property_build()))
+            .family(&geometry::GEOMETRY)
+            .inputs(&[Input::Flag, Input::Flag, Input::Of(&[1, 2])])
+            .setup(|e, c| {
+                cell(e, c.word(0));
+                e.map(0x011f_5000, 0x1000);
+                e.put_vtable(0x0160_0000, &[0, 0x0160_1000]);
+                e.register(0x0160_1000, |_, _| Ret::default());
+                let old = e.mem.alloc(8);
+                e.mem.set_u32(old, 0x0160_0000);
+                e.mem.set_u32(old + 4, c.word(2));
+                e.mem
+                    .set_u32(SHADE_PROPERTY_SLOT, if c.word(1) != 0 { old } else { 0 });
+                e.register_double(OPERATOR_NEW, |e, a| {
+                    if e.mem.u32(CELL) != 0 {
+                        e.mem.alloc(a[0]).into_ret()
+                    } else {
+                        0u32.into_ret()
+                    }
+                });
+                e.register(OBJECT_BASE_CONSTRUCTOR, |_, _| Ret::default());
+                e.register_double(INTERLOCKED_DECREMENT, |e, a| {
+                    let count = e.mem.u32(a[0]).wrapping_sub(1);
+                    e.mem.set_u32(a[0], count);
+                    count.into_ret()
+                });
+                e.register_double(INTERLOCKED_INCREMENT, |e, a| {
+                    let count = e.mem.u32(a[0]).wrapping_add(1);
+                    e.mem.set_u32(a[0], count);
+                    count.into_ret()
+                });
+                vec![]
+            })
+            .run()
+            .assert_same();
+        Diff::new(entry!(
+            0x00a8_1590,
+            nimain_objects::shade_property_release()
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Flag, Input::Of(&[1, 2])])
+        .setup(|e, c| {
+            e.map(0x011f_5000, 0x1000);
+            e.put_vtable(0x0160_0000, &[0, 0x0160_1000]);
+            e.register(0x0160_1000, |_, _| Ret::default());
+            let object = e.mem.alloc(8);
+            e.mem.set_u32(object, 0x0160_0000);
+            e.mem.set_u32(object + 4, c.word(1));
+            e.mem
+                .set_u32(SHADE_PROPERTY_SLOT, if c.word(0) != 0 { object } else { 0 });
+            e.register_double(INTERLOCKED_DECREMENT, |e, a| {
+                let count = e.mem.u32(a[0]).wrapping_sub(1);
+                e.mem.set_u32(a[0], count);
+                count.into_ret()
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn skin_partition() {
+        Diff::new(entry!(
+            0x00a8_1ba0,
+            nimain_objects::partition_construct(Ptr) -> Ptr
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x2c);
+            e.mem.write(this, &[0xaa; 0x2c]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(0x00a8_1bd0, nimain_objects::partition_destruct(Ptr)))
+            .family(&geometry::GEOMETRY)
+            .inputs(&[Input::Word])
+            .setup(|e, c| {
+                e.register(NI_FREE, |_, _| Ret::default());
+                let this = e.mem.alloc(0x2c);
+                for (i, offset) in [4u32, 8, 0xc, 0x10, 0x14, 0x18].iter().enumerate() {
+                    e.mem.set_u32(this + offset, c.word(0) ^ (0x100 + i as u32));
+                }
+                e.mem.set_u32(this, 0);
+                vec![this]
+            })
+            .run()
+            .assert_same();
+    }
+
+    #[test]
+    fn sort_comparisons() {
+        Diff::new(entry!(
+            0x00a8_1b30,
+            nimain_objects::compare_floats(Ptr, Ptr) -> i32
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::F32, Input::F32])
+        .max_cases(256)
+        .float_sweep(64)
+        .setup(|e, c| {
+            let a = e.mem.alloc(8);
+            let b = e.mem.alloc(8);
+            e.mem.set_u32(a + 4, c.f32(0).to_bits());
+            e.mem.set_u32(b + 4, c.f32(1).to_bits());
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x00a8_1b80,
+            nimain_objects::compare_halfwords(Ptr, Ptr) -> i32
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, c| {
+            let a = e.mem.alloc(8);
+            let b = e.mem.alloc(8);
+            e.mem.set_u16(a, c.word(0) as u16);
+            e.mem.set_u16(b, c.word(1) as u16);
+            vec![a, b]
+        })
+        .run()
+        .assert_same();
+    }
+
+    #[test]
+    fn transform_save_and_frustum_planes() {
+        Diff::new(entry!(
+            0x00a8_6cd0,
+            nimain_objects::transform_save(Ptr, Ptr)
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            e.register(MATRIX_SAVE_BINARY, |_, _| Ret::default());
+            e.register(THREE_FLOATS_SAVE_BINARY, |_, _| Ret::default());
+            let stream = e.mem.alloc(0x260);
+            let output = e.mem.alloc(0x10);
+            e.mem.set_u32(stream + 0x250, output);
+            e.mem.set_u32(output + 0xc, WRITE);
+            e.mem.set_u32(output + 4, 6);
+            e.register(WRITE, |_, a| a[2].into_ret());
+            let this = e.mem.alloc(0x34);
+            for offset in (0..0x34u32).step_by(4) {
+                e.mem.set_u32(this + offset, c.word(0) ^ offset);
+            }
+            vec![this, stream]
+        })
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x00a7_55d0,
+            nimain_objects::frustum_planes_set(Ptr, Ptr)
+        ))
+        .family(&geometry::GEOMETRY)
+        .inputs(&[Input::Word])
+        .setup(|e, c| {
+            e.register(FRUSTUM_PLANES_SET, |_, _| Ret::default());
+            let this = e.mem.alloc(0x30);
+            let object = e.mem.alloc(0x100);
+            e.mem.set_u32(object + 0xdc, c.word(0));
+            e.mem.set_u32(object + 0x68, c.word(0) ^ 0x1234);
+            vec![this, object]
         })
         .run()
         .assert_same();

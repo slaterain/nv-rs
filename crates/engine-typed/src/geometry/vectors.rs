@@ -1,6 +1,6 @@
 //! The four-float value NiMain works on (the point, vector and quaternion words): the sum and
-//! difference of two of them (`00a6db70`, `00a6dba0`) and their equality and inequality
-//! (`00a92660`, `00a926b0`).
+//! difference of two of them (`00a6db70`, `00a6dba0`) and their inequality (`00a926b0`).
+//! The equality `00a92660` is the culling family's (`bound_equal`).
 //!
 //! The arithmetic goes through the x87 helpers as the translations do, so both control words
 //! (the main thread's 24-bit and the other threads' 53-bit) are the exe's.
@@ -38,20 +38,6 @@ pub fn subtract(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> Ptr {
             .set_u32(out.wrapping_add(4 * i), x87_store32(difference));
     }
     Ptr::new(out)
-}
-
-// Typed from 00a92660
-/// Whether the four floats at `this` equal the four at `other`, compared in order: 1 or 0. A NaN
-/// is never equal, and the two zeros are.
-pub fn equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
-    for i in 0..4u32 {
-        let left = e.mem.f32(this.addr().wrapping_add(4 * i));
-        let right = e.mem.f32(other.addr().wrapping_add(4 * i));
-        if right != left {
-            return false;
-        }
-    }
-    true
 }
 
 // Typed from 00a926b0

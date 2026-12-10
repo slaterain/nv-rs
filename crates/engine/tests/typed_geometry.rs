@@ -18,6 +18,16 @@ use engine as _;
 mod dismember;
 #[path = "typed_geometry/nimain.rs"]
 mod nimain;
+#[path = "typed_geometry/nimain_image.rs"]
+mod nimain_image;
+#[path = "typed_geometry/nimain_io.rs"]
+mod nimain_io;
+#[path = "typed_geometry/nimain_lifecycle.rs"]
+mod nimain_lifecycle;
+#[path = "typed_geometry/nimain_texture.rs"]
+mod nimain_texture;
+#[path = "typed_geometry/nimain_transform.rs"]
+mod nimain_transform;
 #[path = "typed_geometry/packed_agd.rs"]
 mod packed_agd;
 use engine_core::prelude::*;
