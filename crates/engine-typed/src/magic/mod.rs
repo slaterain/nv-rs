@@ -11,15 +11,26 @@
 //! `crate::native::Real`.
 //!
 //! - [`alchemy_item`]: the Xbox PDB unit `fallout shared/magic/alchemyitem` (`alchemyitem.rs`).
+//! - [`active_effect`]: the unit `fallout/magic/activeeffect` (`activeeffect.rs`).
+//! - [`arrays`]: the 4-byte element arrays of the unit `fallout/magic` (`run_00822780.rs`).
 //! - [`effect_archetype`]: the unit `effectarchetype` (`effectarchetype.rs`).
+//! - [`effect_classes`]: the effect classes of `run_0080*.rs` and `run_0082*.rs`.
 //! - [`effect_item_list`]: the unit `effectitemlist` (`effectitemlist.rs`).
 //! - [`effect_setting`]: the unit `effectsetting` (`effectsetting.rs`).
 //! - [`effect_setting_collection`]: the unit `effectsettingcollection`
 //!   (`effectsettingcollection.rs`).
 //! - [`enchantment_item`]: the unit `enchantmentitem` (`enchantmentitem.rs`).
+//! - [`fog_projectile`]: the magic fog projectile (`run_0081a920.rs`).
+//! - [`hit_effects`]: the magic hit effects and the shader hit helper (`run_0080cec0.rs`,
+//!   `run_0081b650.rs`, `run_0081c530.rs`, `run_0081f000.rs`).
 //! - [`ingredient_item`]: the unit `ingredientitem` (`ingredientitem.rs`).
 //! - [`magic_target`]: the unit `fallout/magic/magictarget` (`magictarget.rs`).
 //! - [`magic_target_adding`]: the same unit's functions that add an effect.
+//! - [`magic_target_base`]: the magic target's base (`run_008229d0.rs`, `run_008255a0.rs`).
+//! - [`projectiles`]: the projectile classes (`run_0080f660.rs`, `run_008117d0.rs`,
+//!   `run_00819250.rs`, `run_0081db60.rs`, `run_0081f000.rs`).
+//! - [`telekinesis`]: the telekinesis listener and the Havok array headers (`run_008070d0.rs`,
+//!   `run_00807bf0.rs`).
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
