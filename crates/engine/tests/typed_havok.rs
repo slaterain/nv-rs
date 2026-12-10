@@ -17303,7 +17303,7 @@ fn havok_rigid_body_queued_operations() {
     ))
     .hk()
     .inputs(&[Input::Of(&[0x1000])])
-    .setup(|e, c| {
+    .setup(|e, _c| {
         rigid_world(e);
         let this = warped_world(e, 0);
         e.mem.set_u32(this + 8, 0);
@@ -17336,7 +17336,7 @@ fn havok_rigid_body_queued_operations() {
     ))
     .hk()
     .inputs(&[Input::Of(&[0x1000])])
-    .setup(|e, c| {
+    .setup(|e, _c| {
         rigid_world(e);
         let this = warped_world(e, 0);
         e.mem.set_u32(this + 8, 0);
@@ -17608,7 +17608,7 @@ fn havok_viewers_world_walks() {
     Diff::new(entry!(0x00d6_9b20, viewers::world_removal(Ptr, Ptr)))
         .hk()
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
-        .setup(|e, c| {
+        .setup(|e, _c| {
             let (this, world) = viewer_world(e);
             vec![this, world]
         })
@@ -17617,7 +17617,7 @@ fn havok_viewers_world_walks() {
     Diff::new(entry!(0x00d6_9c10, viewers::world_addition(Ptr, Ptr)))
         .hk()
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
-        .setup(|e, c| {
+        .setup(|e, _c| {
             let (this, world) = viewer_world(e);
             vec![this, world]
         })
@@ -17626,7 +17626,7 @@ fn havok_viewers_world_walks() {
     Diff::new(entry!(0x00d6_9fa0, viewers::removal_thunk(Ptr, Ptr)))
         .hk()
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
-        .setup(|e, c| {
+        .setup(|e, _c| {
             let (this, world) = viewer_world(e);
             vec![this + 0x20, world]
         })
@@ -17635,7 +17635,7 @@ fn havok_viewers_world_walks() {
     Diff::new(entry!(0x00d6_9fb0, viewers::addition_thunk(Ptr, Ptr)))
         .hk()
         .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
-        .setup(|e, c| {
+        .setup(|e, _c| {
             let (this, world) = viewer_world(e);
             vec![this + 0x20, world]
         })
@@ -17648,7 +17648,7 @@ fn havok_viewers_add_to_every_world() {
     Diff::new(entry!(0x00d6_9f60, viewers::add_to_every_world(Ptr)))
         .hk()
         .inputs(&[Input::Of(&[0x1000])])
-        .setup(|e, c| {
+        .setup(|e, _c| {
             let (this, world) = viewer_world(e);
             let context = e.mem.alloc(0x80);
             let worlds = e.mem.alloc(0x10);
@@ -17872,7 +17872,7 @@ fn havok_viewers_centre_of_mass_callback() {
         e.map(0x0126_8000, 0x1000);
         e.mem.set_u32(0x0126_835c, 9);
         e.map(LOG, 0x4000);
-        e.register_double(0x00fd_f044, move |e, a| {
+        e.register_double(0x00fd_f044, move |_e, a| {
             let answer = match a[0] {
                 9 => LOG + 0x3f40,
                 _ => 0,
