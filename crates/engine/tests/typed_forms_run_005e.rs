@@ -1544,3 +1544,273 @@ fn perk_entry_destruct_runs_the_base() {
         .run()
         .assert_same();
 }
+
+// ---- run_005ec040: a condition item and the quest objective ----
+
+#[test]
+fn condition_item_flags() {
+    Diff::new(entry!(0x005ec040, run_005e::condition_item_or(Ptr) -> bool))
+        .inputs(&[Input::Of(&[0, 1, 0xfe, 0x81, 0xffff_ffff])])
+        .setup(|e, case| {
+            let item = e.mem.alloc(4);
+            e.mem.set_u8(item, case.word(0) as u8);
+            vec![item]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005ec060,
+        run_005e::condition_item_operator(Ptr) -> u32
+    ))
+    .inputs(&[Input::Of(&[0, 0x1f, 0x20, 0xa1, 0xff])])
+    .setup(|e, case| {
+        let item = e.mem.alloc(4);
+        e.mem.set_u8(item, case.word(0) as u8);
+        vec![item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quest_objective_construct_builds_the_members() {
+    Diff::new(entry!(
+        0x005ec090,
+        run_005e::quest_objective_construct(Ptr) -> Ptr
+    ))
+    .setup(|e, _| {
+        for addr in [0x0040_37b0, 0x0096_a2d0, 0x005e_c1b0] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        let this = e.mem.alloc(0x24);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- run_005ef650, run_005efbc0 and run_005efdd0: the simple arrays and the IK entries ----
+
+const PLACE_ELEMENT: u32 = 0x006e_6da0;
+const MEMMOVE: u32 = 0x00ec_7230;
+const ARRAY_ALLOC: u32 = 0x7000_0004;
+const ARRAY_REALLOC: u32 = 0x7000_000c;
+
+/// An array (buffer, capacity) whose vtable +4 allocates and +0xC reallocates.
+fn array(e: &mut Engine, buffer: u32, capacity: u32) -> u32 {
+    let vtable = e.mem.alloc(0x10);
+    e.mem.set_u32(vtable + 4, ARRAY_ALLOC);
+    e.mem.set_u32(vtable + 0xc, ARRAY_REALLOC);
+    e.register(ARRAY_ALLOC, |_, a| ret(0x9000u32.wrapping_add(a[1])));
+    e.register(ARRAY_REALLOC, |_, a| ret(0xa000u32.wrapping_add(a[1])));
+    let this = e.mem.alloc(0x10);
+    e.mem.set_u32(this, vtable);
+    e.mem.set_u32(this + 4, buffer);
+    e.mem.set_u32(this + 0xc, capacity);
+    this
+}
+
+#[test]
+fn construct_short_elements_places_each() {
+    Diff::new(entry!(
+        0x005ef650,
+        run_005e::construct_short_elements(Ptr, u32, u32)
+    ))
+    .inputs(&[Input::Of(&[0x5000]), Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        e.register(PLACE_ELEMENT, |_, _| Ret::default());
+        let buffer = e.mem.alloc(0x20);
+        vec![buffer, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn resize_short_array_resizes() {
+    Diff::new(entry!(
+        0x005ef6a0,
+        run_005e::resize_short_array(Ptr, u32, u32)
+    ))
+    .inputs(&[
+        Input::Of(&[0, 0x8000]),
+        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 2, 4]),
+    ])
+    .setup(|e, case| {
+        e.register(MEMMOVE, |_, _| Ret::default());
+        e.register(0x006a_8500, |_, _| Ret::default());
+        let this = array(e, case.word(0), case.word(2));
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn start_leg_array_starts_it() {
+    Diff::new(entry!(0x005ef910, run_005e::start_leg_array(Ptr, u32, u32)))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0, 2, 4]), Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            e.register(PLACE_ELEMENT, |_, _| Ret::default());
+            let this = array(e, 0xdead, 0xdead);
+            vec![this, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn construct_foot_entries_places_each() {
+    Diff::new(entry!(
+        0x005ef750,
+        run_005e::construct_foot_entries(Ptr, u32, u32)
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Of(&[0x5000]), Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        e.register(PLACE_ELEMENT, |_, _| Ret::default());
+        let buffer = e.mem.alloc(0x100);
+        vec![buffer, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn foot_and_look_entry_constructors_clear_their_floats() {
+    Diff::new(entry!(0x005ef7f0, run_005e::foot_entry_construct(Ptr) -> Ptr))
+        .setup(|e, _| {
+            let entry = e.mem.alloc(0x38);
+            for i in 0..0x38 {
+                e.mem.set_u8(entry + i, 0xcc);
+            }
+            vec![entry]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005efa40, run_005e::look_entry_construct(Ptr) -> Ptr))
+        .setup(|e, _| {
+            let entry = e.mem.alloc(0x28);
+            for i in 0..0x28 {
+                e.mem.set_u8(entry + i, 0xcc);
+            }
+            vec![entry]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005efc60, run_005e::grab_entry_construct(Ptr) -> Ptr))
+        .setup(|e, _| {
+            let entry = e.mem.alloc(8);
+            e.mem.set_u32(entry, 0xcccc_cccc);
+            e.mem.set_u32(entry + 4, 0xcccc_cccc);
+            vec![entry]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn resize_foot_look_and_grab_arrays() {
+    for (addr, mover) in [
+        (0x005e_f860u32, 0x005e_fe70u32),
+        (0x005e_fa80, 0x0069_28a0),
+        (0x005e_fc90, 0x005e_ff10),
+    ] {
+        let diff = match addr {
+            0x005e_f860 => Diff::new(entry!(
+                0x005e_f860,
+                run_005e::resize_foot_array(Ptr, u32, u32)
+            )),
+            0x005e_fa80 => Diff::new(entry!(
+                0x005e_fa80,
+                run_005e::resize_look_array(Ptr, u32, u32)
+            )),
+            _ => Diff::new(entry!(
+                0x005e_fc90,
+                run_005e::resize_grab_array(Ptr, u32, u32)
+            )),
+        };
+        let moved = diff
+            .inputs(&[
+                Input::Of(&[0, 0x8000]),
+                Input::Of(&[0, 2, 4]),
+                Input::Of(&[0, 2, 4]),
+            ])
+            .setup(move |e, case| {
+                e.register(mover, |_, _| Ret::default());
+                e.register(0x006a_8500, |_, _| Ret::default());
+                let this = array(e, case.word(0), case.word(2));
+                vec![this, case.word(1), case.word(2)]
+            })
+            .run();
+        moved.assert_same();
+    }
+}
+
+#[test]
+fn the_element_movers_move_one_at_a_time() {
+    for (addr, size) in [
+        (0x005e_fdd0u32, 2u32),
+        (0x005e_fe70, 0x38),
+        (0x005e_ff10, 6),
+    ] {
+        let diff = match addr {
+            0x005e_fdd0 => Diff::new(entry!(
+                0x005e_fdd0,
+                run_005e::move_short_elements(Ptr, u32, u32, u32)
+            )),
+            0x005e_fe70 => Diff::new(entry!(
+                0x005e_fe70,
+                run_005e::move_foot_entries(Ptr, u32, u32, u32)
+            )),
+            _ => Diff::new(entry!(
+                0x005e_ff10,
+                run_005e::move_grab_entries(Ptr, u32, u32, u32)
+            )),
+        };
+        let moved = diff
+            .inputs(&[
+                Input::Of(&[0x100, 0x200, 0x100]),
+                Input::Of(&[0x200, 0x100, 0x100]),
+                Input::Of(&[0, 1, 2]),
+            ])
+            .setup(|e, case| {
+                e.register(MEMMOVE, |_, _| Ret::default());
+                vec![0x3000, case.word(0), case.word(1), case.word(2)]
+            })
+            .run();
+        moved.assert_same();
+        assert!(size != 0);
+    }
+}
+
+#[test]
+fn grab_thunk_moves_this_back() {
+    Diff::new(entry!(0x005e_ffb0, run_005e::grab_thunk(Ptr, u32) -> u32))
+        .inputs(&[Input::Of(&[0x2000, 0x2018]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.register(0x005e_dac0, |_, a| ret(a[0] ^ a[1]));
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn construct_grab_entries_places_each() {
+    Diff::new(entry!(
+        0x005efbc0,
+        run_005e::construct_grab_entries(Ptr, u32, u32)
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Of(&[0x5000]), Input::Of(&[0, 1, 3])])
+    .setup(|e, case| {
+        e.register(PLACE_ELEMENT, |_, _| Ret::default());
+        let buffer = e.mem.alloc(0x20);
+        vec![buffer, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}

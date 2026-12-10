@@ -1457,3 +1457,345 @@ pub fn perk_entry_destruct(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), PERK_ENTRY_VTABLE);
     e.call(PERK_ENTRY_BASE, &args![this]);
 }
+
+/// `BGSQuestObjective`'s vtable (by its RTTI), the string and list node constructors it runs
+/// and its field reset.
+const QUEST_OBJECTIVE_VTABLE: u32 = 0x0104_7088;
+const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
+const OBJECTIVE_RESET: u32 = 0x005e_c1b0;
+
+// Typed from 005ec040
+/// Bit 0 of the byte at +0 (a condition item's comparison flags: bit 0 joins it to the next by
+/// OR).
+pub fn condition_item_or(e: &mut Engine, this: Ptr) -> bool {
+    e.mem.u8(this.addr()) & 1 != 0
+}
+
+// Typed from 005ec060
+/// Bits 5 to 7 of the byte at +0 as a number 0 to 7 (the byte sign-extended, masked with 0xE0 and
+/// shifted right arithmetically by 5): a condition item's comparison operator.
+pub fn condition_item_operator(e: &mut Engine, this: Ptr) -> u32 {
+    let flags = i32::from(e.mem.u8(this.addr()) as i8);
+    ((flags & 0xe0) >> 5) as u32
+}
+
+// Typed from 005ec090
+/// `BGSQuestObjective`'s constructor: the vtable, the display text at +8, the target list at
+/// +0x14, then the fields reset. Answers `this`.
+pub fn quest_objective_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    e.mem.set_u32(this.addr(), QUEST_OBJECTIVE_VTABLE);
+    e.call(STRING_CONSTRUCT, &args![this.byte_add(8)]);
+    e.call(LIST_CONSTRUCT, &args![this.byte_add(0x14)]);
+    e.call(OBJECTIVE_RESET, &args![this]);
+    this
+}
+
+/// `BSSimpleArray`'s fields: the buffer at +4, the size at +8 and the capacity at +0xC.
+const ARRAY_BUFFER: u32 = 4;
+const ARRAY_SIZE: u32 = 8;
+const ARRAY_CAPACITY: u32 = 0xc;
+/// Places one element of a size at an address (`006e6da0`, cdecl: size, address).
+const PLACE_ELEMENT: u32 = 0x006e_6da0;
+/// Frees an array's old buffer (`006a8500`, thiscall).
+const FREE_ARRAY_BUFFER: u32 = 0x006a_8500;
+/// The look IK entries' element mover (`006928a0`).
+const MOVE_LOOK_ENTRIES: u32 = 0x0069_28a0;
+
+fn array_buffer(e: &Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr() + ARRAY_BUFFER)
+}
+
+fn set_array_buffer(e: &mut Engine, this: Ptr, value: u32) {
+    e.mem.set_u32(this.addr() + ARRAY_BUFFER, value);
+}
+
+fn array_capacity(e: &Engine, this: Ptr) -> u32 {
+    e.mem.u32(this.addr() + ARRAY_CAPACITY)
+}
+
+fn set_array_capacity(e: &mut Engine, this: Ptr, value: u32) {
+    e.mem.set_u32(this.addr() + ARRAY_CAPACITY, value);
+}
+
+/// Resizes an array's buffer to `capacity` keeping `count` elements: without a buffer, allocates
+/// one (slot +4) and sets the capacity; with `count` equal to the capacity, reallocates in place
+/// (slot +0xC); otherwise allocates a new buffer, moves the elements (`mover`), frees the old one
+/// and keeps the new one.
+fn resize_with(
+    e: &mut Engine,
+    this: Ptr,
+    capacity: u32,
+    count: u32,
+    mover: fn(&mut Engine, Ptr, u32, u32, u32),
+) {
+    let buffer = array_buffer(e, this);
+    if buffer == 0 {
+        let new = e.vcall(this.addr(), 4, &args![capacity]).u32();
+        set_array_buffer(e, this, new);
+        set_array_capacity(e, this, capacity);
+    } else if count == array_capacity(e, this) {
+        let new = e.vcall(this.addr(), 0xc, &args![buffer, capacity]).u32();
+        set_array_buffer(e, this, new);
+    } else {
+        let new = e.vcall(this.addr(), 4, &args![capacity]).u32();
+        let old = array_buffer(e, this);
+        mover(e, this, new, old, count);
+        e.call(FREE_ARRAY_BUFFER, &args![this]);
+        set_array_buffer(e, this, new);
+    }
+}
+
+/// Places one element and constructs it when the placement answers an address.
+fn place_each(
+    e: &mut Engine,
+    elements: u32,
+    count: u32,
+    size: u32,
+    construct: fn(&mut Engine, Ptr) -> Ptr,
+) {
+    let mut i = 0u32;
+    while i < count {
+        let place = e
+            .call(
+                PLACE_ELEMENT,
+                &args![size, i.wrapping_mul(size).wrapping_add(elements)],
+            )
+            .u32();
+        if place != 0 {
+            construct(e, Ptr::new(place));
+        }
+        i = i.wrapping_add(1);
+    }
+}
+
+// Typed from 005ef650
+/// Constructs `count` `unsigned short` elements from `elements` (`006e6da0(2, address)` for
+/// each; `this` is not read).
+pub fn construct_short_elements(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    let mut i = 0u32;
+    while i < count {
+        e.call(
+            PLACE_ELEMENT,
+            &args![2u32, elements.wrapping_add(i.wrapping_mul(2))],
+        );
+        i = i.wrapping_add(1);
+    }
+}
+
+/// `005efdd0` as the short array's mover.
+fn move_short(e: &mut Engine, this: Ptr, destination: u32, source: u32, count: u32) {
+    typed_call!(
+        FAMILY,
+        0x005e_fdd0,
+        move_short_elements(e, this, destination, source, count)
+    );
+}
+
+// Typed from 005ef6a0
+/// Resizes the `unsigned short` array's buffer to `capacity` keeping `count` elements.
+pub fn resize_short_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
+    resize_with(e, this, capacity, count, move_short);
+}
+
+// Typed from 005ef910
+/// Starts the foot IK leg data array: empty, then with a capacity of `capacity` (at least
+/// `count`; allocated through slot +4 when not 0) and `count` constructed elements.
+pub fn start_leg_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
+    e.mem.set_u32(this.addr() + ARRAY_BUFFER, 0);
+    e.mem.set_u32(this.addr() + ARRAY_SIZE, 0);
+    e.mem.set_u32(this.addr() + ARRAY_CAPACITY, 0);
+    let capacity = if count > capacity { count } else { capacity };
+    if capacity > 0 {
+        let buffer = e.vcall(this.addr(), 4, &args![capacity]).u32();
+        set_array_buffer(e, this, buffer);
+        set_array_capacity(e, this, capacity);
+    }
+    if count > 0 {
+        let buffer = array_buffer(e, this);
+        typed_call!(
+            FAMILY,
+            0x005e_f750,
+            construct_foot_entries(e, this, buffer, count)
+        );
+        e.mem.set_u32(this.addr() + ARRAY_SIZE, count);
+    }
+}
+
+// Typed from 005ef750
+/// Constructs `count` 0x38-byte foot IK entries from `elements` (`this` is not read): each
+/// placed by `006e6da0(0x38, address)` and constructed by `005ef7f0`.
+pub fn construct_foot_entries(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    place_each(e, elements, count, 0x38, |e, place| {
+        typed_call!(FAMILY, 0x005e_f7f0, foot_entry_construct(e, place))
+    });
+}
+
+// Typed from 005ef7f0
+/// Constructor of a 0x38-byte foot IK entry: the three `u16` at +0, +2, +4 set to 0xFFFF, the
+/// byte at +6 cleared and the floats at +8 to +0x1C set to 0.0 (the words after +0x20 are not
+/// written). Answers `this`.
+pub fn foot_entry_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    for offset in [0u32, 2, 4] {
+        e.mem.set_u16(base + offset, 0xffff);
+    }
+    e.mem.set_u8(base + 6, 0);
+    for offset in [8u32, 0xc, 0x10, 0x14, 0x18, 0x1c] {
+        e.mem.set_f32(base + offset, 0.0);
+    }
+    this
+}
+
+/// `005efe70` as the foot array's mover.
+fn move_foot(e: &mut Engine, this: Ptr, destination: u32, source: u32, count: u32) {
+    typed_call!(
+        FAMILY,
+        0x005e_fe70,
+        move_foot_entries(e, this, destination, source, count)
+    );
+}
+
+// Typed from 005ef860
+/// Resizes the foot IK entry array's buffer (`capacity`, `count`), moving the elements with
+/// `005efe70`.
+pub fn resize_foot_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
+    resize_with(e, this, capacity, count, move_foot);
+}
+
+// Typed from 005ef9a0
+/// Constructs `count` 0x28-byte look IK entries from `elements` (`this` is not read): each
+/// placed by `006e6da0(0x28, address)` and constructed by `005efa40`.
+pub fn construct_look_entries(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    place_each(e, elements, count, 0x28, |e, place| {
+        typed_call!(FAMILY, 0x005e_fa40, look_entry_construct(e, place))
+    });
+}
+
+// Typed from 005efa40
+/// Constructor of a 0x28-byte look IK entry: the `u16` at +0 and +2 set to 0xFFFF and the floats
+/// at +0x1C, +0x20, +0x24 set to 0.0. Answers `this`.
+pub fn look_entry_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.mem.set_u16(base, 0xffff);
+    e.mem.set_u16(base + 2, 0xffff);
+    for offset in [0x1cu32, 0x20, 0x24] {
+        e.mem.set_f32(base + offset, 0.0);
+    }
+    this
+}
+
+/// The look array's mover.
+fn move_look(e: &mut Engine, this: Ptr, destination: u32, source: u32, count: u32) {
+    e.call(MOVE_LOOK_ENTRIES, &args![this, destination, source, count]);
+}
+
+// Typed from 005efa80
+/// Resizes the look IK entry array's buffer (`capacity`, `count`), moving the elements with
+/// `006928a0`.
+pub fn resize_look_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
+    resize_with(e, this, capacity, count, move_look);
+}
+
+/// `memmove` (cdecl: destination, source, size).
+const MEMMOVE: u32 = 0x00ec_7230;
+
+/// Moves `count` elements of `size` bytes one at a time (`memmove` each): forwards when the
+/// destination is below the source, backwards when above, nothing when equal or `count` is 0.
+fn move_elements(e: &mut Engine, destination: u32, source: u32, count: u32, size: u32) {
+    if count == 0 {
+        return;
+    }
+    if destination < source {
+        let mut index = 0u32;
+        while index < count {
+            let offset = index.wrapping_mul(size);
+            e.call(
+                MEMMOVE,
+                &args![
+                    destination.wrapping_add(offset),
+                    source.wrapping_add(offset),
+                    size
+                ],
+            );
+            index = index.wrapping_add(1);
+        }
+    } else if destination > source {
+        let mut index = count.wrapping_sub(1);
+        while index as i32 >= 0 {
+            let offset = index.wrapping_mul(size);
+            e.call(
+                MEMMOVE,
+                &args![
+                    destination.wrapping_add(offset),
+                    source.wrapping_add(offset),
+                    size
+                ],
+            );
+            index = index.wrapping_sub(1);
+        }
+    }
+}
+
+// Typed from 005efdd0
+/// Moves `count` 16-bit elements from `source` to `destination` one at a time (`memmove` of 2
+/// bytes each): forwards when the destination is below the source, backwards when above,
+/// nothing when equal or `count` is 0.
+pub fn move_short_elements(e: &mut Engine, _this: Ptr, destination: u32, source: u32, count: u32) {
+    move_elements(e, destination, source, count, 2);
+}
+
+// Typed from 005efe70
+/// Moves `count` 0x38-byte foot IK entries from `source` to `destination` as the 16-bit mover
+/// does.
+pub fn move_foot_entries(e: &mut Engine, _this: Ptr, destination: u32, source: u32, count: u32) {
+    move_elements(e, destination, source, count, 0x38);
+}
+
+// Typed from 005eff10
+/// Moves `count` 6-byte grab IK entries from `source` to `destination` as the 16-bit mover does.
+pub fn move_grab_entries(e: &mut Engine, _this: Ptr, destination: u32, source: u32, count: u32) {
+    move_elements(e, destination, source, count, 6);
+}
+
+// Typed from 005effb0
+/// A thunk: the deleting destructor at `005edac0` with `this` moved back by 0x18 and the flags
+/// passed on; its answer (EAX).
+pub fn grab_thunk(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
+    e.call(0x005e_dac0, &args![this.addr().wrapping_sub(0x18), flags])
+        .u32()
+}
+
+// Typed from 005efbc0
+/// Constructs `count` 6-byte grab IK entries from `elements` (`this` is not read): each placed by
+/// `006e6da0(6, address)` and constructed by `005efc60`.
+pub fn construct_grab_entries(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
+    place_each(e, elements, count, 6, |e, place| {
+        typed_call!(FAMILY, 0x005e_fc60, grab_entry_construct(e, place))
+    });
+}
+
+// Typed from 005efc60
+/// Constructor of a 6-byte grab IK entry: the three `u16` at +0, +2, +4 set to 0xFFFF. Answers
+/// `this`.
+pub fn grab_entry_construct(e: &mut Engine, this: Ptr) -> Ptr {
+    for offset in [0u32, 2, 4] {
+        e.mem.set_u16(this.addr() + offset, 0xffff);
+    }
+    this
+}
+
+/// `005eff10` as the grab array's mover.
+fn move_grab(e: &mut Engine, this: Ptr, destination: u32, source: u32, count: u32) {
+    typed_call!(
+        FAMILY,
+        0x005e_ff10,
+        move_grab_entries(e, this, destination, source, count)
+    );
+}
+
+// Typed from 005efc90
+/// Resizes the grab IK entry array's buffer (`capacity`, `count`), moving the elements with
+/// `005eff10`.
+pub fn resize_grab_array(e: &mut Engine, this: Ptr, capacity: u32, count: u32) {
+    resize_with(e, this, capacity, count, move_grab);
+}
