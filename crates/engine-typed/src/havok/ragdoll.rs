@@ -384,8 +384,9 @@ pub fn ragdoll_set_in_body_space(
     axis_b: u32,
 ) {
     let data = this.addr();
-    // The SSE NaN rules throughout; body A's cross product has the second vector's shuffles
-    // as the `MULPS` destinations, body B's the first vector's.
+    // The vector maths is f32 lane by lane. The exe's two cross-product blocks differ only in
+    // which operand each `MULPS` keeps as its destination (the NaN it keeps): that changes only
+    // NaN payloads, which ADR-0014 leaves aside.
     for (rows, axis, second, pivot, pivot_target) in [
         (
             data.wrapping_add(0x20),
@@ -411,8 +412,8 @@ pub fn ragdoll_set_in_body_space(
         store(e, rows.wrapping_add(0x10), unit);
         let first = load(e, rows);
         let second = load(e, rows.wrapping_add(0x10));
-        // The exe's two cross-product blocks differ only in which operand each `MULPS`
-        // takes as its destination (the NaN it keeps); the lanes are `a x b`.
+        // The exe's two cross-product blocks differ only in which operand each `MULPS` takes as
+        // its destination (the NaN it keeps); the lanes are `a x b`.
         let cross = cross_yzx(first, second);
         store(e, rows.wrapping_add(0x20), cross);
         let pivot = load(e, pivot);

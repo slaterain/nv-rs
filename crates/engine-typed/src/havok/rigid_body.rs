@@ -913,8 +913,7 @@ pub fn rigid_body_get_cinfo(e: &mut Engine, this: Ptr, cinfo: Ptr) {
     e.mem.set_u8(c.wrapping_add(0xba), byte);
     let word = e.mem.u16(t.wrapping_add(0xaa));
     e.mem.set_u16(c.wrapping_add(0xe), word);
-    // `00ca80c0`'s body in place: the byte at +0xE9 is not the "off" 0xFF.
-    let enabled = e.mem.u8(t.wrapping_add(0xe9)) != 0xff;
+    let enabled = typed_call!(FAMILY, 0x00ca_80c0, rigid_body_has_deactivation(e, this));
     e.mem.set_u8(c.wrapping_add(0xb5), u8::from(enabled));
     let held = e.mem.u32(t.wrapping_add(0x210));
     e.mem.set_u32(c.wrapping_add(8), held);

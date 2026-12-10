@@ -16378,11 +16378,19 @@ fn havok_actions_reorient_apply() {
         Input::Of(&[0x2000]),
         Input::Word,
         Input::Word,
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, c| {
         action_world(e);
         let entity = block(e, 0x200, &[0; 0x80]);
-        words(e, entity + 0x160, &[0x3f35_04f3, 0, 0, 0x3f35_04f3]);
+        // The rotation: a 90-degree turn about x; the identity (a dot product of exactly 1);
+        // and a -90-degree turn about x (whose cross product opposes the axis).
+        let quaternion: [u32; 4] = match c.word(4) {
+            0 => [0x3f35_04f3, 0, 0, 0x3f35_04f3],
+            1 => [0, 0, 0, ONE],
+            _ => [0xbf35_04f3, 0, 0, 0x3f35_04f3],
+        };
+        words(e, entity + 0x160, &quaternion);
         words(e, entity + 0x1c0, &[ONE, 0x4000_0000, 0x4040_0000, 0]);
         let motion_table = e.mem.alloc(0x60);
         e.mem.set_u32(motion_table + 0x54, MOTION_APPLY);
@@ -16391,7 +16399,14 @@ fn havok_actions_reorient_apply() {
         let this = block(e, 0x60, &[0; 0x18]);
         e.mem.set_u32(this + 0x18, entity);
         words(e, this + 0x20, &[0x3f80_0000, 0, 0, 0]);
-        words(e, this + 0x30, &[0, 0, 0x3f80_0000, 0]);
+        // The target: along z for both 90-degree turns, along y (perpendicular to the axis)
+        // for the identity.
+        let target: [u32; 4] = if c.word(4) == 1 {
+            [0, ONE, 0, 0]
+        } else {
+            [0, 0, ONE, 0]
+        };
+        words(e, this + 0x30, &target);
         e.mem.set_f32(this + 0x40, f32::from_bits(c.word(2)));
         e.mem.set_f32(this + 0x44, f32::from_bits(c.word(3)));
         let info = block(e, 0x20, &[0; 8]);
@@ -16738,26 +16753,6 @@ fn havok_rigid_body_apply_deactivation() {
 
 #[test]
 fn havok_rigid_body_motion_floats_and_slot() {
-    for (address, function) in [
-        (
-            0x00ca_88c0u32,
-            entry!(
-                0x00ca_88c0,
-                rigid_body::rigid_body_set_motion_float_c(Ptr, f32)
-            )
-            .1,
-        ),
-        (
-            0x00ca_88e0,
-            entry!(
-                0x00ca_88e0,
-                rigid_body::rigid_body_set_motion_float_10(Ptr, f32)
-            )
-            .1,
-        ),
-    ] {
-        let _ = (address, function);
-    }
     Diff::new(entry!(
         0x00ca_88c0,
         rigid_body::rigid_body_set_motion_float_c(Ptr, f32)
@@ -17017,7 +17012,7 @@ fn motion_construct_double(e: &mut Engine, address: u32) {
 #[test]
 fn havok_rigid_body_create_dynamic_rigid_motion() {
     // The motion type; whether there is a buffer; the mass and the two damping values; an
-    // ordered inertia diagonal or not.
+    // inertia diagonal whose smallest is above 0.8 of the largest or not.
     Diff::new(entry!(
         0x00ca_8240,
         rigid_body::create_dynamic_rigid_motion(u32, Ptr, Ptr, f32, Ptr, u32, f32, f32, Ptr)
@@ -17033,6 +17028,13 @@ fn havok_rigid_body_create_dynamic_rigid_motion() {
     ])
     .setup(|e, c| {
         rigid_world(e);
+        // The sphere motion's constructor and vtable, when the inertia diagonal picks it.
+        e.map(0x010c_6000, 0x1000);
+        e.register_double(0x00c8_6530, |_, _| Ret::default());
+        for slot in [0x1cu32, 0x2c, 0xc] {
+            e.mem.set_u32(0x010c_6d54 + slot, 0x0073_0000 + slot);
+            e.register_double(0x0073_0000 + slot, |_, _| Ret::default());
+        }
         let position = block(e, 0x10, &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0]);
         let rotation = block(e, 0x10, &[0, 0, 0, 0x3f80_0000]);
         let inertia = block(
@@ -17059,8 +17061,8 @@ fn havok_rigid_body_create_dynamic_rigid_motion() {
         );
         if c.word(5) == 1 {
             e.mem.set_f32(inertia, 100.0);
-            e.mem.set_f32(inertia + 0x14, 90.0);
-            e.mem.set_f32(inertia + 0x28, 80.0);
+            e.mem.set_f32(inertia + 0x14, 95.0);
+            e.mem.set_f32(inertia + 0x28, 90.0);
         }
         let buffer = if c.word(1) != 0 {
             e.mem.alloc(0x200)
@@ -17070,9 +17072,13 @@ fn havok_rigid_body_create_dynamic_rigid_motion() {
         for constructor in [0x00d1_e690, 0x00d1_dfa0, 0x00d2_1930, 0x00d1_e160] {
             motion_construct_double(e, constructor);
         }
-        for helper in [0x00c9_e0f0, 0x00c9_8210] {
-            e.register_double(helper, |_, a| ret(a[0]));
-        }
+        // The real float helpers, so the min/max selection decides the sphere or the box.
+        e.register_double(0x00c9_e0f0, |_, a| {
+            ret_f(f64::from(f32::from_bits(a[0]).min(f32::from_bits(a[1]))))
+        });
+        e.register_double(0x00c9_8210, |_, a| {
+            ret_f(f64::from(f32::from_bits(a[0]).max(f32::from_bits(a[1]))))
+        });
         vec![
             c.word(0),
             position,
@@ -17150,6 +17156,7 @@ fn warped_world(e: &mut Engine, locked: u32) -> u32 {
     let allocator_table = e.mem.alloc(0x40);
     e.mem.set_u32(allocator_table + 0x14, 0x0077_0014);
     e.mem.set_u32(allocator_table + 0xc, 0x0077_000c);
+    e.mem.set_u32(allocator_table + 4, 0x0077_0004);
     let allocator = e.mem.alloc(0x10);
     e.mem.set_u32(allocator, allocator_table);
     let router = e.mem.alloc(0x20);
@@ -17176,6 +17183,7 @@ fn warped_world(e: &mut Engine, locked: u32) -> u32 {
         e.mem.set_u32(request, bytes);
         ret(granted)
     });
+    e.register_double(0x0077_0004, move |_, _| ret(granted));
     // The embedded motion: its own vtable (so a slot read finds it), with the slots these
     // functions pass to.
     let motion = e.mem.alloc(0x60);
@@ -17211,13 +17219,33 @@ fn warped_world(e: &mut Engine, locked: u32) -> u32 {
 
 #[test]
 fn havok_rigid_body_warped() {
-    // The lock count the world starts with.
+    // The scenario: an unlocked world with no shape; a locked world (the update is queued); an
+    // unlocked world with a shape (the broad phase runs); and an inactive body in a world that
+    // allows activation.
     Diff::new(entry!(0x00ca_8700, rigid_body::rigid_body_warped(Ptr)))
         .hk()
-        .inputs(&[Input::Of(&[0])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             rigid_world(e);
-            let this = warped_world(e, c.word(0));
+            let scenario = c.word(0);
+            let this = warped_world(e, u32::from(scenario == 1));
+            match scenario {
+                1 => {
+                    e.register_double(0x00cf_7690, |_, _| Ret::default());
+                }
+                2 => {
+                    e.mem.set_u32(this + 0x10, 0x1234);
+                }
+                3 => {
+                    let world = e.mem.u32(this + 8);
+                    e.mem.set_u8(world + 0xd6, 1);
+                    e.register_double(0x00c9_bff0, |e, a| {
+                        e.mem.set_u8(a[1], 0);
+                        ret(a[1])
+                    });
+                }
+                _ => {}
+            }
             vec![this]
         })
         .run()
@@ -17231,9 +17259,10 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_position(Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
         let this = warped_world(e, c.word(0));
         let motion = e.mem.alloc(0x40);
         e.mem.set_u32(motion + 0x30, 0x0075_0030);
@@ -17248,9 +17277,10 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_rotation(Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
         let this = warped_world(e, c.word(0));
         let motion = e.mem.alloc(0x40);
         e.mem.set_u32(motion + 0x34, 0x0075_0034);
@@ -17265,9 +17295,10 @@ fn havok_rigid_body_set_position_rotation_transform() {
         rigid_body::rigid_body_set_transform(Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0]), Input::Of(&[0x2000, 0x3000])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0x2000, 0x3000])])
     .setup(|e, c| {
         rigid_world(e);
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
         let this = warped_world(e, c.word(0));
         let motion = e.mem.alloc(0x40);
         e.mem.set_u32(motion + 0x3c, 0x0075_003c);
@@ -17281,19 +17312,33 @@ fn havok_rigid_body_set_position_rotation_transform() {
 
 #[test]
 fn havok_rigid_body_queued_operations() {
-    // The two vectors' words. The body has no world, so the motion slots and the early returns
-    // of the warped-body update are what runs.
+    // The body's world: none (the motion slots and the early returns of the warped-body update),
+    // an unlocked one (the forward branches) or a locked one (the queued branches).
+    let scenario = [Input::Of(&[0, 1, 2])];
     Diff::new(entry!(
         0x00ca_8960,
         rigid_body::rigid_body_move(Ptr, Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+    .inputs(&scenario)
     .setup(|e, c| {
         rigid_world(e);
-        let this = warped_world(e, 0);
-        e.mem.set_u32(this + 8, 0);
-        vec![this, c.word(0), c.word(1)]
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
+        let this = warped_world(e, u32::from(c.word(0) == 2));
+        if c.word(0) == 0 {
+            e.mem.set_u32(this + 8, 0);
+        }
+        let position = block(
+            e,
+            0x10,
+            &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0x7f80_0001],
+        );
+        let rotation = block(
+            e,
+            0x10,
+            &[0x4100_0000, 0x4110_0000, 0x4120_0000, 0x4130_0000],
+        );
+        vec![this, position, rotation]
     })
     .run()
     .assert_same();
@@ -17302,11 +17347,14 @@ fn havok_rigid_body_queued_operations() {
         rigid_body::rigid_body_queue_vector_1b(Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0x1000])])
-    .setup(|e, _c| {
+    .inputs(&scenario)
+    .setup(|e, c| {
         rigid_world(e);
-        let this = warped_world(e, 0);
-        e.mem.set_u32(this + 8, 0);
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
+        let this = warped_world(e, u32::from(c.word(0) == 2));
+        if c.word(0) == 0 {
+            e.mem.set_u32(this + 8, 0);
+        }
         let vector = block(
             e,
             0x10,
@@ -17321,12 +17369,25 @@ fn havok_rigid_body_queued_operations() {
         rigid_body::rigid_body_queue_pair_1c(Ptr, Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0x2000])])
+    .inputs(&scenario)
     .setup(|e, c| {
         rigid_world(e);
-        let this = warped_world(e, 0);
-        e.mem.set_u32(this + 8, 0);
-        vec![this, c.word(0), c.word(1)]
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
+        let this = warped_world(e, u32::from(c.word(0) == 2));
+        if c.word(0) == 0 {
+            e.mem.set_u32(this + 8, 0);
+        }
+        let first = block(
+            e,
+            0x10,
+            &[0x3f80_0000, 0x4000_0000, 0x4040_0000, 0x7f80_0001],
+        );
+        let second = block(
+            e,
+            0x10,
+            &[0x4100_0000, 0x4110_0000, 0x4120_0000, 0x4130_0000],
+        );
+        vec![this, first, second]
     })
     .run()
     .assert_same();
@@ -17335,11 +17396,14 @@ fn havok_rigid_body_queued_operations() {
         rigid_body::rigid_body_queue_vector_1d(Ptr, Ptr)
     ))
     .hk()
-    .inputs(&[Input::Of(&[0x1000])])
-    .setup(|e, _c| {
+    .inputs(&scenario)
+    .setup(|e, c| {
         rigid_world(e);
-        let this = warped_world(e, 0);
-        e.mem.set_u32(this + 8, 0);
+        e.register_double(0x00cf_7690, |_, _| Ret::default());
+        let this = warped_world(e, u32::from(c.word(0) == 2));
+        if c.word(0) == 0 {
+            e.mem.set_u32(this + 8, 0);
+        }
         let vector = block(
             e,
             0x10,
@@ -17353,11 +17417,24 @@ fn havok_rigid_body_queued_operations() {
 
 #[test]
 fn havok_rigid_body_ctor_fixed_motion() {
-    // The quality byte (+0xB7), the shape key level (+0xBA) and whether the extents word is set.
+    // The motion type (fixed or dynamic); the quality byte (+0xB7); the shape key level (+0xBA),
+    // which reaches the assertion block when the limit is above it; and whether the extents word
+    // is set.
     Diff::new(entry!(0x00ca_8c90, rigid_body::rigid_body_ctor(Ptr, Ptr) -> Ptr))
         .hk()
+        .goes_by_address(&[0x0056_0dc0, 0x0056_0e50, 0x009d_9f40])
+        // The velocity setters' translation goes through the vector helpers; their native
+        // versions do the same maths in place.
+        .ignore_calls(&[
+            0x0068_15c0,
+            0x0045_8a10,
+            0x0045_8ad0,
+            0x0045_89c0,
+            0x0045_8a60,
+            0x0045_8990,
+        ])
         .inputs(&[
-            Input::Of(&[0x1000]),
+            Input::Of(&[5, 6]),
             Input::Of(&[0x2000]),
             Input::Of(&[0, 0xff, 1]),
             Input::Of(&[0, 0x80, 2]),
@@ -17365,10 +17442,16 @@ fn havok_rigid_body_ctor_fixed_motion() {
         ])
         .setup(|e, c| {
             rigid_world(e);
+            // The velocity tolerance and its absolute-value mask for the velocity setters.
+            e.map(0x0101_7000, 0x1000);
+            e.set_global(0x0101_7d00, 0.001f32);
+            for lane in 0..4u32 {
+                e.set_global(0x0101_7d10 + 4 * lane, 0x7fff_ffffu32);
+            }
             let this = block(e, 0x240, &[0; 0x90]);
             let cinfo = block(e, 0xc0, &[0; 0x30]);
-            // A fixed motion (type 5), a shape, no held object.
-            e.mem.set_u8(cinfo + 0xb4, 5);
+            // The motion type, enabled, a shape key level, and no shape or held object.
+            e.mem.set_u8(cinfo + 0xb4, c.word(0) as u8);
             e.mem.set_u8(cinfo + 0xb5, 1);
             e.mem.set_u8(cinfo + 0xb7, c.word(2) as u8);
             e.mem.set_u8(cinfo + 0xba, c.word(3) as u8);
@@ -17380,13 +17463,23 @@ fn havok_rigid_body_ctor_fixed_motion() {
                 0x00d1_e160,
                 0x00ca_9360,
                 0x00c8_6420,
-                0x00d2_1960,
                 0x00cb_1600,
                 0x00cc_01c0,
                 0x00cc_00e0,
             ] {
                 e.register_double(address, |_, _| Ret::default());
             }
+            // The six-motion type's constructor (motion type 6), with its vtable's slots.
+            motion_construct_double(e, 0x00d2_1930);
+            // The shape key level's limit: above the level, so the assertion block runs.
+            e.register_double(0x00d2_1960, |_, _| ret(3));
+            // The error reporter the assertion writes through.
+            let reporter_table = e.mem.alloc(0x40);
+            e.mem.set_u32(reporter_table + 0xc, 0x0076_000c);
+            e.register_double(0x0076_000c, |_, _| Ret::default());
+            let reporter = e.mem.alloc(0x10);
+            e.mem.set_u32(reporter, reporter_table);
+            e.mem.set_u32(0x0126_8360, reporter);
             vec![this, cinfo]
         })
         .run()
@@ -17400,7 +17493,6 @@ fn havok_rigid_body_get_cinfo() {
         rigid_body::rigid_body_get_cinfo(Ptr, Ptr)
     ))
     .hk()
-    .ignore_calls(&[0x00ca_80c0])
     .inputs(&[
         Input::Of(&[0x1000]),
         Input::Of(&[0x2000]),
@@ -17447,14 +17539,17 @@ fn havok_rigid_body_get_cinfo() {
 
 #[test]
 fn havok_rigid_body_clone() {
-    // A minimal body: no extra data, no property, no name.
+    // A minimal body, with or without the extra data block at +0x1F8.
     Diff::new(entry!(0x00ca_90c0, rigid_body::rigid_body_clone(Ptr) -> Ptr))
         .hk()
-        .ignore_calls(&[0x00ca_80c0, 0x00ca_8630])
-        .inputs(&[Input::Of(&[0x1000])])
-        .setup(|e, _c| {
+        .inputs(&[Input::Of(&[0x1000]), Input::Of(&[0, 1])])
+        .setup(|e, c| {
             rigid_world(e);
             let this = block(e, 0x240, &[0; 0x90]);
+            if c.word(1) != 0 {
+                let source = block(e, 0x120, &[0x5a5a_5a5a; 0x48]);
+                e.mem.set_u32(this + 0x1f8, source);
+            }
             e.mem.set_u8(this + 0xb4, 5);
             e.mem.set_u8(this + 0x21, 1);
             e.mem.set_u8(this + 0xd0, 3);
@@ -17490,7 +17585,7 @@ fn havok_rigid_body_clone() {
             e.mem.set_u32(router_block + 0x10, allocator);
             e.mem.set_u32(LOG + 0x3f00, router_block);
             let block_one = e.mem.alloc(0x220);
-            let block_two = e.mem.alloc(0x40);
+            let block_two = e.mem.alloc(0x120);
             let next = std::cell::Cell::new(0u32);
             let blocks = [block_one, block_two];
             e.register_double(0x0078_0004, move |_, a| {
@@ -18003,11 +18098,20 @@ fn havok_viewers_inertia_callback() {
             }
             e.mem.set_u32(bodies + 4 * k, body);
         }
+        // The masses by case: all positive (both bodies drawn), a zero first mass (skipped),
+        // and a NaN first mass (drawn, as it is not zero).
+        let mode = c.word(1);
         let mut asked = 0;
         e.register_double(0x00c8_6430, move |_, _| {
-            let bits = if asked % 3 == 1 { 0u32 } else { 0x3f80_0000 };
+            let mass = match (mode, asked) {
+                (0, _) => 1.0 + asked as f32,
+                (1, 0) => 0.0,
+                (1, _) => 2.0,
+                (_, 0) => f32::NAN,
+                (_, _) => 0.5,
+            };
             asked += 1;
-            ret_f(f64::from(f32::from_bits(bits)))
+            ret_f(f64::from(mass))
         });
         e.register_double(0x00ec_6040, |_, a| {
             let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
@@ -18035,7 +18139,6 @@ fn havok_viewers_inertia_callback() {
         e.mem.set_u32(this + 4, bodies);
         e.mem.set_u32(this + 8, 2);
         e.mem.set_u32(this + 0x18, 0x8000_0000);
-        let _ = c;
         vec![this, 0]
     })
     .run()
@@ -18044,17 +18147,30 @@ fn havok_viewers_inertia_callback() {
 
 #[test]
 fn havok_rigid_body_set_shape() {
-    // Whether the body has an old shape and a world, and whether its extent word is set (so
-    // the extent is recomputed or not).
+    // Whether the body has an old shape, whether its extent word is set (so the extent is
+    // recomputed or not), and its world: none, unlocked or locked.
     Diff::new(entry!(0x00ca_84b0, rigid_body::rigid_body_set_shape(Ptr, Ptr) -> bool))
         .hk()
-        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 0x3f80_0000])])
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 0x3f80_0000]),
+            Input::Of(&[0, 1, 2]),
+        ])
         .setup(|e, c| {
             rigid_world(e);
             sqrt_double(e);
             e.register_double(0x010c_7888 + 0x1c, aabb_slot);
             e.register_double(0x010c_7888 + 0x10, any_slot);
-            for address in [0x00c9_0510, 0x00c9_05b0, 0x00cf_fcf0] {
+            for address in [
+                0x00c9_0510,
+                0x00c9_05b0,
+                0x00cf_fcf0,
+                0x00cb_5c10,
+                0x00cb_59f0,
+                0x00c9_c040,
+                0x00d0_0640,
+                0x00cf_7690,
+            ] {
                 e.register_double(address, |_, _| Ret::default());
             }
             let this = block(e, 0x240, &[0; 0x90]);
@@ -18062,7 +18178,12 @@ fn havok_rigid_body_set_shape() {
             let shape = object(e, 0x40, &[(0x1c, VT_FN + 0x1c)], &[0x6666_6666; 4]);
             e.mem.set_u32(this + 0x10, c.word(0) * old);
             e.mem.set_u32(this + 0x5c, c.word(1));
-            e.mem.set_u32(this + 8, 0);
+            let world = block(e, 0x400, &[0; 0x100]);
+            e.mem
+                .set_u32(this + 8, if c.word(2) == 0 { 0 } else { world });
+            if c.word(2) == 2 {
+                e.mem.set_u32(world + 0x94, 1);
+            }
             for k in 0..8u32 {
                 e.mem.set_u32(this + 0x40 + 4 * k, 0x4000_0000 + k);
             }
