@@ -120,7 +120,7 @@ pub fn fn_0084df90(e: &mut Engine, this: Ptr<BSSimpleArray>) {
 /// member): frees the notes, then runs the array's base destructor.
 // Translation incomplete: 0084df30 - the compiler's exception-unwind frame (FS:[0]) is not translated.
 pub fn bgs_save_load_history_destruct(e: &mut Engine, this: Ptr<BSSimpleArray>) {
-    fn_0084df90(e, this);
+    e.call(0x0084df90, &args![this]);
     e.call(ARRAY_BASE_DESTRUCT, &args![this]);
 }
 
@@ -165,7 +165,7 @@ pub fn bgs_save_load_history_add_note(
     arguments: &[u32],
 ) {
     with_va_list(e, arguments, |e, list| {
-        bgs_save_load_history_add_note_var_args(e, this, format, list)
+        e.call(0x0084e020, &args![this, format, list])
     });
 }
 

@@ -76,7 +76,6 @@ fn fn_0084e320_reads_the_element() {
 fn fn_00865980_constructs_the_value() {
     Diff::new(entry!(0x0086_5980, runs::fn_00865980(Ptr<_>) -> Ptr<_>))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0086_59a0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             let value = case.word(0);
@@ -307,7 +306,6 @@ mod history_tests {
             history::bgs_save_load_history_destruct(Ptr<_>)
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0084_df90])
         .inputs(&[Input::Of(&[0, 2])])
         .setup(|e, case| {
             history_world(e, true);
@@ -339,7 +337,6 @@ mod history_tests {
     fn history_add_note_entry_takes_any_words() {
         Diff::new((0x0084_dff0, history::add_note_entry as AbiFn))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0084_e020])
             .inputs(&[Input::Flag, Input::Word])
             .setup(|e, case| {
                 history_world(e, case.word(0) != 0);
@@ -406,7 +403,6 @@ mod history_tests {
             history::bgs_save_load_history_add_history(Ptr<_>, Ptr<_>)
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0084_e020])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             history_world(e, true);
@@ -535,7 +531,6 @@ mod runs_tests {
     fn fn_00845260_allocates_and_constructs() {
         Diff::new(entry!(0x0084_5260, runs::fn_00845260(Ptr<_>) -> Ptr<_>))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0084_52e0])
             .inputs(&[Input::Flag])
             .setup(|e, case| {
                 let succeeds = case.word(0) != 0;
@@ -609,7 +604,6 @@ mod runs_tests {
     fn fn_00845430_constructs_the_array() {
         Diff::new(entry!(0x0084_5430, runs::fn_00845430(Ptr<_>) -> Ptr<_>))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0084_53a0])
             .inputs(&[Input::Word])
             .setup(|e, case| {
                 let vt = e.mem.alloc(0x10);
@@ -674,7 +668,6 @@ mod runs_tests {
     fn fn_008453a0_reserves_and_initializes() {
         Diff::new(entry!(0x0084_53a0, runs::fn_008453a0(Ptr<_>, u32, u32)))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0084_5300])
             .inputs(&[Input::Word, Input::Of(&[0, 1, 3])])
             .setup(|e, case| {
                 let vt = e.mem.alloc(0x10);
@@ -995,7 +988,6 @@ mod runs_tests {
         const LAST_HOUR_INITIALIZED: u32 = 0x011d_e7e8;
         Diff::new(entry!(0x0086_77d0, runs::fn_008677d0(Ptr<_>) -> Ptr<_>))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0086_7840])
             .inputs(&[Input::Word])
             .setup(|e, case| {
                 e.map(0x011d_e000, 0x1000);
@@ -1209,7 +1201,6 @@ mod unloaded_tests {
             unloaded::bgs_unloaded_form_buffer_get_size(Ptr<_>) -> u32
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0086_6430])
         .inputs(&[Input::Flag, Input::Of(&[0x45, 0x85, 0xc5])])
         .setup(advanced_case)
         .run()
@@ -1230,7 +1221,6 @@ mod unloaded_tests {
     fn header_size_plus_nine() {
         Diff::new(entry!(0x0086_6450, unloaded::fn_00866450(Ptr<_>) -> u32))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0086_6430])
             .inputs(&[Input::Flag, Input::Of(&[0x45, 0x85, 0xc5])])
             .setup(advanced_case)
             .run()
@@ -1257,7 +1247,6 @@ mod unloaded_tests {
     fn fill_from_a_load_form_buffer() {
         Diff::new(entry!(0x0086_6570, unloaded::fn_00866570(Ptr<_>, u32)))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0086_65b0, 0x0086_65d0])
             .inputs(&[Input::Word])
             .setup(|e, case| {
                 size_helpers(e);
@@ -1316,7 +1305,6 @@ mod unloaded_tests {
             unloaded::bgs_unloaded_form_buffer_create_load_form_buffer(Ptr<_>) -> u32
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0086_6430])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             size_helpers(e);
@@ -1426,7 +1414,6 @@ mod memory_tests {
             memory::i_memory_manager_file_scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0087_8430])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -1443,7 +1430,6 @@ mod memory_tests {
             memory::memory_manager_file_scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0087_84d0, 0x0087_8430])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -1462,7 +1448,6 @@ mod memory_tests {
     fn memory_manager_file_destructor() {
         Diff::new(entry!(0x0087_84d0, memory::fn_008784d0(Ptr<_>)))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0087_8430])
             .inputs(&[Input::Word])
             .setup(|e, case| {
                 e.map(LOG, 0x4000);
@@ -1660,7 +1645,6 @@ mod calendar_tests {
             calendar::calendar_get_date_string(Ptr<_>, Ptr<_>) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0086_7c60, 0x0086_7d20])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             calendar_world(e);
@@ -1731,7 +1715,6 @@ mod calendar_tests {
     fn season_of_the_month() {
         Diff::new(entry!(0x0086_7ca0, calendar::fn_00867ca0(Ptr<_>) -> i32))
             .family(&misc::MISC)
-            .translation_calls_plainly(&[0x0086_7d20])
             .inputs(&[Input::Of(&[
                 0,
                 1,
@@ -1885,7 +1868,6 @@ mod header_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x00ec_61c0, 0x00ec_6130])
-        .translation_calls_plainly(&[0x0084_da90])
         .inputs(&[
             Input::Of(&[0x30, 0x20]),
             Input::Of(&[0x7c, 0x78]),
@@ -1911,7 +1893,6 @@ mod header_tests {
         Diff::new(entry!(0x0084_dab0, header::fn_0084dab0(Ptr<_>, Ptr<_>)))
             .family(&misc::MISC)
             .goes_by_address(&[0x00ec_6130])
-            .translation_calls_plainly(&[0x0084_da90, 0x0084_dd70])
             .inputs(&[Input::Of(&[0x30, 0x2c]), Input::Of(&[0x7c, 0x78])])
             .setup(|e, case| {
                 let file = reader_world(e, case.word(0), case.word(1) as u8);
@@ -2381,7 +2362,6 @@ mod initial_data_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x0084_e3a0, 0x0056_4900, 0x0046_9860, 0x0042_80f0])
-        .translation_calls_plainly(&[0x0084_e730])
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, case| {
             initial_world(e);
@@ -2427,7 +2407,6 @@ mod initial_data_tests {
             initial_data::bgs_save_load_initial_data_get_initial_data_type_data_size(u32) -> u32
         ))
         .family(&misc::MISC)
-        .translation_calls_plainly(&[0x0084_e830])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 20])])
         .setup(|e, case| {
             initial_world(e);
@@ -2468,21 +2447,6 @@ mod initial_data_tests {
             0x0085_3500,
             0x0044_ddc0,
         ])
-        .translation_calls_plainly(&[
-            0x0084_e340,
-            0x0084_e3c0,
-            0x0084_e420,
-            0x0084_e460,
-            0x0084_e4f0,
-            0x0084_e580,
-            0x0084_e800,
-            0x0084_e830,
-            0x0084_e930,
-            0x0084_eac0,
-            0x0084_eb20,
-            0x0084_eb50,
-            0x0084_eaf0,
-        ])
         .inputs(&[Input::Of(&[0, 1, 3, 4])])
         .setup(|e, case| {
             initial_world(e);
@@ -2516,21 +2480,6 @@ mod initial_data_tests {
             0x0085_3500,
             0x0044_ddc0,
         ])
-        .translation_calls_plainly(&[
-            0x0084_e340,
-            0x0084_e3c0,
-            0x0084_e420,
-            0x0084_e460,
-            0x0084_e4f0,
-            0x0084_e580,
-            0x0084_e800,
-            0x0084_e830,
-            0x0084_e930,
-            0x0084_eac0,
-            0x0084_eb20,
-            0x0084_eb50,
-            0x0084_eaf0,
-        ])
         .inputs(&[Input::Of(&[0, 1, 3, 4])])
         .setup(|e, case| {
             initial_world(e);
@@ -2558,20 +2507,6 @@ mod initial_data_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x0084_e3a0, 0x0084_6d20, 0x0085_3500, 0x0068_15c0])
-        .translation_calls_plainly(&[
-            0x0084_e340,
-            0x0084_e3c0,
-            0x0084_e420,
-            0x0084_e460,
-            0x0084_e4f0,
-            0x0084_e580,
-            0x0084_e800,
-            0x0084_eac0,
-            0x0084_eb20,
-            0x0084_eb50,
-            0x0084_e830,
-            0x0084_eaf0,
-        ])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, case| {
             initial_world(e);
@@ -2602,7 +2537,6 @@ mod initial_data_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x0068_15c0])
-        .translation_calls_plainly(&[0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2628,7 +2562,6 @@ mod initial_data_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x0068_15c0])
-        .translation_calls_plainly(&[0x0084_eac0, 0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2654,7 +2587,6 @@ mod initial_data_tests {
         ))
         .family(&misc::MISC)
         .goes_by_address(&[0x0068_15c0])
-        .translation_calls_plainly(&[0x0084_eac0, 0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2853,14 +2785,6 @@ mod initial_data_big_tests {
             0x0056_53d0,
             0x0056_4900,
             0x0046_9860,
-        ])
-        .translation_calls_plainly(&[
-            0x0084_e700,
-            0x0084_e730,
-            0x0084_eac0,
-            0x0084_eb20,
-            0x0084_eb50,
-            0x0084_eaf0,
         ])
         .inputs(&[
             Input::Of(&[0x39, 0x40, 0x3a]),
@@ -3066,29 +2990,6 @@ mod initial_data_big_tests {
             0x0042_80f0,
             0x0056_4900,
             0x0046_9860,
-        ])
-        .translation_calls_plainly(&[
-            0x0084_e700,
-            0x0084_e730,
-            0x0084_e8c0,
-            0x0084_f840,
-            0x0084_f860,
-            0x0084_e610,
-            0x0084_f880,
-            0x0084_f8c0,
-            0x0084_e800,
-            0x0084_e830,
-            0x0084_e930,
-            0x0084_eac0,
-            0x0084_eb20,
-            0x0084_eb50,
-            0x0084_eaf0,
-            0x0084_e340,
-            0x0084_e3c0,
-            0x0084_e420,
-            0x0084_e460,
-            0x0084_e4f0,
-            0x0084_e580,
         ])
         .inputs(&[
             Input::Of(&[0x39, 0x40, 0x3a]),

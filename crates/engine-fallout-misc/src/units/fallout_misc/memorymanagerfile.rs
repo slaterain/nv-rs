@@ -49,7 +49,7 @@ pub fn i_memory_manager_file_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00878430(e, this);
+    e.call(0x00878430, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -65,7 +65,7 @@ pub fn memory_manager_file_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_008784d0(e, this);
+    e.call(0x008784d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -89,7 +89,7 @@ pub fn fn_008784b0(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_008784d0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), MEMORY_MANAGER_FILE_VTABLE);
     e.call(FILE_DESTRUCTOR, &args![this.addr().wrapping_add(FILE)]);
-    fn_00878430(e, this);
+    e.call(0x00878430, &args![this]);
 }
 
 // Translated from 00878530 (decompiled, FalloutNV.exe 1.4.0.525)

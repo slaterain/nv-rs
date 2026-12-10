@@ -5,7 +5,6 @@
 
 use super::FAMILY;
 use crate::image;
-use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -25,39 +24,19 @@ image! {
 
 /// `TESGlobal` value getter (`float TESGlobal::fValue`, returned in ST0).
 const TES_GLOBAL_GET_VALUE: u32 = 0x0052_6ac0;
-/// `TESGlobal` value setter (`float` argument on the stack).
-const TES_GLOBAL_SET_VALUE: u32 = 0x0046_dce0;
 /// `_ftol2_sse` (`00ec62c0`): truncates the float in ST0 to an integer in EAX.
 const FTOL: u32 = 0x00ec_62c0;
-/// Number of days in month `n` (0 = January), 0 for `n >= 12` (`u16` result).
-const DAYS_IN_MONTH: u32 = 0x004b_10d0;
 
 /// The calendar's `float` default for the year when `pGameYear` is null.
 const DEFAULT_YEAR: u32 = 0x0101_8fa8;
 /// The default for the hour when `pGameHour` is null.
 const DEFAULT_HOUR: u32 = 0x0101_8f7c;
-/// `3600.0` (double): seconds per hour.
-const SECONDS_PER_HOUR: u32 = 0x0101_2640;
-/// `1.0` (double).
-const ONE: u32 = 0x0101_2070;
-/// `24.0` (double): hours per day.
-const HOURS_PER_DAY: u32 = 0x0103_56d8;
-/// `12.0` (double): months per year.
-const MONTHS_PER_YEAR: u32 = 0x0103_5710;
-/// `Calendar::Update`'s function-local `static float` holding the hour of the previous update,
-/// and the guard bit (bit 0 of the word after it) that says it has been initialized.
-const LAST_HOUR: u32 = 0x011d_e7e4;
-const LAST_HOUR_INITIALIZED: u32 = 0x011d_e7e8;
 /// `"%02d.%02d.%02d"`.
 const DATE_FORMAT: u32 = 0x0108_2624;
 
 /// `TESGlobal`'s value in ST0, as a float.
 fn global_value(e: &mut Engine, global: Ptr) -> f32 {
     e.call(TES_GLOBAL_GET_VALUE, &args![global]).f32()
-}
-
-fn set_global_value(e: &mut Engine, global: Ptr, value: f32) {
-    e.call(TES_GLOBAL_SET_VALUE, &args![global, value]);
 }
 
 /// `_ftol2_sse` on a float.
