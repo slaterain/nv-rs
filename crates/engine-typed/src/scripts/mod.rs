@@ -33,6 +33,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod condition;
 pub mod expression;
 pub mod numbers;
 pub mod quest_records;
@@ -119,5 +120,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_f5f0, quest_records::stage_item_destructor(Ptr)),
         entry!(0x0060_ff70, quest_records::quest_target_construct(Ptr) -> Ptr),
         entry!(0x0060_ffe0, quest_records::quest_target_destructor(Ptr)),
+        entry!(0x0068_1220, condition::condition_set_up(Ptr, i32)),
+        entry!(0x0068_1460, condition::condition_set_function(Ptr, u32)),
+        entry!(0x0068_1490, condition::condition_value(Ptr) -> f32),
+        entry!(0x0068_14e0, condition::condition_uses_global(Ptr) -> bool),
+        entry!(0x0068_1500, condition::condition_set_value(Ptr, f32)),
+        entry!(0x0068_1530, condition::condition_set_operator(Ptr, i32)),
+        entry!(0x0068_1170, condition::condition_swap(Ptr)),
+        entry!(
+            0x0068_1600,
+            condition::condition_evaluate(Ptr, u32, u32, Ptr) -> u8
+        ),
     ]
 }

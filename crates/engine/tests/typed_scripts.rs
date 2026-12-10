@@ -21,7 +21,9 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
-use engine_typed::scripts::{self, expression, numbers, quest_records, run_manager, value};
+use engine_typed::scripts::{
+    self, condition, expression, numbers, quest_records, run_manager, value,
+};
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
 /// CRT's SSE2 switch.
@@ -1706,6 +1708,248 @@ fn scripts_quest_target_constructs_and_destroys() {
         e.register(0x006f_4930, |_, _| Ret::default());
         e.register(0x0068_08b0, |_, _| Ret::default());
         vec![e.mem.alloc(0x48)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The condition item's own code --------------------------------------------------------------
+
+/// A condition item (0x1c bytes): the flag byte, the comparison word and the function number.
+fn condition_item(e: &mut Engine, flags: u8, comparison: u32, function: u16) -> u32 {
+    let item = e.mem.alloc(0x1c);
+    e.mem.set_u8(item, flags);
+    e.mem.set_u32(item + 4, comparison);
+    e.mem.set_u16(item + 8, function);
+    item
+}
+
+#[test]
+fn scripts_condition_set_up_covers_the_number_cases() {
+    const NUMBERS: &[u32] = &[
+        (-1i32) as u32,
+        0,
+        1,
+        0x48,
+        0x280,
+        0x1000,
+        0x1001,
+        0x1048,
+        0x106b,
+        0x10f7,
+        0x1136,
+        0x127f,
+        0x1280,
+        0x2000,
+    ];
+    Diff::new(entry!(
+        0x0068_1220,
+        condition::condition_set_up(Ptr<_>, i32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(NUMBERS), Input::Of(&[0, 4, 0xff])])
+    .setup(|e, case| {
+        e.map(0x0101_6000, 0x1000);
+        e.mem.set_u32(0x0101_6410, 0x4049_0fdb);
+        e.register(0x0040_3d30, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            Ret::default()
+        });
+        let item = e.mem.alloc(0x1c);
+        e.mem.set_u8(item, case.word(1) as u8);
+        vec![item, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_function_data_is_cleared_and_numbered() {
+    Diff::new(entry!(
+        0x0068_1460,
+        condition::condition_set_function(Ptr<_>, u32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        e.register(0x0040_3d30, |e, a| {
+            for i in 0..a[2] {
+                e.mem.set_u8(a[0] + i, a[1] as u8);
+            }
+            Ret::default()
+        });
+        let item = e.mem.alloc(0x1c);
+        for i in 0..0x1c {
+            e.mem.set_u8(item + i, 0xaa);
+        }
+        vec![item, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_value_is_the_float_or_the_global() {
+    Diff::new(entry!(
+        0x0068_1490,
+        condition::condition_value(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 4]), Input::Word])
+    .setup(|e, case| {
+        e.register(0x0052_6ac0, |_, _| Ret {
+            st0: 2.5,
+            ..Ret::default()
+        });
+        let item = condition_item(e, case.word(0) as u8, case.word(1), 0);
+        vec![item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_global_flag_is_bit_2() {
+    Diff::new(entry!(
+        0x0068_14e0,
+        condition::condition_uses_global(Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x1c);
+        e.mem.set_u8(item, case.word(0) as u8);
+        vec![item]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_value_setter_keeps_a_global() {
+    Diff::new(entry!(
+        0x0068_1500,
+        condition::condition_set_value(Ptr<_>, f32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 4]), Input::F32])
+    .setup(|e, case| {
+        let item = condition_item(e, case.word(0) as u8, 0x1234_5678, 0);
+        vec![item, case.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_operator_goes_to_the_top_three_bits() {
+    Diff::new(entry!(
+        0x0068_1530,
+        condition::condition_set_operator(Ptr<_>, i32)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[(-1i32) as u32, 0, 1, 5, 6, 7, 0x20])])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x1c);
+        e.mem.set_u8(item, 0xf5);
+        vec![item, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn scripts_condition_swap_swaps_three_words_and_the_function_data() {
+    Diff::new(entry!(0x0068_1170, condition::condition_swap(Ptr<_>)))
+        .family(&scripts::SCRIPTS)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(0x0040_1080, |e, a| {
+                let word = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], word.swap_bytes());
+                Ret::default()
+            });
+            e.register(0x0068_1110, |_, _| Ret::default());
+            let item = e.mem.alloc(0x1c);
+            for offset in [4u32, 8, 0x14, 0x18] {
+                e.mem.set_u32(item + offset, case.word(0));
+            }
+            vec![item]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scripts_condition_evaluate_runs_the_item() {
+    const CONDITION: u32 = 0x00ab_c000;
+    const NUMBER: u32 = 0x4c;
+    const TABLE: u32 = 0x0119_0910;
+    const ENTRY_SIZE: u32 = 0x28;
+    const SCRATCH: u32 = 0x0b00_0000;
+
+    Diff::new(entry!(
+        0x0068_1600,
+        condition::condition_evaluate(Ptr<_>, u32, u32, Ptr<_>) -> u8
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Of(&[0, 2, 3, 4]),
+        Input::Of(&[0, 4]),
+        Input::Word,
+    ])
+    .setup(|e, case| {
+        e.map(SCRATCH, 0x40);
+        e.map(TABLE, 0x280 * ENTRY_SIZE);
+        let subject = e.mem.alloc(0x100);
+        let vtable = e.mem.alloc(0x430);
+        e.mem.set_u32(subject, vtable);
+        e.mem.set_u32(vtable + 0x100, 0x00ab_c100);
+        e.mem.set_u32(vtable + 0x42c, 0x00ab_c42c);
+        e.register(0x00ab_c100, |_, _| 1u32.into_ret());
+        e.register(0x00ab_c42c, |_, _| 0x4242u32.into_ret());
+        e.register(0x0082_5c00, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
+        e.register(0x0041_3f40, |_, a| (a[0] + 8).into_ret());
+        e.mem.set_u32(SCRATCH, case.word(2));
+        e.register(0x0068_2320, |e, _| e.mem.u32(SCRATCH).into_ret());
+        e.register(0x0056_9b80, |_, a| (a[0] + 0x40).into_ret());
+        e.mem.set_u8(SCRATCH + 0x18, case.word(3) as u8);
+        e.mem.set_u64(SCRATCH + 0x10, 0x3fb9_9999_9999_999a);
+        e.register(CONDITION, |e, a| {
+            let value = e.mem.u64(SCRATCH + 0x10);
+            e.mem.set_u64(a[3], value);
+            e.mem.u32(SCRATCH + 0x18).into_ret()
+        });
+        e.register(0x0052_6ac0, |_, _| Ret {
+            st0: 0.1,
+            ..Ret::default()
+        });
+        e.mem.set_u32(SCRATCH + 0x1c, case.word(4));
+        e.register(0x0068_1050, |e, _| e.mem.u32(SCRATCH + 0x1c).into_ret());
+        e.mem.set_u32(SCRATCH + 0x20, case.word(5));
+        e.register(0x005e_c060, |e, _| e.mem.u32(SCRATCH + 0x20).into_ret());
+        e.register(0x005e_b680, |e, a| {
+            u32::from(e.mem.u16(a[0] + 8)).into_ret()
+        });
+        let item = e.mem.alloc(0x1c);
+        e.mem.set_u8(item, case.word(6) as u8);
+        e.mem.set_u32(item + 4, case.word(7));
+        e.mem.set_u16(item + 8, NUMBER as u16);
+        e.mem.set_u32(item + 0x14, case.word(0));
+        e.mem.set_u32(item + 0x18, 0x1818);
+        e.mem
+            .set_u32(item + 0xc, if case.word(1) != 0 { 0x0c0c } else { 0 });
+        let entry = TABLE + NUMBER * ENTRY_SIZE;
+        e.mem.set_u32(entry + 0x20, CONDITION);
+        let out = e.mem.alloc(4);
+        vec![item, subject, 0x7777, out]
     })
     .run()
     .assert_same();
