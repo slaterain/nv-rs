@@ -5046,7 +5046,6 @@ fn stage_world(e: &mut Engine, chunks: &[(u32, Vec<u8>)], swap: bool) -> (u32, u
         0x004b_0fc0,
         0x005a_c740,
         0x0041_8830,
-        0x005c_bb50,
         0x0095_29d0,
         0x0095_28c0,
         0x0060_ca30,
@@ -5162,9 +5161,12 @@ fn scripts_stage_item_set_done_logs_and_runs() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 5]), Input::Flag])
     .setup(|e, case| {
         e.map(0x011d_e000, 0x1000);
-        e.set_global(0x011d_ea3c, 0x8800u32);
+        // The active quest is the word at +0x6b8 of the player.
+        let player = e.mem.alloc(0x700);
+        e.set_global(0x011d_ea3c, player);
         let item = e.mem.alloc(0x74);
         let owner = e.mem.alloc(0x6c);
+        e.mem.set_u32(player + 0x6b8, owner);
         let log_date = if case.word(0) & 1 != 0 {
             e.mem.alloc(4)
         } else {
@@ -5191,7 +5193,6 @@ fn scripts_stage_item_set_done_logs_and_runs() {
         e.register(0x0086_7d60, |_, _| 0xffu32.into_ret());
         e.register(0x004b_0fc0, |_, a| a[0].into_ret());
         e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
-        e.register_double(0x005c_bb50, move |_, _| owner.into_ret());
         e.register(0x0041_8830, |_, _| 0x7700u32.into_ret());
         e.register(0x005d_43c0, |_, a| (a[0] + 0x44).into_ret());
         e.register(0x0095_29d0, |_, _| Ret::default());
