@@ -801,7 +801,10 @@ pub fn hkp_world_callback_util_fire_contact_point_added(
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00d00320, world_callback_util_cleanup_null_pointers(Ptr)),
-        entry!(0x00d00370, world_callback_util_cleanup_null_pointers_ov2(Ptr)),
+        entry!(
+            0x00d00370,
+            world_callback_util_cleanup_null_pointers_ov2(Ptr)
+        ),
         entry!(
             0x00d003c0,
             hkp_world_callback_util_fire_action_added(Ptr<HkpWorld>, u32)
