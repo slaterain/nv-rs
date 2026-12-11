@@ -31,6 +31,7 @@ const IS_ACTOR_FN: u32 = 0x0ef2_0040;
 /// 7) whose target is an actor with slot stand-ins, the effect setting's flag 2 from
 /// `scenario`, every callee a stand-in. Answers the effect's and the actor's addresses.
 fn world(e: &mut Engine, scenario: u32) -> (u32, u32) {
+    super::base_effect(e);
     e.map(0x0101_2000, 0x100);
     e.map(0x011d_e000, 0x1000);
     e.set_global::<f64>(COMPARED_DOUBLE, 0.0);
@@ -39,7 +40,7 @@ fn world(e: &mut Engine, scenario: u32) -> (u32, u32) {
     e.mem.set_u32(own_vtable + 0x44, COPY_DATA_FN);
     let this = e.mem.alloc(0x50);
     e.mem.set_u32(this, own_vtable);
-    e.mem.set_u32(this + SPELL, 0x8000);
+    e.mem.set_u32(this + SPELL, super::BASE_SPELL);
     let effect_item = e.mem.alloc(0x4c);
     e.mem.set_u32(effect_item + 0x14, 0x9100);
     e.mem.set_u32(this + EFFECT, effect_item);
@@ -92,7 +93,6 @@ fn world(e: &mut Engine, scenario: u32) -> (u32, u32) {
         0x0080_2d90,
         0x0080_2db0,
         0x0080_2dd0,
-        0x0080_3d30,
         0x0040_3e80,
         0x0058_6150,
         0x0040_3ea0,
@@ -110,17 +110,21 @@ fn construct_copy_and_make() {
         shield::shield_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
     .inputs(&[Input::Word, Input::Word, Input::Word])
     .setup(|e, c| {
         world(e, c.word(0) & 7);
         let this = e.mem.alloc(0x50);
         let effect = e.mem.alloc(0x4c);
-        vec![this, c.word(0), c.word(1), effect]
+        let effect_list = e.mem.alloc(8);
+        e.mem.set_u32(effect + 0x1c, effect_list);
+        vec![this, c.word(0), super::BASE_SPELL, effect]
     })
     .run()
     .assert_same();
     Diff::new(entry!(0x0082_7fa0, shield::shield_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
             let (this, _) = world(e, 0);
@@ -131,6 +135,7 @@ fn construct_copy_and_make() {
         .assert_same();
     Diff::new(entry!(0x0082_7fa0, shield::shield_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
             let (this, _) = world(e, 0);
