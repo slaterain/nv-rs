@@ -15,7 +15,7 @@
 //! signalling NaN) cached once in a function-local static; the save/load words and the point
 //! copies are moved. Main and the AI threads run it alike.
 
-use super::FAMILY;
+use super::{run_009b7a20, run_009b88e0, run_009baee0, FAMILY};
 use crate::image;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -268,7 +268,7 @@ pub fn impact_handling(e: &mut Engine, this: Ptr<MissileProjectile>) {
         || target_type == 0x13
         || (collidee != 0 && e.vcall(collidee, 0x100, &args![]).bool())
     {
-        e.call(0x009b_8c90, &args![this]);
+        typed_call!(FAMILY, 0x009b_8c90, run_009b88e0::bounce(e, this.cast()));
         return;
     }
 
@@ -332,7 +332,7 @@ pub fn impact_handling(e: &mut Engine, this: Ptr<MissileProjectile>) {
     let moved = if object_3d == 0 {
         0
     } else {
-        let argument = e.call(0x009b_7cb0, &args![]).u32();
+        let argument = typed_call!(FAMILY, 0x009b_7cb0, run_009b7a20::global_key(e));
         e.vcall(object_3d, 0x9c, &args![argument]).u32()
     };
     if moved != 0 {
@@ -449,7 +449,7 @@ pub fn impact_dispatch(e: &mut Engine, this: Ptr<MissileProjectile>) {
         if impact != 0 {
             let collidee = e.mem.u32(impact);
             if collidee != 0 && e.vcall(collidee, 0x100, &args![]).bool() {
-                e.call(0x009b_90b0, &args![this]);
+                typed_call!(FAMILY, 0x009b_90b0, run_009b88e0::cut_limb(e, this.cast()));
             }
         }
     }
@@ -510,6 +510,10 @@ pub fn muzzle_flash_construct(
     let projectile = e.get(this, MuzzleFlash::pProjectile);
     let duration = e.call(0x0050_7e10, &args![projectile]).f32();
     e.set(this, MuzzleFlash::fDurationTimer, duration);
-    e.call(0x009b_af50, &args![this, parent_reference]);
+    typed_call!(
+        FAMILY,
+        0x009b_af50,
+        run_009baee0::refresh_model(e, this.cast(), parent_reference)
+    );
     this
 }

@@ -11,7 +11,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::ai::run_009b36f0;
+use engine_typed::ai::{run_009b36f0, AI};
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -477,7 +477,7 @@ fn grenade_update() {
     const SET_LOCATION_ON_REFERENCE: u32 = 0x0057_5830;
     const CHECK_EXPLOSION: u32 = 0x009c_3190;
     Diff::new(entry!(0x009b_41b0, run_009b36f0::grenade_update(Ptr, f32)))
-        .goes_by_address(&[IS_DISABLED, PROJECTILE_FORM])
+        .goes_by_address(&[IS_DISABLED, PROJECTILE_FORM, 0x009b_4440])
         .inputs(&[Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             constants(e);
@@ -488,7 +488,7 @@ fn grenade_update() {
             e.register(SHOOTER, |_, _| ret(0x55));
             e.register(SHOOTER_WORLD, |_, _| ret(0x66));
             e.register(WATER_AT, |_, a| ret(a[1]));
-            e.register(WATER_TEST, |_, _| ret(0));
+            e.register_double(WATER_TEST, move |_, _| ret(hit_test));
             e.register(SOUND_NAME, |_, _| ret(0x0a00));
             e.register(AUDIO_INSTANCE, |_, _| ret(0x0b00));
             e.register(GET_SOUND_HANDLE, |_, _| Ret::default());
@@ -523,7 +523,6 @@ fn grenade_update() {
             e.register(0x71d0, |_, _| ret(0x0d00));
             e.register(0x71f4, |_, a| ret(a[0] + 0x40));
             e.register(0x7100, |_, _| st0(1.5));
-            let _ = hit_test;
             vec![this, 0.25f32.to_bits()]
         })
         .run()
@@ -556,7 +555,13 @@ fn grenade_impact() {
         0x009b_4460,
         run_009b36f0::grenade_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool
     ))
-    .goes_by_address(&[ARRAY_COUNT, NODE_ITEM, LIST_IS_EMPTY])
+    .goes_by_address(&[
+        ARRAY_COUNT,
+        NODE_ITEM,
+        LIST_IS_EMPTY,
+        0x009b_4670,
+        0x009b_4740,
+    ])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         constants(e);
@@ -680,6 +685,7 @@ fn contact_callback() {
         0x009b_4950,
         run_009b36f0::contact_callback(Ptr, u32)
     ))
+    .family(&AI)
     .goes_by_address(&[ARRAY_COUNT, NODE_ITEM, NODE_NEXT])
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -785,7 +791,7 @@ fn ray_test() {
     const NODE_ITEM: u32 = 0x0068_15c0;
     const ARRAY_COUNT: u32 = 0x0044_ddc0;
     Diff::new(entry!(0x009b_36f0, run_009b36f0::ray_test(Ptr) -> bool))
-        .goes_by_address(&[NODE_ITEM, ARRAY_COUNT, 0x0055_9450])
+        .goes_by_address(&[NODE_ITEM, ARRAY_COUNT, 0x0055_9450, 0x009b_3cb0])
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             constants(e);

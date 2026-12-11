@@ -72,7 +72,7 @@ pub fn fn_009baf30(e: &mut Engine, this: Ptr) -> u32 {
 /// float set to the game time.
 pub fn fn_009baf50(e: &mut Engine, this: Ptr, placement: u32) {
     let holder = this.addr() + 0xc;
-    let entry = fn_009baee0(e, this);
+    let entry = e.call(0x009b_aee0, &args![this]).u32();
     if entry != 0 && e.call(ENTRY_HAS_MODEL, &args![entry]).u32() != 0 {
         let name = e.vcall(entry, 0x14, &args![]).u32();
         let loader = e.mem.u32(MODEL_LOADER);

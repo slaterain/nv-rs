@@ -81,7 +81,7 @@ pub fn flag_test(e: &mut Engine, this: Ptr) -> u32 {
 /// float set to the game time.
 pub fn refresh_model(e: &mut Engine, this: Ptr, placement: u32) {
     let holder = this.addr().wrapping_add(0xc);
-    let entry = object_entry(e, this);
+    let entry = typed_call!(FAMILY, 0x009b_aee0, object_entry(e, this));
     if entry != 0 && e.call(ENTRY_HAS_MODEL, &args![entry]).u32() != 0 {
         let name = e.vcall(entry, 0x14, &args![]).u32();
         let loader = e.mem.u32(MODEL_LOADER);

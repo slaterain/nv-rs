@@ -240,7 +240,7 @@ fn contact_listener_reports_the_contact() {
         0x009c_6490,
         run_009c6490::contact_listener(Ptr, u32, u32)
     ))
-    .goes_by_address(&[SELF_GETTER, HIT_COUNT])
+    .goes_by_address(&[SELF_GETTER, HIT_COUNT, 0x009c_69e0])
     .setup(|e, _| {
         doubles(e);
         let c = contact(e);
@@ -256,7 +256,7 @@ fn contact_listener_flags_the_script_on_layer_0x17() {
         0x009c_6490,
         run_009c6490::contact_listener(Ptr, u32, u32)
     ))
-    .goes_by_address(&[SELF_GETTER, HIT_COUNT])
+    .goes_by_address(&[SELF_GETTER, HIT_COUNT, 0x009c_69e0])
     .setup(|e, _| {
         doubles(e);
         let c = contact(e);
@@ -273,7 +273,7 @@ fn contact_listener_casts_a_ray_for_a_collision_box() {
         0x009c_6490,
         run_009c6490::contact_listener(Ptr, u32, u32)
     ))
-    .goes_by_address(&[SELF_GETTER, HIT_COUNT])
+    .goes_by_address(&[SELF_GETTER, HIT_COUNT, 0x009c_69e0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         doubles(e);

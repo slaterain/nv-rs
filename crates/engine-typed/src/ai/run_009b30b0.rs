@@ -12,7 +12,7 @@
 //! NaN, the extent's product, the translation's rotation product), done with the x87 steps of
 //! the translation at the running thread's precision. Main and the AI threads run it alike.
 
-use super::{run_009bb940, FAMILY};
+use super::{run_009b36f0, run_009bb940, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_mul, x87_quiet, x87_quiet_bits, x87_store32};
@@ -93,7 +93,7 @@ pub fn constant_two(_e: &mut Engine, _this: Ptr) -> u32 {
 /// Scalar deleting destructor: runs the destructor `009b3f80`, then releases the object
 /// (`00401030`) when bit 0 of `flags` is set. Returns `this`.
 pub fn flame_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x009b_3f80, &args![this]);
+    typed_call!(FAMILY, 0x009b_3f80, run_009b36f0::base_destruct(e, this));
     if flags & 1 != 0 {
         e.call(RELEASE, &args![this]);
     }
