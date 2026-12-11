@@ -139,8 +139,6 @@ const COMPARE_STRINGS: u32 = 0x0040_8b20;
 const PRINT_MESSAGE: u32 = 0x005b_5e40;
 const GET_LOCK_LEVEL: u32 = 0x0056_91b0;
 const LOCK_VALUE_TO_LEVEL: u32 = 0x0043_0b40;
-const CLAMP_LOW_647B70: u32 = 0x0064_7b70;
-const CLAMP_HIGH_4A8F20: u32 = 0x004a_8f20;
 const GET_ITEM_COUNT: u32 = 0x0057_5610;
 const TILE_POKE: u32 = 0x00a0_1290;
 /// The audio object (`BSAudio::GetInstance`: the word at `011f6d98`), the sound lookup and play.
@@ -223,7 +221,6 @@ const FOV_SETTING: u32 = 0x0120_3150;
 const FRUSTUM_SCALE: u32 = 0x0101_6264;
 const HALF_70C80: u32 = 0x0107_0c80;
 // The sweet spot's callees and data.
-const FLOAT_MIN: u32 = 0x0040_ebd0;
 const TILE_DELETE_CHILDREN: u32 = 0x00a0_4150;
 const MENU_RENDER_TEMPLATE: u32 = 0x00a1_ddb0;
 const TILE_MENU_3C: u32 = 0x0063_9b40;
@@ -267,6 +264,70 @@ const LAST_TURN: u32 = 0x011d_a2c0;
 const FAA_OFFSET: u32 = 0x0103_56f8;
 const FAA_SCALE: u32 = 0x0103_4208;
 const OUTSIDE_SCALE: u32 = 0x0101_5a38;
+// `DoIdle`'s statics, callees and data.
+const LOOP_SOUND: u32 = 0x011d_a2b0;
+const LOOP_SOUND_GUARD: u32 = 0x011d_a2bc;
+const LAST_STATE: u32 = 0x011d_a2a8;
+const STATE_SECONDS: u32 = 0x011d_a2ac;
+const PICK_BROKE: u32 = 0x011d_a2a4;
+const SHAKE_SIGN: u32 = 0x011a_0394;
+const TICK_SOURCE: u32 = 0x011f_6394;
+const TICKS_PER_SECOND: u32 = 0x0101_7b70;
+const ATEXIT: u32 = 0x00ec_658f;
+const LOOP_SOUND_EXIT: u32 = 0x00fd_8000;
+const TUTORIAL_SEEN: u32 = 0x0071_8840;
+const TUTORIAL_SHOW: u32 = 0x0071_8630;
+const TUTORIAL_FLAG_5D4A40: u32 = 0x005d_4a40;
+const INTERFACE_MANAGER_TUTORIALS: u32 = 0x4d4;
+const INTERFACE_UPDATE_718930: u32 = 0x0071_8930;
+const IS_TOP_MENU: u32 = 0x0070_2450;
+const UNLOCK_SOUND: u32 = 0x0102_b13c;
+const MENU_START_FADE_OUT: u32 = 0x00a1_d910;
+const POINT_OF_NODE: u32 = 0x0043_c490;
+const SOUND_FADE_OUT: u32 = 0x00ad_8da0;
+const CONTROL_RUMBLE: u32 = 0x00a2_55b0;
+const CONTROL_STOP_RUMBLE: u32 = 0x00a2_5810;
+const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
+const GET_EXPERIENCE: u32 = 0x0067_05b0;
+const PLAYER_SLOT_REWARD_XP: u32 = 0x488;
+const GET_OWNER: u32 = 0x0056_7790;
+const FORM_TYPE: u32 = 0x0040_1170;
+const ACTOR_REF_FOR_BASE: u32 = 0x0097_0b30;
+const ACTOR_REF_IN_HIGH: u32 = 0x0097_0a20;
+const SET_WANT_WEAPON_DRAWN: u32 = 0x0091_5d20;
+const STEAL_ALARM: u32 = 0x008b_fa40;
+const BASE_IS_EVIL_47D7C0: u32 = 0x0047_d7c0;
+const ALIGNMENT_FOR_KARMA: u32 = 0x0047_e040;
+const REWARD_KARMA: u32 = 0x0094_fd30;
+const UNLOCK: u32 = 0x0056_92a0;
+const PROCESS_LISTS: u32 = 0x011e_0e80;
+const CONTAINER_MENU_75B6E0: u32 = 0x0075_b6e0;
+const ACTIVATE: u32 = 0x0057_3170;
+const PLAYER_SLOT_REMOVE_ITEM: u32 = 0x17c;
+const POINT_PERCENT_4BD510: u32 = 0x004b_d510;
+const BLOCKED_SOUND: u32 = 0x0107_45e0;
+const START_SOUND: u32 = 0x0107_45c4;
+const CLICK_ANGLE_A: u32 = 0x0101_db88;
+const CLICK_ANGLE_B: u32 = 0x0101_2638;
+const CLICK_SOUND_A: u32 = 0x0107_45a4;
+const CLICK_SOUND_B: u32 = 0x0107_4584;
+const RUMBLE_STRENGTH: u32 = 0x0101_e2bc;
+const BEND_SOUND: u32 = 0x0107_4554;
+const STRAIN_SOUND: u32 = 0x0107_4538;
+const HEALTH_SETTING: u32 = 0x011d_41c8;
+const SHAKE_ANGLE: u32 = 0x0102_90b0;
+const BEND_RUMBLE: u32 = 0x0101_6248;
+const SHAKE_TURN: u32 = 0x0101_8c00;
+const HEALTH_PERCENT: u32 = 0x0101_7a40;
+const HEALTH_FORMAT: u32 = 0x0107_4524;
+const HEALTH_SUFFIX: u32 = 0x0101_2320;
+const BREAK_SOUND: u32 = 0x0107_450c;
+const ONE: u32 = 0x0101_2070;
+const UNLOCKED_TEXT: u32 = 0x0107_4570;
+const NO_PICKS_TEXT: u32 = 0x011d_34ec;
+const NO_PICKS_SOUND: u32 = 0x0104_9638;
+const KARMA_SETTING: u32 = 0x011c_de20;
+const STICK_SCALE: u32 = 0x0102_9790;
 const SCENE_ROOT: u32 = 0x0045_0b80;
 const FREE: u32 = 0x0040_1030;
 const NODE_SLOT_DETACH_CHILD: u32 = 0xe8;
@@ -1709,6 +1770,801 @@ fn outside_sweet_spot(e: &mut Engine, base: u32, distance: u32) {
     copy_colour(e, base, spot);
 }
 
+/// The state of one `DoIdle` call shared by its parts.
+struct Idle {
+    base: u32,
+    /// The ticks since the last idle (`dt`).
+    ticks: i32,
+    /// The gamepad's turn input (1.0 without a gamepad), as float bits.
+    input: u32,
+    /// Whether the menu is the top menu.
+    top: bool,
+}
+
+fn state_seconds(e: &Engine) -> u32 {
+    quiet_global(e, STATE_SECONDS)
+}
+
+fn seconds_reached(e: &mut Engine, sequence: u32) -> bool {
+    let end = e.call(SEQUENCE_END_KEY, &args![sequence]).f64();
+    let seconds = x87_load32(e.global::<u32>(STATE_SECONDS));
+    // `TEST AH,1`: the state goes on unless the seconds are below the end (or a NaN).
+    seconds >= end
+}
+
+// Typed from 0078eb50
+/// `LockPickMenu::DoIdle` (Xbox PDB): constructs the looping sound static once, counts the
+/// seconds spent in the current state (ticks over the ticks-per-second double, reset when the
+/// state changed), keeps the tick and state, waits for the tutorial when it is showing, dims the
+/// root when the menu is not on top, reads the gamepad's turn input, then runs the state
+/// (`eLockState`): 0 and 1 play the lock and pick intros and go to 2; 2 shows the tutorial or
+/// lets the player turn the pick and starts the turning (3) on input, turning the lock back
+/// otherwise; 3 turns the lock up to the pick's limit, opens the lock at the end, or starts
+/// bending the pick (4); 4 bends the pick, wears its health down and breaks it (5) when the
+/// health runs out; 5 waits for the break animation (6); 6 puts a new pick in after a second or
+/// ends (1 or 2); 7 closes the menu.
+pub fn lock_pick_menu_do_idle(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let guard: u32 = e.global(LOOP_SOUND_GUARD);
+    if guard & 1 == 0 {
+        e.set_global(LOOP_SOUND_GUARD, guard | 1);
+        // `0041a250` (in place): the handle cleared (no sound, not assumed, state 0).
+        e.mem.set_u32(LOOP_SOUND, 0xffff_ffff);
+        e.mem.set_u8(LOOP_SOUND + 4, 0);
+        e.mem.set_u32(LOOP_SOUND + 8, 0);
+        e.call(ATEXIT, &args![LOOP_SOUND_EXIT]);
+    }
+    let class = e.vcall(base, 0x34, &args![]).u32();
+    let top = e.call(IS_TOP_MENU, &args![class]).bool();
+    let mut ticks = 0i32;
+    if e.mem.u32(base + PREV_IDLE_TICK) == 0 {
+        e.set_global(STATE_SECONDS, 0.0f32.to_bits());
+        e.set_global(LAST_STATE, 0u32);
+    } else {
+        // `00825c00` (in place): the tick source's word at +0x14.
+        let now = e.mem.u32(TICK_SOURCE + 0x14);
+        ticks = now.wrapping_sub(e.mem.u32(base + PREV_IDLE_TICK)) as i32;
+        if e.global::<u32>(LAST_STATE) != e.mem.u32(base + LOCK_STATE) {
+            e.set_global(STATE_SECONDS, 0.0f32.to_bits());
+        } else {
+            let per_second: f64 = e.global(TICKS_PER_SECOND);
+            let seconds = x87_add(
+                x87_div(f64::from(ticks), per_second),
+                x87_m32(e.global::<u32>(STATE_SECONDS)),
+            );
+            e.set_global(STATE_SECONDS, x87_store32(seconds));
+        }
+    }
+    let now = e.mem.u32(TICK_SOURCE + 0x14);
+    e.mem.set_u32(base + PREV_IDLE_TICK, now);
+    let state = e.mem.u32(base + LOCK_STATE);
+    e.set_global(LAST_STATE, state);
+    if e.mem.u8(base + SHOWING_TUTORIAL) != 0 {
+        if top && tutorial_seen(e) {
+            e.mem.set_u8(base + SHOWING_TUTORIAL, 0);
+        } else {
+            return;
+        }
+    }
+    if !top {
+        set_root_alpha(e);
+    }
+    let mut input = 1.0f32.to_bits();
+    // The interface object is fetched and not used.
+    in_place::manager(e);
+    if e.call(USING_GAMEPAD, &args![]).bool() {
+        let device = controls_device(e);
+        let mut axis = e.call(CONTROL_AXIS, &args![device, 0u32, 9u32]).i32();
+        let magnitude = e
+            .call(FLOAT_ABS, &args![x87_store32(f64::from(axis))])
+            .f64();
+        // `TEST AH,0x41; JP`: a value at most the dead zone clears the axis.
+        if magnitude <= e.global::<f64>(DEAD_ZONE_745F8) {
+            axis = 0;
+        }
+        let scale: f64 = e.global(STICK_SCALE);
+        input = x87_store32(x87_div(f64::from(axis.wrapping_neg()), scale));
+    }
+    let mut idle = Idle {
+        base,
+        ticks,
+        input,
+        top,
+    };
+    match e.mem.u32(base + LOCK_STATE) {
+        0 => idle_intro(e, &idle),
+        1 => idle_pick_intro(e, &idle),
+        2 => idle_ready(e, &idle),
+        3 => idle_turning(e, &mut idle),
+        4 => idle_bending(e, &idle),
+        5 => idle_breaking(e, &idle),
+        6 => idle_new_pick(e, &idle),
+        7 => idle_closing(e, &idle),
+        _ => {}
+    }
+}
+
+/// The dead zone double at `010745f8` is the exe's `DEAD_ZONE_745F8`.
+const DEAD_ZONE_745F8: u32 = 0x0107_45f8;
+
+/// Whether the lock pick tutorial (the message id) was seen.
+fn tutorial_seen(e: &mut Engine) -> bool {
+    let message = typed_call!(super::FAMILY, 0x0079_0290, fn_00790290(e));
+    let interface = in_place::manager(e);
+    e.call(
+        TUTORIAL_SEEN,
+        &args![interface + INTERFACE_MANAGER_TUTORIALS, message],
+    )
+    .bool()
+}
+
+/// Sets the interface root's trait 0xfa9 to the float at `01023cd8`.
+fn set_root_alpha(e: &mut Engine) {
+    let alpha = quiet_global(e, ENTER_ALPHA);
+    let interface = in_place::manager(e);
+    // `0045cd60` (in place): the manager's root tile at +0x28.
+    let root = e.mem.u32(interface.wrapping_add(0x28));
+    set_float(e, root, 0xfa9, alpha);
+}
+
+/// The lock picks left, shown in trait `iUT_Value` of tile +0x30.
+fn picks_left(e: &mut Engine, base: u32) -> f64 {
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let tile = tile_at(e, base, 1);
+    tile_value(e, tile, value_trait)
+}
+
+fn show_no_picks(e: &mut Engine) {
+    let seconds = quiet_global(e, MESSAGE_SECONDS);
+    let text = in_place::setting_text(e, NO_PICKS_TEXT);
+    e.call(
+        SHOW_MESSAGE,
+        &args![text, 0u32, NO_PICKS_SOUND, 0u32, seconds, 0u32],
+    );
+}
+
+fn update_data(e: &mut Engine, local: u32, value: u32, first: u32, second: u32) {
+    e.call(UPDATE_DATA_CONSTRUCT, &args![local, value, first, second]);
+}
+
+/// State 0: the lock's and the pick's intro animations.
+fn idle_intro(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    if e.mem.u32(base + INTRO_ANIM) == 0 || e.mem.u32(base + PICK_INTRO_ANIM) == 0 {
+        return;
+    }
+    e.with_stack(0xc, |e, lock_data| {
+        e.with_stack(0xc, |e, pick_data| {
+            let seconds = state_seconds(e);
+            update_data(e, lock_data.addr(), seconds, 1, 0);
+            let seconds = state_seconds(e);
+            update_data(e, pick_data.addr(), seconds, 1, 0);
+            let child = lock_model_child(e, 0);
+            e.call(UPDATE_DOWNWARD, &args![child, lock_data]);
+            let zero: f64 = e.global(ZERO);
+            let seconds = x87_load32(e.global::<u32>(STATE_SECONDS));
+            let update_pick =
+                seconds == zero || e.mem.u32(base + LOCK_TARGET) == 0 || picks_left(e, base) > zero;
+            if update_pick {
+                let child = lock_model_child(e, 1);
+                e.call(UPDATE_DOWNWARD, &args![child, pick_data]);
+            }
+            let seconds = x87_load32(e.global::<u32>(STATE_SECONDS));
+            if seconds == zero && e.mem.u32(base + LOCK_TARGET) != 0 {
+                if picks_left(e, base) <= zero {
+                    show_no_picks(e);
+                } else {
+                    play_sound(e, BLOCKED_SOUND, 0x121);
+                }
+            }
+        });
+    });
+    let intro = e.mem.u32(base + INTRO_ANIM);
+    if !seconds_reached(e, intro) {
+        return;
+    }
+    let child = lock_model_child(e, 0);
+    let manager = e
+        .call(GET_CONTROLLER, &args![child, CONTROLLER_MANAGER_TYPE])
+        .u32();
+    let model = lock_model(e);
+    let first = e.call(NODE_CHILD, &args![model, 0u32]).u32();
+    let second = e.call(NODE_CHILD, &args![first, 0u32]).u32();
+    let keyhole = e.call(NODE_CHILD, &args![second, 2u32]).u32();
+    let point = e.call(POINT_OF_NODE, &args![keyhole]).u32();
+    e.with_stack(0xc, |e, copy| {
+        for word in 0..3 {
+            let value = e.mem.u32(point + 4 * word);
+            e.mem.set_u32(copy.addr() + 4 * word, value);
+        }
+    });
+    e.mem.set_u32(base + LOCK_STATE, 2);
+    let intro = e.mem.u32(base + INTRO_ANIM);
+    deactivate_sequence(e, manager, intro);
+    let rotate = e.mem.u32(base + LOCK_ROTATE_ANIM);
+    activate_sequence(e, manager, rotate);
+    let pick_manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    let pick_intro = e.mem.u32(base + PICK_INTRO_ANIM);
+    deactivate_sequence(e, pick_manager, pick_intro);
+    let pick_manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    let bend = e.mem.u32(base + PICK_BEND_ANIM);
+    activate_sequence(e, pick_manager, bend);
+}
+
+/// State 1: only the pick's intro animation.
+fn idle_pick_intro(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    if e.mem.u32(base + PICK_INTRO_ANIM) == 0 {
+        return;
+    }
+    e.with_stack(0xc, |e, data| {
+        let seconds = state_seconds(e);
+        update_data(e, data.addr(), seconds, 1, 0);
+        let child = lock_model_child(e, 1);
+        e.call(UPDATE_DOWNWARD, &args![child, data]);
+    });
+    let intro = e.mem.u32(base + PICK_INTRO_ANIM);
+    if seconds_reached(e, intro) {
+        e.mem.set_u32(base + LOCK_STATE, 2);
+        let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+        let intro = e.mem.u32(base + PICK_INTRO_ANIM);
+        deactivate_sequence(e, manager, intro);
+        let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+        let bend = e.mem.u32(base + PICK_BEND_ANIM);
+        activate_sequence(e, manager, bend);
+    }
+}
+
+/// Plays the click sounds when the lock angle crossed the two click angles
+/// from `before` to `after` in the direction `rising`.
+fn click_sounds(e: &mut Engine, before: u32, after: u32, rising: bool) {
+    for (angle, sound) in [
+        (CLICK_ANGLE_A, CLICK_SOUND_A),
+        (CLICK_ANGLE_B, CLICK_SOUND_B),
+    ] {
+        let mark: f64 = e.global(angle);
+        let (before, after) = (x87_load32(before), x87_load32(after));
+        let crossed = if rising {
+            before < mark && after > mark
+        } else {
+            after < mark && before > mark
+        };
+        if crossed {
+            play_sound(e, sound, 0x101);
+        }
+    }
+}
+
+/// State 2: the pick is ready.
+fn idle_ready(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    if e.call(TUTORIAL_FLAG_5D4A40, &args![]).bool() && !tutorial_seen(e) {
+        let class = typed_call!(super::FAMILY, 0x0078_e080, fn_0078e080(e));
+        let message = typed_call!(super::FAMILY, 0x0079_0290, fn_00790290(e));
+        let interface = in_place::manager(e);
+        let shown = e
+            .call(
+                TUTORIAL_SHOW,
+                &args![
+                    interface + INTERFACE_MANAGER_TUTORIALS,
+                    message,
+                    class,
+                    0u32
+                ],
+            )
+            .u8();
+        e.mem.set_u8(base + SHOWING_TUTORIAL, shown);
+        return;
+    }
+    if !idle.top {
+        return;
+    }
+    let zero: f64 = e.global(ZERO);
+    let blocked = e.mem.u32(base + LOCK_TARGET) != 0 && !(picks_left(e, base) > zero);
+    if !blocked {
+        let start = if e.call(USING_GAMEPAD, &args![]).bool() && x87_load32(idle.input) > zero {
+            true
+        } else if e.call(USING_GAMEPAD, &args![]).bool() {
+            false
+        } else {
+            typed_call!(
+                super::FAMILY,
+                0x0079_1540,
+                fn_00791540(e, Ptr::new(base), 1)
+            )
+        };
+        if start {
+            play_sound(e, START_SOUND, 0x121);
+            e.mem.set_u32(base + LOCK_STATE, 3);
+        }
+        typed_call!(
+            super::FAMILY,
+            0x0079_08f0,
+            lock_pick_menu_rotate_lockpick(e, Ptr::new(base))
+        );
+    }
+    if !(x87_load32(e.mem.u32(base + LOCK_ANGLE)) > zero) {
+        return;
+    }
+    let before = quiet_field(e, base + LOCK_ANGLE);
+    let per_second: f64 = e.global(TICKS_PER_SECOND);
+    let turn = x87_div(f64::from(idle.ticks.wrapping_mul(0x5a)), per_second);
+    let angle = x87_sub(x87_m32(e.mem.u32(base + LOCK_ANGLE)), turn);
+    e.mem.set_u32(base + LOCK_ANGLE, x87_store32(angle));
+    let angle = quiet_field(e, base + LOCK_ANGLE);
+    let angle = e.call(FLOAT_MAX, &args![angle, 0.0f32.to_bits()]).f64();
+    e.mem.set_u32(base + LOCK_ANGLE, x87_store32(angle));
+    typed_call!(
+        super::FAMILY,
+        0x0079_0f40,
+        lock_pick_menu_rotate_lock(e, Ptr::new(base), 0.0f32.to_bits())
+    );
+    let after = e.mem.u32(base + LOCK_ANGLE);
+    click_sounds(e, before, after, false);
+}
+
+/// The input test of states 3 and 4: whether the player keeps turning.
+fn keeps_turning(e: &mut Engine, idle: &Idle) -> bool {
+    if !idle.top {
+        return false;
+    }
+    let zero: f64 = e.global(ZERO);
+    if e.call(USING_GAMEPAD, &args![]).bool() && x87_load32(idle.input) <= zero {
+        return false;
+    }
+    if e.call(USING_GAMEPAD, &args![]).bool() {
+        return true;
+    }
+    typed_call!(
+        super::FAMILY,
+        0x0079_1540,
+        fn_00791540(e, Ptr::new(idle.base), 0)
+    )
+}
+
+/// State 3: the lock turns while the player turns it.
+fn idle_turning(e: &mut Engine, idle: &mut Idle) {
+    let base = idle.base;
+    if e.mem.u8(base + FORCE_LOCK_SUCCESS) == 0 && !keeps_turning(e, idle) {
+        let device = controls_device(e);
+        e.call(CONTROL_STOP_RUMBLE, &args![device]);
+        e.mem.set_u32(base + LOCK_STATE, 2);
+        return;
+    }
+    let before = quiet_field(e, base + LOCK_ANGLE);
+    if e.mem.u8(base + FORCE_LOCK_SUCCESS) != 0 {
+        idle.input = 1.0f32.to_bits();
+    }
+    let angle = x87_load32(e.mem.u32(base + LOCK_ANGLE));
+    let limit = x87_load32(e.mem.u32(base + MAX_LOCK_ANGLE));
+    if limit >= angle {
+        let per_second: f64 = e.global(TICKS_PER_SECOND);
+        let turn = x87_div(
+            x87_mul(
+                f64::from(idle.ticks.wrapping_mul(0x5a)),
+                x87_m32(idle.input),
+            ),
+            per_second,
+        );
+        let angle = x87_add(turn, x87_m32(e.mem.u32(base + LOCK_ANGLE)));
+        e.mem.set_u32(base + LOCK_ANGLE, x87_store32(angle));
+        let limit = quiet_field(e, base + MAX_LOCK_ANGLE);
+        let angle = quiet_field(e, base + LOCK_ANGLE);
+        let angle = float_min(angle, limit);
+        e.mem.set_u32(base + LOCK_ANGLE, x87_store32(angle));
+    }
+    typed_call!(
+        super::FAMILY,
+        0x0079_0f40,
+        lock_pick_menu_rotate_lock(e, Ptr::new(base), 0.0f32.to_bits())
+    );
+    if e.call(USING_GAMEPAD, &args![]).bool() {
+        let strength = quiet_global(e, RUMBLE_STRENGTH);
+        let device = controls_device(e);
+        e.call(
+            CONTROL_RUMBLE,
+            &args![
+                device,
+                strength,
+                0.0f32.to_bits(),
+                0xfau32,
+                0x7du32,
+                3u32,
+                1u32,
+                0u32
+            ],
+        );
+    }
+    let after = e.mem.u32(base + LOCK_ANGLE);
+    click_sounds(e, before, after, true);
+    let angle = x87_load32(e.mem.u32(base + LOCK_ANGLE));
+    let limit = x87_load32(e.mem.u32(base + MAX_LOCK_ANGLE));
+    if !(limit <= angle) {
+        return;
+    }
+    let open: f64 = e.global(ANGLE_OFFSET_66808);
+    if angle >= open {
+        if e.mem.u32(base + LOCK_TARGET) != 0 {
+            open_lock(e, base);
+        } else {
+            let tile = tile_at(e, base, 11);
+            e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, UNLOCKED_TEXT, 1u32]);
+            let tile = tile_at(e, base, 11);
+            e.call(TILE_SET_VALUE, &args![tile, 0xfa3u32, 1u32]);
+            if e.mem.u32(base + LOCK_TARGET) == 0 {
+                let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+                let tile = tile_at(e, base, 1);
+                e.call(TILE_SET_VALUE, &args![tile, value_trait, 0u32]);
+            }
+            e.set_global(PICK_BROKE, 1u8);
+            e.mem.set_u32(base + LOCK_STATE, 6);
+        }
+    } else {
+        play_sound(e, BEND_SOUND, 0x101);
+        e.with_stack(0xc, |e, handle| {
+            let audio = e.mem.u32(AUDIO_OBJECT);
+            let found = e
+                .call(
+                    GET_SOUND_HANDLE_BY_NAME,
+                    &args![audio, handle, STRAIN_SOUND, 1u32],
+                )
+                .u32();
+            // `00418900` (in place): the handle copied into the looping sound.
+            let id = e.mem.u32(found);
+            e.mem.set_u32(LOOP_SOUND, id);
+            let assume = e.mem.u8(found + 4);
+            e.mem.set_u8(LOOP_SOUND + 4, assume);
+            let state = e.mem.u32(found + 8);
+            e.mem.set_u32(LOOP_SOUND + 8, state);
+        });
+        e.call(SOUND_PLAY, &args![LOOP_SOUND, 1u32]);
+        e.mem.set_u32(base + LOCK_STATE, 4);
+    }
+    let device = controls_device(e);
+    e.call(CONTROL_STOP_RUMBLE, &args![device]);
+}
+
+/// The unlocking of state 3 with a target.
+fn open_lock(e: &mut Engine, base: u32) {
+    e.call(MISC_STAT_INCREMENT, &args![4u32]);
+    let target = e.mem.u32(base + LOCK_TARGET);
+    let lock = e.call(GET_LOCK, &args![target]).u32();
+    if e.mem.u32(lock + 0x10) == 0 {
+        let level = e.mem.u32(base + LOCK_LEVEL);
+        let experience = e.call(GET_EXPERIENCE, &args![3u32, level]).u32();
+        let player = e.global::<u32>(PLAYER);
+        e.vcall(player, PLAYER_SLOT_REWARD_XP, &args![experience]);
+        let target = e.mem.u32(base + LOCK_TARGET);
+        let lock = e.call(GET_LOCK, &args![target]).u32();
+        let count = e.mem.u32(lock + 0x10).wrapping_add(1);
+        e.mem.set_u32(lock + 0x10, count);
+        let target = e.mem.u32(base + LOCK_TARGET);
+        e.call(ADD_LOCK_CHANGE, &args![target]);
+    }
+    let target = e.mem.u32(base + LOCK_TARGET);
+    if e.call(GET_OWNER, &args![target]).u32() != 0 {
+        let target = e.mem.u32(base + LOCK_TARGET);
+        let owner = e.call(GET_OWNER, &args![target]).u32();
+        let actor = if e.call(FORM_TYPE, &args![owner]).u32() == 8 {
+            e.call(ACTOR_REF_FOR_BASE, &args![PROCESS_LISTS, owner, 1u32, 1u32])
+                .u32()
+        } else {
+            e.call(ACTOR_REF_IN_HIGH, &args![PROCESS_LISTS, owner, 1u32])
+                .u32()
+        };
+        if actor != 0 {
+            let player = e.global::<u32>(PLAYER);
+            e.call(SET_WANT_WEAPON_DRAWN, &args![player, 1u32]);
+            let player = e.global::<u32>(PLAYER);
+            e.call(STEAL_ALARM, &args![player, actor, 0u32, 0u32, 0u32, owner]);
+        } else {
+            let mut karma = false;
+            if owner != 0 && e.call(FORM_TYPE, &args![owner]).u32() == 8 {
+                if !e.call(BASE_IS_EVIL_47D7C0, &args![owner]).bool() {
+                    karma = true;
+                }
+            } else if owner != 0 {
+                let value = e.vcall(owner + 0x100, 0xc, &args![0x17u32]).f64();
+                let alignment = e
+                    .call(ALIGNMENT_FOR_KARMA, &args![x87_store32(value)])
+                    .u32();
+                if alignment != 2 && alignment != 4 {
+                    karma = true;
+                }
+            }
+            if karma {
+                let amount_at = setting_float(e, KARMA_SETTING);
+                let amount = ftol(e, x87_load32(e.mem.u32(amount_at)));
+                let player = e.global::<u32>(PLAYER);
+                e.call(REWARD_KARMA, &args![player, amount as u32]);
+            }
+        }
+    }
+    play_sound(e, UNLOCK_SOUND, 0x101);
+    let target = e.mem.u32(base + LOCK_TARGET);
+    // The seam at this call (`0x0078F8E5`, ADR-0016): the script extender's OnLockPickSuccess.
+    e.site(0x0078_f8e5, &[target]);
+    e.call(UNLOCK, &args![target]);
+    let target = e.mem.u32(base + LOCK_TARGET);
+    if e.call(FORM_TYPE, &args![target]).u32() == 0x1c {
+        let player = e.global::<u32>(PLAYER);
+        e.mem.set_u8(player + 0x20c, 1);
+    }
+    let target = e.mem.u32(base + LOCK_TARGET);
+    // `007a_f430` (in place): the word at +0x20.
+    if e.mem.u32(target.wrapping_add(0x20)) != 0 {
+        let target = e.mem.u32(base + LOCK_TARGET);
+        let linked = e.mem.u32(target.wrapping_add(0x20));
+        if e.call(FORM_TYPE, &args![linked]).u32() == 0x1b {
+            e.call(CONTAINER_MENU_75B6E0, &args![1u32]);
+        }
+    }
+    let player = e.global::<u32>(PLAYER);
+    let target = e.mem.u32(base + LOCK_TARGET);
+    e.call(ACTIVATE, &args![target, player, 0u32, 0u32, 1u32]);
+    let target = e.mem.u32(base + LOCK_TARGET);
+    if e.call(FORM_TYPE, &args![target]).u32() == 0x1c {
+        let player = e.global::<u32>(PLAYER);
+        e.mem.set_u8(player + 0x20c, 0);
+    }
+    typed_call!(super::FAMILY, 0x0078_e0d0, fn_0078e0d0(e));
+}
+
+/// State 4: the pick bends while the player keeps turning.
+fn idle_bending(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    if !bending_input(e, idle) {
+        e.call(SOUND_FADE_OUT, &args![LOOP_SOUND, 0x1f4u32]);
+        let device = controls_device(e);
+        e.call(CONTROL_STOP_RUMBLE, &args![device]);
+        e.mem.set_u32(base + LOCK_STATE, 2);
+        return;
+    }
+    e.with_stack(0xc, |e, data| {
+        update_data(e, data.addr(), 0.0f32.to_bits(), 1, 0);
+        let per_second: f64 = e.global(TICKS_PER_SECOND);
+        let seconds = x87_store32(x87_div(f64::from(idle.ticks), per_second));
+        let zero: f64 = e.global(ZERO);
+        let health_at = setting_float(e, HEALTH_SETTING);
+        if x87_load32(e.mem.u32(health_at)) != zero {
+            let health_at = setting_float(e, HEALTH_SETTING);
+            let wear = x87_div(x87_load32(seconds), x87_m32(e.mem.u32(health_at)));
+            let health = x87_sub(x87_m32(e.mem.u32(base + PICK_HEALTH)), wear);
+            e.mem.set_u32(base + PICK_HEALTH, x87_store32(health));
+        }
+        let health = quiet_field(e, base + PICK_HEALTH);
+        let health = e.call(FLOAT_MAX, &args![health, 0.0f32.to_bits()]).f64();
+        e.mem.set_u32(base + PICK_HEALTH, x87_store32(health));
+        let sign = f64::from(e.global::<i32>(SHAKE_SIGN));
+        let factor: f64 = e.global(SHAKE_ANGLE);
+        let shake = x87_store32(x87_mul(sign, factor));
+        typed_call!(
+            super::FAMILY,
+            0x0079_0f40,
+            lock_pick_menu_rotate_lock(e, Ptr::new(base), x87_quiet_bits(shake))
+        );
+        if e.call(USING_GAMEPAD, &args![]).bool() {
+            let strength = quiet_global(e, BEND_RUMBLE);
+            let device = controls_device(e);
+            e.call(
+                CONTROL_RUMBLE,
+                &args![
+                    device,
+                    strength,
+                    0.0f32.to_bits(),
+                    0xfau32,
+                    0u32,
+                    0u32,
+                    0u32,
+                    0u32
+                ],
+            );
+        }
+        if e.mem.u32(base + PICK_BEND_ANIM) != 0 {
+            let bend = e.mem.u32(base + PICK_BEND_ANIM);
+            let begin = e.call(SEQUENCE_BEGIN_KEY, &args![bend]).f64();
+            let worn = x87_sub(1.0, x87_load32(e.mem.u32(base + PICK_HEALTH)));
+            let end = e.call(SEQUENCE_END_KEY, &args![bend]).f64();
+            let begin_again = e.call(SEQUENCE_BEGIN_KEY, &args![bend]).f64();
+            let phase = x87_store32(x87_add(x87_mul(x87_sub(end, begin_again), worn), begin));
+            e.call(
+                SEQUENCE_SET_PHASE,
+                &args![bend, x87_quiet_bits(phase), 0u32],
+            );
+            let model = lock_model(e);
+            e.call(UPDATE_DOWNWARD, &args![model, data]);
+        }
+    });
+    let x_trait: u32 = e.global(USER_TRAIT_X);
+    let tile = tile_at(e, base, 15);
+    let x = tile_value(e, tile, x_trait);
+    let factor: f64 = e.global(SHAKE_TURN);
+    let turn = x87_mul(f64::from(e.global::<i32>(SHAKE_SIGN)), factor);
+    let angle = x87_store32(x87_add(x, turn));
+    typed_call!(
+        super::FAMILY,
+        0x0079_0df0,
+        lock_pick_menu_rotate_lockpick_model(e, Ptr::new(base), x87_quiet_bits(angle))
+    );
+    let sign = e.global::<i32>(SHAKE_SIGN).wrapping_neg();
+    e.set_global(SHAKE_SIGN, sign);
+    let factor: f64 = e.global(HEALTH_PERCENT);
+    let percent = x87_store32(x87_mul(x87_load32(e.mem.u32(base + PICK_HEALTH)), factor));
+    let rounded = e
+        .call(
+            POINT_PERCENT_4BD510,
+            &args![x87_quiet_bits(percent), 1.0f32.to_bits()],
+        )
+        .f64();
+    let rounded = ftol(e, rounded);
+    e.with_stack(0x20, |e, text| {
+        e.call(
+            PRINT_FORMATTED,
+            &args![text, 0x20u32, HEALTH_FORMAT, rounded as u32, HEALTH_SUFFIX],
+        );
+        let tile = tile_at(e, base, 12);
+        e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
+    });
+    let zero: f64 = e.global(ZERO);
+    if !(x87_load32(e.mem.u32(base + PICK_HEALTH)) <= zero) {
+        return;
+    }
+    e.call(SOUND_FADE_OUT, &args![LOOP_SOUND, 0x64u32]);
+    play_sound(e, BREAK_SOUND, 0x101);
+    // The seam at the sound handle's (empty) release (`0x0078FE24`, ADR-0016): the script
+    // extender's OnLockPickBroken, for the menu's target.
+    let target = e.mem.u32(base + LOCK_TARGET);
+    e.site(0x0078_fe24, &[target]);
+    if e.mem.u32(base + LOCK_TARGET) != 0 {
+        let item: u32 = e.global(LOCKPICK_ITEM);
+        let player = e.global::<u32>(PLAYER);
+        e.vcall(
+            player,
+            PLAYER_SLOT_REMOVE_ITEM,
+            &args![item, 0u32, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32, 1u32, 0u32],
+        );
+    }
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let tile = tile_at(e, base, 1);
+    let count = tile_value(e, tile, value_trait);
+    let one: f64 = e.global(ONE);
+    let count = x87_store32(x87_sub(count, one));
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let tile = tile_at(e, base, 1);
+    set_float(e, tile, value_trait as i32, x87_quiet_bits(count));
+    let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    let bend = e.mem.u32(base + PICK_BEND_ANIM);
+    deactivate_sequence(e, manager, bend);
+    let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    let broken = e.mem.u32(base + PICK_BREAK_ANIM);
+    activate_sequence(e, manager, broken);
+    let device = controls_device(e);
+    e.call(CONTROL_STOP_RUMBLE, &args![device]);
+    e.mem.set_u32(base + LOCK_STATE, 5);
+}
+
+/// The input test of state 4 (the interface object is fetched twice, as the code does).
+fn bending_input(e: &mut Engine, idle: &Idle) -> bool {
+    if !idle.top {
+        return false;
+    }
+    in_place::manager(e);
+    let zero: f64 = e.global(ZERO);
+    if e.call(USING_GAMEPAD, &args![]).bool() && x87_load32(idle.input) <= zero {
+        return false;
+    }
+    in_place::manager(e);
+    if e.call(USING_GAMEPAD, &args![]).bool() {
+        return true;
+    }
+    typed_call!(
+        super::FAMILY,
+        0x0079_1540,
+        fn_00791540(e, Ptr::new(idle.base), 0)
+    )
+}
+
+/// State 5: the pick's break animation.
+fn idle_breaking(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    if e.mem.u32(base + PICK_BREAK_ANIM) == 0 || !idle.top {
+        return;
+    }
+    e.with_stack(0xc, |e, data| {
+        let seconds = state_seconds(e);
+        update_data(e, data.addr(), seconds, 1, 0);
+        let child = lock_model_child(e, 1);
+        e.call(UPDATE_DOWNWARD, &args![child, data]);
+    });
+    let broken = e.mem.u32(base + PICK_BREAK_ANIM);
+    if seconds_reached(e, broken) {
+        e.mem.set_u32(base + LOCK_STATE, 6);
+    }
+}
+
+/// State 6: a new pick after a second.
+fn idle_new_pick(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    let one: f64 = e.global(ONE);
+    let seconds = x87_load32(e.global::<u32>(STATE_SECONDS));
+    if !(seconds >= one) || !idle.top {
+        return;
+    }
+    let tile = tile_at(e, base, 11);
+    e.call(TILE_SET_VALUE, &args![tile, 0xfa3u32, 0u32]);
+    let tile = tile_at(e, base, 12);
+    e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, TEXT_74418, 1u32]);
+    let scale_at = setting_float(e, SKILL_SCALE_SETTING);
+    let health = x87_add(
+        x87_mul(
+            x87_load32(e.mem.u32(base + LOCKPICK_SKILL_FLOAT)),
+            x87_m32(e.mem.u32(scale_at)),
+        ),
+        1.0,
+    );
+    e.mem.set_u32(base + PICK_HEALTH, x87_store32(health));
+    e.mem.set_u32(base + LOCK_ANGLE, 0.0f32.to_bits());
+    typed_call!(
+        super::FAMILY,
+        0x0079_0f40,
+        lock_pick_menu_rotate_lock(e, Ptr::new(base), 0.0f32.to_bits())
+    );
+    let tile = tile_at(e, base, 14);
+    let width = tile_value(e, tile, 0xfb1);
+    let scale: f64 = e.global(SPOT_SCALE);
+    let middle = x87_store32(x87_div(width, scale));
+    let x_trait: u32 = e.global(USER_TRAIT_X);
+    let tile = tile_at(e, base, 15);
+    set_float(e, tile, x_trait as i32, x87_quiet_bits(middle));
+    let child = lock_model_child(e, 1);
+    e.call(NODE_SET_TRANSLATE, &args![child, base + PICK_TRANSLATE]);
+    let child = lock_model_child(e, 1);
+    e.call(NODE_SET_ROTATE, &args![child, base + PICK_ROTATE]);
+    let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    e.call(DEACTIVATE_ALL, &args![manager, 0.0f32.to_bits()]);
+    let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+    let intro = e.mem.u32(base + PICK_INTRO_ANIM);
+    activate_sequence(e, manager, intro);
+    if e.global::<u8>(PICK_BROKE) != 0 {
+        typed_call!(
+            super::FAMILY,
+            0x0079_1000,
+            lock_pick_menu_create_sweet_spot(e, Ptr::new(base))
+        );
+        e.set_global(PICK_BROKE, 0u8);
+    }
+    let zero: f64 = e.global(ZERO);
+    if e.mem.u32(base + LOCK_TARGET) != 0 && picks_left(e, base) == zero {
+        show_no_picks(e);
+        let tile = tile_at(e, base, 11);
+        e.call(TILE_SET_VALUE, &args![tile, 0xfa3u32, 0u32]);
+        e.with_stack(0xc, |e, data| {
+            update_data(e, data.addr(), 0.0f32.to_bits(), 1, 0);
+            let child = lock_model_child(e, 1);
+            e.call(UPDATE_DOWNWARD, &args![child, data]);
+        });
+        e.mem.set_u32(base + LOCK_STATE, 2);
+    } else {
+        e.mem.set_u32(base + LOCK_STATE, 1);
+    }
+}
+
+/// State 7: closing.
+fn idle_closing(e: &mut Engine, idle: &Idle) {
+    let base = idle.base;
+    // `0059bb30` (in place): the menu's state word at +0x24.
+    if e.mem.u32(base + 0x24) == 2 {
+        return;
+    }
+    set_root_alpha(e);
+    let interface = in_place::manager(e);
+    e.call(INTERFACE_UPDATE_718930, &args![interface, 1u32]);
+    // `00726070` (in place): the menu's tile at +4.
+    let tile = e.mem.u32(base.wrapping_add(4));
+    e.call(TILE_SET_VALUE, &args![tile, 0x1772u32, 1u32]);
+    e.call(MENU_START_FADE_OUT, &args![base]);
+}
+
 /// Plays a sound by name the way the exe does; the handle's empty destructor is done in place.
 fn play_sound(e: &mut Engine, name: u32, flags: u32) {
     e.with_stack(0xc, |e, handle| {
@@ -1737,6 +2593,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0078_e0f0, fn_0078e0f0(Ptr)),
         entry!(0x0078_e1c0, lock_pick_menu_prepare_3d_elements(Ptr)),
         entry!(0x0078_e7c0, fn_0078e7c0()),
+        entry!(0x0078_eb50, lock_pick_menu_do_idle(Ptr)),
         entry!(0x0078_e900, lock_pick_menu_create_3d_camera(Ptr) -> u32),
         entry!(0x0079_0290, fn_00790290() -> u32),
         entry!(0x0079_02b0, lock_pick_menu_do_enter(Ptr, u32, u32)),

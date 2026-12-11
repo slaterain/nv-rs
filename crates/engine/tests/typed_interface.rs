@@ -76,8 +76,6 @@ const CALLEES: &[u32] = &[
     0x0041_9f80,
     0x0042_e380,
     0x0042_e560,
-    0x0043_8170,
-    0x0043_81b0,
     0x0043_8390,
     0x0043_8470,
     0x0043_8eb0,
@@ -96,10 +94,6 @@ const CALLEES: &[u32] = &[
     0x0043_cfd0,
     0x0043_d090,
     0x0043_d410,
-    0x0043_d450,
-    0x0043_fa80,
-    0x0044_0460,
-    0x0044_ddc0,
     0x0044_0490,
     0x0044_1110,
     0x0044_31f0,
@@ -118,7 +112,6 @@ const CALLEES: &[u32] = &[
     0x0045_7fe0,
     0x0045_a5e0,
     0x0045_bc00,
-    0x0045_c670,
     0x0045_cec0,
     0x0046_9880,
     0x0046_ffb0,
@@ -127,9 +120,6 @@ const CALLEES: &[u32] = &[
     0x0047_6b20,
     0x0047_6c00,
     0x0047_7ba0,
-    0x0047_a520,
-    0x0047_aab0,
-    0x0047_b220,
     0x0047_e040,
     0x0047_e0e0,
     0x0048_39c0,
@@ -138,12 +128,10 @@ const CALLEES: &[u32] = &[
     0x0048_7f50,
     0x0048_ebc0,
     0x0048_f200,
-    0x0048_fef0,
     0x0049_5460,
     0x0049_ed90,
     0x004a_0370,
     0x004a_03c0,
-    0x004a_0c90,
     0x004a_4040,
     0x004a_d050,
     0x004a_d270,
@@ -191,9 +179,7 @@ const CALLEES: &[u32] = &[
     0x004f_f7e0,
     0x0050_1c10,
     0x0050_3a70,
-    0x0050_7700,
     0x0051_7fd0,
-    0x0052_4ac0,
     0x0052_5980,
     0x0052_5b20,
     0x0054_95f0,
@@ -303,7 +289,6 @@ const CALLEES: &[u32] = &[
     0x0070_f690,
     0x0071_1ea0,
     0x0071_2450,
-    0x0071_2e60,
     0x0071_33f0,
     0x0071_3c70,
     0x0071_3de0,
@@ -353,11 +338,9 @@ const CALLEES: &[u32] = &[
     0x0073_14c0,
     0x0073_15e0,
     0x0073_3500,
-    0x0073_3fd0,
     0x0073_acb0,
     0x0073_ad50,
     0x0073_b7e0,
-    0x0074_08d0,
     0x0074_0f30,
     0x0075_3230,
     0x0075_3420,
@@ -479,7 +462,6 @@ const CALLEES: &[u32] = &[
     0x0083_fd60,
     0x0084_5460,
     0x0084_54f0,
-    0x0084_d030,
     0x0085_79b0,
     0x0086_4980,
     0x0086_49a0,
@@ -561,15 +543,10 @@ const CALLEES: &[u32] = &[
     0x00a5_9c60,
     0x00a5_9d30,
     0x00a5_a040,
-    0x00a5_c570,
     0x00a5_d2c0,
-    0x00a5_ecb0,
     0x00a6_7050,
-    0x00a6_d2d0,
     0x00a6_faf0,
     0x00a6_fb90,
-    0x00a7_01b0,
-    0x00a7_12f0,
     0x00aa_1070,
     0x00aa_13e0,
     0x00aa_4db0,
@@ -585,7 +562,6 @@ const CALLEES: &[u32] = &[
     0x00ad_8b30,
     0x00ad_8ce0,
     0x00b5_7e30,
-    0x00b5_ca70,
     0x00b5_d180,
     0x00ba_30f0,
     0x00ba_3130,
@@ -603,12 +579,19 @@ const CALLEES: &[u32] = &[
     0x00ec_7750,
     0x00ec_782f,
     0x00ee_6dc2,
+    0x00fd_f044,
+    0x00fd_f054,
+    0x00fd_f05c,
+    0x00fd_f060,
+    0x00fd_f0ac,
     0x00fd_f0b8,
+    0x00fd_f198,
     0x00fd_f1c0,
     0x00fd_f1c4,
     0x00fd_f294,
     0x00fd_f298,
     0x00fd_f29c,
+    0x00fd_f398,
 ];
 
 #[test]
@@ -1763,7 +1746,9 @@ fn fn_00705830_diff() {
         0x0070_5830,
         interface::interface_cpp::fn_00705830(u32, u32, u8)
     ))
-    .in_arena(&[Arg::Word, Arg::Word, Arg::Byte], CALLEES, &[])
+    // The lock pick menu's creation (native) asks its class id through a plain Rust call in
+    // the translation.
+    .in_arena(&[Arg::Word, Arg::Word, Arg::Byte], CALLEES, &[0x0078_e080])
     .run()
     .assert_same();
 }
@@ -3219,11 +3204,15 @@ fn fn_00709ae0_diff() {
 
 #[test]
 fn fn_00709af0_diff() {
+    // The wrapper calls the lock pick menu's render, now native. Its calls (the leaf getters and
+    // the smart pointer's, done in place) leave a world that has stand-ins for them at odds with
+    // the translation's; the render's own test, with its world shaped for it, covers the native,
+    // so this one runs both sides as their translations.
     Diff::new(engine_core::entry!(
         0x0070_9af0,
         interface::interface_cpp_p2::fn_00709af0()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_of_translations(&[], CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -6799,6 +6788,9 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_955d, "hud"),
         (0x0070_535c, "interface"),
         (0x0079_0461, "interface"),
+        (0x0079_0966, "interface"),
+        (0x0078_f8e5, "interface"),
+        (0x0078_fe24, "interface"),
         (0x007b_58db, "interface"),
         (0x007a_becc, "interface"),
         (0x007a_c179, "interface"),
@@ -12862,7 +12854,41 @@ fn lock_pick_menu_prepare_3d_elements_diff() {
         0x0078_e1c0,
         interface::lock_pick_menu::lock_pick_menu_prepare_3d_elements(Ptr)
     ))
-    .in_arena(&[Arg::Object], CALLEES, &[0x0078_e900])
+    .in_arena_and(&[Arg::Object], CALLEES, &[0x0078_e900], &[0], |e, _| {
+        // The node, sequence and controller helpers stand in (answering nothing): their real
+        // code follows the world's random words.
+        for at in [
+            0x00a5_ecb0,
+            0x0052_4ac0,
+            0x004a_0c90,
+            0x00a5_c570,
+            0x0043_8170,
+            0x0043_81b0,
+            0x0047_a520,
+            0x0047_aab0,
+            0x0047_b220,
+            0x0048_fef0,
+            0x0074_08d0,
+            0x00a6_d2d0,
+            0x0084_d030,
+            0x00b5_ca70,
+            0x0044_0460,
+            0x0043_fa80,
+            0x004b_c1f0,
+            // The 3D camera it makes, as in its own test.
+            0x00a7_12f0,
+            0x0071_2e60,
+            0x0050_7700,
+            0x00a7_01b0,
+            0x0073_3fd0,
+            0x0057_dd70,
+        ] {
+            e.register_double(at, |_, _| Ret::default());
+        }
+        // The lock model (and so the node the calls are made on) is a real object, not a float
+        // the data pages happened to hold.
+        e.mem.set_u32(0x011d_a24c, arena::object(9));
+    })
     .run()
     .assert_same();
 }
@@ -12873,7 +12899,31 @@ fn lock_pick_menu_create_3d_camera_diff() {
         0x0078_e900,
         interface::lock_pick_menu::lock_pick_menu_create_3d_camera(Ptr) -> u32
     ))
-    .in_arena(&[Arg::Object], CALLEES, &[])
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The camera's construction, viewport, aspect, look-at and LOD stand in (answering
+        // nothing): their real code follows the world's random words. The camera is then null,
+        // and what the calls read behind it stays in the zero page.
+        for at in [
+            0x00a7_12f0,
+            0x0071_2e60,
+            0x0050_7700,
+            0x00a7_01b0,
+            0x0073_3fd0,
+            0x0057_dd70,
+        ] {
+            e.register_double(at, |_, _| Ret::default());
+        }
+        e.register_double(0x0045_c670, |_, _| Ret {
+            eax: arena::object(7),
+            ..Ret::default()
+        });
+        // The near and field of view settings point at real floats (the world's data pages
+        // hold random words, which the setting getters would read as addresses).
+        e.mem.set_u32(0x0120_3144, arena::object(5));
+        e.mem.set_u32(0x0120_3150, arena::object(6));
+        e.mem.set_f32(arena::object(5), 0.1);
+        e.mem.set_f32(arena::object(6), 75.0);
+    })
     .run()
     .assert_same();
 }
