@@ -36,6 +36,20 @@
 //! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
 //! - [`solver`]: the constraint solver's main loop (`hkSolveConstraints`): the elements' set-up, the
 //!   Jacobian rows' impulses of every sub-step and the elements' integration.
+//! - [`actions`]: `hkpReorientAction`'s construction, clone and per-step turn, and the MOPP
+//!   modifier's deleting destructor.
+//! - [`contacts`]: the contact-side classes: the response modifier's surface velocity and disable
+//!   marker, the listener that rejects chassis collisions, and the manager that reports contact
+//!   points and time-of-impact events to the world's and the entities' callbacks.
+//! - [`ragdoll`]: the ragdoll constraint and limits data: their motors and pivots, the in-body and
+//!   world-space set-ups, the validity checks, the constructors and the destructor.
+//! - [`raycast_jobs`]: the kd-tree ray cast job utilities: splitting a build into jobs,
+//!   transposing the bundle's rows, one ray's cast object and the bundle cast.
+//! - [`rigid_body`]: `hkpRigidBody` and its construction info: the destructor and constructors, the
+//!   shape and motion setters, the cached shape info, the queued operations of a locked world, the
+//!   construction info's round trip, the clone and the property copy.
+//! - [`viewers`]: the centre-of-mass and inertia debug viewers: their listener sub-objects, the
+//!   world walks, the watched-body array, the per-frame callbacks and the process registrations.
 //!
 //! Callers in this family call each other directly (`typed_call!`), and a shape's or a collision
 //! object's slot is answered directly when it holds the known body; everything else stays by
