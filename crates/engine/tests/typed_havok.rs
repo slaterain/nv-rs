@@ -23592,6 +23592,7 @@ fn havok_env_cell_mopp_owner_of_bodies() {
 
 /// Everything `Create` calls outside the batch, as doubles.
 fn create_doubles(e: &mut Engine) {
+    hf_init_doubles(e);
     e.register(0x0062_2470, |e, a| ret(e.mem.u32(a[0] + 8)));
     for addr in [
         0x00c8_f510,
@@ -23603,10 +23604,8 @@ fn create_doubles(e: &mut Engine) {
         0x004b_4d50,
         0x0062_2490,
         0x00ca_fef0,
-        0x00cb_0820,
         0x0056_e6f0,
         0x0045_cec0,
-        0x00c8_5c10,
         0x0062_28e0,
     ] {
         e.register(addr, |_, _| Ret::default());
