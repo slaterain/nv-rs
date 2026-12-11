@@ -5,7 +5,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::havok::{
     type_info_103, type_info_104, type_info_105, type_info_106, type_info_107, type_info_108,
-    type_info_109, type_info_110, type_info_111, HAVOK,
+    type_info_109, type_info_110, type_info_111, type_info_112, HAVOK,
 };
 
 fn stand_in(_: &mut Engine, a: &[u32]) -> Ret {
@@ -47,7 +47,6 @@ fn setup(e: &mut Engine, flag: u32, null: bool, arity: usize) -> Vec<u32> {
         0x00df_d840,
         0x00df_f930,
         0x00df_fb00,
-        0x00e0_5c20,
         0x00e0_bf30,
         0x00e0_f700,
         0x00e3_60f0,
@@ -61,6 +60,9 @@ fn setup(e: &mut Engine, flag: u32, null: bool, arity: usize) -> Vec<u32> {
     // A temporary constructed on the stack must return its first word, not
     // the constructor's return register or a zero-filled stack slot.
     for ctor in [
+        0x00e4_ad00,
+        0x00e4_ae80,
+        0x00e4_af80,
         0x00cd_f760,
         0x00ce_25f0,
         0x00cf_56f0,
@@ -996,7 +998,16 @@ fn cleanup_loaded_object_ov4() {
     Diff::new(entry!(0x00df_c3a0, type_info_106::cleanup_loaded_object_ov4(Ptr) -> u32))
         .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
-        .setup(|e, c| setup(e, c.word(0), false, 1))
+        .setup(|e, c| {
+            let args = setup(e, c.word(0), false, 1);
+            for offset in [0, 12] {
+                let array = args[0] + offset;
+                e.mem.set_u32(array, 0);
+                e.mem.set_u32(array + 4, 0);
+                e.mem.set_u32(array + 8, c.word(0) & 0x8000_0000);
+            }
+            args
+        })
         .run()
         .assert_same();
 }
@@ -1006,7 +1017,16 @@ fn cleanup_loaded_object_ov5() {
     Diff::new(entry!(0x00df_c3b0, type_info_106::cleanup_loaded_object_ov5(Ptr) -> u32))
         .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
-        .setup(|e, c| setup(e, c.word(0), false, 1))
+        .setup(|e, c| {
+            let args = setup(e, c.word(0), false, 1);
+            for offset in [0, 12] {
+                let array = args[0] + offset;
+                e.mem.set_u32(array, 0);
+                e.mem.set_u32(array + 4, 0);
+                e.mem.set_u32(array + 8, c.word(0) & 0x8000_0000);
+            }
+            args
+        })
         .run()
         .assert_same();
 }
@@ -6027,6 +6047,571 @@ fn restore_vtable_and_fields_ov17() {
 #[test]
 fn static_vtable_ov85() {
     Diff::new(entry!(0x00df_d120, type_info_104::static_vtable_ov85() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov52() {
+    Diff::new(entry!(0x00e0_19d0, type_info_112::call_destructor_without_free_return_word_ov52(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov30() {
+    Diff::new(entry!(
+        0x00e0_19f0,
+        type_info_112::restore_vtable_ov30(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov86() {
+    Diff::new(entry!(0x00e0_1a00, type_info_112::static_vtable_ov86() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov53() {
+    Diff::new(entry!(0x00e0_1a10, type_info_112::call_destructor_without_free_return_word_ov53(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov31() {
+    Diff::new(entry!(
+        0x00e0_1a30,
+        type_info_112::restore_vtable_ov31(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov87() {
+    Diff::new(entry!(0x00e0_1a40, type_info_112::static_vtable_ov87() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov54() {
+    Diff::new(entry!(0x00e0_1af0, type_info_112::call_destructor_without_free_return_word_ov54(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov32() {
+    Diff::new(entry!(0x00e0_1b10, type_info_112::restore_vtable_ov32(Ptr, u32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+        .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn static_vtable_ov88() {
+    Diff::new(entry!(0x00e0_1b20, type_info_112::static_vtable_ov88() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov55() {
+    Diff::new(entry!(0x00e0_1c10, type_info_112::call_destructor_without_free_return_word_ov55(u32) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov34() {
+    Diff::new(entry!(
+        0x00e0_1c30,
+        type_info_112::finish_using_constructor_ov34(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn read_vtable_from_188_byte_object() {
+    Diff::new(entry!(0x00e0_1c60, type_info_112::read_vtable_from_188_byte_object() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov56() {
+    Diff::new(entry!(0x00e0_1cd0, type_info_112::call_destructor_without_free_return_word_ov56(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov35() {
+    Diff::new(entry!(
+        0x00e0_1cf0,
+        type_info_112::finish_using_constructor_ov35(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn read_vtable_from_48_byte_object_ov8() {
+    Diff::new(entry!(0x00e0_1d10, type_info_112::read_vtable_from_48_byte_object_ov8() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov57() {
+    Diff::new(entry!(0x00e0_1e00, type_info_112::call_destructor_without_free_return_word_ov57(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov36() {
+    Diff::new(entry!(
+        0x00e0_1e20,
+        type_info_112::finish_using_constructor_ov36(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov58() {
+    Diff::new(entry!(0x00e0_1e40, type_info_112::call_destructor_without_free_return_word_ov58(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn read_vtable_from_32_byte_object_ov5() {
+    Diff::new(entry!(0x00e0_1e50, type_info_112::read_vtable_from_32_byte_object_ov5() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov37() {
+    Diff::new(entry!(
+        0x00e0_1e80,
+        type_info_112::finish_using_constructor_ov37(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn read_vtable_from_44_byte_object_ov3() {
+    Diff::new(entry!(0x00e0_1eb0, type_info_112::read_vtable_from_44_byte_object_ov3() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov59() {
+    Diff::new(entry!(0x00e0_1f30, type_info_112::call_destructor_without_free_return_word_ov59(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov33() {
+    Diff::new(entry!(0x00e0_1f50, type_info_112::restore_vtable_ov33(Ptr, u32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+        .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn static_vtable_ov89() {
+    Diff::new(entry!(0x00e0_1f60, type_info_112::static_vtable_ov89() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov38() {
+    Diff::new(entry!(
+        0x00e0_20c0,
+        type_info_112::finish_using_constructor_ov38(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov60() {
+    Diff::new(entry!(0x00e0_20e0, type_info_112::call_destructor_without_free_return_word_ov60(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn read_vtable_from_32_byte_object_ov6() {
+    Diff::new(entry!(0x00e0_20f0, type_info_112::read_vtable_from_32_byte_object_ov6() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov61() {
+    Diff::new(entry!(0x00e0_2120, type_info_112::call_destructor_without_free_return_word_ov61(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov39() {
+    Diff::new(entry!(
+        0x00e0_2140,
+        type_info_112::finish_using_constructor_ov39(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn read_vtable_from_60_byte_object() {
+    Diff::new(entry!(0x00e0_2180, type_info_112::read_vtable_from_60_byte_object() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov62() {
+    Diff::new(entry!(0x00e0_2260, type_info_112::call_destructor_without_free_return_word_ov62(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov40() {
+    Diff::new(entry!(
+        0x00e0_2280,
+        type_info_112::finish_using_constructor_ov40(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn read_vtable_from_32_byte_object_ov7() {
+    Diff::new(entry!(0x00e0_22a0, type_info_112::read_vtable_from_32_byte_object_ov7() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov63() {
+    Diff::new(entry!(0x00e0_2340, type_info_112::call_destructor_without_free_return_word_ov63(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov34() {
+    Diff::new(entry!(0x00e0_2360, type_info_112::restore_vtable_ov34(Ptr, u32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+        .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn static_vtable_ov90() {
+    Diff::new(entry!(0x00e0_2370, type_info_112::static_vtable_ov90() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov64() {
+    Diff::new(entry!(0x00e0_2380, type_info_112::call_destructor_without_free_return_word_ov64(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov35() {
+    Diff::new(entry!(0x00e0_23a0, type_info_112::restore_vtable_ov35(Ptr, u32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+        .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn static_vtable_ov91() {
+    Diff::new(entry!(0x00e0_23b0, type_info_112::static_vtable_ov91() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov65() {
+    Diff::new(entry!(0x00e0_2460, type_info_112::call_destructor_without_free_return_word_ov65(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn cleanup_loaded_object_ov22() {
+    Diff::new(entry!(
+        0x00e0_2480,
+        type_info_112::cleanup_loaded_object_ov22(Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 1))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov92() {
+    Diff::new(entry!(0x00e0_2490, type_info_112::static_vtable_ov92() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov66() {
+    Diff::new(entry!(0x00e0_24a0, type_info_112::call_destructor_without_free_return_word_ov66(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn cleanup_loaded_object_ov23() {
+    Diff::new(entry!(
+        0x00e0_24c0,
+        type_info_112::cleanup_loaded_object_ov23(Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 1))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov93() {
+    Diff::new(entry!(0x00e0_24d0, type_info_112::static_vtable_ov93() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov67() {
+    Diff::new(entry!(0x00e0_24e0, type_info_112::call_destructor_without_free_return_word_ov67(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn cleanup_loaded_object_ov24() {
+    Diff::new(entry!(
+        0x00e0_2500,
+        type_info_112::cleanup_loaded_object_ov24(Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 1))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov94() {
+    Diff::new(entry!(0x00e0_2510, type_info_112::static_vtable_ov94() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov68() {
+    Diff::new(entry!(0x00e0_2520, type_info_112::call_destructor_without_free_return_word_ov68(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn cleanup_loaded_object_ov25() {
+    Diff::new(entry!(
+        0x00e0_2540,
+        type_info_112::cleanup_loaded_object_ov25(Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 1))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov95() {
+    Diff::new(entry!(0x00e0_2550, type_info_112::static_vtable_ov95() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov69() {
+    Diff::new(entry!(0x00e0_2560, type_info_112::call_destructor_without_free_return_word_ov69(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn cleanup_loaded_object_ov26() {
+    Diff::new(entry!(
+        0x00e0_2580,
+        type_info_112::cleanup_loaded_object_ov26(Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 1))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov96() {
+    Diff::new(entry!(0x00e0_2590, type_info_112::static_vtable_ov96() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov70() {
+    Diff::new(entry!(0x00e0_2610, type_info_112::call_destructor_without_free_return_word_ov70(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov36() {
+    Diff::new(entry!(0x00e0_2630, type_info_112::restore_vtable_ov36(Ptr, u32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+        .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn static_vtable_ov97() {
+    Diff::new(entry!(0x00e0_2640, type_info_112::static_vtable_ov97() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov71() {
+    Diff::new(entry!(0x00e0_26c0, type_info_112::call_destructor_without_free_return_word_ov71(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_ov37() {
+    Diff::new(entry!(
+        0x00e0_26e0,
+        type_info_112::restore_vtable_ov37(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov98() {
+    Diff::new(entry!(0x00e0_26f0, type_info_112::static_vtable_ov98() -> u32))
+        .family(&HAVOK)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn finish_using_constructor_ov41() {
+    Diff::new(entry!(
+        0x00e0_2700,
+        type_info_112::finish_using_constructor_ov41(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov72() {
+    Diff::new(entry!(0x00e0_2720, type_info_112::call_destructor_without_free_return_word_ov72(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn read_vtable_from_32_byte_object_ov8() {
+    Diff::new(entry!(0x00e0_2730, type_info_112::read_vtable_from_32_byte_object_ov8() -> u32))
+        .family(&HAVOK)
+        .setup(|e, _| setup(e, 0, false, 0))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn call_destructor_without_free_return_word_ov73() {
+    Diff::new(entry!(0x00e0_2760, type_info_112::call_destructor_without_free_return_word_ov73(Ptr) -> u32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,0xffff_ffff])]).setup(|e,c|setup(e,c.word(0),false,1)).run().assert_same();
+}
+
+#[test]
+fn restore_vtable_and_fields_ov18() {
+    Diff::new(entry!(
+        0x00e0_2780,
+        type_info_112::restore_vtable_and_fields_ov18(Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Flag])
+    .setup(|e, c| setup(e, c.word(0), c.word(1) != 0, 2))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn static_vtable_ov99() {
+    Diff::new(entry!(0x00e0_27a0, type_info_112::static_vtable_ov99() -> u32))
         .family(&HAVOK)
         .run()
         .assert_same();
