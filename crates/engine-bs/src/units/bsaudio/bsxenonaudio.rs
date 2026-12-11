@@ -145,17 +145,23 @@ pub fn bs_xenon_audio_init(e: &mut Engine, this: Ptr<BSAudio>, window: u32) {
             let result = e
                 .call(DIRECT_SOUND_CREATE8, &args![0u32, at + DIRECT_SOUND, 0u32])
                 .u32();
-            if !fn_00aea590(e, this.cast(), result as i32, MSG_CREATE) {
+            if !e
+                .call(0x00ae_a590, &args![this, result as i32, MSG_CREATE])
+                .bool()
+            {
                 return false;
             }
             let window = e.mem.u32(at + WINDOW);
             let sound = e.mem.u32(at + DIRECT_SOUND);
             let result = e.vcall(sound, 0x18, &args![window, 2u32]).u32();
-            fn_00aea590(e, this.cast(), result as i32, MSG_COOPERATIVE_LEVEL);
+            e.call(
+                0x00ae_a590,
+                &args![this, result as i32, MSG_COOPERATIVE_LEVEL],
+            );
             e.mem.set_u32(at + CAPS, 0x60);
             let sound = e.mem.u32(at + DIRECT_SOUND);
             let result = e.vcall(sound, 0x10, &args![at + CAPS]).u32();
-            fn_00aea590(e, this.cast(), result as i32, MSG_CAPS);
+            e.call(0x00ae_a590, &args![this, result as i32, MSG_CAPS]);
             e.call(MEMSET, &args![description, 0u32, 0x24u32]);
             e.mem.set_u32(description, 0x24);
             e.mem.set_u32(description + 4, 0x91);
@@ -163,18 +169,24 @@ pub fn bs_xenon_audio_init(e: &mut Engine, this: Ptr<BSAudio>, window: u32) {
             let result = e
                 .vcall(sound, 0xc, &args![description, at + PRIMARY_BUFFER, 0u32])
                 .u32();
-            if !fn_00aea590(e, this.cast(), result as i32, MSG_PRIMARY_BUFFER) {
+            if !e
+                .call(0x00ae_a590, &args![this, result as i32, MSG_PRIMARY_BUFFER])
+                .bool()
+            {
                 return false;
             }
             let buffer = e.mem.u32(at + PRIMARY_BUFFER);
             let result = e.vcall(buffer, 0, &args![LISTENER_IID, listener_out]).u32();
-            if !fn_00aea590(e, this.cast(), result as i32, MSG_LISTENER) {
+            if !e
+                .call(0x00ae_a590, &args![this, result as i32, MSG_LISTENER])
+                .bool()
+            {
                 return false;
             }
             let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 100u32]).u32();
             let listener = if block != 0 {
                 let interface = e.mem.u32(listener_out);
-                fn_00aea730(e, Ptr::new(block), interface).addr()
+                e.call(0x00ae_a730, &args![block, interface]).u32()
             } else {
                 0
             };

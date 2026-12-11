@@ -39,7 +39,7 @@ pub fn fn_00aea020(e: &mut Engine) {
     if guard & 1 == 0 {
         let guard = e.mem.u32(AUDIO_GUARD);
         e.mem.set_u32(AUDIO_GUARD, guard | 1);
-        fn_00aea1b0(e, Ptr::new(AUDIO_STORAGE));
+        e.call(0x00ae_a1b0, &args![AUDIO_STORAGE]);
         e.call(ATEXIT, &args![AUDIO_STORAGE_DESTRUCTOR]);
     }
     e.mem.set_u32(AUDIO_POINTER, AUDIO_STORAGE);

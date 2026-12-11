@@ -5400,6 +5400,8 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("topic_search", 0x0061_a310),
     // The IO wait fix installs the early-wake implementation by address.
     ("io_tasks", 0x00c3_dfa0),
+    // The host stops the audio thread at shutdown.
+    ("bs_audio", 0x00ae_a4d0),
     // Frame timing fixes and direct file access override the original entries.
     ("bs_core", 0x00aa_4e40),
     ("bs_core", 0x00aa_4ee0),
@@ -6545,6 +6547,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         // ITR replaces these two handle methods only while installed.
         ("bs_audio", 0x00ad_89e0),
         ("bs_audio", 0x00ad_8b60),
+        // ITR can also intercept filename-based handle requests.
+        ("bs_audio", 0x00ae_5a50),
         ("pathing", 0x0068_f320),
         ("dispatch", 0x00a0_9330),
         ("dispatch", 0x00a0_9410),
@@ -6728,6 +6732,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     // Each checked in its typed body (2026-11-25): the `e.site` call at the seam, behind the
     // same extender test as the translation's.
     const KEPT: &[(u32, &str)] = &[
+        // Message 54 keeps JIP’s source-sound hook behind the FIXES bit.
+        (0x00ae_5648, "bs_audio"),
         (0x006b_10a3, "pathing"),
         (0x0040_f9d7, "cell_refs"),
         (0x0045_234e, "cell_refs"),
