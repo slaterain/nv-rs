@@ -5,6 +5,7 @@
 use super::FAMILY;
 use crate::image;
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 image! {
@@ -236,8 +237,8 @@ pub fn bgs_unloaded_form_buffer_create_load_form_buffer(
 pub fn fn_00866570(e: &mut Engine, this: Ptr<BGSUnloadedFormBuffer>, load: u32) {
     let version = e.call(LOAD_FORM_BUFFER_GET_VERSION, &args![load]).u8();
     let form_type = typed_call!(FAMILY, 0x0086_65b0, fn_008665b0(e, Ptr::new(load)));
-    let size = e.call(0x0084_e3a0, &args![load]).u32();
-    let data = e.call(0x0072_6070, &args![load]).u32();
+    let size = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, load));
+    let data = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, load));
     typed_call!(
         FAMILY,
         0x0086_65d0,

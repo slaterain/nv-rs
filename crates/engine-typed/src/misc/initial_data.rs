@@ -559,7 +559,11 @@ pub fn bgs_save_load_initial_data_load_initial_data_struct_ov3(
 /// Unnamed in the engine map: constructs a `ReferenceLocationInitialData`: its compact id
 /// (`0084eaf0`) and its two `NiPoint3`s (+3, +0xf). Returns `this`.
 pub fn fn_0084eac0(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(0x0084_eaf0, &args![this]);
+    typed_call!(
+        crate::save::FAMILY,
+        0x0084_eaf0,
+        crate::save::refs::index_new(e, this)
+    );
     typed_call!(
         leaf::FAMILY,
         0x0068_15c0,
@@ -578,7 +582,11 @@ pub fn fn_0084eac0(e: &mut Engine, this: Ptr) -> Ptr {
 /// and the bound object's compact id (+0x1c). Returns `this`.
 pub fn fn_0084eb20(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(FAMILY, 0x0084_eac0, fn_0084eac0(e, this));
-    e.call(0x0084_eaf0, &args![this.byte_add(0x1c)]);
+    typed_call!(
+        crate::save::FAMILY,
+        0x0084_eaf0,
+        crate::save::refs::index_new(e, this.byte_add(0x1c))
+    );
     this
 }
 
@@ -587,7 +595,11 @@ pub fn fn_0084eb20(e: &mut Engine, this: Ptr) -> Ptr {
 /// the original location's compact id (+0x1b). Returns `this`.
 pub fn fn_0084eb50(e: &mut Engine, this: Ptr) -> Ptr {
     typed_call!(FAMILY, 0x0084_eac0, fn_0084eac0(e, this));
-    e.call(0x0084_eaf0, &args![this.byte_add(0x1b)]);
+    typed_call!(
+        crate::save::FAMILY,
+        0x0084_eaf0,
+        crate::save::refs::index_new(e, this.byte_add(0x1b))
+    );
     this
 }
 
