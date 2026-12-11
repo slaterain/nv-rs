@@ -5312,8 +5312,7 @@ fn attributes_destruct_biped_model_form() {
 /// [`AI_ANSWERS`]: the equip type and a file's chunk type. (The package list's operations are
 /// this family's: their own code runs, over the package world.)
 const AI_ANSWERS: u32 = 0x0300_7000;
-const AI_ANSWERED: [u32; 2] = [
-    0x0047_9430, // the equip type
+const AI_ANSWERED: [u32; 1] = [
     0x0047_26b0, // a file's chunk type
 ];
 /// The animation's vtable: slot 4 (`ClearDataComponent`) holds the class's own function or a
@@ -5393,7 +5392,7 @@ macro_rules! ai_answered {
 /// slot stand-in, a chunk read of the case's bytes and the save/load game.
 fn ai_world(e: &mut Engine) {
     package_world(e);
-    ai_answered!(e, 0x0047_9430, 0x0047_26b0);
+    ai_answered!(e, 0x0047_26b0);
     e.register(VT_FN + 4, slot_answer::<4>);
     e.register(0x0047_2890, |e, a| {
         let size = e.mem.u32(AI_CHUNK_SIZE);
@@ -6116,8 +6115,13 @@ fn ai_sells_buys_item() {
             ai_world(e);
             let this = ai_form(e, 2);
             e.mem.set_u32(this + 0xc, case.word(2));
-            let item = form(e, case.word(0), 0, 0x55);
-            set_ai_answer(e, 0x0047_9430, case.word(1));
+            // A form big enough for the weapon component `GetEquipType` reads at +0x9c: its
+            // equip type is the case's.
+            let item = e.mem.alloc(0x140);
+            e.mem.set_u32(item, VTABLE);
+            e.mem.set_u8(item + 4, case.word(0) as u8);
+            e.mem.set_u32(item + 0xc, 0x55);
+            e.mem.set_u32(item + 0xa0, case.word(1));
             vec![this, item]
         })
         .run()
@@ -11342,7 +11346,6 @@ fn pf_init_world(e: &mut Engine, step: u32) {
     });
     e.register(0x0067_f760, pf_mark::<0x0001_0000>);
     e.register(0x0068_0a20, pf_mark::<0x0003_0000>);
-    e.register(0x0047_9b00, pf_mark::<0x0004_0000>);
     e.register(0x0067_e190, pf_mark::<0x0005_0000>);
     e.register(PF_FN + 0x10, pf_mark::<0x0006_0000>);
     e.mem.set_u32(PF_DATA_VTABLE + 0x10, PF_FN + 0x10);
@@ -13702,9 +13705,13 @@ fn pr_words_differ(e: &mut Engine, a: &[u32], offsets: &[u32]) -> Ret {
 }
 
 fn pr_idles(e: &mut Engine, seed: u32) -> u32 {
-    let idles = e.mem.alloc(8);
+    let idles = e.mem.alloc(0x10);
     e.mem.set_u32(idles, PR_IDLE_VT);
-    e.mem.set_u32(idles + 4, mix(seed, 40));
+    // A collection of no idles, so its save and load have nothing to walk: the flags from the
+    // seed, the count 0, no array and a timer.
+    e.mem.set_u8(idles + 4, (mix(seed, 40) & 0xff) as u8);
+    e.mem.set_u32(idles + 8, 0);
+    e.mem.set_u32(idles + 0xc, mix(seed, 41));
     idles
 }
 
@@ -14063,7 +14070,7 @@ fn pr_save() {
                 }
                 ret(0)
             });
-            for callee in [0x0067_f6c0, 0x0068_0910, 0x0047_99f0, 0x0067_dc80] {
+            for callee in [0x0067_f6c0, 0x0068_0910, 0x0067_dc80] {
                 e.register(callee, |_, _| ret(0));
             }
             let p = pr_package(e, case.word(0), case.word(1));
@@ -14138,6 +14145,15 @@ fn pr_read(e: &mut Engine, file: u32, to: u32, room: u32) {
 /// address, the loads.
 fn pr_load_world(e: &mut Engine) {
     pr_world(e);
+    // The idle collection's own 0x10-byte allocation succeeds even in the cases that fail
+    // the data allocations: a null collection would be read through.
+    e.register(ALLOCATE, |e, a| {
+        if e.mem.u32(NEW_FAILS) != 0 && a[1] != 0x10 {
+            ret(0)
+        } else {
+            ret(heap_block(e, a[1]))
+        }
+    });
     e.mem.set_u32(VTABLE + 0xe0, PR_FN + 0x2e0);
     e.register(PR_FN + 0x2e0, |e, a| {
         e.mem.set_u32(a[0] + 0x7c, a[1]);
@@ -14209,13 +14225,6 @@ fn pr_load_world(e: &mut Engine) {
         ret(a[0])
     });
     e.register(0x0068_0960, |_, _| ret(0));
-    e.register(0x0047_9c40, |e, a| {
-        if a[0] != 0 {
-            let w = e.mem.u32(a[0] + 4);
-            e.mem.set_u32(a[0] + 4, w.wrapping_add(1));
-        }
-        ret(0)
-    });
     e.register(0x0067_dd20, |e, a| {
         let at = e.mem.u32(a[1] + PR_FILE_AT);
         e.mem.set_u32(a[0] + 4, 0xdd00 | at);
