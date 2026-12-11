@@ -1047,7 +1047,11 @@ fn static_tree_query(
     // and a scratch buffer for child shapes at +0x260.
     e.with_stack(0x460, |e, frame| {
         let frame = frame.addr();
-        aabb_of_pair(e, first, second, input, Ptr::new(frame + 0x30));
+        typed_call!(
+            FAMILY,
+            0x00d2_f710,
+            aabb_of_pair(e, first, second, input, Ptr::new(frame + 0x30))
+        );
         let second_owner = e.mem.u32(second.addr());
         e.mem.set_u32(frame + 0x50, frame + 0x5c);
         e.mem.set_u32(frame + 0x54, 0);
@@ -1109,7 +1113,11 @@ pub fn static_linear_cast(
     sdk::monitor_start_record(e, LABEL_BV_TREE, LABEL_QUERY_TREE);
     e.with_stack(0x460, |e, frame| {
         let frame = frame.addr();
-        calc_aabb_linear_cast(e, first, second, input, Ptr::new(frame + 0x30));
+        typed_call!(
+            FAMILY,
+            0x00d2_f690,
+            calc_aabb_linear_cast(e, first, second, input, Ptr::new(frame + 0x30))
+        );
         let shape_owner = e.mem.u32(second.addr());
         e.mem.set_u32(frame + 0x50, frame + 0x5c);
         e.mem.set_u32(frame + 0x54, 0);
@@ -1232,7 +1240,11 @@ pub fn linear_cast(
     cast_collector: u32,
     start_collector: u32,
 ) {
-    static_linear_cast(e, first, second, input, cast_collector, start_collector);
+    typed_call!(
+        FAMILY,
+        0x00d3_0f50,
+        static_linear_cast(e, first, second, input, cast_collector, start_collector)
+    );
 }
 
 // Typed from 00d315d0
@@ -1246,7 +1258,11 @@ pub fn get_closest_points(
     input: Ptr,
     collector: u32,
 ) {
-    static_get_closest_points(e, first, second, input, collector);
+    typed_call!(
+        FAMILY,
+        0x00d3_1110,
+        static_get_closest_points(e, first, second, input, collector)
+    );
 }
 
 // Typed from 00d315f0
@@ -1260,7 +1276,11 @@ pub fn get_penetrations(
     input: Ptr,
     collector: Ptr,
 ) {
-    static_get_penetrations(e, first, second, input, collector);
+    typed_call!(
+        FAMILY,
+        0x00d3_12f0,
+        static_get_penetrations(e, first, second, input, collector)
+    );
 }
 
 /// Allocates `size` bytes the way the agent create functions do: the thread's memory router
@@ -1287,7 +1307,12 @@ pub fn create_agent(
     owner: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x40);
-    construct_agent(e, Ptr::new(agent), owner).addr()
+    typed_call!(
+        FAMILY,
+        0x00d2_f980,
+        construct_agent(e, Ptr::new(agent), owner)
+    )
+    .addr()
 }
 
 // Typed from 00d2fa00
@@ -1303,7 +1328,11 @@ pub fn create_flipped_agent(
     owner: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x40);
-    construct_agent(e, Ptr::new(agent), owner);
+    typed_call!(
+        FAMILY,
+        0x00d2_f980,
+        construct_agent(e, Ptr::new(agent), owner)
+    );
     e.mem.set_u32(agent, 0x010c_e9bc);
     agent
 }
@@ -1327,10 +1356,19 @@ pub fn create_agent_for_pair(
     let second = x87_load32(e.mem.u32(motion_b.wrapping_add(0xa0)));
     if second > first {
         let agent = allocate_agent_block(e, 0x40);
-        construct_agent(e, Ptr::new(agent), owner).addr()
+        typed_call!(
+            FAMILY,
+            0x00d2_f980,
+            construct_agent(e, Ptr::new(agent), owner)
+        )
+        .addr()
     } else {
         let agent = allocate_agent_block(e, 0x40);
-        construct_agent(e, Ptr::new(agent), owner);
+        typed_call!(
+            FAMILY,
+            0x00d2_f980,
+            construct_agent(e, Ptr::new(agent), owner)
+        );
         e.mem.set_u32(agent, 0x010c_e9bc);
         agent
     }

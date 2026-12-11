@@ -533,12 +533,16 @@ pub fn ensure_deterministic_order(e: &mut Engine, this: Ptr) {
         let count = e.mem.u32(this + LIST + 4) as i32;
         if count > 1 {
             let data = e.mem.u32(this + LIST);
-            quick_sort_recursive_order_by_uid(
-                e,
-                data,
-                0,
-                count.wrapping_sub(1),
-                this & 0xffff_ff00,
+            typed_call!(
+                FAMILY,
+                0x00d4_d250,
+                quick_sort_recursive_order_by_uid(
+                    e,
+                    data,
+                    0,
+                    count.wrapping_sub(1),
+                    this & 0xffff_ff00,
+                )
             );
         }
         e.mem.set_u8(this + LIST_CHANGED, 0);

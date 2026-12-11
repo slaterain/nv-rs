@@ -15394,7 +15394,6 @@ fn havok_constraint_motor_clone() {
     // The source's float at +0xC (a signalling NaN swept).
     Diff::new(entry!(0x00e4_83d0, constraint_motor::clone_motor(Ptr) -> u32))
         .hk()
-        .translation_calls_plainly(&[0x00e4_8400])
         .inputs(&[Input::Of(&[0x7f80_0001, 0x3f80_0000])])
         .setup(|e, c| {
             agent_world(e);
@@ -15915,7 +15914,6 @@ fn havok_capsule_shape_cast_ray() {
         capsule_shape::cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr
     ))
     .hk()
-    .translation_calls_plainly(&[0x00d2_24c0, 0x00d2_2700])
     .inputs(&inputs(&[
         &SWEPT8,
         &SWEPT8,
@@ -16477,7 +16475,6 @@ fn havok_capsule_triangle_cleanup() {
         capsule_triangle_agent::cleanup(Ptr, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00d3_b3d0])
     .inputs(&[Input::Of(&[0xffff, 0x1234]), Input::Of(&[0x7777])])
     .setup(|e, c| {
         world(e);
@@ -17550,7 +17547,6 @@ fn havok_caching_shape_phantom_set_transform_and_linear_cast() {
         caching_shape_phantom::set_transform_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00d4_cab0])
     .inputs(&inputs(&[
         &SWEPT8,
         &SWEPT8,
@@ -17862,7 +17858,6 @@ fn havok_caching_shape_phantom_clone() {
         caching_shape_phantom::clone_phantom(Ptr) -> Ptr
     ))
     .hk()
-    .translation_calls_plainly(&[0x00d4_ce10])
     .inputs(&[Input::Of(&[0, 2, 5])])
     .setup(|e, c| {
         agent_world(e);

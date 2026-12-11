@@ -454,9 +454,9 @@ pub fn fill_symmetric_entry(e: &mut Engine, entry: Ptr) {
 /// direct entry for (5, 3), both built in the same 20-byte block on the stack.
 fn register_entries(e: &mut Engine, dispatcher: Ptr, register: u32) {
     e.with_stack(0x14, |e, entry| {
-        fill_symmetric_entry(e, entry);
+        typed_call!(FAMILY, 0x00d3_ab90, fill_symmetric_entry(e, entry));
         e.call(register, &args![dispatcher, entry, 3u32, 5u32]);
-        fill_direct_entry(e, entry);
+        typed_call!(FAMILY, 0x00d3_ab60, fill_direct_entry(e, entry));
         e.call(register, &args![dispatcher, entry, 5u32, 3u32]);
     });
 }
@@ -750,7 +750,11 @@ pub fn symmetric_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        get_penetrations(e, this, body_b, body_a, input, Ptr::new(flip));
+        typed_call!(
+            FAMILY,
+            0x00d3_a620,
+            get_penetrations(e, this, body_b, body_a, input, Ptr::new(flip))
+        );
     });
 }
 
@@ -766,7 +770,11 @@ pub fn symmetric_penetrations_static(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        penetrations_static(e, body_b, body_a, input, Ptr::new(flip));
+        typed_call!(
+            FAMILY,
+            0x00d3_a8c0,
+            penetrations_static(e, body_b, body_a, input, Ptr::new(flip))
+        );
     });
 }
 
@@ -784,7 +792,11 @@ pub fn symmetric_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        get_closest_points(e, this, body_b, body_a, input, Ptr::new(flip));
+        typed_call!(
+            FAMILY,
+            0x00d3_9ef0,
+            get_closest_points(e, this, body_b, body_a, input, Ptr::new(flip))
+        );
     });
 }
 
@@ -800,7 +812,11 @@ pub fn symmetric_closest_points_static(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        closest_points_static(e, body_b, body_a, input, Ptr::new(flip));
+        typed_call!(
+            FAMILY,
+            0x00d3_a280,
+            closest_points_static(e, body_b, body_a, input, Ptr::new(flip))
+        );
     });
 }
 
@@ -818,6 +834,10 @@ pub fn symmetric_process_collision(
 ) {
     let output_address = output.addr();
     flip_appended_contacts(e, output_address, |e| {
-        process_collision(e, this, body_b, body_a, input, output);
+        typed_call!(
+            FAMILY,
+            0x00d3_ad70,
+            process_collision(e, this, body_b, body_a, input, output)
+        );
     });
 }

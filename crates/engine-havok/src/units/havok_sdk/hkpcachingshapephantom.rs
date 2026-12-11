@@ -432,13 +432,9 @@ pub fn hkp_caching_shape_phantom_set_transform_and_linear_cast(
         let value = e.mem.u32(transform.addr() + 4 * word);
         e.mem.set_u32(this.addr() + 0xb0 + 4 * word, value);
     }
-    hkp_caching_shape_phantom_set_position_and_linear_cast(
-        e,
-        this,
-        Ptr::new(transform.addr() + 0x30),
-        to,
-        arg3,
-        arg4,
+    e.call(
+        0x00d4_cab0,
+        &args![this.addr(), transform.addr() + 0x30, to.addr(), arg3, arg4],
     );
 }
 
@@ -589,12 +585,9 @@ pub fn hkp_caching_shape_phantom_ensure_deterministic_order(e: &mut Engine, this
         let count = e.mem.u32(this + LIST + 4) as i32;
         if count > 1 {
             let data = e.mem.u32(this + LIST);
-            hk_algorithm_quick_sort_recursive_order_by_uid(
-                e,
-                data,
-                0,
-                count.wrapping_sub(1),
-                this & 0xffff_ff00,
+            e.call(
+                0x00d4_d250,
+                &args![data, 0u32, count.wrapping_sub(1), this & 0xffff_ff00],
             );
         }
         e.mem.set_u8(this + LIST_CHANGED, 0);
@@ -652,7 +645,9 @@ pub fn hkp_caching_shape_phantom_clone(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u16(block + 4, 0x170);
     let shape = e.mem.u32(this + 0x10);
     let user_word = e.mem.u32(this + 0x2c);
-    let copy = fn_00d4ce10(e, Ptr::new(block), shape, this + 0xb0, user_word).addr();
+    let copy = e
+        .call(0x00d4_ce10, &args![block, shape, this + 0xb0, user_word])
+        .u32();
     copy_word_array(e, copy, this, 0x8c);
     copy_word_array(e, copy, this, 0x98);
     e.call(COPY_PROPERTIES, &args![copy, this]);

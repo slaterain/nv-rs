@@ -9,11 +9,12 @@
 //! chains are computed in `f64` and rounded where the exe stores a `float`.
 
 use super::sdk;
+use super::FAMILY;
 use crate::native::to_float;
 use engine_core::ptr::Ptr;
 use engine_core::sse;
 use engine_core::x87::x87_quiet;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `hkpAgentMachineUtil::calc1nStatistics` (cdecl, three words) and the agent registration
 /// (`00cfbd60`, `this` the dispatcher, the table, -1 and 8).
@@ -381,7 +382,7 @@ pub fn register_agent(e: &mut Engine, dispatcher: u32) {
         for offset in [0x18, 0x1c, 0x20, 0x24, 0x28] {
             e.mem.set_u32(table.addr() + offset, 0);
         }
-        fill_table(e, table);
+        typed_call!(FAMILY, 0x00d2_d9d0, fill_table(e, table));
         e.call(REGISTER_AGENT, &args![dispatcher, table, u32::MAX, 8u32]);
     });
 }
