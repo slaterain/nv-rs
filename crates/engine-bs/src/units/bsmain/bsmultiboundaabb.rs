@@ -179,7 +179,7 @@ fn new_aabb(e: &mut Engine) -> Ptr<BSMultiBoundAABB> {
     if block.is_null() {
         Ptr::NULL
     } else {
-        bs_multi_bound_aabb_bs_multi_bound_aabb(e, block)
+        e.call(0x00c3_7ec0, &args![block]).ptr()
     }
 }
 
@@ -194,7 +194,7 @@ pub fn bs_multi_bound_aabb_create_clone(
     clone_process: u32,
 ) -> Ptr<BSMultiBoundAABB> {
     let clone = new_aabb(e);
-    bs_multi_bound_aabb_copy_members(e, this, clone, clone_process);
+    e.call(0x00c3_7f70, &args![this, clone, clone_process]);
     clone
 }
 
@@ -401,7 +401,10 @@ pub fn bs_multi_bound_aabb_check_bound_ov2(
             let center = e.mem.f32(shape + 0xc);
             let center_y = e.mem.f32(shape + 0x10);
             let center_z = e.mem.f32(shape + 0x14);
-            if !bs_multi_bound_aabb_fast_point_within(e, this, center, center_y, center_z) {
+            if !e
+                .call(0x00c3_9560, &args![this, center, center_y, center_z])
+                .bool()
+            {
                 return 0;
             }
             e.with_stack(96, |e, vertices| {
@@ -409,7 +412,7 @@ pub fn bs_multi_bound_aabb_check_bound_ov2(
                 for vertex in 0..8u32 {
                     let at = vertices.addr() + 12 * vertex;
                     let (x, y, z) = (e.mem.f32(at), e.mem.f32(at + 4), e.mem.f32(at + 8));
-                    if !bs_multi_bound_aabb_fast_point_within(e, this, x, y, z) {
+                    if !e.call(0x00c3_9560, &args![this, x, y, z]).bool() {
                         return 0;
                     }
                 }

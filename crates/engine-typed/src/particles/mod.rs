@@ -51,6 +51,7 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod bsmasterparticlesystem;
 pub mod bspsysmultitargetemitterctlr;
 pub mod bspsyssimplecolormodifier;
 pub mod bspsysstripupdatemodifier;
@@ -360,6 +361,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c6_1f80, array_emitter::save_binary(Ptr, Ptr)),
         entry!(0x00c6_1fa0, array_emitter::is_equal(Ptr, Ptr) -> u8),
     ];
+    functions.extend(bsmasterparticlesystem::registrations());
     functions.extend(bspsysmultitargetemitterctlr::registrations());
     functions.extend(bspsyssimplecolormodifier::registrations());
     functions.extend(bspsysstripupdatemodifier::registrations());

@@ -313,7 +313,7 @@ pub fn bs_psys_multi_target_emitter_ctlr_emit_particles(
     );
     // Each FCOMP/FCOMPP with TEST AH,0x41 / JNZ (or TEST AH,5 / JP) leaves
     // only the strict ordered comparison going on.
-    if !(rate_v > zero) || !(span_v > low_v) || !(low_v < end_v) || !(span_v > last_v) {
+    if !(rate_v > zero && span_v > low_v && low_v < end_v && span_v > last_v) {
         return;
     }
     // TEST AH,1 / JNZ: `span < end` (or unordered) takes the span.

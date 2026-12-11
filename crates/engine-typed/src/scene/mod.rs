@@ -104,6 +104,7 @@ use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
+pub mod bsfurnituremarker;
 pub mod bsrangenode;
 pub mod bsreference;
 pub mod bsscenegraph;
@@ -565,6 +566,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004a_98b0, string_maps::texture_map_base_destruct(Ptr)),
         entry!(0x004a_99d0, string_maps::cell_map_base_destruct(Ptr)),
     ];
+    functions.extend(bsfurnituremarker::registrations());
     functions.extend(bsrangenode::registrations());
     functions.extend(bsreference::registrations());
     functions.extend(bsscenegraph::registrations());
