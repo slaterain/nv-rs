@@ -139,6 +139,7 @@ pub mod attributes;
 pub mod caravan;
 pub mod conditions;
 pub mod debug_string;
+pub mod globals;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -776,6 +777,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0059_bf70, caravan::card_base_scalar_deleting_destructor_thunk(Ptr, u32) -> u32),
         entry!(0x0059_bf80, caravan::card_base_thunk_005a7770(Ptr, u32) -> u32),
         entry!(0x0059_bf90, caravan::card_base_thunk_0059b850(Ptr, u32) -> u32),
+        entry!(0x005a_6150, globals::flag_2(Ptr) -> u32),
+        entry!(0x005a_6260, globals::player_list(Ptr) -> u32),
+        entry!(0x005a_6170, globals::count_steps(Ptr, Ptr, u32, Ptr) -> bool),
+        entry!(0x005a_6280, globals::find_form(Ptr, Ptr, u32, Ptr) -> bool),
+        entry!(0x005a_6320, globals::construct(Ptr) -> Ptr),
+        entry!(0x005a_63a0, globals::set_editor_id(Ptr, Ptr) -> bool),
+        entry!(0x005a_63c0, globals::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_63f0, globals::destruct(Ptr)),
+        entry!(0x005a_6460, globals::save(Ptr)),
+        entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool),
+        entry!(0x005a_65e0, globals::copy(Ptr, u32)),
+        entry!(0x005a_6640, globals::compare(Ptr, u32) -> bool),
     ]
 }
 
