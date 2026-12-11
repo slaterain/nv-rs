@@ -1,5 +1,5 @@
-//! The `Sky` constructor and flag setter the linker placed before `sky.cpp`, and the two
-//! helpers that keep the low 31 bits of a word at `+0x18`.
+//! The `Sky` constructor and flag setter the linker placed before the rest of the sky, and
+//! the two helpers that keep the low 31 bits of a word at `+0x18`.
 
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};

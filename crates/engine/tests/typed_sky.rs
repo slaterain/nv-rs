@@ -1845,13 +1845,7 @@ fn moon_update_moves_and_shows_the_parts() {
 
 // Atmosphere (0063_3160 to 0063_3c60).
 
-const ATMOSPHERE_VTABLE: u32 = 0x0104_eb68;
 const SKY_QUAD_FLAG: u32 = 0x011f_941e;
-const FOG_COLOR_A: u32 = 0x011f_f8e0;
-const FOG_COLOR_B: u32 = 0x011f_f8f0;
-const FOG_COLOR_C: u32 = 0x011f_f900;
-const COLOR_SCALE_NUMERATOR: u32 = 0x011f_9190;
-const COLOR_SCALE_DENOMINATOR: u32 = 0x0104_ebc0;
 
 #[test]
 fn atmosphere_fog_setters_store_their_words() {

@@ -123,7 +123,7 @@ const PHASE_INDEX: u32 = 0x011c_ca80;
 // Typed from 00634a70
 /// `Moon::Moon`: the `SkyObject` constructor, the vtable, the node and mesh pointers and
 /// the eight texture names constructed, seven of them written as
-/// `"\Textures\Sky\<prefix>_<phase>.dds"` (inside the allocation scope); the angles,
+/// the format names them (inside the allocation scope); the angles,
 /// speed, height offset and size taken from the arguments, the position 0 and the last
 /// update `FLT_MAX`, the pointers emptied and the texture update off. Returns `this`.
 pub fn moon_constructor(
