@@ -304,7 +304,7 @@ pub fn hk_memory_system_scalar_deleting_destructor(
     this: Ptr,
     _unused_1: u32,
 ) -> Ptr {
-    hk_memory_system_destructor(e, this);
+    e.call(0x00cb_bfe0, &args![this]);
     this
 }
 

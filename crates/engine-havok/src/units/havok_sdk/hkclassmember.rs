@@ -99,11 +99,11 @@ pub fn hk_class_member_get_size_in_bytes(e: &mut Engine, this: Ptr) -> i32 {
         }
         0x19 => {
             if hk_class_member_get_cstyle_array_size(e, this) == 0 {
-                let class = hk_class_member_get_struct_class(e, this);
+                let class = e.call(0x00d8_6910, &args![this]).u32();
                 e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32()
             } else {
                 let count = hk_class_member_get_cstyle_array_size(e, this);
-                let class = hk_class_member_get_struct_class(e, this);
+                let class = e.call(0x00d8_6910, &args![this]).u32();
                 let size = e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32();
                 size.wrapping_mul(count)
             }
@@ -177,7 +177,7 @@ pub fn hk_class_member_get_array_member_size(e: &mut Engine, this: Ptr) -> i32 {
         return -1;
     }
     if fn_00d86b30(e, this) == 0x19 {
-        let class = hk_class_member_get_struct_class(e, this);
+        let class = e.call(0x00d8_6910, &args![this]).u32();
         return e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32();
     }
     let subtype = fn_00d86b30(e, this);
