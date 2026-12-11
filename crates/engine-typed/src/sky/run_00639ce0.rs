@@ -9,8 +9,7 @@ use crate::{crt, dispatch, game_update};
 
 /// `Sky::vftable` (`0104edec`).
 const SKY_VTABLE: u32 = 0x0104_edec;
-/// The `NiColor` element constructor of `clouds.cpp` (`00633e00`) the sky colours' array
-/// is made with.
+/// The `NiColor` element constructor (`00633e00`) the sky colours' array is made with.
 const COLOR_ELEMENT_CONSTRUCT: u32 = 0x0063_3e00;
 /// The `float` constants the constructor loads: `01017b78` (`fCurrentGameHour`),
 /// `01018f7c` (`fHighNoon`) and `0104ede4` (the `float` at +0x130).
