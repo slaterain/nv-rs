@@ -43,6 +43,27 @@ fn link(e: &mut Engine, mut node: u32, items: &[u32], tail: bool) {
     }
 }
 
+// The ActiveEffect base constructor's inputs, in a page of their own: a spell whose vtable
+// answers its type slot, an effect item with a list, and the sound handle.
+const BASE_SPELL: u32 = 0x0c00_0000;
+const BASE_SPELL_VTABLE: u32 = 0x0c00_0100;
+const BASE_SPELL_TYPE_FN: u32 = 0x0c00_0200;
+const BASE_EFFECT: u32 = 0x0c00_0300;
+const BASE_EFFECT_LIST: u32 = 0x0c00_0400;
+
+/// Sets up the base constructor's world; a suite that needs other answers for its callees
+/// registers them after this (a later registration wins).
+fn base_effect(e: &mut Engine) {
+    e.map(0x0c00_0000, 0x1000);
+    e.mem.set_u32(BASE_SPELL, BASE_SPELL_VTABLE);
+    e.mem.set_u32(BASE_SPELL_VTABLE + 0x18, BASE_SPELL_TYPE_FN);
+    e.register_double(BASE_SPELL_TYPE_FN, |_, _| ret(6));
+    e.mem.set_u32(BASE_EFFECT + 0x1c, BASE_EFFECT_LIST);
+    e.register_double(0x0040_4390, |_, _| ret(25));
+    e.register_double(0x0040_44d0, |_, _| ret((-3i32) as u32));
+    e.register_double(0x0041_a250, |_, _| Ret::default());
+}
+
 // The RTTI records the crt family's `__RTDynamicCast` reads.
 #[path = "rtti/records.rs"]
 mod rtti_records;

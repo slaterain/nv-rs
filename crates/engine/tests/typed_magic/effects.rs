@@ -166,7 +166,7 @@ fn non_actor_caster_deleting_destructor_drops_it() {
 #[test]
 fn non_actor_target_constructors_and_destructors() {
     let setup = |e: &mut Engine, c: &Case| {
-        quiet(e, &[0x0040_ec80, 0x0082_2a40, 0x0096_a2d0]);
+        quiet(e, &[0x0040_ec80, 0x0096_a2d0]);
         let this = e.mem.alloc(0x28);
         for i in 0..10 {
             e.mem.set_u32(this + 4 * i, 0xffff_ffff);
@@ -180,7 +180,7 @@ fn non_actor_target_constructors_and_destructors() {
     .family(&magic::MAGIC)
     .inputs(&[])
     .setup(|e, _| {
-        quiet(e, &[0x0040_ec80, 0x0082_2a40, 0x0096_a2d0]);
+        quiet(e, &[0x0040_ec80, 0x0096_a2d0]);
         let this = e.mem.alloc(0x28);
         for i in 0..10 {
             e.mem.set_u32(this + 4 * i, 0xffff_ffff);
@@ -205,9 +205,10 @@ fn non_actor_target_constructors_and_destructors() {
             non_actor::non_actor_magic_target_deleting_destructor(Ptr, u32) -> Ptr
         ))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0, 0x0072_6070])
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
-            quiet(e, &[0x0046_ffb0, 0x0082_2a80, 0x0040_ecb0, 0x0040_1030]);
+            quiet(e, &[0x0046_ffb0, 0x0040_ecb0, 0x0040_1030]);
             vec![e.mem.alloc(0x28), c.word(0)]
         })
         .run()
@@ -218,19 +219,14 @@ fn non_actor_target_constructors_and_destructors() {
         non_actor::non_actor_magic_target_destroy(Ptr)
     ))
     .family(&magic::MAGIC)
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0, 0x0072_6070])
     .inputs(&[])
     .setup(|e, _| {
-        quiet(e, &[0x0046_ffb0, 0x0082_2a80, 0x0040_ecb0]);
+        quiet(e, &[0x0046_ffb0, 0x0040_ecb0]);
         vec![e.mem.alloc(0x28)]
     })
     .run()
     .assert_same();
-}
-
-/// The `ActiveEffect` constructor double: marks the object and answers it.
-fn active_effect_construct(e: &mut Engine, a: &[u32]) -> Ret {
-    e.mem.set_u32(a[0], 0xdead);
-    a[0].into_ret()
 }
 
 #[test]
@@ -240,9 +236,14 @@ fn open_effect_constructor_and_factory() {
         open_effect::open_effect_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[super::BASE_SPELL]),
+        Input::Of(&[super::BASE_EFFECT]),
+    ])
     .setup(|e, c| {
-        e.register(0x0080_3d30, active_effect_construct);
+        super::base_effect(e);
         let this = e.mem.alloc(0x48);
         vec![this, c.word(0), c.word(1), c.word(2)]
     })
@@ -251,14 +252,19 @@ fn open_effect_constructor_and_factory() {
     for allocation in [true, false] {
         Diff::new(entry!(0x0082_6260, open_effect::open_effect_make(u32, u32, u32) -> u32))
             .family(&magic::MAGIC)
-            .inputs(&[Input::Word, Input::Word, Input::Word])
+            .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+            .inputs(&[
+                Input::Word,
+                Input::Of(&[super::BASE_SPELL]),
+                Input::Of(&[super::BASE_EFFECT]),
+            ])
             .setup(move |e, c| {
                 if allocation {
                     e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
                 } else {
                     e.register(0x0040_1000, |_, _| 0u32.into_ret());
                 }
-                e.register(0x0080_3d30, active_effect_construct);
+                super::base_effect(e);
                 vec![c.word(0), c.word(1), c.word(2)]
             })
             .run()
@@ -273,12 +279,11 @@ fn value_modifier_effect_constructor() {
         value_modifier_effect::value_modifier_effect_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
     .inputs(&[Input::Word, Input::Flag, Input::Flag])
     .setup(|e, c| {
-        e.register(0x0080_3d30, |e, a| {
-            e.mem.set_f32(a[0] + 0x1c, 7.0);
-            a[0].into_ret()
-        });
+        super::base_effect(e);
+        e.register_double(0x0040_4390, |_, _| 7i32.into_ret());
         let has_second = c.word(1) != 0;
         let has_flag = c.word(2) != 0;
         e.register_double(0x0040_3e80, move |_, _| u32::from(has_second).into_ret());
@@ -290,7 +295,7 @@ fn value_modifier_effect_constructor() {
         let this = e.mem.alloc(0x4c);
         let effect = e.mem.alloc(0x4c);
         e.mem.set_u32(effect + 0x14, 0x500);
-        vec![this, c.word(0), c.word(0), effect]
+        vec![this, c.word(0), super::BASE_SPELL, effect]
     })
     .run()
     .assert_same();
