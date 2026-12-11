@@ -212,7 +212,7 @@ pub fn fn_008c5d90(e: &mut Engine, this: Ptr, value: u32) {
     e.with_stack(0x18, |e, local| {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, local));
         let built = e.call(0x004a_3e00, &args![local, value]).u32();
-        fn_008c5df0(e, this, built);
+        e.call(0x008c_5df0, &args![this, built]);
     });
 }
 
@@ -321,7 +321,7 @@ pub fn fn_008c51f0(e: &mut Engine, this: Ptr) -> bool {
                     0
                 };
                 if owner == this.addr() {
-                    fn_008c5330(e, Ptr::new(summon));
+                    e.call(0x008c_5330, &args![summon]);
                     e.call(ACTIVE_EFFECT_DISPEL, &args![effect, 1u32]);
                     dispelled = true;
                 }

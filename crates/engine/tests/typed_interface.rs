@@ -6778,6 +6778,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005e_1a23, "script_lines"),
         (0x005e_1f0b, "script_lines"),
         (0x005e_2329, "script_lines"),
+        (0x008c_7c4e, "ai"),
+        (0x008c_7e18, "ai"),
     ];
     let e = Engine::new_untyped_for_test();
     let mut members = std::collections::HashMap::new();
