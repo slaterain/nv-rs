@@ -6513,6 +6513,9 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
+        // ITR replaces these two handle methods only while installed.
+        ("bs_audio", 0x00ad_89e0),
+        ("bs_audio", 0x00ad_8b60),
         ("pathing", 0x0068_f320),
         ("dispatch", 0x00a0_9330),
         ("dispatch", 0x00a0_9410),
