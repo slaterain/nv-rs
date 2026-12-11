@@ -180,15 +180,21 @@ fn reset_on_loop_update_flags_the_target_when_the_time_loops() {
         .inputs(&[
             Input::Of(&[0, 0xfff9, 0xffff, 6, 8]),
             Input::Of(&[0xff7f_ffff, 0x4000_0000, 0x3f80_0000, 0x7fc0_0000]),
-            Input::Of(&[0x3f80_0000, 0x4040_0000, 0xbf80_0000, 0x7fc0_0000]),
+            Input::Of(&[
+                0x3f80_0000,
+                0x4040_0000,
+                0xbf80_0000,
+                0x7fc0_0000,
+                0xff80_0000,
+            ]),
             Input::Flag,
             Input::Flag,
         ])
         .setup(|e, case| {
             reset_stand_ins(e);
             e.map(0x0102_41b0 & !0xfff, 0x1000);
-            e.mem.set_u32(0x0102_41b0, 0xff7f_ffff);
-            e.mem.set_u32(0x0102_41b4, 0xffef_ffff);
+            e.mem.set_u32(0x0102_41b0, 0xe000_0000);
+            e.mem.set_u32(0x0102_41b4, 0xc7ef_ffff);
             e.map(SKIP_WORD, 4);
             e.mem.set_u32(SKIP_WORD, case.word(4));
             let this = e.mem.alloc(0x38);
@@ -1502,12 +1508,12 @@ fn field_stand_ins(e: &mut Engine) {
     });
 }
 
-/// A comparison under the other threads' control word, with the particles family on: the dispatch
-/// and culling families are not named here, so the transform helpers these tests touch are the
-/// stand-ins their setups put in, on both sides.
-fn particles_other(d: Diff) -> Diff {
+/// A comparison under both threads' control words (the family runs on both), with the particles
+/// family on: the dispatch and culling families are not named here, so the transform helpers these
+/// tests touch are the stand-ins their setups put in, on both sides.
+fn particles_both(d: Diff) -> Diff {
     d.family(&particles::PARTICLES)
-        .control_words(&[OTHER_THREADS])
+        .control_words(&[OTHER_THREADS, MAIN_THREAD])
         .allow_nan_payloads()
 }
 
@@ -1617,7 +1623,7 @@ fn turbulence_update_without_a_field_pushes_every_particle() {
         0x00c2_73d0,
         turbulence::update_no_field(Ptr<_>, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[ONE, TWO, MINUS_ONE]),
@@ -1649,7 +1655,7 @@ fn turbulence_update_with_max_distance_skips_far_particles() {
         0x00c2_74c0,
         turbulence::upate_no_attenuation(Ptr<_>, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[ONE, TWO]),
@@ -1672,7 +1678,7 @@ fn turbulence_update_with_max_distance_skips_far_particles() {
 fn turbulence_load_binary_reads_the_frequency() {
     // The frequency the stream holds.
     Diff::new(entry!(0x00c2_7700, turbulence::load_binary(Ptr<_>, Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[Input::Of(&[0x3f80_0000, 0x4000_0000, 0, 0x3a83_126f])])
         .setup(|e, case| {
             e.map(0x0103_2980, 8);
@@ -1695,7 +1701,7 @@ fn turbulence_create_clone_copies_and_sets_the_interval() {
         0x00c2_7670,
         turbulence::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0x3f80_0000, 0x4000_0000, 0, 0x3a83_126f]),
         Input::Flag,
@@ -1731,7 +1737,7 @@ fn turbulence_update_waits_then_hands_over_or_pushes() {
     // The last update time; the interval; the magnitude; attenuation (0: hands over), the use of
     // the maximum distance; the time; the active count.
     Diff::new(entry!(0x00c2_77b0, turbulence::update(Ptr<_>, u32, Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[
             Input::Of(&[0, HALF, TEN]),
             Input::Of(&[0, HALF, TEN]),
@@ -1949,7 +1955,7 @@ fn vortex_update_with_max_distance_pushes_within_the_squared_maximum() {
         0x00c2_69b0,
         vortex::update_with_max_distance(Ptr<_>, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[ZERO_F32, HALF, TWO]),
@@ -1977,7 +1983,7 @@ fn vortex_update_without_attenuation_pushes_every_particle_with_time() {
         0x00c2_6c00,
         vortex::update_no_attenuation(Ptr<_>, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Flag,
@@ -2003,7 +2009,7 @@ fn vortex_update_skips_hands_over_or_attenuates() {
     // The active count; the magnitude; the attenuation; the use of the maximum distance; the
     // direction (zero or not); the time; the maximum distance.
     Diff::new(entry!(0x00c2_6de0, vortex::update(Ptr<_>, u32, Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[
             Input::Of(&[0, 1, 3]),
             Input::Of(&[0, ONE]),
@@ -2205,21 +2211,24 @@ fn collider_setup(e: &mut Engine, vertex: [u32; 3], velocity: [u32; 3]) -> (u32,
 
 #[test]
 fn collider_resolve_finds_the_hit_from_outside_and_inside() {
-    // The vertex x; the velocity x; the earliest time.
+    // The vertex x; the velocity x; the earliest time; the base collider's answer.
     Diff::new(entry!(
         0x00c2_7b40,
         collider::resolve(Ptr<_>, u32, Ptr<_>, Ptr<_>, u32) -> u32
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
-        Input::Of(&[THIRD, ONE, TWO, 0x4040_0000]),
-        Input::Of(&[MINUS_ONE, ONE, HALF]),
+        Input::Of(&[ONE, TWO, 0x4040_0000, THIRD]),
+        Input::Of(&[ONE, MINUS_ONE, HALF, THIRD]),
         Input::Of(&[TEN, HALF, ONE]),
+        Input::Of(&[0, 0x5555]),
     ])
     .setup(|e, case| {
         collider_stand_ins(e);
-        e.register(0x00c3_2450, |_, _| ret_word(0));
-        let (this, data, _) = collider_setup(e, [case.word(0), 0, 0], [case.word(1), 0, 0]);
+        scratch(e, &[case.word(3)]);
+        e.register(0x00c3_2450, |e, _| ret_word(e.mem.u32(SCRATCH)));
+        let (this, data, _) =
+            collider_setup(e, [case.word(0), ONE, 0], [case.word(1), 0xbf80_0001, 0]);
         let earliest = e.mem.alloc(4);
         e.mem.set_u32(earliest, case.word(2));
         vec![this, 0u32, earliest, data, 0xabcd_0000u32]
@@ -2235,7 +2244,7 @@ fn collider_update_reflects_and_bounces_the_velocity() {
         0x00c2_7e20,
         collider::update(Ptr<_>, u32, Ptr<_>, u32)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[MINUS_ONE, HALF, TWO]),
         Input::Of(&[HALF, ONE]),
@@ -2261,7 +2270,7 @@ fn collider_set_resolve_constants_rebuilds_a_changed_transform() {
     // The transform differs; the object (none, one); the next collider (none, one); the radius and
     // the matrix entry.
     Diff::new(entry!(0x00c2_7f60, collider::set_resolve_constants(Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[
             Input::Flag,
             Input::Flag,
@@ -2302,7 +2311,7 @@ fn collider_set_resolve_constants_rebuilds_a_changed_transform() {
 fn collider_load_binary_reads_the_radius_by_version() {
     // The file version (old, new).
     Diff::new(entry!(0x00c2_8070, collider::load_binary(Ptr<_>, Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[Input::Of(&[0x0a00_0112, 0x0a00_0113])])
         .setup(|e, case| {
             collider_stand_ins(e);
@@ -2318,7 +2327,7 @@ fn collider_load_binary_reads_the_radius_by_version() {
 #[test]
 fn collider_save_binary_writes_the_link_and_the_radius() {
     Diff::new(entry!(0x00c2_80c0, collider::save_binary(Ptr<_>, Ptr<_>)))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[Input::Of(&[0x5000, 0x6000])])
         .setup(|e, _case| {
             collider_stand_ins(e);
@@ -2386,7 +2395,7 @@ fn collider_deleting_destructor_releases_the_next() {
         0x00c2_8200,
         collider::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[Input::Flag, Input::Of(&[1, 2]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         collider_stand_ins(e);
@@ -2413,7 +2422,7 @@ fn collider_create_clone_and_factory_construct_defaults() {
         0x00c2_8250,
         collider::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[Input::Flag])
     .expect_stops(|case| case.word(0) != 0)
     .setup(|e, case| {
@@ -2435,7 +2444,7 @@ fn collider_create_clone_and_factory_construct_defaults() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00c2_82a0, collider::factory() -> Ptr<_>))
-        .by(particles_other)
+        .by(particles_both)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             collider_stand_ins(e);
@@ -2937,26 +2946,28 @@ fn sphere_viewer_strings_append_the_name_and_the_radius() {
 
 // ---- the spawn modifier's spawning ----
 
-/// A particle system of 0x110 bytes with `data`, whose first particle's generation is `generation`;
-/// answers the system.
-fn spawn_system(e: &mut Engine, data: u32, generation: u16) -> u32 {
+/// A particle system of 0x110 bytes with `data`, whose particle `index`'s generation is
+/// `generation`; answers the system.
+fn spawn_system(e: &mut Engine, data: u32, index: u32, generation: u16) -> u32 {
     let system = e.mem.alloc(0x110);
     e.mem.set_u32(system + 0xb8, data);
     let infos = e.mem.u32(data + 0x70);
-    e.mem.set_u16(infos + 0x18, generation);
+    e.mem
+        .set_u16(infos + 0x1c * (index & 0xffff) + 0x18, generation);
     system
 }
 
 #[test]
 fn spawn_spawn_particles_spawns_a_random_count() {
-    // The generation; the percentage, the minimum and maximum counts; the rand sequence's values
-    // (four).
+    // The generations; the particle's generation; the percentage, the minimum and maximum counts;
+    // the rand sequence's values (four).
     Diff::new(entry!(
         0x00c2_3db0,
         spawn::spawn_particles(Ptr<_>, u32, u32, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
+        Input::Of(&[1, 2]),
         Input::Of(&[0, 1, 2]),
         Input::Of(&[HALF, ONE, 0]),
         Input::Of(&[1, 3]),
@@ -2966,7 +2977,7 @@ fn spawn_spawn_particles_spawns_a_random_count() {
         e.map(VALUES, 0x400);
         e.mem.set_u32(VALUES, 0);
         for i in 0..4 {
-            e.mem.set_u32(RAND_VALUES + 4 * i, case.word(3));
+            e.mem.set_u32(RAND_VALUES + 4 * i, case.word(4));
         }
         e.register(0x00ec_adb8, |e, _| {
             let index = e.mem.u32(VALUES);
@@ -2983,14 +2994,14 @@ fn spawn_spawn_particles_spawns_a_random_count() {
             ..Ret::default()
         });
         let this = e.mem.alloc(0x34);
-        e.mem.set_u16(this + 0x18, case.word(0) as u16 + 1);
-        e.mem.set_u32(this + 0x1c, case.word(1));
-        e.mem.set_u16(this + 0x20, case.word(2) as u16);
-        e.mem.set_u16(this + 0x22, (case.word(2) + 2) as u16);
+        e.mem.set_u16(this + 0x18, case.word(0) as u16);
+        e.mem.set_u32(this + 0x1c, case.word(2));
+        e.mem.set_u16(this + 0x20, case.word(3) as u16);
+        e.mem.set_u16(this + 0x22, (case.word(3) + 2) as u16);
         let data = e.mem.alloc(0x7c);
         let infos = e.mem.alloc(0x1c * 4);
         e.mem.set_u32(data + 0x70, infos);
-        let system = spawn_system(e, data, case.word(0) as u16);
+        let system = spawn_system(e, data, 0x0005_0001, case.word(1) as u16);
         let vtable = e.mem.alloc(0x100);
         e.mem.set_u32(vtable + 0xa8, 0x00ff_60c0);
         e.mem.set_u32(this, vtable);
@@ -3027,17 +3038,19 @@ fn spawn_data(e: &mut Engine, capacity: u32) -> u32 {
 #[test]
 fn spawn_spawn_particle_spawns_into_the_target() {
     // The old velocity's z (0: the skew path, 1: identity, -1: the flip), whether the source
-    // system is its own target, the old generation, and the table entries.
+    // system is its own target, the old generation, the table entries, and whether adding a
+    // particle fails.
     Diff::new(entry!(
         0x00c2_3ee0,
         spawn::spawn_particle(Ptr<_>, u32, u32, u32, Ptr<_>)
     ))
-    .by(particles_other)
+    .by(particles_both)
     .inputs(&[
         Input::Of(&[0, ONE, MINUS_ONE]),
         Input::Flag,
         Input::Of(&[0, 2]),
         Input::Of(&[0, HALF, ONE]),
+        Input::Flag,
     ])
     .max_cases(96)
     .setup(|e, case| {
@@ -3145,7 +3158,14 @@ fn spawn_spawn_particle_spawns_into_the_target() {
         let target_vtable = e.mem.alloc(0x100);
         e.mem.set_u32(target_vtable + 0xa8, 0x00ff_60e0);
         e.mem.set_u32(target_data, target_vtable);
-        e.register(0x00ff_60e0, |_, _| ret_word(0x7777_0001));
+        scratch(e, &[u32::from(case.word(4) != 0)]);
+        e.register(0x00ff_60e0, |e, _| {
+            ret_word(if e.mem.u32(SCRATCH) != 0 {
+                0xffff
+            } else {
+                0x7777_0001
+            })
+        });
         vec![
             this,
             5.0f32.to_bits(),

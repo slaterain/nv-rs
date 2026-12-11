@@ -2,7 +2,8 @@
 //! `NiPSysEmitter` constructor and member copy, and the `NiPSysData` constructor.
 //!
 //! **Floats.** Copies and zero/one stores only: each float goes through the x87 (`FLD`/`FSTP`), so a
-//! signalling NaN is quieted; written here as the bit operation.
+//! signalling NaN is quieted; written here as the bit operation. The initial colour's four words
+//! are the exception: the exe copies them plainly, as the code does.
 
 use super::NiPSysData;
 use engine_core::ptr::Ptr;

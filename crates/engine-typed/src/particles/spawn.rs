@@ -3,8 +3,8 @@
 //! rolled per particle, and one particle spawned from another, turned into the target's space).
 //!
 //! **Floats.** Over [`Real`] at the running thread's precision (ADR-0014): the exe keeps products
-//! and sums in x87 registers between float stores; the square roots are `FSQRT` at that precision
-//! (`Real::sqrt`), in place of the CRT's.
+//! and sums in x87 registers between float stores; the square roots go through the exe's helper
+//! (`00ec6040`) as the translation does.
 
 #![allow(clippy::too_many_arguments)]
 
@@ -679,7 +679,7 @@ fn spawn_particle_in<R: Real>(
             );
         }
         let copy_float = |e: &mut Engine, to: u32, from: u32| {
-            let value = e.mem.u32(from.wrapping_add(old * 4));
+            let value = super::data::quiet(e.mem.u32(from.wrapping_add(old * 4)));
             e.mem.set_u32(to.wrapping_add(new_index * 4), value);
         };
         if old_radii != 0 && new_radii != 0 {

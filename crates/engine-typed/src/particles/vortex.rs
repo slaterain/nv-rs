@@ -375,7 +375,7 @@ pub fn update(e: &mut Engine, this: Ptr, time: u32, data: Ptr) {
     if e.mem.u32(t + FIELD_OBJECT) == 0 {
         return;
     }
-    if engine_core::x87::control_word() & 0x0300 == 0 {
+    if float_precision() {
         update_attenuation::<f32>(e, this, time, data);
     } else {
         update_attenuation::<f64>(e, this, time, data);

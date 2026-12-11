@@ -3,8 +3,8 @@
 //! constructor, deleting destructor, clone, creation function and viewer strings.
 //!
 //! **Floats.** Over [`Real`] at the running thread's precision (ADR-0014): the exe keeps products
-//! and sums in x87 registers between float stores, in its own operand order; the square roots are
-//! `FSQRT` at that precision in place of the CRT's.
+//! and sums in x87 registers between float stores, in its own operand order; the square roots go
+//! through the exe's helper (`00ec6040`) as the translation does.
 
 // NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -176,7 +176,7 @@ fn resolve_in<R: Real>(
             R::load(e.mem.u32(info + 8)),
         );
         let along = R::load(d[2]) * v2 + (R::load(d[0]) * v0 + R::load(d[1]) * v1);
-        let approach = -along;
+        let approach = -R::load(along.store());
         if !inside && !(R::ZERO < approach) {
             break 'resolve;
         }
