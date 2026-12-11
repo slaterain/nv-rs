@@ -31,11 +31,10 @@ use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::crt::CRT;
 use engine_typed::forms::{
     actor_base, actor_base_data, ai_form, animation, attributes, caravan, conditions, debug_string,
-    object, package, package_data, package_flags, package_list, package_place, package_record,
-    package_save, package_target, queued_maps, schedule, std_exceptions, tesform, word_vector,
-    FORMS,
+    globals, load_screen, media, object, package, package_data, package_flags, package_list,
+    package_place, package_record, package_save, package_target, queued_maps, schedule,
+    std_exceptions, tesform, word_vector, FORMS,
 };
-
 use engine_typed::pathing::PATHING;
 use rtti_records::Rtti;
 
@@ -14435,15 +14434,12 @@ fn caravan_card_construct() {
 
 #[test]
 fn caravan_card_release_members() {
-    Diff::new(entry!(
-        0x0059_a620,
-        caravan::card_release_members(Ptr)
-    ))
-    .forms()
-    .inputs(&[Input::Of(&[0])])
-    .setup(|e, _| vec![caravan_card(e)])
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0059_a620, caravan::card_release_members(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| vec![caravan_card(e)])
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -14454,6 +14450,15 @@ fn caravan_card_init_members() {
         .setup(|e, _| vec![caravan_card(e)])
         .run()
         .assert_same();
+}
+
+/// A form of `size` bytes: the test vtable, a type, flags and an id.
+fn wide_form(e: &mut Engine, size: u32, kind: u32, id: u32) -> u32 {
+    let f = e.mem.alloc(size);
+    e.mem.set_u32(f, VTABLE);
+    e.mem.set_u8(f + 4, kind as u8);
+    e.mem.set_u32(f + 0xc, id);
+    f
 }
 
 fn caravan_deck(e: &mut Engine) -> u32 {
@@ -14570,7 +14575,13 @@ fn caravan_deck_compare() {
         ])
         .ignore_calls(&[0x0047_c050])
         .setup(|e, case| {
-            let words = [case.word(0), case.word(1), case.word(2), case.word(3), case.word(4)];
+            let words = [
+                case.word(0),
+                case.word(1),
+                case.word(2),
+                case.word(3),
+                case.word(4),
+            ];
             let this = caravan_deck(e);
             let other = caravan_deck(e);
             let mine = caravan_chain(e, &[0x11, 0x22]);
@@ -14747,7 +14758,8 @@ fn globals_find_form() {
         let n2 = e.mem.alloc(0xc);
         e.mem.set_u32(n1 + 4, other);
         e.mem.set_u32(n1 + 8, n2 + 4);
-        e.mem.set_u32(n2 + 4, if case.word(0) == 2 { form } else { other });
+        e.mem
+            .set_u32(n2 + 4, if case.word(0) == 2 { form } else { other });
         e.register_double(0x004f_2770, move |e, a| {
             assert_eq!(a, [player]);
             e.mem.u32(player).into_ret()
@@ -14848,308 +14860,15 @@ fn globals_save() {
 fn globals_load() {
     use std::cell::RefCell;
     use std::rc::Rc;
-    let chunks = Rc::new(RefCell::new((
-        vec![
-            0x4449_4445u32,
-            0x444e_424f,
-            0x4d41_4e46,
-            0x5654_4c46,
-            0x0101_0101,
-        ],
-        0usize,
-    )));
-    let c = chunks.clone();
     Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
-        .forms()
-        .inputs(&[Input::Of(&[6, 7]), Input::Flag])
-        .setup(move |e, case| {
-            world(e);
-            let form_type = case.word(0);
-            e.register_double(0x0047_2660, move |_, _| ret(form_type));
-            let c0 = c.clone();
-            e.register_double(0x0047_26b0, move |_, _| {
-                let c = c0.borrow();
-                ret(c.0.get(c.1).copied().unwrap_or(0))
-            });
-            let c1 = c.clone();
-            e.register_double(0x0047_26f0, move |_, _| {
-                let mut c = c1.borrow_mut();
-                c.1 += 1;
-                ret(u32::from(c.1 < c.0.len()))
-            });
-            e.register(0x0040_1660, |_, _| ret(8));
-            e.register(0x0047_2890, |_, _| Ret::default());
-            e.register(0x0047_27f0, |_, _| Ret::default());
-            let f = form(e, 0x20, 0, 1);
-            e.mem.set_u32(f, VTABLE);
-            e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
-            e.register(0x0000_10e0, |_, _| Ret::default());
-            let file = file(e, false);
-            vec![f, file]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_copy() {
-    Diff::new(entry!(0x005a_65e0, globals::copy(Ptr, u32)))
-        .forms()
-        .inputs(&[Input::Of(&[0, 3])])
-        .ignore_calls(&[0x0047_c050])
-        .setup(|e, case| {
-            world(e);
-            let this = form(e, 0x20, 0, 1);
-            let source = form(e, 0x20, 0, 2);
-            give_casts(e, source, &[0x0118_3028], &[(0x0118_3ad4, source)]);
-            e.register(0x0052_9ea0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x20))));
-            e.register(0x0052_6ac0, |e, a| Ret {
-                st0: f64::from(e.mem.f32(a[0] + 0x24)),
-                ..Ret::default()
-            });
-            e.map(0x0118_3000, 0x1000);
-            if case.word(0) == 0 {
-                e.mem.set_u8(source + 0x20, 0x6c);
-                e.mem.set_f32(source + 0x24, -3.5);
-            }
-            vec![this, source]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_compare() {
-    Diff::new(entry!(0x005a_6640, globals::compare(Ptr, u32) -> bool))
-        .forms()
-        .inputs(&[Input::Of(&[0, 1]), Input::Flag, Input::Flag])
-        .ignore_calls(&[0x0047_c050])
-        .setup(|e, case| {
-            world(e);
-            let this = form(e, 0x20, 0, 1);
-            let other = form(e, 0x20, 0, 2);
-            e.mem.set_u8(this + 0x20, case.word(1) as u8);
-            e.mem.set_u8(other + 0x20, case.word(2) as u8);
-            e.mem.set_f32(this + 0x24, 1.0);
-            e.mem.set_f32(other + 0x24, if case.word(0) != 0 { f32::NAN } else { 1.0 });
-            give_casts(e, other, &[0x0118_3028], &[(0x0118_3ad4, other)]);
-            e.register(0x0052_9ea0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x20))));
-            e.register(0x0052_6ac0, |e, a| Ret {
-                st0: f64::from(e.mem.f32(a[0] + 0x24)),
-                ..Ret::default()
-            });
-            e.map(0x0118_3000, 0x1000);
-            vec![this, other]
-        })
-        .run()
-        .assert_same();
-}
-
-// TESGlobal (`globals`, from `run_005a6150`).
-
-const GLOBAL_PLAYER: u32 = 0x011d_ea3c;
-const GLOBAL_STEP: u32 = 0x0102_90b0;
-
-#[test]
-fn globals_flag_2_and_player_list() {
-    Diff::new(entry!(0x005a_6150, globals::flag_2(Ptr) -> u32))
-        .forms()
-        .inputs(&[Input::Of(&[0])])
-        .setup(|e, _| {
-            world(e);
-            let p = e.mem.alloc(0x620);
-            e.mem.set_u32(p + 0x70, 0xffff_fff7);
-            vec![p]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005a_6260, globals::player_list(Ptr) -> u32))
-        .forms()
-        .inputs(&[Input::Of(&[0])])
-        .setup(|e, _| {
-            world(e);
-            let p = e.mem.alloc(0x620);
-            e.mem.set_u32(p + 0x610, 0x1234);
-            vec![p]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_count_steps() {
-    Diff::new(entry!(
-        0x005a_6170,
-        globals::count_steps(Ptr, Ptr, u32, Ptr) -> bool
-    ))
-    .forms()
-    .inputs(&[
-        Input::Flag,
-        Input::Of(&[60, 10, 100, 0x7fff_ffff]),
-        Input::Of(&[100, 0]),
-    ])
-    .setup(|e, case| {
-        world(e);
-        let player = e.mem.alloc(0x620);
-        e.set_global::<u32>(GLOBAL_PLAYER, player);
-        e.map(0x0102_9000, 0x1000);
-        e.set_global::<f64>(GLOBAL_STEP, 0.25);
-        let form = e.mem.alloc(0x40);
-        e.mem.set_u32(form + 0xc, 0x77);
-        let data = e.mem.alloc(0x40);
-        e.mem.set_i32(data + 0x28, case.word(2) as i32);
-        e.register_double(0x0050_4e60, move |_, _| ret(data));
-        let item = e.mem.alloc(8);
-        e.mem.set_u32(item, 0x77);
-        e.mem.set_i32(item + 4, case.word(1) as i32);
-        let node = e.mem.alloc(8);
-        e.mem.set_u32(node, item);
-        e.mem.set_u32(player + 0x610, node);
-        let result = e.mem.alloc(8);
-        e.mem.set_f64(result, 9.0);
-        vec![if case.word(0) != 0 { form } else { 0 }, form, 0, result]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn globals_find_form() {
-    Diff::new(entry!(
-        0x005a_6280,
-        globals::find_form(Ptr, Ptr, u32, Ptr) -> bool
-    ))
-    .forms()
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .setup(|e, case| {
-        world(e);
-        let player = e.mem.alloc(0x620);
-        e.set_global::<u32>(GLOBAL_PLAYER, player);
-        let form = e.mem.alloc(0x40);
-        e.mem.set_u32(form + 0xc, 0x77);
-        let other = e.mem.alloc(0x40);
-        e.mem.set_u32(other + 0xc, 0x66);
-        // Nodes start 4 bytes before the (item, next) pair the callees see.
-        let n1 = e.mem.alloc(0xc);
-        let n2 = e.mem.alloc(0xc);
-        e.mem.set_u32(n1 + 4, other);
-        e.mem.set_u32(n1 + 8, n2 + 4);
-        e.mem.set_u32(n2 + 4, if case.word(0) == 2 { form } else { other });
-        e.register_double(0x004f_2770, move |e, a| {
-            assert_eq!(a, [player]);
-            e.mem.u32(player).into_ret()
-        });
-        e.mem.set_u32(player, n1);
-        let result = e.mem.alloc(8);
-        vec![0, form, 0, result]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn globals_construct() {
-    Diff::new(entry!(0x005a_6320, globals::construct(Ptr) -> Ptr))
-        .forms()
-        .inputs(&[Input::Of(&[0])])
-        .setup(|e, _| {
-            world(e);
-            e.mem.set_u8(0x011c_54b8, 1);
-            e.mem.set_u32(FORM_COUNT, 5);
-            e.register(0x0040_37b0, |_, _| Ret::default());
-            e.register(0x004f_15a0, |_, _| Ret::default());
-            vec![e.mem.alloc(0x28)]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_set_editor_id() {
-    Diff::new(entry!(0x005a_63a0, globals::set_editor_id(Ptr, Ptr) -> bool))
-        .forms()
-        .inputs(&[Input::Of(&[0])])
-        .setup(|e, _| {
-            world(e);
-            e.register(0x0040_37f0, |_, _| Ret::default());
-            vec![e.mem.alloc(0x28), 0x7000]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_destruct() {
-    Diff::new(entry!(0x005a_63f0, globals::destruct(Ptr)))
-        .forms()
-        .goes_by_address(NATIVES_BY_ADDRESS)
-        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
-        .setup(|e, case| {
-            let f = dying_form(e, 0, case.word(0), case.word(1) != 0);
-            e.register(0x0048_3710, |_, _| Ret::default());
-            e.register(0x0040_37d0, |_, _| Ret::default());
-            vec![f]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_scalar_deleting_destructor() {
-    Diff::new(entry!(
-        0x005a_63c0,
-        globals::scalar_deleting_destructor(Ptr, u32) -> Ptr
-    ))
-        .translation_calls_plainly(&[0x005a_63f0])
-    .forms()
-    .goes_by_address(NATIVES_BY_ADDRESS)
-    .inputs(&[Input::Of(&[0]), Input::Flag])
-    .setup(|e, case| {
-        let f = dying_form(e, 0, 1, false);
-        e.register(0x0048_3710, |_, _| Ret::default());
-        e.register(0x0040_37d0, |_, _| Ret::default());
-        vec![f, case.word(1)]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn globals_save() {
-    Diff::new(entry!(0x005a_6460, globals::save(Ptr)))
-        .forms()
-        .inputs(&[Input::Of(&[0, 1]), Input::Flag])
-        .setup(|e, case| {
-            world(e);
-            record_buffer(e);
-            registries(e, true, 1, true, false, 0);
-            let f = form(e, 0x20, 0, 1);
-            e.mem.set_u8(f + 0x20, case.word(0) as u8);
-            e.mem.set_u32(f + 0x24, 0x7f80_0005 | (case.word(1) & 1));
-            vec![f]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn globals_load() {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
+        .ignore_calls(&[0x0040_1660])
         .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
         .local_at(0x0047_2890, 1, 8)
         .inputs(&[Input::Of(&[6, 7]), Input::Flag])
         .setup(|e, case| {
             world(e);
             let chunks = Rc::new(RefCell::new((
-                vec![
-                    0x4449_4445u32,
-                    0x444e_424f,
-                    0x4d41_4e46,
-                    0x5654_4c46,
-                    0x0101_0101,
-                ],
+                vec![0x444e_424f, 0x4d41_4e46, 0x5654_4c46, 0x0101_0101],
                 0usize,
             )));
             let form_type = case.word(0);
@@ -15175,8 +14894,8 @@ fn globals_load() {
             let file = file(e, false);
             vec![f, file]
         })
-        .run();
-
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -15219,7 +14938,8 @@ fn globals_compare() {
             e.mem.set_u8(this + 0x20, case.word(1) as u8);
             e.mem.set_u8(other + 0x20, case.word(2) as u8);
             e.mem.set_f32(this + 0x24, 1.0);
-            e.mem.set_f32(other + 0x24, if case.word(0) != 0 { f32::NAN } else { 1.0 });
+            e.mem
+                .set_f32(other + 0x24, if case.word(0) != 0 { f32::NAN } else { 1.0 });
             give_casts(e, other, &[0x0118_3028], &[(0x0118_3ad4, other)]);
             e.register(0x0052_9ea0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x20))));
             e.register(0x0052_6ac0, |e, a| Ret {
@@ -15228,6 +14948,1201 @@ fn globals_compare() {
             });
             e.map(0x0118_3000, 0x1000);
             vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+// The media classes (`media`, from `run_00595310`, `run_005963d0` and `run_00599550`).
+
+const MEDIA_RATIO_START: u32 = 0x0101_3974;
+const MEDIA_RATIO_LIMIT: u32 = 0x0101_7a40;
+const MEDIA_THOUSAND: u32 = 0x0101_7b70;
+const MEDIA_ONE: u32 = 0x0101_2070;
+const MEDIA_TWO: u32 = 0x0101_1590;
+const MEDIA_SCALE: u32 = 0x0103_4200;
+const MEDIA_DIVISOR: u32 = 0x0103_4208;
+const MEDIA_CACHED: u32 = 0x011c_a9e8;
+const MEDIA_PLAYER: u32 = 0x011d_ea3c;
+const MEDIA_OWNER: u32 = 0x011d_ea10;
+const MEDIA_LAST: u32 = 0x011d_d374;
+const MEDIA_BLOCK: u32 = 0x011d_d378;
+const MEDIA_SET_TIME: u32 = 0x011c_a9fc;
+const MEDIA_NEXT: u32 = 0x011d_d37c;
+
+/// The media globals the runs read, mapped and set to their exe values.
+fn media_globals(e: &mut Engine) {
+    for page in [
+        0x0101_1000,
+        0x0101_2000,
+        0x0101_3000,
+        0x0101_6000,
+        0x0101_7000,
+        0x0102_3000,
+        0x0102_6000,
+        0x0103_3000,
+        0x0103_4000,
+        0x011c_a000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_f32(0x0103_4424, 1.5);
+    e.mem.set_f32(0x0101_6410, 2.5);
+    e.mem.set_f32(0x0103_395c, 3.5);
+    e.mem.set_f32(0x0102_3cd8, 4.5);
+    e.mem.set_f32(0x0103_4294, 5.5);
+    e.mem.set_f32(MEDIA_RATIO_START, 1000.0);
+    e.mem.set_f64(MEDIA_RATIO_LIMIT, 100.0);
+    e.mem.set_f64(MEDIA_THOUSAND, 1000.0);
+    e.mem.set_f64(MEDIA_ONE, 1.0);
+    e.mem.set_f64(MEDIA_TWO, 2.0);
+    e.mem.set_f64(MEDIA_SCALE, 0.09375);
+    e.mem.set_f64(MEDIA_DIVISOR, 6.0);
+}
+
+#[test]
+fn media_controller_construct() {
+    Diff::new(entry!(0x0059_5310, media::controller_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.register(0x0040_2d00, |_, _| Ret::default());
+            e.register(0x0096_a2d0, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            e.register(0x0047_0470, |_, _| Ret::default());
+            vec![e.mem.alloc(0xb8)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_deleting_destructor() {
+    Diff::new(entry!(
+        0x0059_5530,
+        media::controller_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .translation_calls_plainly(&[0x0059_60a0])
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x0046_ffb0, |_, _| Ret::default());
+        e.register(0x0059_1300, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn media_controller_update() {
+    Diff::new(entry!(0x0059_5600, media::controller_update(Ptr, u8) -> u8))
+        .forms()
+        .family(&PATHING)
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .translation_calls_plainly(&[0x0059_5c80])
+        .translation_calls_plainly(&[0x0059_5cb0, 0x0059_5cf0, 0x0059_5d10, 0x0059_5d30])
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            media_runtime(e);
+            let this = e.mem.alloc(0xb8);
+            let b = this;
+            let player = e.mem.alloc(0xd50);
+            e.mem.set_u32(MEDIA_PLAYER, player);
+            let owner = e.mem.alloc(0x80);
+            e.mem.set_u32(MEDIA_OWNER, owner);
+            let vtable = 0x0f00_0000;
+            let position_fn = 0x0f10_0000;
+            let mut slots = vec![0u32; 0x1f4 / 4 + 1];
+            slots[0x1f4 / 4] = position_fn;
+            e.put_vtable(vtable, &slots);
+            e.mem.set_u32(player, vtable);
+            let near = e.mem.alloc(0x40);
+            e.mem.set_u32(near, vtable);
+            let near_point = e.mem.alloc(12);
+            e.mem.set_f32(near_point, 3.0);
+            e.mem.set_f32(near_point + 4, 4.0);
+            let player_point = e.mem.alloc(12);
+            e.register_double(position_fn, move |_, a| {
+                ret(if a[0] == near {
+                    near_point
+                } else {
+                    player_point
+                })
+            });
+            let slot = e.mem.alloc(4);
+            e.mem.set_u32(slot, near);
+            e.register_double(0x0096_9930, move |_, _| ret(slot));
+            e.register_double(0x0056_8cb0, move |_, _| Ret {
+                st0: 10.0,
+                ..Ret::default()
+            });
+
+            e.register(0x0045_3a70, |_, _| ret(0x1234));
+            e.register(0x0063_d040, |_, _| ret(5000));
+            e.register(0x0058_db10, |_, _| ret(0x99));
+            e.register(0x005f_d3b0, |_, _| ret(3));
+            e.register(0x008b_8e90, |_, _| false.into_ret());
+            e.register(0x0080_41a0, |_, _| ret(1));
+            e.register(0x0096_6a20, |_, _| Ret {
+                st0: 1.0,
+                ..Ret::default()
+            });
+            e.register(0x0094_4460, |_, _| ret(1));
+            e.register(0x0090_5330, |_, _| Ret::default());
+            e.register(0x0090_5820, |_, _| Ret::default());
+            // The location list: one entry.
+            let entry = e.mem.alloc(8);
+            e.mem.set_u32(entry, 0x77);
+            e.mem.set_u8(entry + 4, 1);
+            let list = e.mem.alloc(8);
+            e.mem.set_u32(list, entry);
+            e.mem.set_u32(player + 0xd48, list);
+            e.mem.set_u32(b + 0x44, case.word(0));
+            e.mem.set_u32(b + 0x48, case.word(1));
+            e.mem.set_u32(b + 0x6c, case.word(2));
+            e.mem.set_f32(b + 0x7c, 0.5);
+            let pick = e.mem.alloc(0x40);
+            e.mem.set_u32(b + 0x50, pick);
+            e.mem.set_u32(MEDIA_LAST, b);
+            vec![this, 1]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_clear_entry() {
+    Diff::new(entry!(0x0059_5cb0, media::clear_entry(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let o = e.mem.alloc(0x40);
+            for off in 0x24..0x38 {
+                e.mem.set_u8(o + off, 0xff);
+            }
+            vec![o]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_low_four_bits() {
+    Diff::new(entry!(0x0059_5cf0, media::low_four_bits(Ptr) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x47, 0x3f, 0xffff_ffff])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x70);
+            e.mem.set_u32(o + 0x6c, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_media_list() {
+    Diff::new(entry!(0x0059_5d10, media::media_list(Ptr) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0xabcd])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0xd50);
+            e.mem.set_u32(o + 0xd48, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_bit_six_and_byte_at_50() {
+    Diff::new(entry!(0x0059_5e80, media::bit_six(Ptr) -> bool))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x40, 0x41, 0xffff_ffff])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x70);
+            e.mem.set_u32(o + 0x6c, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_5f10, media::byte_at_50(Ptr, i32) -> u8))
+        .forms()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1, 2, 3, 4, 0xffff_ffff])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x60);
+            for i in 0..4 {
+                e.mem.set_u8(o + 0x50 + i, 10 + i as u8);
+            }
+            vec![o, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_level_getters() {
+    for (addr, bits) in [
+        (0x0059_5ea0u32, 0x100u32),
+        (0x0059_5f50, 0x200),
+        (0x0059_5fc0, 0x400),
+        (0x0059_6030, 0x800),
+    ] {
+        let d = match addr {
+            0x0059_5ea0 => Diff::new(entry!(0x0059_5ea0, media::level_0(Ptr) -> f32)),
+            0x0059_5f50 => Diff::new(entry!(0x0059_5f50, media::level_1(Ptr) -> f32)),
+            0x0059_5fc0 => Diff::new(entry!(0x0059_5fc0, media::level_2(Ptr) -> f32)),
+            _ => Diff::new(entry!(0x0059_6030, media::level_3(Ptr) -> f32)),
+        };
+        d.forms()
+            .inputs(&[Input::Of(&[0, 1, 2])])
+            .setup(move |e, case| {
+                world(e);
+                media_globals(e);
+                let index = bits.trailing_zeros();
+                let cache = MEDIA_CACHED + 4 * index;
+                e.set_global(cache, 7.0f32);
+                let this = e.mem.alloc(0x120);
+                let source = e.mem.alloc(0x60);
+                e.mem.set_u8(source + 0x50 + index, 3);
+                match case.word(0) {
+                    0 => {
+                        e.mem.set_u32(this + 0xc, source);
+                    }
+                    1 => {
+                        e.mem.set_u32(this + 0x118, bits | 0x1);
+                        e.mem.set_u32(this + 0xc, source);
+                    }
+                    _ => {
+                        e.mem.set_u32(this + 0x118, bits | 0x1);
+                    }
+                }
+                vec![this]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn media_media_matches() {
+    Diff::new(entry!(0x0059_5d30, media::media_matches(Ptr) -> bool))
+        .forms()
+        .translation_calls_plainly(&[0x0059_5ea0, 0x0059_5f50, 0x0059_5fc0, 0x0059_6030])
+        .inputs(&[Input::Of(&[0, 1, 2, 0x40]), Input::Of(&[0, 16, 0x20])])
+        .setup(|e, case| {
+            world(e);
+            media_globals(e);
+            let owner = e.mem.alloc(0x80);
+            e.mem.set_u32(MEDIA_OWNER, owner);
+            let this = e.mem.alloc(0x120);
+            let target = e.mem.alloc(0x120);
+            e.mem
+                .set_u32(owner + 0x68, if case.word(0) == 3 { 0 } else { target });
+            e.mem.set_u32(this + 0x6c, case.word(0));
+            e.mem.set_u32(this + 0x80, case.word(1));
+            e.mem.set_u32(this + 0x84, case.word(1) + 16);
+            for i in 0..4 {
+                e.set_global(MEDIA_CACHED + 4 * i, [1.0f32, 2.0, 3.0, 4.0][i as usize]);
+            }
+            e.register(0x0096_6a20, |_, _| Ret {
+                st0: 2.5,
+                ..Ret::default()
+            });
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_reset_and_clear_lists() {
+    Diff::new(entry!(0x0059_74f0, media::controller_reset(Ptr)))
+        .ob_caller()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .translation_calls_plainly(&[0x0059_75b0])
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ob_world(e);
+            media_globals(e);
+            e.register(0x0047_0470, |_, _| Ret::default());
+            vec![e.mem.alloc(0xb8)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_75b0, media::controller_clear_lists(Ptr)))
+        .ob_caller()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            ob_world(e);
+            e.register(0x0047_0470, |_, _| Ret::default());
+            vec![e.mem.alloc(0xb8)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_destruct() {
+    Diff::new(entry!(0x0059_60a0, media::controller_destruct(Ptr)))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x0046_ffb0, |_, _| Ret::default());
+            e.register(0x0059_1300, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_track_construct_and_reset() {
+    Diff::new(entry!(0x0059_77d0, media::track_construct(Ptr) -> Ptr))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.register(0x0040_37b0, |_, _| Ret::default());
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x10)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_7850, media::track_reset(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x10)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_media_set_construct() {
+    Diff::new(entry!(0x0059_7610, media::media_set_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.register(0x0040_2d00, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            e.register(0x0040_37b0, |_, _| Ret::default());
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            vec![e.mem.alloc(0xc4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_load() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    Diff::new(entry!(0x0059_63d0, media::controller_load(Ptr, Ptr) -> bool))
+        .ignore_calls(&[0x0040_1660])
+        .goes_by_address(&[0x0048_5110, 0x0048_4ab0])
+        .local_at(0x0047_2890, 1, 0x10)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            let chunks = Rc::new(RefCell::new((
+                vec![
+                    0x4449_4445u32,
+                    0x444e_424f,
+                    0x4c4c_5546,
+                    0x314d_414e,
+                    0x324d_414e,
+                    0x334d_414e,
+                    0x344d_414e,
+                    0x354d_414e,
+                    0x364d_414e,
+                    0x374d_414e,
+                    0x4d41_4e46,
+                    0x4d41_4e52,
+                    0x4d41_4e48,
+                    0x4d41_4e59,
+                    0x4d41_4e57,
+                    0x4d41_4e58,
+                    0x4d41_4e4c,
+                    0x4d41_4e47,
+                    0x4d41_4e5a,
+                ],
+                0usize,
+            )));
+            let c = chunks.clone();
+            e.register_double(0x0047_26b0, move |_, _| {
+                let c = c.borrow();
+                ret(c.0.get(c.1).copied().unwrap_or(0))
+            });
+            let c1 = chunks.clone();
+            e.register_double(0x0047_26f0, move |_, _| {
+                let mut c = c1.borrow_mut();
+                c.1 += 1;
+                ret(u32::from(c.1 < c.0.len()))
+            });
+            let c2 = chunks.clone();
+            e.register_double(0x0047_27f0, move |e, a| {
+                let c = c2.borrow();
+                e.mem.set_u32(a[1], c.0[c.1]);
+                Ret::default()
+            });
+            e.register(0x0047_2890, |_, _| Ret::default());
+            e.register(0x0040_1660, |_, _| ret(8));
+            e.register(0x0048_7050, |_, _| Ret::default());
+            e.register(0x005a_e3d0, |_, _| Ret::default());
+            let this = e.mem.alloc(0xc0);
+            e.mem.set_u32(this, VTABLE);
+            e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
+            e.register(0x0000_10e0, |_, _| Ret::default());
+            vec![this, file(e, false)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_save() {
+    Diff::new(entry!(0x0059_6790, media::controller_save(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1]), Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            let this = wide_form(e, 0xc0, 0x20, 1);
+            e.mem.set_u32(this + 0x6c, case.word(0));
+            e.mem.set_f32(this + 0x70, 1.0);
+            e.mem.set_u32(this + 0x80, 2);
+            let faction = if case.word(1) != 0 {
+                form(e, 0x20, 0, 5)
+            } else {
+                0
+            };
+            e.mem.set_u32(this + 0x60, faction);
+            let saved = form(e, 0x20, 0, 7);
+            llist(e, this + 0x88, &[saved]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A form list at `head`: one node per item, the last node's item 0.
+fn llist(e: &mut Engine, head: u32, items: &[u32]) {
+    let mut next = 0;
+    for item in items.iter().rev() {
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, *item);
+        e.mem.set_u32(node + 4, next);
+        next = node;
+    }
+    let empty = e.mem.alloc(8);
+    e.mem.set_u32(empty, 0);
+    if next == 0 {
+        e.mem.set_u32(head, 0);
+        e.mem.set_u32(head + 4, 0);
+    } else {
+        // The list's first node is embedded at `head`; the rest follows it.
+        let first = e.mem.u32(next);
+        let after = e.mem.u32(next + 4);
+        e.mem.set_u32(head, first);
+        e.mem.set_u32(head + 4, after);
+    }
+}
+
+#[test]
+fn media_controller_copy() {
+    Diff::new(entry!(0x0059_6ac0, media::controller_copy(Ptr, u32)))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            let this = wide_form(e, 0xc0, 0x20, 1);
+            let other = wide_form(e, 0xc0, 0x20, 2);
+            e.mem.set_f32(other + 0x70, 2.0);
+            e.mem.set_u32(other + 0x80, 3);
+            let saved = form(e, 0x20, 0, 7);
+            llist(e, other + 0x88, &[saved]);
+            give_casts(
+                e,
+                other,
+                &[0x0118_3028],
+                &[(0x0118_418c, if case.word(0) != 0 { 0 } else { other })],
+            );
+            e.register(0x0047_0470, |_, _| Ret::default());
+            e.register(0x005a_e3d0, |_, _| Ret::default());
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c600, |_, _| Ret::default());
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_controller_differs() {
+    Diff::new(entry!(0x0059_6d70, media::controller_differs(Ptr, u32) -> bool))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1]), Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            let this = wide_form(e, 0xc0, 0x20, 1);
+            let other = wide_form(e, 0xc0, 0x20, 2);
+            e.mem.set_u32(this + 0x6c, case.word(0));
+            e.mem.set_u32(
+                other + 0x6c,
+                if case.word(0) == 1 { 9 } else { case.word(0) },
+            );
+            e.mem.set_f32(this + 0x70, 1.0);
+            e.mem
+                .set_f32(other + 0x70, if case.word(1) != 0 { 2.0 } else { 1.0 });
+            let vtable = 0x0f20_0000;
+            let mut slots = vec![0u32; 0x110 / 4 + 1];
+            slots[0x10c / 4] = 0x0f30_0000;
+            e.put_vtable(vtable, &slots);
+            let item = e.mem.alloc(8);
+            e.mem.set_u32(item, vtable);
+            llist(e, this + 0x88, &[item]);
+            llist(e, other + 0x88, &[item]);
+            give_casts(e, other, &[0x0118_3028], &[(0x0118_418c, other)]);
+            e.register_double(0x005a_e380, |_, _| ret(1));
+            let third = case.word(2);
+            e.register_double(0x0f30_0000, move |_, _| ret(third));
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The media set object: six tracks (each its string word and two floats) and the fields the
+/// runs read.
+fn media_set_object(e: &mut Engine) -> u32 {
+    let m = e.mem.alloc(0xc4);
+    for track in [0x48u32, 0x58, 0x68, 0x78, 0x88, 0x98] {
+        e.mem.set_u32(m + track, 0x5151_0000 | track);
+        e.mem.set_f32(m + track + 8, 0.5 + track as f32 * 0.001);
+        e.mem.set_f32(m + track + 0xc, 2.0);
+    }
+    e.mem.set_f32(m + 0xac, 0.5);
+    e.mem.set_f32(m + 0xb0, 0.25);
+    e.mem.set_f32(m + 0xb4, 0.125);
+    m
+}
+
+/// The audio media helpers of the media runs, as doubles.
+fn media_runtime(e: &mut Engine) {
+    world(e);
+    media_globals(e);
+    for (addr, value) in [
+        (0x0083_0750u32, 1u32),
+        (0x0083_0970, 1000),
+        (0x0083_0a20, 100),
+        (0x0083_08c0, 500),
+    ] {
+        e.register_double(addr, move |_, _| ret(value));
+    }
+    for addr in [
+        0x0083_0680u32,
+        0x0083_00c0,
+        0x0083_04c0,
+        0x0083_05e0,
+        0x0083_0610,
+        0x0070_37c0,
+        0x0094_4460,
+        0x0096_6a20,
+        0x0045_3a70,
+        0x00ad_73b0,
+        0x00ad_8830,
+        0x0048_3710,
+        0x0071_aa80,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x0094_4460, |_, _| ret(2));
+    e.register(0x0096_6a20, |_, _| Ret {
+        st0: 2.0,
+        ..Ret::default()
+    });
+    e.register(0x0071_aa80, |_, _| ret(1));
+}
+
+#[test]
+fn media_media_set_destruct_and_holder() {
+    Diff::new(entry!(0x0059_78b0, media::media_set_destruct(Ptr)))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x007d_9ec0, |_, _| Ret::default());
+            e.register(0x0059_1300, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0059_7880,
+        media::media_set_holder_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x007d_9ec0, |_, _| Ret::default());
+        e.register(0x0059_1300, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn media_run_media_set() {
+    Diff::new(entry!(0x0059_7990, media::run_media_set(Ptr, u32, u8, u32) -> u8))
+        .forms()
+        .inputs(&[
+            Input::Of(&[5, 3, 0]),
+            Input::Of(&[1000, 0]),
+            Input::Flag,
+            Input::Of(&[0, 0x4000]),
+        ])
+        .setup(|e, case| {
+            media_runtime(e);
+            let m = media_set_object(e);
+            e.mem.set_u32(m + 0x44, case.word(0));
+            e.mem.set_u32(MEDIA_SET_TIME, case.word(1));
+            e.mem.set_u32(m + 0x2c, case.word(1));
+            e.mem.set_u8(m + 0x31, case.word(2) as u8);
+            e.mem.set_u8(m + 0x34, case.word(2) as u8);
+            let owner = e.mem.alloc(0x80);
+            e.mem.set_u32(MEDIA_OWNER, owner);
+            let location = e.mem.alloc(0x80);
+            e.mem.set_u32(location + 0x6c, case.word(3));
+            vec![m, case.word(1), case.word(2), location]
+        })
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_music_type_run() {
+    Diff::new(entry!(0x0059_7a60, media::music_type_run(Ptr, u32, u8, u32) -> bool))
+        .forms()
+        .translation_calls_plainly(&[0x0059_8000, 0x0059_8020, 0x0059_8040])
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[5000, 100]),
+            Input::Flag,
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            media_runtime(e);
+            let m = media_set_object(e);
+            e.mem.set_u32(m + 0x2c, case.word(1));
+            e.mem.set_u8(m + 0xa8, case.word(0) as u8);
+            e.mem.set_u8(m + 0x31, case.word(0) as u8);
+            e.mem.set_u8(m + 0x33, case.word(3) as u8);
+            e.mem.set_u8(m + 0x34, 1);
+            for offset in [0x54u32, 0x64, 0x74, 0x84, 0x94, 0xa4] {
+                e.mem.set_f32(m + offset, 0.5 + offset as f32 * 0.0001);
+            }
+            e.mem.set_u32(MEDIA_NEXT, 1);
+            let location = e.mem.alloc(0x80);
+            e.mem.set_u32(location + 0x3c, 2.0f32.to_bits());
+            e.mem.set_u8(location + 0x37, case.word(3) as u8);
+            vec![m, case.word(1), case.word(2), location]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_location_getters() {
+    Diff::new(entry!(0x0059_8000, media::location_state(Ptr) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x10, 0x30, 0xffff_ffff])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x80);
+            e.mem.set_u32(o + 0x6c, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_8020, media::location_byte_37(Ptr) -> u8))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x100])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x80);
+            e.mem.set_u8(o + 0x37, case.word(0) as u8);
+            vec![o]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_8040, media::level_float(Ptr) -> f32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x7f80_0001])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x80);
+            e.mem.set_u32(o + 0x3c, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_kind_2_run() {
+    Diff::new(entry!(0x0059_8060, media::kind_2_run(Ptr, u32, u8, u32) -> bool))
+        .forms()
+        .translation_calls_plainly(&[0x0059_8000, 0x0059_8040])
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[100, 5000]), Input::Flag])
+        .setup(|e, case| {
+            media_runtime(e);
+            let m = media_set_object(e);
+            e.mem.set_u32(m + 0x2c, case.word(1));
+            e.mem.set_u8(m + 0x31, case.word(0) as u8);
+            e.mem.set_u8(m + 0x34, case.word(0) as u8);
+            e.mem.set_u32(MEDIA_NEXT, 1);
+            e.mem.set_u32(MEDIA_SET_TIME, 10);
+            let location = e.mem.alloc(0x80);
+            e.mem.set_u32(location + 0x3c, 50.0f32.to_bits());
+            vec![m, case.word(1), case.word(2), location]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_run_kind_0() {
+    Diff::new(entry!(0x0059_8550, media::run_kind_0(Ptr, u8, u32, u32) -> u8))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[100, 5000]), Input::Flag])
+        .setup(|e, case| {
+            media_runtime(e);
+            let m = media_set_object(e);
+            e.mem.set_u8(m + 0x30, case.word(0) as u8);
+            e.mem.set_u32(MEDIA_SET_TIME, case.word(1));
+            vec![m, case.word(2), case.word(1), 4]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_kind_3_run() {
+    Diff::new(entry!(0x0059_8890, media::kind_3_run(Ptr, u32) -> bool))
+        .forms()
+        .inputs(&[Input::Of(&[100, 5000]), Input::Of(&[0, 5])])
+        .setup(|e, case| {
+            media_runtime(e);
+            let m = media_set_object(e);
+            e.mem.set_u32(MEDIA_SET_TIME, case.word(0));
+            let owner = e.mem.alloc(0x80);
+            e.mem.set_u32(MEDIA_OWNER, owner);
+            if case.word(1) != 0 {
+                let object = e.mem.alloc(0x120);
+                e.mem.set_u32(owner + 0x68, object);
+            }
+            e.mem.set_u32(m + 0xbc, 0x1234);
+            e.mem.set_u32(m + 0xc0, 0x5678);
+            vec![m, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_media_set_copy() {
+    Diff::new(entry!(0x0059_9550, media::media_set_copy(Ptr, u32)))
+        .forms()
+        .translation_calls_plainly(&[0x0059_9700, 0x0059_9780])
+        .inputs(&[Input::Of(&[0])])
+        .ignore_calls(&[0x0047_c050])
+        .setup(|e, _| {
+            world(e);
+            let this = media_set_object(e);
+            let other = media_set_object(e);
+            for track in [0x48u32, 0x58, 0x68, 0x78, 0x88, 0x98] {
+                e.mem.set_u32(other + track, 0x9000 + track);
+            }
+            e.mem.set_u32(other + 0x44, 7);
+            e.mem.set_u32(other + 0xac, 2.0f32.to_bits());
+            e.mem.set_u32(other, VTABLE);
+            give_casts(e, other, &[0x0118_3028], &[(0x0118_6168, other)]);
+            e.register(0x0040_47f0, |_, _| Ret::default());
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            e.register(0x007d_9ec0, |_, _| Ret::default());
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c600, |_, _| Ret::default());
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_track_assign_and_copy() {
+    Diff::new(entry!(
+        0x0059_9700,
+        media::track_assign(Ptr, u32, u32, f32, f32)
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0]), Input::Of(&[0x1234])])
+    .setup(|e, case| {
+        e.register(0x0040_37f0, |_, _| Ret::default());
+        e.register(0x007d_9ec0, |_, _| Ret::default());
+        vec![
+            e.mem.alloc(0x10),
+            case.word(1),
+            4,
+            1.5f32.to_bits(),
+            2.5f32.to_bits(),
+        ]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0059_9780, media::track_copy(Ptr, u32) -> Ptr))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let source = e.mem.alloc(0x10);
+            e.mem.set_u32(source + 8, 0x7f80_0001);
+            e.mem.set_f32(source + 0xc, 2.5);
+            e.register(0x0040_47f0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x10), source]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_media_set_differs() {
+    Diff::new(entry!(0x0059_97c0, media::media_set_differs(Ptr, u32) -> bool))
+        .forms()
+        .translation_calls_plainly(&[0x0059_9780, 0x0059_9a50])
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+        ])
+        .ignore_calls(&[0x0047_c050])
+        .setup(|e, case| {
+            world(e);
+            let this = media_set_object(e);
+            let other = media_set_object(e);
+            for track in [0x48u32, 0x58, 0x68, 0x78, 0x88, 0x98] {
+                e.mem.set_u32(other + track, 0x9000 + track);
+                e.mem.set_u32(this + track, 0x9000 + track);
+            }
+            e.mem.set_u32(other + 0x44, case.word(0));
+            e.mem.set_u32(other + 0xb0, case.word(1) << 31);
+            e.mem.set_u8(other + 0xa8, case.word(2) as u8);
+            e.mem.set_u32(this + 0xa8, 0);
+            e.mem.set_u32(other, VTABLE);
+            give_casts(e, other, &[0x0118_3028], &[(0x0118_6168, other)]);
+            e.register(0x0040_47f0, |_, _| Ret::default());
+            let order = case.word(3);
+            e.register_double(0x0040_8a80, move |_, _| ret(order));
+            e.register(0x007d_9ec0, |_, _| Ret::default());
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            let answer = case.word(2);
+            e.register_double(0x0047_c670, move |_, _| ret(answer));
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_track_differs() {
+    Diff::new(entry!(0x0059_9a50, media::track_differs(Ptr, u32, u32, f32, f32) -> bool))
+        .forms()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let track = e.mem.alloc(0x10);
+            e.mem.set_u32(track, 0x77);
+            e.mem.set_f32(track + 8, 1.0);
+            e.mem.set_f32(track + 0xc, 2.0);
+            let order = case.word(1);
+            e.register_double(0x0040_8a80, move |_, _| ret(order));
+            e.register(0x007d_9ec0, |_, _| Ret::default());
+            vec![track, 0x1234, 0, 1.0f32.to_bits(), 2.0f32.to_bits()]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_media_set_resets() {
+    Diff::new(entry!(0x0059_9b30, media::media_set_reset_all(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            let m = media_set_object(e);
+            for offset in [0xacu32, 0xb0, 0xb4, 0xb8, 0xbc, 0xc0] {
+                e.mem.set_u32(m + offset, 0xffff_ffff);
+            }
+            vec![m]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0059_9bd0, media::media_set_reset_tracks(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            media_globals(e);
+            e.register(0x0040_37f0, |_, _| Ret::default());
+            let m = media_set_object(e);
+            vec![m]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_ammo_effect_construct() {
+    Diff::new(entry!(0x0059_9c40, media::ammo_effect_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.register(0x0040_2d00, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x30)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_ammo_effect_destructors() {
+    Diff::new(entry!(0x0059_9d00, media::ammo_effect_destruct(Ptr)))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x0059_1300, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0059_9cd0,
+        media::ammo_effect_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x0059_1300, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn media_ammo_effect_load() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    for (form_type, swap, chunks) in [(0x72u32, 1u32, true), (0x72, 0, true), (0x71, 0, false)] {
+        Diff::new(entry!(0x0059_9d70, media::ammo_effect_load(Ptr, Ptr) -> bool))
+            .ignore_calls(&[0x0040_1660, 0x0040_1680])
+            .goes_by_address(&[0x0048_5110, 0x0048_4ab0, 0x0048_61f0])
+            .local_at(0x0047_2890, 1, 0x10)
+            .inputs(&[Input::Of(&[0])])
+            .setup(move |e, _| {
+                world(e);
+                let queue = Rc::new(RefCell::new((
+                    if chunks {
+                        vec![0x4449_4445u32, 0x444e_424f, 0x4c4c_5546, 0x4154_4144]
+                    } else {
+                        vec![]
+                    },
+                    0usize,
+                )));
+                e.register_double(0x0047_2660, move |_, _| ret(form_type));
+                let q = queue.clone();
+                e.register_double(0x0047_26b0, move |_, _| {
+                    let q = q.borrow();
+                    ret(q.0.get(q.1).copied().unwrap_or(0))
+                });
+                let q1 = queue.clone();
+                e.register_double(0x0047_26f0, move |_, _| {
+                    let mut q = q1.borrow_mut();
+                    q.1 += 1;
+                    ret(u32::from(q.1 < q.0.len()))
+                });
+                e.register(0x0040_1660, |_, _| ret(8));
+                e.register_double(0x0040_1680, move |_, _| ret(swap));
+                e.register(0x0047_2890, |_, _| Ret::default());
+                e.register(0x0048_7050, |_, _| Ret::default());
+                e.register(0x005a_6b10, |_, _| Ret::default());
+                let this = e.mem.alloc(0x30);
+                e.mem.set_u32(this, VTABLE);
+                e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
+                e.register(0x0000_10e0, |_, _| Ret::default());
+                let file = file(e, false);
+                e.mem.set_u32(file + 0x25c, 8);
+                e.mem.set_u8(file + 0x299, swap as u8);
+                vec![this, file]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn media_ammo_effect_save() {
+    Diff::new(entry!(0x0059_9ef0, media::ammo_effect_save(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1]), Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            let this = form(e, 0x20, 0, 1);
+            e.mem.set_u32(this + 0x24, case.word(0));
+            e.mem.set_u8(0x011c_54ba, case.word(1) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_ammo_effect_copy_and_compare() {
+    for (order, components, _differs) in [(0u32, 0u32, false), (1, 0, true), (0, 1, true)] {
+        Diff::new(entry!(0x0059_9f60, media::ammo_effect_copy(Ptr, u32)))
+            .forms()
+            .inputs(&[Input::Of(&[0, 1])])
+            .ignore_calls(&[0x0047_c050])
+            .setup(|e, case| {
+                world(e);
+                let this = form(e, 0x20, 0, 1);
+                let source = form(e, 0x20, 0, 2);
+                give_casts(
+                    e,
+                    source,
+                    &[0x0118_3028],
+                    &[(0x0118_6474, if case.word(0) != 0 { 0 } else { source })],
+                );
+                e.register_double(0x0047_c070, |_, _| Ret::default());
+                e.register_double(0x0047_c600, |_, _| Ret::default());
+                vec![this, source]
+            })
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x0059_9fc0, media::ammo_effect_compare(Ptr, u32) -> bool))
+            .forms()
+            .inputs(&[Input::Of(&[0, 1])])
+            .ignore_calls(&[0x0047_c050])
+            .setup(move |e, case| {
+                world(e);
+                let this = form(e, 0x20, 0, 1);
+                let source = form(e, 0x20, 0, 2);
+                give_casts(
+                    e,
+                    source,
+                    &[0x0118_3028],
+                    &[(0x0118_6474, if case.word(0) != 0 { 0 } else { source })],
+                );
+                e.register_double(0x0047_c070, |_, _| Ret::default());
+                e.register_double(0x0047_c670, move |_, _| ret(components));
+                vec![this, source]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn media_ammo_effects_apply() {
+    Diff::new(entry!(0x0059_a030, media::ammo_effects_apply(u32, u32, f32) -> f32))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .goes_by_address(&[0x0040_1000])
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::F32])
+        .setup(|e, case| {
+            world(e);
+            let allocator = e.mem.alloc(0x100);
+            e.mem.set_u32(NEW_FAILS, u32::from(case.word(1) == 0));
+            e.register_double(ALLOCATE, move |e, a| {
+                ret(if e.mem.u32(NEW_FAILS) != 0 {
+                    0
+                } else {
+                    allocator + a[1]
+                })
+            });
+            e.register(0x0040_1000, |_, _| ret(0x5000));
+            let list = if case.word(1) == 0 {
+                0
+            } else {
+                // Effect entries: type, operation, amount.
+                let mut next = 0;
+                for i in 0..3u32 {
+                    let effect = e.mem.alloc(0xc);
+                    e.mem.set_u32(effect, (i + case.word(0)) % 3);
+                    e.mem.set_u32(effect + 4, (i + case.word(0)) % 4);
+                    e.mem.set_f32(effect + 8, 1.0 + i as f32);
+                    let node = e.mem.alloc(8);
+                    e.mem.set_u32(node, effect);
+                    e.mem.set_u32(node + 4, next);
+                    next = node;
+                }
+                next
+            };
+            let copy_nodes = e.mem.alloc(0x40);
+            e.register_double(0x0096_a2d0, move |_, _| ret(copy_nodes));
+            e.register_double(0x005a_e3d0, |_, _| Ret::default());
+            e.register_double(0x0090_5820, |_, _| Ret::default());
+            e.register_double(0x0075_9450, |e, a| Ret {
+                st0: f64::from(e.mem.f32(a[0] + 8)),
+                ..Ret::default()
+            });
+            e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0])));
+            e.register(0x0047_02f0, |_, _| Ret::default());
+            vec![case.word(0), list, case.f32(2).to_bits()]
         })
         .run()
         .assert_same();
