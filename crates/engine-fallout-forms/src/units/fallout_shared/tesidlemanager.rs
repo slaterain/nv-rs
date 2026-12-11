@@ -2059,7 +2059,9 @@ mod n085_tests {
             assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 3);
             e.mem.set_u8(map + 0x10, 0);
             assert_eq!(e.call(0x0060_0f40, &args![map, flags]).u32(), map);
-            assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 5);
+            // Its body 00600d90 is reached by address, so the double above answers it.
+            assert_eq!(calls(&e, 0x0060_0d90), vec![vec![map], vec![map]]);
+            assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 3);
             assert_eq!(calls(&e, OPERATOR_DELETE).len(), 4 * flags as usize);
         }
     }
