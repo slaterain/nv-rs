@@ -15244,7 +15244,7 @@ fn media_bit_six_and_byte_at_50() {
 
 #[test]
 fn media_level_0() {
-    Diff::new(entry!(0x0059__5ea0, media::level_0(Ptr) -> f32))
+    Diff::new(entry!(0x0059_5ea0, media::level_0(Ptr) -> f32))
         .forms()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -15275,7 +15275,7 @@ fn media_level_0() {
 
 #[test]
 fn media_level_1() {
-    Diff::new(entry!(0x0059__5f50, media::level_1(Ptr) -> f32))
+    Diff::new(entry!(0x0059_5f50, media::level_1(Ptr) -> f32))
         .forms()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -15306,7 +15306,7 @@ fn media_level_1() {
 
 #[test]
 fn media_level_2() {
-    Diff::new(entry!(0x0059__5fc0, media::level_2(Ptr) -> f32))
+    Diff::new(entry!(0x0059_5fc0, media::level_2(Ptr) -> f32))
         .forms()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -15337,7 +15337,7 @@ fn media_level_2() {
 
 #[test]
 fn media_level_3() {
-    Diff::new(entry!(0x0059__6030, media::level_3(Ptr) -> f32))
+    Diff::new(entry!(0x0059_6030, media::level_3(Ptr) -> f32))
         .forms()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -16189,7 +16189,7 @@ fn media_ammo_effect_save() {
 
 #[test]
 fn media_ammo_effect_copy_and_compare() {
-    for (order, components, _differs) in [(0u32, 0u32, false), (1, 0, true), (0, 1, true)] {
+    for (_order, components, _differs) in [(0u32, 0u32, false), (1, 0, true), (0, 1, true)] {
         Diff::new(entry!(0x0059_9f60, media::ammo_effect_copy(Ptr, u32)))
             .forms()
             .inputs(&[Input::Of(&[0, 1])])
