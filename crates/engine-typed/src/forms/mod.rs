@@ -84,6 +84,10 @@
 //!   byte swap, the form's constructor, start values, destructors, `Load`, `InitItem`, save, copy
 //!   and compare, its getters and setters, and the placeable waters it makes on first use with
 //!   their flag setters of this unit.
+//! - [`idle_manager`]: `TESIdleManager`'s unit: the idle animation roots' constructor, destructors
+//!   and file name lists, the manager's constructor, destructor and loaded idles, its root map's
+//!   constructors and destructors, the root, loose idle and file name list lookups, the idle
+//!   directory name, the used item's statics and `GetIdleToPlay`.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -142,6 +146,7 @@ pub mod animation;
 pub mod attributes;
 pub mod conditions;
 pub mod debug_string;
+pub mod idle_manager;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -798,6 +803,44 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0058_0560, water_form::placeable_flag_80(u32, u8)),
         entry!(0x0058_0580, water_form::placeable_flag_100(u32, u8)),
         entry!(0x0058_05a0, water_form::placeable_flag_8000000(u32, u8)),
+        entry!(0x005f_f890, idle_manager::root_construct(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x005f_f950, idle_manager::add_root_filename_list(engine_core::Ptr, engine_core::Ptr)),
+        entry!(0x005f_faf0, idle_manager::manager_construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x005f_fb60, idle_manager::manager_destruct(engine_core::Ptr)),
+        entry!(0x005f_fbd0, idle_manager::loaded_idles_destruct(engine_core::Ptr)),
+        entry!(0x005f_fbf0, idle_manager::add_loaded_idle(engine_core::Ptr, u32)),
+        entry!(0x005f_fc20, idle_manager::init_loaded_idles(engine_core::Ptr)),
+        entry!(0x005f_fd20, idle_manager::release_all(engine_core::Ptr)),
+        entry!(0x005f_ff90, idle_manager::root_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x005f_ffc0, idle_manager::root_destruct(engine_core::Ptr)),
+        entry!(0x0060_0030, idle_manager::clear_root_forms(engine_core::Ptr)),
+        entry!(0x0060_0170, idle_manager::add_root_idle_array(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, u8) -> u32),
+        entry!(0x0060_03c0, idle_manager::rebuild_root_filename_lists(engine_core::Ptr)),
+        entry!(0x0060_04f0, idle_manager::add_root_idle_array_of_model(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x0060_0560, idle_manager::root_idle_array(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x0060_05c0, idle_manager::root_idle_array_of_model(engine_core::Ptr, u32) -> u32),
+        entry!(0x0060_0630, idle_manager::loose_idle_array(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x0060_0690, idle_manager::loose_idle_array_of_model(engine_core::Ptr, engine_core::Ptr) -> u32),
+        entry!(0x0060_0700, idle_manager::root_filename_list(engine_core::Ptr, engine_core::Ptr, u32) -> u32),
+        entry!(0x0060_07f0, idle_manager::idle_dir_name(engine_core::Ptr, engine_core::Ptr)),
+        entry!(0x0060_08f0, idle_manager::used_item() -> u32),
+        entry!(0x0060_0900, idle_manager::set_used_item(u32)),
+        entry!(0x0060_0910, idle_manager::used_item_level() -> u32),
+        entry!(0x0060_0920, idle_manager::set_used_item_level(u32)),
+        entry!(0x0060_0930, idle_manager::used_item_activate() -> u8),
+        entry!(0x0060_0940, idle_manager::set_used_item_activate(u8)),
+        entry!(0x0060_0950, idle_manager::idle_to_play(engine_core::Ptr, engine_core::Ptr, u32) -> u32),
+        entry!(0x0060_0ad0, idle_manager::root_map_construct(engine_core::Ptr, u32, u8) -> engine_core::Ptr),
+        entry!(0x0060_0b00, idle_manager::root_map_destruct(engine_core::Ptr)),
+        entry!(0x0060_0d10, idle_manager::loaded_idles_construct(engine_core::Ptr, u32, u32) -> engine_core::Ptr),
+        entry!(0x0060_0d40, idle_manager::root_map_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0060_0d70, idle_manager::string_map_destruct(engine_core::Ptr)),
+        entry!(0x0060_0d90, idle_manager::string_template_map_destruct(engine_core::Ptr)),
+        entry!(0x0060_0e50, idle_manager::map_destruct(engine_core::Ptr)),
+        entry!(0x0060_0eb0, idle_manager::map_base_destruct(engine_core::Ptr)),
+        entry!(0x0060_0ee0, idle_manager::map_base_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0060_0f10, idle_manager::map_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0060_0f40, idle_manager::string_template_map_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
     ]
 }
 
