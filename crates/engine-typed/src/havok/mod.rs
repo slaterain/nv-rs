@@ -117,6 +117,7 @@ pub mod mopp;
 pub mod motion;
 pub mod objects;
 pub mod records;
+pub mod reflection;
 pub mod registry;
 pub mod shapes;
 pub mod solver;
@@ -2088,5 +2089,31 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cf_c590, fields::object_reset_word_ov3(Ptr)),
         entry!(0x00d2_4660, fields::object_reset_word_ov4(Ptr)),
         entry!(0x00d9_fb30, fields::object_reset_word_ov5(Ptr)),
+        entry!(0x00d4_6cf0, reflection::hk_custom_attributes_get_attribute(Ptr, u32) -> u32),
+        entry!(0x00d4_6d40, reflection::hk_class_get_name(Ptr) -> u32),
+        entry!(0x00d4_6d80, reflection::is_superclass_of(Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d4_6de0, reflection::hk_class_get_num_interfaces(Ptr) -> i32),
+        entry!(0x00d4_6e30, reflection::enum_count(Ptr) -> i32),
+        entry!(0x00d4_6e50, reflection::enum_at(Ptr, i32) -> u32),
+        entry!(0x00d4_6e90, reflection::enum_named(Ptr, u32) -> u32),
+        entry!(0x00d4_6ee0, reflection::declared_enum_at(Ptr, i32) -> u32),
+        entry!(0x00d4_6f00, reflection::hk_class_get_num_members(Ptr) -> i32),
+        entry!(0x00d4_6f20, reflection::hk_class_get_member(Ptr, i32) -> u32),
+        entry!(0x00d4_6f60, reflection::hk_class_get_member_ov2(Ptr, i32) -> u32),
+        entry!(0x00d4_6f80, reflection::hk_class_get_declared_member(Ptr, i32) -> u32),
+        entry!(0x00d4_6f90, reflection::declared_member_named(Ptr, u32) -> u32),
+        entry!(0x00d4_6fe0, reflection::hk_class_get_member_by_name(Ptr, u32) -> u32),
+        entry!(0x00d4_7030, reflection::hk_class_get_member_index_by_name(Ptr, u32) -> i32),
+        entry!(0x00d4_7080, reflection::hk_class_get_declared_member_index_by_name(Ptr, u32) -> i32),
+        entry!(0x00d4_70e0, reflection::set_object_size(Ptr, i32)),
+        entry!(0x00d4_70f0, reflection::hk_class_has_vtable(Ptr, Ptr) -> u32),
+        entry!(0x00d4_7130, reflection::hk_class_retrieve_member(Ptr, i32, Ptr, Ptr) -> u32),
+        entry!(0x00d4_71c0, reflection::hk_class_get_default(Ptr, i32, Ptr) -> u32),
+        entry!(0x00d4_7260, reflection::hk_class_get_attribute(Ptr, u32) -> u32),
+        entry!(0x00d4_7280, reflection::hk_class_get_flags(Ptr) -> u32),
+        entry!(0x00d4_7300, reflection::declared_enum_named(Ptr, u32) -> u32),
+        entry!(0x00d4_7490, reflection::hk_class_write_signature(Ptr, u32)),
+        entry!(0x00d4_7690, reflection::hk_class_get_signature(Ptr, u32) -> u32),
+        entry!(0x00d4_72a0, reflection::initialize_class(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
     ]
 }
