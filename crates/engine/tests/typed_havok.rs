@@ -23791,9 +23791,12 @@ fn havok_env_cell_mopp_tri_sampled_shape_scalar_deleting_destructor() {
     .inputs(&[Input::Word])
     .max_cases(20)
     .setup(|e, c| {
-        let this = block(e, 0x20, &[0x5555_5555; 8]);
-        e.register(0x00ca_ff80, |_, _| Ret::default());
+        e.map(0x0126_8000, 0x1000);
+        e.mem.set_u32(HF_COUNT_TRI, 9);
+        e.register_double(UA_SERIALIZABLE_KILL, |_, _| Ret::default());
+        e.register_double(HF_BASE_DESTRUCT, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
         vec![this, c.word(0)]
     })
     .run()
