@@ -374,48 +374,6 @@ fn group_pair_enabled(e: &Engine, world: u32, first_group: i8, second_group: i8)
         != 0
 }
 
-/// The outlined piece of the phantom filter update (`00c90f40`): the pair is asked of the
-/// filter, the phantom's overlap callbacks follow, and when the other owner is a phantom its
-/// callbacks are called too so that both sides agree. It takes registers the uniform ABI has no
-/// form for, so its body is repeated here.
-fn filter_pair(e: &mut Engine, phantom: u32, other: u32, filter: u32) {
-    e.with_stack(8, |e, frame| {
-        let flag = frame.addr();
-        let scratch = frame.addr() + 4;
-        e.mem.set_u32(scratch, filter);
-        e.vcall(phantom, 0x20, &args![flag, other]);
-        let collidable = phantom.wrapping_add(0x10);
-        let answer = e
-            .vcall(
-                filter.wrapping_add(8),
-                4,
-                &args![scratch, collidable, other],
-            )
-            .u32();
-        let accepted = e.mem.u8(answer) != 0;
-        let was_overlapping = e.mem.u8(flag) != 0;
-        if accepted {
-            if !was_overlapping {
-                e.vcall(phantom, 0x1c, &args![other]);
-            }
-        } else if was_overlapping {
-            e.vcall(phantom, 0x24, &args![other]);
-        }
-        if e.mem.u8(other.wrapping_add(0x18)) == 2 {
-            let body = offset_by_byte(e, other, other.wrapping_add(0x10));
-            e.vcall(body, 0x20, &args![scratch, collidable]);
-            let overlapping = e.mem.u8(scratch) != 0;
-            if accepted {
-                if !overlapping {
-                    e.vcall(body, 0x1c, &args![collidable]);
-                }
-            } else if overlapping {
-                e.vcall(body, 0x24, &args![collidable]);
-            }
-        }
-    });
-}
-
 /// The agent entry walk of `updateCollisionFilterOnWorld` for one island: `collected` receives
 /// the entries to remove, which are removed once the island's blocks are done. `flag` is the
 /// world call's second argument: when it is 1 an accepted entry is updated.
@@ -595,7 +553,16 @@ pub fn update_collision_filter_on_entity(
                     let phantom = offset_by_byte(e, owner, owner.wrapping_add(0x10));
                     if phantom != 0 {
                         let filter = e.mem.u32(world.wrapping_add(WORLD_COLLISION_FILTER));
-                        filter_pair(e, phantom, entity.wrapping_add(ENTITY_SHAPE), filter);
+                        typed_call!(
+                            FAMILY,
+                            0x00c9_0f40,
+                            super::hkpworld_f::filter_pair(
+                                e,
+                                phantom,
+                                entity.wrapping_add(ENTITY_SHAPE),
+                                filter
+                            )
+                        );
                         if flag != 0 {
                             e.vcall(phantom, 0x30, &args![]);
                         }

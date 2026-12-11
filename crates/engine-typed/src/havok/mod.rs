@@ -2115,5 +2115,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d4_7490, reflection::hk_class_write_signature(Ptr, u32)),
         entry!(0x00d4_7690, reflection::hk_class_get_signature(Ptr, u32) -> u32),
         entry!(0x00d4_72a0, reflection::initialize_class(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00c9_0f40, hkpworld_f::filter_pair(u32, u32, u32)),
+        entry!(0x00c9_12e0, hkpworld_e::register_collision_helpers(Ptr, Ptr)),
+        entry!(0x00c9_27c0, hkpworld_e::collect_world_bodies(Ptr, Ptr)),
+        entry!(0x00c9_2860, hkpworld_e::add_all_island_constraints(u32, u32)),
+        entry!(0x00c9_2950, hkpworld_e::add_island_phantoms(u32, u32)),
+        entry!(0x00c9_29e0, hkpworld_e::create_physics_system(Ptr) -> Ptr),
     ]
 }

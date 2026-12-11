@@ -153,12 +153,9 @@ fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
     e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)))
 }
 
-/// The outlined piece of the phantom filter update (`00c90f40`): the pair is asked of the
-/// filter, the phantom's overlap callbacks follow, and when the other owner is a phantom its
-/// callbacks are called too so that both sides agree. It is outlined from a bigger function and
-/// takes registers the uniform ABI has no form for, so it is not callable by address and its
-/// body is repeated here.
-fn filter_pair(e: &mut Engine, phantom: u32, other: u32, filter: u32) {
+// Typed from 00c90f40
+/// Update both overlap lists when the owner of the other collidable is a phantom.
+pub fn filter_pair(e: &mut Engine, phantom: u32, other: u32, filter: u32) {
     e.with_stack(8, |e, frame| {
         let flag = frame.addr();
         let scratch = frame.addr() + 4;
@@ -353,7 +350,7 @@ pub fn update_collision_filter_on_phantom(e: &mut Engine, this: Ptr, phantom: u3
             if collidable != phantom + 0x24 {
                 let owner = offset_by_byte(e, collidable, collidable + 5);
                 let filter = e.mem.u32(world + COLLISION_FILTER);
-                filter_pair(e, phantom, owner, filter);
+                typed_call!(FAMILY, 0x00c9_0f40, filter_pair(e, phantom, owner, filter));
             }
             index += 1;
         }
