@@ -284,6 +284,7 @@ const CALLEES: &[u32] = &[
     0x0070_b8f0,
     0x0070_bc20,
     0x0070_c4a0,
+    0x0070_e4c0,
     0x0070_ec70,
     0x0070_ecf0,
     0x0070_f690,
@@ -320,6 +321,7 @@ const CALLEES: &[u32] = &[
     0x0071_87a0,
     0x0071_8890,
     0x0071_8b60,
+    0x0071_8e10,
     0x0071_9060,
     0x0071_9b80,
     0x0071_b160,
@@ -338,6 +340,7 @@ const CALLEES: &[u32] = &[
     0x0073_14c0,
     0x0073_15e0,
     0x0073_3500,
+    0x0073_5b30,
     0x0073_acb0,
     0x0073_ad50,
     0x0073_b7e0,
@@ -12750,6 +12753,87 @@ fn repair_menu_init_func_diff() {
         interface::repair_menu::repair_menu_init_func(u32, u32)
     ))
     .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5b40,
+        interface::repair_menu::repair_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena(
+        &[Arg::Object, Arg::Int, Arg::Word],
+        CALLEES,
+        &[0x007b_5d80, 0x007b_7020, 0x007b_6aa0],
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_repair_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5d80,
+        interface::repair_menu::repair_menu_repair_item(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6120,
+        interface::repair_menu::repair_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6aa0,
+        interface::repair_menu::repair_menu_update()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_init_repair_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7020,
+        interface::repair_menu::repair_menu_init_repair_menu(u32)
+    ))
+    // The update it calls is a plain Rust call in the translation.
+    .in_arena_and(&[Arg::Word], CALLEES, &[0x007b_6aa0], &[0], |e, _| {
+        // The open menu is an arena object: its vtable's slots are stand-ins, not a data
+        // word that could be a family member's address. The platform swap is off, so the
+        // gamepad flag is false without reading the random words behind it.
+        e.mem.set_u32(0x011d_a75c, arena::object(3));
+        // The repair list's vtable: the arena's stand-ins.
+        e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
+        e.mem.set_u8(0x011d_8a84, 0);
+        e.register_double(0x004b_71d0, |_, _| Ret::default());
+        // The tutorial message shown and the interface's sound helper: doubles, so their own
+        // walks of the random world stay out.
+        e.register_double(0x0071_8630, |_, _| Ret::default());
+        // The interface manager is not ready: the show/hide helper returns at once, as its
+        // translation does.
+        let manager = e.mem.u32(0x011d_8a80);
+        e.mem.set_u8(manager, 0);
+    })
     .max_cases(32)
     .run()
     .assert_same();

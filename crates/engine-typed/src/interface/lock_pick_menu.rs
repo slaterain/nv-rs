@@ -291,7 +291,6 @@ const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
 const GET_EXPERIENCE: u32 = 0x0067_05b0;
 const PLAYER_SLOT_REWARD_XP: u32 = 0x488;
 const GET_OWNER: u32 = 0x0056_7790;
-const FORM_TYPE: u32 = 0x0040_1170;
 const ACTOR_REF_FOR_BASE: u32 = 0x0097_0b30;
 const ACTOR_REF_IN_HIGH: u32 = 0x0097_0a20;
 const SET_WANT_WEAPON_DRAWN: u32 = 0x0091_5d20;
@@ -2245,7 +2244,7 @@ fn open_lock(e: &mut Engine, base: u32) {
     if e.call(GET_OWNER, &args![target]).u32() != 0 {
         let target = e.mem.u32(base + LOCK_TARGET);
         let owner = e.call(GET_OWNER, &args![target]).u32();
-        let actor = if e.call(FORM_TYPE, &args![owner]).u32() == 8 {
+        let actor = if e.mem.u8(owner.wrapping_add(4)) == 8 {
             e.call(ACTOR_REF_FOR_BASE, &args![PROCESS_LISTS, owner, 1u32, 1u32])
                 .u32()
         } else {
@@ -2259,7 +2258,7 @@ fn open_lock(e: &mut Engine, base: u32) {
             e.call(STEAL_ALARM, &args![player, actor, 0u32, 0u32, 0u32, owner]);
         } else {
             let mut karma = false;
-            if owner != 0 && e.call(FORM_TYPE, &args![owner]).u32() == 8 {
+            if owner != 0 && e.mem.u8(owner.wrapping_add(4)) == 8 {
                 if !e.call(BASE_IS_EVIL_47D7C0, &args![owner]).bool() {
                     karma = true;
                 }
@@ -2286,7 +2285,7 @@ fn open_lock(e: &mut Engine, base: u32) {
     e.site(0x0078_f8e5, &[target]);
     e.call(UNLOCK, &args![target]);
     let target = e.mem.u32(base + LOCK_TARGET);
-    if e.call(FORM_TYPE, &args![target]).u32() == 0x1c {
+    if e.mem.u8(target.wrapping_add(4)) == 0x1c {
         let player = e.global::<u32>(PLAYER);
         e.mem.set_u8(player + 0x20c, 1);
     }
@@ -2295,7 +2294,7 @@ fn open_lock(e: &mut Engine, base: u32) {
     if e.mem.u32(target.wrapping_add(0x20)) != 0 {
         let target = e.mem.u32(base + LOCK_TARGET);
         let linked = e.mem.u32(target.wrapping_add(0x20));
-        if e.call(FORM_TYPE, &args![linked]).u32() == 0x1b {
+        if e.mem.u8(linked.wrapping_add(4)) == 0x1b {
             e.call(CONTAINER_MENU_75B6E0, &args![1u32]);
         }
     }
@@ -2303,7 +2302,7 @@ fn open_lock(e: &mut Engine, base: u32) {
     let target = e.mem.u32(base + LOCK_TARGET);
     e.call(ACTIVATE, &args![target, player, 0u32, 0u32, 1u32]);
     let target = e.mem.u32(base + LOCK_TARGET);
-    if e.call(FORM_TYPE, &args![target]).u32() == 0x1c {
+    if e.mem.u8(target.wrapping_add(4)) == 0x1c {
         let player = e.global::<u32>(PLAYER);
         e.mem.set_u8(player + 0x20c, 0);
     }
