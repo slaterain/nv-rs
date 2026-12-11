@@ -13013,6 +13013,45 @@ fn lock_pick_menu_create_3d_camera_diff() {
 }
 
 #[test]
+fn lock_pick_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_eb50,
+        interface::lock_pick_menu::lock_pick_menu_do_idle(Ptr)
+    ))
+    .in_arena_and(
+        &[Arg::Object],
+        CALLEES,
+        &[
+            0x0078_e080,
+            0x0078_e0d0,
+            0x0079_08f0,
+            0x0079_0df0,
+            0x0079_0f40,
+            0x0079_1000,
+        ],
+        &[0, 1, 2, 3, 4, 5, 6, 7],
+        |e, state| {
+            // Each lock state in turn, without a lock target: the states' branches all run and
+            // the unlock's vcall (on a random owner) does not.
+            let base = arena::object(3);
+            e.mem.set_u32(base + 0x28, state);
+            e.mem.set_u32(base + 0x6c, 0);
+            // The looping sound's static is set up already: its constructor and the CRT's
+            // exit-table registration (a pointer decoder over random TLS words) stay out.
+            let guard = e.mem.u32(0x011d_a2bc);
+            e.mem.set_u32(0x011d_a2bc, guard | 1);
+            // The looping sound holds no sound: the fade-out of the bending state does not
+            // follow a random handle.
+            e.mem.set_u32(0x011d_a2b0, 0xffff_ffff);
+            e.mem.set_u8(0x011d_a2b4, 0);
+            e.mem.set_u32(0x011d_a2b8, 0);
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn lock_pick_menu_render_diff() {
     Diff::new(engine_core::entry!(
         0x0078_e7c0,
