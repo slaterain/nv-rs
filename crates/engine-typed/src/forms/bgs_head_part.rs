@@ -27,7 +27,7 @@ const LOAD_MODEL_CHUNK: u32 = 0x0048_92d0;
 const UNPACK_TEXTURE_SWAP: u32 = 0x0048_a7b0;
 /// The full-name reader.
 const LOAD_FULL_NAME: u32 = 0x0048_7050;
-/// Adds the word at the pointer argument to a list (`__thiscall`, `RET 4`).
+/// Adds the word at the pointer argument to a list. `RET 4`.
 const LIST_ADD: u32 = 0x005a_e3d0;
 /// The form type of a head part record.
 const FORM_TYPE_HEAD_PART: u32 = 9;
@@ -48,7 +48,7 @@ const EXTRA_PARTS: u32 = 0x48;
 
 // Typed from 005e7790
 /// Adds `part` to the extra-part list at `this + 0x48` (`005ae3d0` with the address of the stack
-/// word). `RET 4`.
+/// word).
 pub fn add_extra_part(e: &mut Engine, this: Ptr, part: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), part);

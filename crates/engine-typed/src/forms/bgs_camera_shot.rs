@@ -523,8 +523,7 @@ pub fn shot_point(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     }
     out
 }
-/// `NiPointer` read slot of the camera node (leaf `00559450`).
-const NI_POINTER_GET: u32 = 0x0055_9450;
+
 /// `ModelLoader::LoadFile` on the loader at `011c3b3c`.
 const MODEL_LOADER: u32 = 0x011c_3b3c;
 const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
@@ -612,7 +611,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
     }
     let camera = if typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + CAMERA_NODE)
     ) == 0
     {
@@ -620,7 +619,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
     } else {
         let node = typed_call!(
             leaf::FAMILY,
-            NI_POINTER_GET,
+            0x0055_9450,
             leaf::word_at_0(e, base + CAMERA_NODE)
         );
         let child = e.call(CHILD_AS_CAMERA, &args![node, 0u32]).u32();
@@ -636,7 +635,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
     }
     if typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + CAMERA_NODE)
     ) != 0
     {
@@ -651,14 +650,14 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
                 let negated = x87_quiet_bits(time) ^ 0x8000_0000;
                 let node = typed_call!(
                     leaf::FAMILY,
-                    NI_POINTER_GET,
+                    0x0055_9450,
                     leaf::word_at_0(e, base + CAMERA_NODE)
                 );
                 e.call(0x004b_70f0, &args![node, negated]);
             }
             let node = typed_call!(
                 leaf::FAMILY,
-                NI_POINTER_GET,
+                0x0055_9450,
                 leaf::word_at_0(e, base + CAMERA_NODE)
             );
             e.call(NODE_UPDATE, &args![node, update]);
@@ -666,7 +665,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
         if e.mem.u8(base + TOO_CLOSE_TEST) == 0xff && e.mem.u8(base + 0x76) == 0 {
             let node = typed_call!(
                 leaf::FAMILY,
-                NI_POINTER_GET,
+                0x0055_9450,
                 leaf::word_at_0(e, base + CAMERA_NODE)
             );
             let controller = e.call(0x00a5_c570, &args![node, 0x011f_3714u32]).u32();
@@ -703,7 +702,7 @@ pub fn init_camera(e: &mut Engine, this: Ptr, target: u32, blend_mode: u32) {
         }
         let node = typed_call!(
             leaf::FAMILY,
-            NI_POINTER_GET,
+            0x0055_9450,
             leaf::word_at_0(e, base + CAMERA_NODE)
         );
         let position = e.call(NODE_TRANSLATE, &args![node]).u32();
@@ -781,7 +780,7 @@ pub fn update(e: &mut Engine, this: Ptr, time: u32) {
     let base = this.addr();
     if typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + CAMERA_NODE)
     ) == 0
     {
@@ -794,14 +793,14 @@ pub fn update(e: &mut Engine, this: Ptr, time: u32) {
         );
         let node = typed_call!(
             leaf::FAMILY,
-            NI_POINTER_GET,
+            0x0055_9450,
             leaf::word_at_0(e, base + CAMERA_NODE)
         );
         e.call(NODE_UPDATE, &args![node, update]);
     });
     let node = typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + CAMERA_NODE)
     );
     let translate = e.call(NODE_TRANSLATE, &args![node]).u32();
@@ -859,13 +858,13 @@ fn update_world(e: &mut Engine, this: Ptr, point: u32, time: u32) {
             });
         } else if typed_call!(
             leaf::FAMILY,
-            NI_POINTER_GET,
+            0x0055_9450,
             leaf::word_at_0(e, base + LOCATION_NODE)
         ) != 0
         {
             let node = typed_call!(
                 leaf::FAMILY,
-                NI_POINTER_GET,
+                0x0055_9450,
                 leaf::word_at_0(e, base + LOCATION_NODE)
             );
             let rotation = e.call(WORLD_ROTATE, &args![node]).u32();
@@ -877,7 +876,7 @@ fn update_world(e: &mut Engine, this: Ptr, point: u32, time: u32) {
     });
     if typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + LOCATION_NODE)
     ) == 0
     {
@@ -892,7 +891,7 @@ fn update_world(e: &mut Engine, this: Ptr, point: u32, time: u32) {
         let location = location.addr();
         let node = typed_call!(
             leaf::FAMILY,
-            NI_POINTER_GET,
+            0x0055_9450,
             leaf::word_at_0(e, base + LOCATION_NODE)
         );
         let translate = e.call(WORLD_TRANSLATE, &args![node]).u32();
@@ -907,7 +906,7 @@ fn update_world(e: &mut Engine, this: Ptr, point: u32, time: u32) {
     }
     let node = typed_call!(
         leaf::FAMILY,
-        NI_POINTER_GET,
+        0x0055_9450,
         leaf::word_at_0(e, base + CAMERA_NODE)
     );
     let camera = e.call(CHILD_AS_CAMERA, &args![node, 0u32]).u32();

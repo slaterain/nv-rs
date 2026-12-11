@@ -128,6 +128,7 @@
 //! the exe's `FLD`/`FSTP`, which quiets a signalling NaN); each module comment says how its own
 //! floats are done.
 
+use bgs_entry_point::handle_entry_point_words;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
@@ -819,7 +820,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004f_b880, bgs_explosion::clone3d(engine_core::Ptr, u32, u8) -> u32),
         entry!(0x005e_5b30, bgs_entry_point::function_argument_count(u32) -> u8),
         entry!(0x005e_5b40, bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)),
-        (0x005e_58f0, bgs_entry_point::handle_entry_point_words as AbiFn),
+        (0x005e_58f0, handle_entry_point_words as AbiFn),
         entry!(0x0047_9350, bgs_equip_type::save(u32)),
         entry!(0x0047_9380, bgs_equip_type::copy_component(u32, u32)),
         entry!(0x0047_93d0, bgs_equip_type::compare_component(u32, u32) -> bool),

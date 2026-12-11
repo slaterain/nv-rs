@@ -165,7 +165,8 @@ pub fn get_equip_type_icon_filename(e: &mut Engine, equip_type: i32) -> u32 {
 /// types the menu icon form `0x258 + type` is looked up and cast to `BGSMenuIcon`. A missing
 /// one is made (0x24 bytes and its constructor, null when the allocation fails) with that form
 /// id (slot +0x128 with 1), the editor id `"MenuIconEquipType"` + the type's name (slot
-/// +0x134), the texture `"TypeIcons\hot_keys_icon_"` + name + `".dds"` (`00489100` on +0x18),
+/// +0x134), the texture `"hot_keys_icon_"` + name + `".dds"` in the `"TypeIcons"` folder
+/// (`00489100` on +0x18),
 /// built in a 0x104-byte stack buffer, and is filed in the data handler. The icon (found or
 /// made) is kept in `011c4b54 + type * 4`.
 pub fn generate_default_menu_icons(e: &mut Engine) {

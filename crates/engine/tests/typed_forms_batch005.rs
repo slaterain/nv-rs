@@ -523,6 +523,20 @@ fn idle_collection_any_idle_usable() {
     .setup(|e, case| {
         idle_world(e);
         let this = idle_collection(e, case);
+        // One slot past the count, a usable idle in it: a walk that runs past the count
+        // finds a difference.
+        let array = e.mem.u32(this + IC_ARRAY);
+        let count = u32::from(e.mem.u8(this + IC_COUNT));
+        let bigger = e.mem.alloc((count + 1) * 4);
+        for i in 0..count {
+            let word = e.mem.u32(array + 4 * i);
+            e.mem.set_u32(bigger + 4 * i, word);
+        }
+        let idle = idle_form(e, 0x30);
+        e.mem.set_u8(idle + HAS_FILE, 1);
+        e.mem.set_u32(idle + CAST_ANSWER, idle);
+        e.mem.set_u32(bigger + 4 * count, idle);
+        e.mem.set_u32(this + IC_ARRAY, bigger);
         let actor = if case.word(5) == 0 {
             0
         } else {
@@ -1844,7 +1858,6 @@ fn head_part_save() {
 
 // ---- bgs_explosion ------------------------------------------------------------------------
 
-const EX_VTABLE: u32 = 0x0400_0000;
 const EX_SLOT_CLEAR_DATA: u32 = 0x0400_0018;
 const EX_SLOT_LOAD_BOUND: u32 = 0x0400_00e0;
 const EX_SLOT_EDITOR_ID: u32 = 0x0400_0130;
@@ -2393,7 +2406,6 @@ const EZ_OWNER: u32 = 0x18;
 const EZ_MIN_LEVEL: u32 = 0x1d;
 const EZ_FLAGS: u32 = 0x1e;
 const EZ_DETACH: u32 = 0x20;
-const EZ_ATTACH: u32 = 0x24;
 const EZ_RESET: u32 = 0x28;
 const EZ_LEVEL: u32 = 0x2c;
 /// The vtable the zone's constructor installs, and the slots its calls use.

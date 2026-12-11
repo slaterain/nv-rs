@@ -62,7 +62,6 @@ pub fn run_function(
     }
 }
 
-// Typed from 005e58f0
 /// `BGSEntryPoint::HandleEntryPoint` (cdecl with variable
 /// arguments). For an actor and an entry point below 0x4A: the actor's (or,
 /// when it is not the player and passes `00566950`, the player's) perk
@@ -188,6 +187,7 @@ pub fn handle_entry_point(e: &mut Engine, entry_point: u32, actor: Ptr, extra: &
 }
 
 /// The uniform form of [`handle_entry_point`]: the entry point, the actor, then the extra words.
+// Typed from 005e58f0
 pub fn handle_entry_point_words(e: &mut Engine, words: &[u32]) -> engine_core::abi::Ret {
     assert!(
         words.len() >= 2,
