@@ -452,7 +452,7 @@ pub fn create_display_geometry(e: &mut Engine, this: Ptr, node: u32) -> u32 {
         if block != 0 {
             e.call(DISPLAY_NODE_CONSTRUCT, &args![block, 0u32]).u32()
         } else {
-            0
+            block
         }
     } else {
         node
