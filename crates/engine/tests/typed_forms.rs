@@ -30,10 +30,10 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::crt::CRT;
 use engine_typed::forms::{
-    actor_base, actor_base_data, ai_form, animation, attributes, conditions, debug_string, object,
-    package, package_data, package_flags, package_list, package_place, package_record,
-    package_save, package_target, queued_maps, schedule, std_exceptions, tesform, word_vector,
-    FORMS,
+    actor_base, actor_base_data, ai_form, animation, attributes, conditions, container_item_extra,
+    debug_string, decal_data, object, package, package_data, package_flags, package_list,
+    package_place, package_record, package_save, package_target, queued_maps, schedule,
+    std_exceptions, tesform, word_vector, FORMS,
 };
 use engine_typed::pathing::PATHING;
 use rtti_records::Rtti;
@@ -14370,6 +14370,228 @@ fn pk_conditions_parameter_takes_target() {
         let command = e.mem.alloc(8);
         e.mem.set_u16(command, case.word(1) as u16);
         vec![if case.word(0) == 0 { 0 } else { command }, case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The decal's byte swap (`00593370`): each word of the 0x24 bytes swapped.
+const SWAP_DECAL_DATA: u32 = 0x0059_3370;
+
+#[test]
+fn decal_data_save() {
+    Diff::new(entry!(0x0059_3320, decal_data::save(u32, u32)))
+        .forms()
+        .inputs(&[Input::Flag, Input::Of(&[0x4154_4144, 0, 0xffff_ffff])])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            e.mem.set_u8(BIG_ENDIAN, case.word(0) as u8);
+            let this = e.mem.alloc(0x24);
+            for i in 0..0x24 {
+                e.mem
+                    .set_u8(this + i, (i as u8).wrapping_mul(3).wrapping_add(1));
+            }
+            e.register(SWAP_DECAL_DATA, |e, a| {
+                for i in (0..0x24).step_by(4) {
+                    let word = e.mem.u32(a[0] + i);
+                    e.mem.set_u32(a[0] + i, word.swap_bytes());
+                }
+                Ret::default()
+            });
+            vec![this, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- ContainerItemExtra (`container_item_extra`) ----
+
+/// The `COED` and `CNTO` chunk signatures and the global type.
+const COED: u32 = 0x4445_4f43;
+const CNTO: u32 = 0x4f54_4e43;
+const TYPE_TES_GLOBAL: u32 = 0x0118_3ad4;
+
+/// The world of the container extra: the unit's world, a file whose current chunk is the word at
+/// +0 and whose byte order is at +0x299, the two record swaps and the extra's default test.
+fn cie_world(e: &mut Engine) {
+    world(e);
+    e.register(0x0047_26b0, |e, a| ret(e.mem.u32(a[0])));
+    e.register(0x005a_6b10, |e, a| {
+        for k in 0..3 {
+            let w = e.mem.u32(a[0] + 4 * k);
+            e.mem.set_u32(a[0] + 4 * k, w.swap_bytes());
+        }
+        Ret::default()
+    });
+    e.register(0x0046_2230, |e, a| {
+        for k in 0..2 {
+            let w = e.mem.u32(a[0] + 4 * k);
+            e.mem.set_u32(a[0] + 4 * k, w.swap_bytes());
+        }
+        Ret::default()
+    });
+    e.register(0x0040_e9c0, |e, a| {
+        let t = a[0];
+        ret(u32::from(
+            e.mem.u32(t) == 0 && e.mem.u32(t + 4) == 0 && e.mem.u32(t + 8) == 1.0f32.to_bits(),
+        ))
+    });
+}
+
+#[test]
+fn container_item_extra_construct() {
+    Diff::new(entry!(0x0040_e690, container_item_extra::construct(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            let this = e.mem.alloc(0xc);
+            for k in 0..3 {
+                e.mem.set_u32(this + 4 * k, 0xdead_beef ^ case.word(0));
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn container_item_extra_load() {
+    Diff::new(entry!(0x0040_e780, container_item_extra::load(u32, u32) -> bool))
+        .forms()
+        .inputs(&[Input::Of(&[COED, CNTO, 0]), Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            cie_world(e);
+            let file = e.mem.alloc(0x300);
+            e.mem.set_u32(file, case.word(0));
+            e.mem.set_u8(file + 0x299, case.word(1) as u8);
+            let this = e.mem.alloc(0xc);
+            for k in 0..3 {
+                e.mem.set_u32(this + 4 * k, 0x1111_1111 * (k + 1));
+            }
+            vec![this, if case.word(2) != 0 { file } else { 0 }]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn container_item_extra_global_of_owner() {
+    Diff::new(entry!(0x0040_e9f0, container_item_extra::global_of_owner(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 0x2a, 0x1c]), Input::Of(&[0, 0x77])])
+        .setup(|e, case| {
+            world(e);
+            let this = e.mem.alloc(0xc);
+            let owner = e.mem.alloc(8);
+            e.mem.set_u8(owner + 4, case.word(0) as u8);
+            e.mem
+                .set_u32(this, if case.word(0) == 0 { 0 } else { owner });
+            e.mem.set_u32(this + 4, case.word(1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn container_item_extra_save() {
+    Diff::new(entry!(0x0040_e6c0, container_item_extra::save(u32)))
+        .forms()
+        .translation_calls_plainly(&[0x0040_e9f0])
+        .goes_by_address(&[0x0048_5990])
+        .local_at(0x0048_5990, 1, 0xc)
+        .local_at(0x005a_6b10, 0, 0xc)
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0, 0x2a, 0x1c]),
+            Input::Flag,
+            Input::Of(&[0, 0x7f80_0001]),
+        ])
+        .setup(|e, case| {
+            cie_world(e);
+            record_buffer(e);
+            e.mem.set_u8(BIG_ENDIAN, case.word(0) as u8);
+            let this = e.mem.alloc(0xc);
+            let owner = e.mem.alloc(8);
+            e.mem.set_u8(owner + 4, case.word(1) as u8);
+            let global = form(e, 0x2a, 0, 0x0100_2222);
+            e.mem
+                .set_u32(this, if case.word(1) == 0 { 0 } else { owner });
+            e.mem
+                .set_u32(this + 4, if case.word(2) != 0 { global } else { 0 });
+            e.mem.set_u32(this + 8, case.word(3));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn container_item_extra_save_entry() {
+    Diff::new(entry!(0x0048_1310, container_item_extra::save_entry(u32)))
+        .forms()
+        .translation_calls_plainly(&[0x0040_e6c0])
+        .goes_by_address(&[0x0048_5990])
+        .local_at(0x0048_5990, 1, 8)
+        .local_at(0x0046_2230, 0, 8)
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            cie_world(e);
+            record_buffer(e);
+            e.mem.set_u8(BIG_ENDIAN, case.word(0) as u8);
+            let entry = e.mem.alloc(0xc);
+            e.mem.set_u32(entry, 5);
+            let form = form(e, 0x20, 0, 0x0100_0abc);
+            e.mem.set_u32(entry + 4, form);
+            let extra = e.mem.alloc(0xc);
+            e.mem.set_u32(extra + 8, 1.0f32.to_bits());
+            if case.word(1) != 0 {
+                e.mem.set_u32(entry + 8, extra);
+            }
+            vec![entry]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn container_item_extra_init_item() {
+    Diff::new(entry!(
+        0x0040_e7f0,
+        container_item_extra::init_item(u32, u32)
+    ))
+    .forms()
+    .goes_by_address(&[0x0085_3130])
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 0x1234]), Input::Flag])
+    .setup(|e, case| {
+        cie_world(e);
+        Rtti::name_types(e, &[TYPE_TES_GLOBAL]);
+        e.mem.set_u32(SLOT_ANSWERS + 0x130, 0xabcd);
+        let holder = form(e, 0x20, 0, 0x0100_0abc);
+        let source = file(e, false);
+        set_files(e, holder, &[source]);
+        let this = e.mem.alloc(0xc);
+        let kind = match case.word(0) {
+            1 => 0x2a,
+            2 => 0x1c,
+            _ => 0,
+        };
+        let owner = form(e, kind, 0, 0x0100_1111);
+        e.mem.set_u32(this, if kind == 0 { 0 } else { owner });
+        e.mem.set_u32(this + 4, case.word(1));
+        let found = if case.word(2) != 0 {
+            e.mem.alloc(0x20)
+        } else {
+            0
+        };
+        e.mem.set_u32(FOUND, u32::from(found != 0));
+        e.mem.set_u32(LOOKUP_VALUE, found);
+        if found != 0 {
+            give_casts(e, found, &[TYPE_TES_FORM], &[(TYPE_TES_GLOBAL, found)]);
+        }
+        vec![this, holder]
     })
     .run()
     .assert_same();

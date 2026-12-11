@@ -86,6 +86,7 @@
 
 pub mod access;
 pub mod arrays;
+pub mod audio_marker;
 pub mod buffered;
 pub mod cell_data;
 pub mod classes;
@@ -913,6 +914,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0043_5bb0, object_refs::saved_havok_drop(u32)),
         entry!(0x0055_5bc0, more_setters::seen_data_at_28(u32) -> u32),
         entry!(0x0056_9140, more_setters::lock_data_at_44(u32) -> u32),
+        entry!(0x0058_9600, audio_marker::load(u32, u32) -> bool),
+        entry!(0x0058_9770, audio_marker::copy(u32, u32)),
+        entry!(0x0058_97c0, audio_marker::compare(u32, u32) -> bool),
+        entry!(0x0058_9890, audio_marker::buoy_load(u32, u32) -> bool),
     ]
 }
 

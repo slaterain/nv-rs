@@ -107,6 +107,7 @@ use tree_node::BSTreeNode;
 pub mod bsninode;
 pub mod children;
 pub mod classes;
+pub mod clone_pool;
 pub mod containers;
 pub mod extra;
 pub mod frame;
@@ -572,5 +573,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004a_9850, string_maps::texture_map_destruct(Ptr)),
         entry!(0x004a_98b0, string_maps::texture_map_base_destruct(Ptr)),
         entry!(0x004a_99d0, string_maps::cell_map_base_destruct(Ptr)),
+        entry!(0x004b_0910, clone_pool::make_clones(Ptr, Ptr, u32)),
+        entry!(0x004b_0c80, clone_pool::construct(Ptr) -> Ptr),
     ]
 }

@@ -146,7 +146,9 @@ pub mod ai_form;
 pub mod animation;
 pub mod attributes;
 pub mod conditions;
+pub mod container_item_extra;
 pub mod debug_string;
+pub mod decal_data;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -772,6 +774,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0040_e690, container_item_extra::construct(u32) -> u32),
+        entry!(0x0040_e6c0, container_item_extra::save(u32)),
+        entry!(0x0040_e780, container_item_extra::load(u32, u32) -> bool),
+        entry!(0x0040_e7f0, container_item_extra::init_item(u32, u32)),
+        entry!(0x0040_e9f0, container_item_extra::global_of_owner(u32) -> u32),
+        entry!(0x0048_1310, container_item_extra::save_entry(u32)),
+        entry!(0x0059_3320, decal_data::save(u32, u32)),
         entry!(0x005e_0830, run_005e::set_name_then_slot(Ptr, u32, u8) -> u32),
         entry!(0x005e_0860, run_005e::find_item_by_name(Ptr, u32, Ptr) -> bool),
         entry!(0x005e_0a30, run_005e::construct_array(Ptr, u16, u16) -> Ptr),

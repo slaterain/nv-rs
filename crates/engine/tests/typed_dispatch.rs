@@ -21,6 +21,9 @@ use engine_typed::scene::passes;
 
 // Batch 11 of the scene lane: the set-up's, the culling walk's and the scene update's small by-address
 // callees.
+#[path = "typed_dispatch/clone_pool.rs"]
+mod clone_pool;
+
 #[path = "typed_dispatch/scene_frame.rs"]
 mod scene_frame;
 // Batch 10 of the scene lane: the maths, the shared helpers, `GetExtraData` and SpeedTree's leaves.
@@ -3119,17 +3122,6 @@ fn queue_world(e: &mut Engine) {
         log(e, 0x1f00, a[0]);
         ret(a[0])
     });
-    e.register(0x004e_e8a0, |e, a| {
-        log(e, 0xe8a0, e.mem.u32(a[0]));
-        let next = e.mem.u32(a[0] + 4);
-        if next != 0 {
-            let (item, after) = (e.mem.u32(next), e.mem.u32(next + 4));
-            words(e, a[0], &[item, after]);
-        } else {
-            e.mem.set_u32(a[0], 0);
-        }
-        ret(0)
-    });
     e.register(0x0054_a070, |e, a| {
         log(e, 0xa070, a[1]);
         ret(0)
@@ -3181,6 +3173,8 @@ fn scene_run_queued() {
     .common(0x0055_2570)
     // `FindReferenceFor3D`'s step to a node's parent: the AI family's getter, by address.
     .goes_by_address(&[0x0096_11e0])
+    // `RemoveHead`'s translation calls these two plainly; its native version types them.
+    .translation_calls_plainly(&[0x004e_e360, 0x004e_e840])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),
