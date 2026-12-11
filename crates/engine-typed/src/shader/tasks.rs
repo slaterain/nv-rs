@@ -18,8 +18,10 @@ use engine_core::{args, typed_call, Engine};
 
 /// The byte that turns the rendering task threads on (`011f94b4`).
 const THREADS_ENABLED: u32 = 0x011f_94b4;
-/// Imports: `ReleaseSemaphore`, `InterlockedIncrement`, `InterlockedDecrement`,
-/// `WaitForSingleObject`, `EnterCriticalSection`, `LeaveCriticalSection`.
+/// Imports: `CreateSemaphoreA`, `CloseHandle`, `ReleaseSemaphore`, `InterlockedIncrement`,
+/// `InterlockedDecrement`, `WaitForSingleObject`, `EnterCriticalSection`, `LeaveCriticalSection`.
+const CREATE_SEMAPHORE: u32 = 0x00fd_f0b4;
+const CLOSE_HANDLE: u32 = 0x00fd_f07c;
 const RELEASE_SEMAPHORE: u32 = 0x00fd_f1b4;
 const INCREMENT: u32 = 0x00fd_f1c0;
 const DECREMENT: u32 = 0x00fd_f1c4;
@@ -110,6 +112,71 @@ fn assign(e: &mut Engine, slot: u32, object: u32) {
     e.mem.set_u32(slot, object);
     if object != 0 {
         e.call(INCREMENT, &args![object + 4]);
+    }
+}
+
+// Typed from 00ba2d30
+/// A slot of the vtable at `010b7f60` (`thiscall`, no stack words): when the function at +0x4c is
+/// set, calls it with `this` and answers its `EAX`; otherwise answers 0, the word read.
+pub fn holder_slot_call(e: &mut Engine, this: Ptr) -> u32 {
+    let function = word(e, this.addr() + 0x4c);
+    if function == 0 {
+        return 0;
+    }
+    e.call(function, &args![this]).u32()
+}
+
+// Typed from 00ba2d40
+/// `thiscall(holder)`: a semaphore holder's constructor: +0 cleared, +8 set to 0x14 (the maximum
+/// count), and +4 the semaphore `CreateSemaphoreA(null, +0, 0x14, null)` makes. Answers `this`.
+pub fn semaphore_holder_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let t = this.addr();
+    e.mem.set_u32(t, 0);
+    let initial = word(e, t);
+    e.mem.set_u32(t + 8, 0x14);
+    let handle = e
+        .call(CREATE_SEMAPHORE, &args![0u32, initial, 0x14u32, 0u32])
+        .u32();
+    e.mem.set_u32(t + 4, handle);
+    this
+}
+
+// Typed from 00ba2d70
+/// `thiscall(holder)`: the semaphore holder's destructor: `CloseHandle` on the semaphore at +4;
+/// answers its `EAX`.
+pub fn semaphore_holder_destroy(e: &mut Engine, this: Ptr) -> u32 {
+    let handle = word(e, this.addr() + 4);
+    e.call(CLOSE_HANDLE, &args![handle]).u32()
+}
+
+// Typed from 00ba2d80
+/// `thiscall(system)`: when the rendering task threads are enabled (`011f94b4`), stops each of the
+/// two thread objects at +0 and +4: sets its byte +0x48, releases its semaphore (+0x34) once and
+/// counts it (+0x30), waits for its handle (+0x40) without a time-out and counts that down
+/// (+0x3c), deletes it (vtable slot 0 with 1) and clears the slot.
+pub fn stop_threads(e: &mut Engine, this: Ptr) {
+    if !threads_on(e) {
+        return;
+    }
+    for index in 0..2u32 {
+        let slot = this.addr() + 4 * index;
+        let thread = word(e, slot);
+        if thread == 0 {
+            continue;
+        }
+        e.mem.set_u8(thread + 0x48, 1);
+        let semaphore = word(e, thread + 0x34);
+        e.call(RELEASE_SEMAPHORE, &args![semaphore, 1u32, 0u32]);
+        e.call(INCREMENT, &args![thread + 0x30]);
+        let thread = word(e, slot);
+        let handle = word(e, thread + 0x40);
+        e.call(WAIT, &args![handle, 0xffff_ffffu32]);
+        e.call(DECREMENT, &args![thread + 0x3c]);
+        let thread = word(e, slot);
+        if thread != 0 {
+            e.vcall(thread, 0, &args![1u32]);
+        }
+        e.mem.set_u32(slot, 0);
     }
 }
 
