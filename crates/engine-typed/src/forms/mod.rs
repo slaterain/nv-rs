@@ -88,6 +88,12 @@
 //!   and file name lists, the manager's constructor, destructor and loaded idles, its root map's
 //!   constructors and destructors, the root, loose idle and file name list lookups, the idle
 //!   directory name, the used item's statics and `GetIdleToPlay`.
+//! - [`topic_info`]: every function of `TESTopicInfo`'s unit (`0061c190` to `0061f170`): the
+//!   response list and its shared copy (`GetResponseList`, `GetInfoDisplayText`),
+//!   `TESConversationData`'s constructor, destructor, copy and `InitItem`, the info's constructor,
+//!   destructors, start values, `ClearData`, `InitItem`, `Load`, result scripts (`GetResultScript`,
+//!   `RunResult`), copy, `GetFormDetailedString`, flag setters, owner topic tests and save game
+//!   flag hooks.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -160,6 +166,7 @@ pub mod queued_maps;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
+pub mod topic_info;
 pub mod unplaced_members;
 pub mod water_form;
 pub mod word_vector;
@@ -841,6 +848,50 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0060_0ee0, idle_manager::map_base_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
         entry!(0x0060_0f10, idle_manager::map_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
         entry!(0x0060_0f40, idle_manager::string_template_map_delete(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0061_c190, topic_info::conversation_destructor(u32)),
+        entry!(0x0061_c210, topic_info::conversation_copy(u32, u32, u32)),
+        entry!(0x0061_c360, topic_info::conversation_init_item(u32, u32)),
+        entry!(0x0061_cad0, topic_info::clear_responses(u32)),
+        entry!(0x0061_cb30, topic_info::delete_response(u32, u32) -> u32),
+        entry!(0x0061_cb60, topic_info::copy_responses(u32, u32)),
+        entry!(0x0061_cc40, topic_info::set_next(u32, u32)),
+        entry!(0x0061_cc60, topic_info::append_response(u32, u32)),
+        entry!(0x0061_cc90, topic_info::link_last(u32, u32)),
+        entry!(0x0061_ccd0, topic_info::construct(u32, u32) -> u32),
+        entry!(0x0061_cdc0, topic_info::set_flag_2(u32, u8)),
+        entry!(0x0061_ce10, topic_info::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0061_ce40, topic_info::conversation_construct(u32) -> u32),
+        entry!(0x0061_ceb0, topic_info::destructor(u32)),
+        entry!(0x0061_cf40, topic_info::reset(u32)),
+        entry!(0x0061_cfd0, topic_info::set_prompt(u32, u32)),
+        entry!(0x0061_cff0, topic_info::clear_data(u32)),
+        entry!(0x0061_d110, topic_info::conversation_delete(u32, u32) -> u32),
+        entry!(0x0061_d140, topic_info::leave_topic(u32, u32)),
+        entry!(0x0061_d230, topic_info::clear_shared_responses(u32)),
+        entry!(0x0061_d250, topic_info::clear_topics(u32)),
+        entry!(0x0061_d290, topic_info::init_item(u32)),
+        entry!(0x0061_d6a0, topic_info::set_listed(u32, u8)),
+        entry!(0x0061_d710, topic_info::ranks_before(u32, u32) -> bool),
+        entry!(0x0061_d820, topic_info::owner_condition_answer(u32, u32, u8, u8) -> u8),
+        entry!(0x0061_d8c0, topic_info::owner_condition(u32, u32, u32)),
+        entry!(0x0061_d950, topic_info::detailed_string(u32, u32)),
+        entry!(0x0061_dad0, topic_info::load_game(u32, u32, u32)),
+        entry!(0x0061_db00, topic_info::revert(u32, u32)),
+        entry!(0x0061_db30, topic_info::load_flags(u32, u32)),
+        entry!(0x0061_db80, topic_info::save_flags(u32, u32)),
+        entry!(0x0061_dbd0, topic_info::load(u32, u32) -> bool),
+        entry!(0x0061_e0f0, topic_info::copy_conditions(u32, u32)),
+        entry!(0x0061_e180, topic_info::set_conversation(u32, u32)),
+        entry!(0x0061_e2b0, topic_info::display_text(u32, u32, u8)),
+        entry!(0x0061_e330, topic_info::copy(u32, u32)),
+        entry!(0x0061_e5e0, topic_info::data(u32) -> u32),
+        entry!(0x0061_e600, topic_info::may_say(u32, u32, u32, u32, u32) -> u8),
+        entry!(0x0061_e720, topic_info::kind(u32) -> u32),
+        entry!(0x0061_e780, topic_info::response_list(u32, u32) -> u32),
+        entry!(0x0061_eb40, topic_info::set_response_text(u32, u32)),
+        entry!(0x0061_eb60, topic_info::result_script(u32, u32) -> u32),
+        entry!(0x0061_f150, topic_info::add_topic_list(u32)),
+        entry!(0x0061_f170, topic_info::run_result(u32, u32, u32)),
     ]
 }
 
