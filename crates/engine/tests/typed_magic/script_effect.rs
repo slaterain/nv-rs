@@ -21,6 +21,13 @@ const SAVE_VERSION: u32 = 0x008d_f040;
 const SAVE_GAME_FLAG: u32 = 0x0047_c850;
 const ACTIVE_EFFECT_TARGET: u32 = 0x0059_bb30;
 
+// The ActiveEffect base constructor's inputs, in a page of their own.
+const SPELL_PTR: u32 = 0x0320_0000;
+const SPELL_VTABLE: u32 = 0x0320_0100;
+const SPELL_TYPE_FN: u32 = 0x0320_0200;
+const EFFECT_PTR: u32 = 0x0320_0300;
+const EFFECT_LIST: u32 = 0x0320_0400;
+
 fn quiet(e: &mut Engine, callees: &[u32]) {
     for &callee in callees {
         e.register(callee, |_, _| Ret::default());
@@ -31,6 +38,19 @@ fn quiet(e: &mut Engine, callees: &[u32]) {
 /// reference, the save object at 0x3000 with `version`, and every callee a stand-in.
 fn world(e: &mut Engine, _locals: bool, version: u32) {
     e.map(0x011d_e000, 0x1000);
+    // The base constructor: the spell's type slot, the effect item's numbers and list, and the
+    // sound handle.
+    e.map(0x0320_0000, 0x1000);
+    e.mem.set_u32(SPELL_PTR, SPELL_VTABLE);
+    e.mem.set_u32(SPELL_VTABLE + 0x18, SPELL_TYPE_FN);
+    e.register_double(SPELL_TYPE_FN, |_, _| 6u32.into_ret());
+    e.mem.set_u32(EFFECT_PTR + 0x1c, EFFECT_LIST);
+    e.register_double(0x0040_4390, |_, _| 25i32.into_ret());
+    e.register_double(0x0040_44d0, |_, _| 3i32.into_ret());
+    e.register_double(0x0041_a250, |_, _| Ret::default());
+    // The sound handle the destructor checks and destroys: always invalid.
+    e.register(0x00ad_8ce0, |_, _| 0u32.into_ret());
+    e.register(0x0048_3710, |_, _| Ret::default());
     e.set_global::<u32>(SAVE_GAME, 0x3000);
     e.register_double(SAVE_VERSION, move |_, _| version.into_ret());
     let vtable = e.mem.alloc(0x10);
@@ -54,9 +74,7 @@ fn world(e: &mut Engine, _locals: bool, version: u32) {
     quiet(
         e,
         &[
-            0x0080_3d30,
             0x0040_45e0,
-            0x0080_3ed0,
             0x0041_af70,
             0x0040_1030,
             0x0040_1000,
@@ -105,7 +123,12 @@ fn constructor_and_factory() {
         script::script_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[SPELL_PTR]),
+        Input::Of(&[EFFECT_PTR]),
+    ])
     .setup(|e, c| {
         world(e, false, 0x50);
         let this = e.mem.alloc(0x50);
@@ -117,7 +140,12 @@ fn constructor_and_factory() {
     for allocation in [true, false] {
         Diff::new(entry!(0x0082_7a40, script::script_make(u32, u32, u32) -> u32))
             .family(&magic::MAGIC)
-            .inputs(&[Input::Word, Input::Word, Input::Word])
+            .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+            .inputs(&[
+                Input::Word,
+                Input::Of(&[SPELL_PTR]),
+                Input::Of(&[EFFECT_PTR]),
+            ])
             .setup(move |e, c| {
                 world(e, false, 0x50);
                 if allocation {
@@ -161,6 +189,7 @@ fn destructor_and_deleting_destructor() {
 fn copy_constructs_a_copy_and_lets_it_take_the_data() {
     Diff::new(entry!(0x0082_7880, script::script_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[Input::Flag])
         .setup(|e, _c| {
             world(e, false, 0x50);
@@ -170,8 +199,8 @@ fn copy_constructs_a_copy_and_lets_it_take_the_data() {
             e.mem.set_u32(vtable + 0x44, 0x0ef3_0100);
             e.register(0x0ef3_0100, |_, _| Ret::default());
             e.mem.set_u32(this, vtable);
-            e.mem.set_u32(this + SPELL, 0x8);
-            e.mem.set_u32(this + EFFECT, 0xc);
+            e.mem.set_u32(this + SPELL, SPELL_PTR);
+            e.mem.set_u32(this + EFFECT, EFFECT_PTR);
             e.mem.set_u32(this + CASTER, 0x28);
             vec![this]
         })
