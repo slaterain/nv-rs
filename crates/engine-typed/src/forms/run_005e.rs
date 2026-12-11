@@ -745,7 +745,9 @@ pub fn idle_marker_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         e.call(OPERATOR_DELETE, &args![old]);
                     }
                     let count = u32::from(e.mem.u8(base.wrapping_add(0x35)));
-                    let size = count.checked_mul(4).unwrap_or(0xffff_ffff);
+                    // The same as the translation's `checked_mul(4).unwrap_or(u32::MAX)`: a u32
+                    // that overflows four times over answers its maximum either way.
+                    let size = count.saturating_mul(4);
                     let array = e.call(ALLOCATE, &args![size]).u32();
                     e.mem.set_u32(base.wrapping_add(0x38), array);
                     let bytes = u32::from(e.mem.u8(base.wrapping_add(0x35))) << 2;
