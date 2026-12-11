@@ -277,7 +277,10 @@ fn is_causing_damage_only_for_the_player_target() {
 
 #[test]
 fn update_damages_the_player() {
-    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
+    // Bits: 1 the reference is the player, 2 the sun damage is 2.5, 4 the reference is
+    // interior, 8 skip the next damage, 16 the pain timer is -1 (the pain reaction),
+    // 32 it is 1 (the equal restart).
+    let words: &'static [u32] = &[0, 1, 3, 7, 8, 19, 35, 39];
     Diff::new(entry!(0x0082_9bb0, sun::sun_update(Ptr, f32)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
@@ -292,6 +295,12 @@ fn update_damages_the_player() {
                 e.register(0x0057_5d10, |_, _| 1u32.into_ret());
             }
             e.mem.set_u8(w.this + SKIP, u8::from(c.word(0) & 8 != 0));
+            if c.word(0) & 16 != 0 {
+                e.set_global::<f32>(PAIN_TIMER, -1.0);
+            }
+            if c.word(0) & 32 != 0 {
+                e.set_global::<f32>(PAIN_TIMER, 1.0);
+            }
             let _ = w.reference;
             vec![w.this, c.f32(1).to_bits()]
         })

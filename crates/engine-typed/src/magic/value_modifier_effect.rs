@@ -3,8 +3,8 @@
 //! magnitude a setting without magnitude gets.
 //!
 //! **Native.** The `ActiveEffect` constructor and the setting's getters are calls by address; the
-//! effect item's setting getter (`00825c00`) is this family's ([`super::non_actor_magic`]). No
-//! floats beyond the store of 1.0.
+//! effect item's setting getter (`00825c00`) is the scene family's. No floats beyond the store
+//! of 1.0.
 
 use engine_core::prelude::*;
 

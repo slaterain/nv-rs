@@ -340,15 +340,33 @@ fn copy_and_factory() {
 
 #[test]
 fn start_places_the_summon_effect() {
-    let words: &'static [u32] = &[0, 1, 2, 3];
+    // Bits: 1 the target is set (the body runs), 2 the summoned creature is set, 4 cached.
+    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
     Diff::new(entry!(0x0082_87e0, summon::summon_start(Ptr)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
-        .setup(|e, _c| {
-            world(e);
+        .setup(|e, c| {
+            let (_, target) = world(e);
+            let word = c.word(0);
             let this = e.mem.alloc(0x74);
-            e.mem.set_u32(this + SUMMONED_CREATURE, 0x7000);
+            if word & 1 != 0 {
+                e.mem.set_u32(this + 0x24, target);
+            }
+            e.mem.set_u32(this + 0x8, 0x5100);
+            e.mem.set_u32(this + 0xc, 0x5200);
+            e.mem.set_u32(
+                this + SUMMONED_CREATURE,
+                if word & 2 != 0 { 0x7000 } else { 0 },
+            );
+            e.mem.set_u8(this + CACHED, u8::from(word & 4 != 0));
+            // The effect setting whose object the particle effect asks for a model.
+            let setting = e.mem.alloc(0x40);
+            let setting_vtable = e.mem.alloc(0x40);
+            e.mem.set_u32(setting_vtable + 0x14, MODEL_FN);
+            e.mem.set_u32(setting + 0x18, setting_vtable);
+            e.register_double(0x0082_5c00, move |_, _| setting.into_ret());
+            e.register(0x0068_9920, |_, _| Ret::default());
             vec![this]
         })
         .run()
@@ -357,17 +375,32 @@ fn start_places_the_summon_effect() {
 
 #[test]
 fn finish_kills_or_cleans_up_the_creature() {
-    let words: &'static [u32] = &[0, 1, 2, 3];
+    // Bits: 1 cached, 2 the creature's process word +0x28 is set (the cleanup branch),
+    // 4 its slot +0x22C answers true (no kill).
+    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
     Diff::new(entry!(0x0082_89e0, summon::summon_finish(Ptr)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
-            world(e);
+            let (_, target) = world(e);
+            let word = c.word(0);
             let this = e.mem.alloc(0x74);
-            e.mem.set_u32(this + SUMMONED_CREATURE, 0x7000);
-            e.mem.set_u8(this + CACHED, u8::from(c.word(0) & 1 != 0));
-            if c.word(0) & 2 != 0 {
+            e.mem.set_u32(this + 0x24, target);
+            e.mem.set_u32(this + 0x8, 0x5100);
+            let creature = e.mem.alloc(0x200);
+            let creature_vtable = e.mem.alloc(0x10);
+            e.mem.set_u32(creature_vtable + SLOT_22C, SLOT_22C_FN);
+            e.mem.set_u32(creature_vtable + SLOT_C4, SLOT_C4_FN);
+            e.mem.set_u32(creature, creature_vtable);
+            // The creature's process, whose word at +0x28 is what the finish reads.
+            let process = e.mem.alloc(0x40);
+            e.mem.set_u32(creature + 0x68, process);
+            e.mem
+                .set_u32(process + 0x28, if word & 2 != 0 { 0x1234 } else { 0 });
+            e.mem.set_u32(this + SUMMONED_CREATURE, creature);
+            e.mem.set_u8(this + CACHED, u8::from(word & 1 != 0));
+            if word & 4 != 0 {
                 e.register(SLOT_22C_FN, |_, _| 1u32.into_ret());
             }
             vec![this]
@@ -416,12 +449,33 @@ fn spots_and_scoring() {
     })
     .run()
     .assert_same();
+    // This build's 00828da0 answers 0, so with the family on the search returns before its
+    // loop. Run it without the family and double 00828da0 (three spots in a block) and
+    // 00828f00 (accepting the spot whose index is the case word; 9 accepts none), so the loop
+    // advances and the out point and the block's free are reached.
     Diff::new(entry!(0x0082_8cb0, summon::summon_find_spot(Ptr, u32, u32, u32) -> bool))
-        .family(&magic::MAGIC)
-        .inputs(&[])
-        .setup(|e, _| {
+        .inputs(&[Input::Of(&[1, 9])])
+        .goes_by_address(&[0x0082_8da0, 0x0082_8f00])
+        .setup(|e, c| {
             world(e);
-            vec![0x1000, 0x2000, 0x3000, 0x4000]
+            let accept = c.word(0);
+            e.register(0x00ec_6f20, |_, _| Ret::default());
+            e.register_double(0x0082_8da0, move |e, a| {
+                let block = e.mem.alloc(0x24);
+                for i in 0..3 {
+                    e.mem.set_u32(block + 0xc * i, i);
+                }
+                e.mem.set_u32(a[1], block);
+                3i32.into_ret()
+            });
+            e.register_double(0x0082_8f00, move |e, a| {
+                u32::from(e.mem.u32(a[2]) == accept).into_ret()
+            });
+            let this = e.mem.alloc(0x10);
+            let actor = e.mem.alloc(0x10);
+            let creature = e.mem.alloc(0x10);
+            let out = e.mem.alloc(0x10);
+            vec![this, actor, creature, out]
         })
         .run()
         .assert_same();
@@ -457,16 +511,43 @@ fn score_and_comparison() {
         .setup(setup)
         .run()
         .assert_same();
+    // The comparison's answers: -1 (the first scores more), 1 (the second does), 0 (equal)
+    // and -1 again when the scores are unordered (a NaN side factor). 00439ef0 copies the
+    // spot's first word into the score's out point and 00457990 answers it as the distance,
+    // so each score's distance factor follows its spot: 10 is below near, 90 beyond far.
     Diff::new(entry!(0x0082_8b20, summon::summon_compare_spots(u32, u32) -> i32))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
-        .inputs(&[])
-        .setup(|e, _| {
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
             world(e);
+            let word = c.word(0);
+            e.set_global::<f32>(0x0101_b2d0, 30.0);
+            e.set_global::<f32>(0x0101_3d84, 80.0);
+            e.set_global::<f64>(0x0101_1588, 1.0);
+            for helper in [0x004a_0c90, 0x004b_45b0, 0x004b_3ae0, 0x004a_0c10] {
+                e.register(helper, |_, _| Ret::default());
+            }
             let first = e.mem.alloc(0x10);
             let second = e.mem.alloc(0x10);
-            e.mem.set_f32(first, 10.0);
-            e.mem.set_f32(second, 90.0);
+            let (first_value, second_value) = match word {
+                1 => (90.0, 10.0),
+                2 => (10.0, 10.0),
+                _ => (10.0, 90.0),
+            };
+            e.mem.set_f32(first, first_value);
+            e.mem.set_f32(second, second_value);
+            e.register(0x0043_9ef0, |e, a| {
+                let value = e.mem.u32(a[0]);
+                e.mem.set_u32(a[1], value);
+                Ret::default()
+            });
+            e.register(0x0045_7990, |e, a| {
+                f64::from(f32::from_bits(e.mem.u32(a[0]))).into_ret()
+            });
+            if word == 3 {
+                e.register(0x0040_8820, |_, _| f64::NAN.into_ret());
+            }
             vec![first, second]
         })
         .run()

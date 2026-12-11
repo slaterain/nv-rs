@@ -240,29 +240,33 @@ fn modify_skips_without_actor_or_for_value_0x4d() {
 
 #[test]
 fn save_size_save_and_load_by_version() {
-    let setup = |e: &mut Engine, _c: &Case| {
-        let (this, _) = world(e, 0);
-        e.register(0x0080_2d90, |_, _| 0xfffeu32.into_ret());
-        e.register(0x0080_2db0, |_, _| Ret::default());
-        e.register(0x0080_2dd0, |_, _| Ret::default());
-        vec![this, 9]
-    };
-    Diff::new(entry!(0x0082_83a0, shield::shield_get_save_size(Ptr, u32) -> u16))
-        .family(&magic::MAGIC)
-        .inputs(&[])
-        .setup(setup)
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x0082_83f0, shield::shield_save_game(Ptr, u32)))
-        .family(&magic::MAGIC)
-        .inputs(&[])
-        .setup(setup)
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x0082_8430, shield::shield_load_game(Ptr, u32)))
-        .family(&magic::MAGIC)
-        .inputs(&[])
-        .setup(setup)
-        .run()
-        .assert_same();
+    // Both sides of the 0x6E check: below it nothing extra is saved, from it on it is.
+    for version in [0x6du32, 0x6e] {
+        let setup = move |e: &mut Engine, _c: &Case| {
+            let (this, _) = world(e, 0);
+            e.register_double(0x008d_f040, move |_, _| version.into_ret());
+            e.register(0x0080_2d90, |_, _| 0xfffeu32.into_ret());
+            e.register(0x0080_2db0, |_, _| Ret::default());
+            e.register(0x0080_2dd0, |_, _| Ret::default());
+            vec![this, 9]
+        };
+        Diff::new(entry!(0x0082_83a0, shield::shield_get_save_size(Ptr, u32) -> u16))
+            .family(&magic::MAGIC)
+            .inputs(&[])
+            .setup(setup)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x0082_83f0, shield::shield_save_game(Ptr, u32)))
+            .family(&magic::MAGIC)
+            .inputs(&[])
+            .setup(setup)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x0082_8430, shield::shield_load_game(Ptr, u32)))
+            .family(&magic::MAGIC)
+            .inputs(&[])
+            .setup(setup)
+            .run()
+            .assert_same();
+    }
 }

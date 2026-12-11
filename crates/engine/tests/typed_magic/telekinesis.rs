@@ -828,24 +828,54 @@ fn start_takes_the_interface_reference() {
 
 #[test]
 fn create_spring_with_and_without_an_object() {
-    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
+    // One bit per branch: 1 no reference, 2 no caster, 4 form type 0x1b, 8 no node,
+    // 16 no collision object, 32 the kind is 5, 64 the kind is 3, 128 0047c850 true,
+    // 256 a hit shader (its slot +0xc4 false: deleted), 512 that slot true (added).
+    let words: &'static [u32] = &[0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 768, 896, 928];
     Diff::new(entry!(0x0082_a6a0, tk::tk_create_spring(Ptr)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
             world(e);
+            let word = c.word(0);
             let this = effect(e);
-            e.mem
-                .set_u32(this + 0x28, if c.word(0) & 1 != 0 { 0x5100 } else { 0 });
-            if c.word(0) & 2 != 0 {
-                e.register(0x0040_1170, |_, _| 0x1bu32.into_ret());
+            if word & 1 != 0 {
+                e.mem.set_u32(this + REFERENCE, 0);
             }
-            if c.word(0) & 4 != 0 {
-                e.register(0x004b_5260, |_, _| 0u32.into_ret());
+            if word & 2 != 0 {
+                e.mem.set_u32(this + 0x28, 0);
             }
-            if c.word(0) & 8 != 0 {
-                e.register(0x0047_c850, |_, _| 1u32.into_ret());
+            e.register_double(0x0040_1170, move |_, _| {
+                (if word & 4 != 0 { 0x1b } else { 0x10 }).into_ret()
+            });
+            e.register_double(NODE_FN, move |_, _| {
+                (if word & 8 != 0 { 0 } else { 0x5300 }).into_ret()
+            });
+            e.register_double(0x004b_5260, move |_, _| {
+                (if word & 16 != 0 { 0 } else { 0x4800 }).into_ret()
+            });
+            // 0043b4f0 hands out a model word whose 0043b4d0 is 4 or 5: 4 passes on the
+            // first check, 5 only on the second, 3 on neither.
+            let kind = if word & 64 != 0 {
+                3
+            } else if word & 32 != 0 {
+                5
+            } else {
+                4
+            };
+            let kind_word = e.mem.alloc(4);
+            e.mem.set_u32(kind_word, kind);
+            e.register_double(0x0043_b4f0, move |_, _| kind_word.into_ret());
+            e.register_double(0x0047_c850, move |_, _| {
+                u32::from(word & 128 != 0).into_ret()
+            });
+            e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+            if word & 256 != 0 {
+                e.register(0x007d_f1d0, |_, _| 0x4600u32.into_ret());
+                e.register(0x0040_7820, |_, _| 0x4700u32.into_ret());
+                e.register(0x0081_f580, |_, a| a[0].into_ret());
+                e.register_double(HIT_C4_FN, move |_, _| u32::from(word & 512 != 0).into_ret());
             }
             vec![this]
         })
@@ -909,17 +939,20 @@ fn small_helpers() {
 
 #[test]
 fn update_follows_the_controls_and_the_countdown() {
-    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
+    // Bits: 1 the process type is 3, 2 the caster's and player's process words agree (both
+    // 0x1234), 4 control 4 is down, 8 control 6 is down, 16 the velocity starts at 10.
+    let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 31];
     Diff::new(entry!(0x0082_aad0, tk::tk_update(Ptr, f32)))
         .family(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words), Input::F32])
         .setup(|e, c| {
             world(e);
+            let word = c.word(0);
             let this = effect(e);
             let player: u32 = e.global(PLAYER);
             e.mem
-                .set_u32(player + 0x63c, if c.word(0) & 1 != 0 { 3 } else { 0 });
+                .set_u32(player + 0x63c, if word & 1 != 0 { 3 } else { 0 });
             e.mem.set_u32(this + REFERENCE, player + 0x100);
             // The word-18 chain reads grab+0x28: 004ae750 answers grab+0x10 and 009611e0
             // +0x18, so the grab object gets one there.
@@ -927,16 +960,30 @@ fn update_follows_the_controls_and_the_countdown() {
             e.mem.set_u32(grab + 0x28, 0x4600);
             e.mem.set_u32(player + 0x634, grab);
             // The caster's slot +0x2c answers the player, so the two process words agree
-            // and the process type (+0x63c) decides whether the effect is dispelled.
+            // when 004543c0 is the test's one answer, and the process type (+0x63c) decides
+            // whether the effect is dispelled.
             let caster = e.mem.alloc(0x40);
             let caster_vtable = e.mem.alloc(0x40);
             e.mem.set_u32(caster, caster_vtable);
             e.mem.set_u32(caster_vtable + 0x2c, ACTOR_SLOT_2C_FN);
             e.register(ACTOR_SLOT_2C_FN, |e, _| e.global::<u32>(PLAYER).into_ret());
             e.mem.set_u32(this + 0x28, caster);
-            if c.word(0) & 2 != 0 {
+            if word & 2 != 0 {
                 e.register(0x0045_43c0, |_, _| 0x1234u32.into_ret());
             }
+            // Controls 4 and 6 follow the case word, so every branch of the move velocity runs.
+            e.register_double(0x00a2_4660, move |_, a| {
+                let down = match a[1] {
+                    4 => word & 4 != 0,
+                    6 => word & 8 != 0,
+                    _ => false,
+                };
+                u32::from(down).into_ret()
+            });
+            e.mem.set_u32(
+                this + 0x54,
+                if word & 16 != 0 { 10.0f32.to_bits() } else { 0 },
+            );
             vec![this, c.f32(1).to_bits()]
         })
         .run()
