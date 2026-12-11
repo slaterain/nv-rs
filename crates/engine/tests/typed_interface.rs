@@ -5396,7 +5396,11 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
 /// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
-const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[("topic_search", 0x0061_a310)];
+const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
+    ("topic_search", 0x0061_a310),
+    // The IO wait fix installs the early-wake implementation by address.
+    ("io_tasks", 0x00c3_dfa0),
+];
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
 /// rows) clears the whole family's direct bit for the run, so every `typed_call!` of the family
