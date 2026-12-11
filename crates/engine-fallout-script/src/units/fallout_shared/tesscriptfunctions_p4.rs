@@ -3035,8 +3035,9 @@ pub fn fn_005cd650(e: &mut Engine, a: ScriptArgs) -> bool {
         let value = e.vcall(actor, 0x1e8, &args![]).u32();
         // The seam around this call (`0x5CD736`, ADR-0016): JIP LN NVSE's LockEquipment hook
         // re-equips differently when `TESNPC::ReEquipAll` runs for this command (its hook reads the
-        // return address `0x5CD73B`), so the call is marked (a guard). While the
-        // hook has no user: one load.
+        // return address `0x5CD73B`), so the call is marked (a guard). The seam keeps its `e.site`
+        // too, as the native body does. While the hook has no user: one load for the mark.
+        e.site(0x005c_d736, &args![form, actor, value, 1u32]);
         let mark = e.mark_caller(engine_core::extend::Hook::LockEquipment, 0x005c_d736);
         e.call(NPC_FN_00606540, &args![form, actor, value, 1u32]);
         drop(mark);

@@ -10,7 +10,9 @@
 //!
 //! **Calls.** Every callee is reached through its address (`e.call`), as the translations do;
 //! callees that are already native go through `typed_call!` with their family. The extenders'
-//! seams of this range are none: no `e.site`, `jip_patches` or `hook_users` check is dropped.
+//! seams of this range: JIP LN NVSE's LockEquipment at `005cd736` (kept with `e.site` and the
+//! caller mark, `c::fn_005cd650`); no other `e.site`, `jip_patches` or `hook_users` check is
+//! dropped.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;

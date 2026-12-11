@@ -2154,7 +2154,7 @@ fn c4_held(e: &mut Engine, value: u32, inner: u32, idle: u32) -> u32 {
 #[test]
 fn script_commands_p4_pick_idle() {
     // word 0: the animation's done-playing byte (1 done, 0 a special idle playing)
-    // word 1: what +0x128 holds (0 nothing, 1 the idle, 2 another idle)
+    // word 1: what +0x128 holds (0 nothing, 1 the idle, 2 another idle, 3 the idle to play)
     // word 2: what +0x124 holds (0 nothing, 1 value 2, 2 value 3 no inner, 3 value 3
     //         inner +0x24 set, 4 value 3 inner +0x24 clear)
     // word 3: echo, word 4: thisObj (0 none, 1 actor, 2 no actor, 3 actor without process)
@@ -2171,7 +2171,7 @@ fn script_commands_p4_pick_idle() {
     ])
     .inputs(&[
         Input::Of(&[1, 0]),
-        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Flag,
         Input::Of(&[0, 1, 2, 3]),
@@ -2188,6 +2188,11 @@ fn script_commands_p4_pick_idle() {
             }
             2 => {
                 let held = c4_held(e, 0, 0, 0x9999);
+                e.mem.set_u32(animation + 0x128, held);
+            }
+            3 => {
+                // The idle already held: `start_idle` returns before anything else.
+                let held = c4_held(e, 0, 0, scene.idle);
                 e.mem.set_u32(animation + 0x128, held);
             }
             _ => {}
@@ -3112,23 +3117,24 @@ fn c4_move_target(e: &mut Engine, loaded: bool, world: bool) -> u32 {
 fn script_commands_p4_move_base() {
     // 0: a plain reference in a loaded cell; 1: the target's cell not loaded, the reference's
     // flag set; 2: an actor with a process; 3: an actor without a process; 4: the player;
-    // 5: the player whose slot 0x22c says stop.
+    // 5: the player whose slot 0x22c says stop; 6: the player into an interior cell;
+    // 7: a reference with a loaded own cell, a controller and its flag set.
     Diff::new(entry!(
         0x005c_cb20,
         commands::c::script_move_to_function_base(Ptr<_>, Ptr<_>, f32, f32, f32) -> ()
     ))
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520])
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, case| {
         let player = c4_move_world(e);
         let scenario = case.word(0);
         let loaded = scenario != 1;
-        let target = c4_move_target(e, loaded, scenario != 1);
+        let target = c4_move_target(e, loaded, scenario != 1 && scenario != 6);
         let reference = match scenario {
             2 | 3 => c4_movable(e, true, false),
-            4 | 5 => player,
-            _ => c4_movable(e, false, scenario == 1),
+            4 | 5 | 6 => player,
+            _ => c4_movable(e, false, scenario == 1 || scenario == 7),
         };
         if scenario == 1 {
             e.set_global(0x0101_6970, 0x7f7f_ffffu32);
@@ -3140,6 +3146,19 @@ fn script_commands_p4_move_base() {
         }
         if scenario == 5 {
             e.mem.set_u32(player + 0xe0, 1);
+        }
+        if scenario == 6 {
+            // An interior cell: the request names the cell, not a world space.
+            let cell = e.mem.u32(target + 0x40);
+            e.mem.set_u8(cell + 1, 1);
+        }
+        if scenario == 7 {
+            // A loaded own cell (the reference's slot 0x1c4 is asked) and a controller.
+            let own_cell = e.mem.alloc(8);
+            e.mem.set_u8(own_cell, 1);
+            e.mem.set_u32(reference + 0x40, own_cell);
+            let controller = e.mem.alloc(0x100);
+            e.mem.set_u32(reference + 0xf4, controller);
         }
         vec![
             reference,
@@ -3160,7 +3179,13 @@ fn script_commands_p4_move_to_commands() {
     )
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520, 0x0084_e3a0])
-    .inputs(&[Input::Of(&[0, 2, 1]), Input::Flag, Input::Flag])
+    .inputs(&[
+        Input::Of(&[0, 2, 1]),
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
     .setup(|e, case| {
         c4_move_world(e);
         c4_accept(e, &[0x0045_37b0, 0x0087_a8b0, 0x008f_e9e0]);
@@ -3174,7 +3199,10 @@ fn script_commands_p4_move_to_commands() {
         e.register(0x0093_1850, |e, a| e.mem.u32(a[0] + 0xe8).into_ret());
         e.mem.set_u32(0x011c_3f2c, 0x4444);
         let script_form = c4_object(e, 0x100, &[(0x130, V_FIELD_E0)]);
-        e.mem.set_u32(script_form + 0xc, 0x66);
+        e.mem.set_u32(
+            script_form + 0xc,
+            if case.word(4) != 0 { 0x77 } else { 0x66 },
+        );
         e.mem.set_u32(script_form + 0xe0, 0x7001);
         let target = c4_move_target(e, true, true);
         let mut reference = c4_movable(e, false, false);
@@ -3184,6 +3212,14 @@ fn script_commands_p4_move_to_commands() {
             let process = c4_object(e, 0x100, &[(0x4bc, V_FIELD_E0), (0x28, V_B), (0x24, V_C)]);
             e.mem.set_u32(reference + 0xf0, process);
             e.mem.set_u32(process + 0xe0, 0);
+        }
+        if case.word(3) != 0 {
+            // A reference that cannot be moved: the message, the form ID check and the report.
+            e.mem.set_u8(reference + 0xfa, 1);
+            e.mem.set_u32(reference + 0xc, 0x55);
+            e.mem.set_u32(reference + 0xe0, 0x7002);
+            e.mem.set_u32(e.mem.u32(reference) + 0x130, V_FIELD_E0);
+            c4_set_echo(e, true);
         }
         c4_parse(
             e,
@@ -3208,7 +3244,13 @@ fn script_commands_p4_move_to_fade() {
     Diff::new(entry!(0x005c_d0e0, commands::c::fn_005cd0e0(commands::ScriptArgs) -> bool))
         .family(&scripts::SCRIPTS)
         .goes_by_address(&[0x008d_8520, 0x0084_e3a0])
-        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+        .inputs(&[
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+            Input::Flag,
+        ])
         .setup(|e, case| {
             c4_move_world(e);
             c4_accept(e, &[0x0045_37b0, 0x0087_a8b0, 0x008f_e9e0]);
@@ -3220,13 +3262,24 @@ fn script_commands_p4_move_to_fade() {
             e.register(0x0093_1850, |e, a| e.mem.u32(a[0] + 0xe8).into_ret());
             e.mem.set_u32(0x011c_3ea4 + 4, case.word(0));
             let script_form = c4_object(e, 0x100, &[(0x130, V_FIELD_E0)]);
-            e.mem.set_u32(script_form + 0xc, 0x66);
+            e.mem.set_u32(
+                script_form + 0xc,
+                if case.word(4) != 0 { 0x77 } else { 0x66 },
+            );
             let target = c4_move_target(e, true, true);
             let reference = c4_movable(e, case.word(1) != 0, false);
             if case.word(1) != 0 {
                 let process = c4_object(e, 0x100, &[(0x4bc, V_FIELD_E0), (0x28, V_B), (0x24, V_C)]);
                 e.mem.set_u32(reference + 0xf0, process);
                 e.mem.set_u32(reference + 0xe8, case.word(2));
+            }
+            if case.word(3) != 0 {
+                // A reference that cannot be moved: the message, the form ID check and the report.
+                e.mem.set_u8(reference + 0xfa, 1);
+                e.mem.set_u32(reference + 0xc, 0x55);
+                e.mem.set_u32(reference + 0xe0, 0x7002);
+                e.mem.set_u32(e.mem.u32(reference) + 0x130, V_FIELD_E0);
+                c4_set_echo(e, true);
             }
             c4_parse(
                 e,
@@ -3289,7 +3342,7 @@ fn script_commands_p4_move_to_quest_target() {
 #[test]
 fn script_commands_p4_process_and_crime() {
     Diff::new(entry!(0x005c_c240, commands::c::fn_005cc240(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 1]), Input::Flag])
+        .inputs(&[Input::Of(&[0, 1, 9]), Input::Flag])
         .setup(|e, case| {
             e.map(0x011e_0000, 0x1000);
             e.register(0x0097_2600, |_, a| (a[1] == 9).into_ret());
@@ -3311,7 +3364,7 @@ fn script_commands_p4_process_and_crime() {
     Diff::new(
         entry!(0x005c_c2f0, commands::c::script_get_crime_function(commands::ScriptArgs) -> bool),
     )
-    .inputs(&[Input::Of(&[0, 1]), Input::Flag, Input::Flag])
+    .inputs(&[Input::Of(&[0, 1, 5]), Input::Flag, Input::Flag])
     .setup(|e, case| {
         e.register(0x005a_0f90, |_, a| (a[1] == 5).into_ret());
         c4_parse(e, case.word(1) != 0, &[case.word(0), 6]);
@@ -3462,6 +3515,16 @@ fn script_commands_p4_worn_items() {
             e.mem.set_u32(actor + 0xe0, 0x0ccc);
             e.mem.set_u8(actor + 0xfc, case.word(0) as u8);
             e.mem.set_u8(actor + 0xfd, case.word(1) as u8);
+            // The seam around the worn items' renewal (JIP LN NVSE's LockEquipment): a handler
+            // records the words it is given, so both bodies must call it.
+            e.register(0x00ff_4000, |_, _| Ret::default());
+            e.on_site(
+                engine_core::extend::SiteSlot::new(engine_core::extend::Owner::Jip, 0x005c_d736),
+                |e, a| {
+                    e.call(0x00ff_4000, a);
+                    None
+                },
+            );
             c4_parse(e, case.word(2) != 0, &[9]);
             c4_args(e, actor)
         })

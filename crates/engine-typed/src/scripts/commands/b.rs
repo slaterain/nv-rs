@@ -1,4 +1,4 @@
-//! The second batch of `tesscriptfunctions_p4`: `005ca540` to `005cb8e0` (the controls commands
+//! The second batch of `tesscriptfunctions_p4`: `005cad20` to `005cb8e0` (the controls commands
 //! and condition twins, the idle commands and `ShowQuestTargets`), typed from the translation.
 
 use super::{
