@@ -287,6 +287,17 @@ pub fn category_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Pt
     this
 }
 
+// Typed from 005a7d10
+/// `TESRecipe`'s scalar deleting destructor: the destructor body `005a7d40`, then the block
+/// freed through `00401030` when bit 0 of `flags` is set. Answers `this`.
+pub fn recipe_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x005a_7d40, recipe_destruct(e, this));
+    if flags & 1 != 0 {
+        e.call(0x0040_1030, &args![this]);
+    }
+    this
+}
+
 // Typed from 005a7d40
 /// `TESRecipe`'s destructor body: the vtables back, the recipe cleared (`005a80a0`), the lists
 /// at +0x4C, +0x44 and +0x3C destroyed, the conditions at +0x34, the full name at +0x18 and the
@@ -372,6 +383,28 @@ pub fn category_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
         }
     }
     true
+}
+
+// Typed from 005a7a90
+/// `TESRecipeCategory`'s record writer: `StartForm`, the full name at +0x18 saved, the flag
+/// byte at +0x24 as one `__SaveData` byte (swapped by `00483710` before and after when
+/// `00401500` answers true), then `CloseForm`.
+pub fn category_save(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    typed_call!(FAMILY, 0x0048_55a0, tesform::start_form(e, base));
+    e.call(0x0048_7010, &args![base + 0x18]);
+    if e.mem.u8(BIG_ENDIAN) != 0 {
+        e.call(0x0048_3710, &args![base + 0x24]);
+    }
+    typed_call!(
+        FAMILY,
+        0x0048_5e20,
+        tesform::save_data_chunk(e, base, base + 0x24, 1u32)
+    );
+    if e.mem.u8(BIG_ENDIAN) != 0 {
+        e.call(0x0048_3710, &args![base + 0x24]);
+    }
+    typed_call!(FAMILY, 0x0048_5680, tesform::close_form(e, base));
 }
 
 // Typed from 005a7be0

@@ -80,6 +80,18 @@
 //! - [`package_flags`]: a package's flag accessors (the unit after `TESPackage`'s): the getters and
 //!   setters of the bits of its flags and behaviour flags, their copy from another package, and the
 //!   package type's entry in the table at `0119bcb0`.
+//! - [`caravan`]: the caravan forms (`run_0059a370`, `run_0059bd50`): `TESCaravanCard`'s
+//!   constructor, destructor, deleting destructor and member passes, and `TESCaravanDeck`'s copy,
+//!   compare and list handling.
+//! - [`globals`]: `TESGlobal`'s unit (`run_005a6150`): the constructor, destructors, record reader
+//!   and writer, copy and compare, editor id setter, the condition functions that read the
+//!   player's lists, and the plain member reads.
+//! - [`load_screen`]: the load screen type and recipe classes (`run_005a7110`, `run_005a7400`):
+//!   their constructors, destructors, deleting destructors, record readers and writers, copy and
+//!   compare, and the load screen data's word swap.
+//! - [`media`]: the media classes (`run_00595310`, `run_005963d0`, `run_00599550`):
+//!   `MediaLocationController`, `MediaSet` and `TESAmmoEffect` with their record functions, copy,
+//!   compare and per-frame runs.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -844,11 +856,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005a_7870, load_screen::category_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x005a_78a0, load_screen::category_destruct(Ptr)),
         entry!(0x005a_7910, load_screen::category_load(Ptr, Ptr) -> bool),
+        entry!(0x005a_7a90, load_screen::category_save(Ptr)),
         entry!(0x005a_7b00, load_screen::category_copy(Ptr, u32)),
         entry!(0x005a_7b60, load_screen::category_compare(Ptr, u32) -> bool),
         entry!(0x005a_7be0, load_screen::recipe_entry_construct(Ptr) -> Ptr),
         entry!(0x005a_7c00, load_screen::words_differ(Ptr, u32) -> bool),
         entry!(0x005a_7c50, load_screen::recipe_construct(Ptr) -> Ptr),
+        entry!(0x005a_7d10, load_screen::recipe_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x005a_7d40, load_screen::recipe_destruct(Ptr)),
         entry!(0x005a_6150, globals::flag_2(Ptr) -> u32),
         entry!(0x005a_6260, globals::player_list(Ptr) -> u32),

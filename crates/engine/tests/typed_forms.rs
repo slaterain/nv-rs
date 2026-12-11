@@ -14549,6 +14549,11 @@ fn caravan_deck_copy() {
             e.mem.set_u32(source + 0x40, head);
             e.register(0x00ec_43fb, |_, a| ret(a[0]));
             e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x40)));
+            // The insert fills the emptied list, so the next item takes the add branch.
+            e.register(0x0072_6c60, |e, a| {
+                e.mem.set_u32(a[0], e.mem.u32(a[1]));
+                Ret::default()
+            });
             e.register(0x005a_e3d0, |_, _| Ret::default());
             e.register(0x0040_1170, |_, _| ret(0x99));
             e.register(0x004f_15a0, |_, _| Ret::default());
@@ -14766,7 +14771,7 @@ fn globals_count_steps() {
         e.mem.set_u32(player + 0x610, node);
         let result = e.mem.alloc(8);
         e.mem.set_f64(result, 9.0);
-        vec![if case.word(0) != 0 { form } else { 0 }, form, 0, result]
+        vec![0, if case.word(0) != 0 { form } else { 0 }, 0, result]
     })
     .run()
     .assert_same();
@@ -15045,7 +15050,6 @@ fn media_controller_construct() {
             media_globals(e);
             e.mem.set_u8(0x011c_54b8, 1);
             e.register(0x0040_2d00, |_, _| Ret::default());
-            e.register(0x0096_a2d0, |_, _| Ret::default());
             e.register(0x004f_15a0, |_, _| Ret::default());
             e.register(0x0047_0470, |_, _| Ret::default());
             vec![e.mem.alloc(0xb8)]
@@ -15089,12 +15093,14 @@ fn media_controller_update() {
             Input::Of(&[0, 1]),
             Input::Flag,
             Input::Flag,
+            Input::Of(&[0, 1, 2, 3]),
         ])
         .setup(|e, case| {
             media_runtime(e);
             let this = e.mem.alloc(0xb8);
             let b = this;
-            let player = e.mem.alloc(0xd50);
+            let mode = case.word(5);
+            let player = if mode == 1 { 0 } else { e.mem.alloc(0xd50) };
             e.mem.set_u32(MEDIA_PLAYER, player);
             let owner = e.mem.alloc(0x80);
             e.mem.set_u32(MEDIA_OWNER, owner);
@@ -15103,7 +15109,9 @@ fn media_controller_update() {
             let mut slots = vec![0u32; 0x1f4 / 4 + 1];
             slots[0x1f4 / 4] = position_fn;
             e.put_vtable(vtable, &slots);
-            e.mem.set_u32(player, vtable);
+            if player != 0 {
+                e.mem.set_u32(player, vtable);
+            }
             let near = e.mem.alloc(0x40);
             e.mem.set_u32(near, vtable);
             let near_point = e.mem.alloc(12);
@@ -15156,7 +15164,9 @@ fn media_controller_update() {
             let list = e.mem.alloc(8);
             e.mem.set_u32(list, first);
             e.mem.set_u32(list + 4, node2);
-            e.mem.set_u32(player + 0xd48, list);
+            if player != 0 {
+                e.mem.set_u32(player + 0xd48, list);
+            }
             let faction = e.mem.alloc(4);
             e.mem.set_u32(b + 0x60, faction);
             e.mem.set_u32(b + 0x44, case.word(0));
@@ -15166,6 +15176,19 @@ fn media_controller_update() {
             let pick = e.mem.alloc(0x40);
             e.mem.set_u32(b + 0x50, pick);
             e.mem.set_u32(MEDIA_LAST, b);
+            // A time after `now`: the ratio check's early return. The JIP fixes bit makes the
+            // reaction go through the G110 site at 005956bc.
+            e.mem.set_u32(b + 0x24, if mode == 2 { 6000 } else { 0 });
+            if mode == 3 {
+                e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+                e.on_site(
+                    engine_core::extend::SiteSlot::new(
+                        engine_core::extend::Owner::Jip,
+                        0x0059_56bc,
+                    ),
+                    |_, _| Some(2),
+                );
+            }
             vec![this, 1]
         })
         .run()
@@ -15384,6 +15407,20 @@ fn media_media_matches() {
             e.mem.set_u32(this + 0x6c, case.word(0));
             e.mem.set_u32(this + 0x80, case.word(1));
             e.mem.set_u32(this + 0x84, case.word(1) + 16);
+            // The levels are read on the target, through its +0xC object: a dirty +0x118 bit
+            // there refreshes the cache. `this` has its own dirty bit and a different +0xC
+            // object, so reading the levels on `this` would clear the wrong bit and cache
+            // the wrong floats.
+            let wrong = e.mem.alloc(0x60);
+            e.mem.set_u8(wrong + 0x50, 1);
+            e.mem.set_u32(this + 0xc, wrong);
+            e.mem.set_u32(this + 0x118, 0xf00);
+            let source = e.mem.alloc(0x60);
+            for i in 0..4 {
+                e.mem.set_u8(source + 0x50 + i, 6 * (i as u8 + 1));
+            }
+            e.mem.set_u32(target + 0xc, source);
+            e.mem.set_u32(target + 0x118, 0xf00);
             for i in 0..4 {
                 e.set_global(MEDIA_CACHED + 4 * i, [1.0f32, 2.0, 3.0, 4.0][i as usize]);
             }
@@ -15395,6 +15432,54 @@ fn media_media_matches() {
         })
         .run()
         .assert_same();
+}
+
+#[test]
+fn media_matches_reads_the_targets_levels() {
+    let mut e = Engine::new();
+    world(&mut e);
+    media_globals(&mut e);
+    let owner = e.mem.alloc(0x80);
+    e.mem.set_u32(MEDIA_OWNER, owner);
+    let this = e.mem.alloc(0x120);
+    let target = e.mem.alloc(0x120);
+    e.mem.set_u32(owner + 0x68, target);
+    e.mem.set_u32(this + 0x6c, 0x40);
+    let wrong = e.mem.alloc(0x60);
+    e.mem.set_u8(wrong + 0x50, 1);
+    e.mem.set_u32(this + 0xc, wrong);
+    e.mem.set_u32(this + 0x118, 0xf00);
+    let source = e.mem.alloc(0x60);
+    for i in 0..4 {
+        e.mem.set_u8(source + 0x50 + i, 6 * (i as u8 + 1));
+    }
+    e.mem.set_u32(target + 0xc, source);
+    e.mem.set_u32(target + 0x118, 0xf00);
+    for i in 0..4 {
+        e.set_global(MEDIA_CACHED + 4 * i, 0.0f32);
+    }
+    e.register(0x0096_6a20, |_, _| Ret {
+        st0: 2.0,
+        ..Ret::default()
+    });
+    assert!(media::media_matches(&mut e, Ptr::new(this)));
+    for i in 0..4 {
+        assert_eq!(
+            e.global::<f32>(MEDIA_CACHED + 4 * i),
+            i as f32 + 1.0,
+            "the cache is refreshed from the target's object"
+        );
+    }
+    assert_eq!(
+        e.mem.u32(target + 0x118),
+        0,
+        "the target's dirty bits are cleared"
+    );
+    assert_eq!(
+        e.mem.u32(this + 0x118),
+        0xf00,
+        "this object's bits are untouched"
+    );
 }
 
 #[test]
@@ -15791,6 +15876,8 @@ fn media_music_type_run() {
             Input::Of(&[5000, 100]),
             Input::Flag,
             Input::Of(&[0, 1]),
+            Input::Of(&[0, 2000]),
+            Input::Flag,
         ])
         .setup(|e, case| {
             media_runtime(e);
@@ -15815,7 +15902,10 @@ fn media_music_type_run() {
             // Level 0.525: above 0x74's threshold (0.52), below 0x84's (0.53).
             e.mem.set_u32(location + 0x3c, 0.00525f32.to_bits());
             e.mem.set_u8(location + 0x37, case.word(3) as u8);
-            vec![m, case.word(1), case.word(2), location]
+            // The restart block's state: 1 makes it answer false after the fade.
+            e.mem
+                .set_u32(location + 0x6c, if case.word(5) != 0 { 0x10 } else { 0 });
+            vec![m, case.word(4), case.word(2), location]
         })
         .run()
         .assert_same();
@@ -15860,17 +15950,27 @@ fn media_kind_2_run() {
     Diff::new(entry!(0x0059_8060, media::kind_2_run(Ptr, u32, u8, u32) -> bool))
         .forms()
         .translation_calls_plainly(&[0x0059_8000, 0x0059_8040])
-        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[100, 5000]), Input::Flag])
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[100, 5000]),
+            Input::Flag,
+            Input::Flag,
+        ])
         .setup(|e, case| {
             media_runtime(e);
             let m = media_set_object(e);
             e.mem.set_u32(m + 0x2c, case.word(1));
             e.mem.set_u8(m + 0x31, case.word(0) as u8);
+            e.mem.set_u8(m + 0x32, 1);
             e.mem.set_u8(m + 0x34, case.word(0) as u8);
             e.mem.set_u32(MEDIA_NEXT, 1);
             e.mem.set_u32(MEDIA_SET_TIME, 10);
             let location = e.mem.alloc(0x80);
-            e.mem.set_u32(location + 0x3c, 50.0f32.to_bits());
+            // 250.0 is not low (the fade-out else-if), 50.0 is.
+            e.mem.set_u32(
+                location + 0x3c,
+                if case.word(3) != 0 { 250.0f32 } else { 50.0 }.to_bits(),
+            );
             vec![m, case.word(1), case.word(2), location]
         })
         .run()
@@ -15887,6 +15987,10 @@ fn media_run_kind_0() {
             let m = media_set_object(e);
             e.mem.set_u8(m + 0x30, case.word(0) as u8);
             e.mem.set_u32(MEDIA_SET_TIME, case.word(1));
+            // With the flag set the channel is not playing (the start block), without it it
+            // plays (the fade block).
+            let playing = u32::from(case.word(2) == 0);
+            e.register_double(0x0083_0750, move |_, _| ret(playing));
             vec![m, case.word(2), case.word(1), 4]
         })
         .run()
@@ -15897,19 +16001,27 @@ fn media_run_kind_0() {
 fn media_kind_3_run() {
     Diff::new(entry!(0x0059_8890, media::kind_3_run(Ptr, u32) -> bool))
         .forms()
-        .inputs(&[Input::Of(&[100, 5000]), Input::Of(&[0, 5])])
+        .inputs(&[Input::Of(&[5, 10]), Input::Of(&[0, 20]), Input::Flag])
         .setup(|e, case| {
             media_runtime(e);
             let m = media_set_object(e);
             e.mem.set_u32(MEDIA_SET_TIME, case.word(0));
             let owner = e.mem.alloc(0x80);
             e.mem.set_u32(MEDIA_OWNER, owner);
+            // A time above the set time runs the body; the object's level 3 either passes
+            // 00966a20's 2.0 (the +0xBC sound) or not (the +0xC0 one).
             if case.word(1) != 0 {
                 let object = e.mem.alloc(0x120);
                 e.mem.set_u32(owner + 0x68, object);
             }
-            e.mem.set_u32(m + 0xbc, 0x1234);
-            e.mem.set_u32(m + 0xc0, 0x5678);
+            e.set_global(MEDIA_CACHED, 1.0f32);
+            e.set_global(
+                MEDIA_CACHED + 12,
+                if case.word(2) != 0 { 3.0f32 } else { 1.0 },
+            );
+            let sound = form(e, 0x20, 0, 3);
+            e.mem.set_u32(m + 0xbc, sound);
+            e.mem.set_u32(m + 0xc0, sound);
             vec![m, case.word(1)]
         })
         .run()
@@ -16212,12 +16324,15 @@ fn media_ammo_effect_copy_and_compare() {
             .assert_same();
         Diff::new(entry!(0x0059_9fc0, media::ammo_effect_compare(Ptr, u32) -> bool))
             .forms()
-            .inputs(&[Input::Of(&[0, 1])])
+            .inputs(&[Input::Of(&[0, 1]), Input::Flag])
             .ignore_calls(&[0x0047_c050])
             .setup(move |e, case| {
                 world(e);
                 let this = form(e, 0x20, 0, 1);
                 let source = form(e, 0x20, 0, 2);
+                if case.word(1) != 0 {
+                    e.mem.set_u32(source + 0x24, 1);
+                }
                 give_casts(
                     e,
                     source,
@@ -16239,29 +16354,43 @@ fn media_ammo_effects_apply() {
         .family(&FORMS)
         .family(&leaf::LEAVES)
         .goes_by_address(&[0x0040_1000])
-        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::F32])
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Flag, Input::F32])
         .setup(|e, case| {
             world(e);
-            let allocator = e.mem.alloc(0x100);
-            e.mem.set_u32(NEW_FAILS, u32::from(case.word(1) == 0));
-            e.register_double(ALLOCATE, move |e, a| {
-                ret(if e.mem.u32(NEW_FAILS) != 0 {
-                    0
-                } else {
-                    allocator + a[1]
-                })
+            let kind = case.word(0);
+            let failed = case.word(2) != 0;
+            e.register_double(0x0040_1000, move |_, _| {
+                ret(if failed { 0 } else { 0x5000 })
             });
-            e.register(0x0040_1000, |_, _| ret(0x5000));
-            let list = if case.word(1) == 0 {
+            // The copy list: node i is at copy_nodes + 4i, its item there and its next word
+            // the next item, as 0096a2d0 and the two inserts leave it.
+            let copy_nodes = e.mem.alloc(0x40);
+            e.register_double(0x0096_a2d0, move |_, _| ret(copy_nodes));
+            let add = move |e: &mut Engine, a: &[u32]| {
+                if a[0] == 0 {
+                    return Ret::default();
+                }
+                let mut at = a[0];
+                while e.mem.u32(at + 4) != 0 {
+                    at += 4;
+                }
+                e.mem.set_u32(at, e.mem.u32(a[1]));
+                Ret::default()
+            };
+            e.register_double(0x005a_e3d0, add.clone());
+            e.register_double(0x0090_5820, add);
+            // The effects: a TESAmmoEffect's data at +0x24 (type), +0x28 (operation) and
+            // +0x2C (amount). Five match `kind` with operations 0..3, one has another type.
+            let list = if case.word(1) != 0 {
                 0
             } else {
-                // Effect entries: type, operation, amount.
                 let mut next = 0;
-                for i in 0..3u32 {
-                    let effect = e.mem.alloc(0xc);
-                    e.mem.set_u32(effect, (i + case.word(0)) % 3);
-                    e.mem.set_u32(effect + 4, (i + case.word(0)) % 4);
-                    e.mem.set_f32(effect + 8, 1.0 + i as f32);
+                for i in 0..6u32 {
+                    let effect = e.mem.alloc(0x30);
+                    let effect_kind = if i == 5 { (kind + 1) % 3 } else { kind };
+                    e.mem.set_u32(effect + 0x24, effect_kind);
+                    e.mem.set_u32(effect + 0x28, i % 4);
+                    e.mem.set_f32(effect + 0x2c, 1.0 + i as f32);
                     let node = e.mem.alloc(8);
                     e.mem.set_u32(node, effect);
                     e.mem.set_u32(node + 4, next);
@@ -16269,17 +16398,13 @@ fn media_ammo_effects_apply() {
                 }
                 next
             };
-            let copy_nodes = e.mem.alloc(0x40);
-            e.register_double(0x0096_a2d0, move |_, _| ret(copy_nodes));
-            e.register_double(0x005a_e3d0, |_, _| Ret::default());
-            e.register_double(0x0090_5820, |_, _| Ret::default());
             e.register_double(0x0075_9450, |e, a| Ret {
-                st0: f64::from(e.mem.f32(a[0] + 8)),
+                st0: f64::from(e.mem.f32(a[0] + 0x2c)),
                 ..Ret::default()
             });
-            e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0])));
+            e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
             e.register(0x0047_02f0, |_, _| Ret::default());
-            vec![case.word(0), list, case.f32(2).to_bits()]
+            vec![kind, list, case.f32(3).to_bits()]
         })
         .run()
         .assert_same();
@@ -16393,8 +16518,16 @@ fn ls_swap_and_save() {
         .forms()
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
-            e.register(0x0040_1080, |_, _| Ret::default());
-            vec![e.mem.alloc(0x58)]
+            e.register(0x0040_1080, |e, a| {
+                let word = e.mem.u32(a[0]);
+                e.mem.set_u32(a[0], word.swap_bytes());
+                Ret::default()
+            });
+            let data = e.mem.alloc(0x58);
+            for i in 0..0x58 / 4 {
+                e.mem.set_u32(data + 4 * i, 0x0102_0304 + i);
+            }
+            vec![data]
         })
         .run()
         .assert_same();
@@ -16439,7 +16572,7 @@ fn ls_copy_and_compare() {
     Diff::new(entry!(0x005a_76f0, load_screen::load_screen_compare(Ptr, u32) -> bool))
         .family(&FORMS)
         .ignore_calls(&[0x0047_c050])
-        .inputs(&[Input::Flag])
+        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             world(e);
             let this = form(e, 0x20, 0, 1);
@@ -16451,9 +16584,13 @@ fn ls_copy_and_compare() {
                 &[(0x0118_6110, if case.word(0) != 0 { 0 } else { source })],
             );
             e.register(0x0050_0940, |_, a| ret(a[0] + 0x18));
-            e.register_double(0x00ec_4835, |_, _| ret(0));
+            // The data compare either differs (word 1) or agrees; the components compare
+            // either differs (word 2) or agrees.
+            let data = case.word(1);
+            let components = case.word(2);
+            e.register_double(0x00ec_4835, move |_, _| ret(data));
             e.register_double(0x0047_c070, |_, _| Ret::default());
-            e.register_double(0x0047_c670, |_, _| ret(0));
+            e.register_double(0x0047_c670, move |_, _| ret(components));
             vec![this, source]
         })
         .run()
@@ -16561,6 +16698,41 @@ fn ls_recipe_construct_destruct() {
         })
         .run()
         .assert_same();
+    Diff::new(entry!(
+        0x005a_7d10,
+        load_screen::recipe_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .ignore_calls(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x005a_80a0, |_, _| Ret::default());
+        e.register(0x0046_ffb0, |_, _| Ret::default());
+        e.register(0x0059_1300, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ls_category_save() {
+    Diff::new(entry!(0x005a_7a90, load_screen::category_save(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1]), Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            let this = form(e, 0x20, 0, 1);
+            e.mem.set_u8(this + 0x24, case.word(0) as u8);
+            e.mem.set_u8(0x011c_54ba, case.word(1) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -16600,6 +16772,11 @@ fn ls_category_load_save_copy_compare() {
             e.register(0x0000_10e0, |_, _| Ret::default());
             let file = file(e, false);
             e.mem.set_u32(file + 0x25c, 8);
+            // The DATA byte is swapped: the file says so, and 00401680 (the translation's
+            // one-line check) says the same.
+            e.mem.set_u8(file + 0x299, 1);
+            e.register(0x0040_1680, |_, _| ret(1));
+            e.register(0x0048_3710, |_, _| Ret::default());
             vec![this, file]
         })
         .run()

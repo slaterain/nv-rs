@@ -383,16 +383,32 @@ pub fn media_matches(e: &mut Engine, this: Ptr) -> bool {
             return true;
         }
         let two = e.global::<f64>(TWO);
-        let first = f64::from(typed_call!(FAMILY, 0x0059_5ea0, level_0(e, this)));
-        let second = f64::from(typed_call!(FAMILY, 0x0059_5f50, level_1(e, this)));
+        let first = f64::from(typed_call!(
+            FAMILY,
+            0x0059_5ea0,
+            level_0(e, Ptr::new(target))
+        ));
+        let second = f64::from(typed_call!(
+            FAMILY,
+            0x0059_5f50,
+            level_1(e, Ptr::new(target))
+        ));
         let low = (second + first) / two;
         let value = e.call(0x0096_6a20, &args![target]).f64();
         if fcom(value, low) & 0x01 != 0 {
             return false;
         }
         let value = e.call(0x0096_6a20, &args![target]).f64();
-        let third = f64::from(typed_call!(FAMILY, 0x0059_5fc0, level_2(e, this)));
-        let fourth = f64::from(typed_call!(FAMILY, 0x0059_6030, level_3(e, this)));
+        let third = f64::from(typed_call!(
+            FAMILY,
+            0x0059_5fc0,
+            level_2(e, Ptr::new(target))
+        ));
+        let fourth = f64::from(typed_call!(
+            FAMILY,
+            0x0059_6030,
+            level_3(e, Ptr::new(target))
+        ));
         let high = (fourth + third) / two;
         fcom(high, value) & 0x01 == 0
     } else {
