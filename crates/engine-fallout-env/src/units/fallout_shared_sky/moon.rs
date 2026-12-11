@@ -455,7 +455,7 @@ fn load_texture(e: &mut Engine, this: Ptr<Moon>, mesh_slot: u32, name: TextureNa
             e.call(PROPERTY_SET_TEXTURE, &args![property, loaded]);
         }
         let mesh = pointer(e, this.addr() + mesh_slot);
-        fn_00635fe0(e, Ptr::new(mesh), u8::from(loaded != 0));
+        e.call(0x0063_5fe0, &args![mesh, u32::from(loaded != 0)]);
         e.set(this, Moon::eUpdateMoonTexture, status);
         e.call(NI_POINTER_DESTRUCT, &args![texture]);
     });
@@ -547,7 +547,7 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr<Moon>, root: Ptr, _unused_2: u3
             let property = pointer(e, held.addr());
             e.call(ALPHA_SET_00439390, &args![property, 0u32]);
             let property = pointer(e, held.addr());
-            fn_00636000(e, Ptr::new(property), 1);
+            e.call(0x0063_6000, &args![property, 1u32]);
             let property = pointer(e, held.addr());
             let mesh = pointer(e, t + 0x10);
             e.call(ATTACH_PROPERTY, &args![mesh, property]);
