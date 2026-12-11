@@ -6522,6 +6522,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
         ("havok", 0x0062_3cb0),
         ("pathing", 0x0068_f320),
+        ("havok", 0x00d4_cca0),
+        ("havok", 0x00d4_cf10),
         ("dispatch", 0x00a0_9330),
         ("dispatch", 0x00a0_9410),
         ("animation", 0x004e_ec60),

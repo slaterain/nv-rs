@@ -93,10 +93,21 @@ pub mod arrays;
 pub mod bodies;
 pub mod bounds;
 pub mod bshavok;
+pub mod bv_shape;
+pub mod bv_tree_agent;
+pub mod bv_tree_agent3;
+pub mod caching_shape_phantom;
 pub mod camera_caster;
+pub mod capsule_capsule_agent;
+pub mod capsule_shape;
+pub mod capsule_triangle_agent;
+pub mod capsule_triangle_agent3;
 pub mod casts;
 pub mod cell_mopp;
+pub mod chain_jacobian;
+pub mod character_context;
 pub mod collision_listener;
+pub mod constraint_motor;
 pub mod contacts;
 pub mod decal_caster;
 pub mod filter;
@@ -141,6 +152,7 @@ pub mod ragdoll;
 pub mod raycast_jobs;
 pub mod rigid_body;
 pub mod run_0061fba0;
+pub(crate) mod sdk;
 pub mod shapes;
 pub mod solver;
 pub mod transform_shape;
@@ -174,6 +186,15 @@ pub static HAVOK: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00c9_d8c0, bv_shape::container_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_d8f0, bv_shape::calc_content_statistics(Ptr, u32, u32)),
+        entry!(0x00c9_d920, bv_shape::get_container(Ptr) -> u32),
+        entry!(0x00c9_d930, bv_shape::destructor(Ptr)),
+        entry!(0x00c9_d970, bv_shape::get_aabb_impl(Ptr, u32, f32, u32)),
+        entry!(0x00c9_d990, bv_shape::construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x00c9_d9e0, bv_shape::cast_ray_impl(Ptr, Ptr, u32, Ptr) -> Ptr),
+        entry!(0x00c9_da80, bv_shape::cast_ray_with_collector_impl(Ptr, u32, u32, u32)),
+        entry!(0x00c9_db30, bv_shape::deleting_destructor(Ptr, u8) -> Ptr),
         entry!(0x00c8_4740, filter::is_collision_enabled(u32, u32) -> bool),
         entry!(0x00c8_4880, filter::collidables(Ptr, Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00c8_48b0, filter::bodies(Ptr, Ptr, u32, Ptr, Ptr, u32, u32) -> Ptr),
@@ -839,6 +860,97 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d6_7340, viewers::inertia_post_simulation_callback(Ptr, u32)),
         entry!(0x00d6_7880, viewers::inertia_creator(u32) -> u32),
         entry!(0x00d6_78c0, viewers::inertia_register_viewer()),
+        entry!(0x00e4_83d0, constraint_motor::clone_motor(Ptr) -> u32),
+        entry!(0x00e4_8400, constraint_motor::copy_constructor(Ptr, Ptr) -> u32),
+        entry!(0x00ca_9810, character_context::deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00dd_0660, chain_jacobian::build_constraint_matrix_lu_decomposition_for_ball_and_socket_chain(Ptr, i32, f32, Ptr, Ptr, Ptr)),
+        entry!(0x00dd_0ad0, chain_jacobian::hk_ball_socket_chain_build_jacobian(i32, f32, f32, f32, Ptr, Ptr, u32, u32, Ptr)),
+        entry!(0x00d2_2350, capsule_shape::get_num_collision_spheres_impl(Ptr) -> u32),
+        entry!(0x00d2_2360, capsule_shape::calc_content_statistics(Ptr, u32, u32)),
+        entry!(0x00d2_2370, capsule_shape::get_supporting_vertex_impl(Ptr, Ptr, Ptr)),
+        entry!(0x00d2_23f0, capsule_shape::convert_vertex_ids_to_vertices_impl(Ptr, Ptr, i32, Ptr)),
+        entry!(0x00d2_2440, capsule_shape::get_centre_impl(Ptr, Ptr)),
+        entry!(0x00d2_2480, capsule_shape::get_first_vertex(Ptr, Ptr)),
+        entry!(0x00d2_24a0, capsule_shape::get_collision_spheres_impl(Ptr, Ptr) -> Ptr),
+        entry!(0x00d2_24c0, capsule_shape::closest_point_on_segment(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_2590, capsule_shape::construct(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00d2_2700, capsule_shape::closest_points_wrapper(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_2760, capsule_shape::cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d3_b3d0, capsule_capsule_agent::cleanup(Ptr, u32)),
+        entry!(0x00d3_b420, capsule_capsule_agent::static_get_penetrations(Ptr, Ptr, u32, Ptr)),
+        entry!(0x00d3_b6d0, capsule_capsule_agent::get_penetrations(Ptr, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00d3_b6f0, capsule_capsule_agent::manifold_fragment(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d3_b8e0, capsule_capsule_agent::closest_point_fragment(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d3_baf0, capsule_capsule_agent::get_closest_points_agent(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_bd80, capsule_capsule_agent::get_closest_points_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_c010, capsule_capsule_agent::register_agent(Ptr)),
+        entry!(0x00d3_c060, capsule_capsule_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_9390, capsule_triangle_agent3::process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d2_f550, bv_tree_agent::cleanup(Ptr, u32)),
+        entry!(0x00d2_f5a0, bv_tree_agent::invalidate_tim(Ptr, u32)),
+        entry!(0x00d2_f5e0, bv_tree_agent::warp_time(Ptr, f32, f32, u32)),
+        entry!(0x00d2_f690, bv_tree_agent::calc_aabb_linear_cast(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_f710, bv_tree_agent::aabb_of_pair(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_f760, bv_tree_agent::update_shape_collection_filter(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_f8f0, bv_tree_agent::calc_content_statistics(Ptr, Ptr, u32)),
+        entry!(0x00d2_f980, bv_tree_agent::construct_agent(Ptr, u32) -> Ptr),
+        entry!(0x00d2_f9d0, bv_tree_agent::create_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d2_fa00, bv_tree_agent::create_flipped_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d2_fa40, bv_tree_agent::create_agent_for_pair(Ptr, Ptr, u32, u32) -> u32),
+        entry!(0x00d2_fac0, bv_tree_agent::prepare_collision_partners(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_02d0, bv_tree_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_0f50, bv_tree_agent::static_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_1110, bv_tree_agent::static_get_closest_points(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_12f0, bv_tree_agent::static_get_penetrations(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_14e0, bv_tree_agent::register_agent(Ptr)),
+        entry!(0x00d3_15a0, bv_tree_agent::linear_cast(u32, Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_15d0, bv_tree_agent::get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_15f0, bv_tree_agent::get_penetrations(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_d430, bv_tree_agent3::calc_statistics(u32, u32, u32, Ptr)),
+        entry!(0x00d2_d460, bv_tree_agent3::table_entry_20(u32, u32, u32) -> u32),
+        entry!(0x00d2_d480, bv_tree_agent3::table_entry_24(u32, u32, f32, f32, u32) -> u32),
+        entry!(0x00d2_d4b0, bv_tree_agent3::jump_through_first(Ptr, u32) -> u32),
+        entry!(0x00d2_d4c0, bv_tree_agent3::shape_type_word(Ptr) -> u32),
+        entry!(0x00d2_d4f0, bv_tree_agent3::calc_aabb_and_query_tree(Ptr, Ptr, u32, Ptr, Ptr, Ptr, u32, i32) -> i32),
+        entry!(0x00d2_d9d0, bv_tree_agent3::fill_table(Ptr)),
+        entry!(0x00d2_da20, bv_tree_agent3::register_agent(u32)),
+        entry!(0x00d2_da70, bv_tree_agent3::quick_sort_recursive_u32(u32, i32, i32, u32)),
+        entry!(0x00d4_c910, caching_shape_phantom::get_type(Ptr) -> u32),
+        entry!(0x00d4_c920, caching_shape_phantom::get_closest_points(Ptr, Ptr, Ptr)),
+        entry!(0x00d4_c980, caching_shape_phantom::get_penetrations(Ptr, Ptr, Ptr)),
+        entry!(0x00d4_c9e0, caching_shape_phantom::is_overlapping_collidable_added(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d4_ca30, caching_shape_phantom::update_shape_collection_filter(Ptr)),
+        entry!(0x00d4_cab0, caching_shape_phantom::set_position_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d4_cc50, caching_shape_phantom::set_transform_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d4_cca0, caching_shape_phantom::remove_overlapping_collidable(Ptr, Ptr)),
+        entry!(0x00d4_cd60, caching_shape_phantom::calc_content_statistics(Ptr, Ptr, u32)),
+        entry!(0x00d4_ce10, caching_shape_phantom::construct(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00d4_ce60, caching_shape_phantom::destructor(Ptr)),
+        entry!(0x00d4_cf10, caching_shape_phantom::add_overlapping_collidable(Ptr, Ptr)),
+        entry!(0x00d4_d030, caching_shape_phantom::deallocate_internal_arrays(Ptr)),
+        entry!(0x00d4_d090, caching_shape_phantom::ensure_deterministic_order(Ptr)),
+        entry!(0x00d4_d0d0, caching_shape_phantom::clone_phantom(Ptr) -> Ptr),
+        entry!(0x00d4_d250, caching_shape_phantom::quick_sort_recursive_order_by_uid(u32, i32, i32, u32)),
+        entry!(0x00d4_d310, caching_shape_phantom::deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00d3_9930, capsule_triangle_agent::cleanup(Ptr, u32)),
+        entry!(0x00d3_9980, capsule_triangle_agent::create_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d3_99f0, capsule_triangle_agent::collide_fragment(Ptr, Ptr, Ptr, u32, u32, u32)),
+        entry!(0x00d3_9bf0, capsule_triangle_agent::closest_point_fragment(Ptr, Ptr, Ptr, u32, Ptr) -> u32),
+        entry!(0x00d3_9ef0, capsule_triangle_agent::get_closest_points(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a280, capsule_triangle_agent::closest_points_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a620, capsule_triangle_agent::get_penetrations(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a8c0, capsule_triangle_agent::penetrations_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_ab60, capsule_triangle_agent::fill_direct_entry(Ptr)),
+        entry!(0x00d3_ab90, capsule_triangle_agent::fill_symmetric_entry(Ptr)),
+        entry!(0x00d3_abc0, capsule_triangle_agent::register_agent(Ptr)),
+        entry!(0x00d3_ac20, capsule_triangle_agent::register_agent_other(Ptr)),
+        entry!(0x00d3_ac80, capsule_triangle_agent::symmetric_linear_cast_capsule_triangle(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_ad70, capsule_triangle_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_b160, capsule_triangle_agent::symmetric_get_penetrations(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b1a0, capsule_triangle_agent::symmetric_penetrations_static(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b1e0, capsule_triangle_agent::symmetric_get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b220, capsule_triangle_agent::symmetric_closest_points_static(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b260, capsule_triangle_agent::symmetric_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
 
         entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
         entry!(0x0062_0850, camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr),
