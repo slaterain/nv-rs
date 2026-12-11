@@ -721,6 +721,8 @@ trait Unit {
     fn unit(self) -> Diff;
     /// The unit's families, for a function that calls the in-place bodies `own` itself.
     fn calling(self, own: &[u32]) -> Diff;
+    /// The unit's families without `Script::Run`'s, which goes by address.
+    fn scriptless(self) -> Diff;
 }
 
 impl Unit for Diff {
@@ -729,6 +731,9 @@ impl Unit for Diff {
     }
     fn calling(self, own: &[u32]) -> Diff {
         families(self, true, own)
+    }
+    fn scriptless(self) -> Diff {
+        families(self, false, &[])
     }
 }
 
@@ -744,35 +749,30 @@ fn response_links() {
         .run()
         .assert_same();
     // The list's responses before the append, and the response appended.
-    for (addr, f) in [
-        (
-            0x0061_cc60,
-            entry!(0x0061_cc60, topic_info::append_response(u32, u32)),
-        ),
-        (
-            0x0061_cc90,
-            entry!(0x0061_cc90, topic_info::link_last(u32, u32)),
-        ),
-    ] {
-        Diff::new(f)
-            .unit()
-            .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
-            .setup(move |e, case| {
-                world(e);
-                let first = responses(e, case.word(0));
-                let added = responses(e, case.word(1));
-                if addr == 0x0061_cc60 {
-                    let list = e.mem.alloc(4);
-                    e.mem.set_u32(list, first);
-                    vec![list, added]
-                } else {
-                    let first = if first == 0 { responses(e, 1) } else { first };
-                    vec![first, added]
-                }
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0061_cc60, topic_info::append_response(u32, u32)))
+        .unit()
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            world(e);
+            let first = responses(e, case.word(0));
+            let added = responses(e, case.word(1));
+            let list = e.mem.alloc(4);
+            e.mem.set_u32(list, first);
+            vec![list, added]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0061_cc90, topic_info::link_last(u32, u32)))
+        .unit()
+        .inputs(&[Input::Of(&[1, 2, 3]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            world(e);
+            let first = responses(e, case.word(0));
+            let added = responses(e, case.word(1));
+            vec![first, added]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -1503,38 +1503,35 @@ fn result_script() {
 fn run_result() {
     // The reference (none or one); the index; the scripts processed; the header's word; the two
     // tests before `00935920`.
-    families(
-        Diff::new(entry!(0x0061_f170, topic_info::run_result(u32, u32, u32))),
-        false,
-        &[],
-    )
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[0, 1]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-    ])
-    .setup(|e, case| {
-        world(e);
-        e.register(0x005a_c1e0, |_, _| ret(0));
-        let i = info(e, 0);
-        e.mem.set_u32(RESULT_SCRIPTS_INFO, i);
-        let reference = if case.word(0) != 0 {
-            form(e, PLAIN, 0x3b, 0)
-        } else {
-            0
-        };
-        e.mem.set_u32(ANSWER_PROCESS, case.word(2));
-        e.mem
-            .set_u32(RESULT_SCRIPTS + 0x54 * case.word(1) + 0x20, case.word(3));
-        e.mem.set_u32(ANSWER_AEF0, case.word(4));
-        set_slot(e, 0xfc, case.word(5));
-        vec![i, case.word(1), reference]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0061_f170, topic_info::run_result(u32, u32, u32)))
+        .scriptless()
+        .inputs(&[
+            Input::Of(&[1, 0]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+        ])
+        .setup(|e, case| {
+            world(e);
+            e.register(0x005a_c1e0, |_, _| ret(0));
+            let i = info(e, 0);
+            e.mem.set_u32(RESULT_SCRIPTS_INFO, i);
+            let reference = if case.word(0) != 0 {
+                form(e, PLAIN, 0x3b, 0)
+            } else {
+                0
+            };
+            e.mem.set_u32(ANSWER_PROCESS, case.word(2));
+            e.mem
+                .set_u32(RESULT_SCRIPTS + 0x54 * case.word(1) + 0x20, case.word(3));
+            e.mem.set_u32(ANSWER_AEF0, case.word(4));
+            set_slot(e, 0xfc, case.word(5));
+            vec![i, case.word(1), reference]
+        })
+        .run()
+        .assert_same();
     Diff::new(entry!(0x0061_f150, topic_info::add_topic_list(u32)))
         .unit()
         .inputs(&[Input::Of(&[0, 0x1234])])

@@ -131,7 +131,7 @@ const CONVERSATION_LISTS: [u32; 3] = [0x10, 8, 0];
 /// the info's setters `0087ce80` and `0061f340`.
 const CONVERSATION_EMPTY: u32 = 0x0061_c330;
 const SET_FORM_TYPE: u32 = 0x004f_15a0;
-const INFO_SET_0087CE80: u32 = 0x0087_ce80;
+const SET_LINKED_FORM: u32 = 0x0087_ce80;
 const SET_INFO_INDEX: u32 = 0x0061_f340;
 /// `LowProcess::SetGenericLocation` (engine map name; sets the difficulty) and
 /// `SetSecondGenericLocation`.
@@ -140,14 +140,14 @@ const SET_SECOND_GENERIC_LOCATION: u32 = 0x0067_3400;
 /// The info's index getter and the tests `00619b20`, `00619b40`; `TESTopic::GetOwnerTopic` and the
 /// topic's quest, holder and their arrays.
 const INFO_INDEX: u32 = 0x0061_9a70;
-const INFO_00619B20: u32 = 0x0061_9b20;
-const INFO_00619B40: u32 = 0x0061_9b40;
+const INFO_FLAG_BIT_2: u32 = 0x0061_9b20;
+const INFO_BYTE_TEST: u32 = 0x0061_9b40;
 const GET_OWNER_TOPIC: u32 = 0x0061_a310;
 const TOPIC_QUEST: u32 = 0x0061_9d00;
-const TOPIC_00619C50: u32 = 0x0061_9c50;
-const ARRAY_OF_00717E50: u32 = 0x0071_7e50;
-const ARRAY_0061BDC0: u32 = 0x0061_bdc0;
-const ARRAY_00619FE0: u32 = 0x0061_9fe0;
+const TOPIC_INFO_HOLDER: u32 = 0x0061_9c50;
+const HOLDER_INFOS: u32 = 0x0071_7e50;
+const INFOS_AFTER_REMOVE: u32 = 0x0061_bdc0;
+const INFOS_SETTLE: u32 = 0x0061_9fe0;
 /// The list nodes' removal (`0063f7b0`), removal after a node (`00905330`) and append
 /// (`00905820`).
 const NODE_REMOVE: u32 = 0x0063_f7b0;
@@ -157,7 +157,7 @@ const LIST_APPEND: u32 = 0x0090_5820;
 const CONDITION_LOAD: u32 = 0x0068_0960;
 const CONDITION_INIT_ITEM: u32 = 0x0068_0a20;
 const CONDITION_IS_TRUE: u32 = 0x0068_0c60;
-const CONDITIONS_OF_005F5760: u32 = 0x005f_5760;
+const SECOND_CONDITIONS: u32 = 0x005f_5760;
 const CONDITIONS_COPY: u32 = 0x0068_0a70;
 /// The scripts: constructor, `CopyResultScript`, destructor, `SetCompileData`, `InitItem`, a
 /// referenced object's and a variable's constructor, a variable's `Load`, the variables
@@ -188,23 +188,23 @@ const INSERT_INFO: u32 = 0x0061_9820;
 /// The actor value holder and its limit; the player and its topic list call.
 const VALUE_HOLDER: u32 = 0x011d_0dc8;
 const PLAYER: u32 = 0x011d_ea3c;
-const PLAYER_009527B0: u32 = 0x0095_27b0;
+const PLAYER_ADD_TOPICS: u32 = 0x0095_27b0;
 /// `00508d70` (whether the info has result scripts), the speaker getter, the conversation data
 /// getter, `0061f220`, `0061aef0` and the reference's `00935920`.
-const INFO_00508D70: u32 = 0x0050_8d70;
+const HAS_RESULT_SCRIPTS: u32 = 0x0050_8d70;
 const SPEAKER: u32 = 0x0063_9b40;
 const CONVERSATION_DATA: u32 = 0x009e_32d0;
-const INFO_0061F220: u32 = 0x0061_f220;
-const INFO_0061AEF0: u32 = 0x0061_aef0;
-const REFERENCE_00935920: u32 = 0x0093_5920;
+const RESULT_PREPARE: u32 = 0x0061_f220;
+const RESULT_TEST: u32 = 0x0061_aef0;
+const REFERENCE_RUN_INFO: u32 = 0x0093_5920;
 /// The RTTI type descriptors: `TESForm`, `TESTopic`, `TESTopicInfo`, the speaker's and the two
 /// classes the word at +0x40 may be.
 const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_TES_TOPIC: u32 = 0x0118_4720;
 const TYPE_TES_TOPIC_INFO: u32 = 0x0118_4738;
-const TYPE_011846E8: u32 = 0x0118_46e8;
-const TYPE_011861DC: u32 = 0x0118_61dc;
-const TYPE_0119A554: u32 = 0x0119_a554;
+const TYPE_TES_ACTOR_BASE: u32 = 0x0118_46e8;
+const TYPE_BGS_PERK: u32 = 0x0118_61dc;
+const TYPE_ACTOR_VALUE_INFO: u32 = 0x0119_a554;
 /// The condition words `0061d820` and `0061d8c0` compare with.
 const CONDITION_VTABLE_WORD: u32 = 0x0118_7020;
 const CONDITION_FUNCTION_WORD: u32 = 0x0118_7344;
@@ -666,7 +666,7 @@ fn resolve_list(
     e: &mut Engine,
     first: u32,
     file: u32,
-    mut resolve: impl FnMut(&mut Engine, u32) -> u32,
+    mut form_for_id: impl FnMut(&mut Engine, u32) -> u32,
     mut warn: impl FnMut(&mut Engine, u32),
 ) {
     let mut previous = 0u32;
@@ -686,7 +686,7 @@ fn resolve_list(
             e.mem.set_u32(slots, raw);
             add_compile_index(e, slots, file);
             let id = e.mem.u32(slots);
-            let found = resolve(e, id);
+            let found = form_for_id(e, id);
             e.mem.set_u32(slots.wrapping_add(4), found);
             if found != 0 {
                 typed_call!(
@@ -780,6 +780,12 @@ fn new_conversation(e: &mut Engine) -> u32 {
     }
 }
 
+/// The low byte of a word (the exe's byte store of the constructor's word).
+#[allow(clippy::cast_possible_truncation)]
+fn low_byte(word: u32) -> u8 {
+    word as u8
+}
+
 // Typed from 0061ccd0
 /// `TESTopicInfo`'s constructor (`thiscall`, `RET 4`: a word): `TESForm`'s, the vtable, the
 /// conditions, prompt and topic list constructed, the start values, the first data byte the
@@ -796,7 +802,7 @@ pub fn construct(e: &mut Engine, this: u32, kind: u32) -> u32 {
     e.call(STRING_CONSTRUCT, &args![this.wrapping_add(INFO_PROMPT)]);
     empty_list(e, this.wrapping_add(INFO_TOPICS));
     typed_call!(FAMILY, 0x0061_cf40, reset(e, this));
-    e.mem.set_u8(this.wrapping_add(INFO_DATA), kind as u8);
+    e.mem.set_u8(this.wrapping_add(INFO_DATA), low_byte(kind));
     if kind == 1 {
         let data = new_conversation(e);
         e.mem.set_u32(this.wrapping_add(INFO_CONVERSATION), data);
@@ -846,8 +852,8 @@ pub fn destructor(e: &mut Engine, this: u32) {
 }
 
 /// `0087ce80` with a word.
-fn set_0087ce80(e: &mut Engine, info: u32, value: u32) {
-    e.call(INFO_SET_0087CE80, &args![info, value]);
+fn set_linked_form(e: &mut Engine, info: u32, value: u32) {
+    e.call(SET_LINKED_FORM, &args![info, value]);
 }
 
 /// `n` bytes from `at` zeroed (`00403d30`).
@@ -873,8 +879,8 @@ pub fn reset(e: &mut Engine, this: u32) {
     e.mem.set_u32(this.wrapping_add(INFO_WORD_48), 0);
     typed_call!(FAMILY, 0x0061_cfd0, set_prompt(e, this, EMPTY_STRING));
     set_speaker(e, this, 0);
-    set_0087ce80(e, this, 0);
-    set_0087ce80(e, this, 0);
+    set_linked_form(e, this, 0);
+    set_linked_form(e, this, 0);
     e.call(SET_DIFFICULTY, &args![this, 1u32]);
 }
 
@@ -976,11 +982,11 @@ pub fn leave_topic(e: &mut Engine, this: u32, topic: u32) {
     if info_index(e, this) == NO_INDEX {
         return;
     }
-    let holder = e.call(TOPIC_00619C50, &args![topic, this]).u32();
+    let holder = e.call(TOPIC_INFO_HOLDER, &args![topic, this]).u32();
     if holder == 0 {
         return;
     }
-    let array = e.call(ARRAY_OF_00717E50, &args![holder]).u32();
+    let array = e.call(HOLDER_INFOS, &args![holder]).u32();
     let index = u32::from(info_index(e, this));
     let element = array_element(e, array, index);
     if e.mem.u32(element) == this {
@@ -998,8 +1004,8 @@ pub fn leave_topic(e: &mut Engine, this: u32, topic: u32) {
             index += 1;
         }
     }
-    e.call(ARRAY_0061BDC0, &args![array]);
-    e.call(ARRAY_00619FE0, &args![array]);
+    e.call(INFOS_AFTER_REMOVE, &args![array]);
+    e.call(INFOS_SETTLE, &args![array]);
 }
 
 // Typed from 0061d250
@@ -1060,7 +1066,7 @@ pub fn init_item(e: &mut Engine, this: u32) {
             add_compile_index(e, slot, file);
             let id = e.mem.u32(slot);
             let form = form_by_id(e, id);
-            cast(e, form, TYPE_011846E8)
+            cast(e, form, TYPE_TES_ACTOR_BASE)
         });
         set_speaker(e, this, cast_speaker);
     }
@@ -1080,11 +1086,11 @@ pub fn init_item(e: &mut Engine, this: u32) {
     if e.mem.u32(this.wrapping_add(INFO_WORD_40)) != 0 {
         let raw = e.mem.u32(this.wrapping_add(INFO_WORD_40));
         let form = resolve_with_file(e, this, raw);
-        let first = cast(e, form, TYPE_011861DC);
+        let first = cast(e, form, TYPE_BGS_PERK);
         let value = if first != 0 {
             first
         } else {
-            cast(e, form, TYPE_0119A554)
+            cast(e, form, TYPE_ACTOR_VALUE_INFO)
         };
         e.mem.set_u32(this.wrapping_add(INFO_WORD_40), value);
     }
@@ -1273,7 +1279,7 @@ pub fn may_say(e: &mut Engine, this: u32, first: u32, second: u32, third: u32, s
     if form_flag_20(e, this) {
         return 0;
     }
-    if e.call(INFO_00619B20, &args![this]).bool() && e.call(INFO_00619B40, &args![this]).bool() {
+    if e.call(INFO_FLAG_BIT_2, &args![this]).bool() && e.call(INFO_BYTE_TEST, &args![this]).bool() {
         return 0;
     }
     let kind = typed_call!(FAMILY, 0x0061_e720, kind(e, this));
@@ -1302,7 +1308,7 @@ pub fn may_say(e: &mut Engine, this: u32, first: u32, second: u32, third: u32, s
     }
     let mut passes = 1u8;
     if second != 0 {
-        let conditions = e.call(CONDITIONS_OF_005F5760, &args![second]).u32();
+        let conditions = e.call(SECOND_CONDITIONS, &args![second]).u32();
         passes = e
             .call(
                 CONDITION_IS_TRUE,
@@ -1384,7 +1390,7 @@ pub fn result_script(e: &mut Engine, this: u32, index: u32) -> u32 {
 
 /// `GetResultScript`'s read after the scripts are emptied.
 fn read_result_scripts(e: &mut Engine, this: u32) {
-    if !e.call(INFO_00508D70, &args![this]).bool() {
+    if !e.call(HAS_RESULT_SCRIPTS, &args![this]).bool() {
         return;
     }
     set_flag_8(e, RESULT_SCRIPTS, 0);
@@ -1477,7 +1483,7 @@ fn read_result_scripts(e: &mut Engine, this: u32) {
 pub fn add_topic_list(e: &mut Engine, this: u32) {
     let list = topics(e, this);
     let player = e.mem.u32(PLAYER);
-    e.call(PLAYER_009527B0, &args![player, list]);
+    e.call(PLAYER_ADD_TOPICS, &args![player, list]);
 }
 
 // Typed from 0061f170
@@ -1505,11 +1511,10 @@ pub fn run_result(e: &mut Engine, this: u32, index: u32, reference: u32) {
             e.call(SCRIPT_RUN, &args![script, reference, locals, 0u32, 1u32]);
         }
     }
-    e.call(INFO_0061F220, &args![this]);
-    if e.call(INFO_0061AEF0, &args![this]).bool()
-        && e.vcall(reference, SLOT_REFERENCE_FC, &[]).bool()
+    e.call(RESULT_PREPARE, &args![this]);
+    if e.call(RESULT_TEST, &args![this]).bool() && e.vcall(reference, SLOT_REFERENCE_FC, &[]).bool()
     {
-        e.call(REFERENCE_00935920, &args![reference, this]);
+        e.call(REFERENCE_RUN_INFO, &args![reference, this]);
     }
 }
 
@@ -1870,12 +1875,12 @@ pub fn copy(e: &mut Engine, this: u32, form: u32) {
     typed_call!(FAMILY, 0x0061_cfd0, set_prompt(e, this, text));
     let other = e.mem.u32(source.wrapping_add(INFO_WORD_40));
     if other == 0 {
-        set_0087ce80(e, this, 0);
+        set_linked_form(e, this, 0);
     } else {
         let form_type = type_of(e, other);
         if form_type == FORM_TYPE_56 || form_type == FORM_TYPE_59 {
             let other = e.mem.u32(source.wrapping_add(INFO_WORD_40));
-            set_0087ce80(e, this, other);
+            set_linked_form(e, this, other);
         } else {
             let other = e.mem.u32(source.wrapping_add(INFO_WORD_40));
             e.mem.set_u32(this.wrapping_add(INFO_WORD_40), other);
