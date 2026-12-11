@@ -19208,11 +19208,6 @@ fn havok_caching_shape_phantom_clone() {
         });
         e.register(0x0900_0204, |e, _| ret(e.mem.alloc(0x170)));
         e.register(0x00c9_ea40, |_, _| ret(0));
-        e.register(0x00ca_92a0, |e, a| {
-            log(e, 0x92a0, a[0]);
-            log(e, 0x92a1, a[1]);
-            ret(0)
-        });
         e.mem.set_u32(LOG + 0x3f00 + 0x10, allocator);
         vec![p]
     })
