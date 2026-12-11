@@ -133,6 +133,7 @@
 //! the exe's `FLD`/`FSTP`, which quiets a signalling NaN); each module comment says how its own
 //! floats are done.
 
+use bgs_entry_point::handle_entry_point_words;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
@@ -145,6 +146,18 @@ pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod bgs_camera_shot;
+pub mod bgs_clip_rounds_form;
+pub mod bgs_constructible_object;
+pub mod bgs_debris;
+pub mod bgs_default_object_manager;
+pub mod bgs_encounter_zone;
+pub mod bgs_entry_point;
+pub mod bgs_equip_type;
+pub mod bgs_explosion;
+pub mod bgs_head_part;
+pub mod bgs_idle_collection;
+pub mod bgs_idle_marker;
 pub mod conditions;
 pub mod container_item_extra;
 pub mod debug_string;
@@ -880,6 +893,106 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005f_0900, run_005e::creature_sounds_add(Ptr<CreatureSounds>, Ptr<CreatureSound>, i32)),
         entry!(0x005f_0a30, run_005e::creature_sounds_pick(Ptr<CreatureSounds>, i32) -> u32),
         entry!(0x005f_0ac0, run_005e::creature_sounds_list(Ptr<CreatureSounds>, i32) -> u32),
+        entry!(0x004f_9f10, bgs_debris::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_95a0, bgs_constructible_object::init_item(engine_core::Ptr)),
+        entry!(0x004f_96f0, bgs_constructible_object::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_9a90, bgs_constructible_object::save(engine_core::Ptr)),
+        entry!(0x0047_5100, bgs_clip_rounds_form::initialize_data_component(u32)),
+        entry!(0x0047_5120, bgs_clip_rounds_form::copy_component(u32, u32)),
+        entry!(0x0047_5170, bgs_clip_rounds_form::compare_component(u32, u32) -> bool),
+        entry!(0x0047_97e0, bgs_idle_collection::initialize_data_component(u32)),
+        entry!(0x0047_9810, bgs_idle_collection::clear_data_component(u32)),
+        entry!(0x0047_9850, bgs_idle_collection::copy_component(u32, u32)),
+        entry!(0x0047_9930, bgs_idle_collection::compare_component(u32, u32) -> bool),
+        entry!(0x0047_99f0, bgs_idle_collection::save(u32)),
+        entry!(0x0047_9b00, bgs_idle_collection::init_item(u32, u32)),
+        entry!(0x0047_9c40, bgs_idle_collection::load(u32, u32)),
+        entry!(0x0047_9e20, bgs_idle_collection::is_own_chunk(u32) -> bool),
+        entry!(0x0047_9e80, bgs_idle_collection::flags_bit_0(u32) -> u32),
+        entry!(0x0047_9ea0, bgs_idle_collection::remove_at(u32, u32)),
+        entry!(0x0047_9fb0, bgs_idle_collection::any_idle_usable(u32, u32, u32) -> bool),
+        entry!(0x0047_a030, bgs_idle_collection::get_idles_for_actor(u32, u32, u32, u32) -> u32),
+        entry!(0x005e_7ed0, bgs_idle_marker::save(u32)),
+        entry!(0x005e_7790, bgs_head_part::add_extra_part(engine_core::Ptr, u32)),
+        entry!(0x005e_7530, bgs_head_part::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x005e_77b0, bgs_head_part::init_item(engine_core::Ptr)),
+        entry!(0x005e_7480, bgs_head_part::save(engine_core::Ptr)),
+        entry!(0x0047_7950, bgs_explosion::get_data(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_abf0, bgs_explosion::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_acf0, bgs_explosion::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_ad20, bgs_explosion::destructor_body(engine_core::Ptr)),
+        entry!(0x004f_adc0, bgs_explosion::data_block(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_ade0, bgs_explosion::initialize_data(engine_core::Ptr)),
+        entry!(0x004f_ae10, bgs_explosion::init_item(engine_core::Ptr)),
+        entry!(0x004f_b070, bgs_explosion::word_at_80(engine_core::Ptr) -> u32),
+        entry!(0x004f_b090, bgs_explosion::set_word_84(engine_core::Ptr, u32)),
+        entry!(0x004f_b0b0, bgs_explosion::set_word_90(engine_core::Ptr, u32)),
+        entry!(0x004f_b0d0, bgs_explosion::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_b3b0, bgs_explosion::save(engine_core::Ptr)),
+        entry!(0x004f_b5a0, bgs_explosion::copy(engine_core::Ptr, u32)),
+        entry!(0x004f_b610, bgs_explosion::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x004f_b6a0, bgs_explosion::queue_files(engine_core::Ptr, u32, u32)),
+        entry!(0x004f_b7a0, bgs_explosion::impact_entry(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b7d0, bgs_explosion::impact_entry_of_explosion(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b810, bgs_explosion::get_sound_level_value(engine_core::Ptr) -> u32),
+        entry!(0x004f_b880, bgs_explosion::clone3d(engine_core::Ptr, u32, u8) -> u32),
+        entry!(0x005e_5b30, bgs_entry_point::function_argument_count(u32) -> u8),
+        entry!(0x005e_5b40, bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)),
+        (0x005e_58f0, handle_entry_point_words as AbiFn),
+        entry!(0x0047_9350, bgs_equip_type::save(u32)),
+        entry!(0x0047_9380, bgs_equip_type::copy_component(u32, u32)),
+        entry!(0x0047_93d0, bgs_equip_type::compare_component(u32, u32) -> bool),
+        entry!(0x0047_9430, bgs_equip_type::get_equip_type(u32) -> u32),
+        entry!(0x0047_9570, bgs_equip_type::generate_default_menu_icons()),
+        entry!(0x0047_9510, bgs_equip_type::default_menu_icon(i32) -> u32),
+        entry!(0x0047_9540, bgs_equip_type::get_equip_type_icon_filename(i32) -> u32),
+        entry!(0x0058_d680, bgs_default_object_manager::instance() -> u32),
+        entry!(0x0058_d710, bgs_default_object_manager::dispose()),
+        entry!(0x0058_d760, bgs_default_object_manager::constructor(engine_core::Ptr) -> Ptr),
+        entry!(0x0058_d7f0, bgs_default_object_manager::scalar_deleting_destructor(engine_core::Ptr, u32) -> Ptr),
+        entry!(0x0058_d820, bgs_default_object_manager::destructor_body(engine_core::Ptr)),
+        entry!(0x0058_d840, bgs_default_object_manager::clear(engine_core::Ptr)),
+        entry!(0x0058_d870, bgs_default_object_manager::save(engine_core::Ptr)),
+        entry!(0x0058_d920, bgs_default_object_manager::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_da10, bgs_default_object_manager::init_item(engine_core::Ptr)),
+        entry!(0x0058_db10, bgs_default_object_manager::get_default_object(u32) -> u32),
+        entry!(0x0052_5c40, bgs_encounter_zone::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0052_5cb0, bgs_encounter_zone::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0052_5ce0, bgs_encounter_zone::destructor_body(engine_core::Ptr)),
+        entry!(0x0052_5d00, bgs_encounter_zone::initialize_data(engine_core::Ptr)),
+        entry!(0x0052_5d40, bgs_encounter_zone::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0052_5e70, bgs_encounter_zone::save(engine_core::Ptr)),
+        entry!(0x0052_5f00, bgs_encounter_zone::init_item(engine_core::Ptr)),
+        entry!(0x0052_5fa0, bgs_encounter_zone::copy(engine_core::Ptr, u32)),
+        entry!(0x0052_6000, bgs_encounter_zone::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6070, bgs_encounter_zone::set_detach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_60a0, bgs_encounter_zone::set_attach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_6100, bgs_encounter_zone::reset_time_setting() -> u32),
+        entry!(0x0052_6120, bgs_encounter_zone::reset_due(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6160, bgs_encounter_zone::set_zone_level(engine_core::Ptr, u16)),
+        entry!(0x0052_6190, bgs_encounter_zone::zone_level(engine_core::Ptr) -> u16),
+        entry!(0x0052_6250, bgs_encounter_zone::flag_bit_1(engine_core::Ptr) -> bool),
+        entry!(0x0052_6270, bgs_encounter_zone::set_level_once(engine_core::Ptr)),
+        entry!(0x0052_62a0, bgs_encounter_zone::is_ready(engine_core::Ptr) -> bool),
+        entry!(0x0052_6320, bgs_encounter_zone::flag_bit_0(engine_core::Ptr) -> bool),
+        entry!(0x0052_6340, bgs_encounter_zone::create_no_zone()),
+        entry!(0x0058_be90, bgs_camera_shot::destructor(engine_core::Ptr)),
+        entry!(0x0058_bf50, bgs_camera_shot::data_defaults(engine_core::Ptr)),
+        entry!(0x0058_c090, bgs_camera_shot::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_c550, bgs_camera_shot::init_item(engine_core::Ptr)),
+        entry!(0x0058_ce50, bgs_camera_shot::free_camera(engine_core::Ptr)),
+        entry!(0x0058_d630, bgs_camera_shot::is_initialized(engine_core::Ptr) -> bool),
+        entry!(0x0058_bfc0, bgs_camera_shot::copy(engine_core::Ptr, u32)),
+        entry!(0x0058_c020, bgs_camera_shot::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0058_c2e0, bgs_camera_shot::swap_old_data(engine_core::Ptr)),
+        entry!(0x0058_c3c0, bgs_camera_shot::swap_data(engine_core::Ptr)),
+        entry!(0x0058_c4d0, bgs_camera_shot::save(engine_core::Ptr)),
+        entry!(0x0058_cac0, bgs_camera_shot::flag_20(engine_core::Ptr) -> bool),
+        entry!(0x0058_cae0, bgs_camera_shot::flag_test_20(engine_core::Ptr) -> u32),
+        entry!(0x0058_d4f0, bgs_camera_shot::flag_4_clear(engine_core::Ptr) -> bool),
+        entry!(0x0058_d510, bgs_camera_shot::shot_point(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0058_c5d0, bgs_camera_shot::init_camera(engine_core::Ptr, u32, u32)),
+        entry!(0x0058_cf60, bgs_camera_shot::update(engine_core::Ptr, u32)),
     ]
 }
 

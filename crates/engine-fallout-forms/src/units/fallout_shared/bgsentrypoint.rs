@@ -115,7 +115,7 @@ pub fn bgs_entry_point_handle_entry_point(
     let entry = ENTRY_POINT_TABLE.wrapping_add(entry_point.wrapping_mul(ENTRY_POINT_SIZE));
     let filter_count = u32::from(e.mem.u8(entry + 4));
     let function_type = u32::from(e.mem.u8(entry + 0xc));
-    let function_count = u32::from(fn_005e5b30(e, function_type));
+    let function_count = u32::from(e.call(0x005e_5b30, &args![function_type]).u8());
     // The extra words as the exe's variable argument list, then the two
     // local arrays (filters with the actor first, function arguments).
     let words = (extra.len() as u32).max(1) * 4;
@@ -157,14 +157,9 @@ pub fn bgs_entry_point_handle_entry_point(
                 if perk_entry != 0 && e.vcall(perk_entry, 0, &args![filter_count, filters]).bool() {
                     let value = e.vcall(perk_entry, 8, &args![]).u32();
                     let kind = u32::from(e.vcall(perk_entry, 4, &args![]).u8());
-                    fn_005e5b40(
-                        e,
-                        kind,
-                        actor,
-                        function_type,
-                        function_count,
-                        arguments,
-                        value,
+                    e.call(
+                        0x005e_5b40,
+                        &args![kind, actor, function_type, function_count, arguments, value],
                     );
                 }
                 list = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, list));
