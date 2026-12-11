@@ -431,7 +431,6 @@ fn resolve_loaded_ids_resolves_every_id() {
             e.map(0x011d_e000, 0x1000);
             e.register(0x0040_13e0, |_, _| Ret::default());
             e.register(0x00ec_43fb, |_, a| ret(a[0] + 0x1000 * (a[3] & 0xfff)));
-            e.register(0x004f_b070, |e, a| e.mem.u32(a[0] + 0x80).into_ret());
             e.register(0x0040_7840, |e, a| e.mem.u32(a[0] + 0x7c).into_ret());
             e.register(0x004f_d400, |e, a| e.mem.u32(a[0] + 0x90).into_ret());
             e.register(0x0050_0a20, |_, _| Ret::default());
