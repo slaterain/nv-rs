@@ -15955,6 +15955,8 @@ fn media_kind_2_run() {
             Input::Of(&[100, 5000]),
             Input::Flag,
             Input::Flag,
+            Input::Of(&[0, 1000]),
+            Input::Flag,
         ])
         .setup(|e, case| {
             media_runtime(e);
@@ -15971,7 +15973,10 @@ fn media_kind_2_run() {
                 location + 0x3c,
                 if case.word(3) != 0 { 250.0f32 } else { 50.0 }.to_bits(),
             );
-            vec![m, case.word(1), case.word(2), location]
+            // The restart block's state: 1 makes it answer false after the fade.
+            e.mem
+                .set_u32(location + 0x6c, if case.word(5) != 0 { 0x10 } else { 0 });
+            vec![m, case.word(4), case.word(2), location]
         })
         .run()
         .assert_same();
