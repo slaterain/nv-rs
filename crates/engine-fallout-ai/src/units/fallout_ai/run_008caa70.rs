@@ -781,14 +781,14 @@ fn update_flight(e: &mut Engine, this: Ptr, node: u32, seconds_bits: u32) -> boo
             e.mem.set_u32(at + WATER_SPEED, x87_store32(water));
             if x87_load32(e.mem.u32(at + WATER_SPEED)) < e.mem.f64(DOUBLE_HALF) {
                 e.call(0x008c_cfb0, &args![this, 0u32]);
-                fn_008cd210(e, this);
+                e.call(0x008c_d210, &args![this]);
             }
         }
         let seconds = x87_quiet_bits(seconds_bits);
         e.vcall(at, 0x250, &args![seconds, velocity, 0xfu32]);
         if e.mem.u32(at + STATE) != 0 {
             let next = u32::from(e.mem.u32(at + STATE) == 3) + 2;
-            if fn_008cd210(e, this) {
+            if e.call(0x008c_d210, &args![this]).bool() {
                 if node != 0 {
                     let location = e.call(0x0043_c490, &args![node]).u32();
                     e.call(SET_LOCATION_ON_REFERENCE, &args![this, location]);
