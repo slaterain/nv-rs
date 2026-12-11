@@ -60,6 +60,7 @@ const CALLEES: &[u32] = &[
     0x0040_6d50,
     0x0040_6d90,
     0x0040_6f60,
+    0x0040_6f90,
     0x0040_8820,
     0x0040_8b20,
     0x0040_9480,
@@ -88,7 +89,9 @@ const CALLEES: &[u32] = &[
     0x0043_9410,
     0x0043_a2e0,
     0x0043_aaf0,
+    0x0043_b1b0,
     0x0043_b230,
+    0x0043_b300,
     0x0043_b480,
     0x0043_b4a0,
     0x0043_cfd0,
@@ -104,9 +107,11 @@ const CALLEES: &[u32] = &[
     0x0045_0b80,
     0x0045_0f90,
     0x0045_64f0,
+    0x0045_6510,
     0x0045_6540,
     0x0045_6610,
     0x0045_6a20,
+    0x0045_7070,
     0x0045_79e0,
     0x0045_7ba0,
     0x0045_7fe0,
@@ -117,6 +122,7 @@ const CALLEES: &[u32] = &[
     0x0046_ffb0,
     0x0047_02f0,
     0x0047_0470,
+    0x0047_3180,
     0x0047_6b20,
     0x0047_6c00,
     0x0047_7ba0,
@@ -184,6 +190,7 @@ const CALLEES: &[u32] = &[
     0x0052_5b20,
     0x0054_95f0,
     0x0054_dcf0,
+    0x0054_ddd0,
     0x0054_e640,
     0x0054_e750,
     0x0055_5b10,
@@ -242,6 +249,7 @@ const CALLEES: &[u32] = &[
     0x0064_5380,
     0x0064_6360,
     0x0064_8b50,
+    0x0064_94b0,
     0x0065_3270,
     0x0066_29f0,
     0x0066_b0d0,
@@ -273,6 +281,7 @@ const CALLEES: &[u32] = &[
     0x0070_0320,
     0x0070_10e0,
     0x0070_23a0,
+    0x0070_3c00,
     0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
@@ -327,7 +336,11 @@ const CALLEES: &[u32] = &[
     0x0071_b160,
     0x0071_d0a0,
     0x0071_d580,
+    0x0071_dca0,
+    0x0071_dd90,
     0x0071_dec0,
+    0x0071_df60,
+    0x0071_dfa0,
     0x0072_69d0,
     0x0072_6df0,
     0x0072_6ff0,
@@ -530,6 +543,7 @@ const CALLEES: &[u32] = &[
     0x00a0_d9e0,
     0x00a0_de80,
     0x00a0_f8b0,
+    0x00a1_60c0,
     0x00a1_b020,
     0x00a1_c520,
     0x00a1_ca20,
@@ -564,6 +578,8 @@ const CALLEES: &[u32] = &[
     0x00ad_8930,
     0x00ad_8b30,
     0x00ad_8ce0,
+    0x00af_fd10,
+    0x00b0_0260,
     0x00b5_7e30,
     0x00b5_d180,
     0x00ba_30f0,
@@ -1165,7 +1181,13 @@ fn fn_00703be0_diff() {
 #[test]
 fn fn_00703c00_diff() {
     Diff::new((0x0070_3c00, interface::interface_cpp::fn_00703c00 as AbiFn))
-        .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word], CALLEES, &[])
+        .in_arena_and(
+            &[Arg::Word, Arg::Word, Arg::Word, Arg::Word],
+            CALLEES,
+            &[],
+            &[0],
+            console_world,
+        )
         .run()
         .assert_same();
 }
@@ -1176,7 +1198,13 @@ fn interface_print_line_diff() {
         0x0070_3c80,
         interface::interface_cpp::interface_print_line as AbiFn,
     ))
-    .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word], CALLEES, &[])
+    .in_arena_and(
+        &[Arg::Word, Arg::Word, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+        &[0],
+        console_world,
+    )
     .run()
     .assert_same();
 }
@@ -6790,6 +6818,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
         (0x0070_535c, "interface"),
+        (0x0071_d0d2, "interface"),
         (0x0079_0461, "interface"),
         (0x0079_0966, "interface"),
         (0x0078_f8e5, "interface"),
@@ -11990,12 +12019,18 @@ fn quantity_menu_do_click_diff() {
         &[Arg::Ptr, Arg::Small, Arg::Word],
         CALLEES,
         &[0x007a_bdf0, 0x0070_7af0],
-        &[0],
-        |e, _| {
+        &[0, 1],
+        |e, jip| {
             // The result callback a stand-in, and the open menu an object: the callback branch
             // runs instead of stopping on the arena's random callback word.
             e.mem.set_u32(0x011d_a614, arena::CODE + 0x40);
             e.mem.set_u32(0x011d_a618, arena::object(3));
+            // JIP's `ShowQuantityMenu` seam at 0x7ABECC: with JIP installed and a handler
+            // answering, its routine runs and the exe's callback is skipped.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+                e.on_site_for_test(0x007a_becc, |_, _| Some(0));
+            }
         },
     )
     .max_cases(32)
@@ -12031,7 +12066,17 @@ fn quantity_menu_do_idle_diff() {
         0x007a_c170,
         interface::quantity_menu::quantity_menu_do_idle(Ptr)
     ))
-    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .in_arena_and(&[Arg::Ptr], CALLEES, &[], &[0, 1], |e, jip| {
+        // JIP's G69 seam at 0x7AC179: with the fix row on and a handler answering, its
+        // click of the menu's slot +0xC runs first, as the translation does.
+        if jip == 1 {
+            e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+            e.on_site_for_test(0x007a_c179, |e, w| {
+                e.vcall(w[0], 0xc, &args![9u32, 0u32]);
+                None
+            });
+        }
+    })
     .run()
     .assert_same();
 }
@@ -12384,7 +12429,7 @@ fn fn_007052f0_diff() {
         0x0070_52f0,
         interface::interface_cpp::fn_007052f0(u32, u32, u32, u32, f32, u8) -> u8
     ))
-    .in_arena(
+    .in_arena_and(
         &[
             Arg::Word,
             Arg::Word,
@@ -12395,6 +12440,20 @@ fn fn_007052f0_diff() {
         ],
         CALLEES,
         &[],
+        &[0, 1],
+        |e, jip| {
+            // The manager ready and the HUD object there, so the show runs.
+            let manager = arena::object(7);
+            e.mem.set_u32(0x011d_8a80, manager);
+            e.mem.set_u8(manager, 1);
+            e.mem.set_u32(0x011d_96c0, arena::object(9));
+            // JIP's G09 seam at 0x70535C: with the fixes on and a handler answering, its
+            // float is the subtitle's time, as the translation reads it.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+                e.on_site_for_test(0x0070_535c, |_, a| Some(a[0].wrapping_add(1)));
+            }
+        },
     )
     .max_cases(32)
     .goes_by_address(&[0x0040_4eb0, 0x0040_4ee0])
@@ -12755,7 +12814,16 @@ fn repair_menu_init_func_diff() {
         0x007b_57f0,
         interface::repair_menu::repair_menu_init_func(u32, u32)
     ))
-    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .in_arena_and(&[Arg::Word, Arg::Word], CALLEES, &[], &[0, 1], |e, jip| {
+        // JIP's FO3 repair seam at 0x7B58DB: with the patch on and a handler answering,
+        // the repair amount it gives replaces the condition, as the translation does.
+        if jip == 1 {
+            e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+            e.on_site_for_test(0x007b_58db, |_, a| {
+                Some(0x3f00_0000 ^ (a[0].wrapping_add(a[1]) & 0x007f_ffff))
+            });
+        }
+    })
     .max_cases(32)
     .run()
     .assert_same();
@@ -12767,10 +12835,36 @@ fn repair_menu_do_click_diff() {
         0x007b_5b40,
         interface::repair_menu::repair_menu_do_click(Ptr, i32, u32)
     ))
-    .in_arena(
-        &[Arg::Object, Arg::Int, Arg::Word],
+    .in_arena_and(
+        &[Arg::Object, Arg::RepairId, Arg::Word],
         CALLEES,
         &[0x007b_5d80, 0x007b_7020, 0x007b_6aa0],
+        &[0, 1],
+        |e, jip| {
+            // The repair list's vtable: the arena's stand-ins.
+            e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
+            // JIP's RepairMenuClickHook seam at 0x7B5CED: with the patch on and a handler
+            // answering "set up again" (1), the click takes that instead of the 99 test,
+            // which the item's health above 99 would otherwise pass. The click's gates
+            // (the item tile at full alpha, the shown tile's trait) are opened too.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+                e.on_site_for_test(0x007b_5ced, |_, _| Some(1));
+                e.mem.set_u64(0x0101_e568, 255.0f64.to_bits());
+                e.register_double(0x00a0_11b0, |_, _| Ret {
+                    st0: 300.0,
+                    ..Ret::default()
+                });
+                e.register_double(0x00a0_1230, |_, _| Ret {
+                    eax: 1,
+                    ..Ret::default()
+                });
+                e.register_double(0x004b_cdb0, |_, _| Ret {
+                    st0: 100.0,
+                    ..Ret::default()
+                });
+            }
+        },
     )
     .max_cases(32)
     .run()
@@ -12783,7 +12877,20 @@ fn repair_menu_repair_item_diff() {
         0x007b_5d80,
         interface::repair_menu::repair_menu_repair_item(Ptr, u32)
     ))
-    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .in_arena_and(
+        &[Arg::Object, Arg::Word],
+        CALLEES,
+        &[],
+        &[0, 1],
+        |e, jip| {
+            // JIP's DoRepairItemHook seam at 0x7B5DAD: with the patch on and a handler answering,
+            // its repair amount replaces the condition, as the translation does.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+                e.on_site_for_test(0x007b_5dad, |_, a| Some(0x3f80_0000 ^ (a[0] & 0x007f_ffff)));
+            }
+        },
+    )
     .max_cases(32)
     .run()
     .assert_same();
@@ -12820,23 +12927,42 @@ fn repair_menu_init_repair_menu_diff() {
         interface::repair_menu::repair_menu_init_repair_menu(u32)
     ))
     // The update it calls is a plain Rust call in the translation.
-    .in_arena_and(&[Arg::Word], CALLEES, &[0x007b_6aa0], &[0], |e, _| {
-        // The open menu is an arena object: its vtable's slots are stand-ins, not a data
-        // word that could be a family member's address. The platform swap is off, so the
-        // gamepad flag is false without reading the random words behind it.
-        e.mem.set_u32(0x011d_a75c, arena::object(3));
-        // The repair list's vtable: the arena's stand-ins.
-        e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
-        e.mem.set_u8(0x011d_8a84, 0);
-        e.register_double(0x004b_71d0, |_, _| Ret::default());
-        // The tutorial message shown and the interface's sound helper: doubles, so their own
-        // walks of the random world stay out.
-        e.register_double(0x0071_8630, |_, _| Ret::default());
-        // The interface manager is not ready: the show/hide helper returns at once, as its
-        // translation does.
-        let manager = e.mem.u32(0x011d_8a80);
-        e.mem.set_u8(manager, 0);
-    })
+    .in_arena_and(
+        &[Arg::Word],
+        CALLEES,
+        &[0x007b_6aa0],
+        &[0, 0x18, 0x28],
+        |e, kind| {
+            // The broken item's form: the item argument's +8 (every word value is mapped), or
+            // the global when the item is 0, and its form-type byte selects the armour (0x18),
+            // the weapon (0x28) or the plain branch. Its other words are zero, so the update's
+            // inventory walk of the form reads zeros.
+            let form = arena::object(80);
+            for off in (0..0x200u32).step_by(4) {
+                e.mem.set_u32(form + off, 0);
+            }
+            e.mem.set_u8(form + 4, kind as u8);
+            // Only the object argument's form word is written: the small words' +8 lies in
+            // the null page, which the engine's null pointers read.
+            e.mem.set_u32(arena::object(5) + 8, form);
+            e.mem.set_u32(0x011d_a760, form);
+            // The open menu is an arena object: its vtable's slots are stand-ins, not a data
+            // word that could be a family member's address. The platform swap is off, so the
+            // gamepad flag is false without reading the random words behind it.
+            e.mem.set_u32(0x011d_a75c, arena::object(3));
+            // The repair list's vtable: the arena's stand-ins.
+            e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
+            e.mem.set_u8(0x011d_8a84, 0);
+            e.register_double(0x004b_71d0, |_, _| Ret::default());
+            // The tutorial message shown and the interface's sound helper: doubles, so their own
+            // walks of the random world stay out.
+            e.register_double(0x0071_8630, |_, _| Ret::default());
+            // The interface manager is not ready: the show/hide helper returns at once, as its
+            // translation does.
+            let manager = e.mem.u32(0x011d_8a80);
+            e.mem.set_u8(manager, 0);
+        },
+    )
     .max_cases(32)
     .run()
     .assert_same();
@@ -12873,12 +12999,12 @@ fn lock_pick_menu_do_click_diff() {
         0x0079_0330,
         interface::lock_pick_menu::lock_pick_menu_do_click(Ptr, u32, u32)
     ))
-    // `fn_0078e0d0` is a plain Rust call in the translation; the smaller-of-two-floats is done in
-    // place, so no stand-in answers it.
+    // The translation now calls `fn_0078e0d0` by address too, so its call compares; the
+    // smaller-of-two-floats is done in place, so no stand-in answers it.
     .in_arena_without(
         &[Arg::Object, Arg::LockClickId, Arg::Word],
         CALLEES,
-        &[0x0078_e0d0],
+        &[],
         &[0x0040_ebd0],
     )
     .run()
@@ -13032,12 +13158,13 @@ fn lock_pick_menu_do_idle_diff() {
             0x0079_0f40,
             0x0079_1000,
         ],
-        &[0, 1, 2, 3, 4, 5, 6, 7],
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         |e, state| {
             // Each lock state in turn, without a lock target: the states' branches all run and
             // the unlock's vcall (on a random owner) does not.
             let base = arena::object(3);
-            e.mem.set_u32(base + 0x28, state);
+            e.mem
+                .set_u32(base + 0x28, if state <= 7 { state } else { 3 });
             e.mem.set_u32(base + 0x6c, 0);
             // The looping sound's static is set up already: its constructor and the CRT's
             // exit-table registration (a pointer decoder over random TLS words) stay out.
@@ -13048,6 +13175,24 @@ fn lock_pick_menu_do_idle_diff() {
             e.mem.set_u32(0x011d_a2b0, 0xffff_ffff);
             e.mem.set_u8(0x011d_a2b4, 0);
             e.mem.set_u32(0x011d_a2b8, 0);
+            if state >= 8 {
+                // State 3 at the end of the turn, with the limit at or under the angle: the
+                // clamp pins the angle to the limit (equal) or leaves it above it. The
+                // translation goes on to the unlock branch on either; only a `limit > angle`
+                // return may skip it. The forced success takes the turn without input.
+                e.mem.set_u8(base + 0x98, 1);
+                e.mem.set_u8(base + 0x99, 0);
+                e.mem.set_u32(base + 0x80, 0);
+                let (angle, limit) = match state {
+                    8 => (1.0f32, 1.0f32),
+                    9 => (2.0f32, 1.0f32),
+                    _ => (1.0f32, 2.0f32),
+                };
+                e.mem.set_u32(base + 0x8c, angle.to_bits());
+                e.mem.set_u32(base + 0x90, limit.to_bits());
+                // The opening angle: 0, so the angle is past it and the unlock branch runs.
+                e.mem.set_u64(0x0106_6808, 0.0f64.to_bits());
+            }
         },
     )
     .run()
@@ -13087,7 +13232,28 @@ fn lock_pick_menu_rotate_lockpick_diff() {
         0x0079_08f0,
         interface::lock_pick_menu::lock_pick_menu_rotate_lockpick(Ptr)
     ))
-    .in_arena(&[Arg::Object], CALLEES, &[0x0079_0df0])
+    .in_arena_and(
+        &[Arg::Object],
+        CALLEES,
+        &[0x0079_0df0],
+        &[0, 1],
+        |e, jip| {
+            // The gamepad's turn, so the dead zone's seam is reached.
+            e.register_double(0x004b_71d0, |_, _| Ret {
+                eax: 1,
+                ..Ret::default()
+            });
+            // JIP's D04 seam at 0x790966: with JIP installed and a handler answering the address
+            // of the dead zone's double (100.0), the axis is cleared by it; the exe's own double
+            // is a NaN, which clears nothing.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+                e.on_site_for_test(0x0079_0966, |_, _| Some(arena::object(60)));
+                e.mem.set_u64(arena::object(60), 100.0f64.to_bits());
+                e.mem.set_u64(0x0107_18f0, f64::NAN.to_bits());
+            }
+        },
+    )
     .run()
     .assert_same();
 }
@@ -13105,17 +13271,103 @@ fn lock_pick_menu_create_sweet_spot_diff() {
 
 // ---- The debug console's print, redraw and visibility ----
 
+/// Shapes the console for the nested run of the now-native print (`0071d0a0`): the singleton at
+/// object 3, visible, with a one-line list, a font and history size that end its walks, and no
+/// loading menu. The font breaks the text into one line and the wrapped text is short.
+fn console_world(e: &mut Engine, _: u32) {
+    let this = arena::object(3);
+    e.mem.set_u32(0x011d_8ce8, this);
+    e.mem.set_u8(this + 0x38, 2);
+    e.mem.set_u32(this + 4 + 8, 1);
+    e.mem.set_i32(this + 0x24, 0);
+    e.mem.set_i32(0x011d_8d3c, 1);
+    e.mem.set_i32(0x011d_8cf4, 2);
+    e.mem.set_i32(0x011d_8d00, 2);
+    e.mem.set_u32(0x011d_a0c0, 0);
+    e.register_double(0x00a1_60c0, |_, _| Ret {
+        eax: 1,
+        ..Ret::default()
+    });
+    e.register_double(0x0040_48e0, |_, _| Ret {
+        eax: 8,
+        ..Ret::default()
+    });
+}
+
 #[test]
 fn menu_console_print_line_diff() {
     Diff::new((
         0x0071_d030,
         interface::menu_console::print_line_entry as AbiFn,
     ))
-    .in_arena(
+    .in_arena_and(
         &[Arg::Object, Arg::Word, Arg::Word, Arg::Word],
         CALLEES,
         &[],
+        &[0],
+        console_world,
     )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d0a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d0a0,
+        interface::menu_console::fn_0071d0a0(Ptr<interface::menu_console::MenuConsole>, u32, u32)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+        &[0, 1, 2, 3],
+        |e, v| {
+            console_world(e, 0);
+            let this = arena::object(3);
+            match v {
+                // The last line followed: the redraw runs after the line is added.
+                1 => e.mem.set_i32(this + 0x24, 1),
+                // The font breaks the text into no line: the early destructor.
+                2 => e.register_double(0x00a1_60c0, |_, _| Ret::default()),
+                // JIP's fixes' seam at 0x71D0D2 answering: both tests are skipped.
+                3 => {
+                    e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+                    e.on_site_for_test(0x0071_d0d2, |_, _| Some(1));
+                }
+                _ => {}
+            }
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_dump_textures_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d800,
+        interface::menu_console::menu_console_dump_textures(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The console the final message prints through, shaped like the print's own test.
+        console_world(e, 0);
+        // The allocation and the file are arena objects, so their virtual calls reach the
+        // vtables' stand-ins and the writes go to the stand-ins' log.
+        e.register_double(0x0040_1000, |_, _| Ret {
+            eax: arena::object(30),
+            ..Ret::default()
+        });
+        e.register_double(0x00b0_0260, |_, _| Ret {
+            eax: arena::object(31),
+            ..Ret::default()
+        });
+    })
+    // The texture list walks as the seeded stand-ins answer, until one says no next.
+    .max_calls(20_000)
     .run()
     .assert_same();
 }

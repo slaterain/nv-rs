@@ -253,6 +253,195 @@ pub fn fn_0071d750(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr() + 0xf0, 0);
 }
 
+/// The `TES` singleton pointer variable (`00457070` returns the current cell).
+const TES_SINGLETON: u32 = 0x011d_ea10;
+/// `"{unknown}"`.
+const UNKNOWN_NAME: u32 = 0x0101_20d8;
+/// The `Setting` byte (`00408d60` returns its pointer) that makes `dump textures` list menu
+/// textures too.
+const DUMP_MENU_TEXTURES: u32 = 0x011d_ec98;
+const TEXTURES_FILE_NAME: u32 = 0x0106_fe78;
+const TEXTURES_FILE_FAILED: u32 = 0x0106_fe4c;
+const TEXTURES_HEADER_FORMAT: u32 = 0x0106_fde8;
+const TEXTURES_FOOTER_FORMAT: u32 = 0x0106_fda8;
+const TEXTURES_DUMPED_MESSAGE: u32 = 0x0106_fd68;
+/// Run-time type descriptor of the texture class `00456510`'s items are checked against
+/// (`0043b300(descriptor, item)`).
+const TEXTURE_TYPE: u32 = 0x011f_444c;
+/// The textures' list: its first item, the type test, the skip test of a menu texture and the
+/// object's words at +0x24 and +0x2c.
+const TEXTURE_LIST_FIRST: u32 = 0x0045_6510;
+const IS_KIND_OF: u32 = 0x0043_b300;
+const MENU_TEXTURE: u32 = 0x0071_dca0;
+/// The current cell (`00457070`) and its worldspace (`0054ddd0`).
+const CURRENT_CELL: u32 = 0x0045_7070;
+const CELL_WORLDSPACE: u32 = 0x0054_ddd0;
+/// `snprintf`, `strlen` and the file's constructor, write and close.
+const SNPRINTF: u32 = 0x0040_6d00;
+const STRLEN: u32 = 0x0044_a670;
+const FILE_CONSTRUCT: u32 = 0x00b0_0260;
+const FILE_WRITE: u32 = 0x0047_3180;
+const FILE_CLOSE: u32 = 0x00af_fd10;
+/// Writes a line to the console through the console singleton (cdecl: format, arguments).
+const PRINT_TO_CONSOLE: u32 = 0x0070_3c00;
+
+/// `0059bb30` (in place): the word at +0x24.
+fn word_at_24(e: &Engine, this: u32) -> u32 {
+    e.mem.u32(this.wrapping_add(0x24))
+}
+
+/// `0055b980` (in place): the word at +0x2c, a list node's next.
+fn next_node(e: &Engine, node: u32) -> u32 {
+    e.mem.u32(node.wrapping_add(0x2c))
+}
+
+/// `00408da0` (in place): the text of the string at `string + 4`, or the exe's empty string
+/// (`01011584`) when it has none.
+fn string_text(e: &Engine, string: u32) -> u32 {
+    let text = e.mem.u32(string.wrapping_add(4));
+    if text == 0 {
+        EMPTY_STRING
+    } else {
+        text
+    }
+}
+
+// Typed from 0071d800
+/// `MenuConsole::DumpTextures` (Xbox PDB): collects up to 200 loaded textures from the texture
+/// list (the ones `0071dca0` does not reject, unless the `DUMP_MENU_TEXTURES` setting is on) and
+/// writes a header with the current cell, grid and worldspace to `textures.txt`, then reports the
+/// result on the console.
+///
+/// Faithful to the code: the position search for the slot reads the occupied slots without
+/// comparing anything, so the first empty slot is always the one taken (the list is not sorted);
+/// the per-texture loop rewrites the header buffer instead of formatting a line; and the total
+/// memory reported is always 0.
+pub fn menu_console_dump_textures(e: &mut Engine, this: Ptr<MenuConsole>) {
+    // The exe's frame (`SUB ESP,0x770` under the exception record, then the record link): the
+    // texture slots at `EBP-0x32c` (+0x454), the text buffer at `EBP-0x754` (+0x2c).
+    e.with_stack(0x780, |e, frame| {
+        let slots = frame.addr() + 0x454;
+        // `00403d30` (in place): zeroes the 200 slots.
+        for i in 0..200u32 {
+            e.mem.set_u32(slots.wrapping_add(4 * i), 0);
+        }
+        let mut node = e.call(TEXTURE_LIST_FIRST, &args![]).u32();
+        while node != 0 {
+            if e.call(IS_KIND_OF, &args![TEXTURE_TYPE, node]).bool() {
+                let texture = node;
+                let size = word_at_24(e, texture);
+                if size != 0 {
+                    // `00408d60` (in place): the setting's byte at +4.
+                    let include_menu_textures = e.mem.u8(DUMP_MENU_TEXTURES.wrapping_add(4)) != 0;
+                    if include_menu_textures || !e.call(MENU_TEXTURE, &args![this, texture]).bool()
+                    {
+                        let mut position = -1i32;
+                        let mut i = 0i32;
+                        while i < 200 && position == -1 {
+                            let slot = e.mem.u32(slots.wrapping_add(4 * i as u32));
+                            if slot == 0 {
+                                position = i;
+                            } else {
+                                // `0059bb30` (in place): read and dropped.
+                                let _ = word_at_24(e, slot);
+                            }
+                            i += 1;
+                        }
+                        if position != -1 {
+                            let mut j = 199i32;
+                            while position < j {
+                                let moved = e.mem.u32(slots.wrapping_add(4 * (j - 1) as u32));
+                                e.mem.set_u32(slots.wrapping_add(4 * j as u32), moved);
+                                j -= 1;
+                            }
+                            e.mem
+                                .set_u32(slots.wrapping_add(4 * position as u32), texture);
+                        }
+                    }
+                }
+            }
+            node = next_node(e, node);
+        }
+        let memory = e.call(ALLOCATE, &args![0x158u32]).u32();
+        let file = if memory != 0 {
+            e.call(
+                FILE_CONSTRUCT,
+                &args![memory, TEXTURES_FILE_NAME, 1u32, 0x1000u32, 1u32],
+            )
+            .u32()
+        } else {
+            0
+        };
+        if file == 0 || !e.vcall(file, 0x20, &args![0u32, 0u32]).bool() {
+            e.call(PRINT_TO_CONSOLE, &args![TEXTURES_FILE_FAILED]);
+            return;
+        }
+        let total_memory = 0u32;
+        let tes: u32 = e.global(TES_SINGLETON);
+        // The worldspace name of the current cell, or "{unknown}".
+        let world_name = if e.call(CURRENT_CELL, &args![tes]).u32() != 0 {
+            let cell = e.call(CURRENT_CELL, &args![tes]).u32();
+            if e.call(CELL_WORLDSPACE, &args![cell]).u32() != 0 {
+                let cell = e.call(CURRENT_CELL, &args![tes]).u32();
+                let world = e.call(CELL_WORLDSPACE, &args![cell]).u32();
+                string_text(e, world.wrapping_add(0x18))
+            } else {
+                UNKNOWN_NAME
+            }
+        } else {
+            UNKNOWN_NAME
+        };
+        // The name of the current cell, or "{unknown}".
+        let cell_name = if e.call(CURRENT_CELL, &args![tes]).u32() != 0 {
+            let cell = e.call(CURRENT_CELL, &args![tes]).u32();
+            string_text(e, cell.wrapping_add(0x18))
+        } else {
+            UNKNOWN_NAME
+        };
+        // `0045cd60` (in place): the word at +0x28.
+        let grid_y = e.mem.u32(tes.wrapping_add(0x28));
+        let grid_x = word_at_24(e, tes);
+        let buffer = frame.addr() + 0x2c;
+        e.call(
+            SNPRINTF,
+            &args![
+                buffer,
+                0x400u32,
+                TEXTURES_HEADER_FORMAT,
+                cell_name,
+                grid_x,
+                grid_y,
+                world_name
+            ],
+        );
+        let length = e.call(STRLEN, &args![buffer]).u32();
+        e.call(FILE_WRITE, &args![file, buffer, length]);
+        let mut i = 0u32;
+        while i < 200 {
+            let texture = e.mem.u32(slots.wrapping_add(4 * i));
+            if texture == 0 {
+                break;
+            }
+            // `0059bb30` (in place): read and dropped.
+            let _ = word_at_24(e, texture);
+            let name = e.vcall(texture, 0x9c, &args![]).u32();
+            // The name characters are written into the buffer (`0043b1b0`).
+            e.call(0x0043_b1b0, &args![name]);
+            let length = e.call(STRLEN, &args![buffer]).u32();
+            e.call(FILE_WRITE, &args![file, buffer, length]);
+            i += 1;
+        }
+        e.call(
+            SNPRINTF,
+            &args![buffer, 0x400u32, TEXTURES_FOOTER_FORMAT, total_memory],
+        );
+        let length = e.call(STRLEN, &args![buffer]).u32();
+        e.call(FILE_WRITE, &args![file, buffer, length]);
+        e.call(FILE_CLOSE, &args![file]);
+        e.call(PRINT_TO_CONSOLE, &args![TEXTURES_DUMPED_MESSAGE]);
+    });
+}
+
 /// `MenuConsole::PrintLine` (Xbox PDB): `printf`-style line written to the console; `arguments`
 /// are the words after the format string. Cdecl, `this` is the first stack word. The temporary
 /// `BSStringT` the original constructs and destroys is never used and is kept for its calls.
@@ -284,6 +473,136 @@ pub fn menu_console_print_line(
 pub fn print_line_entry(e: &mut Engine, words: &[u32]) -> Ret {
     menu_console_print_line(e, Ptr::new(words[0]), words[1], &words[2..]);
     Ret::default()
+}
+
+/// `BSStringT::Format(format, va_list)` (`this`, format, list).
+const STRING_FORMAT_LIST: u32 = 0x0040_6f90;
+/// `BSStringT` length (its `sLen`).
+const STRING_LENGTH: u32 = 0x0040_48e0;
+/// `BSStringT::operator=(const char *)`.
+const STRING_ASSIGN: u32 = 0x0043_8390;
+/// `0071dd90` (the console's text set), `NiTList::AddTail` and its remove-into-a-temp.
+const CONSOLE_TEXT_SET: u32 = 0x0071_dd90;
+const STRING_LIST_ADD_TAIL: u32 = 0x0071_df60;
+const STRING_LIST_REMOVE: u32 = 0x0071_dfa0;
+/// `Font::LineBreakText` (Xbox PDB) and the two console tests before the print.
+const FONT_LINE_BREAK_TEXT: u32 = 0x00a1_60c0;
+const CONSOLE_SINGLETON_TEST: u32 = 0x0070_5ea0;
+const CONSOLE_MODE_TEST: u32 = 0x0070_edf0;
+/// `iConsoleHistorySize:Menu`.
+const CONSOLE_HISTORY_SIZE: u32 = 0x011d_8cf0;
+
+// Typed from 0071d0a0
+/// `MenuConsole::Print` (Xbox PDB): formats `format` with the `va_list` at `arguments`, wraps the
+/// text with the console font to the console width and appends each wrapped line to the list of
+/// lines shown (dropping the oldest lines above `iConsoleHistorySize`). Redraws when the view was
+/// following the last line.
+///
+/// It does nothing while the console singleton check `00705ea0` holds and the `0070edf0` check
+/// fails.
+pub fn fn_0071d0a0(e: &mut Engine, this: Ptr<MenuConsole>, format: u32, arguments: u32) {
+    // JIP LN NVSE's G35 at `0x0071D0D2` (group GA's row and handler, a fix row:
+    // `SafeWrite16(0x71D0D2, 0x1BEB)`, a jump to 0x71D0EF): an answer skips both tests, so the
+    // line is printed while the loading menu is up too. One load while JIP's fixes are not in.
+    let print_while_loading = e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0
+        && e.site(0x0071_d0d2, &[this.addr()]).is_some();
+    if !print_while_loading
+        && e.call(CONSOLE_SINGLETON_TEST, &args![]).bool()
+        && !e.call(CONSOLE_MODE_TEST, &args![]).bool()
+    {
+        return;
+    }
+    // The exe's frame (`SUB ESP,0x840` under the exception record, then `ESI` and the record
+    // link): the text at `EBP-0x1c` (+0x838), the width at `EBP-0x828` (+0x2c), the word at
+    // `EBP-0x10` (+0x844; the exe stores 0 at 0071d12c and with_stack zeroes it, and 00a160c0
+    // reads it at 00a1616a), the line buffer at `EBP-0x824` (+0x30, 0x808 bytes up to the
+    // text; the copy is not bounded), the line at `EBP-0x83c` (+0x18), the removed line at
+    // `EBP-0x848` (+0xc).
+    e.with_stack(0x854, |e, frame| {
+        let text = frame.addr() + 0x838;
+        // `004037b0` (in place): the empty string.
+        in_place::empty_string(e, text);
+        e.call(STRING_FORMAT_LIST, &args![text, format, arguments]);
+        let c_text = e.mem.u32(text);
+        e.call(CONSOLE_TEXT_SET, &args![this, c_text]);
+        let size = frame.addr() + 0x2c;
+        e.mem.set_u32(size, 0x4b0);
+        let in_out_word = frame.addr() + 0x844;
+        let font = setting_int(e, CONSOLE_FONT);
+        // `005bd5b0` and `005bd5c0` (in place): the font array's element.
+        let fonts = e.mem.u32(FONT_ARRAY);
+        let font_object = e
+            .mem
+            .u32(fonts.wrapping_add((font - 1).wrapping_mul(4) as u32));
+        let lines = e
+            .call(
+                FONT_LINE_BREAK_TEXT,
+                &args![font_object, text, size, in_out_word, 0u32, 0u32],
+            )
+            .i32();
+        if lines == 0 {
+            e.call(STRING_DESTRUCT, &args![text]);
+            return;
+        }
+        // The wrapped text, with a NUL after each line, is copied into the stack buffer (the
+        // exe does not bound the copy).
+        let length = e.call(STRING_LENGTH, &args![text]).u32();
+        let buffer = frame.addr() + 0x30;
+        for i in 0..=length {
+            let c_text = e.mem.u32(text);
+            let byte = e.mem.u8(c_text.wrapping_add(i));
+            e.mem.set_u8(buffer.wrapping_add(i), byte);
+        }
+        let mut cursor = buffer;
+        let strings = this.addr() + STRINGS_LIST;
+        for index in 0..lines {
+            let mut was_last = false;
+            // `0044ddc0` (in place): the list's count at +8.
+            let count = e.mem.u32(strings.wrapping_add(8)) as i32;
+            if e.get(this, MenuConsole::iLastString) == count {
+                was_last = true;
+            }
+            let line = frame.addr() + 0x18;
+            in_place::empty_string(e, line);
+            e.call(STRING_ASSIGN, &args![line, cursor]);
+            // Appends the line to the list.
+            e.call(STRING_LIST_ADD_TAIL, &args![strings, line]);
+            if was_last {
+                let count = e.mem.u32(strings.wrapping_add(8)) as i32;
+                e.set(this, MenuConsole::iLastString, count);
+            }
+            loop {
+                let count = e.mem.u32(strings.wrapping_add(8)) as i32;
+                let limit = setting_int(e, CONSOLE_HISTORY_SIZE);
+                if count <= limit {
+                    break;
+                }
+                // Removes the first line into a temporary string.
+                let removed = frame.addr() + 0xc;
+                e.call(STRING_LIST_REMOVE, &args![strings, removed]);
+                e.call(STRING_DESTRUCT, &args![removed]);
+                let last = e.get(this, MenuConsole::iLastString);
+                e.set(this, MenuConsole::iLastString, last - 1);
+            }
+            if index + 1 < lines {
+                // On to the next NUL-separated line.
+                while e.mem.i8(cursor) != 0 {
+                    cursor = cursor.wrapping_add(1);
+                }
+                cursor = cursor.wrapping_add(1);
+            }
+            e.call(STRING_DESTRUCT, &args![line]);
+        }
+        let count = e.mem.u32(strings.wrapping_add(8)) as i32;
+        if e.get(this, MenuConsole::iLastString) == count {
+            typed_call!(
+                super::FAMILY,
+                0x0071_d410,
+                menu_console_refresh_lines(e, this)
+            );
+        }
+        e.call(STRING_DESTRUCT, &args![text]);
+    });
 }
 
 // Typed from 0071d410
@@ -386,6 +705,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0071_b160, menu_console_instance(u8) -> Ptr<MenuConsole>),
         entry!(0x0071_d010, fn_0071d010(Ptr, u8)),
         (0x0071_d030, print_line_entry as AbiFn),
+        entry!(0x0071_d0a0, fn_0071d0a0(Ptr<MenuConsole>, u32, u32)),
         entry!(0x0071_d380, fn_0071d380(Ptr<MenuConsole>, i32)),
         entry!(0x0071_d410, menu_console_refresh_lines(Ptr<MenuConsole>)),
         entry!(
@@ -394,6 +714,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x0071_d620, fn_0071d620(Ptr<MenuConsole>, i8)),
         entry!(0x0071_d750, fn_0071d750(Ptr)),
+        entry!(0x0071_d800, menu_console_dump_textures(Ptr<MenuConsole>)),
         entry!(
             0x0071_d770,
             menu_console_on_enter_menu_mode(Ptr<MenuConsole>)

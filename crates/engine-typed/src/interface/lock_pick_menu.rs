@@ -2195,7 +2195,7 @@ fn idle_turning(e: &mut Engine, idle: &mut Idle) {
     click_sounds(e, before, after, true);
     let angle = x87_load32(e.mem.u32(base + LOCK_ANGLE));
     let limit = x87_load32(e.mem.u32(base + MAX_LOCK_ANGLE));
-    if !matches!(
+    if matches!(
         limit.partial_cmp(&angle),
         Some(std::cmp::Ordering::Greater) | None
     ) {

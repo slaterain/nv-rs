@@ -1258,7 +1258,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     } else if kind == 0x18 {
         let (base, damaged) = armor_ratings(e, form, fraction);
         e.with_stack(0x80, |e, buffer| {
-            show_armor_ratings(e, base, damaged, buffer.addr());
+            show_armor_ratings(e, damaged, base, buffer.addr());
         });
     } else {
         e.with_stack(0x80, |e, buffer| {
@@ -1275,7 +1275,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
         let icon = e.call(GET_ICON_ONE, &args![broken, 0u32]).u32();
         let tile = menu_tile(e, 0x34);
         e.call(TILE_SET_STRING, &args![tile, 0xfccu32, icon, 1u32]);
-        e.call(0x007b_6aa0, &args![]);
+        typed_call!(super::FAMILY, 0x007b_6aa0, repair_menu_update(e));
     }
     let list = me(e) + REPAIR_LIST;
     e.call(

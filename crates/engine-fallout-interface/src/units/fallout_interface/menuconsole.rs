@@ -1463,7 +1463,7 @@ fn idle_run_command(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, interface:
         return;
     }
     if starts_with_b(e, ebp, DUMP_TEXTURES_COMMAND, 0xd) {
-        menu_console_dump_textures(e, this);
+        e.call(0x0071_d800, &args![this]);
         return;
     }
     if starts_with_b(e, ebp, BAT_COMMAND, 3) {

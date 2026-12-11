@@ -1642,7 +1642,7 @@ fn open_lock(e: &mut Engine, base: u32) {
         let player = the_player(e);
         e.mem.set_u8(player + 0x20c, 0);
     }
-    fn_0078e0d0(e);
+    e.call(0x0078_e0d0, &args![]);
 }
 
 /// State 4: the pick bends while the player keeps turning.
@@ -2553,7 +2553,9 @@ pub fn lock_pick_menu_do_click(e: &mut Engine, this: Ptr, id: u32, _tile: u32) {
             });
         }
         9 => lock_pick_menu_force(e, base),
-        10 => fn_0078e0d0(e),
+        10 => {
+            e.call(0x0078_e0d0, &args![]);
+        }
         _ => {}
     }
 }
@@ -2612,7 +2614,7 @@ fn lock_pick_menu_force(e: &mut Engine, base: u32) {
             SHOW_MESSAGE,
             &args![text, 0u32, FORCE_FAIL_ICON, FORCE_FAIL_SOUND, seconds, 0u32],
         );
-        fn_0078e0d0(e);
+        e.call(0x0078_e0d0, &args![]);
     });
 }
 
