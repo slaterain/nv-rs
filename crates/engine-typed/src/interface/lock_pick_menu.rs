@@ -1523,7 +1523,7 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
                     let factor: f64 = e.global(SPOT_COLOR_SCALE);
                     for (word, trait_id) in [0xfb2u32, 0xfb3, 0xfb4].into_iter().enumerate() {
                         let value = x87_store32(x87_mul(
-                            x87_load32(e.mem.u32(colour + 4 * word as u32)),
+                            x87_load32(e.mem.u32(colour + 4 * super::word(word))),
                             factor,
                         ));
                         set_float(e, made, trait_id as i32, x87_quiet_bits(value));
@@ -2059,7 +2059,11 @@ fn idle_ready(e: &mut Engine, idle: &Idle) {
         return;
     }
     let zero: f64 = e.global(ZERO);
-    let blocked = e.mem.u32(base + LOCK_TARGET) != 0 && !(picks_left(e, base) > zero);
+    let blocked = e.mem.u32(base + LOCK_TARGET) != 0
+        && !matches!(
+            picks_left(e, base).partial_cmp(&zero),
+            Some(std::cmp::Ordering::Greater)
+        );
     if !blocked {
         let start = if e.call(USING_GAMEPAD, &args![]).bool() && x87_load32(idle.input) > zero {
             true
@@ -2082,7 +2086,10 @@ fn idle_ready(e: &mut Engine, idle: &Idle) {
             lock_pick_menu_rotate_lockpick(e, Ptr::new(base))
         );
     }
-    if !(x87_load32(e.mem.u32(base + LOCK_ANGLE)) > zero) {
+    if !matches!(
+        x87_load32(e.mem.u32(base + LOCK_ANGLE)).partial_cmp(&zero),
+        Some(std::cmp::Ordering::Greater)
+    ) {
         return;
     }
     let before = quiet_field(e, base + LOCK_ANGLE);
@@ -2178,7 +2185,10 @@ fn idle_turning(e: &mut Engine, idle: &mut Idle) {
     click_sounds(e, before, after, true);
     let angle = x87_load32(e.mem.u32(base + LOCK_ANGLE));
     let limit = x87_load32(e.mem.u32(base + MAX_LOCK_ANGLE));
-    if !(limit <= angle) {
+    if !matches!(
+        limit.partial_cmp(&angle),
+        Some(std::cmp::Ordering::Greater) | None
+    ) {
         return;
     }
     let open: f64 = e.global(ANGLE_OFFSET_66808);
@@ -2405,7 +2415,10 @@ fn idle_bending(e: &mut Engine, idle: &Idle) {
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
     });
     let zero: f64 = e.global(ZERO);
-    if !(x87_load32(e.mem.u32(base + PICK_HEALTH)) <= zero) {
+    if !matches!(
+        x87_load32(e.mem.u32(base + PICK_HEALTH)).partial_cmp(&zero),
+        Some(std::cmp::Ordering::Greater) | None
+    ) {
         return;
     }
     e.call(SOUND_FADE_OUT, &args![LOOP_SOUND, 0x64u32]);
@@ -2486,7 +2499,11 @@ fn idle_new_pick(e: &mut Engine, idle: &Idle) {
     let base = idle.base;
     let one: f64 = e.global(ONE);
     let seconds = x87_load32(e.global::<u32>(STATE_SECONDS));
-    if !(seconds >= one) || !idle.top {
+    if matches!(
+        seconds.partial_cmp(&one),
+        Some(std::cmp::Ordering::Less) | None
+    ) || !idle.top
+    {
         return;
     }
     let tile = tile_at(e, base, 11);

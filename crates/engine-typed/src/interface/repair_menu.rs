@@ -118,7 +118,6 @@ const AUDIO_OBJECT: u32 = 0x011f_6d98;
 const GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
 const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
 /// `ListBox<ItemChange *>::GetCurrentItem` and `RemoveItem`.
-const LIST_BOX_CURRENT_ITEM: u32 = 0x007a_1910;
 const LIST_BOX_REMOVE_ITEM: u32 = 0x0071_a5c0;
 const HAS_MOD_EFFECT_ACTIVE: u32 = 0x004b_da70;
 const WEAPON_GET_FORM_HEALTH: u32 = 0x004b_cf00;
@@ -147,10 +146,8 @@ const ROUND_004BD510: u32 = 0x004b_d510;
 const ARMOR_004BE060: u32 = 0x004b_e060;
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const PIPBOY_MOVE_KNOB: u32 = 0x007f_8610;
-const SETTING_VALUE: u32 = 0x0040_3e20;
 const KNOB_INDEX: u32 = 0x011d_a7d8;
 const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
-const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const GET_REPAIR_ITEM_GROUP: u32 = 0x004d_4bd0;
 const STRINGS_00408B20: u32 = 0x0040_8b20;
@@ -774,6 +771,12 @@ fn repaired_fraction(e: &mut Engine, item: u32, extra: u32) -> u32 {
     x87_store32(limited)
 }
 
+/// A count as the exe reads it: the low word, signed.
+#[allow(clippy::cast_possible_truncation)]
+fn low_word_signed(value: u32) -> i32 {
+    i32::from(value as u16 as i16)
+}
+
 /// The broken item.
 fn broken_item(e: &Engine) -> u32 {
     e.global::<u32>(BROKEN_ITEM)
@@ -857,7 +860,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
             0
         };
         e.mem.set_u32(new_slot, list);
-        let count = i32::from(e.call(EXTRA_GET_COUNT, &args![old]).u32() as u16 as i16);
+        let count = low_word_signed(e.call(EXTRA_GET_COUNT, &args![old]).u32());
         e.call(EXTRA_DUPLICATE_FOR_CONTAINER, &args![list, old]);
         e.call(EXTRA_SET_COUNT, &args![list, 1u32]);
         e.call(EXTRA_SET_HEALTH, &args![list, x87_quiet_bits(fraction)]);
@@ -882,8 +885,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
                     .bool()
                 {
                     let other = e.mem.u32(node);
-                    let other_count =
-                        i32::from(e.call(EXTRA_GET_COUNT, &args![other]).u32() as u16 as i16);
+                    let other_count = low_word_signed(e.call(EXTRA_GET_COUNT, &args![other]).u32());
                     let other = e.mem.u32(node);
                     e.call(EXTRA_SET_COUNT, &args![other, other_count + 1]);
                     let slot = leaf::same_word(e, node);
@@ -1011,8 +1013,8 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
                     buffer,
                     0x40u32,
                     format,
-                    limit as u32,
-                    (limit >> 32) as u32,
+                    super::low_dword(limit),
+                    super::low_dword(limit >> 32),
                     PERCENT_TEXT
                 ],
             );
@@ -1424,7 +1426,10 @@ fn update_entry(e: &mut Engine, node: u32) {
         // `FCOMP double 100.0; TEST AH,5; JNP`: on when below `100.0`; at or above (or NaN)
         // the broken item's own form is skipped.
         let hundred: f64 = e.global(HUNDRED_DOUBLE);
-        let skip = !(x87_load32(rounded) < hundred) && {
+        let skip = !matches!(
+            x87_load32(rounded).partial_cmp(&hundred),
+            Some(std::cmp::Ordering::Less)
+        ) && {
             let entry = node_item(e, node);
             let form = leaf::word_at_8(e, entry);
             let broken = broken_item(e);
