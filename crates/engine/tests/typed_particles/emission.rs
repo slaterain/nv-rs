@@ -246,19 +246,15 @@ fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
         e.mem.set_u32(a[4], found);
         ret(u32::from(e.mem.u8(keys + found * size + 4)))
     });
-    // The age set's growth: a new buffer of the capacity asked for, the old ages copied.
-    e.register(0x00c1_beb0, |e, a| {
-        log(e, 0xbeb0, a[1]);
-        let set = a[0];
-        let size = e.mem.u32(set + 8);
-        let old = e.mem.u32(set);
-        let new = e.mem.alloc(4 * a[1].max(1));
-        for k in 0..size {
-            let w = e.mem.u32(old + 4 * k);
-            e.mem.set_u32(new + 4 * k, w);
+    // Exercise the real age-set resize. Only the backing allocator and release are doubled.
+    e.register(0x00aa_1070, |e, a| {
+        log(e, 0xbeb0, a[0] / 4);
+        ret(e.mem.alloc(a[0]))
+    });
+    e.register(0x00aa_10f0, |e, a| {
+        if a[0] != 0 {
+            e.mem.free(a[0]);
         }
-        e.mem.set_u32(set, new);
-        e.mem.set_u32(set + 4, a[1]);
         ret(0)
     });
     // `NiNew` (`00aa13e0`: a block, logged) and the interlocked count changes the `NiPointer`

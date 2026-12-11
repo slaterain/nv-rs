@@ -14,7 +14,7 @@
 //! destruction, so the counted pointers' increments, releases and the order of destruction show in
 //! memory as well as in the call log.
 //!
-//! What stands in: every callee by address that is not a small getter or setter (the culling process,
+//! What stands in: every callee by address that is not a small getter or setter (the culling process constructor,
 //! the render target holder and texture manager, the accumulator, the scene's accumulation and draw,
 //! the render targets, the image space effect, the matrices, the land, the north reference,
 //! `AdjustCoordForNorthRotation`, the cell's tree walk, the water's pass and node), and, where the
@@ -153,8 +153,6 @@ const ACCUMULATOR_NEW: u32 = 0x00b6_60d0;
 const ACCUMULATOR_SET_SCENE_NODE: u32 = 0x004a_1020;
 const ACCUMULATOR_SET_MODE: u32 = 0x004a_1040;
 const ACCUMULATOR_SET_FLAG: u32 = 0x008a_5cf0;
-const CULLING_BEGIN: u32 = 0x00c4_f270;
-const CULLING_END: u32 = 0x00c4_f2d0;
 const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
 const SCENE_DRAW: u32 = 0x00b6_c0d0;
 const IMAGE_SPACE_EFFECT: u32 = 0x004e_bbc0;
@@ -493,6 +491,8 @@ fn stand_ins(e: &mut Engine, parents: bool) {
         for at in (0..0xc8).step_by(4) {
             e.mem.set_u32(a[0] + at, 0x5a5a_0000 + at);
         }
+        // Start the real culling mode stack empty for the picture’s push/pop pairs.
+        e.mem.set_u32(a[0] + 0xbc, 0);
         // The accumulator's counted pointer, empty.
         e.mem.set_u32(a[0] + 0xc4, 0);
         ret(a[0])
@@ -541,14 +541,6 @@ fn stand_ins(e: &mut Engine, parents: bool) {
         if a[0] != 0 {
             e.mem.set_u32(a[0] + 0x58, a[1]);
         }
-        Ret::default()
-    });
-    e.register(CULLING_BEGIN, |e, a| {
-        e.mem.set_u32(a[0] + 0x10, a[1]);
-        Ret::default()
-    });
-    e.register(CULLING_END, |e, a| {
-        e.mem.set_u32(a[0] + 0x10, 0xffff_ffff);
         Ret::default()
     });
     e.register(ACCUMULATE_SCENE, count::<ACCUMULATED>);
