@@ -123,7 +123,7 @@ pub fn stars_initialize(e: &mut Engine, this: Ptr, root: Ptr) {
 /// `Stars`' scalar deleting destructor: runs the destructor and, when bit 0 of the flags is
 /// set, frees the object. Answers `this`.
 pub fn stars_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    stars_destructor(e, this);
+    e.call(0x0063_fd20, &args![this]);
     if flags & 1 != 0 {
         typed_call!(
             draw_f::FAMILY,

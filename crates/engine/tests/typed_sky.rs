@@ -11,8 +11,8 @@ use engine_typed::dispatch::DISPATCH;
 use engine_typed::draw_f::DRAW_F;
 use engine_typed::scene::SCENE;
 use engine_typed::sky::{
-    clouds, moon, run_006368f0, run_00639ce0, run_0063fb70, runs, skyobject, skytexturemanager,
-    stars, SKY,
+    atmosphere, clouds, moon, run_006368f0, run_00639ce0, run_0063fb70, runs, skyobject,
+    skytexturemanager, stars, SKY,
 };
 
 const NODE_DESTRUCT: u32 = 0x0047_02f0;
@@ -1287,6 +1287,7 @@ fn moon_scalar_deleting_destructor_frees_on_bit_0() {
         moon::moon_scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
     .family(&SKY)
+    .translation_calls_plainly(&[0x0063_4ce0])
     .goes_by_address(&[
         0x0066_b0d0,
         0x0055_9450,
@@ -1382,6 +1383,7 @@ fn stars_scalar_deleting_destructor_frees_on_bit_0() {
     ))
     .family(&DISPATCH)
     .family(&DRAW_F)
+    .translation_calls_plainly(&[0x0063_fd20])
     .goes_by_address(&[0x0066_b0d0, 0x0063_f8d0])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -1580,6 +1582,534 @@ fn stars_update_fades_and_turns_the_field() {
             let mut words = vec![this, sky];
             words.extend(case.words().into_iter().skip(1));
             words
+        })
+        .run()
+        .assert_same();
+}
+
+const MOON_ATTACH: u32 = 0x0000_10dc;
+const MOON_DETACH: u32 = 0x0000_10e8;
+const MOON_OBJECT_VTABLE: u32 = 0x0003_0000;
+
+/// The doubles the Moon tests share: pointer access on memory, constructors that
+/// answer their block, a node vtable and the scope/string calls silenced.
+fn moon_world(e: &mut Engine) {
+    e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+    for address in [0x0066_b0d0, 0x0063_3c90] {
+        e.register(address, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+    }
+    for address in [0x00aa_13e0, 0x0040_1000, 0x00aa_1070] {
+        e.register(address, |e, a| e.mem.alloc(a[0]).into_ret());
+    }
+    for address in [0x00a7_4410, 0x00a5_ecb0, 0x0043_91c0] {
+        e.register(address, |e, a| {
+            e.mem.set_u32(a[0], MOON_OBJECT_VTABLE);
+            a[0].into_ret()
+        });
+    }
+    for address in [0x0041_6870, 0x0045_2dc0, 0x0041_4430] {
+        e.register(address, |e, a| {
+            for (i, word) in a[1..].iter().enumerate() {
+                e.mem.set_u32(a[0] + 4 * i as u32, *word);
+            }
+            a[0].into_ret()
+        });
+    }
+    let mut slots = vec![0u32; 0x40];
+    slots[(0xdc / 4) as usize] = MOON_ATTACH;
+    slots[(0xe8 / 4) as usize] = MOON_DETACH;
+    e.put_vtable(MOON_OBJECT_VTABLE, &slots);
+    quiet_all(
+        e,
+        &[
+            MOON_ATTACH,
+            MOON_DETACH,
+            0x0040_4eb0,
+            0x0040_4ee0,
+            0x0045_cec0,
+            0x00ec_5fce,
+            0x007f_0f60,
+            0x0049_02f0,
+            0x0049_ed90,
+            0x0043_9340,
+            0x0043_9390,
+            0x0043_9410,
+            0x00ba_f3c0,
+            0x0043_b370,
+            0x0052_4ac0,
+            0x004b_c1f0,
+            0x0043_fa80,
+            0x00b5_7e30,
+            0x004a_0c90,
+        ],
+    );
+    e.register(0x0040_1050, |_, _| Ret::default());
+    e.register(0x0068_15c0, |_, a| a[0].into_ret());
+    e.register(0x005b_5e40, |_, _| Ret::default());
+    e.map(0x0101_a6b0, 8);
+    e.set_global(0x0101_a6b0, -1.0f64);
+    e.map(0x0101_6b78, 4);
+    e.mem.set_f32(0x0101_6b78, -std::f32::consts::FRAC_PI_2);
+    e.map(0x0102_31a0, 4);
+    e.mem.set_f32(0x0102_31a0, 512.0);
+}
+
+#[test]
+fn moon_initialize_builds_the_quads_and_nodes() {
+    Diff::new(entry!(0x0063_4e20, moon::moon_initialize(Ptr, Ptr, u32)))
+        .family(&SKY)
+        .goes_by_address(&[
+            0x0043_b370,
+            0x0055_9450,
+            0x0066_b0d0,
+            0x0063_3c90,
+            0x0047_6c90,
+            0x0046_dd00,
+            0x00aa_13e0,
+            0x00a5_ecb0,
+            0x0045_cec0,
+            0x0068_15c0,
+        ])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let mode = match case.word(0) {
+                0 => 3,
+                1 => 1,
+                _ => 2,
+            };
+            moon_world(e);
+            e.register(0x0046_dd00, |_, _| 0x0000_7700u32.into_ret());
+            e.register_double(0x0047_6c90, move |_, _| mode.into_ret());
+            e.register(0x00a5_9d30, |_, a| (a[0] + 0x80).into_ret());
+            e.register(0x00b5_5840, |e, a| {
+                e.mem.set_u32(a[2], 0x0000_7e00);
+                Ret::default()
+            });
+            e.register(0x00bb_0180, |_, _| Ret::default());
+            let this = e.mem.alloc(0x7c);
+            e.mem.set_u32(this + 0x6c, 64);
+            let root = e.mem.alloc(0xd0);
+            e.mem.set_u32(root, MOON_OBJECT_VTABLE);
+            e.mem.set_u32(this + 4, root);
+            vec![this, root, 9]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_flag_setters_set_their_bits() {
+    Diff::new(entry!(0x0063_5fe0, moon::moon_set_object_flag(Ptr, u8)))
+        .family(&SKY)
+        .goes_by_address(&[0x0043_b370])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.register(0x0043_b370, |_, _| Ret::default());
+            let object = e.mem.alloc(0x40);
+            vec![object, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_6000, moon::moon_set_property_flag(Ptr, u8)))
+        .family(&SKY)
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            let object = e.mem.alloc(0x40);
+            e.mem.set_u16(object + 0x18, 0x0101);
+            vec![object, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn moon_update_moves_and_shows_the_parts() {
+    Diff::new(entry!(0x0063_6020, moon::moon_update(Ptr, Ptr, f32)))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_66d0, 0x0063_67e0])
+        .goes_by_address(&[
+            0x0055_9450,
+            0x0045_0f90,
+            0x0044_1110,
+            0x005a_8080,
+            0x0047_c850,
+            0x0040_ebd0,
+            0x0047_6c90,
+            0x0045_6630,
+            0x0068_15c0,
+            0x0043_f8d0,
+            0x0063_3c90,
+            0x0066_b0d0,
+            0x0045_cec0,
+        ])
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::F32])
+        .setup(|e, case| {
+            let scenario = case.word(0);
+            moon_world(e);
+            for (address, value) in [
+                (0x0102_31b0, f64::from(f32::MAX)),
+                (0x0103_56d8, 24.0),
+                (0x0101_2638, 60.0),
+                (0x0103_c348, 360.0),
+                (0x0102_3128, std::f64::consts::PI / 180.0),
+                (0x0101_2060, 0.0),
+                (0x0104_ed58, 180.0),
+            ] {
+                e.map(address, 8);
+                e.set_global(address, value);
+            }
+            e.map(0x0102_49d8, 4);
+            e.set_global(0x0102_49d8, 90.0f32);
+            e.map(0x011d_e45c, 4);
+            e.map(0x011c_ca80, 4);
+            e.set_global(0x011c_ca80, 2u32);
+            e.register(0x0047_c850, |_, _| Ret::default());
+            e.register(0x0096_6a20, |_, _| Ret {
+                st0: 6.0,
+                ..Ret::default()
+            });
+            e.register(0x0059_bb30, |_, _| Ret::default());
+            e.register(0x0084_d030, |_, _| Ret {
+                st0: 1.0,
+                ..Ret::default()
+            });
+            e.register(0x0040_ebd0, |_, a| Ret {
+                st0: f64::from(f32::from_bits(a[0])),
+                ..Ret::default()
+            });
+            e.register_double(0x0047_6c90, move |_, _| {
+                if scenario == 3 {
+                    1u32.into_ret()
+                } else {
+                    3u32.into_ret()
+                }
+            });
+            e.register_double(0x005a_8080, move |_, _| {
+                if scenario == 2 {
+                    0x0000_6000u32.into_ret()
+                } else {
+                    0u32.into_ret()
+                }
+            });
+            e.register(0x0045_0f90, |_, _| Ret::default());
+
+            e.register(0x0052_4ac0, |_, _| Ret::default());
+            e.register(0x004a_0c90, |_, _| Ret::default());
+            e.register(0x0043_f8d0, |_, a| a[1].into_ret());
+            let properties = e.mem.alloc(0x100);
+            e.mem.set_u32(properties + 0x1c, 0xd);
+            e.register_double(0x00a5_9d30, move |_, _| properties.into_ret());
+            e.register(0x00b5_5840, |e, a| {
+                e.mem.set_u32(a[2], 0x0000_7e00);
+                Ret::default()
+            });
+            let this = e.mem.alloc(0x7c);
+            let root = e.mem.alloc(0x40);
+            e.mem.set_u32(root, MOON_OBJECT_VTABLE);
+            if scenario == 2 {
+                e.mem.set_u32(root + 0x30, 0);
+            } else {
+                e.mem.set_u32(root + 0x30, 0x20);
+            }
+            for (slot, value) in [
+                (4u32, root),
+                (8, 0x81),
+                (0xc, 0x82),
+                (0x10, 0x83),
+                (0x14, 0x84),
+            ] {
+                e.mem.set_u32(this + slot, value);
+            }
+            e.mem.set_u32(this + 0x58, 20.0f32.to_bits());
+            e.mem.set_u32(this + 0x5c, 10.0f32.to_bits());
+            e.mem.set_u32(this + 0x60, 5.0f32.to_bits());
+            e.mem.set_u32(this + 0x64, 0.5f32.to_bits());
+            e.mem.set_u32(this + 0x68, 15.0f32.to_bits());
+            e.mem.set_u32(this + 0x74, (-280.0f32).to_bits());
+            e.mem.set_u32(this + 0x78, 1.0f32.to_bits());
+            if scenario == 2 {
+                e.mem.set_u32(this + 0x70, 2);
+                e.mem.set_u32(this + 0x18 + 2 * 8, 0x0000_7100);
+            }
+            let sky = e.mem.alloc(0x138);
+            let mut words = vec![this, sky];
+            words.extend(case.words().into_iter().skip(1));
+            words
+        })
+        .run()
+        .assert_same();
+}
+
+// Atmosphere (0063_3160 to 0063_3c60).
+
+const ATMOSPHERE_VTABLE: u32 = 0x0104_eb68;
+const SKY_QUAD_FLAG: u32 = 0x011f_941e;
+const FOG_COLOR_A: u32 = 0x011f_f8e0;
+const FOG_COLOR_B: u32 = 0x011f_f8f0;
+const FOG_COLOR_C: u32 = 0x011f_f900;
+const COLOR_SCALE_NUMERATOR: u32 = 0x011f_9190;
+const COLOR_SCALE_DENOMINATOR: u32 = 0x0104_ebc0;
+
+#[test]
+fn atmosphere_fog_setters_store_their_words() {
+    Diff::new(entry!(0x0063_3bf0, atmosphere::fog_set_color(Ptr, u32)))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let fog = e.mem.alloc(0x64);
+            let color = e.mem.alloc(12);
+            for word in 0..3u32 {
+                e.mem
+                    .set_u32(color + 4 * word, case.word(0).wrapping_add(word));
+            }
+            vec![fog, color]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0063_3c20,
+        atmosphere::fog_set_water_distances(Ptr, f32, f32)
+    ))
+    .family(&SKY)
+    .inputs(&[Input::F32, Input::F32])
+    .setup(|e, case| {
+        let fog = e.mem.alloc(0x64);
+        let mut words = vec![fog];
+        words.extend(case.words());
+        words
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0063_3c40, atmosphere::fog_set_height(Ptr, f32)))
+        .family(&SKY)
+        .inputs(&[Input::F32])
+        .setup(|e, case| {
+            let fog = e.mem.alloc(0x64);
+            let mut words = vec![fog];
+            words.extend(case.words());
+            words
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0063_3c60,
+        atmosphere::fog_set_water_color(Ptr, u32)
+    ))
+    .family(&SKY)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let fog = e.mem.alloc(0x64);
+        let color = e.mem.alloc(12);
+        for word in 0..3u32 {
+            e.mem
+                .set_u32(color + 4 * word, case.word(0).wrapping_add(word));
+        }
+        vec![fog, color]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn atmosphere_destructor_drops_every_member() {
+    Diff::new(entry!(0x0063_3190, atmosphere::atmosphere_destructor(Ptr)))
+        .family(&SKY)
+        .goes_by_address(&[0x0066_b0d0, 0x0045_cec0])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            e.register(0x0066_b0d0, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            quiet_all(e, &[0x0045_cec0]);
+            let this = e.mem.alloc(0x1c);
+            if case.word(0) != 0 {
+                for offset in [8u32, 0xc, 0x10, 0x14] {
+                    e.mem.set_u32(this + offset, 0x1000 + offset);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn atmosphere_scalar_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x0063_3160,
+        atmosphere::atmosphere_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .translation_calls_plainly(&[0x0063_3190])
+    .goes_by_address(&[0x0066_b0d0, 0x0045_cec0, 0x0040_1030])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        quiet_all(e, &[0x0045_cec0, 0x0040_1030]);
+        let this = e.mem.alloc(0x1c);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn atmosphere_initialize_makes_the_quad_and_sets_the_fog() {
+    Diff::new(entry!(
+        0x0063_3260,
+        atmosphere::atmosphere_initialize(Ptr, u32, u32)
+    ))
+    .goes_by_address(&[
+        0x0063_f940,
+        0x0044_0460,
+        0x00aa_13e0,
+        0x00a5_ecb0,
+        0x0045_bc00,
+        0x0043_b300,
+        0x0045_c670,
+        0x0055_8310,
+        0x0055_9450,
+        0x0066_b0d0,
+    ])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let scenario = case.word(0);
+        quiet_all(
+            e,
+            &[
+                0x00b8_99a0,
+                0x0045_c670,
+                0x0055_8310,
+                0x0055_9450,
+                0x0066_b0d0,
+                0x0063_f940,
+                0x0049_02f0,
+                0x0043_c490,
+                0x0044_0460,
+                0x00aa_13e0,
+                0x00a5_ecb0,
+                0x0043_cfd0,
+                0x0043_d090,
+                0x0043_aaf0,
+                0x0043_ab70,
+                0x005b_5e40,
+                0x00b5_5540,
+                0x0045_bc00,
+                0x0043_b300,
+                0x0000_7000,
+                0x0000_7004,
+                0x0000_7008,
+            ],
+        );
+        e.register(0x0063_f940, |_, a| a[0].into_ret());
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        let node_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(node_vtable + 0xdc, 0x0000_7004);
+        e.register_double(0x00a5_ecb0, move |e, a| {
+            e.mem.set_u32(a[0], node_vtable);
+            a[0].into_ret()
+        });
+        e.register_double(0x00c3_a8a0, move |_, _| u32::from(scenario != 0).into_ret());
+        e.register(0x0043_b230, |_, _| 0x0000_7204u32.into_ret());
+        e.register(0x0045_bc00, |_, _| 0x0000_0d04u32.into_ret());
+        e.register_double(0x0043_b300, move |_, _| u32::from(scenario == 2).into_ret());
+        e.map(SKY_QUAD_FLAG, 1);
+        e.set_global(SKY_QUAD_FLAG, u8::from(scenario != 0));
+        let this = e.mem.alloc(0x1c);
+        let root = object_with(e, 4, &[(0xdc, 0x0000_7008)]);
+        e.mem.set_u32(this + 4, root);
+        e.map(0x0000_7200, 0x1000);
+        e.mem.set_u32(0x0000_7200 + 0xc, 0x0000_7000);
+        e.mem.set_u32(0x0000_7204, 0x0000_7200);
+        e.register_double(0x0000_7000, move |_, _| {
+            if scenario == 1 {
+                1u32.into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
+        e.map(0x0000_0b00, 4);
+        e.mem.set_u32(0x0000_0b00, 0x0000_7204);
+
+        vec![this, root, 0x5555]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sky_constructor_sets_the_defaults() {
+    Diff::new(entry!(0x0063_9d40, run_00639ce0::sky_construct(Ptr) -> Ptr))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_a030])
+        .goes_by_address(&[
+            0x0068_15c0,
+            0x0041_6870,
+            0x0040_1050,
+            0x0063_3c90,
+            0x0066_b0d0,
+            0x0040_1000,
+            0x0040_3e20,
+        ])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let failed = case.word(0) != 0;
+            quiet_all(
+                e,
+                &[
+                    0x0063_3c90,
+                    0x0066_b0d0,
+                    0x0040_1050,
+                    0x0040_1000,
+                    0x0096_a2d0,
+                    0x0040_3e20,
+                ],
+            );
+            e.register(0x0063_3c90, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                a[0].into_ret()
+            });
+            e.register(0x0066_b0d0, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            e.register(0x0068_15c0, |_, a| a[0].into_ret());
+            e.register_double(0x0040_1000, move |_, _| {
+                if failed {
+                    Ret::default()
+                } else {
+                    0x0000_0800u32.into_ret()
+                }
+            });
+            for (address, value) in [
+                (0x0101_7b78, 10.0f32),
+                (0x0101_8f7c, 13.0),
+                (0x0104_ede4, 0.5),
+            ] {
+                e.map(address, 4);
+                e.mem.set_f32(address, value);
+            }
+            e.map(0x011a_9b7c, 12);
+            for word in 0..3u32 {
+                e.mem.set_u32(0x011a_9b7c + 4 * word, 0x10 + word);
+            }
+            let setting = e.mem.alloc(8);
+            e.mem.set_f32(setting + 4, 7.0);
+            e.register_double(0x0040_3e20, move |_, _| (setting + 4).into_ret());
+            let this = e.mem.alloc(0x138);
+            vec![this]
         })
         .run()
         .assert_same();

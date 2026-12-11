@@ -1,32 +1,23 @@
 //! `Atmosphere`: the atmosphere mesh, the sky's fog property and the sky quad, and the
 //! `BSFogProperty` setters the compiler placed in the same unit.
 
-use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_m32, x87_quiet, x87_quiet_bits, x87_store32};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-use super::layout::Atmosphere;
-use super::{pointer_assign, pointer_get, FAMILY};
+use super::{pointer_get, pointer_set, FAMILY};
 use crate::{
-    ai, ai_queries, animation, culling, dispatch, draw, draw_f, extra_data, game_update,
+    ai, ai_queries, animation, crt, culling, dispatch, draw, draw_f, extra_data, game_update,
     multibound, pathing, scene,
 };
 
 /// `Atmosphere`'s vtable (`0104eb68`).
 const ATMOSPHERE_VTABLE: u32 = 0x0104_eb68;
-/// `operator delete` (`00401030`, `cdecl`, the block).
-const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// A global byte (`011f941e`): while it is clear the atmosphere makes the sky quad and the
 /// fog colour is scaled.
-const FLAG_011F941E: u32 = 0x011f_941e;
+const SKY_QUAD_FLAG: u32 = 0x011f_941e;
 /// `00b899a0` (`cdecl`: the address of the `NiPointer` that receives the sky quad).
 const MAKE_SKY_QUAD: u32 = 0x00b8_99a0;
-/// The camera holder (`0045c670`, no words), the camera's node (`00558310`) and
-/// `0043c490` (`thiscall` on that node: the word the quad's `00440460` takes).
-const CAMERA_HOLDER_GET: u32 = 0x0045_c670;
-const CAMERA_NODE: u32 = 0x0055_8310;
-const NODE_VALUE_0043C490: u32 = 0x0043_c490;
-const NODE_SET_00440460: u32 = 0x0044_0460;
+const CAMERA_NODE_POINT: u32 = 0x0043_c490;
 /// `BSStream` (constructor `0043cfd0`, destructor `0043d090`, `Load` `00c3a8a0`; 0x5d4 bytes)
 /// and `Model` (`0043aaf0`, `::~Model` `0043ab70`, the root object `0043b230`; 0x1c bytes).
 const STREAM_CONSTRUCT: u32 = 0x0043_cfd0;
@@ -37,41 +28,27 @@ const MODEL_CONSTRUCT: u32 = 0x0043_aaf0;
 const MODEL_DESTRUCT: u32 = 0x0043_ab70;
 const MODEL_ROOT: u32 = 0x0043_b230;
 const MODEL_SIZE: u32 = 0x1c;
-/// `0045bc00` (`thiscall`, one word: 0) and the kind test `0043b300` (`cdecl`: the RTTI
-/// `011f4a40`, the object).
-const NODE_CHILD_0045BC00: u32 = 0x0045_bc00;
-const IS_KIND_OF: u32 = 0x0043_b300;
-const RTTI_011F4A40: u32 = 0x011f_4a40;
+const NODE_RTTI: u32 = 0x011f_4a40;
 /// `"Meshes\\Sky\\Atmosphere.nif"`, `"Cannot load the atmosphere model."` and the message
 /// function `005b5e40` (`cdecl`, the text).
 const ATMOSPHERE_PATH: u32 = 0x0104_eba0;
 const CANNOT_LOAD_MESSAGE: u32 = 0x0104_eb7c;
 const PRINT_MESSAGE: u32 = 0x005b_5e40;
-/// `BSShaderManager::GetFogProperty` (`00b55520`) and `::SetFogProperty` (`00b55540`).
-const GET_FOG_PROPERTY: u32 = 0x00b5_5520;
 const SET_FOG_PROPERTY: u32 = 0x00b5_5540;
 /// The base update `008d0600` (a bare `RET 8`).
-const BASE_UPDATE_008D0600: u32 = 0x008d_0600;
-/// `Sky` accessors: the mode (`+0xf8`), the colours `[1]` (`+0x48`), `[8]` (`+0x9c`), `[7]`
-/// (`+0x90`) and `[0]` (`+0x3c`), the fog distances (`+0xd4`), `fFogPower` (`+0xe8`), the
-/// `float` at `+0xe4` and the water fog colour (`+0xb4`).
-const SKY_GET_MODE: u32 = 0x0047_6c90;
+const BASE_UPDATE: u32 = 0x008d_0600;
 const SKY_COLOR_1: u32 = 0x0062_4700;
 const SKY_COLOR_8: u32 = 0x0050_d100;
 const SKY_COLOR_7: u32 = 0x009c_1a50;
 const SKY_COLOR_0: u32 = 0x005a_8080;
-const SKY_FOG_DISTANCES: u32 = 0x0092_3000;
 const SKY_FOG_POWER: u32 = 0x004e_45e0;
 const SKY_FLOAT_E4: u32 = 0x009a_5480;
-const SKY_WATER_FOG_COLOR: u32 = 0x006a_b360;
 /// The player (a pointer global), its parent cell (`+0x40`) and the relevant water height; a
 /// node's world position (`0045bb80`).
 const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
-const PLAYER_PARENT_CELL: u32 = 0x008d_6f30;
 const RELEVANT_WATER_HEIGHT: u32 = 0x0057_b0a0;
-const NODE_WORLD_POSITION: u32 = 0x0045_bb80;
-/// The `NiColorA` constructor (`00414430`).
-const COLOR_A_CONSTRUCT: u32 = 0x0041_4430;
+/// The `NiColorA` constructor (`00414430`) and the node flag setter `004902f0`.
+const NODE_SET_FLAG: u32 = 0x0049_02f0;
 /// The three `NiColorA` globals the update fills.
 const FOG_COLOR_A: u32 = 0x011f_f8e0;
 const FOG_COLOR_B: u32 = 0x011f_f8f0;
@@ -80,17 +57,10 @@ const FOG_COLOR_C: u32 = 0x011f_f900;
 const FOG_SET_FLAG: u32 = 0x0049_ed90;
 const FOG_SET_DISTANCES: u32 = 0x005b_f9a0;
 const FOG_SET_POWER: u32 = 0x005b_fbd0;
-/// `NiColor * float` (`00633b40`).
-const COLOR_SCALE: u32 = 0x0063_3b40;
 /// The `float` and `double` the fog colour scale divides.
 const COLOR_SCALE_NUMERATOR: u32 = 0x011f_9190;
 const COLOR_SCALE_DENOMINATOR: u32 = 0x0104_ebc0;
-/// The camera: its `NiPointer` at `+0xac` of the holder, its frustum (`+0xdc`), the `float` setter
-/// `00507700` and `NiCamera::SetViewFrustum`.
-const CAMERA_GET: u32 = 0x0066_29f0;
-const CAMERA_FRUSTUM: u32 = 0x0045_bbe0;
-const CAMERA_SET_00507700: u32 = 0x0050_7700;
-const CAMERA_SET_VIEW_FRUSTUM: u32 = 0x00a6_faf0;
+const CAMERA_SET_FLOAT: u32 = 0x0050_7700;
 
 /// A `float` read with `FLD dword` and pushed with `FSTP dword` (the bit pattern, quieted).
 fn pushed_float(e: &Engine, addr: u32) -> u32 {
@@ -151,7 +121,7 @@ pub fn atmosphere_destructor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, ATMOSPHERE_VTABLE);
     for offset in [0xcu32, 0x8, 0x14, 0x10] {
-        pointer_assign(e, base + offset, 0);
+        pointer_set(e, base + offset, 0);
     }
     for offset in [0x14u32, 0x10, 0xc, 0x8] {
         typed_call!(
@@ -171,7 +141,7 @@ pub fn atmosphere_destructor(e: &mut Engine, this: Ptr) {
 /// `Atmosphere::Initialize`: `SkyObject::Initialize`; while `011f941e` is clear: the sky quad
 /// (`00b899a0` into `spSkyQuad`, flag 1, `00440460` with the camera node's `0043c490` word), a
 /// new quad node (`NiNode`, 0xac bytes) as `spSkyQuadNode` with flag 1, the quad attached to it
-/// and it to the root (slot +0xdc with 1). Then loads `Meshes\Sky\Atmosphere.nif` through a
+/// and it to the root (slot +0xdc with 1). Then loads `Meshes/Sky/Atmosphere.nif` through a
 /// local `BSStream`; when it loads, the model's root (a node's `0045bc00(0)`, or the root
 /// itself when `0043b300` says it is of kind `011f4a40`) becomes `spAtmosphere` with flag 1 and
 /// is attached to the root; without such an object it prints "Cannot load the atmosphere
@@ -184,10 +154,10 @@ pub fn atmosphere_initialize(e: &mut Engine, this: Ptr, parent: u32, fog: u32) {
         0x0063_f940,
         super::skyobject::sky_object_initialize(e, this, parent)
     );
-    if e.global::<u8>(FLAG_011F941E) == 0 {
+    if e.global::<u8>(SKY_QUAD_FLAG) == 0 {
         e.call(MAKE_SKY_QUAD, &args![base + 0x14]);
         let quad = pointer_get(e, base + 0x14);
-        e.call(NODE_SET_FLAG_004902F0, &args![quad, 1u32]);
+        e.call(NODE_SET_FLAG, &args![quad, 1u32]);
         let holder = typed_call!(
             game_update::FAMILY,
             0x0045_c670,
@@ -198,7 +168,7 @@ pub fn atmosphere_initialize(e: &mut Engine, this: Ptr, parent: u32, fog: u32) {
             0x0055_8310,
             game_update::readers::first_child(e, holder)
         );
-        let word = e.call(NODE_VALUE_0043C490, &args![node]).u32();
+        let word = e.call(CAMERA_NODE_POINT, &args![node]).u32();
         let quad = pointer_get(e, base + 0x14);
         typed_call!(
             animation::FAMILY,
@@ -216,9 +186,9 @@ pub fn atmosphere_initialize(e: &mut Engine, this: Ptr, parent: u32, fog: u32) {
         } else {
             0
         };
-        pointer_assign(e, base + 0x10, quad_node);
+        pointer_set(e, base + 0x10, quad_node);
         let quad_node = pointer_get(e, base + 0x10);
-        e.call(NODE_SET_FLAG_004902F0, &args![quad_node, 1u32]);
+        e.call(NODE_SET_FLAG, &args![quad_node, 1u32]);
         let quad_node = pointer_get(e, base + 0x10);
         let quad = pointer_get(e, base + 0x14);
         e.vcall(quad_node, 0xdc, &args![quad, 1u32]);
@@ -250,7 +220,7 @@ pub fn atmosphere_initialize(e: &mut Engine, this: Ptr, parent: u32, fog: u32) {
             } else if typed_call!(
                 draw_f::FAMILY,
                 0x0043_b300,
-                draw_f::helpers::is_kind_of(e, RTTI_011F4A40, Ptr::new(object))
+                draw_f::helpers::is_kind_of(e, NODE_RTTI, Ptr::new(object))
             ) {
                 found = object;
             }
@@ -263,16 +233,16 @@ pub fn atmosphere_initialize(e: &mut Engine, this: Ptr, parent: u32, fog: u32) {
             e.mem.free(stream);
             return;
         }
-        pointer_assign(e, base + 8, found);
+        pointer_set(e, base + 8, found);
         let mesh = pointer_get(e, base + 8);
-        e.call(NODE_SET_FLAG_004902F0, &args![mesh, 1u32]);
+        e.call(NODE_SET_FLAG, &args![mesh, 1u32]);
         let root = pointer_get(e, base + 4);
         let mesh = pointer_get(e, base + 8);
         e.vcall(root, 0xdc, &args![mesh, 1u32]);
         e.call(MODEL_DESTRUCT, &args![model]);
         e.mem.free(model);
     }
-    pointer_assign(e, base + 0xc, fog);
+    pointer_set(e, base + 0xc, fog);
     e.call(SET_FOG_PROPERTY, &args![0u32, fog]);
     e.call(STREAM_DESTRUCT, &args![stream]);
     e.mem.free(stream);
@@ -306,7 +276,7 @@ pub fn atmosphere_update(e: &mut Engine, this: Ptr, sky: u32, time: f32) {
         e.call(SET_FOG_PROPERTY, &args![0u32, fog]);
     }
     e.call(
-        BASE_UPDATE_008D0600,
+        BASE_UPDATE,
         &args![base, sky, x87_quiet_bits(time.to_bits())],
     );
     let mode_applies = typed_call!(
@@ -383,7 +353,7 @@ pub fn atmosphere_update(e: &mut Engine, this: Ptr, sky: u32, time: f32) {
             let fog = pointer_get(e, base + 0xc);
             e.call(FOG_SET_POWER, &args![fog, x87_store32(power)]);
         }
-        if e.global::<u8>(FLAG_011F941E) == 0 {
+        if e.global::<u8>(SKY_QUAD_FLAG) == 0 {
             let numerator = x87_m32(e.global::<u32>(COLOR_SCALE_NUMERATOR));
             let denominator = e.global::<f64>(COLOR_SCALE_DENOMINATOR);
             let scale = x87_store32(x87_div(numerator, denominator));
@@ -399,7 +369,7 @@ pub fn atmosphere_update(e: &mut Engine, this: Ptr, sky: u32, time: f32) {
                         f32::from_bits(x87_quiet_bits(scale))
                     )
                 )
-                .u32();
+                .addr();
                 let fog = pointer_get(e, base + 0xc);
                 typed_call!(FAMILY, 0x0063_3bf0, fog_set_color(e, Ptr::new(fog), scaled));
             });
@@ -479,7 +449,7 @@ pub fn atmosphere_update(e: &mut Engine, this: Ptr, sky: u32, time: f32) {
         }
         e.mem.set_u32(copy + 0x14, x87_quiet_bits(far));
         let ratio = x87_store32(x87_div(new_far, x87_m32(e.mem.u32(copy + 0x10))));
-        e.call(CAMERA_SET_00507700, &args![camera, x87_quiet_bits(ratio)]);
+        e.call(CAMERA_SET_FLOAT, &args![camera, x87_quiet_bits(ratio)]);
         typed_call!(
             culling::FAMILY,
             0x00a6_faf0,

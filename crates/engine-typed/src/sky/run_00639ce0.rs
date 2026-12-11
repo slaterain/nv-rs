@@ -22,7 +22,7 @@ const INITIAL_COLOR: u32 = 0x011a_9b7c;
 /// The sound list's constructor (`0096a2d0`; 8 bytes).
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 /// The setting (`011ccca8`) whose `float` (`00403e20`) is the initial `+0x10c`.
-const SETTING_011CCCA8: u32 = 0x011c_cca8;
+const SUN_GLARE_SETTING: u32 = 0x011c_cca8;
 
 /// The float at `address`, its bits quieted.
 fn float_from(e: &Engine, address: u32) -> u32 {
@@ -98,7 +98,7 @@ pub fn sky_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let setting = typed_call!(
         game_update::FAMILY,
         0x0040_3e20,
-        game_update::readers::setting_float(e, SETTING_011CCCA8)
+        game_update::readers::setting_float(e, SUN_GLARE_SETTING)
     );
     let value = float_from(e, setting);
     e.mem.set_u32(base + 0x10c, value);

@@ -26,9 +26,9 @@ const VECTOR_DESTRUCTOR_ITERATOR: u32 = 0x00ec_5fce;
 /// The allocation scope `00404eb0`/`00404ee0`.
 const SCOPE_OPEN: u32 = 0x0040_4eb0;
 const SCOPE_CLOSE: u32 = 0x0040_4ee0;
-/// `"D:\_Fallout3\Platforms\Common\Code\Fallout Shared\Sky\Moon.cpp"` (`0104ece4`).
+/// The source file name the allocation scope opens with (`0104ece4`).
 const SOURCE_FILE: u32 = 0x0104_ece4;
-/// `"\Textures\Sky\%s_%s.dds"` (`0104eccc`).
+/// The format of the phase texture names (`0104eccc`).
 const TEXTURE_FORMAT: u32 = 0x0104_eccc;
 /// The texture slot (offset in `Moon`) and the phase name the constructor writes into it,
 /// in the code's order; the slot at +0x38 is not written.
@@ -61,13 +61,13 @@ const NI_ALLOC: u32 = 0x00aa_1070;
 const NI_TRI_SHAPE_CONSTRUCTOR: u32 = 0x00a7_4410;
 const NI_NODE_CONSTRUCTOR: u32 = 0x00a5_ecb0;
 /// The node call the meshes and nodes are given 1 with (`004902f0`).
-const NODE_SET_004902F0: u32 = 0x0049_02f0;
+const NODE_SET_FLAG: u32 = 0x0049_02f0;
 /// The alpha property: its constructor (`004391c0`, 0x1C bytes) and setters
 /// (`0049ed90` with 1, `00439340` with 6, `00439390` with 0).
 const ALPHA_PROPERTY_CONSTRUCTOR: u32 = 0x0043_91c0;
-const ALPHA_SET_0049ED90: u32 = 0x0049_ed90;
-const ALPHA_SET_00439340: u32 = 0x0043_9340;
-const ALPHA_SET_00439390: u32 = 0x0043_9390;
+const ALPHA_SET_ONE: u32 = 0x0049_ed90;
+const ALPHA_SET_BLEND: u32 = 0x0043_9340;
+const ALPHA_SET_TEST: u32 = 0x0043_9390;
 /// `NiAVObject::AttachProperty` (`00439410`) and `GetProperty` (`00a59d30`).
 const ATTACH_PROPERTY: u32 = 0x0043_9410;
 const GET_PROPERTY: u32 = 0x00a5_9d30;
@@ -78,7 +78,7 @@ const SHADER_DATA_CONVERT: u32 = 0x00bb_0180;
 /// `BSShaderManager::GetTexture` (`00b55840`) and the texture's hand-over to the property
 /// (`006348e0`).
 const GET_TEXTURE: u32 = 0x00b5_5840;
-/// `"Textures\Sky\MoonShadow.dds"` (`0104ed3c`).
+/// The shadow moon texture's name (`0104ed3c`).
 const MOON_SHADOW_TEXTURE: u32 = 0x0104_ed3c;
 /// `NiMatrix3::MakeXRotation` (`00524ac0`), the second rotation (`004a0c90`), the
 /// translation (`004bc1f0`, three floats), the rotation set (`0043fa80`) and the matrix
@@ -213,7 +213,7 @@ pub fn moon_constructor(
 /// `Moon`'s scalar deleting destructor: the destructor and `operator delete` when
 /// `flags & 1`. Returns `this`.
 pub fn moon_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    moon_destructor(e, this);
+    e.call(0x0063_4ce0, &args![this]);
     if flags & 1 != 0 {
         typed_call!(
             draw_f::FAMILY,
@@ -389,11 +389,7 @@ fn load_texture(e: &mut Engine, this: Ptr, mesh_slot: u32, name: TextureName, st
             );
         }
         let mesh = pointer_get(e, this.addr() + mesh_slot);
-        typed_call!(
-            FAMILY,
-            0x0063_5fe0,
-            moon_set_object_flag(e, Ptr::new(mesh), u8::from(loaded != 0))
-        );
+        e.call(0x0043_b370, &args![mesh, u32::from(loaded != 0), 0x20u32]);
         e.set(this.cast::<Moon>(), Moon::eUpdateMoonTexture, status);
         typed_call!(
             dispatch::FAMILY,
@@ -410,7 +406,7 @@ fn load_texture(e: &mut Engine, this: Ptr, mesh_slot: u32, name: TextureName, st
 /// `(0,0) (0,1) (1,0) (1,1)` and triangles `0 1 2 2 1 3`, each an `NiTriShape` given
 /// `004902f0(1)`; the moon mesh gets a new alpha property (`0049ed90(1)`, `00439340(6)`,
 /// `00439390(0)`, `00636000(1)`), both meshes are converted with shader data 6 and 7;
-/// when the sky's mode is 3 or 2 the shadow takes `"Textures\Sky\MoonShadow.dds"` and the
+/// when the sky's mode is 3 or 2 the shadow takes the moon shadow texture and the
 /// texture update state becomes 2. Then two new nodes hold the meshes and hang under the
 /// root, the meshes are rotated by the angle at `01016b78` about the first axis and raised
 /// to the height at `010231a0`, and the root is prepared for the shaders. The second word
@@ -464,7 +460,7 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
         let shape = new_quad_shape(e, vertices, normals, colors, uvs, triangles);
         pointer_set(e, t + 0x10, shape);
         let mesh = pointer_get(e, t + 0x10);
-        e.call(NODE_SET_004902F0, &args![mesh, 1u32]);
+        e.call(NODE_SET_FLAG, &args![mesh, 1u32]);
         let shape = new_quad_shape(
             e,
             shadow_vertices,
@@ -475,7 +471,7 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
         );
         pointer_set(e, t + 0x14, shape);
         let mesh = pointer_get(e, t + 0x14);
-        e.call(NODE_SET_004902F0, &args![mesh, 1u32]);
+        e.call(NODE_SET_FLAG, &args![mesh, 1u32]);
 
         // The moon mesh's alpha property, held in a local `NiPointer`.
         let block = e.call(NI_NEW, &args![0x1cu32]).u32();
@@ -491,13 +487,13 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
                 animation::queued::pointer_init(e, held, Ptr::new(alpha))
             );
             let property = pointer_get(e, held.addr());
-            e.call(ALPHA_SET_0049ED90, &args![property, 1u32]);
+            e.call(ALPHA_SET_ONE, &args![property, 1u32]);
             let property = pointer_get(e, held.addr());
-            e.call(ALPHA_SET_00439340, &args![property, 6u32]);
+            e.call(ALPHA_SET_BLEND, &args![property, 6u32]);
             let property = pointer_get(e, held.addr());
-            e.call(ALPHA_SET_00439390, &args![property, 0u32]);
+            e.call(ALPHA_SET_TEST, &args![property, 0u32]);
             let property = pointer_get(e, held.addr());
-            moon_set_property_flag(e, Ptr::new(property), 1);
+            e.call(0x0063_3ba0, &args![property, 1u32, 0x2000u32]);
             let property = pointer_get(e, held.addr());
             let mesh = pointer_get(e, t + 0x10);
             e.call(ATTACH_PROPERTY, &args![mesh, property]);
@@ -552,7 +548,7 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
         pointer_set(e, t + 0x0c, node);
         for slot in [8u32, 0x0c] {
             let node = pointer_get(e, t + slot);
-            e.call(NODE_SET_004902F0, &args![node, 1u32]);
+            e.call(NODE_SET_FLAG, &args![node, 1u32]);
         }
         for (parent, child) in [(8u32, 0x10u32), (0x0c, 0x14), (4, 0x0c), (4, 8)] {
             let parent = pointer_get(e, t + parent);
@@ -711,8 +707,8 @@ pub fn moon_update(e: &mut Engine, this: Ptr, sky: Ptr, time: f32) {
         }
         let hour = e.call(SKY_HOUR, &args![sky.addr()]).f64();
         e.set(this_typed, Moon::fLastPosUpdate, x87_store32(hour));
-        let moon_fade = x87_store32(f64::from(moon_fade(e, Ptr::new(t))));
-        let shadow_fade = x87_store32(f64::from(shadow_fade(e, Ptr::new(t))));
+        let moon_fade = x87_store32(e.call(0x0063_66d0, &args![t]).f64());
+        let shadow_fade = x87_store32(e.call(0x0063_67e0, &args![t]).f64());
         let object = e.call(SKY_OBJECT, &args![sky.addr()]).u32();
         let value = x87_store32(e.call(SKY_OBJECT_VALUE, &args![object]).f64());
         let shadow = f32::from_bits(x87_quiet_bits(shadow_fade));
