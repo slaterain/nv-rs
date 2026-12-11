@@ -11,7 +11,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::FAMILY;
+use super::{lifecycle, FAMILY};
 
 /// The game's `operator new` (`cdecl`, the size).
 const OPERATOR_NEW: u32 = 0x00aa_13e0;
@@ -41,20 +41,17 @@ const STRIP_LENGTHS: u32 = 0x48;
 const STRIP_LISTS: u32 = 0x4c;
 /// The `NiTriBasedGeomData` constructor taking eight words (`RET 0x20`) and its default
 /// constructor.
-const TRI_BASED_GEOM_DATA_CONSTRUCT: u32 = 0x00a8_a920;
 const TRI_BASED_GEOM_DATA_DEFAULT: u32 = 0x00a8_a970;
 /// The `NiTriBasedGeom` vtable and its base's constructor and destructor.
 const TRI_BASED_GEOM_VTABLE: u32 = 0x0109_ed94;
 const GEOMETRY_CONSTRUCT: u32 = 0x00a8_0540;
 const GEOMETRY_DESTRUCT: u32 = 0x00a8_0580;
-/// The `NiTriBasedGeomData` vtable and its base's destructor body.
+/// The `NiTriBasedGeomData` vtable.
 const TRI_BASED_GEOM_DATA_VTABLE: u32 = 0x0109_f2f4;
-const GEOMETRY_DATA_DESTRUCT: u32 = 0x00a6_7c70;
 /// The `NiGeometryData` constructor taking the geometry's words.
 const GEOMETRY_DATA_CONSTRUCT: u32 = 0x00a6_7b20;
-/// The `NiScreenElements` vtable, the base constructor it runs and its size.
+/// The `NiScreenElements` vtable and its size.
 const SCREEN_ELEMENTS_VTABLE: u32 = 0x0109_e984;
-const SCREEN_ELEMENTS_BASE: u32 = 0x00a7_44a0;
 const SCREEN_ELEMENTS_SIZE: u32 = 0xc4;
 /// The `NiVectorExtraData` vtable, its base constructor and its size.
 const VECTOR_EXTRA_DATA_VTABLE: u32 = 0x0109_fb94;
@@ -177,10 +174,11 @@ pub fn tri_strips_data_construct(
     strip_lists: u32,
 ) -> Ptr {
     let base = this.addr();
-    let geometry = [a1, a2, a3, a4, a5, a6, a7, a8];
-    let mut words = vec![base];
-    words.extend_from_slice(&geometry);
-    e.call(TRI_BASED_GEOM_DATA_CONSTRUCT, &words);
+    typed_call!(
+        FAMILY,
+        0x00a8_a920,
+        tri_based_geom_data_construct(e, this, a1, a2, a3, a4, a5, a6, a7, a8)
+    );
     e.mem
         .set_u32(base.wrapping_add(STRIP_LENGTHS), strip_lengths);
     e.mem.set_u32(base, TRI_STRIPS_DATA_VTABLE);
@@ -213,7 +211,11 @@ pub fn screen_elements_create(e: &mut Engine) -> Ptr {
     if object == 0 {
         return Ptr::NULL;
     }
-    e.call(SCREEN_ELEMENTS_BASE, &args![object]);
+    typed_call!(
+        FAMILY,
+        0x00a7_44a0,
+        tri_shape_construct(e, Ptr::new(object))
+    );
     e.mem.set_u32(object, SCREEN_ELEMENTS_VTABLE);
     Ptr::new(object)
 }
@@ -267,7 +269,7 @@ pub fn tri_based_geom_data_construct(
 /// `NiGeometryData` destructor body (`00a67c70`).
 pub fn tri_based_geom_data_destruct(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), TRI_BASED_GEOM_DATA_VTABLE);
-    e.call(GEOMETRY_DATA_DESTRUCT, &args![this]);
+    typed_call!(FAMILY, 0x00a6_7c70, lifecycle::destruct(e, this));
 }
 
 // Typed from 00a8ff50
@@ -382,7 +384,11 @@ pub fn point_light_create(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    point_light_construct(e, Ptr::new(block))
+    typed_call!(
+        FAMILY,
+        0x00a7_d670,
+        point_light_construct(e, Ptr::new(block))
+    )
 }
 
 // Typed from 00a7d6a0

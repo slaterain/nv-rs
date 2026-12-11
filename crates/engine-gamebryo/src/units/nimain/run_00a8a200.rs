@@ -207,8 +207,8 @@ pub fn fn_00a8a280(e: &mut Engine) {
     for step in SHUTDOWN_STEPS {
         e.call(step, &args![]);
     }
-    fn_00a8a200(e);
-    fn_00a8a240(e);
+    e.call(0x00a8_a200, &args![]);
+    e.call(0x00a8_a240, &args![]);
     e.call(SHUTDOWN_LAST_STEP, &args![]);
 }
 
@@ -460,6 +460,8 @@ mod tests_shutdown {
             .map(|&name| (UNREGISTER_NAME, vec![name]))
             .collect();
         expected.extend(SHUTDOWN_STEPS.iter().map(|&step| (step, vec![])));
+        expected.push((0x00a8_a200, vec![]));
+        expected.push((0x00a8_a240, vec![]));
         expected.push((SHUTDOWN_LAST_STEP, vec![]));
         assert_eq!(log, expected);
         assert_eq!(e.mem.u8(MODULE_INITIALIZED), 0);

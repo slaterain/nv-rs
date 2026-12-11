@@ -459,7 +459,6 @@ fn ring_count_and_flush() {
         .assert_same();
     Diff::new(entry!(0x00a8_1a80, lifecycle::flush_interface_object()))
         .family(&geometry::GEOMETRY)
-        .translation_calls_plainly(&[0x00a8_1a40])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, c| {
             interface_engine(e);
@@ -623,7 +622,6 @@ fn block_chains_and_shutdown() {
         .assert_same();
     Diff::new(entry!(0x00a8_a280, lifecycle::shutdown_module()))
         .family(&geometry::GEOMETRY)
-        .translation_calls_plainly(&[0x00a8_a200, 0x00a8_a240])
         .inputs(&[Input::Of(&[1])])
         .setup(|e, _| {
             shutdown_globals(e);
