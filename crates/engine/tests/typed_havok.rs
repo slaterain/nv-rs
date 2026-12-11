@@ -20,8 +20,8 @@ use engine_typed::havok::{
     hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
     hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
-    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, hkpworld_l,
+    keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -11187,7 +11187,10 @@ fn havok_hkp_world_add_physics_system() {
         0x00c9_7f80,
         hkpworld_i::add_physics_system(Ptr, u32)
     ))
-    .hk()
+    .allow_nan_payloads()
+    .max_calls(MAX_CALLS)
+    .float_sweep(24)
+    .goes_by_address(&[0x00c9_7370])
     .local_at(HW_ENTITIES_SLOT, 1, 0x20)
     .local_at(0x00cf_7690, 1, 0x10)
     .inputs(&[
@@ -15250,6 +15253,401 @@ fn world_create_physics_system() {
         .setup(|e, c| {
             let (world, _) = system_fixture(e, c);
             vec![world]
+        })
+        .run()
+        .assert_same();
+}
+// World construction fixtures.
+#[test]
+fn havok_world_construct() {
+    const CTOR_LEVEL_LOW_FACTOR: u32 = 0x0104_da4c;
+    const CTOR_STEP_DOUBLE: u32 = 0x010c_6838;
+    const CTOR_EIGHT: u32 = 0x0102_40b0;
+    const CTOR_FOUR: u32 = 0x0101_db80;
+    const CTOR_FRAME_FACTOR: u32 = 0x010c_6858;
+    const CTOR_TENTH: u32 = 0x0101_ffa0;
+    const CTOR_SIGN_MASK: u32 = 0x010c_44d0;
+    const CTOR_EXTENT_INVERSE_SCALE: u32 = 0x010c_6840;
+    const CTOR_EXTENT_SCALE: u32 = 0x010c_6844;
+    const CTOR_LANE_FILLER: u32 = 0x0101_1d78;
+    const CTOR_STEP_TIME: u32 = 0x010c_42e8;
+    const CTOR_NO_THRESHOLD: u32 = 0x010c_6848;
+    const CTOR_DEFAULT_GRAVITY: u32 = 0x010c_6860;
+    const CTOR_MULTI_THREAD_CHECK_DISABLE: u32 = 0x00cf_6d20;
+    const CTOR_AABB_TREE_MANAGER: u32 = 0x00d0_8cf0;
+    const CTOR_KD_TREE_MANAGER: u32 = 0x00d0_a2d0;
+    const CTOR_COLLISION_CALLBACKS: u32 = 0x00d0_b040;
+    const CTOR_MAINTENANCE_MGR: u32 = 0x00d0_b250;
+    const CTOR_BROAD_PHASE_BORDER: u32 = 0x00d0_b710;
+    const CTOR_RIGID_BODY: u32 = 0x00ca_8c90;
+    const CTOR_RIGID_BODY_CINFO: u32 = 0x00cf_5ea0;
+    const CTOR_ARRAY_GROW: u32 = 0x00c9_0940;
+    const CTOR_SIMULATION_ISLAND: u32 = 0x00d0_7830;
+    const CTOR_COLLISION_QUALITY: u32 = 0x00cf_b570;
+    const CTOR_CRITICAL_SECTION: u32 = 0x00cf_6da0;
+    const CTOR_MULTI_THREADED_SIMULATION: u32 = 0x00d0_2c80;
+    const CTOR_CONTINUOUS_SIMULATION: u32 = 0x00d0_d020;
+    const CTOR_SIMULATION: u32 = 0x00cf_87c0;
+    const CTOR_DEFAULT_COLLISION_FILTER: u32 = 0x00cb_fba0;
+    const CTOR_COLLISION_DISPATCHER: u32 = 0x00cf_c030;
+    const CTOR_CONTACT_MGR_FACTORY: u32 = 0x00cf_d450;
+    const CTOR_ENTITY_ENTITY_LISTENER: u32 = 0x00d1_07d0;
+    const CTOR_BROAD_PHASE_DISPATCHER: u32 = 0x00cf_6f90;
+    const CTOR_SOLVER_TABLES: u32 = 0x00d1_0890;
+    const CTOR_OPERATION_QUEUE: u32 = 0x00cf_75c0;
+    const CTOR_ERROR_STREAM_DESTRUCT: u32 = 0x00cc_00e0;
+    const CTOR_STREAM_APPEND_SECOND_INT: u32 = 0x00cc_02d0;
+    const CTOR_STREAM_APPEND_FIRST_INT: u32 = 0x00cc_0280;
+    const CTOR_STREAM_APPEND_TEXT: u32 = 0x00cc_01c0;
+    const CTOR_ERROR_STREAM_CONSTRUCT: u32 = 0x00cb_1600;
+    const CTOR_ERROR_REPORTER: u32 = 0x0126_8360;
+    const CTOR_CREATE_BROAD_PHASE: u32 = 0x011b_37a0;
+    const HALF: u32 = 0x0101_1588;
+    const REGISTER_HELPER: u32 = 0x00cf_b240;
+    const MAKE_HELPER_SECOND: u32 = 0x00cf_ca20;
+    const FIRE_ENTITY_ADDED: u32 = 0x00cf_fa00;
+    const FIRE_WORLD_ENTITY_ADDED: u32 = 0x00d0_0500;
+    const ADD_ENTITY_BP: u32 = 0x00cb_59f0;
+    const ADD_ENTITY_SI: u32 = 0x00cb_4640;
+    const SET_TIME_INFORMATION: u32 = 0x00cf_1480;
+    const SET_CACHED_SHAPE_DATA: u32 = 0x00c9_c040;
+    const MEMORY_ROUTER: u32 = 0x00c8_5750;
+    const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
+    const ADD_REFERENCE: u32 = 0x00c9_0510;
+    const ALLOCATE: u32 = 0x0900_0201;
+    const CREATE_BROAD_PHASE_DOUBLE: u32 = 0x0900_0202;
+    const BROAD_PHASE_SET_EXTENTS: u32 = 0x0900_0203;
+    const MANAGER_INIT: u32 = 0x0900_0204;
+    const REPORT: u32 = 0x0900_0205;
+
+    const FLOATS: [(u32, u32); 15] = [
+        (CTOR_LEVEL_LOW_FACTOR, 0x3400_0000),
+        (0x0101_3ea4, 0x3c23_d70a),
+        (0x010c_6850, 0x3da3_d70a),
+        (0x010c_684c, 0x3c8b_4396),
+        (0x0101_df44, 0x3e4c_cccd),
+        (0x0102_d934, 0x3ca3_d70a),
+        (0x0101_7870, 0x3e99_999a),
+        (0x0103_13d4, 0x3ccc_cccd),
+        (0x0102_31a8, 0x3ecc_cccd),
+        (CTOR_NO_THRESHOLD, 0x7d7f_ffee),
+        (CTOR_LANE_FILLER, 0),
+        (CTOR_EXTENT_SCALE, 0x4eff_fc00),
+        (CTOR_EXTENT_INVERSE_SCALE, 0x3000_0200),
+        (CTOR_STEP_TIME, 0x3c88_8889),
+        (CTOR_DEFAULT_GRAVITY, 0x411c_f5c3),
+    ];
+    const DOUBLES: [(u32, u64); 6] = [
+        (CTOR_TENTH, 0x3fb9_9999_a000_0000),
+        (CTOR_FRAME_FACTOR, 0x3f90_624d_e000_0000),
+        (CTOR_FOUR, 0x4010_0000_0000_0000),
+        (CTOR_EIGHT, 0x4020_0000_0000_0000),
+        (CTOR_STEP_DOUBLE, 0x3f91_1111_2000_0000),
+        (HALF, 0x3fe0_0000_0000_0000),
+    ];
+
+    /// The callees that only return their `this` (constructors).
+    const CONSTRUCTORS: [u32; 14] = [
+        CTOR_OPERATION_QUEUE,
+        CTOR_BROAD_PHASE_DISPATCHER,
+        CTOR_ENTITY_ENTITY_LISTENER,
+        CTOR_CONTACT_MGR_FACTORY,
+        CTOR_COLLISION_DISPATCHER,
+        CTOR_DEFAULT_COLLISION_FILTER,
+        CTOR_SIMULATION,
+        CTOR_CONTINUOUS_SIMULATION,
+        CTOR_MULTI_THREADED_SIMULATION,
+        CTOR_CRITICAL_SECTION,
+        CTOR_RIGID_BODY_CINFO,
+        CTOR_BROAD_PHASE_BORDER,
+        CTOR_KD_TREE_MANAGER,
+        CTOR_AABB_TREE_MANAGER,
+    ];
+    /// The callees that do nothing here.
+    const SILENT: [u32; 21] = [
+        CTOR_SOLVER_TABLES,
+        ADD_REFERENCE,
+        REMOVE_REFERENCE,
+        CTOR_COLLISION_QUALITY,
+        CTOR_COLLISION_CALLBACKS,
+        CTOR_MULTI_THREAD_CHECK_DISABLE,
+        MAKE_HELPER_SECOND,
+        REGISTER_HELPER,
+        SET_CACHED_SHAPE_DATA,
+        SET_TIME_INFORMATION,
+        ADD_ENTITY_SI,
+        ADD_ENTITY_BP,
+        FIRE_WORLD_ENTITY_ADDED,
+        FIRE_ENTITY_ADDED,
+        BROAD_PHASE_SET_EXTENTS,
+        MANAGER_INIT,
+        CTOR_ERROR_STREAM_CONSTRUCT,
+        CTOR_STREAM_APPEND_TEXT,
+        CTOR_STREAM_APPEND_FIRST_INT,
+        CTOR_STREAM_APPEND_SECOND_INT,
+        CTOR_ERROR_STREAM_DESTRUCT,
+    ];
+
+    Diff::new(entry!(0x00c9_5a80,hkpworld_l::construct(Ptr,Ptr,u32)->Ptr))
+        .allow_nan_payloads()
+        .max_calls(MAX_CALLS)
+        .float_sweep(24)
+        .goes_by_address(&[0x00c9_12e0, 0x00c8_5750])
+        .inputs(&[
+            Input::Of(&[0x111d4, 0]),
+            Input::Of(&[0, 0x204]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, c| {
+            let fail = c.word(1);
+
+            for page in [
+                0x0101_1000u32,
+                0x0101_3000,
+                0x0101_7000,
+                0x0101_d000,
+                0x0101_f000,
+                0x0102_3000,
+                0x0102_4000,
+                0x0102_d000,
+                0x0103_1000,
+                0x0104_d000,
+                0x010c_4000,
+                0x010c_6000,
+                0x011b_3000,
+                0x0126_8000,
+            ] {
+                e.map(page, 0x1000);
+            }
+            for (address, bits) in FLOATS {
+                e.set_global(address, bits);
+            }
+            for (address, bits) in DOUBLES {
+                e.set_global(address, bits);
+            }
+            for lane in 0..4 {
+                e.set_global(CTOR_SIGN_MASK + 4 * lane, 0x8000_0000u32);
+            }
+            // The memory router and its allocator (slot 4 allocates; sizes in `failing` fail).
+            e.register_double(ALLOCATE, move |e, a| Ret {
+                eax: if fail == a[1] { 0 } else { e.mem.alloc(a[1]) },
+                ..Ret::default()
+            });
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 4, ALLOCATE);
+            let allocator = e.mem.alloc(8);
+            e.mem.set_u32(allocator, table);
+            let router = e.mem.alloc(0x20);
+            e.mem.set_u32(router + 0x10, allocator);
+            e.register_double(MEMORY_ROUTER, move |_, _| Ret {
+                eax: router,
+                ..Ret::default()
+            });
+            for address in CONSTRUCTORS {
+                e.register(address, |_, a| Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                });
+            }
+            for address in SILENT {
+                e.register(address, |_, a| Ret {
+                    eax: a.first().copied().unwrap_or(0),
+                    ..Ret::default()
+                });
+            }
+            // The fixed islands come with all flags of byte +0x26 set.
+            e.register(CTOR_SIMULATION_ISLAND, |e, a| {
+                e.mem.set_u8(a[0] + 0x26, 0xff);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The rigid body keeps the mass and motion type it was given and has a motion.
+            e.register(CTOR_RIGID_BODY, |e, a| {
+                let mass = e.mem.u32(a[1] + 0x90);
+                let motion_type = e.mem.u8(a[1] + 0xb4);
+                e.mem.set_u32(a[0] + 0x200, mass);
+                e.mem.set_u8(a[0] + 0x204, motion_type);
+                e.mem.set_u32(a[0] + 0x18, 1);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The maintenance manager gets a vtable whose slot +0xc is `MANAGER_INIT`.
+            let manager_table = e.mem.alloc(0x10);
+            e.mem.set_u32(manager_table + 0xc, MANAGER_INIT);
+            e.register_double(CTOR_MAINTENANCE_MGR, move |e, a| {
+                e.mem.set_u32(a[0], manager_table);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The array growth gives the island array room for four entries.
+            e.register(CTOR_ARRAY_GROW, |e, a| {
+                let data = e.mem.alloc(0x10);
+                e.mem.set_u32(a[1], data);
+                e.mem.set_u32(a[1] + 8, 4);
+                Ret::default()
+            });
+            // The broad phase made by the creator: slot +0x70 is `BROAD_PHASE_SET_EXTENTS`.
+            let broad_phase_table = e.mem.alloc(0x80);
+            e.mem
+                .set_u32(broad_phase_table + 0x70, BROAD_PHASE_SET_EXTENTS);
+            let broad_phase = e.mem.alloc(0x10);
+            e.mem.set_u32(broad_phase, broad_phase_table);
+            e.register_double(CREATE_BROAD_PHASE_DOUBLE, move |_, _| Ret {
+                eax: broad_phase,
+                ..Ret::default()
+            });
+            e.set_global(CTOR_CREATE_BROAD_PHASE, CREATE_BROAD_PHASE_DOUBLE);
+            // The error reporter answers the word in `answer`.
+            e.register(REPORT, |_, _| Ret::default());
+            let reporter_table = e.mem.alloc(0x10);
+            e.mem.set_u32(reporter_table + 0xc, REPORT);
+            let reporter = e.mem.alloc(8);
+            e.mem.set_u32(reporter, reporter_table);
+            e.set_global(CTOR_ERROR_REPORTER, reporter);
+            let world = e.mem.alloc(0x350);
+            // A cinfo: gravity (0, -10, 0), world AABB (-100, -50, -200) to (100, 50, 200),
+            // 4 solver iterations, 1 micro step, single-threaded with simulation islands.
+            let cinfo = e.mem.alloc(0xf0);
+            e.mem.set_f32(cinfo + 0x14, -10.0);
+            for (lane, (low, high)) in [(-100.0f32, 100.0f32), (-50.0, 50.0), (-200.0, 200.0)]
+                .into_iter()
+                .enumerate()
+            {
+                e.mem
+                    .set_f32(cinfo + 0x30 + 4 * u32::try_from(lane).unwrap(), low);
+                e.mem
+                    .set_f32(cinfo + 0x40 + 4 * u32::try_from(lane).unwrap(), high);
+            }
+            e.mem.set_u32(cinfo + 0x20, (-7i32) as u32);
+            e.mem.set_f32(cinfo + 0x24, 1.5);
+            e.mem.set_f32(cinfo + 0x54, 0.25);
+            e.mem.set_f32(cinfo + 0x60, 200.0);
+            e.mem.set_u32(cinfo + 0x64, 0x30);
+            e.mem.set_f32(cinfo + 0x68, 0.125);
+            e.mem.set_u32(cinfo + 0x70, 0x40);
+            e.mem.set_u8(cinfo + 0x74, 1);
+            e.mem.set_f32(cinfo + 0x78, 0.5);
+            e.mem.set_f32(cinfo + 0x7c, 1.0);
+            e.mem.set_u32(cinfo + 0x80, 4);
+            e.mem.set_u32(cinfo + 0x84, 1);
+            e.mem.set_f32(cinfo + 0x88, 3.0);
+            e.mem.set_f32(cinfo + 0x90, 0.75);
+            e.mem.set_f32(cinfo + 0x94, 0.625);
+            e.mem.set_f32(cinfo + 0x9c, 0.0625);
+            e.mem.set_u32(cinfo + 0xa0, 9);
+            e.mem.set_f32(cinfo + 0xa8, 0.5);
+            e.mem.set_u8(cinfo + 0xd0, 1);
+            e.mem.set_u8(cinfo + 0xd1, 1);
+            e.mem.set_u8(cinfo + 0xd2, 1);
+            e.mem.set_u32(cinfo + 0xd4, 77);
+            e.call_log = Some(vec![]);
+
+            e.mem.set_u8(cinfo + 0xd0, c.word(2).to_le_bytes()[0]);
+            vec![world, cinfo, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+#[test]
+fn havok_world_add_entity_batch() {
+    Diff::new(entry!(
+        0x00c9_4bd0,
+        hkpworld_l::add_entity_batch(Ptr, u32, i32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 3, 65537]), Input::Of(&[0, 1, 257])])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00cf_7690, words_slot);
+        let w = book_world(e, 1, 0);
+        vec![w, 0x4000, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_remove_phantom_batch() {
+    Diff::new(entry!(
+        0x00c9_5800,
+        hkpworld_l::remove_phantom_batch(Ptr, u32, i32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 2])])
+    .setup(|e, c| {
+        batch_world(e);
+        let w = book_world(e, c.word(0) as i32, 0);
+        e.mem.set_u32(LOG + 0x3f00, KNOBS + 0x400);
+        e.mem.set_u32(w + 0x338, 4);
+        let bp = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(w + 0x58, bp);
+        let a = object(e, 0x40, &[], &[0; 15]);
+        let b = object(e, 0x40, &[], &[0; 15]);
+        let list = block(e, 16, &[a, b, 0x21]);
+        words(e, w + 0x110, &[list, 3, 0x8000_0004]);
+        for at in [0x00cf_7690, 0x00d0_7b50, 0x00cf_70f0, 0x00c9_05b0] {
+            e.register(at, words_slot);
+        }
+        vec![w, block(e, 8, &[a, b]), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_shift_broad_phase() {
+    Diff::new(entry!(
+        0x00c9_6a20,
+        hkpworld_l::shift_broad_phase(Ptr, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let w = book_world(e, 0, 0);
+        let bp = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(w + 0x58, bp);
+        let input = e.mem.alloc(0x100);
+        e.mem.set_u32(w + 0x78, input);
+        let fixed = e.mem.alloc(0x100);
+        e.mem.set_u32(w + 0x20, fixed);
+        for off in [0x2c, 0x38, 0x7c, 0x1bc] {
+            e.mem.set_u32(w + off, 0);
+        }
+        if c.word(0) != 0 {
+            let border = e.mem.alloc(0x60);
+            e.mem.set_u32(w + 0x1bc, border);
+            for i in 0..6 {
+                let item = object(e, 0xf0, &[], &[ONE; 59]);
+                e.mem.set_u32(border + 0x18 + 4 * i, item);
+            }
+        }
+        e.register(0x00cf_7080, words_slot);
+        vec![
+            w,
+            e.mem.alloc(0x20),
+            block(e, 16, &[ONE, HALF, 0, 0xbf80_0000]),
+            c.word(1),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_scalar_deleting_destructor() {
+    Diff::new(entry!(0x00c9_83b0,hkpworld_l::scalar_deleting_destructor(Ptr,u32)->Ptr))
+        .goes_by_address(&[0x00c9_3e50, 0x00c8_5750])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            batch_world(e);
+            e.register(0x00c9_3e50, words_slot);
+            let w = e.mem.alloc(0x350);
+            e.mem.set_u16(w + 4, 0x350);
+            vec![w, c.word(0)]
         })
         .run()
         .assert_same();

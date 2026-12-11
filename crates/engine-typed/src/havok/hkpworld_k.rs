@@ -332,7 +332,7 @@ fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32)
 
 /// Reserves room for `count` elements (`00c908c0` with the router's second allocator) when the
 /// array holds fewer.
-fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) {
+pub(super) fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) {
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
     if (capacity as i32) < count as i32 {
@@ -342,7 +342,7 @@ fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) 
 }
 
 /// `m_collisionFilter + 8`, or 0 without a filter: the argument the pair creation takes.
-fn filter_base(e: &Engine, world: u32) -> u32 {
+pub(super) fn filter_base(e: &Engine, world: u32) -> u32 {
     match e.mem.u32(world.wrapping_add(WORLD_COLLISION_FILTER)) {
         0 => 0,
         filter => filter.wrapping_add(8),

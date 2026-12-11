@@ -75,7 +75,7 @@ fn profile_record(e: &mut Engine, label: u32) {
 
 /// Appends the 16-byte profiling record that names a second label: `label` at +0, the time stamp
 /// at +4, `second` at +0xC.
-fn profile_record_pair(e: &mut Engine, label: u32, second: u32) {
+pub(super) fn profile_record_pair(e: &mut Engine, label: u32, second: u32) {
     let slot = e.mem.u32(PROFILE_SLOT);
     let stream = e.call(TLS_GET_VALUE, &args![slot]).u32();
     let cursor = e.mem.u32(stream + 4);
@@ -88,26 +88,26 @@ fn profile_record_pair(e: &mut Engine, label: u32, second: u32) {
 }
 
 /// `m_criticalOperationsLockCount != 0`: the request has to be queued.
-fn operations_locked(e: &Engine, this: Ptr) -> bool {
+pub(super) fn operations_locked(e: &Engine, this: Ptr) -> bool {
     e.mem.i32(this.addr() + CRITICAL_OPERATIONS_LOCK_COUNT) != 0
 }
 
 /// The phantom functions queue when the two lock counts (+0x94, +0x98) add up to non-zero.
-fn phantom_operations_locked(e: &Engine, this: Ptr) -> bool {
+pub(super) fn phantom_operations_locked(e: &Engine, this: Ptr) -> bool {
     e.mem
         .i32(this.addr() + PHANTOM_OPERATIONS_LOCK_COUNT)
         .wrapping_add(e.mem.i32(this.addr() + CRITICAL_OPERATIONS_LOCK_COUNT))
         != 0
 }
 
-fn begin_critical_section(e: &mut Engine, this: Ptr) {
+pub(super) fn begin_critical_section(e: &mut Engine, this: Ptr) {
     let at = this.addr() + CRITICAL_OPERATIONS_LOCK_COUNT;
     let lock = e.mem.i32(at).wrapping_add(1);
     e.mem.set_i32(at, lock);
 }
 
 /// Counts the lock down and, when it reaches 0, flushes the pending operations.
-fn end_critical_section(e: &mut Engine, this: Ptr) {
+pub(super) fn end_critical_section(e: &mut Engine, this: Ptr) {
     let at = this.addr() + CRITICAL_OPERATIONS_LOCK_COUNT;
     let lock = e.mem.i32(at).wrapping_sub(1);
     e.mem.set_i32(at, lock);
@@ -135,7 +135,12 @@ fn leave_critical_section(e: &mut Engine, this: Ptr) {
 }
 
 /// Hands an operation record (kind byte first, then `fill`'s fields) to the pending queue.
-fn queue_operation(e: &mut Engine, this: Ptr, kind: u8, fill: impl FnOnce(&mut Engine, u32)) {
+pub(super) fn queue_operation(
+    e: &mut Engine,
+    this: Ptr,
+    kind: u8,
+    fill: impl FnOnce(&mut Engine, u32),
+) {
     e.with_stack(0x20, |e, operation| {
         e.mem.set_u8(operation.addr(), kind);
         fill(e, operation.addr());
@@ -149,7 +154,7 @@ fn offset_by_byte(e: &Engine, base: u32, at: u32) -> u32 {
 }
 
 /// The entry `index` of the `hkArray` whose data pointer is `data`.
-fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
+pub(super) fn array_entry(e: &Engine, data: u32, index: i32) -> u32 {
     e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)))
 }
 

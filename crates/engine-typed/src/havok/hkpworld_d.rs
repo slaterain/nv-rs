@@ -308,7 +308,7 @@ pub fn accepts_pair_14(
 
 /// Frees an object of the size in its 16-bit word at +4 through the memory router when bit 0 of
 /// the deleting destructor's flags is set.
-fn free_if_flagged(e: &mut Engine, object: Ptr, flags: u32) {
+pub(super) fn free_if_flagged(e: &mut Engine, object: Ptr, flags: u32) {
     if flags & 1 != 0 {
         let size = u32::from(e.mem.u16(object.addr() + 4));
         router_free(e, object.addr(), size);
