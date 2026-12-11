@@ -16382,7 +16382,7 @@ fn media_ammo_effects_apply() {
                 e.mem.set_u32(at, e.mem.u32(a[1]));
                 Ret::default()
             };
-            e.register_double(0x005a_e3d0, add.clone());
+            e.register_double(0x005a_e3d0, add);
             e.register_double(0x0090_5820, add);
             // The effects: a TESAmmoEffect's data at +0x24 (type), +0x28 (operation) and
             // +0x2C (amount). Five match `kind` with operations 0..3, one has another type.
