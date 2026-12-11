@@ -492,6 +492,9 @@ pub enum Arg {
     MapMenu,
     /// The map menu's enter and leave ids: -1, 14, 15, 0x17, 0x18, 0x19, 0 and 0x16.
     MapId,
+    /// The lock pick menu's click ids: the sweet-spot widths up and down (3, 5, 6, 8), the force
+    /// (9), close (10), and ids no case takes (0, 1).
+    LockClickId,
 }
 
 const PTRS: [u32; 3] = [ARENA + 3 * OBJECT, ARENA + 40 * OBJECT, 0];
@@ -533,6 +536,7 @@ const PAGE_KEYS: [u32; 2] = [4, 3];
 const GAMEPAD_CODES: [u32; 6] = [13, 14, 15, 16, 10, 0];
 const MAP_MENUS: [u32; 1] = [ARENA + 255 * OBJECT];
 const MAP_IDS: [u32; 8] = [0xffff_ffff, 14, 15, 0x17, 0x18, 0x19, 0, 0x16];
+const LOCK_CLICK_IDS: [u32; 8] = [3, 5, 6, 8, 9, 10, 0, 1];
 const ACTOR_VALUES: [u32; 11] = [0x10, 0xc, 0x18, 0x36, 0x14, 0x17, 0x19, 0x1e, 0x1f, 5, 0x20];
 const TILE_IDS: [u32; 13] = [
     0xffff_ffff,
@@ -574,6 +578,7 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::GamepadCode => &GAMEPAD_CODES,
         Arg::MapMenu => &MAP_MENUS,
         Arg::MapId => &MAP_IDS,
+        Arg::LockClickId => &LOCK_CLICK_IDS,
         Arg::Group => &GROUPS,
         Arg::Effect => &EFFECTS,
     }
@@ -588,6 +593,9 @@ static INDEX: [u32; 24] = [
 /// tests (their stand-ins answer), each family's own tests run them.
 const OTHER_FAMILIES: &[u32] = &[
     0x0040_fbe0,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0041_6870,
     0x0068_15c0,
     0x0072_6070,
     0x007a_f430,

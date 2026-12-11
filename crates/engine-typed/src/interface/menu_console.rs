@@ -1,7 +1,8 @@
 //! The debug console unit (the Xbox PDB's `fallout/interface/menuconsole` source), its first
-//! part: the console's constructor, its compiler set-up, the singleton and two small members.
-//! The translation is engine-fallout-interface's `menuconsole.rs`, which these functions
-//! replace at the same addresses.
+//! part: the console's constructor, its compiler set-up, the singleton, two small members, the
+//! line redraw, the visibility toggle and the menu-mode entry. The translation is
+//! engine-fallout-interface's `menuconsole.rs`, which these functions replace at the same
+//! addresses.
 //!
 //! **Native.** The console singleton and the console's own fields are read and written in
 //! place; the interface manager is the interface unit's [`in_place`] helper.
@@ -25,6 +26,9 @@ const DEBUG_TEXT_DELETE_ALL: u32 = 0x00a0_de80;
 const INTERFACE_IS_ACCEPTING_INPUT: u32 = 0x0070_23a0;
 /// `MenuConsole::pInstance`.
 const CONSOLE_INSTANCE: u32 = 0x011d_8ce8;
+/// The console print (`0071d0a0`, this unit) and a `BSStringT`'s destructor.
+const CONSOLE_PRINT: u32 = 0x0071_d0a0;
+const STRING_DESTRUCT: u32 = 0x0040_37d0;
 /// `iConsoleFont:Menu`, `iConsoleTextXPos:Menu` and `iConsoleTextYPos:Menu`.
 const CONSOLE_FONT: u32 = 0x011d_8d38;
 const CONSOLE_TEXT_X: u32 = 0x011d_8d44;
@@ -249,6 +253,128 @@ pub fn fn_0071d750(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr() + 0xf0, 0);
 }
 
+/// `MenuConsole::PrintLine` (Xbox PDB): `printf`-style line written to the console; `arguments`
+/// are the words after the format string. Cdecl, `this` is the first stack word. The temporary
+/// `BSStringT` the original constructs and destroys is never used and is kept for its calls.
+pub fn menu_console_print_line(
+    e: &mut Engine,
+    this: Ptr<MenuConsole>,
+    format: u32,
+    arguments: &[u32],
+) {
+    e.with_stack(0x1c, |e, frame| {
+        let scratch = frame.addr() + 0x8;
+        // `004037b0` (in place): the empty string.
+        in_place::empty_string(e, scratch);
+        // The `va_list` is a copy of the argument words.
+        let words = arguments.len().max(1);
+        let list = e.mem.alloc(4 * super::word(words));
+        for (i, word) in arguments.iter().enumerate() {
+            e.mem.set_u32(list + 4 * super::word(i), *word);
+        }
+        e.call(CONSOLE_PRINT, &args![this, format, list]);
+        e.mem.free(list);
+        e.call(STRING_DESTRUCT, &args![scratch]);
+    });
+}
+
+// Typed from 0071d030
+/// Registry form of [`menu_console_print_line`]: words are `this`, the format, then the
+/// arguments.
+pub fn print_line_entry(e: &mut Engine, words: &[u32]) -> Ret {
+    menu_console_print_line(e, Ptr::new(words[0]), words[1], &words[2..]);
+    Ret::default()
+}
+
+// Typed from 0071d410
+/// `MenuConsole::RefreshLines` (Xbox PDB): redraws the visible lines. Lines above the first
+/// existing one are blanked, then the lines up to `iLastString` are drawn from the list, each one
+/// `iConsoleLineSpacing` lower than the one before, ending at `iConsoleYPos`.
+pub fn menu_console_refresh_lines(e: &mut Engine, this: Ptr<MenuConsole>) {
+    let strings = this.addr() + STRINGS_LIST;
+    // `00559450` (in place): the strings list's first node.
+    let mut node = e.mem.u32(strings);
+    let visible = setting_int(e, CONSOLE_VISIBLE_LINES);
+    let spacing = e.get(this, MenuConsole::iConsoleLineSpacing);
+    let mut y = e.get(this, MenuConsole::iConsoleYPos) - visible * spacing;
+    let last = e.get(this, MenuConsole::iLastString);
+    let mut index = last - setting_int(e, CONSOLE_VISIBLE_LINES);
+    while index < 0 {
+        let (x, _) = console_position(e, this);
+        debug_text_print(e, 0, x, y as f32, 0);
+        index += 1;
+        y += e.get(this, MenuConsole::iConsoleLineSpacing);
+    }
+    let mut skipped = 0;
+    while skipped < index {
+        // `007b52d0` (in place): a node's next, its first word.
+        node = e.mem.u32(node);
+        skipped += 1;
+    }
+    while index < last {
+        let font = setting_int(e, CONSOLE_FONT);
+        // `006317a0` (in place): the address of a node's item, its +8.
+        let data = node.wrapping_add(8);
+        // `00559450` (in place): the string's characters.
+        let line = e.mem.u32(data);
+        let (x, _) = console_position(e, this);
+        debug_text_print(e, line, x, y as f32, font as u32);
+        node = e.mem.u32(node);
+        index += 1;
+        y += e.get(this, MenuConsole::iConsoleLineSpacing);
+    }
+}
+
+// Typed from 0071d580
+/// `MenuConsole::ToggleVisible` (Xbox PDB): hidden -> visible (returns 1). Visible while the
+/// interface's `0070ecf0` test holds and the top two entries of its menu stack are 3 and 0 ->
+/// state 2; every other case hides the console. Returns 0 unless it was shown.
+pub fn menu_console_toggle_visible(e: &mut Engine, this: Ptr<MenuConsole>) -> u8 {
+    e.call(0x00ba_8b70, &args![]);
+    let state = e.get(this, MenuConsole::cVisible);
+    if state == 0 {
+        typed_call!(super::FAMILY, 0x0071_d620, fn_0071d620(e, this, 1));
+        return 1;
+    }
+    if state == 1 {
+        let interface = in_place::manager(e);
+        if e.call(0x0070_ecf0, &args![interface]).bool() {
+            let interface = in_place::manager(e);
+            // `00714f70` (in place): the enter stack's entry.
+            if in_place::enter_stack(e, interface, 0) == 3 {
+                let interface = in_place::manager(e);
+                if in_place::enter_stack(e, interface, 1) == 0 {
+                    typed_call!(super::FAMILY, 0x0071_d620, fn_0071d620(e, this, 2));
+                    return 0;
+                }
+            }
+            typed_call!(super::FAMILY, 0x0071_d620, fn_0071d620(e, this, 0));
+            return 0;
+        }
+    }
+    typed_call!(super::FAMILY, 0x0071_d620, fn_0071d620(e, this, 0));
+    0
+}
+
+// Typed from 0071d770
+/// `MenuConsole::OnEnterMenuMode` (Xbox PDB): with the console visible, draws the cursor, scrolls
+/// to the last line, redraws and calls `00703310(0)`.
+pub fn menu_console_on_enter_menu_mode(e: &mut Engine, this: Ptr<MenuConsole>) {
+    if e.get(this, MenuConsole::cVisible) > 0 {
+        let font = setting_int(e, CONSOLE_FONT);
+        let (x, y) = console_position(e, this);
+        debug_text_print(e, CURSOR_TEXT, x, y, font as u32);
+        let count = e.mem.u32(this.addr() + STRINGS_LIST + 8) as i32;
+        typed_call!(super::FAMILY, 0x0071_d380, fn_0071d380(e, this, count));
+        typed_call!(
+            super::FAMILY,
+            0x0071_d410,
+            menu_console_refresh_lines(e, this)
+        );
+        e.call(0x0070_3310, &args![0u32]);
+    }
+}
+
 /// This unit's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
@@ -259,8 +385,18 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0071_b0e0, menu_console_init(Ptr<MenuConsole>)),
         entry!(0x0071_b160, menu_console_instance(u8) -> Ptr<MenuConsole>),
         entry!(0x0071_d010, fn_0071d010(Ptr, u8)),
+        (0x0071_d030, print_line_entry as AbiFn),
         entry!(0x0071_d380, fn_0071d380(Ptr<MenuConsole>, i32)),
+        entry!(0x0071_d410, menu_console_refresh_lines(Ptr<MenuConsole>)),
+        entry!(
+            0x0071_d580,
+            menu_console_toggle_visible(Ptr<MenuConsole>) -> u8
+        ),
         entry!(0x0071_d620, fn_0071d620(Ptr<MenuConsole>, i8)),
         entry!(0x0071_d750, fn_0071d750(Ptr)),
+        entry!(
+            0x0071_d770,
+            menu_console_on_enter_menu_mode(Ptr<MenuConsole>)
+        ),
     ]
 }

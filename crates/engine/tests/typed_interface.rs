@@ -118,6 +118,7 @@ const CALLEES: &[u32] = &[
     0x0047_02f0,
     0x0047_0470,
     0x0047_6b20,
+    0x0047_6c00,
     0x0047_7ba0,
     0x0047_e040,
     0x0047_e0e0,
@@ -549,6 +550,7 @@ const CALLEES: &[u32] = &[
     0x00aa_1070,
     0x00aa_13e0,
     0x00aa_4db0,
+    0x00aa_5230,
     0x00ad_7550,
     0x00ad_7ae0,
     0x00ad_7c00,
@@ -6770,6 +6772,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
         (0x0070_535c, "interface"),
+        (0x0079_0461, "interface"),
         (0x007b_58db, "interface"),
         (0x007a_becc, "interface"),
         (0x007a_c179, "interface"),
@@ -12742,6 +12745,149 @@ fn repair_menu_fn_007b5950_diff() {
     ))
     .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
     .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+// ---- The lock pick menu's constructor, click, leave and rotations ----
+
+#[test]
+fn lock_pick_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_d930,
+        interface::lock_pick_menu::lock_pick_menu_lock_pick_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0330,
+        interface::lock_pick_menu::lock_pick_menu_do_click(Ptr, u32, u32)
+    ))
+    // `fn_0078e0d0` is a plain Rust call in the translation; the smaller-of-two-floats is done in
+    // place, so no stand-in answers it.
+    .in_arena_without(
+        &[Arg::Object, Arg::LockClickId, Arg::Word],
+        CALLEES,
+        &[0x0078_e0d0],
+        &[0x0040_ebd0],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_02f0,
+        interface::lock_pick_menu::lock_pick_menu_do_leave(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Key, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lockpick_model_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0df0,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lockpick_model(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lock_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0f40,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lock(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The debug console's print, redraw and visibility ----
+
+#[test]
+fn menu_console_print_line_diff() {
+    Diff::new((
+        0x0071_d030,
+        interface::menu_console::print_line_entry as AbiFn,
+    ))
+    .in_arena(
+        &[Arg::Object, Arg::Word, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_refresh_lines_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d410,
+        interface::menu_console::menu_console_refresh_lines(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2, 3], |e, v| {
+        // The last line, the visible lines and the strings list's count: small, so the redraw
+        // walks a few lines instead of the seeded count.
+        let this = arena::object(3);
+        e.mem.set_i32(this + 0x24, v as i32);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_toggle_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d580,
+        interface::menu_console::menu_console_toggle_visible(
+            Ptr<interface::menu_console::MenuConsole>,
+        ) -> u8
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2], |e, v| {
+        // The visibility state, the last line and the strings list's count: small, so the
+        // redraw of a shown console walks a few lines.
+        let this = arena::object(3);
+        e.mem.set_u8(this + 0x38, v as u8);
+        e.mem.set_i32(this + 0x24, 0);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_on_enter_menu_mode_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d770,
+        interface::menu_console::menu_console_on_enter_menu_mode(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2], |e, v| {
+        // The visibility state, the last line and the strings list's count: small, so the
+        // redraw walks a few lines.
+        let this = arena::object(3);
+        e.mem.set_u8(this + 0x38, v as u8);
+        e.mem.set_i32(this + 0x24, 0);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
     .run()
     .assert_same();
 }
