@@ -13,6 +13,7 @@ use engine_core::{typed_call, AbiFn, Engine, Ptr};
 
 use crate::{animation, scene};
 
+pub mod atmosphere;
 pub mod clouds;
 pub mod layout;
 pub mod moon;
@@ -22,6 +23,7 @@ pub mod run_0063fb70;
 pub mod runs;
 pub mod skyobject;
 pub mod skytexturemanager;
+pub mod stars;
 
 pub const FAMILY: FamilyId = FamilyId::new(55);
 
@@ -42,7 +44,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(skyobject::funcs());
     all.extend(skytexturemanager::funcs());
     all.extend(clouds::funcs());
+    all.extend(atmosphere::funcs());
     all.extend(moon::funcs());
+    all.extend(stars::funcs());
     all
 }
 
