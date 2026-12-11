@@ -1,21 +1,11 @@
-//! `TESIdleManager`'s unit (`005ff890` to `00600f40`): the idle animation roots (`IDLE_ANIM_ROOT`,
-//! their constructor, destructors and file name lists), the manager's constructor and destructor,
-//! its loaded idles, its root map (the `BSTCaseInsensitiveStringMap` and the `NiTMap` classes under
-//! it: constructors, destructor bodies, scalar deleting destructors), the root, loose idle and file
-//! name list lookups, the idle directory name, the used item's statics and `GetIdleToPlay`.
+//! `TESIdleManager`'s unit (`005ff890` to `00600f40`): the idle animation roots (`IDLE_ANIM_ROOT`)
+//! and their file lists, the manager's constructor, destructor and loaded idles, its root map's
+//! constructors and destructors, the root, loose idle and file list lookups, the idle directory
+//! name, the used item's statics and `GetIdleToPlay`.
 //!
-//! **Native.** The exe's order of reads, stores and calls stays. Called with `typed_call!`: this
-//! unit's own functions, the leaves (a list's end test and item, a form array's count, an array
-//! element), the allocator (the C runtime family's) and `_stricmp`, `operator delete` (the draw
-//! family's), the map lookup and the array size (dispatch's), the map's first position, its
-//! `SetAt` and the list's scalar deleting destructor (the scene family's), the map's step (the
-//! pathing family's), a form array's form (the AI family's), the file name parse (the animation
-//! family's), the array's element store (the process family's) and the string length (this
-//! family's). Called by address: the functions with no native body (the string copy and append,
-//! `strrchr`, the substring search, the form arrays' and strings' constructors and destructors, the
-//! `ModelLoader`'s file lists, the lists' construction, add and head removal, the map's
-//! `RemoveAll` and free, the idle forms' tests). Virtual calls stay virtual. The two 0x80-byte
-//! path buffers and the lookup's result cell are heap blocks, as the translation holds them.
+//! **Native.** The exe's order of reads, stores and calls stays. Calls to native functions are
+//! `typed_call!`s; the rest go by address. Virtual calls stay virtual. The two 0x80-byte path
+//! buffers and the lookup's result cell are heap blocks, as in the translation.
 //!
 //! **Which thread.** Main and the loaders' threads. No floats.
 
@@ -25,7 +15,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `IDLE_ANIM_ROOT` (Xbox PDB), 0x68 bytes: `IdleArray` (+0), `LooseIdleArray` (+0x18),
-/// `IdleDir` (+0x30) and twelve file lists (+0x38), one per animation group kind.
+/// `IdleDir` (+0x30) and twelve file lists (+0x38), one per weapon type.
 const ROOT_SIZE: u32 = 0x68;
 const ROOT_LOOSE_IDLE_ARRAY: u32 = 0x18;
 const ROOT_IDLE_DIR: u32 = 0x30;
@@ -73,9 +63,9 @@ const STRING_CONSTRUCT: u32 = 0x0040_37b0;
 const STRING_SET: u32 = 0x0040_37f0;
 const STRING_DESTRUCT: u32 = 0x0040_37d0;
 const MEMSET: u32 = 0x0040_3d30;
-/// The left-hand file names of group kind 4 that go to kind 0.
+/// The left-hand file names that move from weapon type 4 to type 0.
 const LEFT_HAND_NAMES: [u32; 4] = [0x0104_a030, 0x0104_a020, 0x0104_a014, 0x0104_a004];
-const LEFT_HAND_KIND: u32 = 4;
+const LEFT_HAND_WEAPON: u32 = 4;
 /// A file list: an 8-byte `BSSimpleList`, its construction, add and head removal.
 const LIST_SIZE: u32 = 8;
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
@@ -167,17 +157,17 @@ pub fn root_construct(e: &mut Engine, this: Ptr, path: Ptr) -> Ptr {
 
 // Typed from 005ff950
 /// `IDLE_ANIM_ROOT::AddRootFilenameList` (`thiscall(list)`): moves each file name of `list`
-/// (null: nothing) into the root's list of its animation group kind (the left-hand names of kind
-/// 4 go to kind 0), making that list when the root has none; then deletes `list`.
+/// (null: nothing) into the root's list for its weapon type (the left-hand names of type 4 go to
+/// type 0), making that list when the root has none; then deletes `list`.
 pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
     if list.is_null() {
         return;
     }
     let base = this.addr();
     e.with_stack(4, |e, name| {
-        e.with_stack(4, |e, out| {
-            e.with_stack(4, |e, kind| {
-                e.with_stack(4, |e, flag| {
+        e.with_stack(4, |e, movement| {
+            e.with_stack(4, |e, weapon| {
+                e.with_stack(4, |e, prefixed| {
                     while !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
                         let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
                         let file = e.mem.u32(item);
@@ -188,12 +178,12 @@ pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
                             animation::anim_group::parse_file_name(
                                 e,
                                 Ptr::new(file),
-                                out,
-                                kind,
-                                flag
+                                movement,
+                                weapon,
+                                prefixed
                             )
                         );
-                        if e.mem.u32(kind.addr()) == LEFT_HAND_KIND {
+                        if e.mem.u32(weapon.addr()) == LEFT_HAND_WEAPON {
                             let file = e.mem.u32(name.addr());
                             let separator = e.call(STRRCHR_CRT, &args![file, BACKSLASH]).u32();
                             if separator != 0 {
@@ -211,12 +201,12 @@ pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
                                     }
                                 }
                                 if left_hand {
-                                    e.mem.set_u32(kind.addr(), 0);
+                                    e.mem.set_u32(weapon.addr(), 0);
                                 }
                             }
                         }
-                        let group = e.mem.u32(kind.addr());
-                        let slot = word_slot(base, ROOT_KF_FILE_LISTS, group);
+                        let weapon_type = e.mem.u32(weapon.addr());
+                        let slot = word_slot(base, ROOT_KF_FILE_LISTS, weapon_type);
                         if e.mem.u32(slot) == 0 {
                             let block = typed_call!(
                                 crt::FAMILY,
