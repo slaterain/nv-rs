@@ -126,9 +126,117 @@ const PICK_BREAK_ANIM: u32 = 0xb0;
 const PICK_ROTATE: u32 = 0xb4;
 const PICK_TRANSLATE: u32 = 0xd8;
 
-// Callees outside this unit.
-const FREE: u32 = 0x0040_1030;
+// The creation's callees.
+const TILE_READ_FILE: u32 = 0x00a0_1b00;
+const TILE_GET_MENU: u32 = 0x00a0_3c90;
+const TILE_GET_MAXIMUM_DEPTH: u32 = 0x00a0_1530;
+const TILE_TEXT_TO_TRAIT: u32 = 0x00a0_1860;
+const MENU_SET_MENU_TILE: u32 = 0x00a1_dc70;
+const MENU_PREP_FOR_VISIBILITY: u32 = 0x00a1_dc20;
+const PRINT_FORMATTED: u32 = 0x0040_6d00;
+const APPEND_STRING: u32 = 0x0040_6d50;
+const COMPARE_STRINGS: u32 = 0x0040_8b20;
+const PRINT_MESSAGE: u32 = 0x005b_5e40;
+const GET_LOCK_LEVEL: u32 = 0x0056_91b0;
+const LOCK_VALUE_TO_LEVEL: u32 = 0x0043_0b40;
+const CLAMP_LOW_647B70: u32 = 0x0064_7b70;
+const CLAMP_HIGH_4A8F20: u32 = 0x004a_8f20;
+const GET_ITEM_COUNT: u32 = 0x0057_5610;
+const TILE_POKE: u32 = 0x00a0_1290;
+/// The audio object (`BSAudio::GetInstance`: the word at `011f6d98`), the sound lookup and play.
+const AUDIO_OBJECT: u32 = 0x011f_6d98;
+const GET_SOUND_HANDLE_BY_NAME: u32 = 0x00ad_7550;
+const SOUND_PLAY: u32 = 0x00ad_8830;
+// The creation's data.
+const MENU_FILE: u32 = 0x0107_44a0;
+const CREATION_FAILED_MESSAGE: u32 = 0x0107_4448;
+const ROOT_VALUE_A: u32 = 0x0107_04f0;
+const ROOT_VALUE_B: u32 = 0x0107_04e8;
+const SKILL_TOO_LOW_FORMAT: u32 = 0x011d_1efc;
+const SKILL_TOO_LOW_SOUND: u32 = 0x0102_b0d0;
+const FAIL_SOUND_NAME: u32 = 0x0102_5cc4;
+const TRAIT_NAME_74438: u32 = 0x0107_4438;
+const CHANCE_FORMAT: u32 = 0x0107_4430;
+const CHANCE_SETTING: u32 = 0x011d_345c;
+const PERCENT_TEXT: u32 = 0x0107_442c;
+const LEVEL_NAMES: u32 = 0x0118_4a98;
+const TEXT_74418: u32 = 0x0107_4418;
+const LANGUAGE_SETTING: u32 = 0x011c_3cb4;
+const LANGUAGE_TEXT: u32 = 0x0101_8348;
+const CAPTIONS: [(u32, u32); 3] = [
+    (0x011d_4d2c, 0x0107_4408),
+    (0x011d_4360, 0x0107_43f4),
+    (0x011d_25bc, 0x0107_43e4),
+];
+const CAPTION_FOR_TILE_54: u32 = 0x011d_33fc;
+const LOCKPICK_ITEM: u32 = 0x011c_a268;
+
+// The 3D elements' callees and data.
+const LOAD_FILE: u32 = 0x0044_7080;
+const MODEL_LOADER: u32 = 0x011c_3b3c;
+const LOCK_MODEL_FILE: u32 = 0x0107_44e4;
+const PICK_MODEL_FILE: u32 = 0x0107_44c4;
+const PICK_DEPTH: u32 = 0x0107_44c0;
+const IDENTITY_MATRIX: u32 = 0x011a_9448;
+const LOCK_TILT: u32 = 0x0101_ff38;
+const LOCK_MODEL_X: u32 = 0x0103_128c;
+const LIGHT_RADIUS_FACTOR: u32 = 0x0102_1928;
+const INTRO_NAME: u32 = 0x0104_8458;
+const ROTATE_NAME: u32 = 0x0104_844c;
+const BREAK_NAME: u32 = 0x0104_8444;
+const NI_ALLOCATE: u32 = 0x00aa_13e0;
+const NI_NODE_CONSTRUCT: u32 = 0x00a5_ecb0;
+const NODE_SLOT_ATTACH_CHILD: u32 = 0xdc;
+const MATRIX_MAKE_X_ROTATION: u32 = 0x0052_4ac0;
+const MATRIX_ROTATION_4A0C90: u32 = 0x004a_0c90;
+const NODE_SET_TRANSLATE_XYZ: u32 = 0x004b_c1f0;
+const GET_CONTROLLER: u32 = 0x00a5_c570;
+const CONTROLLER_MANAGER_TYPE: u32 = 0x011f_36ac;
+const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
+const FIXED_STRING_DESTROY: u32 = 0x0043_81b0;
+const GET_SEQUENCE_BY_NAME: u32 = 0x0047_a520;
+const ACTIVATE_SEQUENCE: u32 = 0x0047_aab0;
+const DEACTIVATE_SEQUENCE: u32 = 0x0047_b220;
+const DEACTIVATE_ALL: u32 = 0x0048_fef0;
+const SEQUENCE_SET_CYCLE: u32 = 0x0074_08d0;
+const START_ANIMATIONS: u32 = 0x00a6_d2d0;
+const BOUND_RADIUS: u32 = 0x0084_d030;
+const ADD_LIGHTS_FROM_NODE: u32 = 0x00b5_ca70;
+// The 3D camera's callees and data.
+const CAMERA_CONSTRUCT: u32 = 0x00a7_12f0;
+const RECT_CONSTRUCT: u32 = 0x0041_4430;
+const CAMERA_SET_VIEWPORT: u32 = 0x0071_2e60;
+const SCENE_OBJECT: u32 = 0x0045_c670;
+const SCENE_SLOT_FAR: u32 = 0x100;
+const CAMERA_SET_ASPECT: u32 = 0x0050_7700;
+const SCREEN_WIDTH_OVERRIDE_SET: u32 = 0x011f_9426;
+const SCREEN_WIDTH_OVERRIDE: u32 = 0x011f_9434;
+/// The renderer's width and height words (`004dc1f0`, `004dc200`).
+const RENDER_WIDTH_WORD: u32 = 0x0118_947c;
+const RENDER_HEIGHT_WORD: u32 = 0x0118_9480;
+const TANGENT: u32 = 0x0057_dd70;
+const CAMERA_SET_FRUSTUM: u32 = 0x00a6_faf0;
+const CAMERA_LOOK_AT: u32 = 0x00a7_01b0;
+const CAMERA_SET_LOD: u32 = 0x0073_3fd0;
+const NEAR_SETTING: u32 = 0x0120_3144;
+const FOV_SETTING: u32 = 0x0120_3150;
+const FRUSTUM_SCALE: u32 = 0x0101_6264;
+const HALF_70C80: u32 = 0x0107_0c80;
+// The sweet spot's callees and data.
+const FLOAT_MIN: u32 = 0x0040_ebd0;
+const TILE_DELETE_CHILDREN: u32 = 0x00a0_4150;
+const MENU_RENDER_TEMPLATE: u32 = 0x00a1_ddb0;
+const TILE_MENU_3C: u32 = 0x0063_9b40;
+const RANDOM_FLOAT: u32 = 0x004d_ff60;
+const SWEET_SPOT_TEMPLATE: u32 = 0x0107_4648;
+const SPOT_COLOR_SCALE: u32 = 0x0101_e568;
+const COLOR_SUBTRACT: u32 = 0x0053_2ec0;
+const COLOR_SCALE: u32 = 0x0053_2f60;
+const COLOR_ADD: u32 = 0x0053_2e40;
+const SWEET_SPOT: u32 = 0x84;
+const PICK_ANIM_MANAGER: u32 = 0xa4;
 const SCENE_ROOT: u32 = 0x0045_0b80;
+const FREE: u32 = 0x0040_1030;
 const NODE_SLOT_DETACH_CHILD: u32 = 0xe8;
 /// thiscall on a node: removes its lights (`00572160`).
 const NODE_CLEAN_UP_572160: u32 = 0x0057_2160;
@@ -155,6 +263,14 @@ fn lock_model(e: &Engine) -> u32 {
 fn lock_model_child(e: &mut Engine, index: u32) -> u32 {
     let model = lock_model(e);
     e.call(NODE_CHILD, &args![model, index]).u32()
+}
+
+fn tile_value(e: &mut Engine, tile: u32, trait_id: u32) -> f64 {
+    f64::from(get_float(e, tile, trait_id as i32))
+}
+
+fn quiet_field(e: &Engine, address: u32) -> u32 {
+    x87_quiet_bits(e.mem.u32(address))
 }
 
 /// `Tile::GetFloat` (the dispatch family's).
@@ -698,10 +814,655 @@ fn lock_pick_menu_force(e: &mut Engine, base: u32) {
     });
 }
 
+// Typed from 0078db00
+/// `LockPickMenu::Create` (Xbox PDB), `cdecl (target, level, flag)`: the lock level is the
+/// target's or `level`, clamped to 0..4. With a target and too little skill, shows the "skill too
+/// low" message, plays the failure sound and answers 0. Otherwise deletes an open lock pick menu,
+/// reads the menu file, makes the menu `pMe`; for a menu of this class checks all sixteen tiles
+/// (else prints the failure), resizes the root, sets the captions, skill, chance, level name, pick
+/// count and language captions, prepares the 3D elements and the sweet spot and prepares the menu
+/// for visibility. Answers the root tile.
+pub fn lock_pick_menu_create(e: &mut Engine, target: u32, level: u32, flag: u32) -> u32 {
+    let existing = in_place::menu_by_class(e, LOCK_PICK_MENU_CLASS as i32);
+    let interface = in_place::manager(e);
+    let level = if target != 0 {
+        let value = e.call(GET_LOCK_LEVEL, &args![target]).u32();
+        e.call(LOCK_VALUE_TO_LEVEL, &args![value]).u32()
+    } else {
+        level
+    };
+    // `00647b70` and `004a8f20` (in place): the larger of two signed integers, then the smaller.
+    let level = (level as i32).max(0) as u32;
+    let level = (level as i32).min(4) as u32;
+    if target != 0 {
+        let owner = e.global::<u32>(PLAYER).wrapping_add(0xa4);
+        let skill = e
+            .call(GET_CLAMPED_ACTOR_VALUE, &args![owner, LOCKPICK_ACTOR_VALUE])
+            .i32();
+        if skill < e.mem.i32(SKILL_FOR_LEVEL + 4 * level) {
+            let required = e.mem.u32(SKILL_FOR_LEVEL + 4 * level);
+            e.with_stack(0x104, |e, text| {
+                let format = in_place::setting_text(e, SKILL_TOO_LOW_FORMAT);
+                e.call(PRINT_FORMATTED, &args![text, 0x104u32, format, required]);
+                let seconds = x87_quiet_bits(e.mem.u32(MESSAGE_SECONDS));
+                e.call(
+                    SHOW_MESSAGE,
+                    &args![text, 0u32, SKILL_TOO_LOW_SOUND, 0u32, seconds, 0u32],
+                );
+            });
+            play_sound(e, FAIL_SOUND_NAME, 0x121);
+            return 0;
+        }
+    }
+    if existing != 0 {
+        e.vcall(existing, 0, &args![1u32]);
+    }
+    let reader = in_place::menus_root(e, interface);
+    let root = e.call(TILE_READ_FILE, &args![reader, MENU_FILE]).u32();
+    let menu = e.call(TILE_GET_MENU, &args![root]).u32();
+    e.set_global(LOCK_PICK_MENU_ME, menu);
+    if menu != 0 {
+        let class = e.vcall(menu, 0x34, &args![]).u32();
+        if class == typed_call!(super::FAMILY, 0x0078_e080, fn_0078e080(e)) {
+            return create_contents(e, root, target, level, flag);
+        }
+    }
+    let menu: u32 = e.global(LOCK_PICK_MENU_ME);
+    if menu != 0 && leaf::word_at_4(e, menu) != 0 {
+        let menu: u32 = e.global(LOCK_PICK_MENU_ME);
+        if menu != 0 {
+            e.vcall(menu, 0, &args![1u32]);
+        }
+    }
+    0
+}
+
+/// The root's depth is set to the top one when its trait `0xfa7` is either of the two stacking
+/// type values.
+fn resize_root(e: &mut Engine, root: u32) {
+    let first = f64::from(get_float(e, root, 0xfa7));
+    let resize = first == e.global::<f64>(ROOT_VALUE_A) || {
+        let second = f64::from(get_float(e, root, 0xfa7));
+        second == e.global::<f64>(ROOT_VALUE_B)
+    };
+    if resize {
+        let depth = e.call(TILE_GET_MAXIMUM_DEPTH, &args![]).f64();
+        set_float(e, root, 0xfad, x87_store32(depth));
+    }
+}
+
+/// The part of [`lock_pick_menu_create`] once the menu is the lock pick menu.
+fn create_contents(e: &mut Engine, root: u32, target: u32, level: u32, flag: u32) -> u32 {
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    e.call(MENU_SET_MENU_TILE, &args![menu, root, 0u32]);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    if !typed_call!(super::FAMILY, 0x0078_e090, fn_0078e090(e, Ptr::new(menu))) {
+        e.call(PRINT_MESSAGE, &args![CREATION_FAILED_MESSAGE]);
+        return 0;
+    }
+    resize_root(e, root);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    e.mem.set_u32(menu + LOCK_TARGET, target);
+    e.mem.set_u32(menu + LOCK_LEVEL, level);
+    let trait_id = e.call(TILE_TEXT_TO_TRAIT, &args![TRAIT_NAME_74438]).u32();
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let tile = leaf::word_at_4(e, menu);
+    e.call(TILE_SET_VALUE, &args![tile, trait_id, flag & 0xff]);
+    e.with_stack(0x40, |e, text| {
+        let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+        let skill = e.mem.u32(menu + LOCKPICK_SKILL);
+        e.call(
+            PRINT_FORMATTED,
+            &args![text, 0x40u32, INTEGER_FORMAT, skill],
+        );
+        let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+        let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+        let tile = tile_at(e, menu, 0);
+        e.call(TILE_SET_STRING, &args![tile, value_trait, text, 1u32]);
+        let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+        let required = e
+            .mem
+            .u32(SKILL_FOR_LEVEL + 4 * e.mem.u32(menu + LOCK_LEVEL));
+        let owner = e.global::<u32>(PLAYER).wrapping_add(0xa4);
+        let skill = e
+            .call(GET_CLAMPED_ACTOR_VALUE, &args![owner, LOCKPICK_ACTOR_VALUE])
+            .u32();
+        let chance = e.call(GET_FORCE_LOCK_CHANCE, &args![skill, required]).u32();
+        let caption = in_place::setting_text(e, CHANCE_SETTING);
+        e.call(
+            PRINT_FORMATTED,
+            &args![text, 0x40u32, CHANCE_FORMAT, caption, chance],
+        );
+        e.call(APPEND_STRING, &args![text, 0x40u32, PERCENT_TEXT]);
+        let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+        let tile = tile_at(e, menu, 9);
+        e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
+    });
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let level_setting = e.mem.u32(LEVEL_NAMES + 4 * e.mem.u32(menu + LOCK_LEVEL));
+    let level_name = in_place::setting_text(e, level_setting);
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let tile = tile_at(e, menu, 2);
+    e.call(TILE_SET_STRING, &args![tile, value_trait, level_name, 1u32]);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let tile = tile_at(e, menu, 12);
+    e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, TEXT_74418, 1u32]);
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let tile = tile_at(e, menu, 1);
+    e.call(TILE_POKE, &args![tile, value_trait, 1.0f32.to_bits()]);
+    let count = if target != 0 {
+        let item: u32 = e.global(LOCKPICK_ITEM);
+        let player = e.global::<u32>(PLAYER);
+        e.call(GET_ITEM_COUNT, &args![player, item]).u32()
+    } else {
+        0
+    };
+    let value_trait: u32 = e.global(USER_TRAIT_VALUE);
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    let tile = tile_at(e, menu, 1);
+    e.call(TILE_SET_VALUE, &args![tile, value_trait, count]);
+    let language = in_place::setting_text(e, LANGUAGE_SETTING);
+    if e.call(COMPARE_STRINGS, &args![language, LANGUAGE_TEXT])
+        .u32()
+        != 0
+    {
+        for (setting, name) in CAPTIONS {
+            let text = in_place::setting_text(e, setting);
+            let child = typed_call!(
+                dispatch::FAMILY,
+                0x00a0_3da0,
+                dispatch::tile::child_by_name(e, Ptr::new(root), Ptr::new(name))
+            )
+            .addr();
+            e.call(TILE_SET_STRING, &args![child, 0xfc4u32, text, 1u32]);
+        }
+        let text = in_place::setting_text(e, CAPTION_FOR_TILE_54);
+        let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+        let tile = tile_at(e, menu, 10);
+        e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
+    }
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    typed_call!(
+        super::FAMILY,
+        0x0078_e1c0,
+        lock_pick_menu_prepare_3d_elements(e, Ptr::new(menu))
+    );
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    typed_call!(
+        super::FAMILY,
+        0x0079_1000,
+        lock_pick_menu_create_sweet_spot(e, Ptr::new(menu))
+    );
+    let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
+    e.call(MENU_PREP_FOR_VISIBILITY, &args![menu, 0u32]);
+    root
+}
+
+// Typed from 0078e1c0
+/// `LockPickMenu::Prepare3DElements` (Xbox PDB): loads the lock and pick models, keeps the
+/// pick's original rotation (the identity) and translation `(0, 0, depth)` and applies them,
+/// makes a new `NiNode` the lock model with both models attached, turns it by the tilt twice,
+/// places it at `(x, 0, 0)`, updates it, takes the lock's intro and rotate sequences and the
+/// pick's intro, bend and break sequences (activating the intros, cycling the rotate and break
+/// ones), starts both models' animations, makes the 3D camera, attaches the lock model to scene
+/// root 1 and adds the lights of its bound (radius times the factor).
+pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let loader: u32 = e.global(MODEL_LOADER);
+    let lock = e
+        .call(
+            LOAD_FILE,
+            &args![loader, LOCK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32],
+        )
+        .u32();
+    let loader: u32 = e.global(MODEL_LOADER);
+    let pick = e
+        .call(
+            LOAD_FILE,
+            &args![loader, PICK_MODEL_FILE, 0u32, 1u32, 0u32, 0u32, 0u32],
+        )
+        .u32();
+    for word in 0..9 {
+        let value: u32 = e.global(IDENTITY_MATRIX + 4 * word);
+        e.mem.set_u32(base + PICK_ROTATE + 4 * word, value);
+    }
+    e.with_stack(0xc, |e, point| {
+        let depth = x87_quiet_bits(e.global::<u32>(PICK_DEPTH));
+        let made = leaf::point3_new(e, point, 0u32, 0u32, depth);
+        for word in 0..3 {
+            let value = e.mem.u32(made + 4 * word);
+            e.mem.set_u32(base + PICK_TRANSLATE + 4 * word, value);
+        }
+    });
+    e.call(NODE_SET_TRANSLATE, &args![pick, base + PICK_TRANSLATE]);
+    e.call(NODE_SET_ROTATE, &args![pick, base + PICK_ROTATE]);
+    let block = e.call(NI_ALLOCATE, &args![0xacu32]).u32();
+    let node = if block != 0 {
+        e.call(NI_NODE_CONSTRUCT, &args![block, 0u32]).u32()
+    } else {
+        0
+    };
+    e.call(POINTER_ASSIGN, &args![LOCK_MODEL, node]);
+    for model in [lock, pick] {
+        let node = lock_model(e);
+        e.vcall(node, NODE_SLOT_ATTACH_CHILD, &args![model, 1u32]);
+    }
+    e.with_stack(0x24, |e, tilt| {
+        e.with_stack(0x24, |e, turn| {
+            e.with_stack(0x24, |e, product| {
+                let _ = leaf::same_word(e, tilt);
+                let _ = leaf::same_word(e, turn);
+                let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
+                e.call(MATRIX_MAKE_X_ROTATION, &args![tilt, angle]);
+                let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
+                e.call(MATRIX_ROTATION_4A0C90, &args![turn, angle]);
+                let rotation = e.call(MATRIX_MULTIPLY, &args![tilt, product, turn]).u32();
+                let node = lock_model(e);
+                e.call(NODE_SET_ROTATE, &args![node, rotation]);
+            });
+        });
+    });
+    let x = x87_quiet_bits(e.global::<u32>(LOCK_MODEL_X));
+    let node = lock_model(e);
+    e.call(
+        NODE_SET_TRANSLATE_XYZ,
+        &args![node, x, 0.0f32.to_bits(), 0.0f32.to_bits()],
+    );
+    e.with_stack(0xc, |e, data| {
+        e.call(
+            UPDATE_DATA_CONSTRUCT,
+            &args![data, 0.0f32.to_bits(), 0u32, 0u32],
+        );
+        let node = lock_model(e);
+        e.call(UPDATE_DOWNWARD, &args![node, data]);
+    });
+    let lock_manager = e
+        .call(GET_CONTROLLER, &args![lock, CONTROLLER_MANAGER_TYPE])
+        .u32();
+    if lock_manager != 0 {
+        let intro = sequence_by_name(e, lock_manager, INTRO_NAME);
+        e.mem.set_u32(base + INTRO_ANIM, intro);
+        let rotate = sequence_by_name(e, lock_manager, ROTATE_NAME);
+        e.mem.set_u32(base + LOCK_ROTATE_ANIM, rotate);
+        e.call(DEACTIVATE_ALL, &args![lock_manager, 0.0f32.to_bits()]);
+        if e.mem.u32(base + INTRO_ANIM) != 0 {
+            let intro = e.mem.u32(base + INTRO_ANIM);
+            activate_sequence(e, lock_manager, intro);
+        }
+        if e.mem.u32(base + LOCK_ROTATE_ANIM) != 0 {
+            let rotate = e.mem.u32(base + LOCK_ROTATE_ANIM);
+            e.call(SEQUENCE_SET_CYCLE, &args![rotate, 2u32]);
+        }
+        e.call(START_ANIMATIONS, &args![lock]);
+    }
+    let pick_manager = e
+        .call(GET_CONTROLLER, &args![pick, CONTROLLER_MANAGER_TYPE])
+        .u32();
+    if pick_manager != 0 {
+        e.mem.set_u32(base + PICK_ANIM_MANAGER, pick_manager);
+        for (name, offset) in [
+            (INTRO_NAME, PICK_INTRO_ANIM),
+            (ROTATE_NAME, PICK_BEND_ANIM),
+            (BREAK_NAME, PICK_BREAK_ANIM),
+        ] {
+            let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+            let sequence = sequence_by_name(e, manager, name);
+            e.mem.set_u32(base + offset, sequence);
+        }
+        let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+        e.call(DEACTIVATE_ALL, &args![manager, 0.0f32.to_bits()]);
+        if e.mem.u32(base + PICK_INTRO_ANIM) != 0 {
+            let manager = e.mem.u32(base + PICK_ANIM_MANAGER);
+            let intro = e.mem.u32(base + PICK_INTRO_ANIM);
+            activate_sequence(e, manager, intro);
+        }
+        if e.mem.u32(base + PICK_BREAK_ANIM) != 0 {
+            let sequence = e.mem.u32(base + PICK_BREAK_ANIM);
+            e.call(SEQUENCE_SET_CYCLE, &args![sequence, 2u32]);
+        }
+        e.call(START_ANIMATIONS, &args![pick]);
+    }
+    let camera = typed_call!(
+        super::FAMILY,
+        0x0078_e900,
+        lock_pick_menu_create_3d_camera(e, this)
+    );
+    e.call(POINTER_ASSIGN, &args![CAMERA, camera]);
+    let root = e.call(SCENE_ROOT, &args![1u32]).u32();
+    let node = lock_model(e);
+    e.vcall(root, NODE_SLOT_ATTACH_CHILD, &args![node, 1u32]);
+    let node = lock_model(e);
+    let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, node));
+    let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
+    let factor: f64 = e.global(LIGHT_RADIUS_FACTOR);
+    let radius = x87_store32(x87_mul(radius, factor));
+    let node = lock_model(e);
+    let root = e.call(SCENE_ROOT, &args![1u32]).u32();
+    e.call(
+        ADD_LIGHTS_FROM_NODE,
+        &args![root, node, x87_quiet_bits(radius)],
+    );
+}
+
+/// Takes a named sequence of a controller manager (`GetSequenceByName` through a temporary
+/// `NiFixedString`, a 4-byte local each).
+fn sequence_by_name(e: &mut Engine, manager: u32, name: u32) -> u32 {
+    e.with_stack(4, |e, text| {
+        let fixed = e.call(FIXED_STRING_CONSTRUCT, &args![text, name]).u32();
+        let sequence = e.call(GET_SEQUENCE_BY_NAME, &args![manager, fixed]).u32();
+        e.call(FIXED_STRING_DESTROY, &args![text]);
+        sequence
+    })
+}
+
+fn activate_sequence(e: &mut Engine, manager: u32, sequence: u32) {
+    e.call(
+        ACTIVATE_SEQUENCE,
+        &args![
+            manager,
+            sequence,
+            0u32,
+            1u32,
+            1.0f32.to_bits(),
+            0.0f32.to_bits(),
+            0u32
+        ],
+    );
+}
+
+fn deactivate_sequence(e: &mut Engine, manager: u32, sequence: u32) {
+    e.call(
+        DEACTIVATE_SEQUENCE,
+        &args![manager, sequence, 0.0f32.to_bits()],
+    );
+}
+
+/// A float setting's value address (`00403e20`: its +4; a null setting's a zeroed global).
+fn setting_float(e: &mut Engine, setting: u32) -> u32 {
+    if setting == 0 {
+        e.mem.set_u32(EMPTY_SETTING_VALUE, 0);
+        EMPTY_SETTING_VALUE
+    } else {
+        setting.wrapping_add(4)
+    }
+}
+
+// Typed from 0078e900
+/// `LockPickMenu::Create3DCamera` (Xbox PDB): makes a camera (0x114 bytes), gives it the viewport
+/// `(0, 1, 1, 0)`, the aspect of the scene's far distance over the near setting, and a frustum
+/// (near the setting, far the scene's slot +0x100) from the field of view setting (degrees times
+/// the two doubles) and the screen aspect (the override or the renderer's words), looks at
+/// `(0, 0, 1)` with up `(0, 0, 1)`, sets its LOD scale to 1.0 and updates it. Answers the camera.
+pub fn lock_pick_menu_create_3d_camera(e: &mut Engine, _this: Ptr) -> u32 {
+    let block = e.call(NI_ALLOCATE, &args![0x114u32]).u32();
+    let camera = if block != 0 {
+        e.call(CAMERA_CONSTRUCT, &args![block]).u32()
+    } else {
+        0
+    };
+    e.with_stack(0x10, |e, rect| {
+        e.call(
+            RECT_CONSTRUCT,
+            &args![
+                rect,
+                0.0f32.to_bits(),
+                1.0f32.to_bits(),
+                1.0f32.to_bits(),
+                0.0f32.to_bits()
+            ],
+        );
+        e.call(CAMERA_SET_VIEWPORT, &args![camera, rect]);
+    });
+    e.with_stack(0x1c, |e, frustum| {
+        let frustum = frustum.addr();
+        // NiFrustum: +0 left, +4 right, +8 top, +0xc bottom, +0x10 near, +0x14 far, +0x18 ortho.
+        let scene = e.call(SCENE_OBJECT, &args![]).u32();
+        let far = e.vcall(scene, SCENE_SLOT_FAR, &args![]).f64();
+        e.mem.set_u32(frustum + 0x14, x87_store32(far));
+        let near_at = setting_float(e, NEAR_SETTING);
+        e.mem
+            .set_u32(frustum + 0x10, x87_quiet_bits(e.mem.u32(near_at)));
+        let ratio = x87_store32(x87_div(
+            x87_load32(e.mem.u32(frustum + 0x14)),
+            x87_m32(e.mem.u32(frustum + 0x10)),
+        ));
+        e.call(CAMERA_SET_ASPECT, &args![camera, x87_quiet_bits(ratio)]);
+        let width = if e.global::<u8>(SCREEN_WIDTH_OVERRIDE_SET) != 0 {
+            e.global::<i32>(SCREEN_WIDTH_OVERRIDE)
+        } else {
+            // `004dc200` (in place): the renderer's height word.
+            e.mem.i32(RENDER_HEIGHT_WORD)
+        };
+        let width = f64::from(width);
+        // `004dc1f0` (in place): the renderer's width word.
+        let height = f64::from(e.mem.i32(RENDER_WIDTH_WORD));
+        let aspect = x87_store32(x87_div(width, height));
+        let scale = x87_quiet_bits(e.global::<u32>(FRUSTUM_SCALE));
+        let fov_at = setting_float(e, FOV_SETTING);
+        let first: f64 = e.global(DEGREES_TO_RADIANS);
+        let second: f64 = e.global(HALF_70C80);
+        let fov = x87_store32(x87_mul(
+            x87_mul(x87_load32(e.mem.u32(fov_at)), first),
+            second,
+        ));
+        let tangent = |e: &mut Engine| e.call(TANGENT, &args![x87_quiet_bits(fov)]).f64();
+        let value = tangent(e);
+        e.mem
+            .set_u32(frustum, x87_store32(x87_mul(-value, x87_m32(scale))));
+        let value = tangent(e);
+        e.mem
+            .set_u32(frustum + 4, x87_store32(x87_mul(value, x87_m32(scale))));
+        let value = tangent(e);
+        e.mem.set_u32(
+            frustum + 0xc,
+            x87_store32(x87_mul(x87_mul(-value, x87_m32(aspect)), x87_m32(scale))),
+        );
+        let value = tangent(e);
+        e.mem.set_u32(
+            frustum + 8,
+            x87_store32(x87_mul(x87_mul(value, x87_m32(aspect)), x87_m32(scale))),
+        );
+        e.mem.set_u8(frustum + 0x18, 0);
+        e.call(CAMERA_SET_FRUSTUM, &args![camera, frustum]);
+    });
+    e.with_stack(0xc, |e, up| {
+        e.with_stack(0xc, |e, point| {
+            // `00416870` (in place): the two points' three stores.
+            leaf::point3_new(e, up, 0.0f32.to_bits(), 0.0f32.to_bits(), 1.0f32.to_bits());
+            leaf::point3_new(
+                e,
+                point,
+                0.0f32.to_bits(),
+                0.0f32.to_bits(),
+                1.0f32.to_bits(),
+            );
+            e.call(CAMERA_LOOK_AT, &args![camera, point, up]);
+        });
+    });
+    e.call(CAMERA_SET_LOD, &args![camera, 1.0f32.to_bits()]);
+    e.with_stack(0xc, |e, data| {
+        e.call(
+            UPDATE_DATA_CONSTRUCT,
+            &args![data, 0.0f32.to_bits(), 0u32, 0u32],
+        );
+        e.call(UPDATE_DOWNWARD, &args![camera, data]);
+    });
+    camera
+}
+
+// Typed from 00791000
+/// `LockPickMenu::CreateSweetSpot` (Xbox PDB): from how far the skill is into the level's range
+/// (clamped to `[0, 1]`), computes the two spot widths from the level's settings, shows them,
+/// sets the spot radius (half the first plus the second), places the spot at random inside the
+/// width, and builds the six rings (the template under tile +0x64): their ids (0x11 on), widths,
+/// starts, depths (6 down) and colours (green to red in six steps).
+pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let level = e.mem.u32(base + LOCK_LEVEL);
+    let span = e
+        .mem
+        .i32(SKILL_FOR_LEVEL + 4 + 4 * level)
+        .wrapping_sub(e.mem.i32(SKILL_FOR_LEVEL + 4 * level));
+    let into = e.mem.i32(base + LOCKPICK_SKILL).wrapping_sub(
+        e.mem
+            .i32(SKILL_FOR_LEVEL + 4 * e.mem.u32(base + LOCK_LEVEL)),
+    );
+    let doubled = x87_add(f64::from(span), f64::from(span));
+    let ratio = x87_store32(x87_div(f64::from(into), doubled));
+    let low = float_min(x87_quiet_bits(ratio), 1.0f32.to_bits());
+    let share = x87_store32(
+        e.call(FLOAT_MAX, &args![x87_store32(low), 0.0f32.to_bits()])
+            .f64(),
+    );
+    e.with_stack(0x40, |e, colours| {
+        let colours = colours.addr();
+        let (start, end, colour) = (colours, colours + 0x10, colours + 0x20);
+        e.call(
+            RECT_CONSTRUCT,
+            &args![
+                start,
+                0.0f32.to_bits(),
+                1.0f32.to_bits(),
+                0.0f32.to_bits(),
+                1.0f32.to_bits()
+            ],
+        );
+        e.call(
+            RECT_CONSTRUCT,
+            &args![
+                end,
+                1.0f32.to_bits(),
+                0.0f32.to_bits(),
+                0.0f32.to_bits(),
+                1.0f32.to_bits()
+            ],
+        );
+        for word in 0..4 {
+            let value = e.mem.u32(start + 4 * word);
+            e.mem.set_u32(colour + 4 * word, value);
+        }
+        let spot = tile_at(e, base, 14);
+        e.call(TILE_DELETE_CHILDREN, &args![spot]);
+        e.with_stack(8, |e, text| {
+            in_place::empty_string(e, text.addr());
+            for (low_table, high_table, target) in [
+                (SPOT_TABLE_A_LOW, SPOT_TABLE_A_HIGH, SWEET_SPOT_WIDTH_A),
+                (SPOT_TABLE_B_LOW, SPOT_TABLE_B_HIGH, SWEET_SPOT_WIDTH_B),
+            ] {
+                let level = e.mem.u32(base + LOCK_LEVEL);
+                let low_setting = e.mem.u32(low_table + 4 * level);
+                let low_at = setting_value(e, low_setting);
+                let low_value = f64::from(e.mem.i32(low_at));
+                let level = e.mem.u32(base + LOCK_LEVEL);
+                let high_setting = e.mem.u32(high_table + 4 * level);
+                let high_at = setting_value(e, high_setting);
+                let level = e.mem.u32(base + LOCK_LEVEL);
+                let low_setting = e.mem.u32(low_table + 4 * level);
+                let low_at = setting_value(e, low_setting);
+                let range = e.mem.i32(high_at).wrapping_sub(e.mem.i32(low_at));
+                let width = x87_add(x87_mul(f64::from(range), x87_m32(share)), low_value);
+                let width = ftol(e, width);
+                e.set_global(target, width);
+            }
+            for (width, tile_index) in [(SWEET_SPOT_WIDTH_A, 4u32), (SWEET_SPOT_WIDTH_B, 7)] {
+                let value: u32 = e.global(width);
+                e.call(STRING_FORMAT, &args![text, INTEGER_FORMAT, value]);
+                let shown = e.mem.u32(text.addr());
+                let tile = tile_at(e, base, tile_index);
+                e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, shown, 1u32]);
+            }
+            let radius = (e.global::<i32>(SWEET_SPOT_WIDTH_A) / 2)
+                .wrapping_add(e.global::<i32>(SWEET_SPOT_WIDTH_B));
+            e.mem.set_i32(base + SWEET_SPOT_RADIUS, radius);
+            let spot = tile_at(e, base, 14);
+            let width = tile_value(e, spot, 0xfb1);
+            let generator = e.call(RANDOM_GENERATOR, &args![]).u32();
+            let random = e.call(RANDOM_FLOAT, &args![generator]).f64();
+            e.mem
+                .set_u32(base + SWEET_SPOT, x87_store32(x87_mul(random, width)));
+            let spot = tile_at(e, base, 14);
+            let width = tile_value(e, spot, 0xfb1);
+            let room = x87_store32(x87_sub(
+                width,
+                f64::from(e.mem.i32(base + SWEET_SPOT_RADIUS)),
+            ));
+            let radius_value = x87_store32(f64::from(e.mem.i32(base + SWEET_SPOT_RADIUS)));
+            let place = quiet_field(e, base + SWEET_SPOT);
+            let low = e.call(FLOAT_MAX, &args![place, radius_value]).f64();
+            let place = float_min(x87_store32(low), x87_quiet_bits(room));
+            e.mem.set_u32(base + SWEET_SPOT, x87_store32(place));
+            let half = e.global::<i32>(SWEET_SPOT_WIDTH_A) / 2;
+            let first = x87_sub(x87_m32(e.mem.u32(base + SWEET_SPOT)), f64::from(half));
+            let mut start_value = ftol(e, first);
+            let mut depth = 6i32;
+            e.with_stack(0x30, |e, steps| {
+                let steps = steps.addr();
+                let (difference, scaled, sum) = (steps, steps + 0x10, steps + 0x20);
+                for ring in 0..6u32 {
+                    let menu_tile = leaf::word_at_4(e, base);
+                    let menu = e.call(TILE_MENU_3C, &args![menu_tile]).u32();
+                    let spot = tile_at(e, base, 14);
+                    let made = e
+                        .call(
+                            MENU_RENDER_TEMPLATE,
+                            &args![menu, spot, SWEET_SPOT_TEMPLATE, 0u32],
+                        )
+                        .u32();
+                    e.call(TILE_SET_VALUE, &args![made, 0xfaa_u32, ring + 0x11]);
+                    let offset = x87_sub(
+                        x87_m32(e.mem.u32(base + SWEET_SPOT)),
+                        f64::from(start_value),
+                    );
+                    let width = x87_store32(x87_add(offset, offset));
+                    set_float(e, made, 0xfb1, x87_quiet_bits(width));
+                    e.call(TILE_SET_VALUE, &args![made, 0xfa1u32, start_value as u32]);
+                    e.call(TILE_SET_VALUE, &args![made, 0xfadu32, depth as u32]);
+                    let factor: f64 = e.global(SPOT_COLOR_SCALE);
+                    for (word, trait_id) in [0xfb2u32, 0xfb3, 0xfb4].into_iter().enumerate() {
+                        let value = x87_store32(x87_mul(
+                            x87_load32(e.mem.u32(colour + 4 * word as u32)),
+                            factor,
+                        ));
+                        set_float(e, made, trait_id as i32, x87_quiet_bits(value));
+                    }
+                    start_value = start_value.wrapping_sub(e.global::<i32>(SWEET_SPOT_WIDTH_B) / 5);
+                    depth -= 1;
+                    let steps_value: f64 = e.global(SPOT_STEPS);
+                    let fraction = x87_store32(x87_div(f64::from(ring as i32 + 1), steps_value));
+                    let first = e.call(COLOR_SUBTRACT, &args![end, difference, start]).u32();
+                    let second = e
+                        .call(COLOR_SCALE, &args![first, scaled, x87_quiet_bits(fraction)])
+                        .u32();
+                    let third = e.call(COLOR_ADD, &args![start, sum, second]).u32();
+                    for word in 0..4 {
+                        let value = e.mem.u32(third + 4 * word);
+                        e.mem.set_u32(colour + 4 * word, value);
+                    }
+                }
+            });
+            e.call(STRING_DESTROY, &args![text]);
+        });
+    });
+}
+
+/// Plays a sound by name the way the exe does; the handle's empty destructor is done in place.
+fn play_sound(e: &mut Engine, name: u32, flags: u32) {
+    e.with_stack(0xc, |e, handle| {
+        let audio = e.mem.u32(AUDIO_OBJECT);
+        let found = e
+            .call(GET_SOUND_HANDLE_BY_NAME, &args![audio, handle, name, flags])
+            .u32();
+        e.call(SOUND_PLAY, &args![found, 0u32]);
+    });
+}
+
 /// This unit's native functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0078_d930, lock_pick_menu_lock_pick_menu(Ptr) -> Ptr),
+        entry!(0x0078_db00, lock_pick_menu_create(u32, u32, u32) -> u32),
         entry!(0x0078_da90, lock_pick_menu_get_class(Ptr) -> u32),
         entry!(0x0078_daa0, lock_pick_menu_attach_tile_by_id(Ptr, i32, u32)),
         entry!(
@@ -712,12 +1473,15 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0078_e090, fn_0078e090(Ptr) -> bool),
         entry!(0x0078_e0d0, fn_0078e0d0()),
         entry!(0x0078_e0f0, fn_0078e0f0(Ptr)),
+        entry!(0x0078_e1c0, lock_pick_menu_prepare_3d_elements(Ptr)),
+        entry!(0x0078_e900, lock_pick_menu_create_3d_camera(Ptr) -> u32),
         entry!(0x0079_0290, fn_00790290() -> u32),
         entry!(0x0079_02b0, lock_pick_menu_do_enter(Ptr, u32, u32)),
         entry!(0x0079_02f0, lock_pick_menu_do_leave(Ptr, u32, u32)),
         entry!(0x0079_0330, lock_pick_menu_do_click(Ptr, u32, u32)),
         entry!(0x0079_0df0, lock_pick_menu_rotate_lockpick_model(Ptr, u32)),
         entry!(0x0079_0f40, lock_pick_menu_rotate_lock(Ptr, u32)),
+        entry!(0x0079_1000, lock_pick_menu_create_sweet_spot(Ptr)),
         entry!(0x0079_1540, fn_00791540(Ptr, u32) -> bool),
     ]
 }
