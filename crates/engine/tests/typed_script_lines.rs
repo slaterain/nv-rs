@@ -151,9 +151,15 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_a6bd, atol);
     e.register(0x00ec_a573, atof);
     e.register(0x0044_a670, |e, a| ret(e.mem.cstr(a[0]).len() as u32));
-    for log in [0x005b_5e40u32, 0x0070_3c00, 0x005e_2410, 0x0046_dce0] {
+    for log in [0x005b_5e40u32, 0x0070_3c00, 0x0046_dce0] {
         e.register(log, |_, _| ret(0));
     }
+    // The error report's `vsprintf`: the buffer gets the format's address, so the logged text is
+    // the same on both sides whatever the stack held.
+    e.register(0x0040_7000, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        ret(0)
+    });
     e.register(0x0070_2fc0, |e, _| ret(e.mem.u32(ANSWER_PROFILE)));
     // QueryPerformanceFrequency and QueryPerformanceCounter: 1000 ticks a second, 7 ticks a read.
     e.register(0x00fd_f0a4, |e, a| {
@@ -173,7 +179,6 @@ fn world(e: &mut Engine) {
     // and `operator delete` stand in.
     e.register(0x005a_8bc0, |_, _| ret(0));
     e.register(0x0040_1030, |_, _| ret(0));
-    e.register(0x005e_1140, |_, _| ret(0));
     e.register(0x005d_43c0, |e, a| ret(e.mem.u32(a[0] + 0x44)));
     e.register(0x0040_1170, |e, a| {
         ret(if a[0] == 0 {
@@ -420,6 +425,9 @@ impl Common for Diff {
             .goes_by_address(&crt_members())
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
+            // The natives read the console-echo byte in their own bodies; the translation calls
+            // 005e23f0 for it.
+            .ignore_calls(&[0x005e_23f0])
             // The command record lookup is the game update family's (typed_game_update.rs).
             .goes_by_address(&[0x005b_1120])
     }

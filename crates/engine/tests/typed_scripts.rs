@@ -3621,6 +3621,8 @@ fn scripts_runner_reports_an_error() {
         run_manager::report_error(Ptr<_>, Ptr<_>, u32, run_manager::VarArgs)
     ))
     .family(&scripts::SCRIPTS)
+    // The native report reads the console-echo byte in its own body; the translation calls it.
+    .ignore_calls(&[0x005e_23f0])
     .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let this = e.mem.alloc(0x20);
@@ -4149,13 +4151,20 @@ fn scripts_condition_evaluate_runs_the_item() {
     .setup(|e, case| {
         e.map(SCRATCH, 0x40);
         e.map(TABLE, 0x280 * ENTRY_SIZE);
-        let subject = e.mem.alloc(0x100);
-        let vtable = e.mem.alloc(0x430);
-        e.mem.set_u32(subject, vtable);
-        e.mem.set_u32(vtable + 0x100, 0x00ab_c100);
-        e.mem.set_u32(vtable + 0x42c, 0x00ab_c42c);
-        e.register(0x00ab_c100, |_, _| 1u32.into_ret());
-        e.register(0x00ab_c42c, |_, _| 0x4242u32.into_ret());
+        // Run-on 5 has no subject, so the function's reference is 0 for it.
+        let subject = if case.word(0) == 5 {
+            0
+        } else {
+            e.mem.alloc(0x100)
+        };
+        if subject != 0 {
+            let vtable = e.mem.alloc(0x430);
+            e.mem.set_u32(subject, vtable);
+            e.mem.set_u32(vtable + 0x100, 0x00ab_c100);
+            e.mem.set_u32(vtable + 0x42c, 0x00ab_c42c);
+            e.register(0x00ab_c100, |_, _| 1u32.into_ret());
+            e.register(0x00ab_c42c, |_, _| 0x4242u32.into_ret());
+        }
         e.register(0x0082_5c00, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
         e.register(0x0041_3f40, |_, a| (a[0] + 8).into_ret());
         e.mem.set_u32(SCRATCH, case.word(2));
@@ -4189,6 +4198,8 @@ fn scripts_condition_evaluate_runs_the_item() {
             .set_u32(item + 0xc, if case.word(1) != 0 { 0x0c0c } else { 0 });
         let entry = TABLE + NUMBER * ENTRY_SIZE;
         e.mem.set_u32(entry + 0x20, CONDITION);
+        // The reference-function byte: with no reference, the function is not called.
+        e.mem.set_u8(entry + 0x10, u8::from(case.word(0) == 5));
         let out = e.mem.alloc(4);
         vec![item, subject, 0x7777, out]
     })
@@ -4572,9 +4583,59 @@ fn scripts_condition_list_copy_makes_new_items() {
         e.register(0x0040_3d30, real_memset);
         e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
         e.register(0x0040_1460, real_copy);
-        e.register(0x0090_5820, |_, _| Ret::default());
-        e.register(0x0068_0fe0, |_, _| Ret::default());
-        let this = condition_nodes(e, &[]);
+        // The item's destructor and the node's, as the exe's two calls stand in: the item is
+        // only answered, the node is taken off the chain and its head value moved in.
+        e.register(0x007b_3fa0, |_, a| a[0].into_ret());
+        e.register(0x0063_f7b0, |e, a| {
+            let node = e.mem.u32(a[0] + 4);
+            if node == 0 {
+                e.mem.set_u32(a[0], 0);
+                return Ret::default();
+            }
+            let next = e.mem.u32(node + 4);
+            e.mem.set_u32(a[0] + 4, next);
+            let value = e.mem.u32(node);
+            e.mem.set_u32(a[0], value);
+            Ret::default()
+        });
+        // The list append, for real: the item goes into the first empty node, or a new node
+        // after the last one.
+        e.register(0x0090_5820, |e, a| {
+            let item = e.mem.u32(a[1]);
+            if item != 0 {
+                let mut node = a[0];
+                loop {
+                    let next = e.mem.u32(node + 4);
+                    if next == 0 {
+                        break;
+                    }
+                    node = next;
+                }
+                if e.mem.u32(node) != 0 {
+                    let created = e.mem.alloc(8);
+                    e.mem.set_u32(created, item);
+                    e.mem.set_u32(node + 4, created);
+                } else {
+                    e.mem.set_u32(node, item);
+                }
+            }
+            Ret::default()
+        });
+        // The list clear, for real: each item deleted, its node taken off.
+        e.register(0x0068_0fe0, |e, a| {
+            let list = a[0];
+            while list != 0 && (e.mem.u32(list) != 0 || e.mem.u32(list + 4) != 0) {
+                let item = e.mem.u32(list);
+                if item != 0 {
+                    e.call(0x007b_3fa0, &args![item, 1u32]);
+                }
+                e.call(0x0063_f7b0, &args![list]);
+            }
+            Ret::default()
+        });
+        // The destination list starts with items of its own, so the clear does something.
+        let existing: Vec<u32> = (0..2).map(|_| e.mem.alloc(0x1c)).collect();
+        let this = condition_nodes(e, &existing);
         let sources: Vec<u32> = (0..case.word(0)).map(|_| e.mem.alloc(0x1c)).collect();
         let other = condition_nodes(e, &sources);
         vec![this, other, case.word(1)]
@@ -4646,7 +4707,9 @@ fn scripts_condition_is_true_is_the_unfiltered_evaluation() {
 
 #[test]
 fn scripts_condition_is_true_ov2_groups_and_filters() {
-    /// Item templates: each byte is OR (bit 0), result (bit 1), own flag (bit 2).
+    /// Item templates: each byte is OR (bit 0), result (bit 1), function number 0x4c (bit 2,
+    /// whose failed comparison reports a flag), 0x49 (bit 3, filtered out) or 0x174 (bit 4, the
+    /// filter's exception).
     const SHAPES: &[&[u8]] = &[
         &[],
         &[0],
@@ -4662,6 +4725,11 @@ fn scripts_condition_is_true_ov2_groups_and_filters() {
         &[0, 1, 0],
         &[1, 1],
         &[5, 0],
+        // An OR item that starts the group with a flag, then a failing non-OR item: the group
+        // fails with a flag, so the out byte is set (the or_all_false mutation must show).
+        &[5, 4],
+        &[8],
+        &[0x10],
     ];
     let shapes: Vec<u32> = (0..SHAPES.len() as u32).collect();
     let shapes: &'static [u32] = shapes.leak();
@@ -4673,25 +4741,32 @@ fn scripts_condition_is_true_ov2_groups_and_filters() {
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(shapes), Input::Of(&[0, 0x400]), Input::Flag])
     .setup(|e, case| {
-        e.map(0x0119_0910, 0x1000);
+        // The whole function table, every entry an item uses with the condition function.
+        e.map(0x0119_0910, 0x280 * 0x28);
+        for number in [0u32, 0x4c, 0x49, 0x174] {
+            e.mem
+                .set_u32(0x0119_0910 + number * 0x28 + 0x20, 0x00ab_c000);
+        }
         e.register(0x0082_5c00, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
         e.register(0x0041_3f40, |_, a| (a[0] + 8).into_ret());
         e.register(0x0068_2320, |_, _| 0u32.into_ret());
         e.register(0x0056_93d0, |_, _| 0u32.into_ret());
         e.register(0x005e_c040, |e, a| e.mem.u32(a[0]).into_ret());
-        // The condition function: the result and the flag the item's second
-        // parameter word points at.
+        // The condition function: called, with a fixed double result.
         e.register(0x00ab_c000, |e, a| {
-            let flag = e.mem.u8(a[2] + 1);
-            e.mem.set_u8(a[3], flag);
-            e.mem.u32(a[2]).into_ret()
+            e.mem.set_u64(a[3], 0x3fb9_9999_9999_999a);
+            1u32.into_ret()
         });
         e.register(0x0052_6ac0, |_, _| Ret {
             st0: 0.1,
             ..Ret::default()
         });
-        e.register(0x005e_c060, |_, _| 0u32.into_ret());
-        e.register(0x0068_1050, |_, a| a[1].into_ret());
+        // The operator: 2 for a 0x4c item (its failed comparison sets the out byte), 0 otherwise.
+        e.register(0x005e_c060, |e, a| {
+            (u32::from(e.mem.u16(a[0] + 8) == 0x4c) * 2).into_ret()
+        });
+        // The comparison: the item's word at +4 says whether it holds.
+        e.register(0x0068_1050, |_, a| a[2].into_ret());
         e.register(0x005e_b680, |e, a| {
             u32::from(e.mem.u16(a[0] + 8)).into_ret()
         });
@@ -4701,8 +4776,17 @@ fn scripts_condition_is_true_ov2_groups_and_filters() {
             .map(|&byte| {
                 let item = e.mem.alloc(0x1c);
                 e.mem.set_u32(item, u32::from(byte & 1));
-                e.mem.set_u32(item + 0x10, u32::from(byte & 2 != 0));
-                e.mem.set_u8(item + 0x11, u8::from(byte & 4 != 0));
+                e.mem.set_u32(item + 4, u32::from(byte & 2 != 0));
+                let number = if byte & 4 != 0 {
+                    0x4c
+                } else if byte & 8 != 0 {
+                    0x49
+                } else if byte & 0x10 != 0 {
+                    0x174
+                } else {
+                    0
+                };
+                e.mem.set_u16(item + 8, number as u16);
                 item
             })
             .collect();
@@ -5023,7 +5107,7 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
     ))
     .family(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 2])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 2, 3])])
     .setup(|e, case| {
         let item = e.mem.alloc(0x74);
         let quest = e.mem.alloc(0x6c);
@@ -5048,7 +5132,11 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
             Ret::default()
         });
         e.register(0x0048_39c0, |_, _| 0x9100u32.into_ret());
-        e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+        // The cast of the next quest: nothing found in case 3, so the warning runs.
+        let unresolved = case.word(1) == 3;
+        e.register_double(0x00ec_43fb, move |_, a| {
+            (if unresolved { 0 } else { a[0] }).into_ret()
+        });
         e.register(0x0057_bd60, |e, a| {
             e.mem.set_u32(a[0] + 0x70, a[1]);
             Ret::default()
@@ -5348,7 +5436,7 @@ fn scripts_quest_load_reads_each_chunk_kind() {
     .family(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
         Input::Flag,
     ])
     .setup(|e, case| {
@@ -5371,6 +5459,12 @@ fn scripts_quest_load_reads_each_chunk_kind() {
                 (0x1111, vec![]),
             ],
             10 => vec![(0x4144_5443, vec![]), (0x1111, vec![])],
+            // A stage, then a stage item, which the loader reads on for.
+            12 => vec![
+                (0x5844_4e49, vec![7, 1, 0, 0, 0, 0, 0, 0]),
+                (0x5444_5351, vec![1, 2, 3, 4]),
+                (0x1111, vec![]),
+            ],
             _ => vec![],
         };
         let file = chunk_file(e, &chunks, case.word(1) != 0);
@@ -5624,10 +5718,21 @@ fn scripts_stage_init_items_runs_each_item() {
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             let stage = e.mem.alloc(0xc);
-            let items: Vec<u32> = (0..case.word(0)).map(|_| 0u32).collect();
+            // Real items, one null in the middle: an item's InitItem runs, and the skip path stays.
+            let items: Vec<u32> = (0..case.word(0))
+                .map(|i| if i == 1 { 0 } else { e.mem.alloc(0x74) })
+                .collect();
             let list = condition_nodes(e, &items);
             e.mem.set_u32(stage + 4, list);
+            // The stage's item list and an item's condition list (none: that half is skipped).
             e.register(0x0071_7e50, |e, a| e.mem.u32(a[0] + 4).into_ret());
+            // What a real item's InitItem reaches.
+            e.register(0x0046_e8a0, |_, _| 0u32.into_ret());
+            e.register(0x0048_d150, |_, a| (a[0] + 0xc).into_ret());
+            e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+            for addr in [0x0043_b2b0, 0x004f_ffe0, 0x005a_b400] {
+                e.register(addr, |_, _| Ret::default());
+            }
             let quest = e.mem.alloc(0x6c);
             vec![stage, quest]
         })
@@ -5647,10 +5752,22 @@ fn scripts_quest_stage_mark_done_sets_every_item() {
     .setup(|e, case| {
         let stage = e.mem.alloc(0x0c);
         e.mem.set_u8(stage + 1, u8::from(case.word(0) != 0));
-        let items: Vec<u32> = (0..3).map(|_| 0u32).collect();
+        // Real items around one null: SetDone runs (and warns for a logged item whose owner's
+        // quest bit 3 is clear), and the skip path stays.
+        let owner = e.mem.alloc(0x6c);
+        let item = |e: &mut Engine| {
+            let item = e.mem.alloc(0x74);
+            let date = e.mem.alloc(4);
+            e.mem.set_u32(item + 0x68, date);
+            e.mem.set_u32(item + 0x6c, owner);
+            item
+        };
+        let items = [item(e), 0, item(e)];
         let list = condition_nodes(e, &items);
         e.mem.set_u32(stage + 4, list);
         e.register(0x0071_7e50, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        // The warning SetDone prints for an already logged item.
+        e.register(0x005b_5e40, |_, _| Ret::default());
         let quest = e.mem.alloc(0x6c);
         let flags = u8::from(case.word(1) != 0) * 8;
         e.mem.set_u8(quest + 0x3c, flags);
@@ -5982,12 +6099,13 @@ fn scripts_format_message_text_reads_the_values() {
         messages::format_message_text(u32, u32, u32, u32, u32, u32, u32, Ptr<_>, u32, u32) -> bool
     ))
     .family(&scripts::SCRIPTS)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 10, 0xffff]), Input::Flag])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 10, 12, 0xffff]), Input::Flag])
     .setup(|e, case| {
         message_world(e);
         let count = case.word(0) as i16;
         let bad = case.word(1) != 0;
-        let data = e.mem.alloc(0x40);
+        // Room for every value, so a count above ten reads them all (only ten are formatted).
+        let data = e.mem.alloc(2 + 5 * count.max(0) as u32 + 8);
         e.mem.set_u16(data, count as u16);
         let mut at = 2u32;
         for i in 0..count.max(0) as u32 {
@@ -6012,7 +6130,6 @@ fn scripts_show_message_builds_the_text_and_shows_it() {
     ))
     .family(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
-    .translation_calls_plainly(&[0x005b_4960, 0x005b_4940])
     .inputs(&[
         Input::Flag,
         Input::Flag,
@@ -6286,7 +6403,6 @@ fn scripts_race_construct_builds_the_object() {
 fn scripts_race_destructor_tears_down_in_order() {
     Diff::new(entry!(0x0061_04c0, race::race_destructor(Ptr<_>)))
         .family(&scripts::SCRIPTS)
-        .translation_calls_plainly(&[0x0061_0ac0])
         .setup(|e, _| {
             let race = race_world(e);
             for addr in [
@@ -6315,7 +6431,6 @@ fn scripts_race_deleting_destructor_frees_on_flag_one() {
         race::race_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
     ))
     .family(&scripts::SCRIPTS)
-    .translation_calls_plainly(&[0x0061_04c0, 0x0061_0ac0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         let race = race_world(e);
@@ -6447,7 +6562,6 @@ fn scripts_say_to_says_or_runs_the_line() {
     ))
     .family(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
-    .translation_calls_plainly(&[0x005c_90d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])])
     .setup(|e, case| {
         let mode = case.word(0);
@@ -6512,7 +6626,6 @@ fn scripts_say_handler_runs_or_says() {
     ))
     .family(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
-    .translation_calls_plainly(&[0x005c_90d0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])])
     .setup(|e, case| {
         let mode = case.word(0);

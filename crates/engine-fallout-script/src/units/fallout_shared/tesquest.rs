@@ -656,7 +656,9 @@ pub fn tes_quest_set_stage_done(e: &mut Engine, this: Ptr<TESQuest>, stage: u8) 
     while node != 0 && !node_is_empty(e, node) {
         let item = node_item(e, node);
         if e.call(READ_BYTE_0, &args![item]).u8() == stage {
-            if !e.call(QUEST_FLAG_2, &args![this]).bool() || fn_0060d5e0(e, this) {
+            if !e.call(QUEST_FLAG_2, &args![this]).bool()
+                || e.call(0x0060_d5e0, &args![this]).bool()
+            {
                 e.call(SET_ENABLED, &args![this, 1u32]);
             }
             if e.get(this, TESQuest::cCurrentStage) < stage {
