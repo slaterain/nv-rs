@@ -167,7 +167,11 @@ pub fn deck_copy(e: &mut Engine, this: Ptr, form: u32) {
     if source == 0 {
         return;
     }
-    typed_call!(FAMILY, 0x0048_51b0, tesform::copy_all_components(e, this.addr(), source));
+    typed_call!(
+        FAMILY,
+        0x0048_51b0,
+        tesform::copy_all_components(e, this.addr(), source)
+    );
     loop {
         let list = e.mem.u32(base + 0x24);
         if list == 0 || typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
@@ -186,8 +190,7 @@ pub fn deck_copy(e: &mut Engine, this: Ptr, form: u32) {
             let value = e.mem.u32(slot);
             e.mem.set_u32(item.addr(), value);
             let list = e.mem.u32(base + 0x24);
-            if list == 0 || typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list))
-            {
+            if list == 0 || typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
                 let list = e.mem.u32(base + 0x24);
                 e.call(LIST_INSERT, &args![list, item]);
             } else {
@@ -213,7 +216,12 @@ pub fn deck_differs(e: &mut Engine, this: Ptr, form: u32) -> bool {
     if other == 0 {
         return true;
     }
-    if typed_call!(FAMILY, 0x0048_5270, tesform::compare_all_components(e, this.addr(), other)) != 0 {
+    if typed_call!(
+        FAMILY,
+        0x0048_5270,
+        tesform::compare_all_components(e, this.addr(), other)
+    ) != 0
+    {
         return true;
     }
     let own_list = e.call(LIST_HEAD, &args![this]).u32();
@@ -237,7 +245,9 @@ pub fn deck_differs(e: &mut Engine, this: Ptr, form: u32) -> bool {
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
     let value = e.call(VALUE_AT_28, &args![other]).u32();
-    e.call(MEMCMP, &args![this.addr() + 0x28, value, 4u32]).u32() != 0
+    e.call(MEMCMP, &args![this.addr() + 0x28, value, 4u32])
+        .u32()
+        != 0
 }
 
 // Typed from 0059bf40

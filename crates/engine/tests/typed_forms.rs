@@ -14604,11 +14604,10 @@ fn caravan_deck_compare() {
 
 #[test]
 fn caravan_thunks_move_this_back() {
-    let cases: [(u32, u32, usize); 5] = [
+    let cases: [(u32, u32, usize); 4] = [
         (0x0059_bf40, 0x0059_af90, 1),
         (0x0059_bf50, 0x0061_6640, 2),
         (0x0059_bf60, 0x0059_adb0, 1),
-        (0x0059_bf80, 0x005a_7770, 1),
         (0x0059_bf90, 0x0059_b850, 1),
     ];
     for (thunk, target, words) in cases {
@@ -14646,6 +14645,23 @@ fn caravan_thunks_move_this_back() {
             .run()
             .assert_same();
     }
+}
+
+#[test]
+fn caravan_thunk_to_one_term_sum() {
+    Diff::new(entry!(
+        0x0059_bf80,
+        caravan::card_base_thunk_005a7770(Ptr, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0]), Input::Flag])
+    .setup(|e, case| {
+        let object = e.mem.alloc(0x80);
+        e.mem.set_u32(object + 8, case.word(1));
+        vec![object + 0x78, case.word(0)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -16143,6 +16159,427 @@ fn media_ammo_effects_apply() {
             e.register(0x0059_bb30, |e, a| ret(e.mem.u32(a[0])));
             e.register(0x0047_02f0, |_, _| Ret::default());
             vec![case.word(0), list, case.f32(2).to_bits()]
+        })
+        .run()
+        .assert_same();
+}
+
+// The load screen type and the recipe classes (`load_screen`, from `run_005a7110` and `run_005a7400`).
+
+#[test]
+fn ls_list_empty_and_object_word() {
+    Diff::new(entry!(0x005a_7110, load_screen::list_empty(Ptr) -> u32))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x40);
+            e.mem.set_u32(o + 0x2c, case.word(0));
+            e.mem.set_u32(o + 0x30, case.word(0));
+            vec![o]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_7130, load_screen::object_word(Ptr) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x40);
+            if case.word(0) != 0 {
+                let member = e.mem.alloc(0x20);
+                e.mem.set_u32(member + 0x18, 0x1234);
+                e.mem.set_u32(o + 0x34, member);
+            }
+            vec![o]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_block_defaults_and_data() {
+    Diff::new(entry!(0x005a_7220, load_screen::block_defaults(Ptr) -> Ptr))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.map(0x0102_3000, 0x1000);
+            e.mem.set_u32(0x0102_3cd8, 0x7f80_0001);
+            let o = e.mem.alloc(0x28);
+            for i in 0..10 {
+                e.mem.set_u32(o + 4 * i, 0xffff_ffff);
+            }
+            vec![o]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_71d0, load_screen::data_construct(Ptr) -> Ptr))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0])])
+        .translation_calls_plainly(&[0x005a_7220])
+        .setup(|e, _| {
+            e.map(0x0102_3000, 0x1000);
+            e.mem.set_u32(0x0102_3cd8, 0x7f80_0001);
+            vec![e.mem.alloc(0x58)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_load_screen_construct_and_destruct() {
+    Diff::new(entry!(0x005a_7160, load_screen::load_screen_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .translation_calls_plainly(&[0x005a_7220])
+        .setup(|e, _| {
+            world(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u32(FORM_COUNT, 5);
+            e.map(0x0102_3000, 0x1000);
+            e.mem.set_u32(0x0102_3cd8, 0x7f80_0001);
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x70)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_72d0, load_screen::load_screen_destruct(Ptr)))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| vec![dying_form(e, 0, 1, false)])
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005a_72a0,
+        load_screen::load_screen_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ls_swap_and_save() {
+    let report = Diff::new(entry!(0x005a_7400, load_screen::swap_load_screen_data(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0040_1080, |_, _| Ret::default());
+            vec![e.mem.alloc(0x58)]
+        })
+        .run();
+    println!("{:#?}", report.first);
+    report.assert_same();
+    Diff::new(entry!(0x005a_7630, load_screen::load_screen_save(Ptr)))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1])])
+        .translation_calls_plainly(&[0x005a_7400])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            registries(e, true, 1, true, false, 0);
+            e.mem.set_u8(0x011c_54ba, case.word(0) as u8);
+            vec![form(e, 0x20, 0, 1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_copy_and_compare() {
+    let report = Diff::new(entry!(0x005a_7690, load_screen::load_screen_copy(Ptr, u32)))
+        .family(&FORMS)
+        .inputs(&[Input::Flag])
+        .ignore_calls(&[0x0047_c050])
+        .setup(|e, case| {
+            world(e);
+            let this = form(e, 0x20, 0, 1);
+            let source = form(e, 0x20, 0, 2);
+            give_casts(
+                e,
+                source,
+                &[0x0118_3028],
+                &[(0x0118_6110, if case.word(0) != 0 { 0 } else { source })],
+            );
+            e.register(0x0040_1460, |_, _| Ret::default());
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c600, |_, _| Ret::default());
+            vec![this, source]
+        })
+        .run();
+    println!("{:#?}", report.first);
+    report.assert_same();
+    Diff::new(entry!(0x005a_76f0, load_screen::load_screen_compare(Ptr, u32) -> bool))
+        .family(&FORMS)
+        .ignore_calls(&[0x0047_c050])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            let this = form(e, 0x20, 0, 1);
+            let source = form(e, 0x20, 0, 2);
+            give_casts(
+                e,
+                source,
+                &[0x0118_3028],
+                &[(0x0118_6110, if case.word(0) != 0 { 0 } else { source })],
+            );
+            e.register(0x0050_0940, |_, a| ret(a[0] + 0x18));
+            e.register_double(0x00ec_4835, |_, _| ret(0));
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c670, |_, _| ret(0));
+            vec![this, source]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_one_term_sum() {
+    Diff::new(entry!(0x005a_7770, load_screen::one_term_sum(Ptr, u32) -> u16))
+        .forms()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            world(e);
+            vec![form(e, 0x20, 0, 0x14), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_category_construct_destruct() {
+    Diff::new(entry!(0x005a_77b0, load_screen::category_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u32(FORM_COUNT, 5);
+            e.register(0x0040_2d00, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x28)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_7840, load_screen::clear_flag_bits(Ptr, u8)))
+        .forms()
+        .inputs(&[Input::Of(&[0]), Input::Of(&[0, 1, 0x105, 0xffff_ffff])])
+        .setup(|e, case| {
+            let o = e.mem.alloc(0x28);
+            e.mem.set_u8(o + 0x24, 0xff);
+            vec![o, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_78a0, load_screen::category_destruct(Ptr)))
+        .ignore_calls(&[0x0040_77c0])
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x0059_1300, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x005a_7870,
+        load_screen::category_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .forms()
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .ignore_calls(&[0x0040_77c0])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x0059_1300, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn ls_recipe_construct_destruct() {
+    Diff::new(entry!(0x005a_7c50, load_screen::recipe_construct(Ptr) -> Ptr))
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            e.mem.set_u8(0x011c_54b8, 1);
+            e.mem.set_u32(FORM_COUNT, 5);
+            e.register(0x0040_2d00, |_, _| Ret::default());
+            e.register(0x004f_15a0, |_, _| Ret::default());
+            e.register(0x0096_a2d0, |_, _| Ret::default());
+            vec![e.mem.alloc(0x5c)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_7d40, load_screen::recipe_destruct(Ptr)))
+        .ignore_calls(&[0x0068_15c0, 0x0082_56d0])
+        .forms()
+        .goes_by_address(NATIVES_BY_ADDRESS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x005a_80a0, |_, _| Ret::default());
+            e.register(0x0046_ffb0, |_, _| Ret::default());
+            // `006808b0` is this family's (`conditions::destruct`): it runs.
+            e.register(0x0059_1300, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_category_load_save_copy_compare() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    Diff::new(entry!(0x005a_7910, load_screen::category_load(Ptr, Ptr) -> bool))
+        .forms()
+        .ignore_calls(&[0x0040_1660, 0x0040_1680])
+        .goes_by_address(&[0x0048_5110, 0x0048_4ab0, 0x0048_61f0])
+        .local_at(0x0047_2890, 1, 0x10)
+        .inputs(&[Input::Of(&[0x6b, 0x6a])])
+        .setup(|e, case| {
+            world(e);
+            let chunks = Rc::new(RefCell::new((
+                vec![0x4449_4445u32, 0x444e_424f, 0x4c4c_5546, 0x4154_4144],
+                0usize,
+            )));
+            let form_type = case.word(0);
+            e.register_double(0x0047_2660, move |_, _| ret(form_type));
+            let c = chunks.clone();
+            e.register_double(0x0047_26b0, move |_, _| {
+                let c = c.borrow();
+                ret(c.0.get(c.1).copied().unwrap_or(0))
+            });
+            let c1 = chunks.clone();
+            e.register_double(0x0047_26f0, move |_, _| {
+                let mut c = c1.borrow_mut();
+                c.1 += 1;
+                ret(u32::from(c.1 < c.0.len()))
+            });
+            e.register(0x0047_2890, |_, _| Ret::default());
+            e.register(0x0048_7050, |_, _| Ret::default());
+            let this = e.mem.alloc(0x28);
+            e.mem.set_u32(this, VTABLE);
+            e.mem.set_u32(VTABLE + 0xe0, 0x0000_10e0);
+            e.register(0x0000_10e0, |_, _| Ret::default());
+            let file = file(e, false);
+            e.mem.set_u32(file + 0x25c, 8);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x005a_7b00, load_screen::category_copy(Ptr, u32)))
+        .family(&FORMS)
+        .inputs(&[Input::Flag])
+        .ignore_calls(&[0x0047_c050])
+        .setup(|e, case| {
+            world(e);
+            let this = form(e, 0x20, 0, 1);
+            let source = form(e, 0x20, 0, 2);
+            give_casts(
+                e,
+                source,
+                &[0x0118_3028],
+                &[(0x0118_6490, if case.word(0) != 0 { 0 } else { source })],
+            );
+            e.register(0x0040_1460, |_, _| Ret::default());
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c600, |_, _| Ret::default());
+            vec![this, source]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x005a_7b60, load_screen::category_compare(Ptr, u32) -> bool))
+        .family(&FORMS)
+        .ignore_calls(&[0x0047_c050])
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            let this = form(e, 0x20, 0, 1);
+            let source = form(e, 0x20, 0, 2);
+            give_casts(
+                e,
+                source,
+                &[0x0118_3028],
+                &[(0x0118_6490, if case.word(0) != 0 { 0 } else { source })],
+            );
+            e.register(0x0043_0830, |_, a| ret(a[0] + 0x24));
+            e.register_double(0x00ec_4835, |_, _| ret(0));
+            e.register_double(0x0047_c070, |_, _| Ret::default());
+            e.register_double(0x0047_c670, |_, _| ret(0));
+            vec![this, source]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ls_entry_and_words() {
+    Diff::new(entry!(0x005a_7be0, load_screen::recipe_entry_construct(Ptr) -> Ptr))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            e.register(0x0053_7e90, |_, _| Ret::default());
+            vec![e.mem.alloc(8)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x005a_7c00, load_screen::words_differ(Ptr, u32) -> bool))
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(8);
+            let other = e.mem.alloc(8);
+            e.mem.set_u32(this, 5);
+            e.mem.set_u32(this + 4, 6);
+            e.mem.set_u32(other, if case.word(0) != 0 { 5 } else { 7 });
+            e.mem.set_u32(other + 4, 6);
+            vec![this, other]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn globals_load_jip_g52_seam() {
+    use engine_core::extend::{jip_patches, Owner, SiteSlot};
+    Diff::new(entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool))
+        .goes_by_address(&[0x0048_5110])
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            world(e);
+            e.register_double(0x0047_2660, |_, _| ret(6));
+            e.register_double(0x0047_26b0, |_, _| ret(0));
+            e.register_double(0x0047_26f0, |_, _| ret(0));
+            if case.word(0) != 0 {
+                e.set_jip_patches(jip_patches::FIXES);
+            }
+            e.on_site(SiteSlot::new(Owner::Jip, 0x005a_64d7), |e, a| {
+                (e.mem.u8(a[0] + 8) & 0x40 != 0).then_some(1)
+            });
+            let form_flag = case.word(1) != 0;
+            let f = form(e, 0x20, if form_flag { 0x40 } else { 0 }, 1);
+            vec![f, file(e, false)]
         })
         .run()
         .assert_same();

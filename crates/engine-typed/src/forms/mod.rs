@@ -140,6 +140,7 @@ pub mod caravan;
 pub mod conditions;
 pub mod debug_string;
 pub mod globals;
+pub mod load_screen;
 pub mod media;
 pub mod object;
 pub mod package;
@@ -826,6 +827,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0059_9f60, media::ammo_effect_copy(Ptr, u32)),
         entry!(0x0059_9fc0, media::ammo_effect_compare(Ptr, u32) -> bool),
         entry!(0x0059_a030, media::ammo_effects_apply(u32, u32, f32) -> f32),
+        entry!(0x005a_7110, load_screen::list_empty(Ptr) -> u32),
+        entry!(0x005a_7130, load_screen::object_word(Ptr) -> u32),
+        entry!(0x005a_7160, load_screen::load_screen_construct(Ptr) -> Ptr),
+        entry!(0x005a_71d0, load_screen::data_construct(Ptr) -> Ptr),
+        entry!(0x005a_7220, load_screen::block_defaults(Ptr) -> Ptr),
+        entry!(0x005a_72a0, load_screen::load_screen_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_72d0, load_screen::load_screen_destruct(Ptr)),
+        entry!(0x005a_7400, load_screen::swap_load_screen_data(Ptr)),
+        entry!(0x005a_7630, load_screen::load_screen_save(Ptr)),
+        entry!(0x005a_7690, load_screen::load_screen_copy(Ptr, u32)),
+        entry!(0x005a_76f0, load_screen::load_screen_compare(Ptr, u32) -> bool),
+        entry!(0x005a_7770, load_screen::one_term_sum(Ptr, u32) -> u16),
+        entry!(0x005a_77b0, load_screen::category_construct(Ptr) -> Ptr),
+        entry!(0x005a_7840, load_screen::clear_flag_bits(Ptr, u8)),
+        entry!(0x005a_7870, load_screen::category_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_78a0, load_screen::category_destruct(Ptr)),
+        entry!(0x005a_7910, load_screen::category_load(Ptr, Ptr) -> bool),
+        entry!(0x005a_7b00, load_screen::category_copy(Ptr, u32)),
+        entry!(0x005a_7b60, load_screen::category_compare(Ptr, u32) -> bool),
+        entry!(0x005a_7be0, load_screen::recipe_entry_construct(Ptr) -> Ptr),
+        entry!(0x005a_7c00, load_screen::words_differ(Ptr, u32) -> bool),
+        entry!(0x005a_7c50, load_screen::recipe_construct(Ptr) -> Ptr),
+        entry!(0x005a_7d40, load_screen::recipe_destruct(Ptr)),
         entry!(0x005a_6150, globals::flag_2(Ptr) -> u32),
         entry!(0x005a_6260, globals::player_list(Ptr) -> u32),
         entry!(0x005a_6170, globals::count_steps(Ptr, Ptr, u32, Ptr) -> bool),
