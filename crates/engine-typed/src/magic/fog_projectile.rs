@@ -137,7 +137,12 @@ pub fn add_target_pair(e: &mut Engine, this: Ptr, first: u32, second: u32) -> bo
         0
     } else {
         let next = e.mem.u32(base + TARGET_LIST);
-        store_node(e, Ptr::new(block), key, value, next).addr()
+        typed_call!(
+            super::FAMILY,
+            0x0081_aa80,
+            target_list_node_construct(e, Ptr::new(block), key, value, next)
+        )
+        .addr()
     };
     e.mem.set_u32(base + TARGET_LIST, head);
     true

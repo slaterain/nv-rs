@@ -91,17 +91,19 @@ fn copy_global_point() {
         .assert_same();
 }
 
-/// A projectile world: the `MagicProjectile` base constructor and the sound handle are
-/// stand-ins. The function under test keeps its own translation.
+/// A projectile world: the `MagicProjectile` base constructor's own callees and the sound handle
+/// are stand-ins, so the base runs for real (its family is named by the tests). The function under
+/// test keeps its own translation.
 fn projectile_world(e: &mut Engine, under_test: u32) {
     e.mem.map(BLOCK, 0x1000);
     e.mem.map(SEEN, 0x1000);
     e.mem.map(VTABLE, 0x1000);
     if under_test != 0x0081_dbb0 {
-        e.register_double(0x0081_dbb0, |e, a| {
-            e.mem.set_u32(a[0] + 0x200, 0xdbb0);
-            ret(a[0])
-        });
+        e.register_double(0x0092_eb50, nothing);
+        e.register_double(0x0046_a010, nothing);
+        e.register_double(0x008d_7510, |_, a| ret(a[0] + 8));
+        e.register_double(0x0057_5690, nothing);
+        e.register_double(0x0040_1000, |_, _| ret(BLOCK + 0x800));
     }
     e.register_double(0x0041_a250, nothing);
 }
@@ -112,6 +114,8 @@ fn magic_ball_projectile_construct() {
         0x0080_f6e0,
         projectiles::magic_ball_projectile_construct(Ptr) -> Ptr
     ))
+    .family(&magic::MAGIC)
+    .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         projectile_world(e, 0);
@@ -146,6 +150,8 @@ fn magic_bolt_projectile_construct() {
         0x0081_17d0,
         projectiles::magic_bolt_projectile_construct(Ptr) -> Ptr
     ))
+    .family(&magic::MAGIC)
+    .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         projectile_world(e, 0);
@@ -234,6 +240,8 @@ fn magic_fog_projectile_construct() {
         0x0081_92a0,
         projectiles::magic_fog_projectile_construct(Ptr) -> Ptr
     ))
+    .family(&magic::MAGIC)
+    .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         projectile_world(e, 0);
@@ -285,6 +293,7 @@ fn load_game_buffer_delete() {
         0x0081_db60,
         projectiles::load_game_buffer_delete(Ptr, u32) -> Ptr
     ))
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
@@ -368,6 +377,7 @@ fn apply_impulse() {
         projectiles::apply_impulse(Ptr, f32, f32, f32, f32, f32, f32, u32)
     ))
     .family(&leaf::LEAVES)
+    .family(&magic::MAGIC)
     .inputs(&[
         Input::Of(&[2, 8, 10, 14, 29, 3]),
         Input::Of(&[0x3f80_0000, 0xc000_0000]),

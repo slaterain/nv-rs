@@ -5,7 +5,9 @@
 //! and destructor body the group calls by address. The stand-in constructors write a mark at
 //! `this + 0x100` and answer `this`, so a wrong `this` or a missing call shows in memory or in
 //! the call log; the destructor bodies do nothing. The save-size getters answer a known
-//! 32-bit value whose low half matters.
+//! 32-bit value whose low half matters. A `typed_call!` to a base constructor or destructor
+//! body is listed in `goes_by_address`: this world doubles them on purpose to keep each class
+//! isolated, and their own tests run them direct.
 
 use super::ret;
 use engine_core::prelude::*;
@@ -86,6 +88,7 @@ fn associated_item_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -118,6 +121,7 @@ fn command_creature_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_b560])
     .run()
     .assert_same();
 }
@@ -134,6 +138,7 @@ fn command_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -150,6 +155,7 @@ fn command_humanoid_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_b560])
     .run()
     .assert_same();
 }
@@ -166,6 +172,7 @@ fn concussion_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -182,6 +189,7 @@ fn demoralize_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -214,6 +222,7 @@ fn disintegrate_armor_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -230,6 +239,7 @@ fn disintegrate_weapon_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -246,6 +256,7 @@ fn dispel_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -262,6 +273,7 @@ fn lock_effect_construct() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -284,6 +296,7 @@ fn cure_effect_construct_spell_type() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3), c.word(4)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -306,6 +319,7 @@ fn cure_effect_construct_archetype() {
         let this = BLOCK + c.word(0) * 0x200;
         vec![this, c.word(1), c.word(2), c.word(3), c.word(4)]
     })
+    .goes_by_address(&[0x0080_3d30])
     .run()
     .assert_same();
 }
@@ -551,6 +565,7 @@ fn active_effect_destruct_forward() {
         world(e, 0x0080_d930);
         vec![c.word(0)]
     })
+    .goes_by_address(&[0x0080_3ed0])
     .run()
     .assert_same();
 }
@@ -566,6 +581,7 @@ fn shared_effect_delete_second() {
         world(e, 0x0080_d6e0);
         vec![BLOCK + c.word(0) * 0x200, c.word(1)]
     })
+    .goes_by_address(&[0x0080_d930])
     .run()
     .assert_same();
 }
@@ -596,6 +612,7 @@ fn active_effect_destruct_forward_second() {
         world(e, 0x0082_5740);
         vec![c.word(0)]
     })
+    .goes_by_address(&[0x0080_d930])
     .run()
     .assert_same();
 }

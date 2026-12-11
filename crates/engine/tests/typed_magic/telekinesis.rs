@@ -103,6 +103,7 @@ fn telekinesis_listener_constructs() {
         0x0080_7790,
         telekinesis::telekinesis_listener_construct(Ptr, u32, u32, u32) -> Ptr
     ))
+    .family(&magic::MAGIC)
     .inputs(&[
         Input::Flag,
         Input::Word,
@@ -141,6 +142,7 @@ fn listener_delete() {
         0x0080_78e0,
         telekinesis::listener_delete(Ptr, u32) -> Ptr
     ))
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
         listener_world(e, false);
@@ -230,6 +232,7 @@ fn two_array_headers_init() {
         0x0080_7c50,
         telekinesis::two_array_headers_init(Ptr) -> Ptr
     ))
+    .family(&magic::MAGIC)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
@@ -300,6 +303,7 @@ fn array_capacity() {
 #[test]
 fn array_header_release() {
     Diff::new(entry!(0x0080_7d60, telekinesis::array_header_release(Ptr)))
+        .family(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word])
         .setup(|e, c| {
             heap_world(e);
@@ -334,6 +338,7 @@ fn array_header_release_forward() {
         0x0080_7d40,
         telekinesis::array_header_release_forward(Ptr)
     ))
+    .goes_by_address(&[0x0080_7d60])
     .inputs(&[Input::Word])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
@@ -350,6 +355,7 @@ fn listener_delete_thunk_4() {
         0x0080_7df0,
         telekinesis::listener_delete_thunk_4(Ptr, u32) -> u32
     ))
+    .goes_by_address(&[0x0080_78e0])
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
@@ -366,6 +372,7 @@ fn listener_delete_thunk_8() {
         0x0080_7e00,
         telekinesis::listener_delete_thunk_8(Ptr, u32) -> u32
     ))
+    .goes_by_address(&[0x0080_78e0])
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
         e.mem.map(BLOCK, 0x1000);
@@ -408,6 +415,7 @@ fn contact() {
     ];
     Diff::new(entry!(0x0080_70d0, telekinesis::contact(Ptr, u32)))
         .family(&leaf::LEAVES)
+        .family(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Of(MASKS)])
         .setup(|e, c| {
             let bits = c.word(1);

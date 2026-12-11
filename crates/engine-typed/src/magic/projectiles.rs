@@ -57,8 +57,8 @@ pub fn copy_global_point(e: &mut Engine, _this: Ptr, out: u32) -> u32 {
     out
 }
 
-/// The `MagicProjectile` base constructor `0081dbb0` (`thiscall`, no stack words).
-const MAGIC_PROJECTILE_CONSTRUCT: u32 = 0x0081_dbb0;
+// The `MagicProjectile` base constructor `0081dbb0` (`thiscall`, no stack words) is a family
+// member, so callers reach it with `typed_call!`.
 
 // Typed from 0080f6e0
 /// The `MagicBallProjectile` constructor (`thiscall`, plain `RET`): the `MagicProjectile`
@@ -66,7 +66,11 @@ const MAGIC_PROJECTILE_CONSTRUCT: u32 = 0x0081_dbb0;
 /// handle at +0xB4 (`0041a250`) and the word at +0xC0 cleared. Returns `this`.
 pub fn magic_ball_projectile_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(MAGIC_PROJECTILE_CONSTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0081_dbb0,
+        magic_projectile_construct(e, this)
+    );
     e.mem.set_u32(base, 0x0107_a554);
     e.mem.set_u32(base + 0x18, 0x0107_a548);
     e.call(SOUND_HANDLE_CONSTRUCT, &args![base + 0xb4]);
@@ -107,7 +111,11 @@ const POINTER_ASSIGNED: [u32; 4] = [0xa8, 0xb4, 0xb8, 0xbc];
 /// assigned null again (`0066b0d0`) and `fCollideTime` (+0xD4) 0.0. Returns `this`.
 pub fn magic_bolt_projectile_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(MAGIC_PROJECTILE_CONSTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0081_dbb0,
+        magic_projectile_construct(e, this)
+    );
     e.mem.set_u32(base, 0x0107_a8f4);
     e.mem.set_u32(base + 0x18, 0x0107_a8e8);
     for offset in POINTER_MEMBERS {
@@ -172,7 +180,11 @@ pub fn member_high_half(e: &mut Engine, this: Ptr) -> u32 {
 /// Returns `this`.
 pub fn magic_fog_projectile_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(MAGIC_PROJECTILE_CONSTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0081_dbb0,
+        magic_projectile_construct(e, this)
+    );
     e.mem.set_u32(base, 0x0107_ad84);
     e.mem.set_u32(base + 0x18, 0x0107_ad78);
     e.call(SOUND_HANDLE_CONSTRUCT, &args![base + 0xbc]);
@@ -217,7 +229,11 @@ pub fn load_game_buffer_destruct_entry(e: &mut Engine, this: Ptr) {
 /// Unnamed (`RET 4`): a scalar deleting destructor around `0081db90` (the destructor body),
 /// freeing the memory (`00401030`) when bit 0 of `flags` is set. Returns `this`.
 pub fn load_game_buffer_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    load_game_buffer_destruct(e, this);
+    typed_call!(
+        super::FAMILY,
+        0x0081_db90,
+        load_game_buffer_destruct_entry(e, this)
+    );
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -391,7 +407,11 @@ pub fn apply_impulse(
         e.call(SCALE_VECTOR, &args![vector, scaled]);
         e.call(EMPTY_BODY, &args![object]);
         let body = e.call(REFERENCE_BODY, &args![reference]).u32();
-        activate_slot_body(e, Ptr::new(body), vector, other);
+        typed_call!(
+            super::FAMILY,
+            0x0081_f1e0,
+            activate_and_slot(e, Ptr::new(body), vector, other)
+        );
         e.call(EMPTY_BODY, &args![object]);
     });
 }

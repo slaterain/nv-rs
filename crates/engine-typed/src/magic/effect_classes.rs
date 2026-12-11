@@ -15,8 +15,6 @@ use engine_core::prelude::*;
 /// The allocator `00401000` (`cdecl`, one word: the size) and the free `00401030`.
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
-/// The `ActiveEffect` constructor `00803d30` (`thiscall`, three words).
-const ACTIVE_EFFECT_CONSTRUCT: u32 = 0x0080_3d30;
 /// The base constructors the effect classes share: `0082ba60` (three words), `0080b560` (the
 /// `CommandEffect` constructor, three words) and `0082ba60`'s sibling on `ActiveEffect`.
 const BASE_CONSTRUCT: u32 = 0x0082_ba60;
@@ -79,7 +77,11 @@ pub fn associated_item_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_951c);
     let setting = e.call(0x0082_5c00, &args![effect]).u32();
     let item = e.call(0x005f_5f80, &args![setting]).u32();
@@ -138,7 +140,11 @@ pub fn command_creature_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(0x0080_b560, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_b560,
+        command_effect_construct(e, this, caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_99fc);
     this
 }
@@ -160,7 +166,11 @@ pub fn command_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9a9c);
     this
 }
@@ -175,7 +185,11 @@ pub fn command_humanoid_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(0x0080_b560, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_b560,
+        command_effect_construct(e, this, caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9b3c);
     this
 }
@@ -198,7 +212,11 @@ pub fn concussion_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9bdc);
     e.mem.set_f32(this.addr() + 0x48, 0.0);
     this
@@ -223,7 +241,11 @@ pub fn cure_effect_construct_spell_type(
     effect: u32,
     spell_type: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9c8c);
     e.mem.set_u32(this.addr() + 0x48, spell_type);
     e.mem.set_u32(this.addr() + 0x4c, 0xffff_ffff);
@@ -242,7 +264,11 @@ pub fn cure_effect_construct_archetype(
     effect: u32,
     archetype: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9c8c);
     e.mem.set_u32(this.addr() + 0x48, 0);
     e.mem.set_u32(this.addr() + 0x4c, archetype);
@@ -291,7 +317,11 @@ pub fn demoralize_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9ddc);
     e.mem.set_u8(this.addr() + 0x48, 0);
     this
@@ -346,7 +376,11 @@ pub fn disintegrate_armor_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9f2c);
     e.mem.set_u32(this.addr() + 0x48, 0);
     this
@@ -376,7 +410,11 @@ pub fn disintegrate_weapon_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_9ffc);
     this
 }
@@ -384,7 +422,11 @@ pub fn disintegrate_weapon_effect_construct(
 // Typed from 0080d930
 /// A forwarder: hands `this` to `00803ed0`, the `ActiveEffect` destructor body.
 pub fn active_effect_destruct_forward(e: &mut Engine, this: Ptr) {
-    e.call(0x0080_3ed0, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3ed0,
+        super::active_effect::destruct(e, this.cast())
+    );
 }
 
 // Typed from 0080d880
@@ -404,7 +446,11 @@ pub fn dispel_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_a0cc);
     this
 }
@@ -435,7 +481,11 @@ pub fn lock_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(ACTIVE_EFFECT_CONSTRUCT, &args![this, caster, spell, effect]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_3d30,
+        super::active_effect::construct(e, this.cast(), caster, spell, effect)
+    );
     e.mem.set_u32(this.addr(), 0x0107_a4ac);
     this
 }
@@ -451,7 +501,11 @@ pub fn lock_effect_new(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> 
 /// A forwarder: hands `this` to `0080d930`, itself a forwarder to the `ActiveEffect`
 /// destructor body `00803ed0`.
 pub fn active_effect_destruct_forward_second(e: &mut Engine, this: Ptr) {
-    e.call(0x0080_d930, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0080_d930,
+        active_effect_destruct_forward(e, this)
+    );
 }
 
 /// The unit's functions, by exe address.
