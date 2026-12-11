@@ -80,6 +80,10 @@
 //! - [`package_flags`]: a package's flag accessors (the unit after `TESPackage`'s): the getters and
 //!   setters of the bits of its flags and behaviour flags, their copy from another package, and the
 //!   package type's entry in the table at `0119bcb0`.
+//! - [`water_form`]: every function of `TESWaterForm`'s unit: the shader data's constructor and
+//!   byte swap, the form's constructor, start values, destructors, `Load`, `InitItem`, save, copy
+//!   and compare, its getters and setters, and the placeable waters it makes on first use with
+//!   their flag setters of this unit.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -88,8 +92,8 @@
 //! `tesactorbasedata.rs`, `tesactorbase.rs`, `tesattributes.rs`, `run_004801e0.rs`, `tesaiform.rs`,
 //! `run_0047f940.rs`, `tesobject.rs`, `packagelist.rs`, `run_0067ad20.rs`, `run_0067c330.rs`,
 //! `run_0067ec40.rs`, `run_0067fcb0.rs`, `run_0044a880.rs`, `run_0044a170.rs`, `package.rs`,
-//! `run_0067a1b0.rs`, `run_006730a0.rs` and `run_00673420.rs` themselves) call it by address now,
-//! so the game reaches the typed function from there too.
+//! `run_0067a1b0.rs`, `run_006730a0.rs`, `run_00673420.rs` and `teswaterform.rs` themselves) call
+//! it by address now, so the game reaches the typed function from there too.
 //!
 //! Native: the one-line bodies the exe calls (the form type, its flag tests, the byte swaps, the
 //! files' and save buffers' fields, the components' accessors) are done in place, the leaves', the
@@ -152,6 +156,7 @@ pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
 pub mod unplaced_members;
+pub mod water_form;
 pub mod word_vector;
 
 /// This family's bit: what each `typed_call!` of it names. Id 45: past the families in main
@@ -762,6 +767,37 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0057_e9a0, water_form::shader_data_construct(u32) -> u32),
+        entry!(0x0057_eba0, water_form::construct(u32) -> u32),
+        entry!(0x0057_ede0, water_form::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0057_ee10, water_form::destructor(u32)),
+        entry!(0x0057_eef0, water_form::shader_data(u32) -> u32),
+        entry!(0x0057_ef10, water_form::init_values(u32)),
+        entry!(0x0057_ef80, water_form::load(u32, u32) -> bool),
+        entry!(0x0057_f3a0, water_form::shader_data_swap(u32)),
+        entry!(0x0057_f890, water_form::set_spell(u32, u32)),
+        entry!(0x0057_f8b0, water_form::init_item(u32)),
+        entry!(0x0057_fbf0, water_form::save(u32)),
+        entry!(0x0057_fda0, water_form::material_text(u32) -> u32),
+        entry!(0x0057_fde0, water_form::copy(u32, u32)),
+        entry!(0x0057_fed0, water_form::spell(u32) -> u32),
+        entry!(0x0057_fef0, water_form::set_material(u32, u32) -> u32),
+        entry!(0x0057_ff10, water_form::compare(u32, u32) -> bool),
+        entry!(0x0058_0060, water_form::dangerous(u32) -> bool),
+        entry!(0x0058_0080, water_form::noise_name_length(u32) -> u32),
+        entry!(0x0058_00a0, water_form::noise_name(u32) -> u32),
+        entry!(0x0058_00c0, water_form::set_pointer_17c(u32, u32) -> u32),
+        entry!(0x0058_00e0, water_form::copy_pointer_17c(u32, u32) -> u32),
+        entry!(0x0058_0100, water_form::alpha_fraction(u32) -> f32),
+        entry!(0x0058_0130, water_form::placeable_auto_water(u32) -> u32),
+        entry!(0x0058_02d0, water_form::placeable_flag_10(u32, u8)),
+        entry!(0x0058_02f0, water_form::placeable_flag_20(u32, u8)),
+        entry!(0x0058_0310, water_form::placeable_flag_400(u32, u8) -> u32),
+        entry!(0x0058_0330, water_form::placeable_lod_water(u32) -> u32),
+        entry!(0x0058_0540, water_form::placeable_flag_2(u32, u8)),
+        entry!(0x0058_0560, water_form::placeable_flag_80(u32, u8)),
+        entry!(0x0058_0580, water_form::placeable_flag_100(u32, u8)),
+        entry!(0x0058_05a0, water_form::placeable_flag_8000000(u32, u8)),
     ]
 }
 
