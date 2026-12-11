@@ -126,6 +126,7 @@ const PHASE_INDEX: u32 = 0x011c_ca80;
 /// the format names them (inside the allocation scope); the angles,
 /// speed, height offset and size taken from the arguments, the position 0 and the last
 /// update `FLT_MAX`, the pointers emptied and the texture update off. Returns `this`.
+#[allow(clippy::too_many_arguments)] // The exe's constructor signature: eight words on the stack.
 pub fn moon_constructor(
     e: &mut Engine,
     this: Ptr,
@@ -213,7 +214,7 @@ pub fn moon_constructor(
 /// `Moon`'s scalar deleting destructor: the destructor and `operator delete` when
 /// `flags & 1`. Returns `this`.
 pub fn moon_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x0063_4ce0, &args![this]);
+    typed_call!(FAMILY, 0x0063_4ce0, moon_destructor(e, this));
     if flags & 1 != 0 {
         typed_call!(
             draw_f::FAMILY,
@@ -262,7 +263,11 @@ pub fn moon_destructor(e: &mut Engine, this: Ptr) {
             dispatch::refs::release_held(e, Ptr::new(t + offset))
         );
     }
-    e.call(0x0063_f8d0, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x0063_f8d0,
+        super::skyobject::sky_object_destructor(e, this)
+    );
 }
 
 /// `new T[count]` of `size`-byte elements constructed by `constructor` (null when the
@@ -278,6 +283,7 @@ fn new_array(e: &mut Engine, size: u32, count: u32, constructor: u32) -> u32 {
 
 /// A value built by `constructor` (`count` words) in a stack temporary and copied out of
 /// the pointer the constructor answers.
+#[allow(clippy::cast_possible_truncation)] // The exe indexes with 32-bit words; the value is a few words.
 fn build_value(e: &mut Engine, constructor: u32, words: &[u32]) -> Vec<u32> {
     e.with_stack(0x10, |e, value| {
         let mut call = vec![value.addr()];
@@ -290,6 +296,7 @@ fn build_value(e: &mut Engine, constructor: u32, words: &[u32]) -> Vec<u32> {
 }
 
 /// Writes the words to `address`.
+#[allow(clippy::cast_possible_truncation)] // The exe indexes with 32-bit words; the value is a few words.
 fn put_words(e: &mut Engine, address: u32, words: &[u32]) {
     for (i, word) in words.iter().enumerate() {
         e.mem.set_u32(address.wrapping_add(4 * i as u32), *word);
@@ -298,6 +305,7 @@ fn put_words(e: &mut Engine, address: u32, words: &[u32]) {
 
 /// The quad's corners `(-s, s), (-s, -s), (s, s), (s, -s)` (the moon's size `s`) as
 /// `NiPoint3` temporaries copied into `vertices`.
+#[allow(clippy::cast_possible_truncation)] // The exe indexes with 32-bit words; four corners.
 fn put_quad(e: &mut Engine, this: Ptr, vertices: u32) {
     let corners = [(-1i32, 1i32), (-1, -1), (1, 1), (1, -1)];
     for (i, (x_sign, y_sign)) in corners.iter().enumerate() {
@@ -318,6 +326,7 @@ fn put_quad(e: &mut Engine, this: Ptr, vertices: u32) {
 }
 
 /// The texture coordinates `(0,0) (0,1) (1,0) (1,1)` copied into `uvs`.
+#[allow(clippy::cast_possible_truncation)] // The exe indexes with 32-bit words; four coordinates.
 fn put_uvs(e: &mut Engine, uvs: u32) {
     let corners = [(0.0f32, 0.0f32), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
     for (i, (u, v)) in corners.iter().enumerate() {
@@ -389,7 +398,11 @@ fn load_texture(e: &mut Engine, this: Ptr, mesh_slot: u32, name: TextureName, st
             );
         }
         let mesh = pointer_get(e, this.addr() + mesh_slot);
-        e.call(0x0043_b370, &args![mesh, u32::from(loaded != 0), 0x20u32]);
+        typed_call!(
+            FAMILY,
+            0x0063_5fe0,
+            moon_set_object_flag(e, Ptr::new(mesh), u8::from(loaded != 0))
+        );
         e.set(this.cast::<Moon>(), Moon::eUpdateMoonTexture, status);
         typed_call!(
             dispatch::FAMILY,
@@ -452,9 +465,10 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
         }
         let triangles = e.call(NI_ALLOC, &args![0x0cu32]).u32();
         let shadow_triangles = e.call(NI_ALLOC, &args![0x0cu32]).u32();
+        let indices = [0u16, 1, 2, 2, 1, 3];
         for list in [triangles, shadow_triangles] {
-            for (i, index) in [0u16, 1, 2, 2, 1, 3].iter().enumerate() {
-                e.mem.set_u16(list.wrapping_add(2 * i as u32), *index);
+            for i in 0..6u32 {
+                e.mem.set_u16(list.wrapping_add(2 * i), indices[i as usize]);
             }
         }
         let shape = new_quad_shape(e, vertices, normals, colors, uvs, triangles);
@@ -493,7 +507,11 @@ pub fn moon_initialize(e: &mut Engine, this: Ptr, root: Ptr, _unused_2: u32) {
             let property = pointer_get(e, held.addr());
             e.call(ALPHA_SET_TEST, &args![property, 0u32]);
             let property = pointer_get(e, held.addr());
-            e.call(0x0063_3ba0, &args![property, 1u32, 0x2000u32]);
+            typed_call!(
+                FAMILY,
+                0x0063_6000,
+                moon_set_property_flag(e, Ptr::new(property), 1)
+            );
             let property = pointer_get(e, held.addr());
             let mesh = pointer_get(e, t + 0x10);
             e.call(ATTACH_PROPERTY, &args![mesh, property]);
@@ -707,8 +725,16 @@ pub fn moon_update(e: &mut Engine, this: Ptr, sky: Ptr, time: f32) {
         }
         let hour = e.call(SKY_HOUR, &args![sky.addr()]).f64();
         e.set(this_typed, Moon::fLastPosUpdate, x87_store32(hour));
-        let moon_fade = x87_store32(e.call(0x0063_66d0, &args![t]).f64());
-        let shadow_fade = x87_store32(e.call(0x0063_67e0, &args![t]).f64());
+        let moon_fade = x87_store32(f64::from(typed_call!(
+            FAMILY,
+            0x0063_66d0,
+            moon_fade(e, Ptr::new(t))
+        )));
+        let shadow_fade = x87_store32(f64::from(typed_call!(
+            FAMILY,
+            0x0063_67e0,
+            shadow_fade(e, Ptr::new(t))
+        )));
         let object = e.call(SKY_OBJECT, &args![sky.addr()]).u32();
         let value = x87_store32(e.call(SKY_OBJECT_VALUE, &args![object]).f64());
         let shadow = f32::from_bits(x87_quiet_bits(shadow_fade));

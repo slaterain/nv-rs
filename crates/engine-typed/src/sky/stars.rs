@@ -7,6 +7,7 @@ use engine_core::x87::{
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::Stars;
+use super::FAMILY;
 use crate::{dispatch, draw_f, pathing, scene};
 
 /// `Stars`' vtable (the one the destructor sets).
@@ -116,7 +117,11 @@ fn root_node(e: &mut Engine, this: u32) -> u32 {
 /// `Stars::Initialize`: forwards `this` and the node pointer to the base body `0063f940`
 /// (`SkyObject::Initialize`).
 pub fn stars_initialize(e: &mut Engine, this: Ptr, root: Ptr) {
-    e.call(0x0063_f940, &args![this, root]);
+    typed_call!(
+        FAMILY,
+        0x0063_f940,
+        super::skyobject::sky_object_initialize(e, this, root.addr())
+    );
 }
 
 // Typed from 0063fcf0
@@ -140,13 +145,21 @@ pub fn stars_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
 pub fn stars_destructor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, STARS_VTABLE);
-    e.call(0x0066_b0d0, &args![base + Stars::spStars.off, 0u32]);
+    typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, Ptr::new(base + Stars::spStars.off), Ptr::new(0))
+    );
     typed_call!(
         dispatch::FAMILY,
         0x0045_cec0,
         dispatch::refs::release_held(e, Ptr::new(base + Stars::spStars.off))
     );
-    e.call(0x0063_f8d0, &args![base]);
+    typed_call!(
+        FAMILY,
+        0x0063_f8d0,
+        super::skyobject::sky_object_destructor(e, Ptr::new(base))
+    );
 }
 
 // Typed from 0063fdb0
@@ -202,8 +215,21 @@ pub fn stars_load_geometry(e: &mut Engine, this: Ptr, name: u32) {
                     let root = root_node(e, base);
                     let old = stars_node(e, base);
                     e.vcall(root, NODE_SLOT_DETACH_CHILD, &args![old]);
-                    let node = e.call(0x0043_b230, &args![model.addr()]).u32();
-                    e.call(0x0066_b0d0, &args![base + Stars::spStars.off, node]);
+                    let node = typed_call!(
+                        dispatch::FAMILY,
+                        0x0043_b230,
+                        dispatch::scene::first_controller(e, Ptr::new(model.addr()))
+                    )
+                    .addr();
+                    typed_call!(
+                        scene::FAMILY,
+                        0x0066_b0d0,
+                        scene::helpers::pointer_assign(
+                            e,
+                            Ptr::new(base + Stars::spStars.off),
+                            Ptr::new(node)
+                        )
+                    );
                     let node = stars_node(e, base);
                     e.call(NODE_SET_FLAG_4902F0, &args![node, 1u32]);
                     let root = root_node(e, base);

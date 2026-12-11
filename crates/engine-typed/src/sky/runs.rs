@@ -15,10 +15,13 @@ const EXTRADATA_CONSTRUCT: u32 = 0x0041_68a0;
 /// A point times a scalar (`NiPoint3` operator): each of the three floats of `this` multiplied by
 /// `scale`, stored to `result`; answers `result`.
 pub fn scale_point(e: &mut Engine, this: Ptr, result: Ptr, scale: f32) -> Ptr {
+    let mut product = [0u32; 3];
     for i in 0..3u32 {
         let component = f32::from_bits(e.mem.u32(this.addr() + 4 * i));
-        let product = component * scale;
-        e.mem.set_u32(result.addr() + 4 * i, product.to_bits());
+        product[i as usize] = (component * scale).to_bits();
+    }
+    for i in 0..3u32 {
+        e.mem.set_u32(result.addr() + 4 * i, product[i as usize]);
     }
     result
 }

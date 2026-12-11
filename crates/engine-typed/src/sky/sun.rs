@@ -2,13 +2,11 @@
 //! glare pick and the occlusion accumulator.
 
 use engine_core::typed::leaf;
-use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
-};
+use engine_core::x87::{x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::{pointer_get, pointer_make, pointer_set, FAMILY};
-use crate::{crt, dispatch, draw_f, extra_data, game_update, scene};
+use crate::{crt, dispatch, draw_f, game_update, scene};
 
 /// `Sun`'s vtable (`0104f298`).
 const SUN_VTABLE: u32 = 0x0104_f298;
@@ -162,7 +160,6 @@ pub fn accumulator_float(e: &mut Engine, this: Ptr) -> f32 {
 /// The sun's two size settings, read through `00403e20`.
 const SUN_BASE_SIZE_SETTING: u32 = 0x011c_ce7c;
 const SUN_GLARE_SIZE_SETTING: u32 = 0x011c_ce50;
-const SETTING_FLOAT_VALUE: u32 = 0x0040_3e20;
 /// `-1.0` (`double`, `0101a6b0`) and the point the normals are copied from (`011f426c`).
 const MINUS_ONE: u32 = 0x0101_a6b0;
 const QUAD_NORMAL: u32 = 0x011f_426c;
@@ -174,16 +171,12 @@ const TRI_SHAPE_CONSTRUCT: u32 = 0x00a7_4410;
 const BILLBOARD_CONSTRUCT: u32 = 0x0051_cf00;
 const BILLBOARD_SET_MODE: u32 = 0x0051_d000;
 const LIGHT_CONSTRUCT: u32 = 0x00a7_5c20;
-/// A node's scale and translation setters (`00440490`, `00440460`).
+/// A node's scale setter (`00440490`).
 const NODE_SET_SCALE: u32 = 0x0044_0490;
-const NODE_SET_TRANSLATE: u32 = 0x0044_0460;
-/// The light's setters: dimmer (`0050dd20`), the two colours (`004bc280`, `004bc2e0`),
-/// the third colour (`0050dd50`) and the rotation (`0043fa80`).
+/// The light's setters: dimmer (`0050dd20`) and the two colours (`004bc280`, `004bc2e0`).
 const LIGHT_SET_DIMMER: u32 = 0x0050_dd20;
 const LIGHT_SET_COLOR_A: u32 = 0x004b_c280;
 const LIGHT_SET_COLOR_B: u32 = 0x004b_c2e0;
-const LIGHT_SET_COLOR_C: u32 = 0x0050_dd50;
-const LIGHT_SET_ROTATE: u32 = 0x0043_fa80;
 /// The `NiColor` the light's colours start as (`011a9b7c`).
 const LIGHT_COLOR: u32 = 0x011a_9b7c;
 /// `BSShaderData`'s constructor and convert (`00baf3c0`, `00bb0180`); the local is 0xb8
@@ -197,14 +190,10 @@ const PICK_SET_A: u32 = 0x0053_7e90;
 const PICK_SET_B: u32 = 0x0040_3550;
 const PICK_SET_C: u32 = 0x0063_2d20;
 const PICK_SET_D: u32 = 0x0045_8b30;
-/// The vector constructor and the element constructors it is given (`006815c0` points and
-/// texture coordinates, `004a7800` colours), the `NiPoint3`/`NiColor` and `NiPoint2` value
-/// constructors and the `NiColorA` one.
-const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
+/// The element constructors the arrays are given (`006815c0` points and texture
+/// coordinates, `004a7800` colours) and the `NiColorA` one.
 const ELEMENT_CONSTRUCT_POINT: u32 = 0x0068_15c0;
 const ELEMENT_CONSTRUCT_COLOR: u32 = 0x004a_7800;
-const POINT3_CONSTRUCT: u32 = 0x0041_6870;
-const POINT2_CONSTRUCT: u32 = 0x0045_2dc0;
 const COLOR_A_CONSTRUCT: u32 = 0x0041_4430;
 
 /// One coordinate `Initialize` pushes: 0, a setting's value, or the value times -1.
@@ -272,7 +261,8 @@ fn quad_points(e: &mut Engine, setting: u32) -> u32 {
         [Zero, Size(setting), Size(setting)],
         [Zero, MinusSize(setting), Size(setting)],
     ];
-    for (index, corner) in corners.into_iter().enumerate() {
+    for index in 0..4u32 {
+        let corner = corners[index as usize];
         let z = coordinate(e, corner[0]);
         let y = coordinate(e, corner[1]);
         let x = coordinate(e, corner[2]);
@@ -284,7 +274,7 @@ fn quad_points(e: &mut Engine, setting: u32) -> u32 {
             );
             for word in 0..3 {
                 let value = e.mem.u32(made + 4 * word);
-                e.mem.set_u32(points + 0xc * index as u32 + 4 * word, value);
+                e.mem.set_u32(points + 0xc * index + 4 * word, value);
             }
         });
     }
@@ -319,10 +309,9 @@ fn quad_colors(e: &mut Engine, color: u32) -> u32 {
 fn quad_texture_coordinates(e: &mut Engine) -> u32 {
     let coordinates = new_array(e, 8, ELEMENT_CONSTRUCT_POINT);
     let (zero, one) = (0.0f32.to_bits(), 1.0f32.to_bits());
-    for (index, (u, v)) in [(zero, zero), (zero, one), (one, zero), (one, one)]
-        .into_iter()
-        .enumerate()
-    {
+    let corners = [(zero, zero), (zero, one), (one, zero), (one, one)];
+    for index in 0..4u32 {
+        let (u, v) = corners[index as usize];
         e.with_stack(8, |e, local| {
             let made = typed_call!(
                 dispatch::FAMILY,
@@ -331,8 +320,7 @@ fn quad_texture_coordinates(e: &mut Engine) -> u32 {
             );
             for word in 0..2 {
                 let value = e.mem.u32(made.addr() + 4 * word);
-                e.mem
-                    .set_u32(coordinates + 8 * index as u32 + 4 * word, value);
+                e.mem.set_u32(coordinates + 8 * index + 4 * word, value);
             }
         });
     }
@@ -342,8 +330,10 @@ fn quad_texture_coordinates(e: &mut Engine) -> u32 {
 /// The two triangles (0, 1, 2) and (2, 1, 3) in a 12-byte `00aa1070` block.
 fn quad_triangles(e: &mut Engine) -> u32 {
     let triangles = e.call(NI_ALLOC_BUFFER, &args![0xcu32]).u32();
-    for (index, value) in [0u16, 1, 2, 2, 1, 3].into_iter().enumerate() {
-        e.mem.set_u16(triangles + 2 * index as u32, value);
+    let indices = [0u16, 1, 2, 2, 1, 3];
+    for index in 0..6u32 {
+        e.mem
+            .set_u16(triangles + 2 * index, indices[index as usize]);
     }
     triangles
 }
@@ -395,7 +385,11 @@ fn billboard(e: &mut Engine) -> u32 {
 /// type 0 for the base and 1 for the glare.
 pub fn sun_initialize(e: &mut Engine, this: Ptr, parent: u32) {
     let base = this.addr();
-    e.call(0x0063_f940, &args![base, parent]);
+    typed_call!(
+        FAMILY,
+        0x0063_f940,
+        super::skyobject::sky_object_initialize(e, this, parent)
+    );
     let base_points = quad_points(e, SUN_BASE_SIZE_SETTING);
     let base_normals = quad_normals(e);
     let glare_points = quad_points(e, SUN_GLARE_SIZE_SETTING);

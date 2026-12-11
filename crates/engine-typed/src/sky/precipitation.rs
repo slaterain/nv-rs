@@ -40,7 +40,7 @@ const PRECIP_ACCUMULATOR: u32 = 0x011a_e5d0;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
 const MODEL_LOADER_QUEUE_MODEL: u32 = 0x0044_4040;
 const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
-const MODEL_LOADER_FIND_MODEL: u32 = 0x0044_70d0;
+const MODEL_LOADER_FIND_MODEL: u32 = 0x0044_72a0;
 const MODEL_LOADER_AFTER_LOAD: u32 = 0x0045_a5e0;
 const POINTER_ASSIGN_POINTER: u32 = 0x006e_5cc0;
 /// The model test `0048cee0`, the string compare `00404dc0` and the snow model's path
@@ -245,6 +245,7 @@ pub fn store_point(e: &mut Engine, this: Ptr, x: f32, y: f32, z: f32) {
 /// of `kind` at `+0xc`, `count` at `+0x10`, a block of `count` 0x1c-byte elements (`00401000`;
 /// all ones as the size when `count * 0x1c` overflows) each built by `00639940` at `+0x14`
 /// (null when the allocation fails), `005e03d0` on `+0x1c`, and `last` at `+0x18`.
+#[allow(clippy::cast_possible_truncation)] // The exe stores the low 16 bits of kind.
 pub fn additional_geometry_data_construct(
     e: &mut Engine,
     this: Ptr,
@@ -259,7 +260,7 @@ pub fn additional_geometry_data_construct(
     e.mem.set_u32(base + 8, 0);
     e.mem.set_u16(base + 0xc, kind as u16);
     e.mem.set_u32(base + 0x10, count);
-    let size = count.checked_mul(0x1c).unwrap_or(u32::MAX);
+    let size = count.saturating_mul(0x1c);
     let block = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, size)).addr();
     if block != 0 {
         typed_call!(
@@ -307,6 +308,7 @@ pub fn mode_bits(_e: &mut Engine, _this: Ptr, value: u32) -> u8 {
 
 // Typed from 00639a10
 /// The low 3 bits of the 16-bit word at `+0xac`, zero-extended.
+#[allow(clippy::cast_possible_truncation)] // The exe keeps the low 16 bits (AX).
 pub fn low_three_bits(e: &mut Engine, this: Ptr) -> u32 {
     u32::from(typed_call!(FAMILY, 0x0063_9a30, masked_bits(e, this, 7, 0)) as u16)
 }
@@ -314,6 +316,7 @@ pub fn low_three_bits(e: &mut Engine, this: Ptr) -> u32 {
 // Typed from 00639a30
 /// The 16-bit word at `+0xac` masked with the low 16 bits of `mask`, shifted right
 /// (arithmetic) by the low 16 bits of `shift` (the CPU uses its low 5).
+#[allow(clippy::cast_possible_truncation)] // The exe keeps the low 16 bits of mask and shift.
 pub fn masked_bits(e: &mut Engine, this: Ptr, mask: u32, shift: u32) -> i32 {
     let bits = u32::from(e.mem.u16(this.addr() + 0xac)) & u32::from(mask as u16);
     (bits as i32) >> (u32::from(shift as u16) & 0x1f)
