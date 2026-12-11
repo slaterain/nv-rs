@@ -601,7 +601,9 @@ fn summon_dispel_walks_the_effect_list() {
             (casts + (a[0] - 0x7000) / 2).into_ret()
         });
         let owned = casts + 0x80;
-        let owner = if variant & 4 != 0 { 0x9999 } else { 0x6000 };
+        // The summon at `owned` belongs to the arrow (`this`), except when bit 2 says another
+        // owns it: the native compares 0068a810's answer with `this.addr()`.
+        let owner = if variant & 4 != 0 { 0x9999 } else { this };
         e.register_double(0x0068_a810, move |_, a| {
             if a[0] == owned {
                 owner.into_ret()
@@ -2201,6 +2203,8 @@ fn map_arrow_data(e: &mut Engine) {
     e.map(0x0102_3000, 0x1000);
     e.map(0x0102_2000, 0x1000);
     e.map(0x0104_7000, 0x1000);
+    e.map(0x0103_5000, 0x1000);
+    e.mem.set_f64(0x0103_56f0, 18.0);
     e.map(0x0108_5000, 0x1000);
     e.mem.set_f32(0x0102_31a0, 512.0);
     e.mem.set_f32(0x0102_226c, 200.0);
@@ -2784,7 +2788,7 @@ fn place_controller_builds_or_places_the_controller() {
     ))
     .family(&AI)
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::F32])
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1]), Input::F32])
     .setup(|e, case| {
         map_controller_data(e);
         let variant = case.word(0);
@@ -2876,8 +2880,9 @@ fn place_controller_builds_or_places_the_controller() {
             eax: 0x5a01,
             ..Ret::default()
         });
-        e.register(0x0055_3300, |e, _| Ret {
-            eax: e.mem.alloc(0x660),
+        e.register_double(0x0055_3300, move |e, _| Ret {
+            // Variant 3: the allocation fails, so the controller stays null and is not placed.
+            eax: if variant == 3 { 0 } else { e.mem.alloc(0x660) },
             ..Ret::default()
         });
         e.register(0x0063_3c90, |e, a| {
@@ -3214,7 +3219,6 @@ fn hit_target_records_lodges_or_drops_the_arrow() {
             0x0047_6a80,
             0x004b_4880,
             0x004b_46a0,
-            0x0043_b610,
             0x0048_7f50,
             0x004a_3e00,
             0x008a_50f0,
@@ -3227,6 +3231,17 @@ fn hit_target_records_lodges_or_drops_the_arrow() {
         ] {
             e.register(address, |_, _| Ret::default());
         }
+        // The ray's node lookup: only the ray's node has an object, so the first search finds a
+        // bone and the record is placed on it.
+        let ray_node_answer = if variant & 2 != 0 { ray_node } else { 0 };
+        e.register_double(0x0043_b610, move |_, a| Ret {
+            eax: if a[0] == ray_node_answer {
+                ray_node_answer
+            } else {
+                0
+            },
+            ..Ret::default()
+        });
         let asked = e.mem.alloc(4);
         e.register_double(TARGET_SLOTS + 0x22c, move |e, _| {
             let n = e.mem.u32(asked);
@@ -3425,9 +3440,22 @@ fn remove_arrows_drops_or_deletes_matching_arrows() {
             eax: 0x1150,
             ..Ret::default()
         });
-        e.register(0x005b_e5c0, |_, a| Ret {
-            eax: if a[1] == 0 { 4 } else { 2 },
-            ..Ret::default()
+        // List 1's start index is 2, and every later read of its length is 3: the loop runs its
+        // body once (at index 2) and then ends.
+        let list_1_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
+        let list_1_answers = [2u32, 3, 3, 3];
+        e.register_double(0x005b_e5c0, move |_, a| {
+            let answer = if a[1] == 0 {
+                4
+            } else {
+                let n = list_1_calls.get();
+                list_1_calls.set(n + 1);
+                list_1_answers[(n as usize).min(3)]
+            };
+            Ret {
+                eax: answer,
+                ..Ret::default()
+            }
         });
         let arrows: Vec<u32> = (0..4).map(|_| slots_object(e, 0xc8, ARROW_SLOTS)).collect();
         for arrow in &arrows {
@@ -3443,9 +3471,11 @@ fn remove_arrows_drops_or_deletes_matching_arrows() {
             eax: a[0],
             ..Ret::default()
         });
-        let first = arrows[0];
+        // Only the third arrow matches the reference: the first list removes one arrow and the
+        // second list (starting at its own end index) then finds it too.
+        let matching = arrows[2];
         e.register_double(0x0085_f810, move |_, a| Ret {
-            eax: if a[0] == first { 0x9999 } else { 0x7a00 },
+            eax: if a[0] == matching { 0x7a00 } else { 0x9999 },
             ..Ret::default()
         });
         e.mem.set_u8(arrows[2] + 0xc1, 1);
@@ -3636,7 +3666,13 @@ fn finish_init_load_game_defers_finishes_or_drops() {
     ))
     .family(&AI)
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .inputs(&[Input::Of(&[
+        0, 1, 2, 3, 4, 5, 6, // A record with both form flags and no 3D: the drop path.
+        0x09,
+        // A record and a 3D with a save version of 0x55: the saved-halves resolution, once
+        // with a count mismatch (0x43) and once with the object found (0x47).
+        0x43, 0x47,
+    ])])
     .max_cases(16)
     .setup(|e, case| {
         e.map(0x011d_e000, 0x2000);
@@ -3647,8 +3683,10 @@ fn finish_init_load_game_defers_finishes_or_drops() {
         let this = slots_object(e, 0xc8, 0x7600_0000);
         if variant & 1 != 0 {
             let record = e.mem.alloc(0x54);
-            let collidee = e.mem.alloc(0x20);
-            // Both form flags set when bit 3 is: the arrow is dropped.
+            // With a vtable: the count-mismatch message asks its slot 0x130 for a name.
+            let collidee = slots_object(e, 0x20, 0x7500_0000);
+            e.register(0x7500_0130, |_, _| Ret::default());
+            // Both form flags set when bit 3 is: the arrow is dropped (only reached without 3D).
             e.mem
                 .set_u32(collidee + 8, if variant & 8 != 0 { 0x820 } else { 0 });
             e.mem.set_u32(record, variant >> 2 & 1);
@@ -3656,6 +3694,10 @@ fn finish_init_load_game_defers_finishes_or_drops() {
             e.mem.set_u32(record + 0x2c, 0x0004_0002);
             e.mem.set_u32(this + 0x88, record);
         }
+        // A built collision object for the resolution from version 0x20: its word at +8 is the
+        // closest object the record gets.
+        let object = e.mem.alloc(0x20);
+        e.mem.set_u32(object + 8, 0x0c0c);
         e.register(0x0046_a010, |_, _| Ret::default());
         e.register_double(0x0043_fcd0, move |_, _| Ret {
             eax: if variant & 2 != 0 { 0x3d00 } else { 0 },
@@ -3668,12 +3710,13 @@ fn finish_init_load_game_defers_finishes_or_drops() {
             eax: if variant & 0x40 != 0 { 0x55 } else { 0x1f },
             ..Ret::default()
         });
+        // The count mismatch (bit 2) answers 4, else the record's saved high half 2.
         e.register_double(0x004b_66d0, move |_, _| Ret {
-            eax: if variant & 4 != 0 { 4 } else { 9 },
+            eax: if variant & 4 != 0 { 4 } else { 2 },
             ..Ret::default()
         });
-        e.register(0x004b_6980, |_, _| Ret {
-            eax: 0x0e00,
+        e.register_double(0x004b_6980, move |_, _| Ret {
+            eax: object,
             ..Ret::default()
         });
         e.register(0x004a_ae30, |_, _| Ret {
@@ -3763,14 +3806,22 @@ fn save_game_writes_the_arrow() {
                 eax: u32::from(variant & 1 != 0),
                 ..Ret::default()
             });
-            let buffer = e.mem.alloc(0x100);
-            let positions = [buffer, buffer + 4, buffer + 0x40, buffer + 0x80];
+            let buffer = e.mem.alloc(0x2_0000);
+            // The first position is the save's start; every later one is further on, so the
+            // block's start is low and the final position is past it by more than 0xFFFF (the
+            // oversize message is reported). The debug byte (variant bit 1) reads two more
+            // positions, one before the block and one after.
             let next = std::rc::Rc::new(std::cell::Cell::new(0usize));
             e.register_double(0x0082_5c00, move |_, _| {
                 let n = next.get();
                 next.set(n + 1);
+                let answer = if n == 0 {
+                    buffer
+                } else {
+                    buffer + 0x40 + (n as u32 - 1) * 0x1_0000
+                };
                 Ret {
-                    eax: positions[(n + 2).min(3)],
+                    eax: answer,
                     ..Ret::default()
                 }
             });
