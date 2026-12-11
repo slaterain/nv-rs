@@ -1268,10 +1268,8 @@ fn contact_reset_walks_the_entry_list() {
             eax: e.mem.u32(a[0]) & 0x7f,
             ..Ret::default()
         });
-        e.register(0x009c_69e0, |_, _| Ret {
-            eax: 0x5e5e,
-            ..Ret::default()
-        });
+        e.register(0x00c7_fa90, |_, a| a[0].into_ret());
+        e.register(0x0056_f930, |_, _| 0x5e5eu32.into_ret());
         let matching = case.word(0) != 0;
         e.register_double(0x0089_f4e0, move |_, _| Ret {
             eax: if matching { 0x5e5e } else { 0x9999 },
@@ -1331,7 +1329,8 @@ fn contact_world(e: &mut Engine, variant: u32) -> Vec<u32> {
     e.mem.set_u32(process_vtable + 0x40c, 0x00aa_040c);
     let marked = matches!(variant, 2..=4 | 9);
     let actor_answer = if matches!(variant, 1..=4) { actor } else { 0 };
-    e.register_double(0x009c_69e0, move |_, _| Ret {
+    e.register(0x00c7_fa90, |_, a| a[0].into_ret());
+    e.register_double(0x0056_f930, move |_, _| Ret {
         eax: match variant {
             7 => 0x5e5e,
             8 => 0,
