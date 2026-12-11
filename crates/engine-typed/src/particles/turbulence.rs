@@ -3,8 +3,8 @@
 //! clone, the stream load and the viewer strings.
 //!
 //! **Floats.** Over [`Real`] at the running thread's precision (ADR-0014): the exe keeps products
-//! and sums in x87 registers between float stores; the square roots are `FSQRT` at that precision
-//! in place of the CRT's.
+//! and sums in x87 registers between float stores; the square roots go through the exe's helper
+//! (`00ec6040`) as the translation does.
 
 // NaN-aware as the exe: a negated comparison takes its branch when the operands are unordered too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
