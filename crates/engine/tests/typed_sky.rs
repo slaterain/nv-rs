@@ -2973,7 +2973,7 @@ fn precipitation_load_ov2_rotates_the_roots_and_builds_children() {
                 0x0045_bc00,
                 0x0065_3270,
                 0x0046_1130,
-                0x0063_7890,
+                0x0043_b230,
             ],
         );
         e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
@@ -3032,7 +3032,7 @@ fn precipitation_load_ov2_rotates_the_roots_and_builds_children() {
         e.register(0x0045_bc00, |_, a| (a[0] + 1).into_ret());
         e.register(0x0065_3270, |_, a| a[1].into_ret());
         e.register(0x0046_1130, |_, _| 0x8888u32.into_ret());
-        e.register(0x0063_7890, |_, _| 0x9999u32.into_ret());
+        e.register(0x0043_b230, |_, _| 0u32.into_ret());
         e.mem.set_u32(this + 0x10, 5.0f32.to_bits());
         vec![this, path]
     })
@@ -3088,7 +3088,7 @@ fn precipitation_update_reloads_and_scales() {
                 0x0045_bc00,
                 0x0065_3270,
                 0x0046_1130,
-                0x0063_7890,
+                0x0043_b230,
                 0x00a5_9d30,
                 0x0045_67e0,
                 0x005f_5f80,
@@ -3134,6 +3134,7 @@ fn precipitation_update_reloads_and_scales() {
             Ret::default()
         });
         e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0043_b230, |_, _| 0u32.into_ret());
 
         // The weather's model, at weather + 0xc8: its path is empty, and a second path
         // for the queued model that doesn't match it.
@@ -3323,4 +3324,494 @@ fn sun_initialize_builds_the_quads_the_light_and_the_pick() {
         })
         .run()
         .assert_same();
+}
+
+// 00637890: the precipitation child builder.
+
+const BUILD_IS_KIND_OF: u32 = 0x0043_b300;
+const BUILD_KIND_OF_CAST: u32 = 0x0065_3270;
+const BUILD_FIRST_CONTROLLER: u32 = 0x0043_b230;
+const BUILD_NEXT_CONTROLLER: u32 = 0x004a_8a90;
+const BUILD_POINTER_GET: u32 = 0x0055_9450;
+const BUILD_CHILD_AT: u32 = 0x004d_7d70;
+const BUILD_GETTER_4A7BD0: u32 = 0x004a_7bd0;
+const BUILD_GETTER_5081B0: u32 = 0x0050_81b0;
+const BUILD_GETTER_792760: u32 = 0x0079_2760;
+const BUILD_GETTER_495460: u32 = 0x0049_5460;
+const BUILD_GETTER_7DF1F0: u32 = 0x007d_f1f0;
+const BUILD_GETTER_526AC0: u32 = 0x0052_6ac0;
+const BUILD_GETTER_526AE0: u32 = 0x0052_6ae0;
+const BUILD_GETTER_759450: u32 = 0x0075_9450;
+const BUILD_MIN: u32 = 0x0048_65f0;
+const BUILD_ALLOCATE_AA1070: u32 = 0x00aa_1070;
+const BUILD_NEW_OBJECT: u32 = 0x00aa_13e0;
+const BUILD_TRI_SHAPE_DYNAMIC_DATA: u32 = 0x00a8_16a0;
+const BUILD_TRI_SHAPE: u32 = 0x00a7_4480;
+const BUILD_POINT_SCALED: u32 = 0x004a_3760;
+const BUILD_TEXTURE_POINT: u32 = 0x0045_2dc0;
+const BUILD_POINT_TIMES: u32 = 0x0045_bb20;
+const BUILD_POINT_PLUS: u32 = 0x0043_9e90;
+const BUILD_TRANSFORM_POINT: u32 = 0x0052_4c40;
+const BUILD_TRANSFORM_ROTATE: u32 = 0x004b_4500;
+const BUILD_SINE_COSINE: u32 = 0x0041_69a0;
+const BUILD_POINT_SET: u32 = 0x0041_6870;
+const BUILD_TRANSFORM_CONSTRUCT: u32 = 0x0047_6a80;
+const BUILD_TRANSFORM_INVERT: u32 = 0x004b_4880;
+const BUILD_TRANSFORM_PRODUCT: u32 = 0x0062_c250;
+const BUILD_WORLD_TRANSFORM: u32 = 0x0046_1130;
+const BUILD_EMITTER_OBJECT: u32 = 0x006a_1b60;
+const BUILD_EMITTER_OBJECT_2: u32 = 0x0044_edb0;
+const BUILD_BOUND: u32 = 0x0053_7b10;
+const BUILD_BOUND_RADIUS: u32 = 0x0084_d030;
+const BUILD_CLAMP_LOW: u32 = 0x0040_ebd0;
+const BUILD_CLAMP_HIGH: u32 = 0x0040_4010;
+const BUILD_PROPERTY: u32 = 0x00bb_0d40;
+const BUILD_GET_PROPERTY: u32 = 0x00a5_9d30;
+const BUILD_ATTACH_PROPERTY: u32 = 0x0043_9410;
+const BUILD_REMOVE_PROPERTY: u32 = 0x00a5_b230;
+const BUILD_PROPERTY_SET: u32 = 0x005a_8060;
+const BUILD_PREPARE_OBJECT: u32 = 0x00b5_7e30;
+const BUILD_FREE: u32 = 0x0040_1030;
+const BUILD_SET_DATA_BLOCK_COUNT: u32 = 0x00a7_2ca0;
+const BUILD_SET_DATA_BLOCK: u32 = 0x00a7_2bb0;
+const BUILD_SET_DATA_STREAM: u32 = 0x00a7_26a0;
+const BUILD_SHAPE_SET_DATA: u32 = 0x0053_9ef0;
+const BUILD_SHAPE_SET_BOUND: u32 = 0x004a_5200;
+const BUILD_ROOT_OBJECT: u32 = 0x0096_11e0;
+const BUILD_IS_KIND_OF_ROOT: u32 = 0x0045_bad0;
+/// The interpolator's birth-rate slot, the mesh particle slot and the shape's
+/// deleting slot, as `0x7700_0000 + offset`.
+const BUILD_INTERPOLATOR_SLOT: u32 = 0x7700_009c;
+const BUILD_MESH_SLOT: u32 = 0x7700_00a8;
+const BUILD_HOLDER_SLOT: u32 = 0x7700_000c;
+const BUILD_DELETING_SLOT: u32 = 0x7700_0000;
+
+const BUILD_EMITTER_CONTROLLER_RTTI: u32 = 0x0120_24e8;
+const BUILD_MODEL_NODE_RTTI: u32 = 0x0120_2538;
+const BUILD_CHILD_RTTI_01202530: u32 = 0x0120_2530;
+const BUILD_CHILD_RTTI_01202528: u32 = 0x0120_2528;
+const BUILD_BOX_RTTI: u32 = 0x0120_2518;
+const BUILD_SPHERE_RTTI: u32 = 0x0120_2510;
+const BUILD_CYLINDER_RTTI: u32 = 0x0120_2508;
+const BUILD_MESH_RTTI: u32 = 0x0120_2500;
+const BUILD_EMITTER_RTTI: u32 = 0x0120_2540;
+const BUILD_RTTI_011F4ACC: u32 = 0x011f_4acc;
+const BUILD_RTTI_011F4A88: u32 = 0x011f_4a88;
+
+const BUILD_HALF: u32 = 0x0101_1588;
+const BUILD_TWO: u32 = 0x0101_1590;
+const BUILD_CORNER: u32 = 0x0101_2054;
+
+const BUILD_MODEL_GEOMETRY: u32 = 0x0054_95f0;
+const BUILD_VERTEX_COUNT: u32 = 0x004a_8ae0;
+const BUILD_TRIANGLE_COUNT: u32 = 0x0080_41a0;
+const BUILD_VERTICES: u32 = 0x007a_f430;
+const BUILD_TEXTURE_COORDINATES: u32 = 0x0055_b980;
+const BUILD_TRIANGLES: u32 = 0x00a7_b850;
+const BUILD_CHILD_OBJECT: u32 = 0x0045_bc00;
+const ARRAY_AT_00877A30: u32 = 0x0087_7a30;
+
+/// The calls `00637890`'s translation makes as plain Rust functions (the native
+/// version calls them with `typed_call!`): the child builder's own unit's functions,
+/// and the ones they reach plainly.
+const BUILD_PLAIN_CALLS: &[u32] = &[
+    0x0063_9730,
+    0x0063_9780,
+    0x0063_97b0,
+    0x0063_97c0,
+    0x0063_97f0,
+    0x0063_9830,
+    0x0063_9a10,
+    0x0063_9a30,
+    0x0063_9a60,
+    0x0063_9aa0,
+    0x0063_9ac0,
+    0x0063_9b00,
+    0x0063_9b20,
+    0x0063_9b40,
+];
+
+/// The `typed_call!`s this test's setup doubles or leaves to the translation: no family it
+/// names holds them, so the direct branch goes by address, as another test runs them.
+const BUILD_GOES_BY_ADDRESS: &[u32] = &[
+    ARRAY_AT_00877A30,
+    BUILD_POINTER_GET,
+    ESIZE_009938B0,
+    0x0041_6870,
+    0x0040_1000,
+    0x0040_1050,
+    0x0065_8930,
+    0x00ec_62c0,
+    0x00ec_adb8,
+];
+
+fn build_st0(value: f32) -> Ret {
+    Ret {
+        st0: f64::from(value),
+        ..Ret::default()
+    }
+}
+
+fn build_floats(e: &mut Engine, at: u32, values: &[f32]) {
+    for (i, v) in (0u32..).zip(values) {
+        e.mem.set_f32(at + i * 4, *v);
+    }
+}
+
+/// An object with a kind (`+4`, what the kind-of doubles test) and a vtable whose
+/// slots at `offsets` go to `0x7700_0000 + offset`.
+fn build_object(e: &mut Engine, kind: u32, offsets: &[u32]) -> u32 {
+    let object = e.mem.alloc(0x100);
+    let vtable = e.mem.alloc(0x200);
+    e.mem.set_u32(object, vtable);
+    e.mem.set_u32(object + 4, kind);
+    for &offset in offsets {
+        e.mem.set_u32(vtable + offset, 0x7700_0000 + offset);
+    }
+    object
+}
+
+struct BuildScene {
+    root: u32,
+    emitter: u32,
+}
+
+/// The doubles of every callee, the globals, and a root with an emitter controller
+/// (birth rate 2 times the emitter's 1: two particles) whose emitter has the kind
+/// `kind`.
+fn build_scene(e: &mut Engine, root_kind: u32, kind: u32) -> BuildScene {
+    for page in [
+        0x0101_1000u32,
+        0x0101_2000,
+        0x0102_8000,
+        0x011c_c000,
+        0x011f_4000,
+        0x011f_5000,
+        0x0102_9000,
+        0x0101_a000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u64(BUILD_HALF, 0.5f64.to_bits());
+    e.mem.set_u64(BUILD_TWO, 2.0f64.to_bits());
+    e.mem.set_f32(BUILD_CORNER, -1.0);
+    e.mem.set_u64(RANDOM_DIVISOR_01029790, 32767.0f64.to_bits());
+    e.mem.set_u64(RANDOM_ADDEND_0101A6B0, (-1.0f64).to_bits());
+    e.mem.set_f32(TABLE_DIVISOR_011CCB34, 1.0);
+    e.mem.set_u64(TABLE_NUMERATOR_01028338, 1.0f64.to_bits());
+    e.mem.set_f32(TABLE_011F52E0, 0.0);
+    e.mem.set_f32(TABLE_011F4AE0, 1.0);
+    e.register(RAND, |_, _| 0u32.into_ret());
+    e.register(FTOL, |_, a| {
+        (f64::take(a, &mut 0).trunc() as i32 as u32).into_ret()
+    });
+    e.register(BUILD_IS_KIND_OF, |e, a| {
+        u32::from(a[1] != 0 && e.mem.u32(a[1] + 4) == a[0]).into_ret()
+    });
+    e.register(BUILD_KIND_OF_CAST, |e, a| {
+        let pass = [
+            BUILD_EMITTER_RTTI,
+            BUILD_RTTI_011F4ACC,
+            BUILD_RTTI_011F4A88,
+            0x011f_3738,
+        ];
+        let hit = a[1] != 0 && (pass.contains(&a[0]) || e.mem.u32(a[1] + 4) == a[0]);
+        (if hit { a[1] } else { 0 }).into_ret()
+    });
+    e.register(BUILD_POINTER_GET, |e, a| e.mem.u32(a[0]).into_ret());
+    e.register(BUILD_CHILD_AT, |e, a| {
+        e.mem.u32(a[0] + 0x80 + a[1] * 4).into_ret()
+    });
+    e.register(BUILD_NEXT_CONTROLLER, |_, _| 0u32.into_ret());
+    e.register(BUILD_GETTER_4A7BD0, |e, a| {
+        build_st0(e.mem.f32(a[0] + 0x50))
+    });
+    e.register(BUILD_GETTER_5081B0, |e, a| {
+        build_st0(e.mem.f32(a[0] + 0x58))
+    });
+    for addr in [
+        BUILD_GETTER_495460,
+        BUILD_GETTER_7DF1F0,
+        BUILD_GETTER_526AC0,
+        BUILD_GETTER_526AE0,
+        BUILD_GETTER_759450,
+    ] {
+        e.register(addr, |_, _| build_st0(0.0));
+    }
+    e.register(BUILD_GETTER_792760, |_, _| build_st0(3.0));
+    e.register(BUILD_MIN, |_, a| a[0].min(a[1]).into_ret());
+    e.register(0x0040_1000, |e, a| e.mem.alloc(a[0].min(0x1000)).into_ret());
+    e.register(BUILD_ALLOCATE_AA1070, |e, a| {
+        e.mem.alloc(a[0].min(0x1000)).into_ret()
+    });
+    e.register(BUILD_NEW_OBJECT, |e, a| e.mem.alloc(a[0]).into_ret());
+    e.register(BUILD_TRI_SHAPE_DYNAMIC_DATA, |_, a| a[0].into_ret());
+    e.register(BUILD_TRI_SHAPE, |_, a| a[0].into_ret());
+    e.register(BUILD_POINT_SET, |e, a| {
+        for i in 0..3 {
+            e.mem.set_u32(a[0] + i * 4, a[1 + i as usize]);
+        }
+        a[0].into_ret()
+    });
+    e.register(BUILD_POINT_SCALED, |e, a| {
+        let s = f32::from_bits(a[1]);
+        for i in 0..3 {
+            let v = e.mem.f32(a[2] + i * 4) * s;
+            e.mem.set_f32(a[0] + i * 4, v);
+        }
+        a[0].into_ret()
+    });
+    e.register(BUILD_TEXTURE_POINT, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        e.mem.set_u32(a[0] + 4, a[2]);
+        a[0].into_ret()
+    });
+    e.register(BUILD_POINT_TIMES, |e, a| {
+        let s = f32::from_bits(a[2]);
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + i * 4) * s;
+            e.mem.set_f32(a[1] + i * 4, v);
+        }
+        a[1].into_ret()
+    });
+    e.register(BUILD_POINT_PLUS, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[0] + i * 4) + e.mem.f32(a[2] + i * 4);
+            e.mem.set_f32(a[1] + i * 4, v);
+        }
+        a[1].into_ret()
+    });
+    // The transform of a point: plus its translation (+0x24).
+    e.register(BUILD_TRANSFORM_POINT, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.f32(a[2] + i * 4) + e.mem.f32(a[0] + 0x24 + i * 4);
+            e.mem.set_f32(a[1] + i * 4, v);
+        }
+        a[1].into_ret()
+    });
+    e.register(BUILD_TRANSFORM_ROTATE, |e, a| {
+        for i in 0..3 {
+            let v = e.mem.u32(a[2] + i * 4);
+            e.mem.set_u32(a[1] + i * 4, v);
+        }
+        a[1].into_ret()
+    });
+    e.register(BUILD_SINE_COSINE, |e, a| {
+        e.mem.set_f32(a[1], 0.5);
+        e.mem.set_f32(a[2], 0.25);
+        Ret::default()
+    });
+    e.register(BUILD_WORLD_TRANSFORM, |_, a| a[0].into_ret());
+    e.register(BUILD_TRANSFORM_PRODUCT, |e, a| {
+        for i in 0..13 {
+            let v = e.mem.u32(a[2] + i * 4);
+            e.mem.set_u32(a[1] + i * 4, v);
+        }
+        a[1].into_ret()
+    });
+    e.register(0x0068_15c0, |_, a| a[0].into_ret());
+    e.register(BUILD_CLAMP_LOW, |_, a| {
+        build_st0(f32::from_bits(a[0]).min(f32::from_bits(a[1])))
+    });
+    e.register(BUILD_CLAMP_HIGH, |_, a| {
+        build_st0(f32::from_bits(a[0]).max(f32::from_bits(a[1])))
+    });
+    e.register(BUILD_BOUND, |_, a| (a[0] + 0x60).into_ret());
+    e.register(BUILD_BOUND_RADIUS, |e, a| build_st0(e.mem.f32(a[0] + 0xc)));
+    e.register(BUILD_ROOT_OBJECT, |_, a| a[0].into_ret());
+    e.register(BUILD_IS_KIND_OF_ROOT, |_, _| 0u32.into_ret());
+    e.register(BUILD_GET_PROPERTY, |_, _| 0u32.into_ret());
+    e.register(BUILD_PROPERTY, |_, a| a[0].into_ret());
+    quiet_all(
+        e,
+        &[
+            BUILD_TRANSFORM_CONSTRUCT,
+            BUILD_TRANSFORM_INVERT,
+            VECTOR_CONSTRUCTOR_ITERATOR,
+            BUILD_SET_DATA_BLOCK_COUNT,
+            BUILD_SET_DATA_BLOCK,
+            BUILD_SET_DATA_STREAM,
+            BUILD_FREE,
+            BUILD_SHAPE_SET_DATA,
+            BUILD_SHAPE_SET_BOUND,
+            BUILD_ATTACH_PROPERTY,
+            BUILD_REMOVE_PROPERTY,
+            BUILD_PROPERTY_SET,
+            BUILD_PREPARE_OBJECT,
+            NI_OBJECT_CONSTRUCTOR,
+            MEMBER_INIT_00540830,
+            MEMBER_INIT_005E03D0,
+        ],
+    );
+    e.register(ARRAY_AT_00877A30, |_, a| (a[0] + 8).into_ret());
+    let root = build_object(e, root_kind, &[]);
+    let interpolator = build_object(e, 0, &[0x9c]);
+    e.register(BUILD_INTERPOLATOR_SLOT, |e, a| {
+        e.mem.set_f32(a[3], 2.0);
+        Ret::default()
+    });
+    let emitter = build_object(e, kind, &[0xa8]);
+    build_floats(e, emitter + 0x48, &[1.0]);
+    build_floats(e, emitter + 0x50, &[5.0, 0.0, 6.0, 4.0]);
+    let controller = build_object(e, BUILD_EMITTER_CONTROLLER_RTTI, &[]);
+    e.mem.set_u32(controller + 0x34, interpolator);
+    e.mem.set_u32(controller + 0x3c, emitter);
+    e.register_double(BUILD_FIRST_CONTROLLER, move |_, _| controller.into_ret());
+    let emitter_object = e.mem.alloc(0x40);
+    build_floats(e, emitter_object + 0x24, &[10.0, 20.0, 30.0]);
+    e.register_double(BUILD_EMITTER_OBJECT, move |_, _| emitter_object.into_ret());
+    let other = e.mem.alloc(0x40);
+    e.register_double(BUILD_EMITTER_OBJECT_2, move |_, _| other.into_ret());
+    BuildScene { root, emitter }
+}
+
+fn build_child(_e: &mut Engine, scene: &BuildScene, snow: u32) -> Vec<u32> {
+    vec![0x1234, scene.root, 0x9999, snow]
+}
+
+#[test]
+fn precipitation_child_builder_quads_with_a_box_emitter() {
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[1])])
+    .setup(|e, case| {
+        let scene = build_scene(e, 0, BUILD_BOX_RTTI);
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_child_builder_model_with_a_sphere_emitter() {
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, case| {
+        let scene = build_scene(e, BUILD_MODEL_NODE_RTTI, BUILD_SPHERE_RTTI);
+        // The root's children: the first is a child kind, the second a model child.
+        let first = build_object(e, BUILD_CHILD_RTTI_01202530, &[]);
+        let second = build_object(e, BUILD_CHILD_RTTI_01202528, &[]);
+        build_floats(e, second + 0x50, &[7.5]);
+        e.mem.set_u32(scene.root + 0x80, first);
+        e.mem.set_u32(scene.root + 0x84, second);
+        // The first child's array: one element, at +0x20, holding the object.
+        e.register(ARRAY_COUNT_00658930, |_, _| 1u32.into_ret());
+        let holder = build_object(e, 0, &[0xc]);
+        e.mem.set_u32(first + 0x20, holder);
+        e.register(BUILD_HOLDER_SLOT, |_, _| 0x4545u32.into_ret());
+        let model = build_object(e, 0, &[]);
+        e.register_double(BUILD_CHILD_OBJECT, move |_, _| model.into_ret());
+        e.register(BUILD_MODEL_GEOMETRY, |_, a| a[0].into_ret());
+        e.register(BUILD_VERTEX_COUNT, |_, _| 3u32.into_ret());
+        e.register(BUILD_TRIANGLE_COUNT, |_, _| 3u32.into_ret());
+        let source = e.mem.alloc(0x40);
+        build_floats(e, source, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
+        e.register_double(BUILD_VERTICES, move |_, _| source.into_ret());
+        let uv = e.mem.alloc(0x40);
+        e.register_double(BUILD_TEXTURE_COORDINATES, move |_, _| uv.into_ret());
+        let triangles = e.mem.alloc(8);
+        for (i, v) in (0u32..).zip([2u16, 0, 1]) {
+            e.mem.set_u16(triangles + i * 2, v);
+        }
+        e.register_double(BUILD_TRIANGLES, move |_, _| triangles.into_ret());
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_child_builder_cylinder_and_mesh_emitters() {
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, case| {
+        let scene = build_scene(e, 0, BUILD_CYLINDER_RTTI);
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, case| {
+        let scene = build_scene(e, 0, BUILD_MESH_RTTI);
+        e.register(ESIZE_009938B0, |_, _| 1u32.into_ret());
+        let holder = e.mem.alloc(0x100);
+        build_floats(e, holder + 0x24, &[10.0, 20.0, 30.0]);
+        build_floats(e, holder + 0x60, &[1.0, 2.0, 3.0, 0.5]);
+        e.mem.set_u32(scene.emitter + 0x54 + 8, holder);
+        e.register(BUILD_MESH_SLOT, |e, a| {
+            for (i, v) in (0u32..).zip([1.0f32, 2.0, 3.0]) {
+                e.mem.set_f32(a[1] + i * 4, v);
+            }
+            Ret::default()
+        });
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_child_builder_without_an_emitter_or_shape() {
+    // No emitter controller: nothing is built.
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, case| {
+        let scene = build_scene(e, 0, BUILD_BOX_RTTI);
+        e.register(BUILD_FIRST_CONTROLLER, |_, _| 0u32.into_ret());
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
+    // An emitter kind nothing handles: the shape is deleted and null answered.
+    Diff::new(entry!(
+        0x0063_7890,
+        sky_precipitation::build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+    ))
+    .family(&SKY)
+    .goes_by_address(BUILD_GOES_BY_ADDRESS)
+    .translation_calls_plainly(BUILD_PLAIN_CALLS)
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, case| {
+        let scene = build_scene(e, 0, 0x0bad_0000);
+        e.register(BUILD_TRI_SHAPE, |e, a| {
+            let vtable = e.mem.alloc(8);
+            e.mem.set_u32(vtable, BUILD_DELETING_SLOT);
+            e.mem.set_u32(a[0], vtable);
+            a[0].into_ret()
+        });
+        e.register(BUILD_DELETING_SLOT, |_, _| Ret::default());
+        build_child(e, &scene, case.word(0))
+    })
+    .run()
+    .assert_same();
 }
