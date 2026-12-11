@@ -185,22 +185,6 @@ fn reader_destructors() {
     .assert_same();
 }
 
-/// A reader with a width, a first colour-map entry and a palette.
-fn world(e: &mut Engine, width: u32, seed: u32) -> (u32, u32) {
-    let this = e.mem.alloc(0x180);
-    e.mem.set_u16(this + 0x10e, width as u16);
-    e.mem.set_u16(this + 0x104, (seed & 0xff) as u16);
-    let palette = e.mem.alloc(0x40_400);
-    for i in 0..0x40u32 {
-        e.mem.set_u8(palette + i, (seed.wrapping_add(i)) as u8);
-    }
-    e.mem.set_u32(this + 0x16c, palette);
-    let source = e.mem.alloc(0x40);
-    for w in 0..0x10u32 {
-        e.mem.set_u32(source + 4 * w, seed.rotate_left(w) ^ w);
-    }
-    (this, source)
-}
 fn unpacker_world(e: &mut Engine, c: &Case) -> Vec<u32> {
     let this = e.mem.alloc(0x180);
     e.mem.set_u16(this + 0x10e, c.word(0) as u16);
@@ -391,9 +375,8 @@ fn run_length_rows() {
 fn colour_map_reads_and_unpacks() {
     Diff::new(entry!(0x00a8_da50, image::colour_map(Ptr, Ptr)))
         .family(&geometry::GEOMETRY)
-        .translation_calls_plainly(&[0x00a8_d8b0])
         .inputs(&[
-            Input::Of(&[0, 1, 2, 0x18, 0x20, 9]),
+            Input::Of(&[0, 1, 2, 0xf, 0x10, 0x18, 0x20, 9]),
             Input::Of(&[0, 2, 3]),
             Input::Word,
         ])
@@ -500,15 +483,19 @@ fn pixel_data(e: &mut Engine, width: u32, height: u32, stride: u32) -> u32 {
 fn tga_file_reads_rows() {
     Diff::new(entry!(0x00a8_e120, image::tga_read_file(Ptr, Ptr, Ptr) -> Ptr))
         .family(&geometry::GEOMETRY)
-        .translation_calls_plainly(&[0x00a8_da50, 0x00a8_d8e0])
         .inputs(&[
-            Input::Flag,
+            // The mode: a failing header read, an ordinary file, a colour map with a mapped
+            // palette, a mapped flag without a map, and run-length rows.
+            Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0, 1, 3]),
             Input::Of(&[1, 0]),
             Input::Flag,
         ])
         .setup(|e, c| {
             globals(e);
+            e.mem.set_u32(CELL, c.word(0));
+            e.register(ALLOCATE, |e, a| e.mem.alloc(a[1].max(4)).into_ret());
+            e.register(DEALLOCATE, |_, _| Ret::default());
             e.register(ALLOCATE_BYTES, |e, a| e.mem.alloc(a[0].max(1)).into_ret());
             e.register(NI_FREE, |_, _| Ret::default());
             e.register(NI_NEW, |e, a| e.mem.alloc(a[0]).into_ret());
@@ -524,12 +511,19 @@ fn tga_file_reads_rows() {
             e.mem.set_u16(this + 0x110, 2);
             e.mem.set_u8(this + 0x114, c.word(1) as u8);
             e.mem.set_u8(this + 0x117, c.word(3) as u8);
-            e.mem.set_u8(this + 0x118, 0);
+            e.mem.set_u8(this + 0x118, u8::from(c.word(0) == 4));
+            e.mem.set_u8(this + 0x101, u8::from(c.word(0) == 2));
+            e.mem
+                .set_u8(this + 0x116, u8::from(c.word(0) == 2 || c.word(0) == 3));
+            e.mem.set_u16(this + 0x106, 2);
+            e.mem.set_u8(this + 0x108, 0x18);
             e.mem.set_u32(this + 0x170, 0x00a8_d670);
             e.mem.set_u32(this + 0x11c, 0);
             let data = pixel_data(e, c.word(2), 2, 3);
             e.register_double(PIXEL_DATA_CONSTRUCT, move |_, _| data.into_ret());
-            e.register_double(HEADER_READ, |_, _| 1u32.into_ret());
+            e.register_double(HEADER_READ, |e, _| {
+                u32::from(e.mem.u32(CELL) != 0).into_ret()
+            });
             let stream = stream(e, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
             vec![this, stream, 0]
         })
@@ -606,7 +600,7 @@ fn bmp_header_reads_every_field() {
 fn bmp_file_reads_rows() {
     Diff::new(entry!(0x00a8_e810, image::bmp_read_file(Ptr, Ptr, Ptr) -> Ptr))
         .family(&geometry::GEOMETRY)
-        .inputs(&[Input::Of(&[4, 8, 24]), Input::Flag, Input::Of(&[1, 3])])
+        .inputs(&[Input::Of(&[4, 8, 24]), Input::Flag, Input::Of(&[1, 3, 4])])
         .max_cases(200)
         .setup(|e, c| {
             globals(e);
@@ -628,11 +622,36 @@ fn bmp_file_reads_rows() {
             e.mem.set_u32(this + 0x150, 2);
             e.mem.set_u32(this + 0x154, 0x36 + 8);
             e.mem.set_u8(this + 0x158, c.word(1) as u8);
-            e.mem.set_u32(this + 0x108, PIXEL_FORMAT_011AA210);
-            let data = pixel_data(e, c.word(2), 2, c.word(0) / 8);
-            e.register_double(PIXEL_DATA_CONSTRUCT, move |_, _| data.into_ret());
-            let stream = stream(e, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
-            vec![this, stream, 0]
+            // 24 bits is the true-colour format whose pixels the reader swaps; the others are
+            // the mapped 8-bit format the palette branch handles. The reader's format is a copy
+            // of the preset, and the equality compares the format words as the real one does.
+            let preset = if c.word(0) == 24 {
+                PIXEL_FORMAT_SOURCE
+            } else {
+                PIXEL_FORMAT_011AA210
+            };
+            for word in 0..0x11u32 {
+                let value = e.mem.u32(preset + 4 * word);
+                e.mem.set_u32(this + 0x108 + 4 * word, value);
+            }
+            e.register(PIXEL_FORMAT_EQUALS, |e, a| {
+                let mut same = true;
+                for word in 0..0x11u32 {
+                    same &= e.mem.u32(a[0] + 4 * word) == e.mem.u32(a[1] + 4 * word);
+                }
+                u32::from(same).into_ret()
+            });
+            // A pixel data that matches the reader's width, height and format: the reader
+            // reuses it instead of making one.
+            let reuse = pixel_data(e, c.word(2), 2, c.word(0) / 8);
+            for word in 0..0x11u32 {
+                let value = e.mem.u32(this + 0x108 + 4 * word);
+                e.mem.set_u32(reuse + 8 + 4 * word, value);
+            }
+            e.register_double(PIXEL_DATA_CONSTRUCT, move |_, _| reuse.into_ret());
+            let bytes: Vec<u8> = (1..=64u8).collect();
+            let stream = stream(e, &bytes);
+            vec![this, stream, reuse]
         })
         .run()
         .assert_same();

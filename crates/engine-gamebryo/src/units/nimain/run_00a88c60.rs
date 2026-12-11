@@ -190,7 +190,7 @@ pub fn fn_00a88eb0(
         e.mem.set_u32(base + offset + 4, second);
     }
     e.set(this, TextureTransform::m_eMethod, method);
-    fn_00a88cd0(e, this);
+    e.call(0x00a8_8cd0, &args![this]);
     this
 }
 

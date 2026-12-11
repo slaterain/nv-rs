@@ -187,7 +187,7 @@ pub fn transform_construct(
         e.mem.set_u32(base + offset + 4, second);
     }
     e.mem.set_u32(base + METHOD, method);
-    matrix_update(e, this);
+    typed_call!(FAMILY, 0x00a8_8cd0, matrix_update(e, this));
     this
 }
 

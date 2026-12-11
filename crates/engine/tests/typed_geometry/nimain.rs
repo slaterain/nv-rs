@@ -578,7 +578,7 @@ mod objects_more {
         if value == 0 {
             None
         } else {
-            Some(value)
+            Some(value * 0x110)
         }
     }
 
@@ -603,17 +603,22 @@ mod objects_more {
             nimain_objects::point_light_create() -> Ptr
         ))
         .family(&geometry::GEOMETRY)
-        .translation_calls_plainly(&[0x00a7_d670])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
-            cell(e, c.word(0) * 0x110);
+            cell(e, c.word(0));
             e.on_site_for_test(0x00a7_d6e2, seam_size);
             e.set_jip_patches(if c.word(0) != 0 {
                 engine_core::extend::jip_patches::INSTALLED
             } else {
                 0
             });
-            e.register_double(OPERATOR_NEW, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register_double(OPERATOR_NEW, |e, a| {
+                if e.mem.u32(CELL) == 2 {
+                    0u32.into_ret()
+                } else {
+                    e.mem.alloc(a[0]).into_ret()
+                }
+            });
             e.register(NI_LIGHT_CONSTRUCT, |_, _| Ret::default());
             vec![]
         })
