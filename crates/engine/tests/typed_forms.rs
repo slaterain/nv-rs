@@ -15089,6 +15089,7 @@ fn media_controller_update() {
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1]),
             Input::Flag,
+            Input::Flag,
         ])
         .setup(|e, case| {
             media_runtime(e);
@@ -15129,7 +15130,8 @@ fn media_controller_update() {
             e.register(0x0063_d040, |_, _| ret(5000));
             e.register(0x0058_db10, |_, _| ret(0x99));
             e.register(0x005f_d3b0, |_, _| ret(3));
-            e.register(0x008b_8e90, |_, _| false.into_ret());
+            let member = case.word(4) != 0;
+            e.register_double(0x008b_8e90, move |_, _| member.into_ret());
             e.register(0x0080_41a0, |_, _| ret(1));
             e.register(0x0096_6a20, |_, _| Ret {
                 st0: 1.0,
@@ -15145,6 +15147,8 @@ fn media_controller_update() {
             let list = e.mem.alloc(8);
             e.mem.set_u32(list, entry);
             e.mem.set_u32(player + 0xd48, list);
+            let faction = e.mem.alloc(4);
+            e.mem.set_u32(b + 0x60, faction);
             e.mem.set_u32(b + 0x44, case.word(0));
             e.mem.set_u32(b + 0x48, case.word(1));
             e.mem.set_u32(b + 0x6c, case.word(2));
@@ -15773,7 +15777,7 @@ fn media_music_type_run() {
         .forms()
         .translation_calls_plainly(&[0x0059_8000, 0x0059_8020, 0x0059_8040])
         .inputs(&[
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 0x3f]),
             Input::Of(&[5000, 100]),
             Input::Flag,
             Input::Of(&[0, 1]),
@@ -15786,12 +15790,20 @@ fn media_music_type_run() {
             e.mem.set_u8(m + 0x31, case.word(0) as u8);
             e.mem.set_u8(m + 0x33, case.word(3) as u8);
             e.mem.set_u8(m + 0x34, 1);
-            for offset in [0x54u32, 0x64, 0x74, 0x84, 0x94, 0xa4] {
-                e.mem.set_f32(m + offset, 0.5 + offset as f32 * 0.0001);
+            for (offset, value) in [
+                (0x54u32, 0.1f32),
+                (0x64, 0.2),
+                (0x74, 0.52),
+                (0x84, 0.53),
+                (0x94, 0.6),
+                (0xa4, 0.7),
+            ] {
+                e.mem.set_f32(m + offset, value);
             }
             e.mem.set_u32(MEDIA_NEXT, 1);
             let location = e.mem.alloc(0x80);
-            e.mem.set_u32(location + 0x3c, 2.0f32.to_bits());
+            // Level 0.525: above 0x74's threshold (0.52), below 0x84's (0.53).
+            e.mem.set_u32(location + 0x3c, 0.00525f32.to_bits());
             e.mem.set_u8(location + 0x37, case.word(3) as u8);
             vec![m, case.word(1), case.word(2), location]
         })
