@@ -117,7 +117,6 @@ fn world(e: &mut Engine, scenario: u32) -> (u32, u32, u32) {
         &[
             0x0080_6200,
             0x0080_4210,
-            0x0080_3d30,
             0x0040_1000,
             0x008d_0600,
             ACTIVE_EFFECT_SAVE_GAME,
@@ -154,9 +153,14 @@ fn constructor_and_factory() {
         turn::turn_undead_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[super::BASE_SPELL]),
+        Input::Of(&[super::BASE_EFFECT]),
+    ])
     .setup(|e, c| {
-        quiet(e, &[0x0080_3d30]);
+        super::base_effect(e);
         let this = e.mem.alloc(0x50);
         e.mem.set_u8(this + TURNED, 0xff);
         vec![this, c.word(0), c.word(1), c.word(2)]
@@ -165,9 +169,14 @@ fn constructor_and_factory() {
     .assert_same();
     Diff::new(entry!(0x0082_b6d0, turn::turn_undead_make(u32, u32, u32) -> u32))
         .family(&magic::MAGIC)
-        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+        .inputs(&[
+            Input::Word,
+            Input::Of(&[super::BASE_SPELL]),
+            Input::Of(&[super::BASE_EFFECT]),
+        ])
         .setup(|e, c| {
-            quiet(e, &[0x0080_3d30]);
+            super::base_effect(e);
             e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
             vec![c.word(0), c.word(1), c.word(2)]
         })
@@ -175,9 +184,14 @@ fn constructor_and_factory() {
         .assert_same();
     Diff::new(entry!(0x0082_b6d0, turn::turn_undead_make(u32, u32, u32) -> u32))
         .family(&magic::MAGIC)
-        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+        .inputs(&[
+            Input::Word,
+            Input::Of(&[super::BASE_SPELL]),
+            Input::Of(&[super::BASE_EFFECT]),
+        ])
         .setup(|e, c| {
-            quiet(e, &[0x0080_3d30]);
+            super::base_effect(e);
             e.register(0x0040_1000, |_, _| 0u32.into_ret());
             vec![c.word(0), c.word(1), c.word(2)]
         })
@@ -189,9 +203,10 @@ fn constructor_and_factory() {
 fn copy_carries_turned_and_fills_the_copy() {
     Diff::new(entry!(0x0082_b3b0, turn::turn_undead_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
-            quiet(e, &[0x0080_3d30]);
+            super::base_effect(e);
             e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
             let vtable = e.mem.alloc(0x48);
             e.mem.set_u32(vtable + 0x44, 0x0ef1_0000);
@@ -199,8 +214,8 @@ fn copy_carries_turned_and_fills_the_copy() {
             let this = e.mem.alloc(0x50);
             e.mem.set_u32(this, vtable);
             e.mem.set_u32(this + 0x28, 0xa);
-            e.mem.set_u32(this + 8, 0xb);
-            e.mem.set_u32(this + 0xc, 0xc);
+            e.mem.set_u32(this + 8, super::BASE_SPELL);
+            e.mem.set_u32(this + 0xc, super::BASE_EFFECT);
             e.mem.set_u8(this + TURNED, 1);
             vec![this]
         })
