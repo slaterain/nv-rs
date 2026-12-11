@@ -6738,6 +6738,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0084_5558, "misc"),
         (0x0042_c328, "extra_data"),
         (0x0048_3669, "forms"),
+        (0x0059_56bc, "forms"),
+        (0x005a_64d7, "forms"),
         (0x0048_449a, "forms"),
         (0x0048_4e03, "forms"),
         (0x0048_6903, "forms"),
