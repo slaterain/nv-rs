@@ -54,6 +54,10 @@ fn quiet(e: &mut Engine, callees: &[u32]) {
 /// one vtable, the effect's target is the actor's magic target (0x94 past it), the creature's
 /// process is at +0x80, and the non-family callees are stand-ins.
 fn world(e: &mut Engine) -> (u32, u32) {
+    super::base_effect(e);
+    // The sound handle the effect destructor checks and destroys: always invalid.
+    e.register(0x00ad_8ce0, |_, _| 0u32.into_ret());
+    e.register(0x0048_3710, |_, _| Ret::default());
     for page in [
         0x0101_1000,
         0x0101_7000,
@@ -166,6 +170,7 @@ fn world(e: &mut Engine) -> (u32, u32) {
     e.register(0x0040_1030, |_, _| Ret::default());
     e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
     e.register(0x0081_f580, |_, a| a[0].into_ret());
+    e.register(0x005f_5f80, |_, _| 0u32.into_ret());
     e.register(0x0085_7a10, |_, _| Ret::default());
     e.register(0x0085_7aa0, |e, a| {
         e.mem.set_u32(a[1], 0);
@@ -178,9 +183,7 @@ fn world(e: &mut Engine) -> (u32, u32) {
         &[
             0x0ef6_0090,
             0x0ef6_00a0,
-            0x0080_6c20,
             0x0080_6d50,
-            0x0080_d930,
             0x0080_4210,
             0x0089_d900,
             0x008f_eab0,
@@ -263,7 +266,11 @@ fn constructor_and_factory() {
     ))
     .family(&magic::MAGIC)
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[super::BASE_SPELL]),
+        Input::Of(&[super::BASE_EFFECT]),
+    ])
     .setup(|e, c| {
         world(e);
         let block = e.mem.alloc(0x74);
@@ -332,6 +339,8 @@ fn copy_and_factory() {
             e.mem.set_f32(this + APPEAR_ROTATION + 8, 9.0);
             e.mem.set_u8(this + PLACEMENT, 1);
             e.mem.set_u8(this + CACHED, 1);
+            e.mem.set_u32(this + 8, super::BASE_SPELL);
+            e.mem.set_u32(this + 0xc, super::BASE_EFFECT);
             vec![this]
         })
         .run()
