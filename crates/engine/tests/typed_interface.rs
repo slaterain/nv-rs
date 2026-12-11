@@ -12359,12 +12359,23 @@ fn ranges_fn_00788390_diff() {
     .assert_same();
 }
 
+/// Fills the loading menu's list head after its constructor emptied it, so the load-screen
+/// faces branch runs: the constructor reads the head right after its two menu-flag calls, so
+/// the flag stand-in puts the object there.
+fn put_loading_faces(e: &mut Engine, words: &[u32]) {
+    let this = words[0];
+    e.register_double(0x0045_8080, move |e, call| {
+        e.mem.set_u32(call[0].wrapping_add(0x1d0), this);
+        Ret::default()
+    });
+}
+
 #[test]
 fn ranges_fn_00788440_diff() {
     Diff::new(
         engine_core::entry!(0x0078_8440, interface::interface_ranges::fn_00788440(Ptr) -> Ptr),
     )
-    .in_arena(&[Arg::Object], RANGES_CALLEES, &[])
+    .in_arena_after(&[Arg::Object], RANGES_CALLEES, &[], put_loading_faces)
     .run()
     .assert_same();
 }
@@ -12437,6 +12448,26 @@ const REPAIR_CALLEES: &[u32] = &[
     0x00ec62c0,
 ];
 
+/// Fills what DoEnter's repair display reads: the vendor's condition fraction at 1.0 (the low
+/// setting 0, the high 100, the menu's skill 100) and the two rounding calls of its comparison
+/// answering the vendor's level (100.0) above the item's (0.0). The rounding is a stand-in that
+/// ignores its words, so it is answered by its call count, kept in the arena's zero padding.
+fn put_vendor_condition(e: &mut Engine, words: &[u32]) {
+    let menu = words[0];
+    e.mem.set_f32(0x011d_0ff4, 0.0); // the low setting's value
+    e.mem.set_f32(0x011d_0190, 100.0); // the high setting's value
+    e.mem.set_u32(menu.wrapping_add(0x9c), 100); // iVendorRepairSkill
+    const ROUND_CALLS: u32 = arena::ARENA + arena::OBJECTS * arena::OBJECT + 0x8000;
+    e.register_double(0x004b_d510, |e, _| {
+        let n = e.mem.u32(ROUND_CALLS);
+        e.mem.set_u32(ROUND_CALLS, n + 1);
+        Ret {
+            st0: if n == 0 { 100.0 } else { 0.0 },
+            ..Ret::default()
+        }
+    });
+}
+
 #[test]
 fn repair_attach_tile_by_id_diff() {
     Diff::new(engine_core::entry!(
@@ -12492,16 +12523,34 @@ fn repair_destructor_diff() {
     .assert_same();
 }
 
+/// The creation's world past the class check: `Tile::GetMenu` answers a fixed menu object
+/// whose +0x34 slot answers the repair menu's class (0x422), with all sixteen of its tiles set
+/// so the creation goes on into its tail.
+fn put_repair_menu(e: &mut Engine, _words: &[u32]) {
+    let menu = arena::object(210);
+    let vtable = arena::VTABLES + 0x400 * 7;
+    e.mem.set_u32(menu, vtable);
+    e.register_double(arena::CODE + 0x34, |_, _| 0x422u32.into_ret());
+    e.register_double(0x00a0_3c90, move |_, _| menu.into_ret());
+    for i in 0..0x10u32 {
+        e.mem.set_u32(menu + 0x28 + 4 * i, 0x100 + i);
+    }
+    // The repair list's vtable, so its own virtual calls reach stand-ins.
+    e.mem.set_u32(menu + 0x68, vtable);
+    e.mem.set_u32(menu + 0x6c, 0);
+}
+
 #[test]
 fn repair_create_diff() {
     Diff::new(engine_core::entry!(
         0x007b_7570,
         interface::repair_services_menu::repair_services_menu_create(u32) -> u32
     ))
-    .in_arena(
+    .in_arena_after(
         &[Arg::Word],
         REPAIR_CALLEES,
         &[0x007b_7890, 0x007b_78a0, 0x007b_8b30],
+        put_repair_menu,
     )
     .run()
     .assert_same();
@@ -12580,7 +12629,7 @@ fn repair_do_click_diff() {
         interface::repair_services_menu::repair_services_menu_do_click(Ptr, i32, u32)
     ))
     .in_arena(
-        &[Arg::Ptr, Arg::Int, Arg::Word],
+        &[Arg::Ptr, Arg::RepairId, Arg::Word],
         REPAIR_CALLEES,
         &[0x007b_7f70, 0x007b_8b30, 0x007b_78e0],
     )
@@ -12616,7 +12665,12 @@ fn repair_do_enter_diff() {
         0x007b_82f0,
         interface::repair_services_menu::repair_services_menu_do_enter(Ptr, i32, u32)
     ))
-    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .in_arena_after(
+        &[Arg::Ptr, Arg::RepairId, Arg::Word],
+        REPAIR_CALLEES,
+        &[],
+        put_vendor_condition,
+    )
     .run()
     .assert_same();
 }
@@ -12627,7 +12681,7 @@ fn repair_do_leave_diff() {
         0x007b_8ae0,
         interface::repair_services_menu::repair_services_menu_do_leave(Ptr, i32, u32)
     ))
-    .in_arena(&[Arg::Ptr, Arg::Int, Arg::Word], REPAIR_CALLEES, &[])
+    .in_arena(&[Arg::Ptr, Arg::RepairId, Arg::Word], REPAIR_CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -12658,13 +12712,17 @@ const ROULETTE_CALLEES: &[u32] = &[
     0x004037d0, 0x00406f60, 0x0047aab0, 0x0047b220, 0x00508100, 0x00456610, 0x00450f90, 0x00438170,
     0x004381b0, 0x0063f7b0, 0x004839c0, 0x00a5d680, 0x00aa13e0, 0x00a5ecb0, 0x0047a520, 0x0048fef0,
     0x00a6d2d0, 0x00a5c570, 0x0084d030, 0x00b5ca70, 0x007c2180, 0x00401460, 0x00fdf094, 0x00447080,
-    0x00fdf060,
+    0x00fdf060, 0x00fdf05c, 0x00fdf100, 0x00fdf1c4,
 ];
 
 /// The roulette menu's fields a case's object stands for: a small model index and a bet, so the
 /// geometry arrays and the chip stack are walked as the menu walks them.
 fn put_roulette_menu(e: &mut Engine, words: &[u32]) {
-    let menu = words[0];
+    put_roulette_fields(e, words[0]);
+}
+
+/// [`put_roulette_menu`]'s fields, at `menu`.
+fn put_roulette_fields(e: &mut Engine, menu: u32) {
     e.mem.set_u32(menu + 0x3fe0, 3); // iNextModelIndex
     e.mem.set_u32(menu + 0x3fe8, 0x2a); // iCurrentBet
     e.mem.set_u32(menu + 0x3ff0, 0x64); // iChipCount
@@ -12863,7 +12921,8 @@ fn put_roulette_click(e: &mut Engine, words: &[u32]) {
 
 /// The bet tiles' world: the menu's fields, the grid's children found by name, and the
 /// world bounds at the arena's objects (their bounds' words zero, so the positions copied are
-/// 0 and the radius is no NaN).
+/// 0 and the radius is no NaN). The first name lookup finds nothing (`004aae30` answers 0), so
+/// the fixed-string fallback runs too.
 fn put_bet_tiles(e: &mut Engine, words: &[u32]) {
     put_roulette_menu(e, words);
     // A node whose m_vtable (its first word) is a table of quiet stand-ins, its world bound
@@ -12871,21 +12930,71 @@ fn put_bet_tiles(e: &mut Engine, words: &[u32]) {
     let node = arena::object(5);
     let vtable = arena::VTABLES + 0x400 * 3;
     e.mem.set_u32(node, vtable);
-    e.register_double(0x004a_ae30, move |_, _| node.into_ret());
-    e.register_double(vtable + 0x9c, move |_, _| node.into_ret());
+    const LOOKUPS: u32 = arena::ARENA + arena::OBJECTS * arena::OBJECT + 0x8004;
+    e.register_double(0x004a_ae30, move |e, _| {
+        let n = e.mem.u32(LOOKUPS);
+        e.mem.set_u32(LOOKUPS, n + 1);
+        if n == 0 {
+            0u32.into_ret()
+        } else {
+            node.into_ret()
+        }
+    });
+    e.register_double(arena::CODE + 0x9c, move |_, _| node.into_ret());
     // The controller manager's sequence lookup: the sequence at the table's first animation.
     e.register_double(0x0047_a520, |_, _| 0x0502_0000u32.into_ret());
 }
 
-/// The creation's world: the casino, its key, the player and the casino data list, and the
-/// menu's fields.
+/// The creation's world: the casino, its key, the player and the casino data list, the menu's
+/// fields (at the argument object and at the fixed menu object `Tile::GetMenu` answers, whose
+/// +0x34 slot answers the roulette menu's class 0x43a), and the menu's tiles set so the creation
+/// goes on into its tail.
 fn put_roulette_create(e: &mut Engine, words: &[u32]) {
     put_roulette_menu(e, words);
+    // A menu object of its own, zeroed: the fields the creation reads are the ones put here,
+    // not the arena's seeded words.
+    const MENU: u32 = 0x0600_0000;
+    e.map(MENU, 0x5000);
+    put_bet_tiles(e, &[MENU]);
+    let vtable = arena::VTABLES + 0x400 * 7;
+    e.mem.set_u32(MENU, vtable);
+    e.mem.set_u32(MENU + 0x68, vtable);
+    e.register_double(arena::CODE + 0x34, |_, _| 0x43au32.into_ret());
+    e.register_double(0x00a0_3c90, move |_, _| MENU.into_ret());
+    for i in 0..0xbu32 {
+        e.mem.set_u32(MENU + 0x2c + 4 * i, 0x100 + i);
+    }
     let casino = arena::object(5);
     e.mem.set_u32(0x011d_a880, casino);
     e.mem.set_u32(casino + 0xc, 0x1234);
     e.mem.set_u32(0x011d_ea3c, arena::object(6));
     e.mem.set_u32(0x011d_a87c, arena::object(7));
+    // The checks before the menu is read pass: no casino data list to walk, the player not
+    // banned, the casino's limit above its data's winnings, the chips over the minimum bet
+    // and the winnings over the chips needed.
+    e.register_double(0x005a_6260, |_, _| Ret::default());
+    e.mem.set_u32(arena::object(200) + 4 * (0x43a - 0x3e9), 0);
+    e.register_double(0x0096_9b80, |_, _| Ret::default());
+    let limits = arena::object(11);
+    e.register_double(0x0050_4e60, move |_, _| limits.into_ret());
+    e.mem.set_u32(limits + 0x28, 0x7fff_ffff);
+    e.register_double(0x0057_5610, |_, _| 0x7fff_ffffu32.into_ret());
+    e.mem.set_u32(arena::object(7) + 4, 0x7fff_fffe);
+    // A short chip text length, so its padding loop stays in the buffer.
+    e.register_double(0x0044_a670, |_, _| 0x10u32.into_ret());
+    // The interface functions the creation's tail calls by address: stand-ins, as everywhere
+    // else, so their own file and tile work doesn't decide what the tail does.
+    for at in [
+        0x00a0_1b00, // Tile::ReadFile
+        0x00a1_dc70, // Menu::SetMenuTile
+        0x00a0_11b0, // Tile::GetFloat
+        0x00a0_1530, // Tile::GetMaximumDepth
+        0x00a0_8b20, // Tile::GetChildByName
+        0x00a0_7530, // Tile::AddNeedsUpdate
+        0x00a1_dc20, // Menu::PrepForVisibility
+    ] {
+        e.register_double(at, |_, _| Ret::default());
+    }
 }
 
 /// The chip text's world: the menu's fields, and `strlen` answering a short length so the padding
@@ -13210,7 +13319,16 @@ fn roulette_create_diff() {
     .in_arena_after(
         &[Arg::Word, Arg::Int, Arg::Int, Arg::Int],
         ROULETTE_CALLEES,
-        &[0x007b_94c0, 0x007b_f9e0],
+        &[
+            0x007b_94c0,
+            0x007b_9c40,
+            0x007b_f9e0,
+            0x007b_c820,
+            0x007b_c830,
+            0x007b_f710,
+            0x007b_f7a0,
+            0x007b_f840,
+        ],
         put_roulette_create,
     )
     .max_calls(4000)

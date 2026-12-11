@@ -238,7 +238,7 @@ pub fn fn_007001f0(e: &mut Engine, this: Ptr) -> u32 {
 /// Unnamed (`thiscall`, `RET 4`): the negation of `007002a0` on `this` with `argument`: 1 when its
 /// answer is 0, else 0.
 pub fn fn_00700270(e: &mut Engine, this: Ptr, argument: u32) -> bool {
-    e.call(0x0070_02a0, &args![this, argument]).u8() == 0
+    !typed_call!(super::FAMILY, 0x0070_02a0, fn_007002a0(e, this, argument))
 }
 
 // Typed from 007002a0
@@ -253,7 +253,7 @@ pub fn fn_007002a0(e: &mut Engine, this: Ptr, other: u32) -> bool {
 /// at +0 and `bPackFailed` at +0x21): constructs the packed-menu array (`00700480` with 0 and 1)
 /// and clears `bPackFailed`. Returns `this`.
 pub fn fn_007002d0(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(0x0070_0480, &args![this, 0u32, 1u32]);
+    typed_call!(super::FAMILY, 0x0070_0480, fn_00700480(e, this, 0, 1));
     e.mem.set_u8(this.addr().wrapping_add(0x21), 0);
     this
 }
@@ -312,7 +312,7 @@ pub fn fn_007004b0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// A forwarder: hands `this` to `00700500` (which stores the vtable `0106e8dc` at +0 and frees the
 /// block held at +4).
 pub fn fn_007004e0(e: &mut Engine, this: Ptr) {
-    e.call(0x0070_0500, &args![this]);
+    typed_call!(super::FAMILY, 0x0070_0500, fn_00700500(e, this));
 }
 
 // Typed from 00700500

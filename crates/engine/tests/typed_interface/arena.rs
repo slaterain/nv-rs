@@ -465,6 +465,9 @@ pub enum Arg {
     Bet,
     /// A small element count: 0 to 5 (a loop over it runs a few times).
     Count,
+    /// The repair services menu's click, enter and leave ids: the repair button (0x11), repair
+    /// all (0xe) and close (0xf).
+    RepairId,
     /// The fade object's six groups.
     Group,
     /// Two active effects of the status effect world (objects 50 and 51).
@@ -524,6 +527,8 @@ const SMALL: [u32; 8] = [0, 1, 2, 3, 4, 5, 0xa, 0xffff_ffff];
 const BET_CLICKS: [u32; 8] = [3, 4, 5, 6, 7, 8, 9, 2];
 const BETS: [u32; 7] = [1, 9, 0x14, 0x30, 0x64, 0x190, 0x300];
 const COUNTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
+/// The repair services menu's ids its click, enter and leave act on.
+const REPAIR_IDS: [u32; 3] = [0x11, 0xe, 0xf];
 const GROUPS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const EFFECTS: [u32; 2] = [ARENA + 50 * OBJECT, ARENA + 51 * OBJECT];
 const STATS_IDS: [u32; 9] = [0x1c, 0x1d, 0x1e, 0x35, 0x37, 0x39, 0x1b, 0x36, 0];
@@ -568,6 +573,7 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::BetClick => &BET_CLICKS,
         Arg::Bet => &BETS,
         Arg::Count => &COUNTS,
+        Arg::RepairId => &REPAIR_IDS,
         Arg::ActorValue => &ACTOR_VALUES,
         Arg::StatsId => &STATS_IDS,
         Arg::ClickId => &CLICK_IDS,
