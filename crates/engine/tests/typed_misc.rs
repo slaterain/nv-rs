@@ -577,8 +577,10 @@ mod runs_tests {
             .family(&misc::MISC)
             .inputs(&[Input::Of(&[0, 1, 3])])
             .setup(|e, case| {
-                e.register_double(0x006e_6da0, |_, a| {
-                    if a[0] == 8 && a[1] & 0x10 == 0 {
+                let array = e.mem.alloc(0x40);
+                // The second element's placement fails: it is left uninitialized.
+                e.register_double(0x006e_6da0, move |_, a| {
+                    if a[0] == 8 && a[1] != array + 8 {
                         a[1].into_ret()
                     } else {
                         0u32.into_ret()
@@ -589,7 +591,6 @@ mod runs_tests {
                     e.mem.set_u32(a[0] + 4, 0);
                     a[0].into_ret()
                 });
-                let array = e.mem.alloc(0x40);
                 for i in 0..0x10u32 {
                     e.mem.set_u32(array + 4 * i, case.word(0) ^ i);
                 }
@@ -801,7 +802,10 @@ mod runs_tests {
                 e.mem.set_u32(a[0] + 4, 0x2222);
                 Ret::default()
             });
-            e.register_double(0x0084_bcd0, |_, a| u32::from(a[0] % 2 == 0).into_ret());
+            // Only the low byte counts: 0x100 is not saved.
+            e.register_double(0x0084_bcd0, |_, a| {
+                (if a[0] % 2 == 0 { 0x100 } else { 0 }).into_ret()
+            });
             e.register_double(0x0084_5d00, |e, a| {
                 log(e, 0x5d00, a);
                 Ret::default()
@@ -1247,6 +1251,7 @@ mod unloaded_tests {
     fn fill_from_a_load_form_buffer() {
         Diff::new(entry!(0x0086_6570, unloaded::fn_00866570(Ptr<_>, u32)))
             .family(&misc::MISC)
+            .family(&engine_core::typed::leaf::LEAVES)
             .inputs(&[Input::Word])
             .setup(|e, case| {
                 size_helpers(e);
@@ -1270,11 +1275,13 @@ mod unloaded_tests {
                     Ret::default()
                 });
                 e.register_double(0x0085_3640, |e, a| e.mem.u32(a[0]).into_ret());
-                e.register_double(0x0084_e3a0, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
-                e.register_double(0x0072_6070, |_, _| 0x4444u32.into_ret());
                 let load = e.mem.alloc(0x40);
                 e.mem.set_u8(load + 0x1b, case.word(0) as u8);
-                e.mem.set_u32(load + 0x1c, 0x1234);
+                // The size (+0xc) and data (+4) words differ, so reading the wrong one shows.
+                let data = e.mem.alloc(0x10);
+                e.mem.write(data, &[0x5a, 0xa5, 0x33]);
+                e.mem.set_u32(load + 4, data);
+                e.mem.set_u32(load + 0xc, 3);
                 let this = e.mem.alloc(8);
                 vec![this, load]
             })
@@ -1715,25 +1722,29 @@ mod calendar_tests {
     fn season_of_the_month() {
         Diff::new(entry!(0x0086_7ca0, calendar::fn_00867ca0(Ptr<_>) -> i32))
             .family(&misc::MISC)
+            // Every month, 12 (outside 0..12) and -1 (a negative month).
             .inputs(&[Input::Of(&[
                 0,
                 1,
                 2,
+                3,
                 4,
                 5,
+                6,
                 7,
                 8,
+                9,
                 10,
                 11,
                 12,
-                0xff,
                 0xffff_ffff,
             ])])
             .setup(|e, case| {
                 calendar_world(e);
                 let this = calendar_with(e, [1999.0, 2.0, 20.0, 14.0, 100.0, 1.0]);
                 let month = e.mem.u32(this + 4);
-                e.mem.set_u32(month, case.word(0));
+                // The month global holds a float: 0xffff_ffff is -1.
+                e.mem.set_f32(month, case.word(0) as i32 as f32);
                 vec![this]
             })
             .run()
@@ -1747,12 +1758,13 @@ mod calendar_tests {
             calendar::calendar_get_month(Ptr<_>) -> i32
         ))
         .family(&misc::MISC)
-        .inputs(&[Input::Flag, Input::Word])
+        // 200 is outside a signed byte (-56): the month is a signed byte.
+        .inputs(&[Input::Flag, Input::Of(&[0, 4, 127, 128, 200, 300])])
         .setup(|e, case| {
             calendar_world(e);
             let this = calendar_with(e, [1999.0, 2.0, 20.0, 14.0, 100.0, 1.0]);
             let month = e.mem.u32(this + 4);
-            e.mem.set_u32(month, case.word(1));
+            e.mem.set_f32(month, case.word(1) as f32);
             if case.word(0) != 0 {
                 e.mem.set_u32(this + 4, 0);
             }
@@ -2061,15 +2073,27 @@ mod header_tests {
                 });
             }
             e.register_double(0x0055_d520, |_, _| 0x1111u32.into_ret());
-            e.register_double(0x004d_c200, move |_, _| 1i32.into_ret());
+            // 1/2 is below the 1.5 limit (a large screenshot), 2/1 above it (a small one).
+            let numerator = case.word(2);
+            e.register_double(0x004d_c200, move |_, _| numerator.into_ret());
             let denominator = if case.word(2) == 1 { 2i32 } else { 1i32 };
             e.register_double(0x004d_c1f0, move |_, _| denominator.into_ret());
             let no_shot = e.mem.alloc(4);
             e.mem.set_u8(no_shot, u32::from(case.word(1) != 0) as u8);
             e.register_double(0x0042_4940, move |_, _| no_shot.into_ret());
-            e.register_double(0x0087_8f60, |e, a| {
+            // The screenshot's pixel data: an object whose deleting destructor (slot 0) runs.
+            let pixels = e.mem.alloc(0x10);
+            let pixels_vtable = e.mem.alloc(0x10);
+            let pixels_destructor = e.mem.alloc(4);
+            e.mem.set_u32(pixels, pixels_vtable);
+            e.mem.set_u32(pixels_vtable, pixels_destructor);
+            e.register_double(pixels_destructor, |e, a| {
+                log(e, 0xdead, a);
+                Ret::default()
+            });
+            e.register_double(0x0087_8f60, move |e, a| {
                 log(e, 0x8f60, a);
-                0u32.into_ret()
+                pixels.into_ret()
             });
             let file = e.mem.alloc(8);
             vec![file]
@@ -2386,10 +2410,31 @@ mod initial_data_tests {
         Diff::new(entry!(0x0084_e730, initial_data::fn_0084e730(u32, u32, u32) -> u32))
             .family(&misc::MISC)
             .goes_by_address(&[0x0056_4900, 0x0046_9860, 0x0042_80f0])
-            .inputs(&[Input::Word, Input::Of(&[0x39, 0x40, 0x51]), Input::Word])
+            // Each bit alone and some together: 0x5000_0000 is 0x4000_0000 with 0x2000_0000.
+            .inputs(&[
+                Input::Word,
+                Input::Of(&[0x39, 0x40, 0x51]),
+                Input::Of(&[
+                    0,
+                    2,
+                    4,
+                    6,
+                    8,
+                    0x1000_0000,
+                    0x2000_0000,
+                    0x3000_0000,
+                    0x4000_0000,
+                    0x5000_0000,
+                    0x6000_0000,
+                    0x8000_0000,
+                ]),
+            ])
             .setup(|e, case| {
                 initial_world(e);
-                e.register_double(0x0056_4900, |_, a| u32::from(a[0] & 1 != 0).into_ret());
+                // The reference form types (0x3a to 0x40 and 0x69), as the real test does.
+                e.register_double(0x0056_4900, |_, a| {
+                    u32::from((0x3a..=0x40).contains(&a[0]) || a[0] == 0x69).into_ret()
+                });
                 e.register_double(0x0046_9860, |_, a| u32::from(a[1] > 0xfeff_ffff).into_ret());
                 e.register_double(0x0042_80f0, |e, a| {
                     u32::from(e.mem.u32(a[0]) & a[1] != 0).into_ret()
@@ -2444,6 +2489,7 @@ mod initial_data_tests {
             0x0084_6d20,
             0x0084_e3a0,
             0x0068_15c0,
+            0x0084_eaf0,
             0x0085_3500,
             0x0044_ddc0,
         ])
@@ -2477,6 +2523,7 @@ mod initial_data_tests {
             0x0084_6d20,
             0x0084_e3a0,
             0x0068_15c0,
+            0x0084_eaf0,
             0x0085_3500,
             0x0044_ddc0,
         ])
@@ -2506,7 +2553,13 @@ mod initial_data_tests {
                 -> u32
         ))
         .family(&misc::MISC)
-        .goes_by_address(&[0x0084_e3a0, 0x0084_6d20, 0x0085_3500, 0x0068_15c0])
+        .goes_by_address(&[
+            0x0084_e3a0,
+            0x0084_6d20,
+            0x0084_eaf0,
+            0x0085_3500,
+            0x0068_15c0,
+        ])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, case| {
             initial_world(e);
@@ -2536,7 +2589,7 @@ mod initial_data_tests {
             initial_data::fn_0084eac0(Ptr<_>) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .goes_by_address(&[0x0068_15c0])
+        .goes_by_address(&[0x0068_15c0, 0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2561,7 +2614,7 @@ mod initial_data_tests {
             initial_data::fn_0084eb20(Ptr<_>) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .goes_by_address(&[0x0068_15c0])
+        .goes_by_address(&[0x0068_15c0, 0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2586,7 +2639,7 @@ mod initial_data_tests {
             initial_data::fn_0084eb50(Ptr<_>) -> Ptr<_>
         ))
         .family(&misc::MISC)
-        .goes_by_address(&[0x0068_15c0])
+        .goes_by_address(&[0x0068_15c0, 0x0084_eaf0])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             e.map(LOG, 0x4000);
@@ -2775,6 +2828,7 @@ mod initial_data_big_tests {
         .family(&misc::MISC)
         .goes_by_address(&[
             0x0084_e3a0,
+            0x0084_eaf0,
             0x0085_3500,
             0x0085_3570,
             0x0044_ddc0,
@@ -2788,7 +2842,17 @@ mod initial_data_big_tests {
         ])
         .inputs(&[
             Input::Of(&[0x39, 0x40, 0x3a]),
-            Input::Of(&[0, 2, 4, 8, 0x4000_0000, 0x2000_0000, 0x1000_0000]),
+            Input::Of(&[
+                0,
+                2,
+                4,
+                6,
+                8,
+                0x1000_0000,
+                0x2000_0000,
+                0x4000_0000,
+                0x5000_0000,
+            ]),
             Input::Flag,
             Input::Flag,
         ])
@@ -2817,6 +2881,138 @@ mod initial_data_big_tests {
         .assert_same();
     }
 
+    /// What the load path's stand-ins answer in one scenario: whether the reference is the
+    /// player, which slots `00846190` fills, whether the cell is interior/loaded, whether the
+    /// parent cell is the same one, whether the reference persists, the reference's vtable slots
+    /// 0x1d0 and 0x100, and whether the form's id is a created one whose record has change flag
+    /// 4 clear (so the data handler places it).
+    #[derive(Clone, Copy)]
+    struct LoadCase {
+        player: bool,
+        write_cell: bool,
+        write_world: bool,
+        interior: bool,
+        parent_same: bool,
+        persists: bool,
+        loaded: bool,
+        slot_1d0: u32,
+        slot_100: u32,
+        created: bool,
+        place: bool,
+    }
+
+    /// The baseline: the player's reference, everything found, loaded and persistent.
+    const LOAD_BASE: LoadCase = LoadCase {
+        player: true,
+        write_cell: true,
+        write_world: true,
+        interior: true,
+        parent_same: true,
+        persists: true,
+        loaded: true,
+        slot_1d0: 0,
+        slot_100: 1,
+        created: false,
+        place: false,
+    };
+
+    /// One scenario per path of `LoadInitialData` (and of the created reference's loader).
+    const LOAD_CASES: [LoadCase; 12] = [
+        LOAD_BASE,
+        // A moved reference in an interior cell whose parent is another cell: it moves.
+        LoadCase {
+            player: false,
+            parent_same: false,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+        // The world path, the target cell loaded: the reference moves to the world.
+        LoadCase {
+            player: false,
+            interior: false,
+            parent_same: false,
+            persists: false,
+            slot_1d0: 1,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+        // The world path, the cell unloaded and the reference not persistent: warning and
+        // `0084f880`.
+        LoadCase {
+            player: false,
+            interior: false,
+            parent_same: false,
+            persists: false,
+            loaded: false,
+            slot_1d0: 1,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+        // No world (the cell slot is filled, but not the world): warning.
+        LoadCase {
+            player: false,
+            write_world: false,
+            interior: false,
+            slot_1d0: 0,
+            ..LOAD_BASE
+        },
+        // Slot 0x1d0 set and the cell loaded: slot 0x1c4 runs.
+        LoadCase {
+            player: false,
+            interior: false,
+            persists: false,
+            slot_1d0: 1,
+            slot_100: 1,
+            ..LOAD_BASE
+        },
+        // A created reference with change flag 4: it gets its location and its cell.
+        LoadCase {
+            created: true,
+            ..LOAD_BASE
+        },
+        // A created reference with no cell or world: warned about, deleted and dropped.
+        LoadCase {
+            created: true,
+            write_cell: false,
+            write_world: false,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+        // A created reference the data handler places.
+        LoadCase {
+            created: true,
+            place: true,
+            slot_1d0: 0,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+        // The same, with slot 0x100 set: its package locations are cancelled.
+        LoadCase {
+            created: true,
+            place: true,
+            slot_100: 1,
+            ..LOAD_BASE
+        },
+        // A moved reference (kind 6) with slot 0x100 set and 0x290 clear: its original location.
+        LoadCase {
+            player: false,
+            slot_100: 1,
+            ..LOAD_BASE
+        },
+        // The world path with no cell: the persistent reference moves to the world anyway.
+        LoadCase {
+            player: false,
+            write_cell: false,
+            interior: false,
+            parent_same: false,
+            persists: true,
+            loaded: false,
+            slot_1d0: 1,
+            slot_100: 0,
+            ..LOAD_BASE
+        },
+    ];
+
     /// The world the loaders run in: the globals, the data handler, a reference whose
     /// vtable answers every slot the load path asks, and stand-ins for every callee.
     fn load_world(e: &mut Engine, form: u32, cell_form: u32, world_form: u32) -> (u32, u32) {
@@ -2826,15 +3022,12 @@ mod initial_data_big_tests {
         e.map(0x011c_0000, 0x10000);
         e.map(0x011d_0000, 0x10000);
         e.map(LOG, 0x4000);
-        for kind in 0..64u32 {
-            e.mem.set_u8(
-                0x011a_2230 + 3 * kind,
-                (kind as u8).wrapping_mul(2).wrapping_add(1),
-            );
-            e.mem.set_u8(0x011a_2230 + 3 * kind + 1, kind as u8 & 1);
-            e.mem
-                .set_u8(0x011a_2230 + 3 * kind + 2, (kind >> 1) as u8 & 1);
-        }
+        // The exe's InitialDataTypeData for kinds 0 to 6 (cSize, bRefType, bCellType): 1 to 3
+        // are cells, 4 to 6 references.
+        let table: [u8; 21] = [
+            0, 0, 0, 8, 0, 1, 10, 0, 1, 4, 0, 1, 27, 1, 0, 31, 1, 0, 34, 1, 0,
+        ];
+        e.mem.write(0x011a_2230, &table);
         e.map(0x2000, 0x1000);
         e.mem.set_u32(0x2000 + 0xc, 0x2345);
         e.set_global(0x011d_df38, 0x2000);
@@ -2845,6 +3038,12 @@ mod initial_data_big_tests {
         let world = e.mem.alloc(0x20);
         e.mem.set_u32(cell + 0xc, cell_form);
         e.mem.set_u32(world + 0xc, world_form);
+        // The world's vtable: its name (slot 0x130) is read in the unloaded-cell warning.
+        let world_vtable = e.mem.alloc(0x200);
+        let world_name = e.mem.alloc(8);
+        e.register_double(0x0e00_0000 + 0x130, move |_, _| world_name.into_ret());
+        e.mem.set_u32(world_vtable + 0x130, 0x0e00_0000 + 0x130);
+        e.mem.set_u32(world, world_vtable);
         e.register_double(0x0084_6300, |e, a| {
             for i in 0..a[2].min(0x100) {
                 e.mem.set_u8(a[1] + i, 0x11 + i as u8);
@@ -2908,6 +3107,22 @@ mod initial_data_big_tests {
         e.register_double(0x0056_53d0, |_, _| 1u32.into_ret());
         e.register_double(0x0045_11e0, |_, _| 1u32.into_ret());
         e.register_double(0x0042_5fd0, |_, _| 1u32.into_ret());
+        e.register_double(0x0046_98a0, |e, a| {
+            log(e, 0x98a0, a);
+            Ret::default()
+        });
+        e.register_double(0x0044_0e30, |e, a| {
+            log(e, 0x0e30, a);
+            0x1234u32.into_ret()
+        });
+        e.register_double(0x0084_a9f0, |e, a| {
+            log(e, 0xa9f0, a);
+            Ret::default()
+        });
+        e.register_double(0x0070_37c0, |e, a| {
+            log(e, 0x37c0, a);
+            Ret::default()
+        });
         e.register_double(0x0084_a580, |e, a| {
             log(e, 0xa580, a);
             Ret::default()
@@ -2983,6 +3198,7 @@ mod initial_data_big_tests {
         .goes_by_address(&[
             0x0084_e3a0,
             0x0084_6d20,
+            0x0084_eaf0,
             0x0085_3500,
             0x0068_15c0,
             0x0055_9450,
@@ -2990,13 +3206,31 @@ mod initial_data_big_tests {
             0x0042_80f0,
             0x0056_4900,
             0x0046_9860,
+            0x0042_5fd0,
+            0x0056_53d0,
+            0x0045_11e0,
+            0x0048_39c0,
+            0x00ec_43fb,
         ])
         .inputs(&[
             Input::Of(&[0x39, 0x40, 0x3a]),
-            Input::Of(&[0, 2, 4, 8, 0x4000_0000, 0x2000_0000, 0x1000_0000]),
+            Input::Of(&[
+                0,
+                2,
+                4,
+                6,
+                8,
+                0x1000_0000,
+                0x2000_0000,
+                0x4000_0000,
+                0x5000_0000,
+            ]),
             Input::Flag,
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
         ])
+        .max_cases(700)
         .setup(|e, case| {
+            let scenario = LOAD_CASES[case.word(3) as usize];
             let form = object_with(
                 e,
                 &[
@@ -3013,7 +3247,56 @@ mod initial_data_big_tests {
                     (0x128, 0),
                 ],
             );
-            load_world(e, form, case.word(2), case.word(2));
+            let (cell, world) = load_world(e, form, case.word(2), case.word(2));
+            if !scenario.player {
+                e.set_global(0x011d_ea3c, 0x7000);
+            }
+            if scenario.created {
+                e.mem.set_u32(form + 0xc, 0xff00_0001);
+            }
+            e.register_double(0x0084_6190, move |e, a| {
+                if scenario.write_cell {
+                    e.mem.set_u32(a[1], cell);
+                }
+                if scenario.write_world {
+                    e.mem.set_u32(a[2], world);
+                }
+                log(e, 0x6190, a);
+                1u32.into_ret()
+            });
+            e.register_double(0x008d_6f30, move |_, _| {
+                if scenario.parent_same {
+                    cell
+                } else {
+                    cell.wrapping_add(0x20)
+                }
+                .into_ret()
+            });
+            e.register_double(0x0042_5fd0, move |_, _| {
+                u32::from(scenario.interior).into_ret()
+            });
+            e.register_double(0x0056_53d0, move |_, _| {
+                u32::from(scenario.persists).into_ret()
+            });
+            e.register_double(0x0045_11e0, move |_, _| {
+                u32::from(scenario.loaded).into_ret()
+            });
+            e.register_double(0x0f00_0000 + 0x1d0, move |_, _| {
+                scenario.slot_1d0.into_ret()
+            });
+            e.register_double(0x0f00_0000 + 0x100, move |_, _| {
+                scenario.slot_100.into_ret()
+            });
+            // Bit 2 of the record's created-reference flags byte (+0x2c): set means the
+            // reference keeps its location, clear means the data handler places it.
+            let fill = if scenario.place { 0x20 } else { 0x21 };
+            e.register_double(0x0086_4980, move |e, a| {
+                for i in 0..a[2].min(0x100) {
+                    e.mem.set_u8(a[1] + i, fill + i as u8);
+                }
+                log(e, 0x4980, a);
+                Ret::default()
+            });
             e.mem.set_u8(form + 4, case.word(0) as u8);
             let buffer = e.mem.alloc(0x80);
             vec![buffer, form, case.word(1)]
