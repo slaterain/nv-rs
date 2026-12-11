@@ -599,7 +599,7 @@ fn map_flags(w: &World, case: &Case) -> Vec<u32> {
 
 #[test]
 fn root_construct() {
-    Diff::new(entry!(0x005f_f890, idle_manager::root_construct(Ptr, Ptr) -> Ptr))
+    Diff::new(entry!(0x005f_f890, idle_manager::root_construct(u32, u32) -> u32))
         .in_world(|w, _| vec![w.root, w.path])
         .run()
         .assert_same();
@@ -609,7 +609,7 @@ fn root_construct() {
 fn add_root_filename_list() {
     Diff::new(entry!(
         0x005f_f950,
-        idle_manager::add_root_filename_list(Ptr, Ptr)
+        idle_manager::add_root_filename_list(u32, u32)
     ))
     .in_world(|w, _| vec![w.root, w.list])
     .run()
@@ -618,7 +618,7 @@ fn add_root_filename_list() {
 
 #[test]
 fn manager_construct() {
-    Diff::new(entry!(0x005f_faf0, idle_manager::manager_construct(Ptr) -> Ptr))
+    Diff::new(entry!(0x005f_faf0, idle_manager::manager_construct(u32) -> u32))
         .in_world(manager)
         .run()
         .assert_same();
@@ -626,7 +626,7 @@ fn manager_construct() {
 
 #[test]
 fn manager_destruct() {
-    Diff::new(entry!(0x005f_fb60, idle_manager::manager_destruct(Ptr)))
+    Diff::new(entry!(0x005f_fb60, idle_manager::manager_destruct(u32)))
         .in_world(manager)
         .run()
         .assert_same();
@@ -636,7 +636,7 @@ fn manager_destruct() {
 fn loaded_idles_destruct() {
     Diff::new(entry!(
         0x005f_fbd0,
-        idle_manager::loaded_idles_destruct(Ptr)
+        idle_manager::loaded_idles_destruct(u32)
     ))
     .in_world(|w, _| vec![w.manager + 0x18])
     .run()
@@ -645,7 +645,7 @@ fn loaded_idles_destruct() {
 
 #[test]
 fn add_loaded_idle() {
-    Diff::new(entry!(0x005f_fbf0, idle_manager::add_loaded_idle(Ptr, u32)))
+    Diff::new(entry!(0x005f_fbf0, idle_manager::add_loaded_idle(u32, u32)))
         .in_world(|w, case| vec![w.manager, if case.word(1) & 1 == 0 { 0 } else { w.vt }])
         .run()
         .assert_same();
@@ -653,7 +653,7 @@ fn add_loaded_idle() {
 
 #[test]
 fn init_loaded_idles() {
-    Diff::new(entry!(0x005f_fc20, idle_manager::init_loaded_idles(Ptr)))
+    Diff::new(entry!(0x005f_fc20, idle_manager::init_loaded_idles(u32)))
         .in_world(manager)
         .run()
         .assert_same();
@@ -661,7 +661,7 @@ fn init_loaded_idles() {
 
 #[test]
 fn release_all() {
-    Diff::new(entry!(0x005f_fd20, idle_manager::release_all(Ptr)))
+    Diff::new(entry!(0x005f_fd20, idle_manager::release_all(u32)))
         .in_world(manager)
         .run()
         .assert_same();
@@ -669,7 +669,7 @@ fn release_all() {
 
 #[test]
 fn root_delete() {
-    Diff::new(entry!(0x005f_ff90, idle_manager::root_delete(Ptr, u32) -> Ptr))
+    Diff::new(entry!(0x005f_ff90, idle_manager::root_delete(u32, u32) -> u32))
         .in_world(root_flags)
         .run()
         .assert_same();
@@ -677,7 +677,7 @@ fn root_delete() {
 
 #[test]
 fn root_destruct() {
-    Diff::new(entry!(0x005f_ffc0, idle_manager::root_destruct(Ptr)))
+    Diff::new(entry!(0x005f_ffc0, idle_manager::root_destruct(u32)))
         .in_world(|w, _| vec![w.root])
         .run()
         .assert_same();
@@ -685,7 +685,7 @@ fn root_destruct() {
 
 #[test]
 fn clear_root_forms() {
-    Diff::new(entry!(0x0060_0030, idle_manager::clear_root_forms(Ptr)))
+    Diff::new(entry!(0x0060_0030, idle_manager::clear_root_forms(u32)))
         .in_world(manager)
         .run()
         .assert_same();
@@ -695,7 +695,7 @@ fn clear_root_forms() {
 fn add_root_idle_array() {
     Diff::new(entry!(
         0x0060_0170,
-        idle_manager::add_root_idle_array(Ptr, Ptr, Ptr, u8) -> u32
+        idle_manager::add_root_idle_array(u32, u32, u32, u8) -> u32
     ))
     .in_world(|w, case| vec![w.manager, w.slashed, w.list, case.word(1) & 0x101])
     .run()
@@ -706,7 +706,7 @@ fn add_root_idle_array() {
 fn rebuild_root_filename_lists() {
     Diff::new(entry!(
         0x0060_03c0,
-        idle_manager::rebuild_root_filename_lists(Ptr)
+        idle_manager::rebuild_root_filename_lists(u32)
     ))
     .in_world(manager)
     .run()
@@ -717,7 +717,7 @@ fn rebuild_root_filename_lists() {
 fn add_root_idle_array_of_model() {
     Diff::new(entry!(
         0x0060_04f0,
-        idle_manager::add_root_idle_array_of_model(Ptr, Ptr) -> u32
+        idle_manager::add_root_idle_array_of_model(u32, u32) -> u32
     ))
     .in_world(manager_model)
     .run()
@@ -726,7 +726,7 @@ fn add_root_idle_array_of_model() {
 
 #[test]
 fn root_idle_array() {
-    Diff::new(entry!(0x0060_0560, idle_manager::root_idle_array(Ptr, Ptr) -> u32))
+    Diff::new(entry!(0x0060_0560, idle_manager::root_idle_array(u32, u32) -> u32))
         .in_world(manager_path)
         .run()
         .assert_same();
@@ -736,7 +736,7 @@ fn root_idle_array() {
 fn root_idle_array_of_model() {
     Diff::new(entry!(
         0x0060_05c0,
-        idle_manager::root_idle_array_of_model(Ptr, u32) -> u32
+        idle_manager::root_idle_array_of_model(u32, u32) -> u32
     ))
     .in_world(manager_model)
     .run()
@@ -745,7 +745,7 @@ fn root_idle_array_of_model() {
 
 #[test]
 fn loose_idle_array() {
-    Diff::new(entry!(0x0060_0630, idle_manager::loose_idle_array(Ptr, Ptr) -> u32))
+    Diff::new(entry!(0x0060_0630, idle_manager::loose_idle_array(u32, u32) -> u32))
         .in_world(manager_path)
         .run()
         .assert_same();
@@ -755,7 +755,7 @@ fn loose_idle_array() {
 fn loose_idle_array_of_model() {
     Diff::new(entry!(
         0x0060_0690,
-        idle_manager::loose_idle_array_of_model(Ptr, Ptr) -> u32
+        idle_manager::loose_idle_array_of_model(u32, u32) -> u32
     ))
     .in_world(manager_model)
     .run()
@@ -766,7 +766,7 @@ fn loose_idle_array_of_model() {
 fn root_filename_list() {
     Diff::new(entry!(
         0x0060_0700,
-        idle_manager::root_filename_list(Ptr, Ptr, u32) -> u32
+        idle_manager::root_filename_list(u32, u32, u32) -> u32
     ))
     .in_world(|w, case| vec![w.manager, w.slashed, case.word(1) % 12])
     .run()
@@ -775,7 +775,7 @@ fn root_filename_list() {
 
 #[test]
 fn idle_dir_name() {
-    Diff::new(entry!(0x0060_07f0, idle_manager::idle_dir_name(Ptr, Ptr)))
+    Diff::new(entry!(0x0060_07f0, idle_manager::idle_dir_name(u32, u32)))
         .in_world(|w, _| vec![w.path, w.manager])
         .run()
         .assert_same();
@@ -827,7 +827,7 @@ fn used_item_getters_read_their_statics() {
 
 #[test]
 fn idle_to_play() {
-    Diff::new(entry!(0x0060_0950, idle_manager::idle_to_play(Ptr, Ptr, u32) -> u32))
+    Diff::new(entry!(0x0060_0950, idle_manager::idle_to_play(u32, u32, u32) -> u32))
         .in_world(|w, case| vec![w.manager, w.actor, case.word(1)])
         .run()
         .assert_same();
@@ -837,7 +837,7 @@ fn idle_to_play() {
 fn root_map_construct() {
     Diff::new(entry!(
         0x0060_0ad0,
-        idle_manager::root_map_construct(Ptr, u32, u8) -> Ptr
+        idle_manager::root_map_construct(u32, u32, u8) -> u32
     ))
     .in_world(|w, case| vec![w.manager, 0x25, case.word(1) | 0x6b00])
     .run()
@@ -846,7 +846,7 @@ fn root_map_construct() {
 
 #[test]
 fn root_map_destruct() {
-    Diff::new(entry!(0x0060_0b00, idle_manager::root_map_destruct(Ptr)))
+    Diff::new(entry!(0x0060_0b00, idle_manager::root_map_destruct(u32)))
         .in_world(string_map)
         .run()
         .assert_same();
@@ -856,7 +856,7 @@ fn root_map_destruct() {
 fn loaded_idles_construct() {
     Diff::new(entry!(
         0x0060_0d10,
-        idle_manager::loaded_idles_construct(Ptr, u32, u32) -> Ptr
+        idle_manager::loaded_idles_construct(u32, u32, u32) -> u32
     ))
     .in_world(|w, case| vec![w.manager + 0x18, case.word(1), !case.word(1)])
     .run()
@@ -865,7 +865,7 @@ fn loaded_idles_construct() {
 
 #[test]
 fn root_map_delete() {
-    Diff::new(entry!(0x0060_0d40, idle_manager::root_map_delete(Ptr, u32) -> Ptr))
+    Diff::new(entry!(0x0060_0d40, idle_manager::root_map_delete(u32, u32) -> u32))
         .in_world(string_map_flags)
         .run()
         .assert_same();
@@ -873,7 +873,7 @@ fn root_map_delete() {
 
 #[test]
 fn string_map_destruct() {
-    Diff::new(entry!(0x0060_0d70, idle_manager::string_map_destruct(Ptr)))
+    Diff::new(entry!(0x0060_0d70, idle_manager::string_map_destruct(u32)))
         .in_world(string_map)
         .run()
         .assert_same();
@@ -883,7 +883,7 @@ fn string_map_destruct() {
 fn string_template_map_destruct() {
     Diff::new(entry!(
         0x0060_0d90,
-        idle_manager::string_template_map_destruct(Ptr)
+        idle_manager::string_template_map_destruct(u32)
     ))
     .in_world(string_map)
     .run()
@@ -892,7 +892,7 @@ fn string_template_map_destruct() {
 
 #[test]
 fn map_destruct() {
-    Diff::new(entry!(0x0060_0e50, idle_manager::map_destruct(Ptr)))
+    Diff::new(entry!(0x0060_0e50, idle_manager::map_destruct(u32)))
         .in_world(string_map)
         .run()
         .assert_same();
@@ -900,7 +900,7 @@ fn map_destruct() {
 
 #[test]
 fn map_base_destruct() {
-    Diff::new(entry!(0x0060_0eb0, idle_manager::map_base_destruct(Ptr)))
+    Diff::new(entry!(0x0060_0eb0, idle_manager::map_base_destruct(u32)))
         .in_world(empty_map)
         .run()
         .assert_same();
@@ -908,7 +908,7 @@ fn map_base_destruct() {
 
 #[test]
 fn map_base_delete() {
-    Diff::new(entry!(0x0060_0ee0, idle_manager::map_base_delete(Ptr, u32) -> Ptr))
+    Diff::new(entry!(0x0060_0ee0, idle_manager::map_base_delete(u32, u32) -> u32))
         .in_world(map_flags)
         .run()
         .assert_same();
@@ -916,7 +916,7 @@ fn map_base_delete() {
 
 #[test]
 fn map_delete() {
-    Diff::new(entry!(0x0060_0f10, idle_manager::map_delete(Ptr, u32) -> Ptr))
+    Diff::new(entry!(0x0060_0f10, idle_manager::map_delete(u32, u32) -> u32))
         .in_world(string_map_flags)
         .run()
         .assert_same();
@@ -926,7 +926,7 @@ fn map_delete() {
 fn string_template_map_delete() {
     Diff::new(entry!(
         0x0060_0f40,
-        idle_manager::string_template_map_delete(Ptr, u32) -> Ptr
+        idle_manager::string_template_map_delete(u32, u32) -> u32
     ))
     .in_world(string_map_flags)
     .run()

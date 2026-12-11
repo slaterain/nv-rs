@@ -482,7 +482,13 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0063_9b40, |e, a| ret(e.mem.u32(a[0] + 0x3c)));
     e.register(0x009e_32d0, |e, a| ret(e.mem.u32(a[0] + 0x38)));
-    e.register(0x0061_c330, |_, _| ret(0));
+    // The conversation data's clear: its three lists emptied (`00470470` on +8, +0 and +0x10).
+    e.register(0x0061_c330, |e, a| {
+        for offset in [8, 0, 0x10] {
+            e.call(0x0047_0470, &[a[0] + offset]);
+        }
+        ret(0)
+    });
     // The lists: a node's removal, the removal after a node, the append.
     e.register(0x0063_f7b0, |e, a| {
         pop_node(e, a[0]);

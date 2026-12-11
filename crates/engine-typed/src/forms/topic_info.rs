@@ -627,7 +627,12 @@ fn warn_with_description(e: &mut Engine, info: u32, id: u32, format: u32, size: 
         e.with_stack(8, |e, text| {
             let text = text.addr();
             e.call(STRING_CONSTRUCT, &args![text]);
-            typed_call!(FAMILY, 0x0061_e2b0, display_text(e, info, text, 1u8) ; words info, text, 1u32);
+            typed_call!(
+                FAMILY,
+                0x0061_e2b0,
+                display_text(e, info, text, 1u8);
+                words info, text, 1u32
+            );
             if topic != 0 && quest != 0 {
                 let topic_id = form_id(e, topic);
                 let topic_name = e.vcall(topic, SLOT_NAME, &[]).u32();

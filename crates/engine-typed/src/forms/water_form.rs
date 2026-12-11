@@ -16,14 +16,16 @@
 //! **Native.** `TESForm`'s functions, this unit's own and the leaves are typed calls, and so are
 //! the natives of other families this unit reaches (the animation family's `NiPointer` start, the
 //! extra data family's colour, the scene family's `NiPointer` assignment and frame word,
-//! dispatch's release, the AI family's `NiPointer` copy, the C runtime's `memcpy` and `memcmp`).
-//! What stays a call by address, as the translation makes it: the RTTI cast, the allocator, the
-//! files' chunk reads, size and byte-swap test (`00401660`, `00401680`), the word swap
-//! (`00401080`), the record writer's big-endian test (`00401500`), form flag 0x8's test
-//! (`004013e0`), the components' constructors, destructors, loads and saves, the attack damage's
-//! setter (`0047ff50`), the strings, the placeable water's functions, the effect item's getters,
-//! the log (which YUP and xNVSE may replace) and the one-byte component setter (`004f15a0`, which
-//! JIP LN may replace). Every virtual call is made through its slot.
+//! dispatch's release, the AI family's `NiPointer` copy, the C runtime's allocator, RTTI cast,
+//! `memcpy` and `memcmp`, the draw family's free). The one-line bodies `TESForm`'s functions do in
+//! place are done in place here too: a file's chunk size (`00401660`, +0x25C) and byte-swap byte
+//! (`00401680`, +0x299), the record writer's big-endian byte (`00401500`, `011c54ba`). What stays
+//! a call by address, as the translation makes it: the files' chunk reads, the word swap
+//! (`00401080`), form flag 0x8's test (`004013e0`), the components' constructors, destructors,
+//! loads and saves, the attack damage's setter (`0047ff50`), the strings, the placeable water's
+//! functions, the effect item's getters, the log (which YUP and xNVSE may replace) and the
+//! one-byte component setter (`004f15a0`, which JIP LN may replace). Every virtual call is made
+//! through its slot.
 //!
 //! Floats: the constructor's and `Load`'s defaults are moved as the exe moves them, through
 //! `FLD`/`FSTP`, which quiets a signalling NaN (`Load`'s 1.0 is an `FLD1`); the alpha
@@ -31,15 +33,11 @@
 //! `f32` the exe returns.
 
 use super::{tesform, FAMILY};
-use crate::{ai, animation, crt, dispatch, extra_data, scene};
+use crate::{ai, animation, crt, dispatch, draw_f, extra_data, scene};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-const OPERATOR_NEW: u32 = 0x0040_1000;
-const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// `__RTDynamicCast` (cdecl: object, vfptr offset, source type, target type, is-reference).
-const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 /// The casts' type descriptors: `TESForm`, `TESSound`, `SpellItem`, `TESWaterForm`.
 const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_TES_SOUND: u32 = 0x0118_32fc;
@@ -103,8 +101,8 @@ const FILE_NEXT_CHUNK: u32 = 0x0047_26f0;
 const FILE_GET_CHUNK_DATA: u32 = 0x0047_27f0;
 const FILE_GET_CHUNK_DATA_SIZED: u32 = 0x0047_2890;
 /// A file's current chunk size (`00401660`) and whether it swaps what it reads (`00401680`).
-const FILE_CHUNK_SIZE: u32 = 0x0040_1660;
-const FILE_SWAPS_BYTES: u32 = 0x0040_1680;
+const FILE_CHUNK_SIZE_AT: u32 = 0x25c;
+const FILE_SWAPPED_AT: u32 = 0x299;
 const FULL_NAME_LOAD: u32 = 0x0048_7050;
 const TEXTURE_LOAD_CHUNK: u32 = 0x0048_e3d0;
 /// `004037f0` (`ECX` a `BSStringT`, the text, a word): sets the string.
@@ -150,8 +148,8 @@ const TEXTURE_NAME_LENGTH: u32 = 0x0048_cee0;
 const STRING_TEXT_OR_EMPTY: u32 = 0x0040_8da0;
 /// `004048e0` (`ECX` a `BSStringT`): its length.
 const STRING_LENGTH: u32 = 0x0040_48e0;
-/// Whether the record writer swaps what it saves (`00401500`, `AL`).
-const SAVE_SWAPS_ENDIAN: u32 = 0x0040_1500;
+/// Whether the record writer swaps what it saves (`00401500`'s byte).
+const BIG_ENDIAN: u32 = 0x011c_54ba;
 /// The word swap (`00401080`, cdecl: the word's address, a byte the body never reads).
 const SWAP_WORD: u32 = 0x0040_1080;
 /// The attack damage's setter (`0047ff50`, `ECX` the component, a `u16`).
@@ -188,7 +186,12 @@ fn swap_word(e: &mut Engine, at: u32) {
 
 /// Whether `file` must swap what it reads (`00401680`).
 fn file_swaps(e: &mut Engine, file: u32) -> bool {
-    e.call(FILE_SWAPS_BYTES, &args![file]).bool()
+    e.mem.u8(at(file, FILE_SWAPPED_AT)) != 0
+}
+
+/// The file's current chunk size (`00401660`).
+fn chunk_size(e: &mut Engine, file: u32) -> u32 {
+    e.mem.u32(at(file, FILE_CHUNK_SIZE_AT))
 }
 
 /// `FLD dword [src]; FSTP dword [dst]`: a signalling NaN comes back quiet.
@@ -199,11 +202,11 @@ fn copy_float(e: &mut Engine, src: u32, dst: u32) {
 
 /// `other` cast from `TESForm` to `target`, or 0.
 fn cast(e: &mut Engine, other: u32, target: u32) -> u32 {
-    e.call(
-        RT_DYNAMIC_CAST,
-        &args![other, 0u32, TYPE_TES_FORM, target, 0u32],
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_43fb,
+        crt::rtti::rt_dyn_cast(e, other, 0u32, TYPE_TES_FORM, target, 0u32)
     )
-    .u32()
 }
 
 // Typed from 0057e9a0
@@ -287,7 +290,11 @@ pub fn construct(e: &mut Engine, this: u32) -> u32 {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x0057_ee10, destructor(e, this));
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE, &args![this]);
+        typed_call!(
+            draw_f::FAMILY,
+            0x0040_1030,
+            draw_f::memory::operator_delete(e, Ptr::new(this))
+        );
     }
     this
 }
@@ -358,7 +365,7 @@ fn swap_shader_data_for(e: &mut Engine, this: u32, file: u32) {
 /// A chunk read into a stack buffer of the current chunk's size, read with `limit` (0 for the
 /// whole chunk), then `f` on the buffer.
 fn with_chunk_buffer(e: &mut Engine, file: u32, limit: u32, f: impl FnOnce(&mut Engine, u32)) {
-    let size = e.call(FILE_CHUNK_SIZE, &args![file]).u32();
+    let size = chunk_size(e, file);
     e.with_stack(size, |e, buffer| {
         e.call(FILE_GET_CHUNK_DATA_SIZED, &args![file, buffer, limit]);
         f(e, buffer.addr());
@@ -408,7 +415,7 @@ pub fn load(e: &mut Engine, this: u32, file: u32) -> bool {
                 e.call(FULL_NAME_LOAD, &args![full_name, file]);
             }
             SIG_DATA => {
-                let size = e.call(FILE_CHUNK_SIZE, &args![file]).u32();
+                let size = chunk_size(e, file);
                 let expected =
                     typed_call!(FAMILY, 0x0048_6620, tesform::components_data_size(e, this));
                 if size == expected {
@@ -532,9 +539,9 @@ fn resolve_form(e: &mut Engine, this: u32, field: u32, target: u32, message: u32
 /// `TESWaterForm::InitItem` (Xbox PDB): unless form flag 0x8 is set, the form ids `Load` left
 /// resolved (the sound to a `TESSound`, the spell to a `SpellItem`, each weather form to a
 /// `TESWaterForm`, each only when set). With a spell whose effect list is not empty, its effects
-/// walked until both values are found: the first effect of code 0x36 whose setting has flag 4
-/// gives the radiation damage, and one of code 0x10 whose setting lacks it the health
-/// restoration (their magnitudes). Then form flag 0x8 set.
+/// walked until both values are set: each effect of code 0x36 whose setting has flag 4 stores its
+/// magnitude as the radiation damage (later ones overwrite), and each of code 0x10 without it the
+/// health restoration. Then form flag 0x8 set.
 pub fn init_item(e: &mut Engine, this: u32) {
     if e.call(FLAG_8_SET, &args![this]).bool() {
         return;
@@ -614,7 +621,7 @@ fn walk_effects(e: &mut Engine, this: u32, spell: u32) {
 
 /// Whether the record writer swaps what it saves (`00401500`).
 fn saves_big_endian(e: &mut Engine) -> bool {
-    e.call(SAVE_SWAPS_ENDIAN, &args![]).bool()
+    e.mem.u8(BIG_ENDIAN) != 0
 }
 
 // Typed from 0057fbf0
@@ -888,7 +895,12 @@ pub fn alpha_fraction(e: &mut Engine, this: u32) -> f32 {
 /// A new `BGSPlaceableWater`: a block of 0x50 bytes constructed (`004fc1b0`), or 0 when the
 /// allocation fails.
 fn new_placeable(e: &mut Engine) -> u32 {
-    let block = e.call(OPERATOR_NEW, &args![PLACEABLE_SIZE]).u32();
+    let block = typed_call!(
+        crt::FAMILY,
+        0x0040_1000,
+        crt::crt_a::operator_new(e, PLACEABLE_SIZE)
+    )
+    .addr();
     if block == 0 {
         return 0;
     }

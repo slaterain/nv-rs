@@ -117,7 +117,7 @@ fn word_slot(base: u32, offset: u32, index: u32) -> u32 {
 }
 
 /// Copies `path` into the 0x80-byte buffer and puts `"IdleAnims"` after its last backslash.
-fn idle_anims_key(e: &mut Engine, buffer: u32, path: Ptr) {
+fn idle_anims_key(e: &mut Engine, buffer: u32, path: u32) {
     e.call(STRING_COPY, &args![buffer, KEY_SIZE, path]);
     let separator = e.call(STRRCHR, &args![buffer, BACKSLASH]).u32();
     let room = KEY_SIZE
@@ -132,10 +132,9 @@ fn idle_anims_key(e: &mut Engine, buffer: u32, path: Ptr) {
 // Typed from 005ff890
 /// The `IDLE_ANIM_ROOT` constructor (`thiscall(path)`): both form arrays, the directory string
 /// set to `path`, the arrays' two setters with 1, the twelve file lists cleared. Answers `this`.
-pub fn root_construct(e: &mut Engine, this: Ptr, path: Ptr) -> Ptr {
-    let base = this.addr();
-    let loose = base.wrapping_add(ROOT_LOOSE_IDLE_ARRAY);
-    let dir = base.wrapping_add(ROOT_IDLE_DIR);
+pub fn root_construct(e: &mut Engine, this: u32, path: u32) -> u32 {
+    let loose = this.wrapping_add(ROOT_LOOSE_IDLE_ARRAY);
+    let dir = this.wrapping_add(ROOT_IDLE_DIR);
     e.call(FORM_ARRAY_CONSTRUCT, &args![this]);
     e.call(FORM_ARRAY_CONSTRUCT, &args![loose]);
     e.call(STRING_CONSTRUCT, &args![dir]);
@@ -147,7 +146,7 @@ pub fn root_construct(e: &mut Engine, this: Ptr, path: Ptr) -> Ptr {
     e.call(
         MEMSET,
         &args![
-            base.wrapping_add(ROOT_KF_FILE_LISTS),
+            this.wrapping_add(ROOT_KF_FILE_LISTS),
             0u32,
             ROOT_KF_FILE_LIST_BYTES
         ],
@@ -159,11 +158,10 @@ pub fn root_construct(e: &mut Engine, this: Ptr, path: Ptr) -> Ptr {
 /// `IDLE_ANIM_ROOT::AddRootFilenameList` (`thiscall(list)`): moves each file name of `list`
 /// (null: nothing) into the root's list for its weapon type (the left-hand names of type 4 go to
 /// type 0), making that list when the root has none; then deletes `list`.
-pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
-    if list.is_null() {
+pub fn add_root_filename_list(e: &mut Engine, this: u32, list: u32) {
+    if list == 0 {
         return;
     }
-    let base = this.addr();
     e.with_stack(4, |e, name| {
         e.with_stack(4, |e, movement| {
             e.with_stack(4, |e, weapon| {
@@ -206,7 +204,7 @@ pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
                             }
                         }
                         let weapon_type = e.mem.u32(weapon.addr());
-                        let slot = word_slot(base, ROOT_KF_FILE_LISTS, weapon_type);
+                        let slot = word_slot(this, ROOT_KF_FILE_LISTS, weapon_type);
                         if e.mem.u32(slot) == 0 {
                             let block = typed_call!(
                                 crt::FAMILY,
@@ -232,46 +230,45 @@ pub fn add_root_filename_list(e: &mut Engine, this: Ptr, list: Ptr) {
     typed_call!(
         scene::FAMILY,
         0x0047_02f0,
-        scene::containers::list_delete(e, list, 1)
+        scene::containers::list_delete(e, Ptr::new(list), 1)
     );
 }
 
 // Typed from 005ffaf0
 /// The `TESIdleManager` constructor (`thiscall`): the root map (0x25 buckets, copying its keys),
 /// the loaded idles (`0, 1`), `bInitialized` cleared. Answers `this`.
-pub fn manager_construct(e: &mut Engine, this: Ptr) -> Ptr {
+pub fn manager_construct(e: &mut Engine, this: u32) -> u32 {
     typed_call!(
         FAMILY,
         0x0060_0ad0,
         root_map_construct(e, this, MANAGER_MAP_SIZE, 1)
     );
-    let loaded = Ptr::new(this.addr().wrapping_add(MANAGER_LOADED_IDLE_ARRAY));
+    let loaded = this.wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
     typed_call!(FAMILY, 0x0060_0d10, loaded_idles_construct(e, loaded, 0, 1));
-    e.mem
-        .set_u8(this.addr().wrapping_add(MANAGER_INITIALIZED), 0);
+    e.mem.set_u8(this.wrapping_add(MANAGER_INITIALIZED), 0);
     this
 }
 
 // Typed from 005ffb60
 /// The `TESIdleManager` destructor body (`thiscall`): releases everything, then the loaded
 /// idles' and the root map's destructor bodies.
-pub fn manager_destruct(e: &mut Engine, this: Ptr) {
+pub fn manager_destruct(e: &mut Engine, this: u32) {
     typed_call!(FAMILY, 0x005f_fd20, release_all(e, this));
-    let loaded = Ptr::new(this.addr().wrapping_add(MANAGER_LOADED_IDLE_ARRAY));
+    let loaded = this.wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
     typed_call!(FAMILY, 0x005f_fbd0, loaded_idles_destruct(e, loaded));
     typed_call!(FAMILY, 0x0060_0b00, root_map_destruct(e, this));
 }
 
 // Typed from 005ffbd0
 /// The loaded idles' destructor (`thiscall`): hands `this` to `00600b90`.
-pub fn loaded_idles_destruct(e: &mut Engine, this: Ptr) {
+pub fn loaded_idles_destruct(e: &mut Engine, this: u32) {
     e.call(IDLE_ARRAY_DESTRUCT, &args![this]);
 }
 
 // Typed from 005ffbf0
 /// Adds a non-null `idle` to the loaded idles (`thiscall(idle)`; the add gets the argument's
 /// address).
-pub fn add_loaded_idle(e: &mut Engine, this: Ptr, idle: u32) {
+pub fn add_loaded_idle(e: &mut Engine, this: u32, idle: u32) {
     if idle == 0 {
         return;
     }
@@ -279,7 +276,7 @@ pub fn add_loaded_idle(e: &mut Engine, this: Ptr, idle: u32) {
         e.mem.set_u32(item.addr(), idle);
         e.call(
             IDLE_ARRAY_ADD,
-            &args![this.addr().wrapping_add(MANAGER_LOADED_IDLE_ARRAY), item],
+            &args![this.wrapping_add(MANAGER_LOADED_IDLE_ARRAY), item],
         );
     });
 }
@@ -319,8 +316,8 @@ fn loaded_idle(e: &mut Engine, array: u32, index: u32) -> u32 {
 /// Initialises the loaded idles (`thiscall`): a null idle, or one `004013e0` says yes to, is
 /// cleared, the others get their virtual `+0x88`; then each idle `InitParents` says yes to is
 /// cleared; then the array is compacted and `bInitialized` set. The count is read once.
-pub fn init_loaded_idles(e: &mut Engine, this: Ptr) {
-    let array = this.addr().wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
+pub fn init_loaded_idles(e: &mut Engine, this: u32) {
+    let array = this.wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
     let count = loaded_idle_count(e, array);
     let mut index = 0u32;
     while index < count {
@@ -341,8 +338,7 @@ pub fn init_loaded_idles(e: &mut Engine, this: Ptr) {
         index += 1;
     }
     e.call(IDLE_ARRAY_COMPACT, &args![array]);
-    e.mem
-        .set_u8(this.addr().wrapping_add(MANAGER_INITIALIZED), 1);
+    e.mem.set_u8(this.wrapping_add(MANAGER_INITIALIZED), 1);
 }
 
 /// Each form of a form array (count read once) deleted through its virtual `+0x10` with 1.
@@ -402,8 +398,9 @@ fn release_file_lists(e: &mut Engine, root: u32, clear: bool) {
 
 /// Walks the root map: `f(root, key)` for each entry with a root (the key and value cleared
 /// before each step).
-fn for_each_root(e: &mut Engine, this: Ptr, mut f: impl FnMut(&mut Engine, u32, u32)) {
-    let first = typed_call!(scene::FAMILY, 0x004b_9ba0, scene::maths::map_first(e, this));
+fn for_each_root(e: &mut Engine, this: u32, mut f: impl FnMut(&mut Engine, u32, u32)) {
+    let map = Ptr::new(this);
+    let first = typed_call!(scene::FAMILY, 0x004b_9ba0, scene::maths::map_first(e, map));
     e.with_stack(4, |e, position| {
         e.mem.set_u32(position.addr(), first);
         e.with_stack(4, |e, key| {
@@ -414,7 +411,7 @@ fn for_each_root(e: &mut Engine, this: Ptr, mut f: impl FnMut(&mut Engine, u32, 
                     typed_call!(
                         pathing::FAMILY,
                         0x006b_7f20,
-                        pathing::navmesh_info_map::map_step(e, this, position, key, value)
+                        pathing::navmesh_info_map::map_step(e, map, position, key, value)
                     );
                     let root = e.mem.u32(value.addr());
                     if root != 0 {
@@ -431,14 +428,14 @@ fn for_each_root(e: &mut Engine, this: Ptr, mut f: impl FnMut(&mut Engine, u32, 
 /// Releases everything the manager holds (`thiscall`): for each root, the forms of both its
 /// arrays, its file lists and the root itself; then the loaded idles, the array's removal of all
 /// and the map's `RemoveAll`.
-pub fn release_all(e: &mut Engine, this: Ptr) {
+pub fn release_all(e: &mut Engine, this: u32) {
     for_each_root(e, this, |e, root, _| {
         delete_forms(e, root);
         delete_forms(e, root.wrapping_add(ROOT_LOOSE_IDLE_ARRAY));
         release_file_lists(e, root, false);
-        typed_call!(FAMILY, 0x005f_ff90, root_delete(e, Ptr::new(root), 1));
+        typed_call!(FAMILY, 0x005f_ff90, root_delete(e, root, 1));
     });
-    let array = this.addr().wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
+    let array = this.wrapping_add(MANAGER_LOADED_IDLE_ARRAY);
     let count = loaded_idle_count(e, array);
     let mut index = 0u32;
     while index < count {
@@ -453,12 +450,12 @@ pub fn release_all(e: &mut Engine, this: Ptr) {
 }
 
 /// `operator delete(this)` when bit 0 of `flags` is set; answers `this`.
-fn delete_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+fn delete_if_flagged(e: &mut Engine, this: u32, flags: u32) -> u32 {
     if flags & 1 != 0 {
         typed_call!(
             draw_f::FAMILY,
             0x0040_1030,
-            draw_f::memory::operator_delete(e, this)
+            draw_f::memory::operator_delete(e, Ptr::new(this))
         );
     }
     this
@@ -466,7 +463,7 @@ fn delete_if_flagged(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 // Typed from 005fff90
 /// The `IDLE_ANIM_ROOT` scalar deleting destructor (`thiscall(flags)`).
-pub fn root_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn root_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x005f_ffc0, root_destruct(e, this));
     delete_if_flagged(e, this, flags)
 }
@@ -474,12 +471,11 @@ pub fn root_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Typed from 005fffc0
 /// The `IDLE_ANIM_ROOT` destructor body (`thiscall`): the directory string, the loose and the
 /// main form array.
-pub fn root_destruct(e: &mut Engine, this: Ptr) {
-    let base = this.addr();
-    e.call(STRING_DESTRUCT, &args![base.wrapping_add(ROOT_IDLE_DIR)]);
+pub fn root_destruct(e: &mut Engine, this: u32) {
+    e.call(STRING_DESTRUCT, &args![this.wrapping_add(ROOT_IDLE_DIR)]);
     e.call(
         FORM_ARRAY_DESTRUCT,
-        &args![base.wrapping_add(ROOT_LOOSE_IDLE_ARRAY)],
+        &args![this.wrapping_add(ROOT_LOOSE_IDLE_ARRAY)],
     );
     e.call(FORM_ARRAY_DESTRUCT, &args![this]);
 }
@@ -487,7 +483,7 @@ pub fn root_destruct(e: &mut Engine, this: Ptr) {
 // Typed from 00600030
 /// Deletes the forms of each root (`thiscall`, from the map's `ClearData`): its idle array's,
 /// the array cleared, then its loose array's, that array cleared.
-pub fn clear_root_forms(e: &mut Engine, this: Ptr) {
+pub fn clear_root_forms(e: &mut Engine, this: u32) {
     for_each_root(e, this, |e, root, _| {
         let loose = root.wrapping_add(ROOT_LOOSE_IDLE_ARRAY);
         delete_forms(e, root);
@@ -498,16 +494,17 @@ pub fn clear_root_forms(e: &mut Engine, this: Ptr) {
 }
 
 /// `new IDLE_ANIM_ROOT(path)`: null when the allocation fails.
-fn new_root(e: &mut Engine, path: Ptr) -> u32 {
+fn new_root(e: &mut Engine, path: u32) -> u32 {
     let block = typed_call!(
         crt::FAMILY,
         0x0040_1000,
         crt::crt_a::operator_new(e, ROOT_SIZE)
-    );
-    if block.is_null() {
+    )
+    .addr();
+    if block == 0 {
         0
     } else {
-        typed_call!(FAMILY, 0x005f_f890, root_construct(e, block, path)).addr()
+        typed_call!(FAMILY, 0x005f_f890, root_construct(e, block, path))
     }
 }
 
@@ -517,16 +514,16 @@ fn new_root(e: &mut Engine, path: Ptr) -> u32 {
 /// path, or a new one: from `list` copied by the `ModelLoader`, registered under the path's
 /// `IdleAnims` key; without a list, from the `ModelLoader`'s file list for the path (the building
 /// flag set around it), registered under the path.
-pub fn add_root_idle_array(e: &mut Engine, this: Ptr, path: Ptr, filenames: Ptr, force: u8) -> u32 {
+pub fn add_root_idle_array(e: &mut Engine, this: u32, path: u32, filenames: u32, force: u8) -> u32 {
     let building = e.global::<u8>(BUILDING_ROOT_FLAG);
-    if (building != 0 && force == 0) || path.is_null() || e.mem.i8(path.addr()) == 0 {
+    if (building != 0 && force == 0) || path == 0 || e.mem.i8(path) == 0 {
         return 0;
     }
     let found = typed_call!(FAMILY, 0x0060_0560, root_idle_array(e, this, path));
     if found != 0 {
         return found;
     }
-    if !filenames.is_null() {
+    if filenames != 0 {
         let buffer = e.mem.alloc(KEY_BLOCK);
         idle_anims_key(e, buffer, path);
         let array = new_root(e, path);
@@ -537,15 +534,11 @@ pub fn add_root_idle_array(e: &mut Engine, this: Ptr, path: Ptr, filenames: Ptr,
                 &args![loader, filenames, 0u32],
             )
             .u32();
-        typed_call!(
-            FAMILY,
-            0x005f_f950,
-            add_root_filename_list(e, Ptr::new(array), Ptr::new(list))
-        );
+        typed_call!(FAMILY, 0x005f_f950, add_root_filename_list(e, array, list));
         typed_call!(
             scene::FAMILY,
             0x0047_0200,
-            scene::string_maps::set_at(e, this, buffer, array)
+            scene::string_maps::set_at(e, Ptr::new(this), buffer, array)
         );
         e.mem.free(buffer);
         array
@@ -559,16 +552,12 @@ pub fn add_root_idle_array(e: &mut Engine, this: Ptr, path: Ptr, filenames: Ptr,
                 &args![loader, path, 1u32, 0u32, 0u32],
             )
             .u32();
-        typed_call!(
-            FAMILY,
-            0x005f_f950,
-            add_root_filename_list(e, Ptr::new(array), Ptr::new(list))
-        );
+        typed_call!(FAMILY, 0x005f_f950, add_root_filename_list(e, array, list));
         e.set_global::<u8>(BUILDING_ROOT_FLAG, 0);
         typed_call!(
             scene::FAMILY,
             0x0047_0200,
-            scene::string_maps::set_at(e, this, path.addr(), array)
+            scene::string_maps::set_at(e, Ptr::new(this), path, array)
         );
         array
     }
@@ -577,7 +566,7 @@ pub fn add_root_idle_array(e: &mut Engine, this: Ptr, path: Ptr, filenames: Ptr,
 // Typed from 006003c0
 /// `TESIdleManager::RebuildRootFilenameLists` (`thiscall`): for each root, its file lists
 /// emptied (each slot cleared), then the `ModelLoader`'s file list for its key added.
-pub fn rebuild_root_filename_lists(e: &mut Engine, this: Ptr) {
+pub fn rebuild_root_filename_lists(e: &mut Engine, this: u32) {
     for_each_root(e, this, |e, root, name| {
         release_file_lists(e, root, true);
         let loader = e.global::<u32>(MODEL_LOADER);
@@ -587,35 +576,31 @@ pub fn rebuild_root_filename_lists(e: &mut Engine, this: Ptr) {
                 &args![loader, name, 1u32, 0u32, 0u32],
             )
             .u32();
-        typed_call!(
-            FAMILY,
-            0x005f_f950,
-            add_root_filename_list(e, Ptr::new(root), Ptr::new(list))
-        );
+        typed_call!(FAMILY, 0x005f_f950, add_root_filename_list(e, root, list));
     });
 }
 
 // Typed from 006004f0
 /// `AddRootIdleArray` of a model (`thiscall(model)`): its idle directory into a stack buffer,
 /// then `AddRootIdleArray(directory, 0, 0)`; null without a model.
-pub fn add_root_idle_array_of_model(e: &mut Engine, this: Ptr, model: Ptr) -> u32 {
-    if model.is_null() {
+pub fn add_root_idle_array_of_model(e: &mut Engine, this: u32, model: u32) -> u32 {
+    if model == 0 {
         return 0;
     }
     e.with_stack(PATH_SIZE, |e, name| {
-        let path = Ptr::new(e.call(MODEL_GET_MODEL, &args![model]).u32());
-        typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name));
+        let path = e.call(MODEL_GET_MODEL, &args![model]).u32();
+        typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name.addr()));
         typed_call!(
             FAMILY,
             0x0060_0170,
-            add_root_idle_array(e, this, name, Ptr::NULL, 0)
+            add_root_idle_array(e, this, name.addr(), 0, 0)
         )
     })
 }
 
 /// The map lookup of a non-empty path: the value found, or null.
-fn lookup_root(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
-    if path.is_null() || e.mem.i8(path.addr()) == 0 {
+fn lookup_root(e: &mut Engine, this: u32, path: u32) -> u32 {
+    if path == 0 || e.mem.i8(path) == 0 {
         return 0;
     }
     e.with_stack(4, |e, value| {
@@ -623,7 +608,7 @@ fn lookup_root(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
         let found = typed_call!(
             dispatch::FAMILY,
             0x0085_3130,
-            dispatch::refs::map_lookup(e, this, path.addr(), Ptr::new(value.addr()))
+            dispatch::refs::map_lookup(e, Ptr::new(this), path, Ptr::new(value.addr()))
         );
         if found != 0 {
             e.mem.u32(value.addr())
@@ -636,28 +621,36 @@ fn lookup_root(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
 // Typed from 00600560
 /// `TESIdleManager::GetRootIdleArray` (`thiscall(path)`): the root registered for a non-empty
 /// path, else null.
-pub fn root_idle_array(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
+pub fn root_idle_array(e: &mut Engine, this: u32, path: u32) -> u32 {
     lookup_root(e, this, path)
 }
 
 // Typed from 006005c0
 /// `GetRootIdleArray` of a model (`thiscall(model)`): the root of its idle directory; null
 /// without a model.
-pub fn root_idle_array_of_model(e: &mut Engine, this: Ptr, model: u32) -> u32 {
+pub fn root_idle_array_of_model(e: &mut Engine, this: u32, model: u32) -> u32 {
     if model == 0 {
         return 0;
     }
     e.with_stack(MODEL_PATH_FRAME, |e, directory| {
-        let path = Ptr::new(e.call(MODEL_GET_MODEL, &args![model]).u32());
-        typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, directory));
-        typed_call!(FAMILY, 0x0060_0560, root_idle_array(e, this, directory))
+        let path = e.call(MODEL_GET_MODEL, &args![model]).u32();
+        typed_call!(
+            FAMILY,
+            0x0060_07f0,
+            idle_dir_name(e, path, directory.addr())
+        );
+        typed_call!(
+            FAMILY,
+            0x0060_0560,
+            root_idle_array(e, this, directory.addr())
+        )
     })
 }
 
 // Typed from 00600630
 /// `TESIdleManager::GetLooseIdleArray` (`thiscall(path)`): the loose array (+0x18) of the root
 /// registered for a non-empty path, else null.
-pub fn loose_idle_array(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
+pub fn loose_idle_array(e: &mut Engine, this: u32, path: u32) -> u32 {
     let root = lookup_root(e, this, path);
     if root == 0 {
         0
@@ -669,22 +662,22 @@ pub fn loose_idle_array(e: &mut Engine, this: Ptr, path: Ptr) -> u32 {
 // Typed from 00600690
 /// `GetLooseIdleArray` of a model (`thiscall(model)`): the loose array of its idle directory's
 /// root; null without a model.
-pub fn loose_idle_array_of_model(e: &mut Engine, this: Ptr, model: Ptr) -> u32 {
-    if model.is_null() {
+pub fn loose_idle_array_of_model(e: &mut Engine, this: u32, model: u32) -> u32 {
+    if model == 0 {
         return 0;
     }
     e.with_stack(PATH_SIZE, |e, name| {
-        let path = Ptr::new(e.call(MODEL_GET_MODEL, &args![model]).u32());
-        typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name));
-        typed_call!(FAMILY, 0x0060_0630, loose_idle_array(e, this, name))
+        let path = e.call(MODEL_GET_MODEL, &args![model]).u32();
+        typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name.addr()));
+        typed_call!(FAMILY, 0x0060_0630, loose_idle_array(e, this, name.addr()))
     })
 }
 
 // Typed from 00600700
 /// `TESIdleManager::GetRootFilenameList` (`thiscall(path, index)`): for a non-empty path, the
 /// `index`th file list of the root registered under its `IdleAnims` key; else null.
-pub fn root_filename_list(e: &mut Engine, this: Ptr, path: Ptr, index: u32) -> u32 {
-    if path.is_null() || e.mem.i8(path.addr()) == 0 {
+pub fn root_filename_list(e: &mut Engine, this: u32, path: u32, index: u32) -> u32 {
+    if path == 0 || e.mem.i8(path) == 0 {
         return 0;
     }
     let buffer = e.mem.alloc(KEY_BLOCK);
@@ -694,7 +687,7 @@ pub fn root_filename_list(e: &mut Engine, this: Ptr, path: Ptr, index: u32) -> u
     let found = typed_call!(
         dispatch::FAMILY,
         0x0085_3130,
-        dispatch::refs::map_lookup(e, this, buffer, Ptr::new(entry_cell))
+        dispatch::refs::map_lookup(e, Ptr::new(this), buffer, Ptr::new(entry_cell))
     );
     let entry = e.mem.u32(entry_cell);
     let result = if found != 0 && entry != 0 {
@@ -711,9 +704,9 @@ pub fn root_filename_list(e: &mut Engine, this: Ptr, path: Ptr, index: u32) -> u
 /// `TESIdleManager::GetIdleDirName` (cdecl(model path, out)): `out` emptied; for a non-empty
 /// path, its copy cut after its `IdleAnims` part, or else after its last backslash with
 /// `IdleAnims` appended (nothing without one), copied into `out`.
-pub fn idle_dir_name(e: &mut Engine, model: Ptr, out: Ptr) {
-    e.mem.set_u8(out.addr(), 0);
-    if model.is_null() || e.mem.i8(model.addr()) == 0 {
+pub fn idle_dir_name(e: &mut Engine, model: u32, out: u32) {
+    e.mem.set_u8(out, 0);
+    if model == 0 || e.mem.i8(model) == 0 {
         return;
     }
     e.with_stack(PATH_SIZE, |e, copy| {
@@ -779,14 +772,14 @@ pub fn set_used_item_activate(e: &mut Engine, activate: u8) {
 /// its model's idle directory's root asked in turn (`005ff2e0(actor, word, process + 0x134)`, the
 /// process part null with no process) until one answers; an answer `005ff1d0` says yes to but
 /// `CheckIdleFile` says no to becomes null.
-pub fn idle_to_play(e: &mut Engine, this: Ptr, actor: Ptr, word: u32) -> u32 {
+pub fn idle_to_play(e: &mut Engine, this: u32, actor: u32, word: u32) -> u32 {
     let mut result = 0u32;
-    if !actor.is_null() {
+    if actor != 0 {
         e.with_stack(PATH_SIZE, |e, name| {
-            let path = Ptr::new(e.call(REFERENCE_GET_MODEL, &args![actor]).u32());
-            typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name));
-            let process = e.vcall(actor.addr(), SLOT_PROCESS, &args![]).u32();
-            let root = typed_call!(FAMILY, 0x0060_0560, root_idle_array(e, this, name));
+            let path = e.call(REFERENCE_GET_MODEL, &args![actor]).u32();
+            typed_call!(FAMILY, 0x0060_07f0, idle_dir_name(e, path, name.addr()));
+            let process = e.vcall(actor, SLOT_PROCESS, &args![]).u32();
+            let root = typed_call!(FAMILY, 0x0060_0560, root_idle_array(e, this, name.addr()));
             if root != 0 {
                 let count = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, root));
                 let mut index = 0u32;
@@ -825,51 +818,50 @@ pub fn idle_to_play(e: &mut Engine, this: Ptr, actor: Ptr, word: u32) -> u32 {
 
 // Typed from 00600ad0
 /// The root map's constructor (`thiscall(size, copy)`): the string map's, then its vtable.
-pub fn root_map_construct(e: &mut Engine, this: Ptr, size: u32, copy: u8) -> Ptr {
+pub fn root_map_construct(e: &mut Engine, this: u32, size: u32, copy: u8) -> u32 {
     e.call(STRING_MAP_CONSTRUCT, &args![this, size, u32::from(copy)]);
-    e.mem.set_u32(this.addr(), ROOT_MAP_VTABLE);
+    e.mem.set_u32(this, ROOT_MAP_VTABLE);
     this
 }
 
 // Typed from 00600b00
 /// The root map's destructor body (`thiscall`): its vtable, then the string template map's.
-pub fn root_map_destruct(e: &mut Engine, this: Ptr) {
-    e.mem.set_u32(this.addr(), ROOT_MAP_VTABLE);
+pub fn root_map_destruct(e: &mut Engine, this: u32) {
+    e.mem.set_u32(this, ROOT_MAP_VTABLE);
     typed_call!(FAMILY, 0x0060_0d70, string_map_destruct(e, this));
 }
 
 // Typed from 00600d10
 /// The loaded idles' constructor (`thiscall(max size, grow by)`): the `NiTArray` one, then its
 /// vtable.
-pub fn loaded_idles_construct(e: &mut Engine, this: Ptr, max_size: u32, grow_by: u32) -> Ptr {
+pub fn loaded_idles_construct(e: &mut Engine, this: u32, max_size: u32, grow_by: u32) -> u32 {
     e.call(IDLE_FORM_ARRAY_CONSTRUCT, &args![this, max_size, grow_by]);
-    e.mem.set_u32(this.addr(), IDLE_FORM_PRIMITIVE_ARRAY_VTABLE);
+    e.mem.set_u32(this, IDLE_FORM_PRIMITIVE_ARRAY_VTABLE);
     this
 }
 
 // Typed from 00600d40
 /// The root map's scalar deleting destructor (`thiscall(flags)`).
-pub fn root_map_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn root_map_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x0060_0b00, root_map_destruct(e, this));
     delete_if_flagged(e, this, flags)
 }
 
 // Typed from 00600d70
 /// The string map's destructor body (`thiscall`): the string template map's.
-pub fn string_map_destruct(e: &mut Engine, this: Ptr) {
+pub fn string_map_destruct(e: &mut Engine, this: u32) {
     typed_call!(FAMILY, 0x0060_0d90, string_template_map_destruct(e, this));
 }
 
 // Typed from 00600d90
 /// The string template map's destructor body (`thiscall`): its vtable; when it copies its keys,
 /// each key of each bucket's chain freed; then the `NiTMap` one.
-pub fn string_template_map_destruct(e: &mut Engine, this: Ptr) {
-    let base = this.addr();
-    e.mem.set_u32(base, STRING_TEMPLATE_MAP_VTABLE);
-    if e.mem.u8(base.wrapping_add(MAP_COPIES_KEYS)) != 0 {
+pub fn string_template_map_destruct(e: &mut Engine, this: u32) {
+    e.mem.set_u32(this, STRING_TEMPLATE_MAP_VTABLE);
+    if e.mem.u8(this.wrapping_add(MAP_COPIES_KEYS)) != 0 {
         let mut bucket = 0u32;
-        while bucket < e.mem.u32(base.wrapping_add(MAP_BUCKETS)) {
-            let table = e.mem.u32(base.wrapping_add(MAP_TABLE));
+        while bucket < e.mem.u32(this.wrapping_add(MAP_BUCKETS)) {
+            let table = e.mem.u32(this.wrapping_add(MAP_TABLE));
             let mut item = e.mem.u32(word_slot(table, 0, bucket));
             while item != 0 {
                 let current = item;
@@ -885,38 +877,38 @@ pub fn string_template_map_destruct(e: &mut Engine, this: Ptr) {
 
 // Typed from 00600e50
 /// The `NiTMap` destructor body (`thiscall`): its vtable, `RemoveAll`, then the `NiTMapBase` one.
-pub fn map_destruct(e: &mut Engine, this: Ptr) {
-    e.mem.set_u32(this.addr(), NI_T_MAP_VTABLE);
+pub fn map_destruct(e: &mut Engine, this: u32) {
+    e.mem.set_u32(this, NI_T_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
     typed_call!(FAMILY, 0x0060_0eb0, map_base_destruct(e, this));
 }
 
 // Typed from 00600eb0
 /// The `NiTMapBase` destructor body (`thiscall`): its vtable, `RemoveAll`, the bucket table freed.
-pub fn map_base_destruct(e: &mut Engine, this: Ptr) {
-    e.mem.set_u32(this.addr(), NI_T_MAP_BASE_VTABLE);
+pub fn map_base_destruct(e: &mut Engine, this: u32) {
+    e.mem.set_u32(this, NI_T_MAP_BASE_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    let table = e.mem.u32(this.addr().wrapping_add(MAP_TABLE));
+    let table = e.mem.u32(this.wrapping_add(MAP_TABLE));
     e.call(MAP_FREE, &args![table]);
 }
 
 // Typed from 00600ee0
 /// The `NiTMapBase` scalar deleting destructor (`thiscall(flags)`).
-pub fn map_base_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn map_base_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x0060_0eb0, map_base_destruct(e, this));
     delete_if_flagged(e, this, flags)
 }
 
 // Typed from 00600f10
 /// The `NiTMap` scalar deleting destructor (`thiscall(flags)`).
-pub fn map_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn map_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x0060_0e50, map_destruct(e, this));
     delete_if_flagged(e, this, flags)
 }
 
 // Typed from 00600f40
 /// The string template map's scalar deleting destructor (`thiscall(flags)`).
-pub fn string_template_map_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn string_template_map_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
     typed_call!(FAMILY, 0x0060_0d90, string_template_map_destruct(e, this));
     delete_if_flagged(e, this, flags)
 }
