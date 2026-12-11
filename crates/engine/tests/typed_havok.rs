@@ -20502,6 +20502,35 @@ fn hf_allocator(e: &mut Engine) {
     e.register_double(WHEEL_TLS_GET_VALUE, move |_, _| ret(router));
 }
 
+/// The vtable `bhkTriSampledHeightFieldBvTreeShape`'s constructor installs.
+const HF_SHAPE_VTABLE: u32 = 0x0104_dac4;
+
+/// What `bhkTriSampledHeightFieldBvTreeShape::Init` runs besides the allocator: the height
+/// field, collection and tree constructors, the float-to-int, the reference releases and the
+/// shape vtable's slots `0x8C` and `0xBC` it calls.
+fn hf_init_doubles(e: &mut Engine) {
+    hf_allocator(e);
+    e.map(0x0101_1000, 0x7000);
+    e.map(0x0104_d000, 0x1000);
+    e.set_global(HF_ONE_DOUBLE, 1.0f64);
+    e.set_global(HF_COLLECTION_FLOAT, 0.5f32.to_bits());
+    e.register_double(HF_HK_HEIGHT_FIELD_CONSTRUCT, |e, a| {
+        e.mem.set_u32(a[0] + 0x14, 9);
+        ret(a[0])
+    });
+    e.register_double(HF_HK_COLLECTION_CONSTRUCT, |_, a| ret(a[0]));
+    e.register_double(HF_HK_TREE_CONSTRUCT, |_, a| ret(a[0]));
+    e.register_double(HF_FLOAT_TO_INT, |_, a| {
+        let value = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        ret(value as i32 as u32)
+    });
+    e.register_double(HF_REMOVE_REFERENCE, |_, _| Ret::default());
+    e.register_double(HF_SLOT_8C, |_, _| Ret::default());
+    e.register_double(HF_SLOT_BC, |_, _| Ret::default());
+    e.mem.set_u32(HF_SHAPE_VTABLE + 0x8c, HF_SLOT_8C);
+    e.mem.set_u32(HF_SHAPE_VTABLE + 0xbc, HF_SLOT_BC);
+}
+
 #[test]
 fn havok_hf_destructor() {
     Diff::new(entry!(0x00ca_ff80, height_field_bv_tree::destructor(Ptr)))
@@ -23689,12 +23718,14 @@ fn havok_env_cell_mopp_tri_sampled_shape_construct() {
     .max_cases(20)
     .setup(|e, c| {
         mopp_world(e);
-        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        hf_init_doubles(e);
+        let this = block(e, 0x20, &[0; 8]);
+        let cinfo = e.mem.alloc(0x60);
+        e.mem.set_u32(cinfo + 0x40, c.word(0));
         e.mem.set_u32(0x0126_834c, 7);
         e.mem.set_u32(0x0126_82cc, 1);
         e.register(0x0056_e6f0, |_, _| Ret::default());
-        e.register(0x00cb_0820, |_, _| Ret::default());
-        vec![this, c.word(0)]
+        vec![this, cinfo]
     })
     .run()
     .assert_same();
