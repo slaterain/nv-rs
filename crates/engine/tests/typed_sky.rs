@@ -13,7 +13,7 @@ use engine_typed::scene::SCENE;
 use engine_typed::sky::layout::Precipitation;
 use engine_typed::sky::{
     atmosphere, clouds, moon, precipitation as sky_precipitation, run_006368f0, run_00639ce0,
-    run_0063fb70, runs, skyobject, skytexturemanager, stars, SKY,
+    run_0063fb70, runs, skyobject, skytexturemanager, stars, sun as sky_sun, SKY,
 };
 
 const NODE_DESTRUCT: u32 = 0x0047_02f0;
@@ -1847,6 +1847,12 @@ fn moon_update_moves_and_shows_the_parts() {
 // Atmosphere (0063_3160 to 0063_3c60).
 
 const SKY_QUAD_FLAG: u32 = 0x011f_941e;
+const FOG_COLOR_A: u32 = 0x011f_f8e0;
+const FOG_COLOR_B: u32 = 0x011f_f8f0;
+const FOG_COLOR_C: u32 = 0x011f_f900;
+const COLOR_SCALE_NUMERATOR: u32 = 0x011f_9190;
+const COLOR_SCALE_DENOMINATOR: u32 = 0x0104_ebc0;
+const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
 
 #[test]
 fn atmosphere_fog_setters_store_their_words() {
@@ -2039,6 +2045,188 @@ fn atmosphere_initialize_makes_the_quad_and_sets_the_fog() {
         e.mem.set_u32(0x0000_0b00, 0x0000_7204);
 
         vec![this, root, 0x5555]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn atmosphere_update_sets_the_fog_and_the_camera() {
+    Diff::new(entry!(
+        0x0063_35d0,
+        atmosphere::atmosphere_update(Ptr, u32, f32)
+    ))
+    .translation_calls_plainly(&[0x0063_3bf0, 0x0063_3c40, 0x0063_3c20, 0x0063_3c60])
+    .goes_by_address(&[
+        0x00b5_5520,
+        0x0047_6c90,
+        0x0092_3000,
+        0x006a_b360,
+        0x0041_4430,
+        0x0063_3b40,
+        0x0063_3bf0,
+        0x0063_3c40,
+        0x0063_3c20,
+        0x0063_3c60,
+        0x00a6_faf0,
+        0x0045_c670,
+        0x0055_8310,
+        0x0045_bb80,
+        0x008d_6f30,
+        0x0045_bbe0,
+        0x005a_8080,
+        0x0055_9450,
+        0x0066_29f0,
+    ])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::F32])
+    .setup(|e, case| {
+        let scenario = case.word(0);
+        quiet_all(
+            e,
+            &[
+                0x00b5_5520,
+                0x00b5_5540,
+                0x008d_0600,
+                0x0047_6c90,
+                0x0092_3000,
+                0x006a_b360,
+                0x0041_4430,
+                0x0063_3b40,
+                0x0049_ed90,
+                0x005b_f9a0,
+                0x005b_fbd0,
+                0x00a6_faf0,
+                0x0045_c670,
+                0x0055_8310,
+                0x0045_bb80,
+                0x008d_6f30,
+                0x0045_bbe0,
+                0x005a_8080,
+                0x0062_4700,
+                0x0050_d100,
+                0x009c_1a50,
+                0x005a_8080,
+                0x004e_45e0,
+                0x009a_5480,
+                0x0057_b0a0,
+                0x0050_7700,
+            ],
+        );
+        e.register(0x0045_bbe0, |_, a| (a[0] + 0xdc).into_ret());
+        for (address, size) in [
+            (SKY_QUAD_FLAG, 1u32),
+            (FOG_COLOR_A, 16),
+            (FOG_COLOR_B, 16),
+            (FOG_COLOR_C, 16),
+            (COLOR_SCALE_NUMERATOR, 4),
+            (COLOR_SCALE_DENOMINATOR, 8),
+            (PLAYER_CHARACTER, 4),
+        ] {
+            e.map(address, size);
+        }
+        e.set_global(SKY_QUAD_FLAG, if scenario == 4 { 1u8 } else { 0 });
+        e.set_global(COLOR_SCALE_NUMERATOR, 3.0f32);
+        e.set_global(COLOR_SCALE_DENOMINATOR, 2.0f64);
+        e.register(0x0041_4430, |e, a| {
+            for word in 0..4u32 {
+                e.mem.set_u32(a[0] + 4 * word, a[1 + word as usize]);
+            }
+            a[0].into_ret()
+        });
+        e.register(0x0063_3b40, |e, a| {
+            let factor = f32::from_bits(a[2]);
+            for word in 0..3u32 {
+                let value = e.mem.f32(a[0] + 4 * word) * factor;
+                e.mem.set_f32(a[1] + 4 * word, value);
+            }
+            a[1].into_ret()
+        });
+        let player = if scenario == 4 { 0x0000_9000 } else { 0 };
+        e.set_global(PLAYER_CHARACTER, player);
+        e.register_double(0x008d_6f30, move |_, _| {
+            if player != 0 {
+                0x0000_9100u32.into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
+        e.register(0x0045_c670, |_, _| 0x0000_9200u32.into_ret());
+        e.register(0x0055_8310, |_, _| 0x0000_9300u32.into_ret());
+        e.map(0x0000_9304, 4);
+        e.mem.set_f32(0x0000_9304, 1000.0);
+        e.register(0x0045_bb80, |_, _| 0x0000_9304u32.into_ret());
+        e.register_double(0x0057_b0a0, move |_, _| Ret {
+            st0: if scenario == 4 { 2000.0 } else { 0.0 },
+            ..Ret::default()
+        });
+        let sky = e.mem.alloc(0x138);
+        e.mem.set_u32(
+            sky + 0xf8,
+            match scenario {
+                2 | 3 => 1,
+                _ => 3,
+            },
+        );
+        for (i, offset) in [0x3cu32, 0x48, 0x90, 0x9c].into_iter().enumerate() {
+            for word in 0..3u32 {
+                e.mem
+                    .set_f32(sky + offset + 4 * word, (i * 10) as f32 + word as f32);
+            }
+        }
+        for (i, value) in [100.0f32, 200.0, 300.0, 400.0].into_iter().enumerate() {
+            e.mem.set_f32(sky + 0xd4 + 4 * i as u32, value);
+        }
+        e.mem.set_f32(sky + 0xe4, 7.5);
+        e.mem.set_f32(sky + 0xe8, 2.0);
+        e.mem.set_u32(sky + 0xb4, 0x3f80_0000);
+        e.register(0x0047_6c90, |e, a| e.mem.u32(a[0] + 0xf8).into_ret());
+        for (address, offset) in [
+            (0x0062_4700, 0x48u32),
+            (0x0050_d100, 0x9c),
+            (0x009c_1a50, 0x90),
+            (0x005a_8080, 0x3c),
+            (0x0092_3000, 0xd4),
+            (0x006a_b360, 0xb4),
+        ] {
+            e.register_double(address, move |_, a| (a[0] + offset).into_ret());
+        }
+        e.register(0x004e_45e0, |e, a| Ret {
+            st0: f64::from(e.mem.f32(a[0] + 0xe8)),
+            ..Ret::default()
+        });
+        e.register(0x009a_5480, |e, a| Ret {
+            st0: f64::from(e.mem.f32(a[0] + 0xe4)),
+            ..Ret::default()
+        });
+        // The camera holder: its slot +0x100 answers the far plane, its +0xac the camera,
+        // whose frustum at +0xdc has seven words.
+        let holder_vtable = e.mem.alloc(0x108);
+        e.mem.set_u32(holder_vtable + 0x100, 0x0000_7b00);
+        e.register(0x0000_7b00, |_, _| Ret {
+            st0: 8000.0,
+            ..Ret::default()
+        });
+        let camera = e.mem.alloc(0x100);
+        e.map(0x0000_9200, 4);
+        e.mem.set_u32(0x0000_9200, holder_vtable);
+        let holder = 0x0000_9200;
+        e.mem.set_u32(holder + 0xac, camera);
+        let _ = holder;
+        for word in 0..7u32 {
+            e.mem
+                .set_f32(camera + 0xdc + 4 * word, word as f32 * 1000.0);
+        }
+        let this = e.mem.alloc(0x1c);
+        let fog = e.mem.alloc(0x64);
+        e.mem
+            .set_u32(this + 8, if scenario == 3 { 0 } else { 0x0000_9400 });
+        e.mem
+            .set_u32(this + 0xc, if scenario == 1 { 0 } else { fog });
+        e.mem
+            .set_u8(this + 0x18, u8::from(matches!(scenario, 2 | 4)));
+        let mut words = vec![this, sky];
+        words.extend(case.words().into_iter().skip(1));
+        words
     })
     .run()
     .assert_same();
@@ -2544,4 +2732,404 @@ fn precipitation_float_and_word_getters() {
         })
         .run()
         .assert_same();
+}
+
+const ACCUMULATOR_CONSTRUCT: u32 = 0x00b6_60d0;
+const PICK_DESTRUCT: u32 = 0x00e9_8fa0;
+const ACCUMULATOR_FLOAT: u32 = 0x0050_8050;
+const SUN_SOURCE_FILE_NAME: u32 = 0x0104_f2ac;
+
+#[test]
+fn sun_constructor() {
+    Diff::new(entry!(0x0064_04f0, sky_sun::sun_construct(Ptr) -> Ptr))
+        .family(&SKY)
+        .goes_by_address(&[0x00aa_13e0, 0x0063_3c90, 0x0066_b0d0])
+        .setup(|e, _| {
+            quiet_all(e, &[0x0063_3c90, 0x0066_b0d0]);
+            e.register(0x00aa_13e0, |_, _| 0x0060_0000u32.into_ret());
+            e.register(ACCUMULATOR_CONSTRUCT, |_, _| 0x0060_1000u32.into_ret());
+            let this = e.mem.alloc(0x2c);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sun_destructor_and_scalar_deleting_destructor() {
+    Diff::new(entry!(0x0064_06a0, sky_sun::sun_destructor(Ptr)))
+        .family(&SKY)
+        .family(&SCENE)
+        .family(&DISPATCH)
+        .family(&DRAW_F)
+        .translation_calls_plainly(&[0x0064_07e0])
+        .setup(|e, _| {
+            let this = e.mem.alloc(0x2c);
+            e.mem.set_u32(this + 0x18, 0);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0064_0670,
+        sky_sun::sun_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .family(&SCENE)
+    .family(&DISPATCH)
+    .family(&DRAW_F)
+    .translation_calls_plainly(&[0x0064_06a0, 0x0064_07e0])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x2c);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pick_deleting_destructor_frees_on_bit_0() {
+    Diff::new(entry!(
+        0x0064_07e0,
+        sky_sun::pick_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .family(&DRAW_F)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(PICK_DESTRUCT, |_, _| Ret::default());
+        let this = e.mem.alloc(0x34);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sun_sky_flag_4() {
+    Diff::new(entry!(0x0064_2680, sky_sun::sky_flag_4(u32) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let sky = e.mem.alloc(0x138);
+            e.mem.set_u32(sky + 0x118, case.word(0));
+            vec![sky]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn sun_accumulator_float() {
+    Diff::new(entry!(0x0064_27c0, sky_sun::accumulator_float(Ptr) -> f32))
+        .family(&SKY)
+        .goes_by_address(&[0x0055_9450, 0x0040_4eb0, 0x0040_4ee0])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            quiet_all(e, &[0x0040_4eb0, 0x0040_4ee0]);
+            e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(ACCUMULATOR_FLOAT, |_, _| Ret {
+                st0: 1.25,
+                ..Ret::default()
+            });
+            let this = e.mem.alloc(0x2c);
+            if case.word(0) != 0 {
+                e.mem.set_u32(this + 0x28, 0x7000);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+// Precipitation's loads (0063_6bd0 and 0063_6c40).
+
+const PRECIPITATION_MODEL_LOADER: u32 = 0x011c_3b3c;
+
+#[test]
+fn precipitation_load_queues_an_accepted_model() {
+    Diff::new(entry!(
+        0x0063_6bd0,
+        sky_precipitation::precipitation_load(Ptr<Precipitation>, Ptr)
+    ))
+    .family(&SKY)
+    .translation_calls_plainly(&[0x0063_6c40])
+    .goes_by_address(&[0x0055_9450])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let scenario = case.word(0);
+        quiet_all(
+            e,
+            &[
+                0x0048_cee0,
+                0x0044_4040,
+                0x0044_7080,
+                0x0045_cec0,
+                0x0066_b0d0,
+                0x006e_5cc0,
+            ],
+        );
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.map(PRECIPITATION_MODEL_LOADER, 4);
+        e.set_global(PRECIPITATION_MODEL_LOADER, 0x7777u32);
+        e.register_double(0x0048_cee0, move |_, _| u32::from(scenario == 0).into_ret());
+        let path = e.mem.alloc(4);
+        e.register_double(0x0000_5150, move |_, _| path.into_ret());
+        let model = e.mem.alloc(0x20);
+        let vtable = e.mem.alloc(0x20);
+        e.mem.set_u32(vtable + 0x14, 0x0000_5150);
+        e.mem.set_u32(model, vtable);
+        let this = e.mem.alloc(0x18);
+        if scenario == 2 {
+            e.mem.set_u32(this + 8, 0x99);
+        }
+        vec![this, model]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_load_ov2_rotates_the_roots_and_builds_children() {
+    Diff::new(entry!(
+        0x0063_6c40,
+        sky_precipitation::precipitation_load_ov2(Ptr<Precipitation>, Ptr)
+    ))
+    .family(&SKY)
+    .goes_by_address(&[0x0055_9450, 0x0066_b0d0, 0x00a5_ecb0, 0x00aa_13e0])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let scenario = case.word(0);
+        quiet_all(
+            e,
+            &[
+                0x0066_b0d0,
+                0x006e_5cc0,
+                0x0043_d410,
+                0x0040_c110,
+                0x00a5_a040,
+                0x0040_4dc0,
+                0x0045_3470,
+                0x0043_b4a0,
+                0x0045_bc00,
+                0x0065_3270,
+                0x0046_1130,
+                0x0063_7890,
+            ],
+        );
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.map(PRECIPITATION_MODEL_LOADER, 4);
+        e.set_global(PRECIPITATION_MODEL_LOADER, 0x7777u32);
+        let parent_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(parent_vtable + 0xdc, 0x0000_7000);
+        e.mem.set_u32(parent_vtable + 0xe8, 0x0000_7004);
+        e.register(0x0000_7000, |_, _| Ret::default());
+        e.register(0x0000_7004, |_, _| Ret::default());
+        let parent = e.mem.alloc(8);
+        e.mem.set_u32(parent, parent_vtable);
+        let this = e.mem.alloc(0x18);
+        e.mem.set_u32(this + 0xc, parent);
+        let path = e.mem.alloc(0x10);
+        if scenario != 1 {
+            e.mem.set_cstr(path, b"Sky\\Rain.NIF");
+        }
+        if scenario == 2 {
+            e.mem.set_u32(this + 4, 0xaaaa);
+        }
+        let loaded_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(loaded_vtable + 0xa4, 0x0000_7200);
+        e.register(0x0000_7200, |_, _| Ret::default());
+        let loaded = e.mem.alloc(8);
+        e.mem.set_u32(loaded, loaded_vtable);
+        let child_vtable = e.mem.alloc(0x20);
+        e.mem.set_u32(child_vtable + 0xc, 0x0000_7204);
+        e.register(0x0000_7204, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        let first = e.mem.alloc(8);
+        e.mem.set_u32(first, child_vtable);
+        e.mem.set_u32(first + 4, 0x6000);
+        let second = e.mem.alloc(8);
+        e.mem.set_u32(second, child_vtable);
+        e.register_double(0x0044_7080, move |_, _| {
+            if scenario == 0 {
+                loaded.into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
+        e.register(0x0040_4dc0, |_, _| 1u32.into_ret());
+        e.register_double(0x00a5_ecb0, move |e, a| {
+            e.mem.set_u32(a[0], parent_vtable);
+            a[0].into_ret()
+        });
+        e.register(0x0045_3470, |_, _| 2u32.into_ret());
+        e.register_double(0x0043_b4a0, move |_, a| {
+            [first, second][a[1] as usize].into_ret()
+        });
+        e.register(0x0045_bc00, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0065_3270, |_, a| a[1].into_ret());
+        e.register(0x0046_1130, |_, _| 0x8888u32.into_ret());
+        e.register(0x0063_7890, |_, _| 0x9999u32.into_ret());
+        e.mem.set_u32(this + 0x10, 5.0f32.to_bits());
+        vec![this, path]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_update_reloads_and_scales() {
+    Diff::new(entry!(
+        0x0063_6ed0,
+        sky_precipitation::precipitation_update(Ptr<Precipitation>, f32)
+    ))
+    .family(&SKY)
+    .translation_calls_plainly(&[0x0063_77e0, 0x0063_6c40, 0x0063_6bd0])
+    .goes_by_address(&[
+        0x0046_dd00,
+        0x0047_6c90,
+        0x0044_edb0,
+        0x0082_5c00,
+        0x0047_c850,
+        0x0045_0f90,
+        0x0066_b0d0,
+        0x0055_9450,
+        0x0044_1110,
+    ])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let scenario = case.word(0);
+        quiet_all(
+            e,
+            &[
+                0x0046_dd00,
+                0x0047_6c90,
+                0x0044_edb0,
+                0x0082_5c00,
+                0x0064_47d0,
+                0x004e_d230,
+                0x0047_c850,
+                0x0045_0f90,
+                0x0066_b0d0,
+                0x0055_9450,
+                0x006e_5cc0,
+                0x0048_cee0,
+                0x0040_4dc0,
+                0x0043_d410,
+                0x0040_c110,
+                0x0044_70d0,
+                0x0045_a5e0,
+                0x0045_3470,
+                0x0043_b4a0,
+                0x0045_bc00,
+                0x0065_3270,
+                0x0046_1130,
+                0x0063_7890,
+                0x00a5_9d30,
+                0x0045_67e0,
+                0x005f_5f80,
+                0x004a_8ae0,
+                0x0054_95f0,
+                0x0000_7000,
+                0x0000_7004,
+                0x0000_7100,
+            ],
+        );
+        for (address, size) in [
+            (0x0101_2070, 8u32),
+            (0x0102_31e0, 4),
+            (0x0101_7d00, 4),
+            (0x011d_e45c, 4),
+            (0x011d_ea3c, 4),
+            (0x011a_e5d0, 4),
+            (0x011c_3b3c, 4),
+        ] {
+            e.map(address, size);
+        }
+        e.set_global(0x0101_2070, 1.0f64);
+        e.mem.set_f32(0x0102_31e0, 0.25);
+        e.mem.set_f32(0x0101_7d00, 0.001);
+        e.set_global(0x011c_3b3c, 0x7777u32);
+        let sky = e.mem.alloc(0x138);
+        e.register_double(0x0046_dd00, move |_, _| sky.into_ret());
+        e.register_double(0x0047_6c90, move |_, _| {
+            if scenario == 1 { 1u32 } else { 2 }.into_ret()
+        });
+        e.register_double(0x0064_47d0, move |_, _| Ret {
+            st0: if scenario == 1 { 0.75 } else { 0.5 },
+            ..Ret::default()
+        });
+        e.register_double(0x004e_d230, |_, a| Ret {
+            st0: if a[1] == 6 { 0.5 } else { 2.0 },
+            ..Ret::default()
+        });
+        e.register_double(0x0047_c850, move |_, _| u32::from(scenario == 0).into_ret());
+        e.register(0x0045_0f90, |_, _| Ret::default());
+        e.register(0x0066_b0d0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+
+        // The weather's model, at weather + 0xc8: its path is empty.
+        let weather = e.mem.alloc(0x100);
+        let model_vtable = e.mem.alloc(0x20);
+        let empty_path = e.mem.alloc(4);
+        e.register_double(0x0000_7000, move |_, _| empty_path.into_ret());
+        e.mem.set_u32(model_vtable + 0x14, 0x0000_7000);
+        e.mem.set_u32(weather + 0xc8, model_vtable);
+        e.register_double(0x0044_edb0, move |_, _| {
+            if scenario == 1 {
+                weather.into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
+
+        // The parent node: detach (+0xe8) and attach (+0xdc).
+        let parent_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(parent_vtable + 0xe8, 0x0000_7100);
+        e.mem.set_u32(parent_vtable + 0xdc, 0x0000_7104);
+        e.register(0x0000_7104, |_, _| Ret::default());
+        let parent = e.mem.alloc(8);
+        e.mem.set_u32(parent, parent_vtable);
+        let this = e.mem.alloc(0x18);
+        e.mem.set_u32(this + 0xc, parent);
+        if scenario == 0 {
+            e.mem.set_u32(this + 8, 0xbbbb);
+        } else {
+            e.mem.set_u32(this + 4, 0xc000);
+            // The root's children: one with a kind-0x12 property, then none.
+            e.register_double(0x0043_b4a0, |_, a| {
+                if a[1] == 0 {
+                    0xd000u32.into_ret()
+                } else {
+                    0u32.into_ret()
+                }
+            });
+            e.register(0x00a5_9d30, |_, _| 0xe000u32.into_ret());
+            e.register(0x0044_1110, |_, _| 0x12u32.into_ret());
+            let data_vtable = e.mem.alloc(0x100);
+            e.mem.set_u32(data_vtable + 0x8c, 0x0000_7200);
+            e.mem.set_u32(data_vtable + 0xa4, 0x0000_7204);
+            e.mem.set_u32(data_vtable + 0xa8, 0x0000_7208);
+            e.register(0x0000_7200, |_, _| Ret::default());
+            e.register(0x0000_7204, |_, _| Ret::default());
+            e.register(0x0000_7208, |_, _| 7u32.into_ret());
+            let data = e.mem.alloc(8);
+            e.mem.set_u32(data, data_vtable);
+            e.register_double(0x0054_95f0, move |_, _| data.into_ret());
+            e.register(0x0045_67e0, |_, _| 100u32.into_ret());
+            e.register(0x005f_5f80, |_, _| 10u32.into_ret());
+            e.register(0x004a_8ae0, |_, _| 0x1_0042u32.into_ret());
+        }
+        vec![this, 0.1f32.to_bits()]
+    })
+    .run()
+    .assert_same();
 }
