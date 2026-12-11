@@ -283,7 +283,7 @@ pub fn hk_tree_ray_cast_job_util_cast_ray_bundle_kd_tree(
         let word_ec = e.mem.u32(esi + 0xec);
         e.mem.set_u32(l + 0x108, esi);
         e.mem.set_u32(l + 0x18c, word_ec);
-        fn_00e2ab00(e, bundle, Ptr::new(l + 0x310), Ptr::new(l + 0x340));
+        e.call(0x00e2_ab00, &args![bundle, l + 0x310, l + 0x340]);
         let entry = e
             .mem
             .u32(BUNDLE_TABLE.wrapping_add((e.mem.u32(esi + 0xc0)).wrapping_mul(4)));

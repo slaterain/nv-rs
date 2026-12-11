@@ -74,7 +74,7 @@ const PROJECTILE_SLOT_DROP_CASTER: u32 = 0x314;
 /// it calls; unnamed in the engine map): runs the destructor (`00825b60`)
 /// and, when bit 0 of the flags is set, frees the object. Answers `this`.
 pub fn fn_00825aa0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00825b60(e, this);
+    e.call(0x0082_5b60, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -124,7 +124,7 @@ pub fn fn_00825b60(e: &mut Engine, this: Ptr) {
         if caster_object != 0 {
             e.call(REFERENCE_CLEAN_UP_TRAPS, &args![caster_object]);
         }
-        fn_00825c20(e, this);
+        e.call(0x0082_5c20, &args![this]);
     }
     e.call(MAGIC_CASTER_DESTROY, &args![base + MAGIC_CASTER_BASE]);
     e.call(EXTRA_DATA_DESTROY, &args![base]);
@@ -270,7 +270,7 @@ pub fn fn_00825ea0(e: &mut Engine, this: Ptr) -> Ptr {
 /// `thiscall`, `RET 4`): the destructor `00825f60`, then the free `00401030` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn fn_00825f30(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00825f60(e, this);
+    e.call(0x0082_5f60, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

@@ -933,7 +933,7 @@ pub fn fn_00bb0e90(e: &mut Engine, this: Ptr) -> u32 {
 /// slot +0), `thiscall`, `RET 4`. Runs `00bb0de0` and, with bit 0 of the flags, frees the 0xa0
 /// bytes (`00aa1460`). Answers `this`.
 pub fn fn_00bb0ea0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00bb0de0(e, this);
+    e.call(0x00bb_0de0, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_FREE_00AA1460, &args![this, 0xa0u32]);
     }

@@ -183,7 +183,10 @@ pub fn hkp_bv_tree_agent_static_linear_cast(
     // buffer for child shapes at +0x260.
     e.with_stack(0x460, |e, frame| {
         let frame = frame.addr();
-        hkp_bv_tree_agent_calc_aabb_linear_cast(e, first, second, input, Ptr::new(frame + 0x30));
+        e.call(
+            0x00d2_f690,
+            &args![first.addr(), second.addr(), input.addr(), frame + 0x30],
+        );
         let shape_owner = e.mem.u32(second.addr());
         e.mem.set_u32(frame + 0x50, frame + 0x5c);
         e.mem.set_u32(frame + 0x54, 0);
@@ -245,7 +248,16 @@ pub fn hkp_bv_tree_agent_linear_cast(
     cast_collector: u32,
     start_collector: u32,
 ) {
-    hkp_bv_tree_agent_static_linear_cast(e, first, second, input, cast_collector, start_collector);
+    e.call(
+        0x00d3_0f50,
+        &args![
+            first.addr(),
+            second.addr(),
+            input.addr(),
+            cast_collector,
+            start_collector,
+        ],
+    );
 }
 
 /// Four lanes of a vector register.
@@ -1262,7 +1274,10 @@ fn static_tree_query(
     // and a scratch buffer for child shapes at +0x260.
     e.with_stack(0x460, |e, frame| {
         let frame = frame.addr();
-        fn_00d2f710(e, first, second, input, Ptr::new(frame + 0x30));
+        e.call(
+            0x00d2_f710,
+            &args![first.addr(), second.addr(), input.addr(), frame + 0x30],
+        );
         let second_owner = e.mem.u32(second.addr());
         e.mem.set_u32(frame + 0x50, frame + 0x5c);
         e.mem.set_u32(frame + 0x54, 0);
@@ -1362,7 +1377,10 @@ pub fn hkp_bv_tree_agent_get_closest_points(
     input: Ptr,
     collector: u32,
 ) {
-    hkp_bv_tree_agent_static_get_closest_points(e, first, second, input, collector);
+    e.call(
+        0x00d3_1110,
+        &args![first.addr(), second.addr(), input.addr(), collector],
+    );
 }
 
 // Translated from 00d315f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1376,7 +1394,10 @@ pub fn hkp_bv_tree_agent_get_penetrations(
     input: Ptr,
     collector: Ptr,
 ) {
-    hkp_bv_tree_agent_static_get_penetrations(e, first, second, input, collector);
+    e.call(
+        0x00d3_12f0,
+        &args![first.addr(), second.addr(), input.addr(), collector.addr()],
+    );
 }
 
 /// Allocates `size` bytes the way the agent create functions do: the thread's memory router
@@ -1403,7 +1424,7 @@ pub fn fn_00d2f9d0(
     owner: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x40);
-    fn_00d2f980(e, Ptr::new(agent), owner).addr()
+    e.call(0x00d2_f980, &args![agent, owner]).u32()
 }
 
 // Translated from 00d2fa00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1419,7 +1440,7 @@ pub fn fn_00d2fa00(
     owner: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x40);
-    fn_00d2f980(e, Ptr::new(agent), owner);
+    e.call(0x00d2_f980, &args![agent, owner]);
     e.mem.set_u32(agent, 0x010c_e9bc);
     agent
 }
@@ -1437,10 +1458,10 @@ pub fn fn_00d2fa40(e: &mut Engine, body_a: Ptr, body_b: Ptr, _unused_2: u32, own
     let second = x87_load32(e.mem.u32(motion_b.wrapping_add(0xa0)));
     if second > first {
         let agent = allocate_agent_block(e, 0x40);
-        fn_00d2f980(e, Ptr::new(agent), owner).addr()
+        e.call(0x00d2_f980, &args![agent, owner]).u32()
     } else {
         let agent = allocate_agent_block(e, 0x40);
-        fn_00d2f980(e, Ptr::new(agent), owner);
+        e.call(0x00d2_f980, &args![agent, owner]);
         e.mem.set_u32(agent, 0x010c_e9bc);
         agent
     }

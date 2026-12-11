@@ -137,7 +137,7 @@ fn new_sphere(e: &mut Engine) -> Ptr {
     if block == 0 {
         Ptr::NULL
     } else {
-        bs_multi_bound_sphere_ov2(e, Ptr::new(block))
+        e.call(0x00c4_fb10, &args![block]).ptr::<()>()
     }
 }
 
@@ -148,7 +148,7 @@ fn new_sphere(e: &mut Engine) -> Ptr {
 /// (`CopyMembers` runs on a null clone too). Returns the clone.
 pub fn bs_multi_bound_sphere_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let clone = new_sphere(e);
-    bs_multi_bound_sphere_copy_members(e, this, clone, cloning);
+    e.call(0x00c4_fbc0, &args![this, clone, cloning]);
     clone
 }
 

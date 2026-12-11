@@ -19,8 +19,8 @@ const RELEASE: u32 = 0x0040_1030;
 /// either is a NaN: `FCOMP`, then `TEST AH,0x41`), and returns `result`.
 /// Two stack words (`result`, `other`), `RET 8`.
 pub fn fn_009b30b0(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
-    let mine = f64::from(fn_009b3100(e, this));
-    let theirs = f64::from(fn_009b3100(e, other));
+    let mine = f64::from(e.call(0x009b_3100, &args![this]).f32());
+    let theirs = f64::from(e.call(0x009b_3100, &args![other]).f32());
     let greater = theirs > mine;
     e.call(RESULT_FROM_BOOL, &args![result, greater as u32]);
     result
@@ -245,7 +245,7 @@ pub fn fn_009b3400(e: &mut Engine, this: Ptr) {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, p + 0x88));
         let item = e.mem.u32(slot);
         if item != 0 {
-            fn_009b3490(e, Ptr::new(item), 1);
+            e.call(0x009b_3490, &args![item, 1u32]);
         }
         e.call(LIST_REMOVE_HEAD, &args![p + 0x88]);
     }

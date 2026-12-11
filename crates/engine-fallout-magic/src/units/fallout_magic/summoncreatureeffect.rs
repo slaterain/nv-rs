@@ -345,7 +345,7 @@ pub fn summon_creature_effect_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00828590(e, this);
+    e.call(0x0082_8590, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -387,7 +387,8 @@ pub fn summon_creature_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let caster = e.mem.u32(base + CASTER);
         let spell = e.mem.u32(base + SPELL);
         let effect = e.mem.u32(base + EFFECT);
-        fn_00828470(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0082_8470, &args![block, caster, spell, effect])
+            .u32()
     };
     e.call(ASSOCIATED_ITEM_EFFECT_COPY_DATA, &args![this, copy]);
     let creature = e.mem.u32(base + SUMMONED_CREATURE);
@@ -422,7 +423,8 @@ pub fn fn_00828760(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if block == 0 {
         return 0;
     }
-    fn_00828470(e, Ptr::new(block), caster, spell, effect).addr()
+    e.call(0x0082_8470, &args![block, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 008287e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -452,7 +454,9 @@ pub fn summon_creature_effect_start(e: &mut Engine, this: Ptr) {
         let scaled = frame.addr() + 0x20;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, spot));
         let creature = e.mem.u32(base + SUMMONED_CREATURE);
-        if fn_00828cb0(e, this, actor, creature, spot) {
+        if e.call(0x0082_8cb0, &args![this, actor, creature, spot])
+            .bool()
+        {
             copy_point(e, base + APPEAR_LOCATION, spot);
         }
         let angle = -x87_load32(e.mem.u32(base + APPEAR_ROTATION + 8));
@@ -555,9 +559,15 @@ pub fn summon_creature_effect_finish(e: &mut Engine, this: Ptr) {
 /// higher, -1 otherwise (also when unordered): the best spots come first.
 pub fn fn_00828b20(e: &mut Engine, first: u32, second: u32) -> i32 {
     let reference: u32 = e.global(SORT_REFERENCE);
-    let first_score = fn_00828dc0(e, reference, first).to_bits();
+    let first_score = e
+        .call(0x0082_8dc0, &args![reference, first])
+        .f32()
+        .to_bits();
     let reference: u32 = e.global(SORT_REFERENCE);
-    let second_score = fn_00828dc0(e, reference, second).to_bits();
+    let second_score = e
+        .call(0x0082_8dc0, &args![reference, second])
+        .f32()
+        .to_bits();
     let first_score = x87_load32(first_score);
     let second_score = x87_load32(second_score);
     if second_score == first_score {
@@ -596,10 +606,10 @@ pub fn summon_creature_effect_update(e: &mut Engine, this: Ptr, _unused_1: u32) 
     let appear = x87_load32(e.mem.u32(base + APPEAR_TIME));
     // FLD elapsed; FLD appear; FCOMPP; TEST AH,0x41; JP: on when below or equal.
     if appear <= elapsed && e.mem.u8(base + PLACEMENT) == 0 {
-        summon_creature_effect_do_summon(e, this, actor);
+        e.call(0x0082_94e0, &args![this, actor]);
         let player: u32 = e.global(PLAYER);
         if actor == player {
-            summon_creature_effect_limit_player_summoned_creatures(e, this);
+            e.call(0x0082_9970, &args![this]);
         }
         e.mem.set_u8(base + PLACEMENT, 1);
     }
@@ -621,7 +631,9 @@ pub fn summon_creature_effect_update(e: &mut Engine, this: Ptr, _unused_1: u32) 
 pub fn fn_00828cb0(e: &mut Engine, this: Ptr, actor: u32, creature: u32, out: u32) -> bool {
     e.with_stack(4, |e, spots| {
         e.mem.set_u32(spots.addr(), 0);
-        let count = fn_00828da0(e, this, spots.addr(), actor, creature);
+        let count = e
+            .call(0x0082_8da0, &args![this, spots.addr(), actor, creature])
+            .i32();
         let block = e.mem.u32(spots.addr());
         if count <= 0 || block == 0 {
             return false;
@@ -631,7 +643,7 @@ pub fn fn_00828cb0(e: &mut Engine, this: Ptr, actor: u32, creature: u32, out: u3
         let mut index = 0;
         while index < count {
             let spot = block.wrapping_add((index as u32).wrapping_mul(0xc));
-            if fn_00828f00(e, this, creature, spot) {
+            if e.call(0x0082_8f00, &args![this, creature, spot]).bool() {
                 break;
             }
             index += 1;

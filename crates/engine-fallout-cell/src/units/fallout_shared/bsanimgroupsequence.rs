@@ -759,7 +759,7 @@ fn reset_after_load(e: &mut Engine, this: Ptr, time: f32) {
         e.mem
             .set_u32(base + field, x87_quiet_bits(max) ^ 0x8000_0000);
     }
-    bs_anim_group_sequence_get_scaled_time(e, this, x87_quiet(time));
+    e.call(0x004e_ec60, &args![this, x87_quiet(time)]);
 }
 
 // Translated from 004efa50 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -43,21 +43,21 @@ pub fn fn_00681220(e: &mut Engine, this: Ptr<TesConditionItem>, number: i32) {
     if !(0..0x280).contains(&index) {
         return;
     }
-    fn_00681460(e, this, index as u32);
+    e.call(0x0068_1460, &args![this, index as u32]);
     match number {
         0x1001 => {
-            fn_00681530(e, this, 4);
+            e.call(0x0068_1530, &args![this, 4i32]);
             let value = x87_quiet_bits(e.global::<u32>(VALUE_0X1001));
-            fn_00681500(e, this, f32::from_bits(value));
+            e.call(0x0068_1500, &args![this, f32::from_bits(value)]);
         }
         0x106b => {
-            fn_00681530(e, this, 1);
-            fn_00681500(e, this, 0.0);
+            e.call(0x0068_1530, &args![this, 1i32]);
+            e.call(0x0068_1500, &args![this, 0.0f32]);
         }
         0x10f7 => {
             e.mem.set_u32(this.addr() + 0x0c, 0x28);
-            fn_00681530(e, this, 0);
-            fn_00681500(e, this, f32::from_bits(ONE_BITS));
+            e.call(0x0068_1530, &args![this, 0i32]);
+            e.call(0x0068_1500, &args![this, f32::from_bits(ONE_BITS)]);
         }
         0x103e
         | 0x1040
@@ -68,8 +68,8 @@ pub fn fn_00681220(e: &mut Engine, this: Ptr<TesConditionItem>, number: i32) {
         | 0x106f
         | 0x1070
         | 0x1136 => {
-            fn_00681530(e, this, 0);
-            fn_00681500(e, this, f32::from_bits(ONE_BITS));
+            e.call(0x0068_1530, &args![this, 0i32]);
+            e.call(0x0068_1500, &args![this, f32::from_bits(ONE_BITS)]);
         }
         _ => {}
     }
@@ -90,7 +90,7 @@ pub fn fn_00681460(e: &mut Engine, this: Ptr<TesConditionItem>, function: u32) {
 /// otherwise the float at +4.
 pub fn fn_00681490(e: &mut Engine, this: Ptr<TesConditionItem>) -> f32 {
     let mut value = 0.0f32;
-    if fn_006814e0(e, this) {
+    if e.call(0x0068_14e0, &args![this]).bool() {
         let global = e.get(this, TesConditionItem::pGlobal);
         if global != 0 {
             value = e.call(GLOBAL_VALUE, &args![global]).f32();
@@ -112,7 +112,7 @@ pub fn fn_006814e0(e: &mut Engine, this: Ptr<TesConditionItem>) -> bool {
 /// Stores the float (one stack word, `RET 4`) as the item's (`ECX`)
 /// comparison value at +4, unless flag bit 2 (a global) is set.
 pub fn fn_00681500(e: &mut Engine, this: Ptr<TesConditionItem>, value: f32) {
-    if !fn_006814e0(e, this) {
+    if !e.call(0x0068_14e0, &args![this]).bool() {
         e.set(
             this,
             TesConditionItem::pGlobal,

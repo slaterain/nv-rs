@@ -213,7 +213,7 @@ pub fn ni_p_sys_update_task_vector_deleting_destructor(
     let flags = flags as u8;
     let t = this.addr();
     if flags & 2 == 0 {
-        fn_00c25880(e, this);
+        e.call(0x00c2_5880, &args![this]);
         if flags & 1 != 0 {
             e.call(SIZED_DELETE, &args![t, 0x14u32]);
         }
@@ -255,7 +255,7 @@ pub fn fn_00c25b30(e: &mut Engine, this: Ptr, count: u32) {
         e.mem.set_u32(chunk + 4, count);
         e.mem.set_u32(chunk + 8, 0);
         if count != 0 {
-            let tasks = fn_00c25990(e, count);
+            let tasks = e.call(0x00c2_5990, &args![count]).u32();
             e.mem.set_u32(chunk, tasks);
         } else {
             e.mem.set_u32(chunk, 0);

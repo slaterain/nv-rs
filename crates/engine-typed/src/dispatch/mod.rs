@@ -61,8 +61,10 @@ use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiMatrix3, NiNode, NiPoint3, NiTransform};
 
+pub mod decal_node;
 pub mod extra;
 pub mod layout;
+pub mod loaded_refs;
 pub mod math;
 pub mod ray;
 pub mod refs;
@@ -250,5 +252,56 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_3130, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
         // The same function at a second address: instruction for instruction the same body.
         entry!(0x00a1_e380, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
+        // BGSDecalNode: the decal nodes' constructors, destructors, list and child handling.
+        entry!(0x004e_e050, decal_node::construct(u32) -> u32),
+        entry!(0x004e_e0d0, decal_node::get_rtti(u32) -> u32),
+        entry!(0x004e_e0e0, decal_node::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004e_e120, decal_node::construct_from(u32, u32, u8) -> u32),
+        entry!(0x004e_e1e0, decal_node::destructor(u32)),
+        entry!(0x004e_e2e0, decal_node::release_object(u32)),
+        entry!(0x004e_e360, decal_node::free_list(Ptr, u32) -> Ptr),
+        entry!(0x004e_e390, decal_node::make_decal_list(u32)),
+        entry!(0x004e_e440, decal_node::default_node_value() -> u32),
+        entry!(0x004e_e450, decal_node::attach_child(u32, u32, u8)),
+        entry!(0x004e_e4b0, decal_node::set_property_float(u32, f32)),
+        entry!(0x004e_e4d0, decal_node::attach_child_ov2(u32, u32, u8)),
+        entry!(0x004e_e4f0, decal_node::remove_object(u32, u32)),
+        entry!(0x004e_e560, decal_node::detach_with_holder(u32, u32)),
+        entry!(0x004e_e5d0, decal_node::detach_object(u32, u32, u32)),
+        entry!(0x004e_e610, decal_node::on_visible(u32, u32)),
+        entry!(0x004e_e6f0, decal_node::create_clone(u32, u32) -> u32),
+        entry!(0x004e_e770, decal_node::clear_and_detach(u32)),
+        entry!(0x004e_e7d0, decal_node::clear_all_nodes()),
+        entry!(0x004e_e810, decal_node::list_node_construct(Ptr) -> Ptr),
+        entry!(0x004e_e840, decal_node::destroy_list(Ptr)),
+        entry!(0x004e_e8a0, decal_node::remove_head(Ptr)),
+        // BGSLoadedReferenceCollection: its maps, iterator and the NiTMap bases under them.
+        entry!(0x0052_6b00, loaded_refs::map_construct(u32) -> u32),
+        entry!(0x0052_6b40, loaded_refs::map_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0052_6b70, loaded_refs::map_destruct(u32)),
+        entry!(0x0052_6bd0, loaded_refs::map_add(u32, u32) -> bool),
+        entry!(0x0052_6c40, loaded_refs::map_remove(u32, u32) -> bool),
+        entry!(0x0052_6c90, loaded_refs::collection_construct(u32) -> u32),
+        entry!(0x0052_6d50, loaded_refs::collection_destruct(u32)),
+        entry!(0x0052_6e10, loaded_refs::collection_new()),
+        entry!(0x0052_6eb0, loaded_refs::collection_delete()),
+        entry!(0x0052_6ef0, loaded_refs::collection_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0052_6f20, loaded_refs::collection_add(u32, u32)),
+        entry!(0x0052_7080, loaded_refs::extra_data_lookup(u32, u8) -> u32),
+        entry!(0x0052_70b0, loaded_refs::collection_remove(u32, u32)),
+        entry!(0x0052_71b0, loaded_refs::map_of_type(u32, u32) -> u32),
+        entry!(0x0052_71f0, loaded_refs::iterator_new(u32, u32, u32) -> u32),
+        entry!(0x0052_7270, loaded_refs::item_change_init(u32) -> u32),
+        entry!(0x0052_72b0, loaded_refs::item_change_cleanup(u32)),
+        entry!(0x0052_72d0, loaded_refs::iterator_new_for_form(u32, u32, u32) -> u32),
+        entry!(0x0052_7350, loaded_refs::iterator_reset(u32)),
+        entry!(0x0052_73c0, loaded_refs::iterator_next(u32, u32, u32, u32, u32) -> bool),
+        entry!(0x0052_7740, loaded_refs::inventory_clear(u32)),
+        entry!(0x0052_7770, loaded_refs::ni_t_map_construct(u32, u32) -> u32),
+        entry!(0x0052_77a0, loaded_refs::ni_t_map_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0052_77d0, loaded_refs::ni_t_map_base_construct(u32, u32) -> u32),
+        entry!(0x0052_7840, loaded_refs::ni_t_map_destruct(u32)),
+        entry!(0x0052_78a0, loaded_refs::ni_t_map_base_destruct(u32)),
+        entry!(0x0052_78d0, loaded_refs::ni_t_map_base_scalar_deleting_destructor(u32, u32) -> u32),
     ]
 }

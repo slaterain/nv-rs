@@ -223,7 +223,7 @@ pub fn fn_00baee40(e: &mut Engine) -> u32 {
     if block == 0 {
         return 0;
     }
-    fn_00baeb80(e, Ptr::new(block)).addr()
+    e.call(0x00ba_eb80, &args![block]).u32()
 }
 
 // Translated from 00baeeb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -235,7 +235,7 @@ pub fn fn_00baeeb0(
     this: Ptr<SkyShaderProperty>,
     flags: u32,
 ) -> Ptr<SkyShaderProperty> {
-    fn_00baec90(e, this);
+    e.call(0x00ba_ec90, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_FREE_SIZED, &args![this, 0x90u32]);
     }
@@ -367,9 +367,9 @@ pub fn fn_00baedc0(e: &mut Engine, this: Ptr<SkyShaderProperty>, process: u32) -
     let clone = if block == 0 {
         0
     } else {
-        fn_00baeb80(e, Ptr::new(block)).addr()
+        e.call(0x00ba_eb80, &args![block]).u32()
     };
-    fn_00bae980(e, this, clone, process);
+    e.call(0x00ba_e980, &args![this, clone, process]);
     clone
 }
 

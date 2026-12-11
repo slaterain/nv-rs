@@ -333,7 +333,7 @@ fn id_of(e: &mut Engine, this: Ptr<BGSExplosion>, getter: u32) -> u32 {
 /// `iFlags`): `iFlags & mask != 0` in `AL`. The rest of `EAX` keeps the upper
 /// bytes of `iFlags & mask`, as the game's `SETNZ AL` leaves them.
 pub fn bgs_explosion_get_data(e: &mut Engine, this: Ptr<BGSExplosion>, mask: u32) -> u32 {
-    let data = fn_004fadc0(e, this);
+    let data = e.call(0x004f_adc0, &args![this]).ptr();
     let masked = e.get(data, BGSExplosionData::iFlags) & mask;
     (masked & 0xffff_ff00) | (masked != 0) as u32
 }
@@ -397,7 +397,7 @@ pub fn fn_004fb7d0(e: &mut Engine, this: Ptr<BGSExplosion>, material: u32) -> u3
         return 0;
     }
     let set = e.call(GET_IMPACT_DATA_SET, &args![this]).u32();
-    fn_004fb7a0(e, Ptr::new(set), material)
+    e.call(0x004f_b7a0, &args![set, material]).u32()
 }
 
 // ---- Destructor, data ----------------------------------------------------------------------
@@ -434,7 +434,7 @@ pub fn fn_004fabf0(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`004fad20`) and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
 pub fn fn_004facf0(e: &mut Engine, this: Ptr<BGSExplosion>, flags: u32) -> Ptr<BGSExplosion> {
-    fn_004fad20(e, this);
+    e.call(0x004f_ad20, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -466,7 +466,7 @@ pub fn fn_004fad20(e: &mut Engine, this: Ptr<BGSExplosion>) {
 /// placed object and writes the data block's defaults (`004faa20`).
 pub fn fn_004fade0(e: &mut Engine, this: Ptr<BGSExplosion>) {
     e.set(this, BGSExplosion::pImpactPlacedObject, 0);
-    let data = fn_004fadc0(e, this);
+    let data = e.call(0x004f_adc0, &args![this]).u32();
     e.call(DATA_DEFAULTS, &args![data]);
 }
 
@@ -485,8 +485,7 @@ pub fn bgs_explosion_init_item(e: &mut Engine, this: Ptr<BGSExplosion>) {
     if e.call(FORM_FLAG_8_TEST, &args![this]).bool() {
         return;
     }
-    let untyped = this.cast::<()>();
-    let light = fn_004fb070(e, untyped);
+    let light = e.call(0x004f_b070, &args![this]).u32();
     if light != 0 {
         let (_, form) = resolve_form(e, this, light, TYPE_TES_OBJECT_LIGH);
         e.call(SET_LIGHT, &args![this, form]);
@@ -494,7 +493,7 @@ pub fn bgs_explosion_init_item(e: &mut Engine, this: Ptr<BGSExplosion>) {
     let sound = e.call(GET_SOUND1, &args![this]).u32();
     if sound != 0 {
         let (_, form) = resolve_form(e, this, sound, TYPE_TES_SOUND);
-        fn_004fb090(e, untyped, form);
+        e.call(0x004f_b090, &args![this, form]);
     }
     let sound = e.call(GET_SOUND2, &args![this]).u32();
     if sound != 0 {
@@ -504,7 +503,7 @@ pub fn bgs_explosion_init_item(e: &mut Engine, this: Ptr<BGSExplosion>) {
     let set = e.call(GET_IMPACT_DATA_SET, &args![this]).u32();
     if set != 0 {
         let (id, form) = resolve_form(e, this, set, TYPE_BGS_IMPACT_DATA_SET);
-        fn_004fb0b0(e, untyped, form);
+        e.call(0x004f_b0b0, &args![this, form]);
         if e.call(GET_IMPACT_DATA_SET, &args![this]).u32() == 0 {
             let (name, form_id) = name_and_id(e, this);
             e.call(
@@ -640,7 +639,6 @@ pub fn bgs_explosion_load(e: &mut Engine, this: Ptr<BGSExplosion>, file: Ptr) ->
 /// form id (`INAM`) when there is one.
 pub fn bgs_explosion_save(e: &mut Engine, this: Ptr<BGSExplosion>) {
     let object = this.addr();
-    let untyped = this.cast::<()>();
     e.call(FORM_START_FORM, &args![this]);
     e.call(FULL_NAME_SAVE, &args![object + FULL_NAME]);
     e.call(MODEL_SAVE, &args![object + MODEL, CHUNK_MODL, CHUNK_MODT]);
@@ -650,9 +648,9 @@ pub fn bgs_explosion_save(e: &mut Engine, this: Ptr<BGSExplosion>) {
         &args![object + IMAGE_SPACE_MODIFIABLE],
     );
 
-    let light = fn_004fb070(e, untyped);
-    let light_id = if fn_004fb070(e, untyped) != 0 {
-        let form = fn_004fb070(e, untyped);
+    let light = e.call(0x004f_b070, &args![this]).u32();
+    let light_id = if e.call(0x004f_b070, &args![this]).u32() != 0 {
+        let form = e.call(0x004f_b070, &args![this]).u32();
         typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form))
     } else {
         0
@@ -660,13 +658,13 @@ pub fn bgs_explosion_save(e: &mut Engine, this: Ptr<BGSExplosion>) {
     e.call(SET_LIGHT, &args![this, light_id]);
     let sound1 = e.call(GET_SOUND1, &args![this]).u32();
     let id = id_of(e, this, GET_SOUND1);
-    fn_004fb090(e, untyped, id);
+    e.call(0x004f_b090, &args![this, id]);
     let sound2 = e.call(GET_SOUND2, &args![this]).u32();
     let id = id_of(e, this, GET_SOUND2);
     e.call(SET_SOUND2, &args![this, id]);
     let impact = e.call(GET_IMPACT_DATA_SET, &args![this]).u32();
     let id = id_of(e, this, GET_IMPACT_DATA_SET);
-    fn_004fb0b0(e, untyped, id);
+    e.call(0x004f_b0b0, &args![this, id]);
 
     if e.call(SWAP_ON_SAVE, &[]).bool() {
         e.call(DATA_ENDIAN, &args![object + DATA]);
@@ -677,9 +675,9 @@ pub fn bgs_explosion_save(e: &mut Engine, this: Ptr<BGSExplosion>) {
     }
 
     e.call(SET_LIGHT, &args![this, light]);
-    fn_004fb090(e, untyped, sound1);
+    e.call(0x004f_b090, &args![this, sound1]);
     e.call(SET_SOUND2, &args![this, sound2]);
-    fn_004fb0b0(e, untyped, impact);
+    e.call(0x004f_b0b0, &args![this, impact]);
 
     if e.call(GET_IMPACT_PLACED_OBJECT, &args![this]).u32() != 0 {
         let placed = e.call(GET_IMPACT_PLACED_OBJECT, &args![this]).u32();
@@ -710,8 +708,8 @@ pub fn fn_004fb5a0(e: &mut Engine, this: Ptr<BGSExplosion>, other: u32) {
         return;
     }
     e.call(FORM_COPY_ALL_COMPONENTS, &args![this, source]);
-    let source_data = fn_004fadc0(e, source);
-    let data = fn_004fadc0(e, this);
+    let source_data = e.call(0x004f_adc0, &args![source]).u32();
+    let data = e.call(0x004f_adc0, &args![this]).u32();
     e.call(MEMCPY, &args![data, source_data, DATA_SIZE]);
     let placed = e.call(GET_IMPACT_PLACED_OBJECT, &args![source]).u32();
     e.call(SET_IMPACT_PLACED_OBJECT, &args![this, placed]);
@@ -731,7 +729,7 @@ pub fn fn_004fb610(e: &mut Engine, this: Ptr<BGSExplosion>, other: u32) -> bool 
     {
         return true;
     }
-    let target_data = fn_004fadc0(e, target);
+    let target_data = e.call(0x004f_adc0, &args![target]).u32();
     if e.call(MEMCMP, &args![this.addr() + DATA, target_data, DATA_SIZE])
         .i32()
         != 0

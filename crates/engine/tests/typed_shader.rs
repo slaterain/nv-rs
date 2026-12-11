@@ -25,6 +25,30 @@ use engine_typed::shader::{
 };
 use engine_typed::{crt, culling, pathing, render};
 
+#[path = "typed_shader/bs_shader.rs"]
+mod bs_shader;
+#[path = "typed_shader/creators.rs"]
+mod creators;
+#[path = "typed_shader/distant_tree.rs"]
+mod distant_tree;
+#[path = "typed_shader/effects.rs"]
+mod effects;
+#[path = "typed_shader/loaders.rs"]
+mod loaders;
+#[path = "typed_shader/misc.rs"]
+mod misc;
+#[path = "typed_shader/particle_property.rs"]
+mod particle_property;
+#[path = "typed_shader/pp_lighting.rs"]
+mod pp_lighting;
+#[path = "typed_shader/property.rs"]
+mod property;
+#[path = "typed_shader/sky.rs"]
+mod sky;
+#[path = "typed_shader/sky_property.rs"]
+mod sky_property;
+#[path = "typed_shader/tall_grass.rs"]
+mod tall_grass;
 #[path = "typed_shader/tasks.rs"]
 mod tasks;
 

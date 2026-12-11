@@ -21,7 +21,7 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// destructor [`fn_009d2550`], then `operator delete` on `this` for bit 0 of `flags`.
 /// Returns `this`.
 pub fn fn_009d2520(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_009d2550(e, this);
+    e.call(0x009d_2550, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

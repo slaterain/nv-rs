@@ -143,7 +143,8 @@ pub fn shield_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let caster = e.mem.u32(base + CASTER);
         let spell = e.mem.u32(base + SPELL);
         let effect = e.mem.u32(base + EFFECT);
-        fn_00827f20(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0082_7f20, &args![block, caster, spell, effect])
+            .u32()
     };
     e.vcall(base, SLOT_COPY_DATA, &args![copy]);
     copy
@@ -177,7 +178,8 @@ pub fn fn_008280a0(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if block == 0 {
         return 0;
     }
-    fn_00827f20(e, Ptr::new(block), caster, spell, effect).addr()
+    e.call(0x0082_7f20, &args![block, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 00828120 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -197,7 +199,7 @@ pub fn shield_effect_start(e: &mut Engine, this: Ptr) {
     }
     let actor = target_actor(e, this);
     let magnitude = x87_quiet(e.mem.f32(base + MAGNITUDE));
-    shield_effect_modify_additional_actor_value(e, this, actor, magnitude);
+    e.call(0x0082_82e0, &args![this, actor, magnitude]);
 }
 
 // Translated from 008281b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -227,7 +229,7 @@ pub fn shield_effect_update(e: &mut Engine, this: Ptr, seconds: f32) {
         x87_m32(seconds.to_bits()),
     );
     let amount = f32::from_bits(x87_store32(amount));
-    shield_effect_modify_additional_actor_value(e, this, actor, x87_quiet(amount));
+    e.call(0x0082_82e0, &args![this, actor, x87_quiet(amount)]);
 }
 
 // Translated from 00828260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -242,7 +244,7 @@ pub fn shield_effect_finish(e: &mut Engine, this: Ptr) {
     }
     let actor = target_actor(e, this);
     let magnitude = x87_quiet(e.mem.f32(base + MAGNITUDE));
-    shield_effect_modify_additional_actor_value(e, this, actor, -magnitude);
+    e.call(0x0082_82e0, &args![this, actor, -magnitude]);
 }
 
 // Translated from 008282e0 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -156,7 +156,7 @@ pub fn fn_00c39770(e: &mut Engine, this: Ptr) {
     if e.mem.u32(base + COMPOUND_FRUSTUM) != 0 {
         e.call(ROOM_0045C520, &args![this]);
     }
-    fn_00c3a620(e, Ptr::new(base + LIGHTS));
+    e.call(0x00c3_a620, &args![base + LIGHTS]);
     e.call(
         JOINED_LIST_REMOVE_ALL,
         &args![base + JOINED_MULTI_BOUND_LIST],
@@ -469,7 +469,7 @@ pub fn bs_simple_array_shadow_scene_light_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00c3a620(e, this);
+    e.call(0x00c3_a620, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -721,6 +721,9 @@ mod la1_tests {
 mod n082_tests {
     use super::*;
 
+    /// The light array's destructor, called by address from the room's destructor body.
+    const LIGHT_ARRAY_DESTRUCTOR: u32 = 0x00c3_a620;
+
     fn calls_to(e: &Engine, callee: u32) -> Vec<Vec<u32>> {
         e.call_log
             .as_ref()
@@ -787,6 +790,7 @@ mod n082_tests {
                 (JOINED_LIST_REMOVE_ALL, vec![room + 0xd0]),
                 (LIGHT_ARRAY_00B5AF80, vec![room + 0xdc, 1]),
                 (ROOM_0045C520, vec![room]),
+                (LIGHT_ARRAY_DESTRUCTOR, vec![room + 0xdc]),
                 (LIGHT_ARRAY_00B5AF80, vec![room + 0xdc, 1]),
                 (JOINED_LIST_REMOVE_ALL, vec![room + 0xd0]),
                 (OCCLUDER_LIST_REMOVE_ALL, vec![room + 0xc0]),

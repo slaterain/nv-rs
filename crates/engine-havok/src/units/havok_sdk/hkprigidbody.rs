@@ -494,7 +494,7 @@ pub fn hkp_rigid_body_set_shape(e: &mut Engine, this: Ptr, shape: Ptr) -> bool {
         e.call(REMOVE_REFERENCE, &args![old]);
     }
     e.with_stack(0x10, |e, extent| {
-        hkp_rigid_body_update_cached_shape_info(e, this, shape, extent);
+        e.call(0x00ca_8150, &args![this, shape, extent]);
         if old != 0 {
             let value = x87_quiet(e.mem.f32(t + 0x5c));
             let unset: f64 = e.global(UNSET_VALUE_DOUBLE);
@@ -503,7 +503,7 @@ pub fn hkp_rigid_body_set_shape(e: &mut Engine, this: Ptr, shape: Ptr) -> bool {
             }
         }
         if is_non_positive(e.mem.f32(t + 0x5c)) {
-            fn_00ca80d0(e, extent, Ptr::new(t + 0x10));
+            e.call(0x00ca_80d0, &args![extent, t + 0x10]);
         }
     });
     let world = e.mem.u32(t + 8);
@@ -540,7 +540,7 @@ pub fn hkp_rigid_body_set_center_of_mass_local(e: &mut Engine, this: Ptr, centre
     e.vcall(this.addr() + 0xe0, 0x2c, &args![centre]);
     let shape = e.mem.u32(this.addr() + 0x10);
     e.with_stack(0x10, |e, extent| {
-        hkp_rigid_body_update_cached_shape_info(e, this, Ptr::new(shape), extent);
+        e.call(0x00ca_8150, &args![this, shape, extent]);
     });
 }
 
@@ -590,21 +590,21 @@ pub fn fn_00ca86c0(e: &mut Engine, this: Ptr) -> u32 {
 /// `hkpRigidBody::setPosition` (Xbox PDB): the embedded motion's slot 0x30, then `00ca8700`.
 pub fn hkp_rigid_body_set_position(e: &mut Engine, this: Ptr, position: Ptr) {
     e.vcall(this.addr() + 0xe0, 0x30, &args![position]);
-    fn_00ca8700(e, this);
+    e.call(0x00ca_8700, &args![this]);
 }
 
 // Translated from 00ca8830 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkpRigidBody::setRotation` (Xbox PDB): the embedded motion's slot 0x34, then `00ca8700`.
 pub fn hkp_rigid_body_set_rotation(e: &mut Engine, this: Ptr, rotation: Ptr) {
     e.vcall(this.addr() + 0xe0, 0x34, &args![rotation]);
-    fn_00ca8700(e, this);
+    e.call(0x00ca_8700, &args![this]);
 }
 
 // Translated from 00ca8890 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkpRigidBody::setTransform` (Xbox PDB): the embedded motion's slot 0x3C, then `00ca8700`.
 pub fn hkp_rigid_body_set_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
     e.vcall(this.addr() + 0xe0, 0x3c, &args![transform]);
-    fn_00ca8700(e, this);
+    e.call(0x00ca_8700, &args![this]);
 }
 
 // Translated from 00ca88c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -807,17 +807,19 @@ pub fn hkp_rigid_body_ctor(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
         let mass = x87_quiet(e.mem.f32(c + 0x90));
         let first_damping = x87_quiet(e.mem.f32(c + 0xa8));
         let second_damping = x87_quiet(e.mem.f32(c + 0xac));
-        hkp_rigid_body_create_dynamic_rigid_motion(
-            e,
-            i32::from(motion as i8) as u32,
-            Ptr::new(c + 0x10),
-            Ptr::new(c + 0x20),
-            mass,
-            Ptr::new(c + 0x50),
-            c + 0x80,
-            first_damping,
-            second_damping,
-            Ptr::new(t.wrapping_add(0xe0)),
+        e.call(
+            0x00ca_8240,
+            &args![
+                i32::from(motion as i8) as u32,
+                c + 0x10,
+                c + 0x20,
+                mass,
+                c + 0x50,
+                c + 0x80,
+                first_damping,
+                second_damping,
+                t.wrapping_add(0xe0)
+            ],
         );
         let class = i32::from(e.mem.u8(c + 0xb6) as i8) as u32;
         e.call(MOTION_SET_DEACTIVATION_CLASS, &args![t + 0xe0, class]);
@@ -828,15 +830,15 @@ pub fn hkp_rigid_body_ctor(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
     };
     e.mem.set_u32(t + 0x5c, extent_bits);
     let enabled = u8::from(e.mem.u8(c + 0xb5) != 0);
-    fn_00ca8630(e, this, enabled);
+    e.call(0x00ca_8630, &args![this, u32::from(enabled)]);
     quiet_copy(e, c + 0x94, t + 0x194);
     quiet_copy(e, c + 0x98, t + 0x198);
     let shape = e.mem.u32(t + 0x10);
     if shape != 0 {
         e.with_stack(0x10, |e, extent| {
-            hkp_rigid_body_update_cached_shape_info(e, this, Ptr::new(shape), extent);
+            e.call(0x00ca_8150, &args![this, shape, extent]);
             if is_non_positive(e.mem.f32(t + 0x5c)) {
-                fn_00ca80d0(e, extent, Ptr::new(t + 0x10));
+                e.call(0x00ca_80d0, &args![extent, t + 0x10]);
             }
         });
     }
@@ -907,7 +909,7 @@ pub fn hkp_rigid_body_get_cinfo(e: &mut Engine, this: Ptr, cinfo: Ptr) {
     e.mem.set_u8(c + 0xba, byte);
     let word = e.mem.u16(t + 0xaa);
     e.mem.set_u16(c + 0xe, word);
-    let enabled = fn_00ca80c0(e, this);
+    let enabled = e.call(0x00ca_80c0, &args![this]).bool();
     e.mem.set_u8(c + 0xb5, u8::from(enabled));
     let held = e.mem.u32(t + 0x210);
     e.mem.set_u32(c + 8, held);
@@ -957,10 +959,10 @@ pub fn hkp_rigid_body_clone(e: &mut Engine, this: Ptr) -> Ptr {
     let t = this.addr();
     let new = e.with_stack(0xc0, |e, cinfo| {
         e.call(CINFO_CONSTRUCT, &args![cinfo]);
-        hkp_rigid_body_get_cinfo(e, this, cinfo);
+        e.call(0x00ca_8f50, &args![this, cinfo]);
         let block = allocate_block(e, 0x220);
         e.mem.set_u16(block + 4, 0x220);
-        hkp_rigid_body_ctor(e, Ptr::new(block), cinfo).addr()
+        e.call(0x00ca_8c90, &args![block, cinfo]).u32()
     });
     copy_bytes(e, t + 0xe0, new + 0xe0, 0x120);
     let extra = e.mem.u32(t + 0x1f8);
@@ -975,7 +977,7 @@ pub fn hkp_rigid_body_clone(e: &mut Engine, this: Ptr) -> Ptr {
     }
     let motion_state = e.vcall(new, 0x10, &args![]).u32();
     e.mem.set_u32(new + 0x18, motion_state);
-    hkp_world_object_copy_properties(e, Ptr::new(new), this);
+    e.call(0x00ca_92a0, &args![new, this]);
     let name = e.mem.u32(t + 0x74) & 0xffff_fffe;
     e.call(STRING_ASSIGN, &args![new + 0x74, name]);
     let word = e.mem.u32(t + 0xc);

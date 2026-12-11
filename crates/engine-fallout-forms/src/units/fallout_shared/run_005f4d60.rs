@@ -53,7 +53,7 @@ pub fn fn_005f4db0(e: &mut Engine, this: Ptr) -> bool {
 /// `005f4f10` on `this`, then frees `this` with `00401030` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn fn_005f4ee0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_005f4f10(e, this);
+    e.call(0x005f_4f10, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -95,7 +95,7 @@ pub fn fn_005f4fd0(e: &mut Engine, this: Ptr) {
     e.call(0x0040_3d30, &args![base + 0x6c, 0u32, 8u32]);
     e.mem.set_u32(base + 0x74, 0);
     e.mem.set_u32(base + 0x78, 0);
-    fn_005f5020(e, this, 1);
+    e.call(0x005f_5020, &args![this, 1u32]);
 }
 
 // Translated from 005f5020 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -227,6 +227,7 @@ mod challenge_tests {
         assert_eq!(
             order,
             vec![
+                (0x005f_4f10, vec![this]),
                 (0x0048_3710, vec![this]),
                 (0x0047_a1a0, vec![this + 0x44]),
                 (0x0040_2c40, vec![this + 0x38]),

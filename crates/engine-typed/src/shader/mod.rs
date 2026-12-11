@@ -30,21 +30,36 @@
 //! (`00b98320`), which the exe reloads through the x87 so that a signalling NaN comes out quiet
 //! (`x87_quiet_bits`, the one x87 helper left in the family).
 
+use engine_core::abi::Unread;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod accumulator;
 pub mod batch;
+pub mod bs_shader;
 pub mod constants;
+pub mod creators;
+pub mod distant_tree;
+pub mod effects;
 pub mod geometry;
 pub mod layout;
 pub mod lighting;
+pub mod loaders;
+pub mod misc;
+pub mod particle_property;
+pub mod pp_lighting;
+pub mod property;
+mod shader_inline;
 pub mod shadow_maps;
+pub mod sky;
+pub mod sky_property;
 pub mod state;
+pub mod tall_grass;
 pub mod tasks;
 pub mod textures;
 
+use effects::forward_to_effect_0;
 use geometry::{eye_pos_words, lights_words};
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -333,6 +348,190 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // accumulator, counters and field of view, the accumulator's lists.
         entry!(0x00ba_2f30, tasks::start_threads(Ptr)),
         entry!(0x00ba_2fa0, tasks::wait_threads(Ptr)),
+        entry!(0x00ba_2d30, tasks::holder_slot_call(Ptr<_>) -> u32),
+        entry!(0x00ba_2d40, tasks::semaphore_holder_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_2d70, tasks::semaphore_holder_destroy(Ptr<_>) -> u32),
+        entry!(0x00ba_2d80, tasks::stop_threads(Ptr<_>)),
+        entry!(0x00ba_3750, misc::set_borrowed_byte(Ptr<_>, u32)),
+        entry!(0x00ba_3760, misc::set_word_at_c(Ptr<_>, u32)),
+        entry!(0x00bb_7160, misc::shader_property_save_binary(Ptr<_>, u32)),
+        entry!(
+            0x00ba_6ce0,
+            particle_property::set_geometry(Ptr<_>, u32) -> bool
+        ),
+        entry!(
+            0x00ba_6cf0,
+            particle_property::shift_birth_times(Ptr<_>, f32)
+        ),
+        // Image-space effects.
+        entry!(0x00ba_a160, effects::effect_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_a0e0, effects::property_destroy(Ptr<_>)),
+        entry!(0x00ba_a180, effects::effect_destroy(Ptr<_>)),
+        entry!(0x00ba_a220, effects::effect_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00ba_a140, effects::property_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00ba_a240, effects::effect_setup(Ptr<_>, u32, u32)),
+        (0x00ba_a210, forward_to_effect_0 as AbiFn),
+        entry!(0x00ba_a330, effects::update_params(Ptr<_>, u32) -> bool),
+        entry!(0x00ba_a3c0, effects::pass_each(Ptr<_>)),
+        entry!(0x00ba_3b10, effects::set_one_input(Ptr<_>, u32, u32, u32)),
+        entry!(
+            0x00ba_3b50,
+            effects::set_two_inputs(Ptr<_>, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3ba0,
+            effects::set_three_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3c00,
+            effects::set_four_inputs(Ptr<_>, u32, u32, u32, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(
+            0x00ba_3c70,
+            effects::set_effect_words(Ptr<_>, u32, u32, u32, u32)
+        ),
+        // The tall grass shader property.
+        entry!(0x00ba_a630, tall_grass::tall_grass_get_rtti() -> Ptr<_>),
+        entry!(
+            0x00ba_a660,
+            tall_grass::tall_grass_initialize(Ptr<_>) -> bool
+        ),
+        entry!(
+            0x00ba_a640,
+            tall_grass::tall_grass_set_fields(Ptr<_>, u32, u8)
+        ),
+        entry!(
+            0x00ba_a700,
+            tall_grass::tall_grass_pass_word(Ptr<_>, u32, u32, u32, Ptr<_>, u32, u32, u32) -> u32
+        ),
+        // The distant tree shader property.
+        entry!(0x00bb_7200, distant_tree::get_rtti(Ptr<_>) -> u32),
+        entry!(0x00bb_7210, distant_tree::create_clone(Ptr<_>, u32) -> u32),
+        entry!(
+            0x00bb_7290,
+            distant_tree::fill_instance(Ptr<_>, u32, f32, f32, f32, f32, f32)
+        ),
+        entry!(0x00bb_7300, distant_tree::create_object() -> u32),
+        entry!(
+            0x00bb_7370,
+            distant_tree::delete_object(Ptr<_>, u8) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_73f0,
+            distant_tree::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00bb_74e0, distant_tree::get_viewer_strings(Ptr<_>, u32)),
+        // The HDR effect's update and the sky shader property's slots.
+        entry!(0x00ba_e710, sky::is_equal(Ptr<_>, u32) -> u32),
+        entry!(0x00ba_e720, sky::set_clamp_mode(Ptr<_>, u32)),
+        entry!(0x00ba_e560, sky::hdr_update_params(Ptr<_>, u32) -> bool),
+        entry!(0x00ba_e740, sky::post_link_object(Ptr<_>, u32)),
+        entry!(0x00ba_e780, sky::setup_geometry(Ptr<_>, u32) -> bool),
+        entry!(
+            0x00ba_e7b0,
+            sky::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        // The sky shader property's own methods.
+        entry!(0x00ba_ea50, sky_property::load_binary(Ptr<_>, u32)),
+        entry!(0x00ba_eb80, sky_property::construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_ec70, sky_property::get_rtti(Ptr<_>) -> u32),
+        entry!(0x00ba_ec90, sky_property::destroy(Ptr<_>)),
+        entry!(0x00ba_ee40, sky_property::create_object() -> u32),
+        entry!(
+            0x00ba_eeb0,
+            sky_property::delete_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(0x00ba_e980, sky_property::copy_members(Ptr<_>, u32, u32)),
+        entry!(0x00ba_eb00, sky_property::save_binary(Ptr<_>, u32)),
+        entry!(0x00ba_ec80, sky_property::set_clamp_mode(Ptr<_>, u32)),
+        entry!(0x00ba_edc0, sky_property::create_clone(Ptr<_>, u32) -> u32),
+        entry!(0x00ba_eee0, sky_property::get_viewer_strings(Ptr<_>, u32)),
+        // The shader property's own slots (run_00bb04b0).
+        entry!(0x00bb_0490, property::start_pass(Ptr<_>)),
+        entry!(0x00bb_0540, property::record_c0(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0cf0, property::set_clamp_d3d(Ptr<_>, u32)),
+        entry!(0x00bb_0d10, property::rtti(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0d20, property::get_word_94(Ptr<_>) -> u32),
+        entry!(0x00bb_0d30, property::set_word_94(Ptr<_>, u32)),
+        entry!(
+            0x00bb_0d40,
+            property::construct(Ptr<_>, u32, u32, u32, u32, u32, u32, u32) -> Ptr<_>
+        ),
+        entry!(0x00bb_0de0, property::destroy(Ptr<_>)),
+        entry!(0x00bb_0e90, property::get_reference(Ptr<_>) -> u32),
+        entry!(0x00bb_0ea0, property::delete_object(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00bb_0ed0, property::copy_into(Ptr<_>, u32, u32)),
+        entry!(
+            0x00bb_0fc0,
+            property::rebuild_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00bb_1080, property::create_clone(Ptr<_>, u32) -> u32),
+        entry!(0x00bb_1160, property::get_viewer_strings(Ptr<_>, u32)),
+        entry!(0x00bb_12e0, property::take_texture(Ptr<_>, u32) -> bool),
+        entry!(0x00bb_0a80, property::create_constant_maps(Ptr<_>)),
+        // The precipitation shader and two small shader slots (run_00bb04b0).
+        entry!(0x00bb_04b0, bs_shader::shader_construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_0660, bs_shader::make_shader_1e() -> Ptr<_>),
+        entry!(0x00bb_0550, bs_shader::shader_destroy(Ptr<_>)),
+        entry!(0x00bb_09b0, bs_shader::shader_release(Ptr<_>) -> bool),
+        entry!(0x00bb_0a50, bs_shader::shader_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(
+            0x00bb_1390,
+            bs_shader::set_global_floats(f32, f32, f32, f32)
+        ),
+        entry!(0x00bb_1a70, bs_shader::start_pass_384(Ptr<_>)),
+        entry!(0x00bb_0770, bs_shader::precipitation_pass(Ptr<_>) -> bool),
+        entry!(0x00bb_01c0, loaders::precipitation_vertex_shaders(Ptr<_>)),
+        entry!(0x00bb_0360, loaders::precipitation_pixel_shaders(Ptr<_>)),
+        entry!(0x00bb_13d0, loaders::leaf_shaders(Ptr<_>)),
+        // The PP lighting property's derived class (run_00bb4520).
+        entry!(0x00bb_44f0, pp_lighting::jump_68dc0(Ptr<_>, u32)),
+        entry!(0x00bb_4500, pp_lighting::jump_667e0(Ptr<_>, u32) -> bool),
+        entry!(0x00bb_4510, pp_lighting::post_link_object(Ptr<_>, u32)),
+        entry!(0x00bb_4520, pp_lighting::construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_45b0, pp_lighting::destroy(Ptr<_>)),
+        entry!(0x00bb_45c0, pp_lighting::rtti(Ptr<_>) -> Ptr<_>),
+        entry!(0x00bb_45d0, pp_lighting::create_object() -> u32),
+        entry!(0x00bb_5c90, pp_lighting::setup_passes(Ptr<_>, u32) -> u32),
+        entry!(0x00bb_5fa0, pp_lighting::get_viewer_strings(Ptr<_>, u32)),
+        entry!(
+            0x00bb_4540,
+            pp_lighting::construct_with_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_4650,
+            pp_lighting::delete_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_4680,
+            pp_lighting::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+        ),
+        entry!(0x00bb_5dd0, pp_lighting::own_pass(Ptr<_>, u32) -> u32),
+        entry!(
+            0x00bb_5ff0,
+            pp_lighting::setup_geometry(Ptr<_>, u32) -> bool
+        ),
+        // The shader manager's creators and the pass-on slots.
+        entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
+        entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
+        entry!(0x00ba_8a70, creators::link_object(Ptr<_>, u32)),
+        entry!(
+            0x00ba_8a80,
+            creators::register_streamables(Ptr<_>, u32) -> u32
+        ),
+        entry!(
+            0x00ba_8a90,
+            creators::get_render_passes(
+                Ptr<_>,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+                Unread,
+            ) -> u32
+        ),
+        entry!(0x00ba_8aa0, creators::copy_to(Ptr<_>, u32)),
         entry!(0x00ba_3030, tasks::task_destroy(Ptr)),
         entry!(0x00ba_30e0, tasks::task_new(Ptr) -> Ptr),
         entry!(0x00ba_30f0, tasks::set_thread_stage(Ptr, i32, u32)),

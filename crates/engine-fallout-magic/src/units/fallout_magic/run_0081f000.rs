@@ -141,7 +141,7 @@ pub fn fn_0081f000(
         e.call(VECTOR_00627920, &args![vector, scaled]);
         e.call(EMPTY_00483710, &args![object]);
         let body = e.call(REFERENCE_BODY, &args![reference]).u32();
-        fn_0081f1e0(e, Ptr::new(body), vector, other);
+        e.call(0x0081_f1e0, &args![Ptr::<()>::new(body), vector, other]);
         e.call(EMPTY_00483710, &args![object]);
     });
 }

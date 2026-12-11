@@ -84,6 +84,8 @@ pub mod accum;
 pub mod accum_blend;
 pub mod alpha_controller;
 pub mod anim_group;
+pub mod anim_group_sequence;
+pub mod anim_note_receiver;
 pub mod animation_key;
 pub mod bhk_blend;
 pub mod bip;
@@ -155,6 +157,7 @@ pub mod old_animation_converter;
 pub mod path;
 pub mod path_controller;
 pub mod path_interp;
+pub mod play_sounds;
 pub mod point3_blend;
 pub mod point3_interp;
 pub mod point3_interp_controller;
@@ -203,6 +206,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0049_3930, queued::update_queued_scenegraph(Ptr) -> bool),
         entry!(0x0049_3bd0, queued::update_scene_graph_no_controller(Ptr)),
+        entry!(0x004b_0480, anim_note_receiver::destructor(u32)),
+        entry!(0x004b_0550, anim_note_receiver::interface_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004b_0580, anim_note_receiver::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004b_05b0, anim_note_receiver::destroy_array(Ptr)),
+        entry!(0x004b_05d0, anim_note_receiver::add_type(u32, u32, u32) -> bool),
+        entry!(0x004b_0680, anim_note_receiver::construct_type(Ptr, u32, u32) -> Ptr),
+        entry!(0x004b_06b0, anim_note_receiver::find_type(u32, u32, u32) -> u32),
+        entry!(0x004b_0730, anim_note_receiver::update(u32, u32)),
+        entry!(0x004e_ef00, play_sounds::play_sounds(Ptr, Ptr) -> bool),
+        entry!(0x004e_eb00, anim_group_sequence::destructor(u32)),
+        entry!(0x004e_eb60, anim_group_sequence::make_sequence(u32, u32, Ptr)),
+        entry!(0x004e_ec20, anim_group_sequence::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x004e_ec40, anim_group_sequence::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x004e_ec60, anim_group_sequence::get_scaled_time(u32, f32) -> f32),
+        entry!(0x004e_ecb0, anim_group_sequence::rebind_by_tags(Ptr)),
+        entry!(0x004e_edd0, anim_group_sequence::id_tag_tread_test(Ptr, u32, u32) -> u32),
+        entry!(0x004e_ee00, anim_group_sequence::rebind_by_names(Ptr)),
+        entry!(0x004e_f970, anim_group_sequence::set_flag_20000(Ptr, u32)),
+        entry!(0x004e_f990, anim_group_sequence::global_word() -> u32),
+        entry!(0x004e_f9a0, anim_group_sequence::get_priority(Ptr, u32, Ptr) -> u8),
+        entry!(0x004e_fa50, anim_group_sequence::clear_interpolators(u32)),
+        entry!(0x004e_faa0, anim_group_sequence::save_size() -> u16),
+        entry!(0x004e_fb10, anim_group_sequence::save_size_this(u32) -> u16),
+        entry!(0x004e_fb20, anim_group_sequence::save(u32, f32)),
+        entry!(0x004e_fbc0, anim_group_sequence::load(u32, f32)),
+        entry!(0x004e_fc90, anim_group_sequence::save_game(Ptr, Ptr, f32)),
+        entry!(0x004e_fd10, anim_group_sequence::load_from_buffer(u32, Ptr, f32)),
+        entry!(0x004e_fdc0, anim_group_sequence::deactivate(Ptr, f32, u32) -> u8),
+        entry!(0x004e_fe80, bip::update_bip_only(Ptr, f32, Ptr)),
+        entry!(0x004f_0020, bip::set_update_state(u32)),
+        entry!(0x004f_00e0, bip::copy_bip_point(Ptr, Ptr)),
+        entry!(0x004f_0110, bip::copy_bip_matrix(Ptr, Ptr)),
         entry!(0x004f_0040, bip::update_all_but_bip(Ptr, f32)),
         entry!(0x004f_0380, bip::update_all_but_target(Ptr, f32, u8)),
         entry!(0x004f_05a0, bip::controller_active(Ptr) -> u32),

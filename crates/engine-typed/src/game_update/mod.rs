@@ -132,6 +132,8 @@ pub mod cells;
 pub mod changes;
 pub mod controls;
 pub mod frame;
+pub mod grid_array;
+pub mod grid_cell_array;
 pub mod image_space;
 pub mod player;
 pub mod player_steps;
@@ -190,6 +192,32 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool),
         entry!(0x0054_1ac0, cells::cell_lock_enter(u32)),
         entry!(0x0054_1ae0, cells::cell_lock_leave(u32)),
+        entry!(0x004b_9e20, grid_array::grid_array_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004b_9e50, grid_array::grid_array_destructor_body(u32)),
+        entry!(0x004b_9e70, grid_array::grid_array_init(u32)),
+        entry!(0x004b_9e90, grid_array::grid_array_detach_all_call(u32)),
+        entry!(0x004b_9eb0, grid_array::grid_array_detach_all(u32)),
+        entry!(0x004b_9f10, grid_array::grid_array_set_center(u32, i32, i32) -> bool),
+        entry!(0x004b_9f70, grid_array::grid_array_shift(u32, i32, i32)),
+        entry!(0x004b_a3d0, grid_cell_array::grid_cell_array_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004b_a400, grid_cell_array::grid_cell_array_destructor_body(u32)),
+        entry!(0x004b_a4e0, grid_cell_array::fn_004ba4e0(u32, u32, u32, u32)),
+        entry!(0x004b_a550, grid_cell_array::grid_cell_array_set(u32, u32, u32, u32)),
+        entry!(0x004b_a5a0, grid_cell_array::grid_cell_array_get_attached(u32, u32, u32) -> bool),
+        entry!(0x004b_a5e0, grid_cell_array::grid_cell_array_init(u32)),
+        entry!(0x004b_a600, grid_cell_array::grid_cell_array_kill_all(u32)),
+        entry!(0x004b_a630, grid_cell_array::grid_cell_array_set_center(u32, i32, i32) -> bool),
+        entry!(0x004b_a700, grid_cell_array::grid_cell_array_clear_item(u32, u32, u32)),
+        entry!(0x004b_a740, grid_cell_array::grid_cell_array_move_item(u32, u32, u32, u32, u32)),
+        entry!(0x004b_a770, grid_cell_array::grid_cell_array_swap_item(u32, u32, u32, u32, u32)),
+        entry!(0x004b_a7d0, grid_cell_array::fn_004ba7d0(u32)),
+        entry!(0x004b_a8d0, grid_cell_array::fn_004ba8d0(u32)),
+        entry!(0x004b_a960, grid_cell_array::grid_cell_array_attach_to_world(u32, u32, u32, u32)),
+        entry!(0x004b_aca0, grid_cell_array::fn_004baca0(u32, u8)),
+        entry!(0x004b_ad40, grid_cell_array::fn_004bad40(u32)),
+        entry!(0x004b_ae00, grid_cell_array::fn_004bae00(u32) -> u8),
+        entry!(0x004b_ae20, grid_cell_array::fn_004bae20(u32, u8)),
+        entry!(0x004b_aec0, grid_cell_array::grid_cell_array_clear_canopy_shadow_mask_texture(u32)),
         entry!(0x0086_f940, frame::update_player(u32)),
         entry!(0x0086_fba0, frame::set_attaching(u8)),
         entry!(0x0086_fbb0, frame::set_acoustic_space(u32)),

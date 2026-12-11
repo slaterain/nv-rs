@@ -40,6 +40,11 @@
 //!   `allocate`, `max_size` and one-word copy.
 //! - [`queued_maps`]: the lock-free maps' scalar deleting destructors in the run after the string,
 //!   the queued task pointer's release and the map iterator's flag test.
+//! - [`run_005e`]: the anonymous `fallout_shared` units from `005e0830` to `005e9590`: the array
+//!   and script-variable helpers, the body-part and idle-marker classes, the note reader and
+//!   writer, the `BSSimpleArray` resize helpers and the IK entry movers; from `005f0040` to
+//!   `005f0ac0`: the voice type and creature sounds classes; and from `005f4d60` to `005f5020`:
+//!   the `TESChallenge` class.
 //! - [`object`]: every function of `TESObject`'s unit but `TESObject::IsMarker` (`0050f9e0`, which
 //!   JIP LN NVSE rewrites): `TESObject`'s and the bound objects' constructors and destructors, the
 //!   `OBND` box (its points, size, save and load), `Clone3D`, the model registration and the scaled
@@ -80,6 +85,18 @@
 //! - [`package_flags`]: a package's flag accessors (the unit after `TESPackage`'s): the getters and
 //!   setters of the bits of its flags and behaviour flags, their copy from another package, and the
 //!   package type's entry in the table at `0119bcb0`.
+//! - [`caravan`]: the caravan forms (`run_0059a370`, `run_0059bd50`): `TESCaravanCard`'s
+//!   constructor, destructor, deleting destructor and member passes, and `TESCaravanDeck`'s copy,
+//!   compare and list handling.
+//! - [`globals`]: `TESGlobal`'s unit (`run_005a6150`): the constructor, destructors, record reader
+//!   and writer, copy and compare, editor id setter, the condition functions that read the
+//!   player's lists, and the plain member reads.
+//! - [`load_screen`]: the load screen type and recipe classes (`run_005a7110`, `run_005a7400`):
+//!   their constructors, destructors, deleting destructors, record readers and writers, copy and
+//!   compare, and the load screen data's word swap.
+//! - [`media`]: the media classes (`run_00595310`, `run_005963d0`, `run_00599550`):
+//!   `MediaLocationController`, `MediaSet` and `TESAmmoEffect` with their record functions, copy,
+//!   compare and per-frame runs.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -128,16 +145,38 @@
 //! the exe's `FLD`/`FSTP`, which quiets a signalling NaN); each module comment says how its own
 //! floats are done.
 
+use bgs_entry_point::handle_entry_point_words;
+use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
+
+use run_005e::{CreatureSound, CreatureSounds};
 
 pub mod actor_base;
 pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod bgs_camera_shot;
+pub mod bgs_clip_rounds_form;
+pub mod bgs_constructible_object;
+pub mod bgs_debris;
+pub mod bgs_default_object_manager;
+pub mod bgs_encounter_zone;
+pub mod bgs_entry_point;
+pub mod bgs_equip_type;
+pub mod bgs_explosion;
+pub mod bgs_head_part;
+pub mod bgs_idle_collection;
+pub mod bgs_idle_marker;
+pub mod caravan;
 pub mod conditions;
+pub mod container_item_extra;
 pub mod debug_string;
+pub mod decal_data;
+pub mod globals;
+pub mod load_screen;
+pub mod media;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -148,6 +187,7 @@ pub mod package_record;
 pub mod package_save;
 pub mod package_target;
 pub mod queued_maps;
+pub mod run_005e;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
@@ -762,6 +802,310 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x005ec040, run_005e::condition_item_or(Ptr) -> bool),
+        entry!(0x005ec060, run_005e::condition_item_operator(Ptr) -> u32),
+        entry!(0x005ec090, run_005e::quest_objective_construct(Ptr) -> Ptr),
+        entry!(0x0040_e690, container_item_extra::construct(u32) -> u32),
+        entry!(0x0040_e6c0, container_item_extra::save(u32)),
+        entry!(0x0040_e780, container_item_extra::load(u32, u32) -> bool),
+        entry!(0x0040_e7f0, container_item_extra::init_item(u32, u32)),
+        entry!(0x0040_e9f0, container_item_extra::global_of_owner(u32) -> u32),
+        entry!(0x0047_5100, bgs_clip_rounds_form::initialize_data_component(u32)),
+        entry!(0x0047_5120, bgs_clip_rounds_form::copy_component(u32, u32)),
+        entry!(0x0047_5170, bgs_clip_rounds_form::compare_component(u32, u32) -> bool),
+        entry!(0x0047_7950, bgs_explosion::get_data(engine_core::Ptr, u32) -> u32),
+        entry!(0x0047_9350, bgs_equip_type::save(u32)),
+        entry!(0x0047_9380, bgs_equip_type::copy_component(u32, u32)),
+        entry!(0x0047_93d0, bgs_equip_type::compare_component(u32, u32) -> bool),
+        entry!(0x0047_9430, bgs_equip_type::get_equip_type(u32) -> u32),
+        entry!(0x0047_9510, bgs_equip_type::default_menu_icon(i32) -> u32),
+        entry!(0x0047_9540, bgs_equip_type::get_equip_type_icon_filename(i32) -> u32),
+        entry!(0x0047_9570, bgs_equip_type::generate_default_menu_icons()),
+        entry!(0x0047_97e0, bgs_idle_collection::initialize_data_component(u32)),
+        entry!(0x0047_9810, bgs_idle_collection::clear_data_component(u32)),
+        entry!(0x0047_9850, bgs_idle_collection::copy_component(u32, u32)),
+        entry!(0x0047_9930, bgs_idle_collection::compare_component(u32, u32) -> bool),
+        entry!(0x0047_99f0, bgs_idle_collection::save(u32)),
+        entry!(0x0047_9b00, bgs_idle_collection::init_item(u32, u32)),
+        entry!(0x0047_9c40, bgs_idle_collection::load(u32, u32)),
+        entry!(0x0047_9e20, bgs_idle_collection::is_own_chunk(u32) -> bool),
+        entry!(0x0047_9e80, bgs_idle_collection::flags_bit_0(u32) -> u32),
+        entry!(0x0047_9ea0, bgs_idle_collection::remove_at(u32, u32)),
+        entry!(0x0047_9fb0, bgs_idle_collection::any_idle_usable(u32, u32, u32) -> bool),
+        entry!(0x0047_a030, bgs_idle_collection::get_idles_for_actor(u32, u32, u32, u32) -> u32),
+        entry!(0x0048_1310, container_item_extra::save_entry(u32)),
+        entry!(0x004f_95a0, bgs_constructible_object::init_item(engine_core::Ptr)),
+        entry!(0x004f_96f0, bgs_constructible_object::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_9a90, bgs_constructible_object::save(engine_core::Ptr)),
+        entry!(0x004f_9f10, bgs_debris::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_abf0, bgs_explosion::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_acf0, bgs_explosion::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x004f_ad20, bgs_explosion::destructor_body(engine_core::Ptr)),
+        entry!(0x004f_adc0, bgs_explosion::data_block(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x004f_ade0, bgs_explosion::initialize_data(engine_core::Ptr)),
+        entry!(0x004f_ae10, bgs_explosion::init_item(engine_core::Ptr)),
+        entry!(0x004f_b070, bgs_explosion::word_at_80(engine_core::Ptr) -> u32),
+        entry!(0x004f_b090, bgs_explosion::set_word_84(engine_core::Ptr, u32)),
+        entry!(0x004f_b0b0, bgs_explosion::set_word_90(engine_core::Ptr, u32)),
+        entry!(0x004f_b0d0, bgs_explosion::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x004f_b3b0, bgs_explosion::save(engine_core::Ptr)),
+        entry!(0x004f_b5a0, bgs_explosion::copy(engine_core::Ptr, u32)),
+        entry!(0x004f_b610, bgs_explosion::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x004f_b6a0, bgs_explosion::queue_files(engine_core::Ptr, u32, u32)),
+        entry!(0x004f_b7a0, bgs_explosion::impact_entry(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b7d0, bgs_explosion::impact_entry_of_explosion(engine_core::Ptr, u32) -> u32),
+        entry!(0x004f_b810, bgs_explosion::get_sound_level_value(engine_core::Ptr) -> u32),
+        entry!(0x004f_b880, bgs_explosion::clone3d(engine_core::Ptr, u32, u8) -> u32),
+        entry!(0x0052_5c40, bgs_encounter_zone::construct(engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0052_5cb0, bgs_encounter_zone::scalar_deleting_destructor(engine_core::Ptr, u32) -> engine_core::Ptr),
+        entry!(0x0052_5ce0, bgs_encounter_zone::destructor_body(engine_core::Ptr)),
+        entry!(0x0052_5d00, bgs_encounter_zone::initialize_data(engine_core::Ptr)),
+        entry!(0x0052_5d40, bgs_encounter_zone::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0052_5e70, bgs_encounter_zone::save(engine_core::Ptr)),
+        entry!(0x0052_5f00, bgs_encounter_zone::init_item(engine_core::Ptr)),
+        entry!(0x0052_5fa0, bgs_encounter_zone::copy(engine_core::Ptr, u32)),
+        entry!(0x0052_6000, bgs_encounter_zone::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6070, bgs_encounter_zone::set_detach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_60a0, bgs_encounter_zone::set_attach_time(engine_core::Ptr, u32)),
+        entry!(0x0052_6100, bgs_encounter_zone::reset_time_setting() -> u32),
+        entry!(0x0052_6120, bgs_encounter_zone::reset_due(engine_core::Ptr, u32) -> bool),
+        entry!(0x0052_6160, bgs_encounter_zone::set_zone_level(engine_core::Ptr, u16)),
+        entry!(0x0052_6190, bgs_encounter_zone::zone_level(engine_core::Ptr) -> u16),
+        entry!(0x0052_6250, bgs_encounter_zone::flag_bit_1(engine_core::Ptr) -> bool),
+        entry!(0x0052_6270, bgs_encounter_zone::set_level_once(engine_core::Ptr)),
+        entry!(0x0052_62a0, bgs_encounter_zone::is_ready(engine_core::Ptr) -> bool),
+        entry!(0x0052_6320, bgs_encounter_zone::flag_bit_0(engine_core::Ptr) -> bool),
+        entry!(0x0052_6340, bgs_encounter_zone::create_no_zone()),
+        entry!(0x0058_be90, bgs_camera_shot::destructor(engine_core::Ptr)),
+        entry!(0x0058_bf50, bgs_camera_shot::data_defaults(engine_core::Ptr)),
+        entry!(0x0058_bfc0, bgs_camera_shot::copy(engine_core::Ptr, u32)),
+        entry!(0x0058_c020, bgs_camera_shot::compare(engine_core::Ptr, u32) -> bool),
+        entry!(0x0058_c090, bgs_camera_shot::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_c2e0, bgs_camera_shot::swap_old_data(engine_core::Ptr)),
+        entry!(0x0058_c3c0, bgs_camera_shot::swap_data(engine_core::Ptr)),
+        entry!(0x0058_c4d0, bgs_camera_shot::save(engine_core::Ptr)),
+        entry!(0x0058_c550, bgs_camera_shot::init_item(engine_core::Ptr)),
+        entry!(0x0058_c5d0, bgs_camera_shot::init_camera(engine_core::Ptr, u32, u32)),
+        entry!(0x0058_cac0, bgs_camera_shot::flag_20(engine_core::Ptr) -> bool),
+        entry!(0x0058_cae0, bgs_camera_shot::flag_test_20(engine_core::Ptr) -> u32),
+        entry!(0x0058_ce50, bgs_camera_shot::free_camera(engine_core::Ptr)),
+        entry!(0x0058_cf60, bgs_camera_shot::update(engine_core::Ptr, u32)),
+        entry!(0x0058_d4f0, bgs_camera_shot::flag_4_clear(engine_core::Ptr) -> bool),
+        entry!(0x0058_d510, bgs_camera_shot::shot_point(engine_core::Ptr, engine_core::Ptr) -> engine_core::Ptr),
+        entry!(0x0058_d630, bgs_camera_shot::is_initialized(engine_core::Ptr) -> bool),
+        entry!(0x0058_d680, bgs_default_object_manager::instance() -> u32),
+        entry!(0x0058_d710, bgs_default_object_manager::dispose()),
+        entry!(0x0058_d760, bgs_default_object_manager::constructor(engine_core::Ptr) -> Ptr),
+        entry!(0x0058_d7f0, bgs_default_object_manager::scalar_deleting_destructor(engine_core::Ptr, u32) -> Ptr),
+        entry!(0x0058_d820, bgs_default_object_manager::destructor_body(engine_core::Ptr)),
+        entry!(0x0058_d840, bgs_default_object_manager::clear(engine_core::Ptr)),
+        entry!(0x0058_d870, bgs_default_object_manager::save(engine_core::Ptr)),
+        entry!(0x0058_d920, bgs_default_object_manager::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x0058_da10, bgs_default_object_manager::init_item(engine_core::Ptr)),
+        entry!(0x0058_db10, bgs_default_object_manager::get_default_object(u32) -> u32),
+        entry!(0x0059_3320, decal_data::save(u32, u32)),
+        entry!(0x0059_5310, media::controller_construct(Ptr) -> Ptr),
+        entry!(0x0059_5530, media::controller_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0059_5600, media::controller_update(Ptr, u8) -> u8),
+        entry!(0x0059_5cb0, media::clear_entry(Ptr)),
+        entry!(0x0059_5cf0, media::low_four_bits(Ptr) -> u32),
+        entry!(0x0059_5d10, media::media_list(Ptr) -> u32),
+        entry!(0x0059_5d30, media::media_matches(Ptr) -> bool),
+        entry!(0x0059_5e80, media::bit_six(Ptr) -> bool),
+        entry!(0x0059_5ea0, media::level_0(Ptr) -> f32),
+        entry!(0x0059_5f10, media::byte_at_50(Ptr, i32) -> u8),
+        entry!(0x0059_5f50, media::level_1(Ptr) -> f32),
+        entry!(0x0059_5fc0, media::level_2(Ptr) -> f32),
+        entry!(0x0059_6030, media::level_3(Ptr) -> f32),
+        entry!(0x0059_60a0, media::controller_destruct(Ptr)),
+        entry!(0x0059_63d0, media::controller_load(Ptr, Ptr) -> bool),
+        entry!(0x0059_6790, media::controller_save(Ptr)),
+        entry!(0x0059_6ac0, media::controller_copy(Ptr, u32)),
+        entry!(0x0059_6d70, media::controller_differs(Ptr, u32) -> bool),
+        entry!(0x0059_74f0, media::controller_reset(Ptr)),
+        entry!(0x0059_75b0, media::controller_clear_lists(Ptr)),
+        entry!(0x0059_7610, media::media_set_construct(Ptr) -> Ptr),
+        entry!(0x0059_77d0, media::track_construct(Ptr) -> Ptr),
+        entry!(0x0059_7850, media::track_reset(Ptr)),
+        entry!(0x0059_7880, media::media_set_holder_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0059_78b0, media::media_set_destruct(Ptr)),
+        entry!(0x0059_7990, media::run_media_set(Ptr, u32, u8, u32) -> u8),
+        entry!(0x0059_7a60, media::music_type_run(Ptr, u32, u8, u32) -> bool),
+        entry!(0x0059_8000, media::location_state(Ptr) -> u32),
+        entry!(0x0059_8020, media::location_byte_37(Ptr) -> u8),
+        entry!(0x0059_8040, media::level_float(Ptr) -> f32),
+        entry!(0x0059_8060, media::kind_2_run(Ptr, u32, u8, u32) -> bool),
+        entry!(0x0059_8550, media::run_kind_0(Ptr, u8, u32, u32) -> u8),
+        entry!(0x0059_8890, media::kind_3_run(Ptr, u32) -> bool),
+        entry!(0x0059_9550, media::media_set_copy(Ptr, u32)),
+        entry!(0x0059_9700, media::track_assign(Ptr, u32, u32, f32, f32)),
+        entry!(0x0059_9780, media::track_copy(Ptr, u32) -> Ptr),
+        entry!(0x0059_97c0, media::media_set_differs(Ptr, u32) -> bool),
+        entry!(0x0059_9a50, media::track_differs(Ptr, u32, u32, f32, f32) -> bool),
+        entry!(0x0059_9b30, media::media_set_reset_all(Ptr)),
+        entry!(0x0059_9bd0, media::media_set_reset_tracks(Ptr)),
+        entry!(0x0059_9c40, media::ammo_effect_construct(Ptr) -> Ptr),
+        entry!(0x0059_9cd0, media::ammo_effect_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0059_9d00, media::ammo_effect_destruct(Ptr)),
+        entry!(0x0059_9d70, media::ammo_effect_load(Ptr, Ptr) -> bool),
+        entry!(0x0059_9ef0, media::ammo_effect_save(Ptr)),
+        entry!(0x0059_9f60, media::ammo_effect_copy(Ptr, u32)),
+        entry!(0x0059_9fc0, media::ammo_effect_compare(Ptr, u32) -> bool),
+        entry!(0x0059_a030, media::ammo_effects_apply(u32, u32, f32) -> f32),
+        entry!(0x0059_a370, caravan::card_construct(Ptr) -> Ptr),
+        entry!(0x0059_a4c0, caravan::card_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0059_a4f0, caravan::card_destruct(Ptr)),
+        entry!(0x0059_a620, caravan::card_release_members(Ptr)),
+        entry!(0x0059_a670, caravan::card_init_members(Ptr)),
+        entry!(0x0059_bd50, caravan::deck_copy(Ptr, u32)),
+        entry!(0x0059_be50, caravan::deck_differs(Ptr, u32) -> bool),
+        entry!(0x0059_bf40, caravan::card_base_deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf50, caravan::card_base_two_word_thunk(Ptr, u32, u32) -> u32),
+        entry!(0x0059_bf60, caravan::card_base_value_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf70, caravan::card_base_scalar_deleting_destructor_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf80, caravan::card_base_sum_thunk(Ptr, u32) -> u32),
+        entry!(0x0059_bf90, caravan::card_base_flag_thunk(Ptr, u32) -> u32),
+        entry!(0x005a_6150, globals::flag_2(Ptr) -> u32),
+        entry!(0x005a_6170, globals::count_steps(Ptr, Ptr, u32, Ptr) -> bool),
+        entry!(0x005a_6260, globals::player_list(Ptr) -> u32),
+        entry!(0x005a_6280, globals::find_form(Ptr, Ptr, u32, Ptr) -> bool),
+        entry!(0x005a_6320, globals::construct(Ptr) -> Ptr),
+        entry!(0x005a_63a0, globals::set_editor_id(Ptr, Ptr) -> bool),
+        entry!(0x005a_63c0, globals::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_63f0, globals::destruct(Ptr)),
+        entry!(0x005a_6460, globals::save(Ptr)),
+        entry!(0x005a_64b0, globals::load(Ptr, Ptr) -> bool),
+        entry!(0x005a_65e0, globals::copy(Ptr, u32)),
+        entry!(0x005a_6640, globals::compare(Ptr, u32) -> bool),
+        entry!(0x005a_7110, load_screen::list_empty(Ptr) -> u32),
+        entry!(0x005a_7130, load_screen::object_word(Ptr) -> u32),
+        entry!(0x005a_7160, load_screen::load_screen_construct(Ptr) -> Ptr),
+        entry!(0x005a_71d0, load_screen::data_construct(Ptr) -> Ptr),
+        entry!(0x005a_7220, load_screen::block_defaults(Ptr) -> Ptr),
+        entry!(0x005a_72a0, load_screen::load_screen_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_72d0, load_screen::load_screen_destruct(Ptr)),
+        entry!(0x005a_7400, load_screen::swap_load_screen_data(Ptr)),
+        entry!(0x005a_7630, load_screen::load_screen_save(Ptr)),
+        entry!(0x005a_7690, load_screen::load_screen_copy(Ptr, u32)),
+        entry!(0x005a_76f0, load_screen::load_screen_compare(Ptr, u32) -> bool),
+        entry!(0x005a_7770, load_screen::one_term_sum(Ptr, u32) -> u16),
+        entry!(0x005a_77b0, load_screen::category_construct(Ptr) -> Ptr),
+        entry!(0x005a_7840, load_screen::clear_flag_bits(Ptr, u8)),
+        entry!(0x005a_7870, load_screen::category_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_78a0, load_screen::category_destruct(Ptr)),
+        entry!(0x005a_7910, load_screen::category_load(Ptr, Ptr) -> bool),
+        entry!(0x005a_7a90, load_screen::category_save(Ptr)),
+        entry!(0x005a_7b00, load_screen::category_copy(Ptr, u32)),
+        entry!(0x005a_7b60, load_screen::category_compare(Ptr, u32) -> bool),
+        entry!(0x005a_7be0, load_screen::recipe_entry_construct(Ptr) -> Ptr),
+        entry!(0x005a_7c00, load_screen::words_differ(Ptr, u32) -> bool),
+        entry!(0x005a_7c50, load_screen::recipe_construct(Ptr) -> Ptr),
+        entry!(0x005a_7d10, load_screen::recipe_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005a_7d40, load_screen::recipe_destruct(Ptr)),
+        entry!(0x005e_0830, run_005e::set_name_then_slot(Ptr, u32, u8) -> u32),
+        entry!(0x005e_0860, run_005e::find_item_by_name(Ptr, u32, Ptr) -> bool),
+        entry!(0x005e_0a30, run_005e::construct_array(Ptr, u16, u16) -> Ptr),
+        entry!(0x005e_0ad0, run_005e::store_value_plus_size(Ptr, u32, u32) -> u32),
+        entry!(0x005e_0b10, run_005e::member_difference(Ptr) -> u32),
+        entry!(0x005e_0b40, run_005e::subtract(u32, u32) -> u32),
+        entry!(0x005e_0b50, run_005e::add(u32, u32) -> u32),
+        entry!(0x005e_0b60, run_005e::hand_block_to_router(Ptr) -> Ptr),
+        entry!(0x005e_0b80, run_005e::forward_to_store(Ptr, Ptr) -> Ptr),
+        entry!(0x005e_28b0, run_005e::construct_script_variable(Ptr) -> Ptr),
+        entry!(0x005e_28e0, run_005e::zero_script_variable(Ptr) -> Ptr),
+        entry!(0x005e_2910, run_005e::copy_script_variable(Ptr, u32) -> Ptr),
+        entry!(0x005e_29a0, run_005e::script_variable_differs(Ptr, u32) -> bool),
+        entry!(0x005e_39a0, run_005e::use_file_lists() -> u8),
+        entry!(0x005e_39b0, run_005e::map_sound_flags(u32) -> u32),
+        entry!(0x005e_3a00, run_005e::body_part_defaults(Ptr)),
+        entry!(0x005e_3af0, run_005e::body_part_construct(Ptr) -> Ptr),
+        entry!(0x005e_3be0, run_005e::model_psa_construct(Ptr) -> Ptr),
+        entry!(0x005e_3c00, run_005e::forward_members(Ptr) -> Ptr),
+        entry!(0x005e_3c30, run_005e::body_part_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005e_3d20, run_005e::members_slot_0(Ptr)),
+        entry!(0x005e_3d50, run_005e::members_slot_1(Ptr)),
+        entry!(0x005e_3d80, run_005e::resolve_loaded_ids(Ptr, Ptr)),
+        entry!(0x005e_3fa0, run_005e::explosion_id(Ptr) -> u32),
+        entry!(0x005e_3fc0, run_005e::impact_set_id(Ptr) -> u32),
+        entry!(0x005e_4970, run_005e::show_body_part(u32, u32)),
+        entry!(0x005e_4ab0, run_005e::slot_b4_moved(Ptr) -> u32),
+        entry!(0x005e_58e0, run_005e::deleting_destructor_thunk(Ptr, u32) -> u32),
+        (0x005e_58f0, handle_entry_point_words as AbiFn),
+        entry!(0x005e_5b30, bgs_entry_point::function_argument_count(u32) -> u8),
+        entry!(0x005e_5b40, bgs_entry_point::run_function(u32, u32, u32, u32, u32, u32)),
+        entry!(0x005e_72c0, run_005e::head_part_construct(Ptr) -> Ptr),
+        entry!(0x005e_73a0, run_005e::head_part_destruct(Ptr)),
+        entry!(0x005e_7440, run_005e::clear_part_flag(Ptr)),
+        entry!(0x005e_7460, run_005e::empty_its_list(Ptr)),
+        entry!(0x005e_7480, bgs_head_part::save(engine_core::Ptr)),
+        entry!(0x005e_7530, bgs_head_part::load(engine_core::Ptr, engine_core::Ptr) -> bool),
+        entry!(0x005e_7790, bgs_head_part::add_extra_part(engine_core::Ptr, u32)),
+        entry!(0x005e_77b0, bgs_head_part::init_item(engine_core::Ptr)),
+        entry!(0x005e_78f0, run_005e::head_part_copy(Ptr, u32)),
+        entry!(0x005e_79a0, run_005e::head_part_compare(Ptr, u32) -> bool),
+        entry!(0x005e_7a60, run_005e::part_flag_set(Ptr) -> bool),
+        entry!(0x005e_7a80, run_005e::idle_marker_thunk(Ptr, u32) -> u32),
+        entry!(0x005e_7a90, run_005e::idle_marker_construct(Ptr) -> Ptr),
+        entry!(0x005e_7b10, run_005e::idle_marker_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005e_7b40, run_005e::idle_marker_destruct(Ptr)),
+        entry!(0x005e_7bb0, run_005e::idle_marker_init_item(Ptr)),
+        entry!(0x005e_7bf0, run_005e::idle_marker_load(Ptr, Ptr) -> bool),
+        entry!(0x005e_7ed0, bgs_idle_marker::save(u32)),
+        entry!(0x005e_7f00, run_005e::idle_marker_copy(Ptr, u32)),
+        entry!(0x005e_7f40, run_005e::idle_marker_compare(Ptr, u32) -> bool),
+        entry!(0x005e_7f90, run_005e::note_make_fade_node(Ptr, u32) -> u32),
+        entry!(0x005e_8060, run_005e::note_construct(Ptr) -> Ptr),
+        entry!(0x005e_8170, run_005e::note_destruct(Ptr)),
+        entry!(0x005e_8240, run_005e::note_clear(Ptr)),
+        entry!(0x005e_8270, run_005e::note_release_data(Ptr)),
+        entry!(0x005e_8300, run_005e::note_write(Ptr)),
+        entry!(0x005e_84e0, run_005e::note_load(Ptr, Ptr) -> bool),
+        entry!(0x005e_9480, run_005e::note_mark_read(Ptr, u32)),
+        entry!(0x005e_94d0, run_005e::note_clear_read(Ptr, u32)),
+        entry!(0x005e_9520, run_005e::note_thunk(Ptr, u32) -> u32),
+        entry!(0x005e_9590, run_005e::perk_entry_destruct(Ptr)),
+        entry!(0x005e_f650, run_005e::construct_short_elements(Ptr, u32, u32)),
+        entry!(0x005e_f6a0, run_005e::resize_short_array(Ptr, u32, u32)),
+        entry!(0x005e_f750, run_005e::construct_foot_entries(Ptr, u32, u32)),
+        entry!(0x005e_f7f0, run_005e::foot_entry_construct(Ptr) -> Ptr),
+        entry!(0x005e_f860, run_005e::resize_foot_array(Ptr, u32, u32)),
+        entry!(0x005e_f910, run_005e::start_leg_array(Ptr, u32, u32)),
+        entry!(0x005e_f9a0, run_005e::construct_look_entries(Ptr, u32, u32)),
+        entry!(0x005e_fa40, run_005e::look_entry_construct(Ptr) -> Ptr),
+        entry!(0x005e_fa80, run_005e::resize_look_array(Ptr, u32, u32)),
+        entry!(0x005e_fbc0, run_005e::construct_grab_entries(Ptr, u32, u32)),
+        entry!(0x005e_fc60, run_005e::grab_entry_construct(Ptr) -> Ptr),
+        entry!(0x005e_fc90, run_005e::resize_grab_array(Ptr, u32, u32)),
+        entry!(0x005e_fdd0, run_005e::move_short_elements(Ptr, u32, u32, u32)),
+        entry!(0x005e_fe70, run_005e::move_foot_entries(Ptr, u32, u32, u32)),
+        entry!(0x005e_ff10, run_005e::move_grab_entries(Ptr, u32, u32, u32)),
+        entry!(0x005e_ffb0, run_005e::grab_thunk(Ptr, u32) -> u32),
+        entry!(0x005f_0040, run_005e::voice_type_set_editor_id(Ptr, Ptr) -> bool),
+        entry!(0x005f_0060, run_005e::voice_type_editor_id(Ptr) -> u32),
+        entry!(0x005f_00a0, run_005e::voice_type_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005f_00d0, run_005e::voice_type_destruct(Ptr)),
+        entry!(0x005f_0140, run_005e::voice_type_write(Ptr)),
+        entry!(0x005f_01a0, run_005e::voice_type_load(Ptr, Ptr) -> bool),
+        entry!(0x005f_02a0, run_005e::voice_type_copy(Ptr, u32)),
+        entry!(0x005f_02f0, run_005e::voice_type_compare(Ptr, u32) -> bool),
+        entry!(0x005f_0360, run_005e::clear_0x58(Ptr) -> Ptr),
+        entry!(0x005f_0380, run_005e::creature_sounds_forward(Ptr<CreatureSounds>)),
+        entry!(0x005f_03a0, run_005e::creature_sounds_write(Ptr<CreatureSounds>)),
+        entry!(0x005f_0640, run_005e::creature_sounds_copy(Ptr<CreatureSounds>, u32)),
+        entry!(0x005f_06f0, run_005e::creature_sounds_compare(Ptr<CreatureSounds>, u32) -> bool),
+        entry!(0x005f_07f0, run_005e::creature_sound_copy(Ptr<CreatureSound>, Ptr<CreatureSound>)),
+        entry!(0x005f_0820, run_005e::creature_sounds_clear_all(Ptr<CreatureSounds>)),
+        entry!(0x005f_0860, run_005e::creature_sounds_clear_type(Ptr<CreatureSounds>, i32)),
+        entry!(0x005f_0900, run_005e::creature_sounds_add(Ptr<CreatureSounds>, Ptr<CreatureSound>, i32)),
+        entry!(0x005f_0a30, run_005e::creature_sounds_pick(Ptr<CreatureSounds>, i32) -> u32),
+        entry!(0x005f_0ac0, run_005e::creature_sounds_list(Ptr<CreatureSounds>, i32) -> u32),
+        entry!(0x005f_4d60, run_005e::challenge_group_1(Ptr) -> bool),
+        entry!(0x005f_4db0, run_005e::challenge_group_2(Ptr) -> bool),
+        entry!(0x005f_4e00, run_005e::challenge_construct(Ptr) -> Ptr),
+        entry!(0x005f_4ee0, run_005e::challenge_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x005f_4f10, run_005e::challenge_destruct(Ptr)),
+        entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)),
+        entry!(0x005f_5020, run_005e::set_challenge_flag(Ptr, u8)),
     ]
 }
 

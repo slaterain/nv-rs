@@ -169,15 +169,44 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
     stand_in(e, 0);
     known_words(e, seed);
     for &at in callees {
-        if without.contains(&at) {
+        // A family member is no stand-in: the family's native code runs there (a double over it
+        // would run on one side only in a Diff of the family).
+        if without.contains(&at) || is_family_member(at) {
             continue;
         }
         match at {
             CONTROLS_POLL => controls_poll(e),
             LIST_REMOVE_FIRST => list_remove_first(e),
+            LIST_COUNT => list_count_small(e),
             _ => stand_in(e, at),
         }
     }
+}
+
+/// `005ae380` (a list's item count): a small count, so a loop that walks the list a count of
+/// times ends after a few rounds instead of counting down a stand-in's arbitrary word.
+const LIST_COUNT: u32 = 0x005a_e380;
+
+fn list_count_small(e: &mut Engine) {
+    e.register_double(LIST_COUNT, |e, words| {
+        log(e, LIST_COUNT, words);
+        3u32.into_ret()
+    });
+}
+
+/// Whether `addr` is a member of the interface family (the one these tests run).
+fn is_family_member(addr: u32) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static MEMBERS: OnceLock<HashSet<u32>> = OnceLock::new();
+    MEMBERS
+        .get_or_init(|| {
+            (engine_typed::interface::INTERFACE.funcs)()
+                .into_iter()
+                .map(|(addr, _)| addr)
+                .collect()
+        })
+        .contains(&addr)
 }
 
 /// [`seeded_bytes`]'s four blocks.
@@ -447,6 +476,15 @@ pub enum Arg {
     Object,
     /// Small numbers (a group, an index, a page, a healing option, a key): 0 to 5, 10 and -1.
     Small,
+    /// The roulette menu's click ids: place, remove, spin, raise, lower, close, and two outside.
+    BetClick,
+    /// Roulette bet amounts, one in each of the raise and lower steps' ranges.
+    Bet,
+    /// A small element count: 0 to 5 (a loop over it runs a few times).
+    Count,
+    /// The repair services menu's click, enter and leave ids: the repair button (0x11), repair
+    /// all (0xe) and close (0xf).
+    RepairServicesId,
     /// The fade object's six groups.
     Group,
     /// Two active effects of the status effect world (objects 50 and 51).
@@ -468,10 +506,18 @@ pub enum Arg {
     Key,
     /// The stats menu's page steps: back (4) and on (3).
     PageKey,
+    /// The quantity menu's gamepad button codes: down and up by the quarter step (13, 14), by
+    /// the tenth step (15, 16), the accept (10) and one no case takes (0).
+    GamepadCode,
     /// The map menu world's menu (object 255, `MapMenu::pMe` there).
     MapMenu,
     /// The map menu's enter and leave ids: -1, 14, 15, 0x17, 0x18, 0x19, 0 and 0x16.
     MapId,
+    /// The lock pick menu's click ids: the sweet-spot widths up and down (3, 5, 6, 8), the force
+    /// (9), close (10), and ids no case takes (0, 1).
+    LockClickId,
+    /// The repair menu's click ids: the repair (0xe), play sound (0xc), 0, 1 and a menu id.
+    RepairId,
 }
 
 const PTRS: [u32; 3] = [ARENA + 3 * OBJECT, ARENA + 40 * OBJECT, 0];
@@ -503,6 +549,11 @@ const LIST_NODES: [u32; 5] = [
 const CODES: [u32; 3] = [CODE + 0x40, 0, CODE + 0x84];
 const OBJECTS_ONE: [u32; 1] = [ARENA + 3 * OBJECT];
 const SMALL: [u32; 8] = [0, 1, 2, 3, 4, 5, 0xa, 0xffff_ffff];
+const BET_CLICKS: [u32; 8] = [3, 4, 5, 6, 7, 8, 9, 2];
+const BETS: [u32; 7] = [1, 9, 0x14, 0x30, 0x64, 0x190, 0x300];
+const COUNTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
+/// The repair services menu's ids its click, enter and leave act on.
+const REPAIR_SERVICES_IDS: [u32; 3] = [0x11, 0xe, 0xf];
 const GROUPS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const EFFECTS: [u32; 2] = [ARENA + 50 * OBJECT, ARENA + 51 * OBJECT];
 const STATS_IDS: [u32; 9] = [0x1c, 0x1d, 0x1e, 0x35, 0x37, 0x39, 0x1b, 0x36, 0];
@@ -510,8 +561,11 @@ const CLICK_IDS: [u32; 10] = [6, 2, 0x1d, 9, 5, 0x31, 0x3b, 0x3c, 0xffff_ffff, 7
 const STATS_TILES: [u32; 3] = [0, ARENA + 116 * OBJECT, ARENA + 107 * OBJECT];
 const KEYS: [u32; 10] = [1, 0xd, 4, 3, 0xb, 2, 9, 0xc, 0xe, 0x20];
 const PAGE_KEYS: [u32; 2] = [4, 3];
+const GAMEPAD_CODES: [u32; 6] = [13, 14, 15, 16, 10, 0];
 const MAP_MENUS: [u32; 1] = [ARENA + 255 * OBJECT];
 const MAP_IDS: [u32; 8] = [0xffff_ffff, 14, 15, 0x17, 0x18, 0x19, 0, 0x16];
+const LOCK_CLICK_IDS: [u32; 8] = [3, 5, 6, 8, 9, 10, 0, 1];
+const REPAIR_IDS: [u32; 5] = [0xe, 0, 1, 0x3eb, 0x43d];
 const ACTOR_VALUES: [u32; 11] = [0x10, 0xc, 0x18, 0x36, 0x14, 0x17, 0x19, 0x1e, 0x1f, 5, 0x20];
 const TILE_IDS: [u32; 13] = [
     0xffff_ffff,
@@ -544,14 +598,21 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::Code => &CODES,
         Arg::Object => &OBJECTS_ONE,
         Arg::Small => &SMALL,
+        Arg::BetClick => &BET_CLICKS,
+        Arg::Bet => &BETS,
+        Arg::Count => &COUNTS,
+        Arg::RepairServicesId => &REPAIR_SERVICES_IDS,
         Arg::ActorValue => &ACTOR_VALUES,
         Arg::StatsId => &STATS_IDS,
         Arg::ClickId => &CLICK_IDS,
         Arg::StatsTile => &STATS_TILES,
         Arg::Key => &KEYS,
         Arg::PageKey => &PAGE_KEYS,
+        Arg::GamepadCode => &GAMEPAD_CODES,
         Arg::MapMenu => &MAP_MENUS,
         Arg::MapId => &MAP_IDS,
+        Arg::LockClickId => &LOCK_CLICK_IDS,
+        Arg::RepairId => &REPAIR_IDS,
         Arg::Group => &GROUPS,
         Arg::Effect => &EFFECTS,
     }
@@ -565,6 +626,15 @@ static INDEX: [u32; 24] = [
 /// The other families' typed functions the family calls through `typed_call!`: by address in these
 /// tests (their stand-ins answer), each family's own tests run them.
 const OTHER_FAMILIES: &[u32] = &[
+    0x0040_fbe0,
+    0x0043_d450,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0041_6870,
+    0x0068_15c0,
+    0x0072_6070,
+    0x007a_f430,
+    0x0055_9450,
     0x0070_0320,
     0x00ec_62c0,
     0x006b_3eb0,
@@ -588,6 +658,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x0047_e040,
     0x0047_e0e0,
     0x0040_4010,
+    0x0040_ebd0,
     0x00a0_1290,
     0x0040_1460,
     0x0044_1110,
@@ -620,7 +691,14 @@ const OTHER_FAMILIES: &[u32] = &[
     0x00a0_13d0,
     0x00a0_1440,
     0x00a5_9c60,
+    0x0072_6070,
+    0x0045_cd60,
+    0x0043_d450,
+    0x0055_9450,
+    0x0068_15c0,
+    0x0082_56d0,
     0x00ec_68e4,
+    0x0040_8820,
 ];
 
 /// The world's settings for a Diff of the family.
@@ -638,6 +716,15 @@ pub trait InArena {
         callees: &'static [u32],
         plain: &[u32],
         without: &'static [u32],
+    ) -> Diff;
+    /// [`InArena::in_arena`] with the family left off: its functions run as their translations
+    /// on both sides, for a test whose call tree reaches a native whose translation logs a call
+    /// the native makes differently (the direct run's calls of family members).
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
     ) -> Diff;
     /// [`InArena::in_arena`] with one more input that is no argument: each of `extra`'s values in
     /// turn, which `put` writes into the world once it is built (a queue's words, say), so a
@@ -660,11 +747,47 @@ pub trait InArena {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff;
+    /// [`InArena::in_arena`] without the in-place call lists: for a native whose own address is
+    /// one of them (the top-level call would be dropped from the translation's side only).
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff;
+    /// [`InArena::in_arena`] with `after` run on the built world, given the case's argument
+    /// words: to put sane values in the fields of the object a case passes.
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
+    /// [`InArena::in_arena_after`] with no stand-in at `without`'s addresses, as
+    /// [`InArena::in_arena_without`].
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
 }
 
 impl InArena for Diff {
     fn in_arena(self, args: &'static [Arg], callees: &'static [u32], plain: &[u32]) -> Diff {
         self.in_arena_without(args, callees, plain, &[])
+    }
+
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, true, None, false)
     }
 
     fn in_arena_without(
@@ -674,7 +797,7 @@ impl InArena for Diff {
         plain: &[u32],
         without: &'static [u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, None)
+        arena_diff(self, args, callees, plain, without, None, true, None, true)
     }
 
     fn in_arena_and(
@@ -685,7 +808,17 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            &[],
+            Some((extra, put)),
+            true,
+            None,
+            true,
+        )
     }
 
     fn in_arena_without_and(
@@ -697,7 +830,67 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            Some((extra, put)),
+            true,
+            None,
+            true,
+        )
+    }
+
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, false, None, true)
+    }
+
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            &[],
+            None,
+            true,
+            Some(after),
+            true,
+        )
+    }
+
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            None,
+            true,
+            Some(after),
+            true,
+        )
     }
 }
 
@@ -712,24 +905,37 @@ fn arena_diff(
     plain: &[u32],
     without: &'static [u32],
     extra: Option<Extra>,
+    ignoring: bool,
+    after: Option<fn(&mut Engine, &[u32])>,
+    family: bool,
 ) -> Diff {
     let mut inputs = vec![Input::Of(SEEDS)];
     inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
     if let Some((list, _)) = extra {
         inputs.push(Input::Of(list));
     }
-    diff.family(&engine_typed::interface::INTERFACE)
-        .translation_calls_plainly(plain)
-        .ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
-        .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
-        .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
-        .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
-        .ignore_calls(without)
+    let diff = if family {
+        diff.family(&engine_typed::interface::INTERFACE)
+    } else {
+        diff
+    };
+    let diff = diff.translation_calls_plainly(plain);
+    let diff = if ignoring {
+        diff.ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
+            .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
+            .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
+            .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
+            .ignore_calls(engine_typed::interface::interface_ranges::IN_PLACE)
+            .ignore_calls(engine_typed::interface::roulette_menu::IN_PLACE)
+    } else {
+        diff
+    };
+    diff.ignore_calls(without)
         .goes_by_address(OTHER_FAMILIES)
         .inputs(&inputs)
         .max_cases(24)
@@ -739,9 +945,14 @@ fn arena_diff(
             if let Some((_, put)) = extra {
                 put(e, case.word(1 + args.len()));
             }
-            args.iter()
+            let words: Vec<u32> = args
+                .iter()
                 .enumerate()
                 .map(|(i, a)| values(*a)[case.word(i + 1) as usize])
-                .collect()
+                .collect();
+            if let Some(after) = after {
+                after(e, &words);
+            }
+            words
         })
 }

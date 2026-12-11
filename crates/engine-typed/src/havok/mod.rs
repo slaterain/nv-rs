@@ -36,6 +36,20 @@
 //! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
 //! - [`solver`]: the constraint solver's main loop (`hkSolveConstraints`): the elements' set-up, the
 //!   Jacobian rows' impulses of every sub-step and the elements' integration.
+//! - [`actions`]: `hkpReorientAction`'s construction, clone and per-step turn, and the MOPP
+//!   modifier's deleting destructor.
+//! - [`contacts`]: the contact-side classes: the response modifier's surface velocity and disable
+//!   marker, the listener that rejects chassis collisions, and the manager that reports contact
+//!   points and time-of-impact events to the world's and the entities' callbacks.
+//! - [`ragdoll`]: the ragdoll constraint and limits data: their motors and pivots, the in-body and
+//!   world-space set-ups, the validity checks, the constructors and the destructor.
+//! - [`raycast_jobs`]: the kd-tree ray cast job utilities: splitting a build into jobs,
+//!   transposing the bundle's rows, one ray's cast object and the bundle cast.
+//! - [`rigid_body`]: `hkpRigidBody` and its construction info: the destructor and constructors, the
+//!   shape and motion setters, the cached shape info, the queued operations of a locked world, the
+//!   construction info's round trip, the clone and the property copy.
+//! - [`viewers`]: the centre-of-mass and inertia debug viewers: their listener sub-objects, the
+//!   world walks, the watched-body array, the per-frame callbacks and the process registrations.
 //!
 //! Callers in this family call each other directly (`typed_call!`), and a shape's or a collision
 //! object's slot is answered directly when it holds the known body; everything else stays by
@@ -71,15 +85,36 @@ macro_rules! at_precision {
     };
 }
 
+pub mod acoustic_space;
+pub mod actions;
 pub mod agents;
 pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod bshavok;
+pub mod bv_shape;
+pub mod bv_tree_agent;
+pub mod bv_tree_agent3;
+pub mod caching_shape_phantom;
+pub mod camera_caster;
+pub mod capsule_capsule_agent;
+pub mod capsule_shape;
+pub mod capsule_triangle_agent;
+pub mod capsule_triangle_agent3;
 pub mod casts;
+pub mod cell_mopp;
+pub mod chain_jacobian;
+pub mod character_context;
+pub mod collision_listener;
+pub mod constraint_motor;
+pub mod contacts;
+pub mod decal_caster;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
+pub mod height_field_bv_tree;
+pub mod hit_caster;
 pub mod hkdataobject_a;
 pub mod hkdataobject_b;
 pub mod hkdataobject_c;
@@ -107,14 +142,31 @@ pub mod hkpworld_h;
 pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
+pub mod island_activation;
 pub mod keyframe;
 pub mod maths;
 pub mod mopp;
 pub mod motion;
 pub mod objects;
+pub mod ragdoll;
+pub mod raycast_jobs;
+pub mod rigid_body;
+pub mod run_0061fba0;
+pub(crate) mod sdk;
 pub mod shapes;
 pub mod solver;
+pub mod transform_shape;
+pub mod triangle_shape;
+pub mod unary_action;
+pub mod velocity_constraint_motor;
+pub mod viewers;
+pub mod water_phantom;
+pub mod wheel_constraint;
+pub mod wind_listener;
 pub mod world;
+pub mod world_m;
+pub mod world_object;
+pub mod zone_target;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -134,6 +186,15 @@ pub static HAVOK: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00c9_d8c0, bv_shape::container_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_d8f0, bv_shape::calc_content_statistics(Ptr, u32, u32)),
+        entry!(0x00c9_d920, bv_shape::get_container(Ptr) -> u32),
+        entry!(0x00c9_d930, bv_shape::destructor(Ptr)),
+        entry!(0x00c9_d970, bv_shape::get_aabb_impl(Ptr, u32, f32, u32)),
+        entry!(0x00c9_d990, bv_shape::construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x00c9_d9e0, bv_shape::cast_ray_impl(Ptr, Ptr, u32, Ptr) -> Ptr),
+        entry!(0x00c9_da80, bv_shape::cast_ray_with_collector_impl(Ptr, u32, u32, u32)),
+        entry!(0x00c9_db30, bv_shape::deleting_destructor(Ptr, u8) -> Ptr),
         entry!(0x00c8_4740, filter::is_collision_enabled(u32, u32) -> bool),
         entry!(0x00c8_4880, filter::collidables(Ptr, Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00c8_48b0, filter::bodies(Ptr, Ptr, u32, Ptr, Ptr, u32, u32) -> Ptr),
@@ -234,6 +295,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5_4810, mopp::shape_query_aabb(Ptr, Ptr, u32, u32) -> u32),
         entry!(0x00dd_2ed0, mopp::long_ray(Ptr, u32, Ptr, Ptr, u32, Ptr)),
         entry!(0x00d5_4720, mopp::shape_cast_ray(Ptr, u32, Ptr, u32)),
+        entry!(0x00e0_0910, mopp::mopp_modifier_scalar_deleting_destructor(Ptr, u8) -> Ptr),
         entry!(0x00da_9880, gsk::convert_feature(Ptr, Ptr, Ptr)),
         entry!(0x00da_9790, gsk::export_cache(Ptr, Ptr)),
         entry!(0x00da_bca0, gsk::closest_point(Ptr, Ptr, Ptr, Ptr) -> u32),
@@ -584,6 +646,411 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00ca_ff80, height_field_bv_tree::destructor(Ptr)),
+        entry!(0x00ca_fff0, height_field_bv_tree::copy_members(Ptr, u32, u32)),
+        entry!(0x00cb_0030, height_field_bv_tree::copy_cinfo(Ptr, u32)),
+        entry!(0x00cb_00a0, height_field_bv_tree::load_binary(Ptr, u32)),
+        entry!(0x00cb_0120, height_field_bv_tree::save_binary(Ptr, u32)),
+        entry!(0x00cb_01f0, height_field_bv_tree::collide_spheres(Ptr, u32, u32)),
+        entry!(0x00cb_05d0, height_field_bv_tree::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cb_06c0, height_field_bv_tree::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cb_0780, height_field_bv_tree::kill_cinfo(Ptr, u32)),
+        entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)),
+        entry!(0x00cb_09b0, height_field_bv_tree::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c8_bed0, transform_shape::destructor(Ptr)),
+        entry!(0x00c8_bf40, transform_shape::is_equal(Ptr, Ptr) -> u8),
+        entry!(0x00c8_bf50, transform_shape::matrix3_renormalize(Ptr)),
+        entry!(0x00c8_c020, transform_shape::endian(u32)),
+        entry!(0x00c8_c090, transform_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00c8_c130, transform_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_c1e0, transform_shape::load_binary(Ptr, u32)),
+        entry!(0x00c8_c260, transform_shape::save_binary(Ptr, u32)),
+        entry!(0x00c8_c330, transform_shape::link_object(Ptr, u32)),
+        entry!(0x00c8_c390, transform_shape::register_streamables(Ptr, u32) -> u8),
+        entry!(0x00c8_c3d0, transform_shape::can_share(Ptr, u32) -> u8),
+        entry!(0x00c8_c410, transform_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_c4d0, transform_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00c8_c5b0, transform_shape::init(Ptr, u32)),
+        entry!(0x00c8_c770, transform_shape::release_child(Ptr)),
+        entry!(0x00c8_c810, transform_shape::link(Ptr, u32)),
+        entry!(0x00c8_c860, transform_shape::build_display_geometry(Ptr, u32, u32)),
+        entry!(0x00c8_ca60, transform_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00c8_cb20, transform_shape::get_viewer_strings(Ptr, u32)),
+        entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)),
+        entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32),
+        entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr),
+        entry!(0x00cc_a9a0, triangle_shape::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_a9c0, triangle_shape::scale_vertices(Ptr, f32)),
+        entry!(0x00cc_aa30, triangle_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00cc_aa80, triangle_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00cc_aaf0, triangle_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00cc_ab60, triangle_shape::load_binary(Ptr, u32)),
+        entry!(0x00cc_abf0, triangle_shape::save_binary(Ptr, u32)),
+        entry!(0x00cc_acf0, triangle_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cc_adb0, triangle_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00cc_ae90, triangle_shape::free_cinfo(Ptr, u32)),
+        entry!(0x00cc_aee0, triangle_shape::init(Ptr, u32)),
+        entry!(0x00cc_b080, triangle_shape::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c8_6720, unary_action::destructor(Ptr)),
+        entry!(0x00c8_6790, unary_action::load_binary(Ptr, u32)),
+        entry!(0x00c8_67d0, unary_action::fill_cinfo(Ptr, u32)),
+        entry!(0x00c8_6800, unary_action::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_6870, unary_action::link_object(Ptr, u32)),
+        entry!(0x00c8_68b0, unary_action::save_binary(Ptr, u32)),
+        entry!(0x00c8_68f0, unary_action::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6940, unary_action::process_entity(Ptr, u32)),
+        entry!(0x00c8_6ab0, unary_action::add(Ptr, Ptr) -> bool),
+        entry!(0x00c8_6b80, unary_action::get_viewer_strings(Ptr, u32)),
+        entry!(0x00cc_5090, wheel_constraint::destruct(Ptr)),
+        entry!(0x00cc_5100, wheel_constraint::get_rtti() -> u32),
+        entry!(0x00cc_5110, wheel_constraint::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_5130, wheel_constraint::factory() -> u32),
+        entry!(0x00cc_51c0, wheel_constraint::cinfo_block_construct(Ptr) -> Ptr),
+        entry!(0x00cc_51e0, wheel_constraint::cinfo_clone_data(Ptr, u32, u32) -> u32),
+        entry!(0x00cc_5340, wheel_constraint::cinfo_create_data(Ptr) -> u32),
+        entry!(0x00cc_53f0, wheel_constraint::create_clone(Ptr, u32) -> u32),
+        entry!(0x00cc_54d0, wheel_constraint::create_cinfo(Ptr, u32) -> u32),
+        entry!(0x00cc_55a0, wheel_constraint::load_binary(Ptr, u32)),
+        entry!(0x00cc_5730, wheel_constraint::save_binary(Ptr, u32)),
+        entry!(0x00cf_43f0, velocity_constraint_motor::get_rtti() -> u32),
+        entry!(0x00cf_4400, velocity_constraint_motor::load_binary(Ptr, u32)),
+        entry!(0x00cf_4490, velocity_constraint_motor::save_binary(Ptr, u32)),
+        entry!(0x00cf_4520, velocity_constraint_motor::get_viewer_strings(u32, u32)),
+        entry!(0x00c9_e610, water_phantom::phantom_enter_event(u32, u32, u32, u32)),
+        entry!(0x00c9_e670, water_phantom::phantom_leave_event(u32, u32, u32)),
+        entry!(0x00c9_e700, water_phantom::cast_ray_with_collector(u32, u32, u32, u32)),
+        entry!(0x00c8_5790, world_object::destruct(Ptr)),
+        entry!(0x00c8_5800, world_object::is_equal(Ptr, u32) -> u8),
+        entry!(0x00c8_5810, world_object::add(Ptr, u32) -> bool),
+        entry!(0x00c8_5880, world_object::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_5900, world_object::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_59e0, world_object::link_object(Ptr, u32)),
+        entry!(0x00c8_5ac0, world_object::register_streamables(Ptr, u32) -> u32),
+        entry!(0x00c8_5b00, world_object::release_linked(Ptr)),
+        entry!(0x00c8_5ba0, world_object::link(Ptr, u32)),
+        entry!(0x00c8_5c10, world_object::set_av_object(Ptr, u32, u32)),
+        entry!(0x00c8_5c80, world_object::get_av_object(Ptr, u32) -> u32),
+        entry!(0x00c8_5ce0, world_object::set_filter_group(Ptr, u32)),
+        entry!(0x00c8_5d20, world_object::set_filter_flag(Ptr, u32)),
+        entry!(0x00c8_5d70, world_object::create_display_geometry(Ptr, u32) -> u32),
+        entry!(0x00c8_5ec0, world_object::destroy_display_geometry(Ptr)),
+        entry!(0x00c8_5f20, world_object::load_binary(Ptr, Ptr)),
+        entry!(0x00c8_6060, world_object::save_binary(Ptr, Ptr)),
+        entry!(0x00c8_6190, world_object::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c9_9fe0, world_m::get_rtti() -> u32),
+        entry!(0x00c9_9ff0, world_m::construct(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00c9_a040, world_m::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c9_a070, world_m::wrap(Ptr, u32)),
+        entry!(0x00c9_a1f0, world_m::bounds(Ptr, u32) -> bool),
+        entry!(0x00c9_a2c0, world_m::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c7_4570, wind_listener::update(Ptr, f32)),
+        entry!(0x00c7_4760, wind_listener::construct(Ptr) -> Ptr),
+        entry!(0x00c7_4780, wind_listener::scalar_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00e3_60f0, contacts::reject_chassis_listener_destruct(Ptr)),
+        entry!(0x00cd_fcd0, contacts::response_modifier_set_surface_velocity(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00cd_ff60, contacts::response_modifier_disable_constraint(Ptr, Ptr)),
+        entry!(0x00ce_0020, contacts::response_modifier_enable_constraint(Ptr, Ptr)),
+        entry!(0x00cf_c5a0, contacts::report_contact_mgr_construct(Ptr, u32, Ptr, Ptr) -> Ptr),
+        entry!(
+            0x00cf_c5f0,
+            contacts::report_contact_mgr_add_contact_point_impl(Ptr, u32, u32, u32, Ptr, u32, Ptr) -> u32
+        ),
+        entry!(
+            0x00cf_c760,
+            contacts::report_contact_mgr_add_toi_impl(Ptr, u32, u32, u32, Ptr, f32, u32, u32, Ptr, Ptr) -> u32
+        ),
+        entry!(0x00cf_c860, contacts::report_contact_mgr_remove_toi_impl(Ptr, u32, u32)),
+        entry!(0x00cf_c8e0, contacts::report_contact_mgr_remove_contact_point_impl(Ptr, u16, u32)),
+        entry!(0x00cf_c960, contacts::report_contact_mgr_confirm_toi(Ptr, Ptr, u32, u32)),
+        entry!(0x00cf_ca20, contacts::report_contact_mgr_factory_construct(Ptr, u32) -> Ptr),
+        entry!(
+            0x00cf_ca40,
+            contacts::report_contact_mgr_factory_create_contact_mgr(Ptr, Ptr, Ptr, u32) -> Ptr
+        ),
+        entry!(0x00cf_ca90, contacts::report_contact_mgr_process_contact_impl(Ptr, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00cd_e960, ragdoll::ragdoll_set_max_linear_impulse(Ptr, f32)),
+        entry!(0x00cd_e970, ragdoll::ragdoll_get_max_linear_impulse(Ptr) -> f32),
+        entry!(0x00cd_e980, ragdoll::ragdoll_set_body_to_notify(Ptr, u32)),
+        entry!(0x00cd_e9a0, ragdoll::ragdoll_get_notified_body_index(Ptr) -> u32),
+        entry!(0x00cd_e9b0, ragdoll::ragdoll_get_constraint_info(Ptr, u32)),
+        entry!(0x00cd_e9d0, ragdoll::ragdoll_get_runtime_info(Ptr, u32, Ptr)),
+        entry!(0x00cd_e9f0, ragdoll::ragdoll_set_max_friction_torque(Ptr, f32)),
+        entry!(0x00cd_ea00, ragdoll::ragdoll_set_flag_byte(Ptr, u8)),
+        entry!(0x00cd_ea20, ragdoll::ragdoll_get_twist_motor(Ptr) -> Ptr),
+        entry!(0x00cd_ea30, ragdoll::ragdoll_set_motor(Ptr, u32, Ptr)),
+        entry!(0x00cd_ea70, ragdoll::ragdoll_set_twist_motor(Ptr, Ptr)),
+        entry!(0x00cd_ea80, ragdoll::ragdoll_get_cone_motor(Ptr) -> Ptr),
+        entry!(0x00cd_ea90, ragdoll::ragdoll_set_cone_motor(Ptr, Ptr)),
+        entry!(0x00cd_eaa0, ragdoll::ragdoll_get_plane_motor(Ptr) -> Ptr),
+        entry!(0x00cd_eab0, ragdoll::ragdoll_set_plane_motor(Ptr, Ptr)),
+        entry!(0x00cd_ead0, ragdoll::ragdoll_get_type(Ptr) -> u32),
+        entry!(0x00cd_eae0, ragdoll::ragdoll_set_in_world_space(Ptr, u32, u32, u32, u32, u32)),
+        entry!(
+            0x00cd_ed30,
+            ragdoll::ragdoll_set_in_body_space(Ptr, u32, u32, u32, u32, u32, u32)
+        ),
+        entry!(0x00cd_ef90, ragdoll::ragdoll_twist_limit(Ptr, f32, f32)),
+        entry!(0x00cd_f090, ragdoll::ragdoll_is_valid(Ptr, u32) -> u32),
+        entry!(0x00cd_f190, ragdoll::ragdoll_rotation_a(Ptr, u32)),
+        entry!(0x00cd_f1c0, ragdoll::ragdoll_rotation_b(Ptr, u32)),
+        entry!(0x00cd_f1f0, ragdoll::ragdoll_destructor_body(Ptr)),
+        entry!(0x00cd_f230, ragdoll::ragdoll_set_target(Ptr, u32)),
+        entry!(0x00cd_f290, ragdoll::ragdoll_set_motors_active(Ptr, u32, u8)),
+        entry!(0x00cd_f2f0, ragdoll::ragdoll_constructor(Ptr) -> Ptr),
+        entry!(0x00cd_f460, ragdoll::ragdoll_atoms_construct(Ptr) -> Ptr),
+        entry!(0x00cd_f530, ragdoll::ragdoll_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00d4_f130, ragdoll::ragdoll_limits_get_constraint_info(Ptr, Ptr)),
+        entry!(0x00d4_f150, ragdoll::ragdoll_limits_get_runtime_info(Ptr, u32, Ptr)),
+        entry!(0x00d4_f170, ragdoll::ragdoll_limits_is_valid(Ptr, Ptr) -> Ptr),
+        entry!(0x00d4_f270, ragdoll::ragdoll_limits_set_cone_flag(Ptr, u8)),
+        entry!(0x00d4_f290, ragdoll::ragdoll_limits_get_type(Ptr) -> u32),
+        entry!(0x00d4_f2a0, ragdoll::ragdoll_limits_construct(Ptr) -> Ptr),
+        entry!(0x00e4_44f0, actions::reorient_action_construct(Ptr, u32, Ptr, Ptr, f32, f32) -> Ptr),
+        entry!(0x00e4_4540, actions::reorient_action_clone(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00e4_45b0, actions::reorient_action_apply_action(Ptr, Ptr)),
+        entry!(
+            0x00e2_aa70,
+            raycast_jobs::initialize_build_setup_jobs(u32, i32, u32, u32, i32, Ptr)
+        ),
+        entry!(0x00e2_ab00, raycast_jobs::transpose_rows(Ptr, Ptr, Ptr)),
+        entry!(0x00e2_abf0, raycast_jobs::cast_one_ray(u32, Ptr, u32, Ptr)),
+        entry!(0x00e2_acf0, raycast_jobs::cast_ray_bundle(u32, Ptr, u32, Ptr)),
+        entry!(0x00ca_80a0, rigid_body::rigid_body_destructor_body(Ptr)),
+        entry!(0x00ca_80b0, rigid_body::rigid_body_get_motion_state(Ptr) -> Ptr),
+        entry!(0x00ca_80c0, rigid_body::rigid_body_has_deactivation(Ptr) -> bool),
+        entry!(0x00ca_80d0, rigid_body::rigid_body_set_extent(Ptr, Ptr)),
+        entry!(0x00ca_8150, rigid_body::rigid_body_update_cached_shape_info(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8240, rigid_body::create_dynamic_rigid_motion(u32, Ptr, Ptr, f32, Ptr, u32, f32, f32, Ptr)),
+        entry!(0x00ca_8420, rigid_body::rigid_body_set_motion_type(Ptr, u32, u32, u32)),
+        entry!(0x00ca_84b0, rigid_body::rigid_body_set_shape(Ptr, Ptr) -> bool),
+        entry!(0x00ca_85f0, rigid_body::rigid_body_set_center_of_mass_local(Ptr, Ptr)),
+        entry!(0x00ca_8630, rigid_body::rigid_body_apply_deactivation(Ptr, u8)),
+        entry!(0x00ca_8700, rigid_body::rigid_body_warped(Ptr)),
+        entry!(0x00ca_8800, rigid_body::rigid_body_set_position(Ptr, Ptr)),
+        entry!(0x00ca_8830, rigid_body::rigid_body_set_rotation(Ptr, Ptr)),
+        entry!(0x00ca_8890, rigid_body::rigid_body_set_transform(Ptr, Ptr)),
+        entry!(0x00ca_88c0, rigid_body::rigid_body_set_motion_float_c(Ptr, f32)),
+        entry!(0x00ca_88e0, rigid_body::rigid_body_set_motion_float_10(Ptr, f32)),
+        entry!(0x00ca_8920, rigid_body::rigid_body_motion_slot_1c(Ptr, Ptr)),
+        entry!(0x00ca_8960, rigid_body::rigid_body_move(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8a80, rigid_body::rigid_body_queue_vector_1b(Ptr, Ptr)),
+        entry!(0x00ca_8af0, rigid_body::rigid_body_queue_pair_1c(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_8b80, rigid_body::rigid_body_queue_vector_1d(Ptr, Ptr)),
+        entry!(0x00ca_8bf0, rigid_body::rigid_body_shape_key_fits(Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_8c90, rigid_body::rigid_body_ctor(Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_8f50, rigid_body::rigid_body_get_cinfo(Ptr, Ptr)),
+        entry!(0x00ca_90c0, rigid_body::rigid_body_clone(Ptr) -> Ptr),
+        entry!(0x00ca_9210, rigid_body::rigid_body_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00ca_9240, rigid_body::character_motion_construct(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_9270, rigid_body::sphere_motion_construct(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00ca_92a0, rigid_body::rigid_body_copy_properties(Ptr, Ptr)),
+        entry!(0x00cf_5ea0, rigid_body::rigid_body_cinfo_construct(Ptr) -> Ptr),
+        entry!(0x00d6_9b20, viewers::world_removal(Ptr, Ptr)),
+        entry!(0x00d6_9c10, viewers::world_addition(Ptr, Ptr)),
+        entry!(0x00d6_9d00, viewers::post_simulation_callback(Ptr, u32)),
+        entry!(0x00d6_9f60, viewers::add_to_every_world(Ptr)),
+        entry!(0x00d6_9fa0, viewers::removal_thunk(Ptr, Ptr)),
+        entry!(0x00d6_9fb0, viewers::addition_thunk(Ptr, Ptr)),
+        entry!(0x00d6_9fc0, viewers::array_remove_first(Ptr, u32)),
+        entry!(0x00d6_a000, viewers::array_append(Ptr, u32)),
+        entry!(0x00d6_a040, viewers::viewer_construct(Ptr, u32) -> Ptr),
+        entry!(0x00d6_a0a0, viewers::viewer_destruct(Ptr)),
+        entry!(0x00d6_a140, viewers::centre_of_mass_creator(u32) -> u32),
+        entry!(0x00d6_a180, viewers::centre_of_mass_register_viewer()),
+        entry!(0x00d6_7340, viewers::inertia_post_simulation_callback(Ptr, u32)),
+        entry!(0x00d6_7880, viewers::inertia_creator(u32) -> u32),
+        entry!(0x00d6_78c0, viewers::inertia_register_viewer()),
+        entry!(0x00e4_83d0, constraint_motor::clone_motor(Ptr) -> u32),
+        entry!(0x00e4_8400, constraint_motor::copy_constructor(Ptr, Ptr) -> u32),
+        entry!(0x00ca_9810, character_context::deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00dd_0660, chain_jacobian::build_constraint_matrix_lu_decomposition_for_ball_and_socket_chain(Ptr, i32, f32, Ptr, Ptr, Ptr)),
+        entry!(0x00dd_0ad0, chain_jacobian::hk_ball_socket_chain_build_jacobian(i32, f32, f32, f32, Ptr, Ptr, u32, u32, Ptr)),
+        entry!(0x00d2_2350, capsule_shape::get_num_collision_spheres_impl(Ptr) -> u32),
+        entry!(0x00d2_2360, capsule_shape::calc_content_statistics(Ptr, u32, u32)),
+        entry!(0x00d2_2370, capsule_shape::get_supporting_vertex_impl(Ptr, Ptr, Ptr)),
+        entry!(0x00d2_23f0, capsule_shape::convert_vertex_ids_to_vertices_impl(Ptr, Ptr, i32, Ptr)),
+        entry!(0x00d2_2440, capsule_shape::get_centre_impl(Ptr, Ptr)),
+        entry!(0x00d2_2480, capsule_shape::get_first_vertex(Ptr, Ptr)),
+        entry!(0x00d2_24a0, capsule_shape::get_collision_spheres_impl(Ptr, Ptr) -> Ptr),
+        entry!(0x00d2_24c0, capsule_shape::closest_point_on_segment(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_2590, capsule_shape::construct(Ptr, Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00d2_2700, capsule_shape::closest_points_wrapper(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_2760, capsule_shape::cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d3_b3d0, capsule_capsule_agent::cleanup(Ptr, u32)),
+        entry!(0x00d3_b420, capsule_capsule_agent::static_get_penetrations(Ptr, Ptr, u32, Ptr)),
+        entry!(0x00d3_b6d0, capsule_capsule_agent::get_penetrations(Ptr, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00d3_b6f0, capsule_capsule_agent::manifold_fragment(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d3_b8e0, capsule_capsule_agent::closest_point_fragment(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d3_baf0, capsule_capsule_agent::get_closest_points_agent(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_bd80, capsule_capsule_agent::get_closest_points_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_c010, capsule_capsule_agent::register_agent(Ptr)),
+        entry!(0x00d3_c060, capsule_capsule_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_9390, capsule_triangle_agent3::process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d2_f550, bv_tree_agent::cleanup(Ptr, u32)),
+        entry!(0x00d2_f5a0, bv_tree_agent::invalidate_tim(Ptr, u32)),
+        entry!(0x00d2_f5e0, bv_tree_agent::warp_time(Ptr, f32, f32, u32)),
+        entry!(0x00d2_f690, bv_tree_agent::calc_aabb_linear_cast(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_f710, bv_tree_agent::aabb_of_pair(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_f760, bv_tree_agent::update_shape_collection_filter(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_f8f0, bv_tree_agent::calc_content_statistics(Ptr, Ptr, u32)),
+        entry!(0x00d2_f980, bv_tree_agent::construct_agent(Ptr, u32) -> Ptr),
+        entry!(0x00d2_f9d0, bv_tree_agent::create_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d2_fa00, bv_tree_agent::create_flipped_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d2_fa40, bv_tree_agent::create_agent_for_pair(Ptr, Ptr, u32, u32) -> u32),
+        entry!(0x00d2_fac0, bv_tree_agent::prepare_collision_partners(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_02d0, bv_tree_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_0f50, bv_tree_agent::static_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_1110, bv_tree_agent::static_get_closest_points(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_12f0, bv_tree_agent::static_get_penetrations(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_14e0, bv_tree_agent::register_agent(Ptr)),
+        entry!(0x00d3_15a0, bv_tree_agent::linear_cast(u32, Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_15d0, bv_tree_agent::get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_15f0, bv_tree_agent::get_penetrations(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_d430, bv_tree_agent3::calc_statistics(u32, u32, u32, Ptr)),
+        entry!(0x00d2_d460, bv_tree_agent3::table_entry_20(u32, u32, u32) -> u32),
+        entry!(0x00d2_d480, bv_tree_agent3::table_entry_24(u32, u32, f32, f32, u32) -> u32),
+        entry!(0x00d2_d4b0, bv_tree_agent3::jump_through_first(Ptr, u32) -> u32),
+        entry!(0x00d2_d4c0, bv_tree_agent3::shape_type_word(Ptr) -> u32),
+        entry!(0x00d2_d4f0, bv_tree_agent3::calc_aabb_and_query_tree(Ptr, Ptr, u32, Ptr, Ptr, Ptr, u32, i32) -> i32),
+        entry!(0x00d2_d9d0, bv_tree_agent3::fill_table(Ptr)),
+        entry!(0x00d2_da20, bv_tree_agent3::register_agent(u32)),
+        entry!(0x00d2_da70, bv_tree_agent3::quick_sort_recursive_u32(u32, i32, i32, u32)),
+        entry!(0x00d4_c910, caching_shape_phantom::get_type(Ptr) -> u32),
+        entry!(0x00d4_c920, caching_shape_phantom::get_closest_points(Ptr, Ptr, Ptr)),
+        entry!(0x00d4_c980, caching_shape_phantom::get_penetrations(Ptr, Ptr, Ptr)),
+        entry!(0x00d4_c9e0, caching_shape_phantom::is_overlapping_collidable_added(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d4_ca30, caching_shape_phantom::update_shape_collection_filter(Ptr)),
+        entry!(0x00d4_cab0, caching_shape_phantom::set_position_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d4_cc50, caching_shape_phantom::set_transform_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d4_cca0, caching_shape_phantom::remove_overlapping_collidable(Ptr, Ptr)),
+        entry!(0x00d4_cd60, caching_shape_phantom::calc_content_statistics(Ptr, Ptr, u32)),
+        entry!(0x00d4_ce10, caching_shape_phantom::construct(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00d4_ce60, caching_shape_phantom::destructor(Ptr)),
+        entry!(0x00d4_cf10, caching_shape_phantom::add_overlapping_collidable(Ptr, Ptr)),
+        entry!(0x00d4_d030, caching_shape_phantom::deallocate_internal_arrays(Ptr)),
+        entry!(0x00d4_d090, caching_shape_phantom::ensure_deterministic_order(Ptr)),
+        entry!(0x00d4_d0d0, caching_shape_phantom::clone_phantom(Ptr) -> Ptr),
+        entry!(0x00d4_d250, caching_shape_phantom::quick_sort_recursive_order_by_uid(u32, i32, i32, u32)),
+        entry!(0x00d4_d310, caching_shape_phantom::deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00d3_9930, capsule_triangle_agent::cleanup(Ptr, u32)),
+        entry!(0x00d3_9980, capsule_triangle_agent::create_agent(u32, u32, u32, u32) -> u32),
+        entry!(0x00d3_99f0, capsule_triangle_agent::collide_fragment(Ptr, Ptr, Ptr, u32, u32, u32)),
+        entry!(0x00d3_9bf0, capsule_triangle_agent::closest_point_fragment(Ptr, Ptr, Ptr, u32, Ptr) -> u32),
+        entry!(0x00d3_9ef0, capsule_triangle_agent::get_closest_points(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a280, capsule_triangle_agent::closest_points_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a620, capsule_triangle_agent::get_penetrations(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_a8c0, capsule_triangle_agent::penetrations_static(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_ab60, capsule_triangle_agent::fill_direct_entry(Ptr)),
+        entry!(0x00d3_ab90, capsule_triangle_agent::fill_symmetric_entry(Ptr)),
+        entry!(0x00d3_abc0, capsule_triangle_agent::register_agent(Ptr)),
+        entry!(0x00d3_ac20, capsule_triangle_agent::register_agent_other(Ptr)),
+        entry!(0x00d3_ac80, capsule_triangle_agent::symmetric_linear_cast_capsule_triangle(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_ad70, capsule_triangle_agent::process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_b160, capsule_triangle_agent::symmetric_get_penetrations(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b1a0, capsule_triangle_agent::symmetric_penetrations_static(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b1e0, capsule_triangle_agent::symmetric_get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b220, capsule_triangle_agent::symmetric_closest_points_static(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d3_b260, capsule_triangle_agent::symmetric_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
 
+        entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0062_0850, camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr),
+        entry!(0x0062_1d90, cell_mopp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_1dc0, cell_mopp::destructor_body(Ptr)),
+        entry!(0x0062_1e40, cell_mopp::list_destructor(Ptr)),
+        entry!(0x0062_1e60, cell_mopp::remove_bodies_and_clear(Ptr)),
+        entry!(0x0062_1e80, cell_mopp::remove_bodies(Ptr)),
+        entry!(0x0062_1ef0, cell_mopp::owner_of_bodies(Ptr) -> u32),
+        entry!(0x0062_1f60, cell_mopp::cell_mopp_create(Ptr, u32, u32, f32) -> bool),
+        entry!(0x0062_2290, cell_mopp::pack3(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x0062_22c0, cell_mopp::pack3_body(Ptr, u32, u32, u32)),
+        entry!(0x0062_22f0, cell_mopp::set_shape_words(Ptr, u32)),
+        entry!(0x0062_2310, cell_mopp::tri_sampled_height_field_bv_tree_shape_construct(Ptr, u32) -> Ptr),
+        entry!(0x0062_2390, cell_mopp::bv_tree_shape_construct(Ptr) -> Ptr),
+        entry!(0x0062_23c0, cell_mopp::bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_23d0, cell_mopp::bv_tree_shape_find_shape_collection(Ptr) -> u32),
+        entry!(0x0062_23f0, cell_mopp::bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_2420, cell_mopp::tri_sampled_height_field_bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_2440, cell_mopp::tri_sampled_height_field_bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_27b0, cell_mopp::list_push(Ptr, u32) -> u32),
+        entry!(0x0062_2d60, decal_caster::decal_caster_init(Ptr, f32, u32)),
+        entry!(0x0062_2f20, decal_caster::name_phantom(Ptr, u32)),
+        entry!(0x0062_2f60, decal_caster::assign_phantom_name(Ptr, u32)),
+        entry!(0x0062_2f80, decal_caster::cast_target(Ptr, u32, u32, f32) -> u32),
+        entry!(0x0062_3070, decal_caster::list_link(Ptr) -> u32),
+        entry!(0x0062_3090, decal_caster::pair_records(Ptr, u32, Ptr)),
+        entry!(0x0062_30f0, decal_caster::consume_record(Ptr, u32)),
+        entry!(0x0062_3150, decal_caster::target_pointer_slot(Ptr, u32)),
+        entry!(0x0062_31a0, decal_caster::decal_caster_add(Ptr, u32)),
+        entry!(0x0062_3230, decal_caster::current_target(Ptr) -> u32),
+        entry!(0x0062_3310, decal_caster::owner_set_value(Ptr, f32)),
+        entry!(0x0062_3510, collision_listener::hkp_contact_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3540, collision_listener::listener_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3570, collision_listener::contact_listener_construct(Ptr) -> Ptr),
+        entry!(0x0062_3590, collision_listener::fo_collision_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_35c0, collision_listener::fo_collision_listener_destructor(Ptr)),
+        entry!(0x0062_3640, collision_listener::process_damage_queue(Ptr)),
+        entry!(0x0062_3820, collision_listener::damage_record_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_3850, collision_listener::damage_record_destructor(Ptr)),
+        entry!(0x0062_38b0, collision_listener::contact_damage(Ptr, f32, u32, u32, u32, u32)),
+        entry!(0x0062_3bd0, collision_listener::damage_record_construct(Ptr) -> Ptr),
+        entry!(0x0062_3c50, collision_listener::clear_records(Ptr)),
+        entry!(0x0062_3cb0, collision_listener::contact_point_added(Ptr, Ptr)),
+        entry!(0x0062_4050, collision_listener::impact_sound_level(Ptr) -> f32),
+        entry!(0x0062_40f0, collision_listener::offer_contact(Ptr, u32, Ptr)),
+        entry!(0x0062_08d0, camera_caster::camera_caster_release(Ptr)),
+        entry!(0x0062_0930, camera_caster::make_camera_phantoms(Ptr, f32, u32)),
+        entry!(0x0062_0ba0, camera_caster::world_object_value(u32, u32)),
+        entry!(0x0062_0bc0, camera_caster::camera_caster_pick(Ptr, u32, u32, u32) -> bool),
+        entry!(0x0062_0ff0, camera_caster::all_cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1060, camera_caster::cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1080, camera_caster::cd_point_collector_reset(u32)),
+        entry!(0x0062_10a0, camera_caster::cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_10d0, camera_caster::cd_point_collector_free(u32)),
+        entry!(0x0062_1100, camera_caster::cd_point_collector_destructor(u32)),
+        entry!(0x0062_1120, camera_caster::all_cd_point_collector_reset(u32)),
+        entry!(0x0062_1140, camera_caster::all_cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_1170, camera_caster::all_cd_point_collector_free(u32)),
+        entry!(0x0062_11b0, camera_caster::all_cd_point_collector_destructor(u32)),
+        entry!(0x0062_1210, camera_caster::has_hits(u32, u32) -> u32),
+        entry!(0x0062_1240, camera_caster::controller_flag(u32) -> bool),
+        entry!(0x0062_1290, camera_caster::linear_cast_input_init(u32) -> u32),
+        entry!(0x0062_12c0, camera_caster::root_cd_point_assign(u32, u32) -> u32),
+        entry!(0x0062_1a40, camera_caster::character_proxy_hk_position(u32) -> u32),
+        entry!(0x0062_1b40, camera_caster::hit_array_destructor(u32)),
+        entry!(0x0062_1bc0, camera_caster::hit_array_construct(u32, u32) -> u32),
+        entry!(0x00c9_eba0, camera_caster::world_linear_cast(u32, u32, u32, u32, u32)),
+        entry!(0x0061_fc10, run_0061fba0::zone_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fc50, run_0061fba0::zone_entry_destroy(Ptr)),
+        entry!(0x0062_0130, zone_target::remove_target(Ptr, Ptr)),
+        entry!(0x0061_ff30, zone_target::set_current_target(Ptr, Ptr)),
+        entry!(0x0062_0110, zone_target::listener_destructor_body(Ptr)),
+        entry!(0x0061_fc70, zone_target::zone_entry_add_target(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fd70, zone_target::zone_entry_add_target_derived(Ptr, u32, u32, u32) -> u32),
+        entry!(0x0061_fe70, zone_target::zone_entry_derived_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0061_fea0, zone_target::release_entries(Ptr)),
+        entry!(0x0061_fef0, zone_target::next_entry(Ptr) -> u32),
+        entry!(0x0061_ffb0, zone_target::listener_construct(Ptr) -> Ptr),
+        entry!(0x0061_ffe0, zone_target::small_entry_create(Ptr, u32, u32) -> u32),
+        entry!(0x0062_0060, zone_target::create_target_entry(Ptr, u32, u32) -> u32),
+        entry!(0x0062_00e0, zone_target::listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_01c0, zone_target::clear_targets(Ptr)),
+        entry!(0x0062_6d20, hit_caster::hit_caster_add(Ptr, u32)),
+        entry!(0x0062_41e0, island_activation::island_activation_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5a0, acoustic_space::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5d0, acoustic_space::destructor_body(Ptr)),
+        entry!(0x0061_f630, acoustic_space::entity_removed_callback(Ptr, Ptr)),
+        entry!(0x0061_f6c0, acoustic_space::holder_getter(Ptr) -> u32),
+        entry!(0x0061_f6e0, acoustic_space::contact_point_added_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f7b0, acoustic_space::contact_point_removed_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f870, acoustic_space::queue_removal(Ptr, Ptr)),
+        entry!(0x0061_f890, acoustic_space::cancel_removal(Ptr, Ptr, bool) -> u8),
+        entry!(0x0061_f8e0, acoustic_space::flush_removals(Ptr, u32)),
+        entry!(0x0061_f940, acoustic_space::update(Ptr, u32)),
+        entry!(0x0061_fa10, acoustic_space::map_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa40, acoustic_space::map_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa70, acoustic_space::map_base_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fae0, acoustic_space::map_destructor_body(Ptr)),
+        entry!(0x0061_fb40, acoustic_space::map_base_destructor_body(Ptr)),
+        entry!(0x0061_fb70, acoustic_space::map_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }

@@ -312,7 +312,7 @@ fn new_collision(e: &mut Engine, this: Ptr) -> u32 {
     let record = if block == 0 {
         0
     } else {
-        fn_008cc6f0(e, Ptr::new(block)).addr()
+        e.call(0x008c_c6f0, &args![block]).u32()
     };
     e.mem.set_u32(this.addr() + COLLISION, record);
     record
@@ -406,7 +406,7 @@ pub fn fn_008cab20(e: &mut Engine, this: Ptr) -> Ptr {
 /// The scalar deleting destructor: the destructor body (`fn_008cac60`), then
 /// `operator delete(this)` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_008cac30(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008cac60(e, this);
+    e.call(0x008c_ac60, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -558,7 +558,7 @@ pub fn fn_008caea0(e: &mut Engine, this: Ptr, shooter: Ptr, value: f32) {
                 let shape = e.call(0x0093_1ed0, &args![shooter, filter]).u32();
                 e.call(FILTER_HIGH_HALF, &args![shape]).u32()
             } else {
-                fn_008cddb0(e)
+                e.call(0x008c_ddb0, &args![]).u32()
             };
             e.call(0x0081_0590, &args![info, 6u32, layer]);
             e.call(0x0081_0570, &args![info, 6u32]);
@@ -780,15 +780,15 @@ fn update_flight(e: &mut Engine, this: Ptr, node: u32, seconds_bits: u32) -> boo
             let water = x87_sub(x87_m32(e.mem.u32(at + WATER_SPEED)), spent);
             e.mem.set_u32(at + WATER_SPEED, x87_store32(water));
             if x87_load32(e.mem.u32(at + WATER_SPEED)) < e.mem.f64(DOUBLE_HALF) {
-                fn_008ccfb0(e, this, Ptr::NULL);
-                fn_008cd210(e, this);
+                e.call(0x008c_cfb0, &args![this, 0u32]);
+                e.call(0x008c_d210, &args![this]);
             }
         }
         let seconds = x87_quiet_bits(seconds_bits);
         e.vcall(at, 0x250, &args![seconds, velocity, 0xfu32]);
         if e.mem.u32(at + STATE) != 0 {
             let next = u32::from(e.mem.u32(at + STATE) == 3) + 2;
-            if fn_008cd210(e, this) {
+            if e.call(0x008c_d210, &args![this]).bool() {
                 if node != 0 {
                     let location = e.call(0x0043_c490, &args![node]).u32();
                     e.call(SET_LOCATION_ON_REFERENCE, &args![this, location]);
@@ -1086,7 +1086,7 @@ fn actor_hit(
             }
         }
         if e.mem.u32(collision(e, this) + COLLISION_CLOSEST_OBJECT) == 0 {
-            fn_008ccfb0(e, this, target);
+            e.call(0x008c_cfb0, &args![this, target]);
             return;
         }
     }
@@ -1129,18 +1129,18 @@ fn actor_hit(
         if material != 0 {
             let kind = e.call(0x0062_05a0, &args![material]).u32();
             if takes_bounce_path(kind) {
-                fn_008ccce0(e, this, point, normal);
+                e.call(0x008c_cce0, &args![this, point, normal]);
                 return;
             }
         }
     }
 
     if e.vcall(target_at, 0x21c, &[]).bool() && !e.vcall(target_at, 0x38c, &[]).bool() {
-        fn_008ccfb0(e, this, target);
-        fn_008cc6d0(e, this, 3);
+        e.call(0x008c_cfb0, &args![this, target]);
+        e.call(0x008c_c6d0, &args![this, 3u32]);
         return;
     }
-    if fn_008cdd90(e, this) == 0 {
+    if e.call(0x008c_dd90, &args![this]).u32() == 0 {
         let roll = e.call(0x0048_7f50, &[]).u32() % 100;
         let chance = e.call(SETTING_INT_VALUE, &args![SETTING_KEEP_CHANCE]).u32();
         if roll < e.mem.u32(chance) {
@@ -1326,7 +1326,7 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
     let tes = e.mem.u32(TES);
     let kind = e.call(0x0045_7880, &args![tes, point]).u32();
     if takes_bounce_path(kind) {
-        fn_008ccce0(e, this, point, normal);
+        e.call(0x008c_cce0, &args![this, point, normal]);
     }
     e.mem.set_u32(at + STATE, 1);
     let velocity = collision(e, this) + COLLISION_VELOCITY;
@@ -1345,8 +1345,8 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
         e.call(0x008d_0600, &args![process, point, 0u32]);
     }
     if e.mem.u32(at + SHOOTER) != 0 {
-        if fn_008cdd90(e, this) != 0 {
-            let item = fn_008cdd90(e, this);
+        if e.call(0x008c_dd90, &args![this]).u32() != 0 {
+            let item = e.call(0x008c_dd90, &args![this]).u32();
             cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
         }
         if e.call(0x009e_e040, &args![this]).u32() != 0 {
@@ -1358,8 +1358,8 @@ pub fn fn_008cc740(e: &mut Engine, this: Ptr, point: Ptr, normal: Ptr) {
             cast_on_hit(e, this, if item == 0 { 0 } else { item + 0x18 });
         }
     }
-    if fn_008cdd90(e, this) != 0 {
-        fn_008cc6d0(e, this, 3);
+    if e.call(0x008c_dd90, &args![this]).u32() != 0 {
+        e.call(0x008c_c6d0, &args![this, 3u32]);
     }
 }
 
@@ -1477,13 +1477,13 @@ pub fn fn_008cd210(e: &mut Engine, this: Ptr) -> bool {
         e.mem.set_u32(at + COLLISION, 0);
         return false;
     }
-    let body = Ptr::new(e.call(COLLISION_OBJECT_BODY, &args![object]).u32());
+    let body: Ptr = Ptr::new(e.call(COLLISION_OBJECT_BODY, &args![object]).u32());
     let result = match e.mem.u32(collision(e, this) + COLLISION_TYPE) {
-        0 => fn_008cd390(e, this, body),
-        1 => fn_008cd520(e, this, body),
-        2 => fn_008cd6d0(e, this, body),
-        3 => fn_008cd780(e, this, body),
-        4 => fn_008cdaf0(e, this, body),
+        0 => e.call(0x008c_d390, &args![this, body]).bool(),
+        1 => e.call(0x008c_d520, &args![this, body]).bool(),
+        2 => e.call(0x008c_d6d0, &args![this, body]).bool(),
+        3 => e.call(0x008c_d780, &args![this, body]).bool(),
+        4 => e.call(0x008c_daf0, &args![this, body]).bool(),
         _ => false,
     };
     if !result {
@@ -1634,7 +1634,7 @@ pub fn fn_008cd6d0(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
         e.call(0x0081_0f90, &args![filter, 0u32]);
         let word = e.mem.u32(filter);
         e.call(BODY_SET_FILTER, &args![body, word]);
-        let group = fn_008cddb0(e);
+        let group = e.call(0x008c_ddb0, &args![]).u32();
         let made = e
             .call(MAKE_FILTER, &args![fresh, 0xfu32, group, 0u32])
             .u32();
@@ -1674,7 +1674,7 @@ pub fn fn_008cd780(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
     e.call(SET_MOTION, &args![node, 1u32, 1u32, 0u32, 1u32]);
     e.with_stack(0xc0, |e, frame| {
         let local = |offset: u32| frame.addr() + 0xc0 - offset;
-        let group = fn_008cddb0(e);
+        let group = e.call(0x008c_ddb0, &args![]).u32();
         let made = e
             .call(MAKE_FILTER, &args![local(0x6c), 4u32, group, 0u32])
             .u32();
@@ -1811,7 +1811,7 @@ pub fn fn_008cdaf0(e: &mut Engine, this: Ptr, body: Ptr) -> bool {
             let word = e.mem.u32(made);
             e.call(BODY_SET_FILTER, &args![body, word]);
         } else {
-            let group = fn_008cddb0(e);
+            let group = e.call(0x008c_ddb0, &args![]).u32();
             let made = e
                 .call(MAKE_FILTER, &args![frame.addr(), 4u32, group, 0u32])
                 .u32();

@@ -242,13 +242,11 @@ pub fn fo_script_functions_get_vats_value_function(
     let Some([value, form]) = a.parse_into(e, [0, 0]) else {
         return false;
     };
-    fo_script_functions_get_vats_value_condition_function(
-        e,
-        a.this_obj.addr(),
-        value as i32,
-        form,
-        a.result,
+    e.call(
+        0x0059_4e40,
+        &args![a.this_obj.addr(), value as i32, form, a.result],
     )
+    .bool()
 }
 
 /// This unit's translated functions, by exe address.

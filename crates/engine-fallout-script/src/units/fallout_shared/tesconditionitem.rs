@@ -232,11 +232,11 @@ pub fn tes_condition_item_save(e: &mut Engine, this: Ptr<TesConditionItem>) {
             e.mem.set_u32(copy.addr() + 0x18, id);
         }
         if e.call(IS_SWAPPED, &args![]).u8() != 0 {
-            fn_00681170(e, Ptr::new(copy.addr()));
+            e.call(0x0068_1170, &args![Ptr::<()>::new(copy.addr())]);
         }
         e.call(ADD_CHUNK_DATA, &args![CHUNK_CTDA, copy, 0x1cu32]);
         if e.call(IS_SWAPPED, &args![]).u8() != 0 {
-            fn_00681170(e, Ptr::new(copy.addr()));
+            e.call(0x0068_1170, &args![Ptr::<()>::new(copy.addr())]);
         }
     });
 }
@@ -251,7 +251,7 @@ pub fn tes_condition_item_load(e: &mut Engine, this: Ptr<TesConditionItem>, file
     if !file.is_null() && e.call(GET_TES_CHUNK, &args![file]).u32() == CHUNK_CTDA {
         e.call(GET_CHUNK_DATA, &args![file, this, 0x1cu32]);
         if e.call(FILE_IS_SWAPPED, &args![file]).u8() != 0 {
-            fn_00681170(e, this);
+            e.call(0x0068_1170, &args![this]);
         }
     }
     if e.get(this, TesConditionItem::iFlags) & 0x02 != 0 {

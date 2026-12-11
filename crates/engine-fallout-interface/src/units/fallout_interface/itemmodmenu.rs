@@ -144,7 +144,7 @@ pub fn item_mod_menu_attach_tile_by_id(e: &mut Engine, this: Ptr, id: i32, tile:
 /// destructor and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
 pub fn item_mod_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00783650(e, this);
+    e.call(0x0078_3650, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -163,7 +163,7 @@ pub fn item_mod_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags
 /// deleted (when it has a tile) and the result is 0.
 pub fn item_mod_menu_create(e: &mut Engine) -> u32 {
     let interface = e.call(INTERFACE_SINGLETON, &args![]).u32();
-    let class = fn_00783640(e);
+    let class = e.call(0x0078_3640, &args![]).u32();
     let old = e.call(TILE_GET_MENU_BY_CLASS, &args![class]).u32();
     if old != 0 {
         e.vcall(old, 0, &args![1u32]);
@@ -174,7 +174,7 @@ pub fn item_mod_menu_create(e: &mut Engine) -> u32 {
     e.set_global(ITEM_MOD_MENU, menu);
     if me(e) != 0 {
         let class = e.vcall(me(e), 0x34, &args![]).u32();
-        if class == fn_00783640(e) {
+        if class == e.call(0x0078_3640, &args![]).u32() {
             return finish_create(e, root);
         }
     }
@@ -562,7 +562,7 @@ pub fn item_mod_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     }
     let item = e.call(LIST_SELECTED_ITEM, &args![base + MOD_LIST]).u32();
     let extra = first_extra_list(e, item);
-    if !item_mod_menu_item_mod_item(e, this, item) {
+    if !e.call(0x0078_3af0, &args![this, item]).bool() {
         return;
     }
     let object = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
@@ -582,7 +582,7 @@ pub fn item_mod_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     });
     let highlighted = e.vcall(base + MOD_LIST, 4, &args![]).u32();
     e.call(LIST_REMOVE_ITEM, &args![base + MOD_LIST, highlighted]);
-    item_mod_menu_init_item_mod_menu(e, mod_item(e), 0);
+    e.call(0x0078_4710, &args![mod_item(e), 0u32]);
     if e.call(ITEM_GET_WORN, &args![item, 0u32]).bool() {
         let player = e.global::<u32>(PLAYER);
         e.vcall(player, 0x3c4, &args![]);
@@ -1052,7 +1052,7 @@ pub fn item_mod_menu_init_item_mod_menu(e: &mut Engine, item: u32, flag: u8) {
         let icon = e.call(ITEM_GET_ICON_ONE, &args![mod_item(e), 0u32]).u32();
         let image = e.mem.u32(me(e) + 0x34);
         e.call(SET_STRING_TRAIT, &args![image, 0xfccu32, icon, 1u32]);
-        item_mod_menu_update(e);
+        e.call(0x0078_40f0, &args![]);
     }
     let list = me(e) + MOD_LIST;
     e.call(
@@ -1071,7 +1071,7 @@ pub fn item_mod_menu_init_item_mod_menu(e: &mut Engine, item: u32, flag: u8) {
     e.vcall(me(e), 0x10, &args![0xfu32, highlighted]);
     if item != 0 {
         e.call(INTERFACE_007046F0, &args![1u32, 0u32, 0u32]);
-        let class = fn_00783640(e);
+        let class = e.call(0x0078_3640, &args![]).u32();
         let manager = e.call(INTERFACE_SINGLETON, &args![]).u32();
         e.call(
             SHOW_TUTORIAL,

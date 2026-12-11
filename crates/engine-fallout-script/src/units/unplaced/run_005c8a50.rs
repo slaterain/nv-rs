@@ -262,7 +262,7 @@ fn say_to_actor(
             e.call(DIALOGUE_ITEM_RUN_RESULT, &args![item, 1u32]);
             let flags = e.call(ACTOR_PLUS_44, &args![speaker]).u32();
             e.call(SCRIPT_SET_ACTION_FLAG, &args![topic, flags, 0x40000u32]);
-            dialogue_item_scalar_deleting_destructor(e, Ptr::new(item), 1);
+            e.call(0x005c_90d0, &args![item, 1u32]);
         }
     } else {
         e.call(ACTOR_WITH_OTHER_0057BD60, &args![speaker, target]);
@@ -465,7 +465,7 @@ pub fn fn_005c8a50(e: &mut Engine, a: ScriptArgs) -> bool {
                         e.call(DIALOGUE_ITEM_RUN_RESULT, &args![item, 1u32]);
                         let flags = e.call(ACTOR_PLUS_44, &args![actor]).u32();
                         e.call(SCRIPT_SET_ACTION_FLAG, &args![topic, flags, 0x40000u32]);
-                        dialogue_item_scalar_deleting_destructor(e, Ptr::new(item), 1);
+                        e.call(0x005c_90d0, &args![item, 1u32]);
                     }
                 } else {
                     let process =

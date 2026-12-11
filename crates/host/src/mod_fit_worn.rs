@@ -24,9 +24,7 @@
 
 use crate::fixes::Fix;
 use engine::prelude::*;
-use engine::units::fallout_interface::itemmodmenu::{
-    item_mod_menu_do_click, item_mod_menu_init_item_mod_menu, item_mod_menu_item_mod_item,
-};
+use engine::units::fallout_interface::itemmodmenu::item_mod_menu_do_click;
 
 /// `ItemModMenu::DoClick` (Xbox PDB).
 pub const DO_CLICK: u32 = 0x0078_38a0;
@@ -103,7 +101,7 @@ fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
     }
     let item = e.call(LIST_SELECTED_ITEM, &args![base + MOD_LIST]).u32();
     let extra = first_extra_list(e, item);
-    if !item_mod_menu_item_mod_item(e, this, item) {
+    if !e.call(0x0078_3af0, &args![this, item]).bool() {
         return;
     }
     let object = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
@@ -126,7 +124,7 @@ fn fit_clicked_mod(e: &mut Engine, this: Ptr, tile: u32) {
     let highlighted = e.vcall(base + MOD_LIST, 4, &args![]).u32();
     e.call(LIST_REMOVE_ITEM, &args![base + MOD_LIST, highlighted]);
     let mod_item = e.global::<u32>(MOD_ITEM);
-    item_mod_menu_init_item_mod_menu(e, mod_item, 0);
+    e.call(0x0078_4710, &args![mod_item, 0u32]);
     if worn {
         let player = e.global::<u32>(PLAYER);
         e.vcall(player, UPDATE_EQUIPMENT_SLOT, &args![]);
@@ -251,9 +249,30 @@ mod tests {
         if fixes {
             install(&mut e);
         }
-        for page in [ITEM_MOD_MENU, PLAYER, ENABLED_ALPHA, FULL_HEALTH] {
+        for page in [
+            0,
+            ITEM_MOD_MENU,
+            PLAYER,
+            ENABLED_ALPHA,
+            FULL_HEALTH,
+            // The words the native fitting and rebuild read in place: the item being
+            // modified, the mod's and the weapon's entries, the inventory lists, the audio
+            // object, the interface manager and the settings strings.
+            0x0000_7000,
+            0x0000_8000,
+            0x0000_8100,
+            0x0000_9000,
+            0x0000_9100,
+            0x0000_9200,
+            0x011d_8000,
+            0x011d_2000,
+            0x011c_3000,
+            0x011f_6000,
+        ] {
             e.map(page & !0xfff, 0x1000);
         }
+        // The mod's entry names the weapon mod object the slot search matches.
+        e.mem.set_u32(0x8008, 0x8100);
         e.mem.set_f64(FULL_HEALTH, 100.0);
         let this = e.mem.alloc(0x90);
         let menu_vtable = e.mem.alloc(0x40);

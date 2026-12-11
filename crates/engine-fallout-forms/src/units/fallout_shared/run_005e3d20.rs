@@ -77,7 +77,7 @@ pub fn fn_005e3d80(e: &mut Engine, this: Ptr, file: Ptr) {
     if file.is_null() || e.call(0x0040_13e0, &args![file]).bool() {
         return;
     }
-    let id = fn_005e3fa0(e, this);
+    let id = e.call(0x005e_3fa0, &args![this]).u32();
     if id != 0 {
         let form = resolve_form_id(e, file, id, TYPE_BGS_EXPLOSION);
         e.mem.set_u32(this.addr() + 0x6c, form);
@@ -102,7 +102,7 @@ pub fn fn_005e3d80(e: &mut Engine, this: Ptr, file: Ptr) {
         let form = resolve_form_id(e, file, id, TYPE_BGS_IMPACT_DATA_SET);
         e.call(0x0050_0a20, &args![this, form]);
     }
-    let id = fn_005e3fc0(e, this);
+    let id = e.call(0x005e_3fc0, &args![this]).u32();
     if id != 0 {
         let form = resolve_form_id(e, file, id, TYPE_BGS_IMPACT_DATA_SET);
         e.call(0x0099_4ef0, &args![this, form]);

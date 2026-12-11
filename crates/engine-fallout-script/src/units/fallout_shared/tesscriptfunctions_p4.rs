@@ -522,10 +522,10 @@ pub fn script_print_hdr_param_function(e: &mut Engine) -> bool {
     let manager = e.call(GET_IMAGE_SPACE_MANAGER, &args![]).ptr::<()>();
     console_print(e, &args![MSG_HDR_PARAMS]);
     console_print(e, &args![MSG_SISG]);
-    let blur_radius = fn_005c9b70(e, manager);
+    let blur_radius = e.call(0x005c_9b70, &args![manager]).f32();
     console_print(e, &args![FORMAT_BLUR, blur_radius as f64]);
-    let bright_scale = fn_005c9bf0(e, manager);
-    let bright_clamp = fn_005c9bb0(e, manager);
+    let bright_scale = e.call(0x005c_9bf0, &args![manager]).f32();
+    let bright_clamp = e.call(0x005c_9bb0, &args![manager]).f32();
     console_print(
         e,
         &args![FORMAT_BRIGHT, bright_clamp as f64, bright_scale as f64],
@@ -538,8 +538,8 @@ pub fn script_print_hdr_param_function(e: &mut Engine) -> bool {
         &args![FORMAT_SUNLIGHT, sunlight_dimmer as f64, lum_ramp as f64],
     );
     console_print(e, &args![MSG_SHP]);
-    let emissive_mult = fn_005c9b30(e, manager);
-    let eye_adapt_speed = fn_005c9c30(e, manager);
+    let emissive_mult = e.call(0x005c_9b30, &args![manager]).f32();
+    let eye_adapt_speed = e.call(0x005c_9c30, &args![manager]).f32();
     console_print(
         e,
         &args![
@@ -554,8 +554,8 @@ pub fn script_print_hdr_param_function(e: &mut Engine) -> bool {
         e,
         &args![FORMAT_DIMMERS, tree_dimmer as f64, grass_dimmer as f64],
     );
-    let target_lum = fn_005c9c70(e, manager);
-    let upper_lum_clamp = fn_005c9cb0(e, manager);
+    let target_lum = e.call(0x005c_9c70, &args![manager]).f32();
+    let upper_lum_clamp = e.call(0x005c_9cb0, &args![manager]).f32();
     console_print(
         e,
         &args![FORMAT_LUM, upper_lum_clamp as f64, target_lum as f64],
@@ -580,7 +580,7 @@ fn hdr_data(e: &mut Engine, effect: Ptr, index: u32) -> f32 {
 /// effect.
 pub fn fn_005c9b30(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9b50(e, effect)
+    e.call(0x005c_9b50, &args![effect]).f32()
 }
 
 // Translated from 005c9b50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -593,7 +593,7 @@ pub fn fn_005c9b50(e: &mut Engine, this: Ptr) -> f32 {
 /// The HDR blur radius (`HDR_BLUR_RADIUS`) of the manager's HDR effect.
 pub fn fn_005c9b70(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9b90(e, effect)
+    e.call(0x005c_9b90, &args![effect]).f32()
 }
 
 // Translated from 005c9b90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -606,7 +606,7 @@ pub fn fn_005c9b90(e: &mut Engine, this: Ptr) -> f32 {
 /// The HDR bright clamp (`HDR_BRIGHT_CLAMP`) of the manager's HDR effect.
 pub fn fn_005c9bb0(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9bd0(e, effect)
+    e.call(0x005c_9bd0, &args![effect]).f32()
 }
 
 // Translated from 005c9bd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -619,7 +619,7 @@ pub fn fn_005c9bd0(e: &mut Engine, this: Ptr) -> f32 {
 /// The HDR bright scale (`HDR_BRIGHT_SCALE`) of the manager's HDR effect.
 pub fn fn_005c9bf0(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9c10(e, effect)
+    e.call(0x005c_9c10, &args![effect]).f32()
 }
 
 // Translated from 005c9c10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -633,7 +633,7 @@ pub fn fn_005c9c10(e: &mut Engine, this: Ptr) -> f32 {
 /// effect.
 pub fn fn_005c9c30(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9c50(e, effect)
+    e.call(0x005c_9c50, &args![effect]).f32()
 }
 
 // Translated from 005c9c50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -646,7 +646,7 @@ pub fn fn_005c9c50(e: &mut Engine, this: Ptr) -> f32 {
 /// The HDR target luminance (`HDR_TARGET_LUM`) of the manager's HDR effect.
 pub fn fn_005c9c70(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9c90(e, effect)
+    e.call(0x005c_9c90, &args![effect]).f32()
 }
 
 // Translated from 005c9c90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -660,7 +660,7 @@ pub fn fn_005c9c90(e: &mut Engine, this: Ptr) -> f32 {
 /// HDR effect.
 pub fn fn_005c9cb0(e: &mut Engine, this: Ptr) -> f32 {
     let effect = hdr_effect(e, this);
-    fn_005c9cd0(e, effect)
+    e.call(0x005c_9cd0, &args![effect]).f32()
 }
 
 // Translated from 005c9cd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -870,7 +870,7 @@ pub fn fn_005ca470(e: &mut Engine, a: ScriptArgs) -> bool {
     let mut value = 0u32;
     if e.vcall(this, 0x168, &args![]).u32() != 0 {
         let slot = e.vcall(this, 0x168, &args![]).u32();
-        if fn_005ca4f0(e, Ptr::new(slot)) {
+        if e.call(0x005c_a4f0, &args![slot]).bool() {
             let slot = e.vcall(this, 0x168, &args![]).u32();
             value = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
         }
@@ -2523,7 +2523,7 @@ pub fn fn_005cc4f0(e: &mut Engine, a: ScriptArgs) -> bool {
     }
     let player = e.mem.u32(PLAYER);
     if actor == player {
-        fn_005cc7a0(e, Ptr::new(player), 1);
+        e.call(0x005c_c7a0, &args![player, 1u8]);
     }
     true
 }
@@ -2569,7 +2569,7 @@ pub fn fn_005cc7c0(e: &mut Engine, a: ScriptArgs) -> bool {
     }
     let player = e.mem.u32(PLAYER);
     if actor == player {
-        fn_005cc7a0(e, Ptr::new(player), 0);
+        e.call(0x005c_c7a0, &args![player, 0u8]);
         let animation = e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32();
         e.call(SPECIAL_IDLE_FREE, &args![animation, 1u32, 0u32]);
         let animation = e.call(PLAYER_GET_ANIMATION, &args![player, 0u32]).u32();
@@ -2835,7 +2835,7 @@ pub fn script_move_to_function(e: &mut Engine, a: ScriptArgs) -> bool {
             send_move_message(e, 0x109e, a, target, offsets);
         } else {
             let [x, y, z] = offsets.map(f32::from_bits);
-            script_move_to_function_base(e, a.this_obj, Ptr::new(target), x, y, z);
+            e.call(0x005c_cb20, &args![a.this_obj, target, x, y, z]);
         }
     }
     true
@@ -2872,7 +2872,7 @@ pub fn fn_005cd0e0(e: &mut Engine, a: ScriptArgs) -> bool {
             &args![process, this, target, offsets[0], offsets[1], offsets[2]],
         );
     } else {
-        script_move_to_function_base(e, a.this_obj, Ptr::new(target), x, y, z);
+        e.call(0x005c_cb20, &args![a.this_obj, target, x, y, z]);
     }
     true
 }
@@ -2890,7 +2890,7 @@ pub fn script_move_to_quest_target_function(e: &mut Engine, a: ScriptArgs) -> bo
     };
     let player = e.mem.u32(PLAYER);
     let mut target = 0;
-    if fn_005cbb50(e, Ptr::new(player)) != 0 {
+    if e.call(0x005c_bb50, &args![player]).u32() != 0 {
         let mut list = e.call(PLAYER_GET_CURRENT_TARGET_LIST, &args![player]).u32();
         if list == 0 {
             console_print(e, &[MSG_NO_CURRENT_TARGETS]);
@@ -2911,7 +2911,7 @@ pub fn script_move_to_quest_target_function(e: &mut Engine, a: ScriptArgs) -> bo
         console_print(e, &[MSG_NO_ACTIVE_QUEST]);
     }
     if target != 0 {
-        script_move_to_function_base(e, Ptr::new(player), Ptr::new(target), 0.0, 0.0, 0.0);
+        e.call(0x005c_cb20, &args![player, target, 0.0f32, 0.0f32, 0.0f32]);
     }
     true
 }
@@ -3035,8 +3035,9 @@ pub fn fn_005cd650(e: &mut Engine, a: ScriptArgs) -> bool {
         let value = e.vcall(actor, 0x1e8, &args![]).u32();
         // The seam around this call (`0x5CD736`, ADR-0016): JIP LN NVSE's LockEquipment hook
         // re-equips differently when `TESNPC::ReEquipAll` runs for this command (its hook reads the
-        // return address `0x5CD73B`), so the call is marked (a guard). While the
-        // hook has no user: one load.
+        // return address `0x5CD73B`), so the call is marked (a guard). The seam keeps its `e.site`
+        // too, as the native body does. While the hook has no user: one load for the mark.
+        e.site(0x005c_d736, &args![form, actor, value, 1u32]);
         let mark = e.mark_caller(engine_core::extend::Hook::LockEquipment, 0x005c_d736);
         e.call(NPC_FN_00606540, &args![form, actor, value, 1u32]);
         drop(mark);
@@ -3089,7 +3090,10 @@ pub fn fn_005cd870(e: &mut Engine, a: ScriptArgs) -> bool {
         return false;
     };
     if base != 0 {
-        fn_005cd8f0(e, Ptr::new(base + 0x30), ((number as i32) > 0) as u8);
+        e.call(
+            0x005c_d8f0,
+            &args![base + 0x30, ((number as i32) > 0) as u8],
+        );
     }
     true
 }

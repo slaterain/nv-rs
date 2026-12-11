@@ -24,7 +24,7 @@ pub fn hk_callback_constraint_motor_clone(e: &mut Engine, this: Ptr) -> u32 {
     let allocator = e.mem.u32(router + 0x10);
     let block = e.vcall(allocator, 4, &args![0x28u32]).u32();
     e.mem.set_u16(block + 4, 0x28);
-    fn_00e48400(e, Ptr::new(block), this)
+    e.call(0x00e4_8400, &args![block, this.addr()]).u32()
 }
 
 // Translated from 00e48400 (decompiled, FalloutNV.exe 1.4.0.525)
