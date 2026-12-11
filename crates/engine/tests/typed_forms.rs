@@ -14603,55 +14603,58 @@ fn caravan_deck_compare() {
 }
 
 #[test]
-fn caravan_thunks_move_this_back() {
-    let cases: [(u32, u32, usize); 4] = [
-        (0x0059_bf40, 0x0059_af90, 1),
-        (0x0059_bf50, 0x0061_6640, 2),
-        (0x0059_bf60, 0x0059_adb0, 1),
-        (0x0059_bf90, 0x0059_b850, 1),
-    ];
-    for (thunk, target, words) in cases {
-        let words_after: Vec<u32> = (0..words as u32).map(|i| 5 + i).collect();
-        let d = match thunk {
-            0x0059_bf40 => Diff::new(entry!(
-                0x0059_bf40,
-                caravan::card_base_deleting_destructor_thunk(Ptr, u32) -> u32
-            )),
-            0x0059_bf50 => Diff::new(entry!(
-                0x0059_bf50,
-                caravan::card_base_thunk_00616640(Ptr, u32, u32) -> u32
-            )),
-            0x0059_bf60 => Diff::new(entry!(
-                0x0059_bf60,
-                caravan::card_base_thunk_0059adb0(Ptr, u32) -> u32
-            )),
-            0x0059_bf80 => Diff::new(entry!(
-                0x0059_bf80,
-                caravan::card_base_thunk_005a7770(Ptr, u32) -> u32
-            )),
-            _ => Diff::new(entry!(
-                0x0059_bf90,
-                caravan::card_base_thunk_0059b850(Ptr, u32) -> u32
-            )),
-        };
-        d.forms()
-            .inputs(&[Input::Of(&[0])])
-            .setup(move |e, _| {
-                e.register(target, |_, a| ret(a[0] ^ 0xff));
-                let mut call = vec![0x1000u32];
-                call.extend(words_after.iter().copied());
-                call
-            })
-            .run()
-            .assert_same();
-    }
+fn caravan_thunk_to_base_deleting_destructor() {
+    Diff::new(entry!(
+        0x0059_bf40,
+        caravan::card_base_deleting_destructor_thunk(Ptr, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0059_af90, |_, a| ret(a[0] ^ 0xff));
+        vec![0x1000, 5]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
-fn caravan_thunk_to_one_term_sum() {
+fn caravan_thunk_to_two_word_function() {
+    Diff::new(entry!(
+        0x0059_bf50,
+        caravan::card_base_two_word_thunk(Ptr, u32, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0061_6640, |_, a| ret(a[0] ^ 0xff));
+        vec![0x1000, 5, 6]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn caravan_thunk_to_value_function() {
+    Diff::new(entry!(
+        0x0059_bf60,
+        caravan::card_base_value_thunk(Ptr, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0059_adb0, |_, a| ret(a[0] ^ 0xff));
+        vec![0x1000, 5]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn caravan_thunk_to_sum() {
     Diff::new(entry!(
         0x0059_bf80,
-        caravan::card_base_thunk_005a7770(Ptr, u32) -> u32
+        caravan::card_base_sum_thunk(Ptr, u32) -> u32
     ))
     .forms()
     .inputs(&[Input::Of(&[0]), Input::Flag])
@@ -14659,6 +14662,22 @@ fn caravan_thunk_to_one_term_sum() {
         let object = e.mem.alloc(0x80);
         e.mem.set_u32(object + 8, case.word(1));
         vec![object + 0x78, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn caravan_thunk_to_flag_test() {
+    Diff::new(entry!(
+        0x0059_bf90,
+        caravan::card_base_flag_thunk(Ptr, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| {
+        e.register(0x0059_b850, |_, a| ret(a[0] ^ 0xff));
+        vec![0x1000, 5]
     })
     .run()
     .assert_same();
@@ -15210,47 +15229,127 @@ fn media_bit_six_and_byte_at_50() {
 }
 
 #[test]
-fn media_level_getters() {
-    for (addr, bits) in [
-        (0x0059_5ea0u32, 0x100u32),
-        (0x0059_5f50, 0x200),
-        (0x0059_5fc0, 0x400),
-        (0x0059_6030, 0x800),
-    ] {
-        let d = match addr {
-            0x0059_5ea0 => Diff::new(entry!(0x0059_5ea0, media::level_0(Ptr) -> f32)),
-            0x0059_5f50 => Diff::new(entry!(0x0059_5f50, media::level_1(Ptr) -> f32)),
-            0x0059_5fc0 => Diff::new(entry!(0x0059_5fc0, media::level_2(Ptr) -> f32)),
-            _ => Diff::new(entry!(0x0059_6030, media::level_3(Ptr) -> f32)),
-        };
-        d.forms()
-            .inputs(&[Input::Of(&[0, 1, 2])])
-            .setup(move |e, case| {
-                world(e);
-                media_globals(e);
-                let index = bits.trailing_zeros();
-                let cache = MEDIA_CACHED + 4 * index;
-                e.set_global(cache, 7.0f32);
-                let this = e.mem.alloc(0x120);
-                let source = e.mem.alloc(0x60);
-                e.mem.set_u8(source + 0x50 + index, 3);
-                match case.word(0) {
-                    0 => {
-                        e.mem.set_u32(this + 0xc, source);
-                    }
-                    1 => {
-                        e.mem.set_u32(this + 0x118, bits | 0x1);
-                        e.mem.set_u32(this + 0xc, source);
-                    }
-                    _ => {
-                        e.mem.set_u32(this + 0x118, bits | 0x1);
-                    }
+fn media_level_0() {
+    Diff::new(entry!(0x0059__5ea0, media::level_0(Ptr) -> f32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            world(e);
+            media_globals(e);
+            let cache = MEDIA_CACHED + 4 * 8u32;
+            e.set_global(cache, 7.0f32);
+            let this = e.mem.alloc(0x120);
+            let source = e.mem.alloc(0x60);
+            e.mem.set_u8(source + 0x50 + 8, 3);
+            match case.word(0) {
+                0 => {
+                    e.mem.set_u32(this + 0xc, source);
                 }
-                vec![this]
-            })
-            .run()
-            .assert_same();
-    }
+                1 => {
+                    e.mem.set_u32(this + 0x118, 0x100 | 0x1);
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                _ => {
+                    e.mem.set_u32(this + 0x118, 0x100 | 0x1);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_level_1() {
+    Diff::new(entry!(0x0059__5f50, media::level_1(Ptr) -> f32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            world(e);
+            media_globals(e);
+            let cache = MEDIA_CACHED + 4 * 9u32;
+            e.set_global(cache, 7.0f32);
+            let this = e.mem.alloc(0x120);
+            let source = e.mem.alloc(0x60);
+            e.mem.set_u8(source + 0x50 + 9, 3);
+            match case.word(0) {
+                0 => {
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                1 => {
+                    e.mem.set_u32(this + 0x118, 0x200 | 0x1);
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                _ => {
+                    e.mem.set_u32(this + 0x118, 0x200 | 0x1);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_level_2() {
+    Diff::new(entry!(0x0059__5fc0, media::level_2(Ptr) -> f32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            world(e);
+            media_globals(e);
+            let cache = MEDIA_CACHED + 4 * 10u32;
+            e.set_global(cache, 7.0f32);
+            let this = e.mem.alloc(0x120);
+            let source = e.mem.alloc(0x60);
+            e.mem.set_u8(source + 0x50 + 10, 3);
+            match case.word(0) {
+                0 => {
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                1 => {
+                    e.mem.set_u32(this + 0x118, 0x400 | 0x1);
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                _ => {
+                    e.mem.set_u32(this + 0x118, 0x400 | 0x1);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn media_level_3() {
+    Diff::new(entry!(0x0059__6030, media::level_3(Ptr) -> f32))
+        .forms()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            world(e);
+            media_globals(e);
+            let cache = MEDIA_CACHED + 4 * 11u32;
+            e.set_global(cache, 7.0f32);
+            let this = e.mem.alloc(0x120);
+            let source = e.mem.alloc(0x60);
+            e.mem.set_u8(source + 0x50 + 11, 3);
+            match case.word(0) {
+                0 => {
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                1 => {
+                    e.mem.set_u32(this + 0x118, 0x800 | 0x1);
+                    e.mem.set_u32(this + 0xc, source);
+                }
+                _ => {
+                    e.mem.set_u32(this + 0x118, 0x800 | 0x1);
+                }
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]

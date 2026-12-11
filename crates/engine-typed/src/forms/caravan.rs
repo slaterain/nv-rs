@@ -59,12 +59,13 @@ const LIST_FIND: u32 = 0x005f_65d0;
 const VALUE_AT_28: u32 = 0x0046_10d0;
 const FORM_TYPE: u32 = 0x0040_1170;
 const MEMCMP: u32 = 0x00ec_4835;
-/// The thunks' targets.
+/// The thunks' targets: the card base's deleting destructor, and the functions its other base
+/// sub-objects' slots hold (a two-word function, a one-word one, the 16-bit sum and the flag test).
 const CARD_BASE_DELETING_DESTRUCTOR: u32 = 0x0059_af90;
-const CARD_BASE_THUNK_00616640: u32 = 0x0061_6640;
-const CARD_BASE_THUNK_0059ADB0: u32 = 0x0059_adb0;
-const CARD_BASE_THUNK_005A7770: u32 = 0x005a_7770;
-const CARD_BASE_THUNK_0059B850: u32 = 0x0059_b850;
+const TWO_WORD_THUNK_TARGET: u32 = 0x0061_6640;
+const VALUE_THUNK_TARGET: u32 = 0x0059_adb0;
+const SUM_THUNK_TARGET: u32 = 0x005a_7770;
+const FLAG_THUNK_TARGET: u32 = 0x0059_b850;
 
 // Typed from 0059a370
 /// `TESCaravanCard`'s constructor: the base and member constructors by address, the vtables, the
@@ -262,9 +263,9 @@ pub fn card_base_deleting_destructor_thunk(e: &mut Engine, this: Ptr, flags: u32
 
 // Typed from 0059bf50
 /// Thunk: `this` moved back by 0x78, jumping to `00616640`.
-pub fn card_base_thunk_00616640(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
+pub fn card_base_two_word_thunk(e: &mut Engine, this: Ptr, first: u32, second: u32) -> u32 {
     e.call(
-        CARD_BASE_THUNK_00616640,
+        TWO_WORD_THUNK_TARGET,
         &args![this.addr().wrapping_sub(0x78), first, second],
     )
     .u32()
@@ -272,9 +273,9 @@ pub fn card_base_thunk_00616640(e: &mut Engine, this: Ptr, first: u32, second: u
 
 // Typed from 0059bf60
 /// Thunk: `this` moved back by 0x78, jumping to `0059adb0`.
-pub fn card_base_thunk_0059adb0(e: &mut Engine, this: Ptr, value: u32) -> u32 {
+pub fn card_base_value_thunk(e: &mut Engine, this: Ptr, value: u32) -> u32 {
     e.call(
-        CARD_BASE_THUNK_0059ADB0,
+        VALUE_THUNK_TARGET,
         &args![this.addr().wrapping_sub(0x78), value],
     )
     .u32()
@@ -294,9 +295,9 @@ pub fn card_base_scalar_deleting_destructor_thunk(e: &mut Engine, this: Ptr, fla
 
 // Typed from 0059bf80
 /// Thunk: `this` moved back by 0x78, jumping to `005a7770`.
-pub fn card_base_thunk_005a7770(e: &mut Engine, this: Ptr, value: u32) -> u32 {
+pub fn card_base_sum_thunk(e: &mut Engine, this: Ptr, value: u32) -> u32 {
     e.call(
-        CARD_BASE_THUNK_005A7770,
+        SUM_THUNK_TARGET,
         &args![this.addr().wrapping_sub(0x78), value],
     )
     .u32()
@@ -304,9 +305,9 @@ pub fn card_base_thunk_005a7770(e: &mut Engine, this: Ptr, value: u32) -> u32 {
 
 // Typed from 0059bf90
 /// Thunk: `this` moved back by 0x78, jumping to `0059b850`.
-pub fn card_base_thunk_0059b850(e: &mut Engine, this: Ptr, value: u32) -> u32 {
+pub fn card_base_flag_thunk(e: &mut Engine, this: Ptr, value: u32) -> u32 {
     e.call(
-        CARD_BASE_THUNK_0059B850,
+        FLAG_THUNK_TARGET,
         &args![this.addr().wrapping_sub(0x78), value],
     )
     .u32()

@@ -75,16 +75,8 @@ fn parity_even(status: u8, mask: u8) -> bool {
 
 /// `FISTP qword` with the rounding mode set to truncate: the low word, 0 for NaN and values out
 /// of range (the integer indefinite's low word).
-#[allow(clippy::cast_possible_truncation)] // The low word of the converted 64-bit integer.
 fn fistp_truncate_low(value: f64) -> u32 {
-    let converted = if value.is_finite()
-        && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&value)
-    {
-        value.trunc() as i64
-    } else {
-        i64::MIN
-    };
-    converted as u32
+    u32::try_from(engine_core::x87::fistp_chop64(value) & 0xffff_ffff).unwrap_or(0)
 }
 
 // Typed from 00595310
@@ -782,20 +774,14 @@ pub fn run_media_set(e: &mut Engine, this: Ptr, time: u32, flag: u8, location: u
 
 /// `FISTP qword` with the rounding control set to chop: the low word of the truncated value, 0
 /// for NaN and values out of range.
-#[allow(clippy::cast_possible_truncation)] // The low word of the converted 64-bit integer.
 fn fistp_chop_low(value: f64) -> u32 {
-    if value.is_nan()
-        || !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&value)
-    {
-        0
-    } else {
-        value.trunc() as i64 as u32
-    }
+    u32::try_from(engine_core::x87::fistp_chop64(value) & 0xffff_ffff).unwrap_or(0)
 }
 
 /// One of `00597a60`'s threshold tests: with `bit` set in the flags byte at +0xA8, the float at
 /// `offset` above `level` and below `limit`, the track `choice` is picked and `limit` lowered to
 /// it.
+#[allow(clippy::too_many_arguments)] // The translation's arguments, one for one.
 fn pick_track(
     e: &mut Engine,
     this: u32,
@@ -810,11 +796,13 @@ fn pick_track(
         return;
     }
     let threshold = x87_load32(e.mem.u32(this + offset));
-    if !(level < threshold) {
+    // FCOMPP; TEST AH,5; JP: on only when level < threshold (unordered is not).
+    if level.partial_cmp(&threshold) != Some(std::cmp::Ordering::Less) {
         return;
     }
     let current = x87_load32(*limit);
-    if !(current > threshold) {
+    // TEST AH,0x41; JNZ: on only when current > threshold (unordered is not).
+    if current.partial_cmp(&threshold) != Some(std::cmp::Ordering::Greater) {
         return;
     }
     *choice = pick;
@@ -1020,7 +1008,7 @@ pub fn kind_2_run(e: &mut Engine, this: Ptr, time: u32, flag: u8, location: u32)
     let changed = playing == 0
         || e.mem.u8(base + 0x31) != flag
         || e.mem.u8(base + 0x32) != e.call(LOCATION_BYTE, &args![location]).u8()
-        || (e.mem.i8(base + 0x34) != low as i8 && e.mem.i8(base + 0x34) == 0);
+        || (e.mem.u8(base + 0x34) != low && e.mem.u8(base + 0x34) == 0);
     if (changed && e.global::<u32>(NEXT_TRACK_TIME) < time) || restarted {
         let track;
         if flag != 0 {
@@ -1189,7 +1177,10 @@ pub fn kind_3_run(e: &mut Engine, this: Ptr, time: u32) -> bool {
             level_0(e, Ptr::new(object))
         ));
         let middle = e.call(0x0096_6a20, &args![object]).f64();
-        if !(middle >= low) {
+        if matches!(
+            middle.partial_cmp(&low),
+            None | Some(std::cmp::Ordering::Less)
+        ) {
             false
         } else {
             let middle = e.call(0x0096_6a20, &args![object]).f64();
