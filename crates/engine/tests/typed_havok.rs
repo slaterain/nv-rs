@@ -22949,8 +22949,9 @@ fn havok_env_camera_world_object_value() {
     .inputs(&[Input::Word])
     .max_cases(20)
     .setup(|e, c| {
-        let this = block(e, 8, &[0x1234_5678, 0]);
-        e.register(0x00c8_5ce0, |_, _| Ret::default());
+        e.register_double(WO_SLOT_C4, |_, _| Ret::default());
+        let (object, _) = wo_chain(e, &[(0xc4, WO_SLOT_C4)], 0);
+        let this = block(e, 8, &[object, 0]);
         vec![this, c.word(0)]
     })
     .run()
