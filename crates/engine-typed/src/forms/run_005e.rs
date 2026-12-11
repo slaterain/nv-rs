@@ -4,9 +4,9 @@
 //! `005f0ac0`: the voice type class and the creature sounds class.
 //!
 //! **Native.** The exe's order of reads, stores and calls stays. Called with `typed_call!`: the
-//! leaves (the list walkers, the word getters, the flag tests), this family's own members where a
-//! function calls another of the batch, and the C runtime's allocator. Called by address: every
-//! function outside the typed families (the form's load and save helpers, the string members, the
+//! leaves (the list walkers, the word getters, the flag tests) and this family's own members where
+//! a function calls another of the batch. Called by address: every function outside the typed
+//! families (the form's load and save helpers, the string members, the C runtime's allocator, the
 //! vtable slots the game overrides).
 //!
 //! **Which thread.** Main and the loaders' threads. Floats: a double goes through the x87's load
@@ -745,7 +745,7 @@ pub fn idle_marker_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         e.call(OPERATOR_DELETE, &args![old]);
                     }
                     let count = u32::from(e.mem.u8(base.wrapping_add(0x35)));
-                    let size = count.saturating_mul(4);
+                    let size = count.checked_mul(4).unwrap_or(0xffff_ffff);
                     let array = e.call(ALLOCATE, &args![size]).u32();
                     e.mem.set_u32(base.wrapping_add(0x38), array);
                     let bytes = u32::from(e.mem.u8(base.wrapping_add(0x35))) << 2;
@@ -1841,7 +1841,7 @@ const CHUNK_CSDC: u32 = 0x4344_5343;
 
 // Typed from 005f0380
 /// A forwarder: hands `this` to `005f0820`.
-pub fn voice_type_forward(e: &mut Engine, this: Ptr<CreatureSounds>) {
+pub fn creature_sounds_forward(e: &mut Engine, this: Ptr<CreatureSounds>) {
     typed_call!(FAMILY, 0x005f_0820, creature_sounds_clear_all(e, this));
 }
 

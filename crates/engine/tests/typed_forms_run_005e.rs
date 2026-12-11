@@ -1,5 +1,6 @@
 //! The differential test of the forms family's anonymous `fallout_shared` units from `005e0830` to
-//! `005e9590` (batch forms-033, `engine_typed::forms::run_005e`) against their translations.
+//! `005e9590`, from `005f0040` to `005f0ac0` and from `005f4d60` to `005f5020` (batch forms-033,
+//! `engine_typed::forms::run_005e`) against their translations.
 //!
 //! Worlds are built per unit: a named object with a stand-in vtable slot, a list of items with
 //! their names, arrays whose allocator answers, a script variable with its string member, the
@@ -529,10 +530,14 @@ fn show_body_part_enables_the_part_on_each_skin() {
             e.mem.set_u32(object, vtable);
             let entry = e.mem.alloc(4);
             e.mem.set_u32(entry, vtable);
-            let list = e.mem.alloc(0xc);
-            e.mem.set_u32(list, 2);
+            // A third entry whose key no skin answers: the walk skips it (`skin == 0`).
+            let other = e.mem.alloc(4);
+            e.mem.set_u32(other, vtable);
+            let list = e.mem.alloc(0x10);
+            e.mem.set_u32(list, 3);
             e.mem.set_u32(list + 4, 0);
             e.mem.set_u32(list + 8, entry);
+            e.mem.set_u32(list + 0xc, other);
             e.register_double(0x7000_000c, move |_, _| ret(list));
             e.register(0x7000_0018, |_, a| ret(a[0] + 0x100));
             e.register(0x0043_b480, |e, a| ret(e.mem.u32(a[0])));
@@ -1104,6 +1109,8 @@ fn note_write_saves_the_components_and_the_list() {
             ] {
                 e.register_double(addr, move |_, _| ret(data));
             }
+            // The note's owner-quest list head is at +0x74.
+            e.register_double(0x004f_adc0, |_, a| (a[0] + 0x74).into_ret());
             let this = e.mem.alloc(0x80);
             e.mem.set_u8(this + 0x7c, case.word(0) as u8);
             let first = e.mem.alloc(0x10);
@@ -1457,15 +1464,16 @@ fn resize_short_array_resizes() {
         0x005ef6a0,
         run_005e::resize_short_array(Ptr, u32, u32)
     ))
+    .family(&FORMS)
     .inputs(&[
         Input::Of(&[0, 0x8000]),
         Input::Of(&[0, 2, 4]),
-        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 1, 3]),
     ])
     .setup(|e, case| {
         e.register(MEMMOVE, |_, _| Ret::default());
         e.register(0x006a_8500, |_, _| Ret::default());
-        let this = array(e, case.word(0), case.word(2));
+        let this = array(e, case.word(0), 8);
         vec![this, case.word(1), case.word(2)]
     })
     .run()
@@ -1559,15 +1567,16 @@ fn resize_foot_array_resizes() {
         0x005e_f860,
         run_005e::resize_foot_array(Ptr, u32, u32)
     ))
+    .family(&FORMS)
     .inputs(&[
         Input::Of(&[0, 0x8000]),
         Input::Of(&[0, 2, 4]),
-        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 1, 3]),
     ])
     .setup(|e, case| {
-        e.register(0x005e_fe70, |_, _| Ret::default());
+        e.register(MEMMOVE, |_, _| Ret::default());
         e.register(0x006a_8500, |_, _| Ret::default());
-        let this = array(e, case.word(0), case.word(2));
+        let this = array(e, case.word(0), 8);
         vec![this, case.word(1), case.word(2)]
     })
     .run()
@@ -1601,15 +1610,16 @@ fn resize_grab_array_resizes() {
         0x005e_fc90,
         run_005e::resize_grab_array(Ptr, u32, u32)
     ))
+    .family(&FORMS)
     .inputs(&[
         Input::Of(&[0, 0x8000]),
         Input::Of(&[0, 2, 4]),
-        Input::Of(&[0, 2, 4]),
+        Input::Of(&[0, 1, 3]),
     ])
     .setup(|e, case| {
-        e.register(0x005e_ff10, |_, _| Ret::default());
+        e.register(MEMMOVE, |_, _| Ret::default());
         e.register(0x006a_8500, |_, _| Ret::default());
-        let this = array(e, case.word(0), case.word(2));
+        let this = array(e, case.word(0), 8);
         vec![this, case.word(1), case.word(2)]
     })
     .run()
@@ -2012,10 +2022,10 @@ fn clear_0x58_clears() {
 }
 
 #[test]
-fn voice_type_forward_passes_this() {
+fn creature_sounds_forward_passes_this() {
     Diff::new(entry!(
         0x005f_0380,
-        run_005e::voice_type_forward(Ptr<run_005e::CreatureSounds>)
+        run_005e::creature_sounds_forward(Ptr<run_005e::CreatureSounds>)
     ))
     .family(&FORMS)
     .setup(|e, _| {

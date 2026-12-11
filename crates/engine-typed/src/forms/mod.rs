@@ -40,6 +40,11 @@
 //!   `allocate`, `max_size` and one-word copy.
 //! - [`queued_maps`]: the lock-free maps' scalar deleting destructors in the run after the string,
 //!   the queued task pointer's release and the map iterator's flag test.
+//! - [`run_005e`]: the anonymous `fallout_shared` units from `005e0830` to `005e9590`: the array
+//!   and script-variable helpers, the body-part and idle-marker classes, the note reader and
+//!   writer, the `BSSimpleArray` resize helpers and the IK entry movers; from `005f0040` to
+//!   `005f0ac0`: the voice type and creature sounds classes; and from `005f4d60` to `005f5020`:
+//!   the `TESChallenge` class.
 //! - [`object`]: every function of `TESObject`'s unit but `TESObject::IsMarker` (`0050f9e0`, which
 //!   JIP LN NVSE rewrites): `TESObject`'s and the bound objects' constructors and destructors, the
 //!   `OBND` box (its points, size, save and load), `Clone3D`, the model registration and the scaled
@@ -856,7 +861,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005f_02a0, run_005e::voice_type_copy(Ptr, u32)),
         entry!(0x005f_02f0, run_005e::voice_type_compare(Ptr, u32) -> bool),
         entry!(0x005f_0360, run_005e::clear_0x58(Ptr) -> Ptr),
-        entry!(0x005f_0380, run_005e::voice_type_forward(Ptr<CreatureSounds>)),
+        entry!(0x005f_0380, run_005e::creature_sounds_forward(Ptr<CreatureSounds>)),
         entry!(0x005f_03a0, run_005e::creature_sounds_write(Ptr<CreatureSounds>)),
         entry!(0x005f_0640, run_005e::creature_sounds_copy(Ptr<CreatureSounds>, u32)),
         entry!(0x005f_06f0, run_005e::creature_sounds_compare(Ptr<CreatureSounds>, u32) -> bool),
