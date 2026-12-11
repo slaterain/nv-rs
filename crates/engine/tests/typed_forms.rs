@@ -15001,7 +15001,6 @@ const MEDIA_CACHED: u32 = 0x011c_a9e8;
 const MEDIA_PLAYER: u32 = 0x011d_ea3c;
 const MEDIA_OWNER: u32 = 0x011d_ea10;
 const MEDIA_LAST: u32 = 0x011d_d374;
-const MEDIA_BLOCK: u32 = 0x011d_d378;
 const MEDIA_SET_TIME: u32 = 0x011c_a9fc;
 const MEDIA_NEXT: u32 = 0x011d_d37c;
 
@@ -15141,11 +15140,22 @@ fn media_controller_update() {
             e.register(0x0090_5330, |_, _| Ret::default());
             e.register(0x0090_5820, |_, _| Ret::default());
             // The location list: one entry.
-            let entry = e.mem.alloc(8);
-            e.mem.set_u32(entry, 0x77);
-            e.mem.set_u8(entry + 4, 1);
+            // Two members: the first counts into +0x44 but not +0x40 (its byte is clear), the
+            // second counts into both, so the two counters part.
+            let member_a = e.mem.alloc(4);
+            let member_b = e.mem.alloc(4);
+            let first = e.mem.alloc(8);
+            e.mem.set_u32(first, member_a);
+            e.mem.set_u8(first + 4, 0);
+            let second = e.mem.alloc(8);
+            e.mem.set_u32(second, member_b);
+            e.mem.set_u8(second + 4, 1);
+            let node2 = e.mem.alloc(8);
+            e.mem.set_u32(node2, second);
+            e.mem.set_u32(node2 + 4, 0);
             let list = e.mem.alloc(8);
-            e.mem.set_u32(list, entry);
+            e.mem.set_u32(list, first);
+            e.mem.set_u32(list + 4, node2);
             e.mem.set_u32(player + 0xd48, list);
             let faction = e.mem.alloc(4);
             e.mem.set_u32(b + 0x60, faction);
@@ -16379,16 +16389,15 @@ fn ls_load_screen_construct_and_destruct() {
 
 #[test]
 fn ls_swap_and_save() {
-    let report = Diff::new(entry!(0x005a_7400, load_screen::swap_load_screen_data(Ptr)))
+    Diff::new(entry!(0x005a_7400, load_screen::swap_load_screen_data(Ptr)))
         .forms()
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             e.register(0x0040_1080, |_, _| Ret::default());
             vec![e.mem.alloc(0x58)]
         })
-        .run();
-    println!("{:#?}", report.first);
-    report.assert_same();
+        .run()
+        .assert_same();
     Diff::new(entry!(0x005a_7630, load_screen::load_screen_save(Ptr)))
         .forms()
         .inputs(&[Input::Of(&[0, 1])])
@@ -16406,7 +16415,7 @@ fn ls_swap_and_save() {
 
 #[test]
 fn ls_copy_and_compare() {
-    let report = Diff::new(entry!(0x005a_7690, load_screen::load_screen_copy(Ptr, u32)))
+    Diff::new(entry!(0x005a_7690, load_screen::load_screen_copy(Ptr, u32)))
         .family(&FORMS)
         .inputs(&[Input::Flag])
         .ignore_calls(&[0x0047_c050])
@@ -16425,9 +16434,8 @@ fn ls_copy_and_compare() {
             e.register_double(0x0047_c600, |_, _| Ret::default());
             vec![this, source]
         })
-        .run();
-    println!("{:#?}", report.first);
-    report.assert_same();
+        .run()
+        .assert_same();
     Diff::new(entry!(0x005a_76f0, load_screen::load_screen_compare(Ptr, u32) -> bool))
         .family(&FORMS)
         .ignore_calls(&[0x0047_c050])
