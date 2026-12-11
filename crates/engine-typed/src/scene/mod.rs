@@ -104,6 +104,10 @@ use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
+pub mod bsrangenode;
+pub mod bsreference;
+pub mod bsscenegraph;
+pub mod bsscissortrishape;
 pub mod children;
 pub mod classes;
 pub mod containers;
@@ -203,7 +207,7 @@ pub static SCENE: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut functions = vec![
         entry!(0x00a5_9f90, walk::object_update_downward(Ptr<NiAVObject>, Ptr, u32)),
         entry!(0x00b4_ded0, walk::fade_update_downward(Ptr<NiNode>, u32, u32)),
         entry!(0x00c1_ad90, walk::particles_update_downward(Ptr<NiAVObject>, Ptr, u32)),
@@ -560,5 +564,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004a_9850, string_maps::texture_map_destruct(Ptr)),
         entry!(0x004a_98b0, string_maps::texture_map_base_destruct(Ptr)),
         entry!(0x004a_99d0, string_maps::cell_map_base_destruct(Ptr)),
-    ]
+    ];
+    functions.extend(bsrangenode::registrations());
+    functions.extend(bsreference::registrations());
+    functions.extend(bsscenegraph::registrations());
+    functions.extend(bsscissortrishape::registrations());
+    functions
 }

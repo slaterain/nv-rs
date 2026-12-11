@@ -51,6 +51,9 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod bspsysmultitargetemitterctlr;
+pub mod bspsyssimplecolormodifier;
+pub mod bspsysstripupdatemodifier;
 pub mod array_emitter;
 pub mod data;
 pub mod emitter_ctlr;
@@ -280,7 +283,7 @@ image! {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     use engine_core::types::NiTArray;
-    vec![
+    let mut functions = vec![
         entry!(0x00c2_71c0, system::update_ctlr(Ptr<NiTimeController>, Ptr)),
         entry!(0x00c1_ae40, system::update_system(Ptr<NiParticleSystem>, f32)),
         entry!(0x00c1_b260, system::do_update_system(Ptr<NiParticleSystem>, f32)),
@@ -356,5 +359,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c6_1f60, array_emitter::register_streamables(Ptr, Ptr) -> u8),
         entry!(0x00c6_1f80, array_emitter::save_binary(Ptr, Ptr)),
         entry!(0x00c6_1fa0, array_emitter::is_equal(Ptr, Ptr) -> u8),
-    ]
+    ];
+    functions.extend(bspsysmultitargetemitterctlr::registrations());
+    functions.extend(bspsyssimplecolormodifier::registrations());
+    functions.extend(bspsysstripupdatemodifier::registrations());
+    functions
 }

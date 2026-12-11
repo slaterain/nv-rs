@@ -654,7 +654,7 @@ pub fn bs_scene_graph_set_view_distance_based_on_frame_rate(
 /// destructor body and, when bit 0 of `flags` is set, frees the 0xC0 bytes.
 /// Returns `this`.
 pub fn bs_scene_graph_scalar_deleting_destructor(e: &mut Engine, this: Graph, flags: u32) -> Graph {
-    fn_00c51df0(e, this);
+    e.call(0x00c5_1df0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_SIZED, &args![this, BS_SCENE_GRAPH_SIZE]);
     }
