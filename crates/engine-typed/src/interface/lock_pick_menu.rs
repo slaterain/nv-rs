@@ -235,6 +235,38 @@ const COLOR_SCALE: u32 = 0x0053_2f60;
 const COLOR_ADD: u32 = 0x0053_2e40;
 const SWEET_SPOT: u32 = 0x84;
 const PICK_ANIM_MANAGER: u32 = 0xa4;
+// The render's callees and data.
+const RENDERER_SETTING: u32 = 0x011f_4748;
+const RENDERER_BEGIN_7148C0: u32 = 0x0071_48c0;
+const CULLING_PROCESS: u32 = 0x008d_80e0;
+const CULLING_SET_C4F270: u32 = 0x00c4_f270;
+const CAMERA_SET_FOV_709D50: u32 = 0x0070_9d50;
+const RENDER_FOV: u32 = 0x0103_0ff4;
+const RENDERED_TEXTURE_7FD640: u32 = 0x007f_d640;
+const CULLING_SET_TARGET: u32 = 0x004a_0fd0;
+const SCENE_CAMERA_6629F0: u32 = 0x0066_29f0;
+const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
+const RENDER_SCENE_B6C0D0: u32 = 0x00b6_c0d0;
+const CULLING_RESET_C4F2D0: u32 = 0x00c4_f2d0;
+const POINTER_DESTROY: u32 = 0x0045_cec0;
+// The pick's turn and the sweet spot's read.
+const CONTROLLER_SCALE: u32 = 0x0102_978c;
+const DEAD_ZONE_718F0: u32 = 0x0107_18f0;
+const TURN_FORMULA_ARG: u32 = 0x0101_7718;
+const TURN_SCALE: u32 = 0x0107_2310;
+const TURN_FORMULA: u32 = 0x0064_94b0;
+const INTERFACE_SCREEN_WIDTH: u32 = 0x0071_5d40;
+const INTERFACE_MOUSE_SCALE: u32 = 0x0070_6e50;
+const USING_GAMEPAD: u32 = 0x004b_71d0;
+const FLOAT_ABS: u32 = 0x0040_8820;
+const ZERO: u32 = 0x0101_2060;
+const CONTROL_AXIS: u32 = 0x00a2_3390;
+const CONTROL_MOUSE_AXIS: u32 = 0x00a2_39e0;
+const TURN_SOUND: u32 = 0x0107_462c;
+const LAST_TURN: u32 = 0x011d_a2c0;
+const FAA_OFFSET: u32 = 0x0103_56f8;
+const FAA_SCALE: u32 = 0x0103_4208;
+const OUTSIDE_SCALE: u32 = 0x0101_5a38;
 const SCENE_ROOT: u32 = 0x0045_0b80;
 const FREE: u32 = 0x0040_1030;
 const NODE_SLOT_DETACH_CHILD: u32 = 0xe8;
@@ -271,6 +303,15 @@ fn tile_value(e: &mut Engine, tile: u32, trait_id: u32) -> f64 {
 
 fn quiet_field(e: &Engine, address: u32) -> u32 {
     x87_quiet_bits(e.mem.u32(address))
+}
+
+fn quiet_global(e: &Engine, address: u32) -> u32 {
+    x87_quiet_bits(e.global::<u32>(address))
+}
+
+/// `00877720` (in place): the controls object, the word at `011f35cc`.
+fn controls_device(e: &Engine) -> u32 {
+    e.mem.u32(in_place::CONTROLS)
 }
 
 /// `Tile::GetFloat` (the dispatch family's).
@@ -1447,6 +1488,227 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
     });
 }
 
+// Typed from 0078e7c0
+/// The lock pick menu's 3D render (unnamed in the engine map; called by the interface): with a
+/// lock model, starts the renderer's pass, sets the culling process up for the camera and the
+/// interface's rendered texture, accumulates scene root 1 through the camera (or the scene's own
+/// when there is none), renders it into the texture, and clears the culling target, the local
+/// pointer and the culling process.
+pub fn fn_0078e7c0(e: &mut Engine) {
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_0078e7c0_in);
+}
+
+/// [`fn_0078e7c0`]'s draw.
+fn fn_0078e7c0_in(e: &mut Engine) {
+    if lock_model(e) == 0 {
+        return;
+    }
+    // `0043c4b0` (in place): the default texture setting's word.
+    let renderer = e.mem.u32(RENDERER_SETTING);
+    e.call(RENDERER_BEGIN_7148C0, &args![renderer, 0u32, 4u32]);
+    let scene = e.call(SCENE_OBJECT, &args![]).u32();
+    let culling = e.call(CULLING_PROCESS, &args![scene]).u32();
+    e.call(CULLING_SET_C4F270, &args![culling, 1u32]);
+    let camera = e.mem.u32(CAMERA);
+    let fov = x87_quiet_bits(e.global::<u32>(RENDER_FOV));
+    e.call(CAMERA_SET_FOV_709D50, &args![camera, fov]);
+    let interface = in_place::manager(e);
+    let texture = e.call(RENDERED_TEXTURE_7FD640, &args![interface]).u32();
+    e.with_stack(4, |e, held| {
+        // The texture pointer's constructor (`00633c90`, in place): the texture held, one
+        // reference more.
+        e.mem.set_u32(held.addr(), texture);
+        if texture != 0 {
+            let count = e.mem.u32(texture.wrapping_add(4));
+            e.mem
+                .set_u32(texture.wrapping_add(4), count.wrapping_add(1));
+        }
+        e.call(CULLING_SET_TARGET, &args![culling, texture]);
+        let source = if camera != 0 {
+            camera
+        } else {
+            e.call(SCENE_CAMERA_6629F0, &args![scene]).u32()
+        };
+        let root = e.call(SCENE_ROOT, &args![1u32]).u32();
+        e.call(ACCUMULATE_SCENE, &args![source, root, culling]);
+        e.call(RENDER_SCENE_B6C0D0, &args![source, texture, 0u32]);
+        e.call(CULLING_SET_TARGET, &args![culling, 0u32]);
+        e.call(POINTER_ASSIGN, &args![held, 0u32]);
+        e.call(CULLING_RESET_C4F2D0, &args![culling]);
+        e.call(POINTER_DESTROY, &args![held]);
+    });
+}
+
+// Typed from 007908f0
+/// `LockPickMenu::RotateLockpick` (Xbox PDB): takes the turn from the gamepad (its axis 7 outside
+/// the dead zone, through the turn formula and the scale) or the mouse (axis 1 times the screen
+/// width over the mouse scale), adds it to the pick's position (trait `iUT_X` of tile +0x68),
+/// clamps it to `[0, width]` (trait 0xfb1 of tile +0x64), plays the turning sound when the pick
+/// crossed a whole hundred (or started moving, 1 in 10 at random for a crossing), keeps the
+/// position and the turn, moves the pick model, and sets the lock's maximum angle from the
+/// distance to the sweet spot.
+pub fn lock_pick_menu_rotate_lockpick(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let scale = x87_quiet_bits(e.global::<u32>(CONTROLLER_SCALE));
+    let turn = if e.call(USING_GAMEPAD, &args![]).bool() {
+        let device = controls_device(e);
+        let mut axis = e.call(CONTROL_AXIS, &args![device, 0u32, 7u32]).i32();
+        let magnitude = e
+            .call(FLOAT_ABS, &args![x87_store32(f64::from(axis))])
+            .f64();
+        // JIP LN NVSE's D04 seam (step 3.9): the operand's double.
+        let dead_zone = if e.jip_patches() & engine_core::extend::jip_patches::INSTALLED != 0 {
+            e.site(0x0079_0966, &[]).unwrap_or(DEAD_ZONE_718F0)
+        } else {
+            DEAD_ZONE_718F0
+        };
+        if magnitude <= e.global::<f64>(dead_zone) {
+            axis = 0;
+        }
+        let ratio = x87_store32(x87_div(f64::from(axis), x87_m32(scale)));
+        let other = quiet_global(e, TURN_FORMULA_ARG);
+        let value = e
+            .call(TURN_FORMULA, &args![x87_quiet_bits(ratio), other])
+            .f64();
+        let factor: f64 = e.global(TURN_SCALE);
+        x87_store32(x87_mul(value, factor))
+    } else {
+        let device = controls_device(e);
+        let axis = e.call(CONTROL_MOUSE_AXIS, &args![device, 1u32]).i32();
+        let axis = f64::from(axis);
+        let width = e.call(INTERFACE_SCREEN_WIDTH, &args![]).f64();
+        let mouse = e.call(INTERFACE_MOUSE_SCALE, &args![]).f64();
+        x87_store32(x87_mul(x87_div(width, mouse), axis))
+    };
+    let x_trait: u32 = e.global(USER_TRAIT_X);
+    let pick_tile = tile_at(e, base, 15);
+    let current = tile_value(e, pick_tile, x_trait);
+    let mut position = x87_store32(x87_add(current, x87_m32(turn)));
+    let x_trait: u32 = e.global(USER_TRAIT_X);
+    let pick_tile = tile_at(e, base, 15);
+    let current = tile_value(e, pick_tile, x_trait);
+    let before = ftol(e, current) % 100;
+    let after = ftol(e, x87_load32(position)) % 100;
+    position = x87_store32(
+        e.call(
+            FLOAT_MAX,
+            &args![x87_quiet_bits(position), 0.0f32.to_bits()],
+        )
+        .f64(),
+    );
+    let width_tile = tile_at(e, base, 14);
+    let width = x87_store32(tile_value(e, width_tile, 0xfb1));
+    position = x87_store32(float_min(x87_quiet_bits(position), width));
+    let zero: f64 = e.global(ZERO);
+    let turn_value = x87_load32(turn);
+    let crossed = (turn_value > zero && before > after) || (turn_value < zero && after > before);
+    let mut played = false;
+    if crossed {
+        let generator = e.call(RANDOM_GENERATOR, &args![]).u32();
+        if e.call(RANDOM_UNSIGNED, &args![generator, 0xau32]).u32() == 0 {
+            play_sound(e, TURN_SOUND, 0x101);
+            played = true;
+        }
+    }
+    if !played && turn_value != zero && x87_load32(e.global::<u32>(LAST_TURN)) == zero {
+        play_sound(e, TURN_SOUND, 0x101);
+    }
+    let x_trait: u32 = e.global(USER_TRAIT_X);
+    let pick_tile = tile_at(e, base, 15);
+    set_float(e, pick_tile, x_trait as i32, x87_quiet_bits(position));
+    e.set_global(LAST_TURN, x87_quiet_bits(turn));
+    typed_call!(
+        super::FAMILY,
+        0x0079_0df0,
+        lock_pick_menu_rotate_lockpick_model(e, this, x87_quiet_bits(position))
+    );
+    let offset = x87_store32(x87_sub(
+        x87_load32(position),
+        x87_m32(e.mem.u32(base + SWEET_SPOT)),
+    ));
+    let distance = x87_store32(e.call(FLOAT_ABS, &args![x87_quiet_bits(offset)]).f64());
+    let radius = f64::from(e.mem.i32(base + SWEET_SPOT_RADIUS));
+    if x87_load32(distance) < radius {
+        inside_sweet_spot(e, base, distance);
+    } else {
+        outside_sweet_spot(e, base, distance);
+    }
+}
+
+/// Copies traits 0xfb2 to 0xfb4 of `source` to the pick tile.
+fn copy_colour(e: &mut Engine, base: u32, source: u32) {
+    for trait_id in [0xfb2u32, 0xfb3, 0xfb4] {
+        let value = x87_store32(tile_value(e, source, trait_id));
+        let tile = tile_at(e, base, 15);
+        set_float(e, tile, trait_id as i32, value);
+    }
+}
+
+/// The list walk's step (`0057cbe0`, in place): the position's next node set, the old node's item
+/// answered.
+fn list_step(e: &mut Engine, position: u32) -> u32 {
+    let node = e.mem.u32(position);
+    let item = node.wrapping_add(8);
+    let next = e.mem.u32(node);
+    e.mem.set_u32(position, next);
+    item
+}
+
+/// The sweet spot part of [`lock_pick_menu_rotate_lockpick`], inside the radius: the closest
+/// child of the spot narrower than the distance sets the lock's limit from its colour, and the
+/// pick tile takes the child's colour.
+fn inside_sweet_spot(e: &mut Engine, base: u32, distance: u32) {
+    e.with_stack(4, |e, iterator| {
+        let spot = tile_at(e, base, 14);
+        // `00559450` (in place): the list's head.
+        let first = e.mem.u32(spot + 4);
+        e.mem.set_u32(iterator.addr(), first);
+        let spot = tile_at(e, base, 14);
+        let mut best = x87_store32(tile_value(e, spot, 0xfb1));
+        let mut best_tile = 0u32;
+        while e.mem.u32(iterator.addr()) != 0 {
+            let at = list_step(e, iterator.addr());
+            let child = e.mem.u32(at);
+            let scale: f64 = e.global(SPOT_SCALE);
+            let half = x87_store32(x87_div(tile_value(e, child, 0xfb1), scale));
+            if x87_load32(best) > x87_load32(half) && x87_load32(half) > x87_load32(distance) {
+                best = x87_quiet_bits(half);
+                best_tile = child;
+            }
+        }
+        if best_tile == 0 {
+            return;
+        }
+        let colour = tile_value(e, best_tile, 0xfaa);
+        let offset: f64 = e.global(FAA_OFFSET);
+        let scale: f64 = e.global(FAA_SCALE);
+        let open: f64 = e.global(ANGLE_OFFSET_66808);
+        let share = x87_div(x87_sub(colour, offset), scale);
+        let limit = x87_mul(x87_sub(1.0, share), open);
+        e.mem.set_u32(base + MAX_LOCK_ANGLE, x87_store32(limit));
+        copy_colour(e, base, best_tile);
+    });
+}
+
+/// The outside part of [`lock_pick_menu_rotate_lockpick`].
+fn outside_sweet_spot(e: &mut Engine, base: u32, distance: u32) {
+    let radius = f64::from(e.mem.i32(base + SWEET_SPOT_RADIUS));
+    let reach = x87_add(radius, x87_m32(distance));
+    let spot = tile_at(e, base, 14);
+    let width = tile_value(e, spot, 0xfb1);
+    let over = x87_sub(reach, width);
+    let scale: f64 = e.global(SPOT_SCALE);
+    let span = x87_mul(f64::from(e.mem.i32(base + SWEET_SPOT_RADIUS)), scale);
+    let spot = tile_at(e, base, 14);
+    let width = tile_value(e, spot, 0xfb1);
+    let share = x87_store32(x87_div(over, x87_sub(span, width)));
+    let factor: f64 = e.global(OUTSIDE_SCALE);
+    let limit = x87_mul(x87_load32(share), factor);
+    e.mem.set_u32(base + MAX_LOCK_ANGLE, x87_store32(limit));
+    let spot = tile_at(e, base, 14);
+    copy_colour(e, base, spot);
+}
+
 /// Plays a sound by name the way the exe does; the handle's empty destructor is done in place.
 fn play_sound(e: &mut Engine, name: u32, flags: u32) {
     e.with_stack(0xc, |e, handle| {
@@ -1474,11 +1736,13 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0078_e0d0, fn_0078e0d0()),
         entry!(0x0078_e0f0, fn_0078e0f0(Ptr)),
         entry!(0x0078_e1c0, lock_pick_menu_prepare_3d_elements(Ptr)),
+        entry!(0x0078_e7c0, fn_0078e7c0()),
         entry!(0x0078_e900, lock_pick_menu_create_3d_camera(Ptr) -> u32),
         entry!(0x0079_0290, fn_00790290() -> u32),
         entry!(0x0079_02b0, lock_pick_menu_do_enter(Ptr, u32, u32)),
         entry!(0x0079_02f0, lock_pick_menu_do_leave(Ptr, u32, u32)),
         entry!(0x0079_0330, lock_pick_menu_do_click(Ptr, u32, u32)),
+        entry!(0x0079_08f0, lock_pick_menu_rotate_lockpick(Ptr)),
         entry!(0x0079_0df0, lock_pick_menu_rotate_lockpick_model(Ptr, u32)),
         entry!(0x0079_0f40, lock_pick_menu_rotate_lock(Ptr, u32)),
         entry!(0x0079_1000, lock_pick_menu_create_sweet_spot(Ptr)),

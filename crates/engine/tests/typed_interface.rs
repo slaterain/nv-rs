@@ -605,6 +605,7 @@ const CALLEES: &[u32] = &[
     0x00ee_6dc2,
     0x00fd_f0b8,
     0x00fd_f1c0,
+    0x00fd_f1c4,
     0x00fd_f294,
     0x00fd_f298,
     0x00fd_f29c,
@@ -12873,6 +12874,44 @@ fn lock_pick_menu_create_3d_camera_diff() {
         interface::lock_pick_menu::lock_pick_menu_create_3d_camera(Ptr) -> u32
     ))
     .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_render_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e7c0,
+        interface::lock_pick_menu::fn_0078e7c0()
+    ))
+    // `00709ac0` (the camera scale) is done in place by the camera set-up; the texture
+    // pointer's reference count is added in place, so its import is a real double.
+    .in_arena_without_and(
+        &[],
+        CALLEES,
+        &[],
+        &[0x0070_9ac0, 0x00fd_f1c0],
+        &[0],
+        |e, _| {
+            e.register_double(0x00fd_f1c0, |e, words| {
+                let at = words[0];
+                let count = e.mem.u32(at);
+                e.mem.set_u32(at, count.wrapping_add(1));
+                Ret::default()
+            });
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lockpick_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_08f0,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lockpick(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[0x0079_0df0])
     .run()
     .assert_same();
 }
