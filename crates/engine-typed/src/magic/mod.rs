@@ -20,6 +20,16 @@
 //! - [`ingredient_item`]: the unit `ingredientitem` (`ingredientitem.rs`).
 //! - [`magic_target`]: the unit `fallout/magic/magictarget` (`magictarget.rs`).
 //! - [`magic_target_adding`]: the same unit's functions that add an effect.
+//! - [`non_actor_magic`]: the unit `run_00825a10` (`run_00825a10.rs`).
+//! - [`open_effect`]: the units `run_008260b0` and `run_00826260` (`run_008260b0.rs`,
+//!   `run_00826260.rs`).
+//! - [`script_effect`]: the unit `scripteffect` (`scripteffect.rs`).
+//! - [`shield_effect`]: the unit `shieldeffect` (`shieldeffect.rs`).
+//! - [`summon_creature_effect`]: the unit `summoncreatureeffect` (`summoncreatureeffect.rs`).
+//! - [`sun_damage_effect`]: the unit `sundamageeffect` (`sundamageeffect.rs`).
+//! - [`telekinesis_effect`]: the unit `telekinesiseffect` (`telekinesiseffect.rs`).
+//! - [`turn_undead_effect`]: the unit `turnundeadeffect` (`turnundeadeffect.rs`).
+//! - [`value_modifier_effect`]: the unit `run_0082ba60` (`run_0082ba60.rs`).
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
