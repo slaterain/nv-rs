@@ -17,6 +17,7 @@ pub mod atmosphere;
 pub mod clouds;
 pub mod layout;
 pub mod moon;
+pub mod precipitation;
 pub mod run_006368f0;
 pub mod run_00639ce0;
 pub mod run_0063fb70;
@@ -46,6 +47,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(clouds::funcs());
     all.extend(atmosphere::funcs());
     all.extend(moon::funcs());
+    all.extend(precipitation::funcs());
     all.extend(stars::funcs());
     all
 }

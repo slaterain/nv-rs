@@ -10,9 +10,10 @@ use engine_typed::crt::CRT;
 use engine_typed::dispatch::DISPATCH;
 use engine_typed::draw_f::DRAW_F;
 use engine_typed::scene::SCENE;
+use engine_typed::sky::layout::Precipitation;
 use engine_typed::sky::{
-    atmosphere, clouds, moon, run_006368f0, run_00639ce0, run_0063fb70, runs, skyobject,
-    skytexturemanager, stars, SKY,
+    atmosphere, clouds, moon, precipitation as sky_precipitation, run_006368f0, run_00639ce0,
+    run_0063fb70, runs, skyobject, skytexturemanager, stars, SKY,
 };
 
 const NODE_DESTRUCT: u32 = 0x0047_02f0;
@@ -2103,6 +2104,442 @@ fn sky_constructor_sets_the_defaults() {
             e.mem.set_f32(setting + 4, 7.0);
             e.register_double(0x0040_3e20, move |_, _| (setting + 4).into_ret());
             let this = e.mem.alloc(0x138);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+const POINTER_ASSIGN: u32 = 0x0066_b0d0;
+const POINTER_DESTRUCT: u32 = 0x0045_cec0;
+const PARENT_DETACH: u32 = 0x0000_9000;
+const MODEL_PATH: u32 = 0x0000_9004;
+const PRECIPITATION_VTABLE: u32 = 0x0104_ed98;
+const ACCUMULATOR_011AE5D0: u32 = 0x011a_e5d0;
+const RANDOM_DIVISOR_01029790: u32 = 0x0102_9790;
+const RANDOM_FACTOR_01011590: u32 = 0x0101_1590;
+const RANDOM_ADDEND_0101A6B0: u32 = 0x0101_a6b0;
+const RAND: u32 = 0x00ec_adb8;
+const TABLE_DIVISOR_011CCB34: u32 = 0x011c_cb34;
+const TABLE_NUMERATOR_01028338: u32 = 0x0102_8338;
+const TABLE_011F52E0: u32 = 0x011f_52e0;
+const TABLE_011F4AE0: u32 = 0x011f_4ae0;
+const FTOL: u32 = 0x00ec_62c0;
+const ARRAY_COUNT_00658930: u32 = 0x0065_8930;
+const ARRAY_AT_00877A30: u32 = 0x0087_7a30;
+const ESIZE_009938B0: u32 = 0x0099_38b0;
+const NI_OBJECT_CONSTRUCTOR: u32 = 0x00a5_d3a0;
+const MEMBER_INIT_00540830: u32 = 0x0054_0830;
+const MEMBER_INIT_005E03D0: u32 = 0x005e_03d0;
+const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
+const ALLOCATE_00401000: u32 = 0x0040_1000;
+
+/// A world for the precipitation plumbing: pointer helpers as plain memory moves, a parent
+/// whose detach slot is a double.
+fn precipitation_world(e: &mut Engine) -> u32 {
+    e.register(POINTER_ASSIGN, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
+    e.register(POINTER_DESTRUCT, |_, _| Ret::default());
+    e.register(OPERATOR_DELETE, |_, _| Ret::default());
+    e.register(PARENT_DETACH, |_, _| Ret::default());
+    let vtable = e.mem.alloc(0x100);
+    e.mem.set_u32(vtable + 0xe8, PARENT_DETACH);
+    e.mem.set_u32(vtable + 0xdc, PARENT_DETACH);
+    let parent = e.mem.alloc(0x10);
+    e.mem.set_u32(parent, vtable);
+    parent
+}
+
+#[test]
+fn precipitation_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0063_6af0,
+        sky_precipitation::precipitation_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0066_b0d0, 0x0045_cec0, 0x0040_1030])
+    .translation_calls_plainly(&[0x0063_6b20])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        precipitation_world(e);
+        let this = e.mem.alloc(0x18);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_destructor_clears_both_roots() {
+    Diff::new(entry!(
+        0x0063_6b20,
+        sky_precipitation::precipitation_destructor(Ptr)
+    ))
+    .family(&SKY)
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0066_b0d0, 0x0045_cec0])
+    .setup(|e, _| {
+        precipitation_world(e);
+        let this = e.mem.alloc(0x18);
+        e.mem.set_u32(this + 4, 0x11);
+        e.mem.set_u32(this + 8, 0x22);
+        e.mem.set_u32(this + 0x14, 0x33);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_parent_comes_from_the_global_pointer() {
+    Diff::new(entry!(
+        0x0063_6bb0,
+        sky_precipitation::set_parent_from_global(Ptr)
+    ))
+    .family(&SKY)
+    .goes_by_address(&[0x0054_f4f0])
+    .setup(|e, _| {
+        e.register(0x0054_f4f0, |_, _| 0x4444u32.into_ret());
+        let this = e.mem.alloc(0x18);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_adds_to_the_accumulator() {
+    Diff::new(entry!(
+        0x0063_77c0,
+        sky_precipitation::add_to_accumulator(f32)
+    ))
+    .family(&SKY)
+    .inputs(&[Input::F32])
+    .setup(|e, case| {
+        e.map(ACCUMULATOR_011AE5D0, 4);
+        e.mem.set_f32(ACCUMULATOR_011AE5D0, 1.5);
+        let mut words = vec![];
+        words.extend(case.words());
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_member_at_c8() {
+    Diff::new(entry!(0x0063_77e0, sky_precipitation::member_at_c8(Ptr) -> Ptr))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| vec![case.word(0)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn precipitation_flush_all_detaches_both_roots() {
+    Diff::new(entry!(
+        0x0063_7800,
+        sky_precipitation::precipitation_flush_all(Ptr<Precipitation>)
+    ))
+    .family(&SKY)
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0066_b0d0])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let parent = precipitation_world(e);
+        let this = e.mem.alloc(0x18);
+        e.mem.set_u32(this + 0xc, parent);
+        if case.word(0) >= 1 {
+            e.mem.set_u32(this + 4, 0x44);
+        }
+        if case.word(0) == 2 {
+            e.mem.set_u32(this + 8, 0x88);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_angle_tables_read_the_masked_index() {
+    Diff::new(entry!(
+        0x0063_9730,
+        sky_precipitation::angle_tables(f32, Ptr, Ptr)
+    ))
+    .family(&SKY)
+    .goes_by_address(&[FTOL])
+    .inputs(&[Input::F32])
+    .setup(|e, case| {
+        for page in [0x011c_c000, 0x0102_8000, 0x011f_4000, 0x011f_5000] {
+            e.map(page, 0x1000);
+        }
+        e.mem.set_f32(TABLE_DIVISOR_011CCB34, 2.0);
+        e.mem.set_f64(TABLE_NUMERATOR_01028338, 512.0);
+        for index in [0u32, 0x10, 0x1ff] {
+            e.mem.set_u32(TABLE_011F52E0 + 4 * index, index | 0x1000);
+            e.mem.set_u32(TABLE_011F4AE0 + 4 * index, index | 0x2000);
+        }
+        e.register(FTOL, |_, a| {
+            (f64::take(a, &mut 0).trunc() as i32 as u32).into_ret()
+        });
+        let first = e.mem.alloc(4);
+        let second = e.mem.alloc(4);
+        let mut words = case.words();
+        words.extend([first, second]);
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_random_helpers() {
+    Diff::new(entry!(0x0063_97b0, sky_precipitation::random() -> u32))
+        .family(&SKY)
+        .goes_by_address(&[RAND])
+        .setup(|e, _| {
+            e.register(RAND, |_, _| 0x8000_0001u32.into_ret());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_9780, sky_precipitation::random_fraction() -> f32))
+        .family(&SKY)
+        .goes_by_address(&[RAND])
+        .translation_calls_plainly(&[0x0063_97b0])
+        .setup(|e, _| {
+            random_doubles(e);
+            e.register(RAND, |_, _| 16384u32.into_ret());
+            vec![]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_97c0, sky_precipitation::random_scaled() -> f32))
+        .family(&SKY)
+        .goes_by_address(&[RAND])
+        .translation_calls_plainly(&[0x0063_97b0])
+        .setup(|e, _| {
+            random_doubles(e);
+            e.register(RAND, |_, _| 16384u32.into_ret());
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+fn random_doubles(e: &mut Engine) {
+    for (addr, value) in [
+        (RANDOM_DIVISOR_01029790, 32767.0f64),
+        (RANDOM_FACTOR_01011590, 2.0),
+        (RANDOM_ADDEND_0101A6B0, -1.0),
+    ] {
+        e.map(addr, 8);
+        e.mem.set_u64(addr, value.to_bits());
+    }
+}
+
+#[test]
+fn precipitation_stores_the_made_point() {
+    Diff::new(entry!(
+        0x0063_97f0,
+        sky_precipitation::store_point(Ptr, f32, f32, f32)
+    ))
+    .family(&SKY)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::F32, Input::F32, Input::F32])
+    .setup(|e, case| {
+        let this = e.mem.alloc(12);
+        let mut words = vec![this];
+        words.extend(case.words());
+        words
+    })
+    .allow_nan_payloads()
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_additional_geometry_data() {
+    Diff::new(entry!(
+        0x0063_9830,
+        sky_precipitation::additional_geometry_data_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .family(&SKY)
+    .goes_by_address(&[
+        NI_OBJECT_CONSTRUCTOR,
+        MEMBER_INIT_00540830,
+        MEMBER_INIT_005E03D0,
+        VECTOR_CONSTRUCTOR_ITERATOR,
+        ALLOCATE_00401000,
+    ])
+    .inputs(&[Input::Word, Input::Of(&[0, 4, 0x1000_0000]), Input::Word])
+    .setup(|e, case| {
+        e.register(NI_OBJECT_CONSTRUCTOR, |_, _| Ret::default());
+        e.register(MEMBER_INIT_00540830, |_, _| Ret::default());
+        e.register(MEMBER_INIT_005E03D0, |_, _| Ret::default());
+        e.register(VECTOR_CONSTRUCTOR_ITERATOR, |_, _| Ret::default());
+        e.register(ALLOCATE_00401000, |_, _| 0x5000u32.into_ret());
+        let this = e.mem.alloc(0x40);
+        vec![this, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_mode_bits() {
+    Diff::new(entry!(0x0063_99e0, sky_precipitation::mode_bits(Ptr, u32) -> u8))
+        .family(&SKY)
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 0x4000, 0xffff_ffff])])
+        .setup(|e, case| vec![case.word(0), case.word(1)])
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0063_99a0,
+        sky_precipitation::set_mode_bits(Ptr, u32)
+    ))
+    .family(&SKY)
+    .translation_calls_plainly(&[0x0063_99e0])
+    .inputs(&[Input::Of(&[0, 1, 0x4000])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(4);
+        e.mem.set_u8(this, 0xf5);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0063_9940, sky_precipitation::clear_and_set_mode(Ptr) -> Ptr))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_99a0, 0x0063_99e0])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x20);
+            for offset in (0..0x1c).step_by(4) {
+                e.mem.set_u32(this + offset, 0xdead_beef);
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn precipitation_masked_bits() {
+    Diff::new(entry!(0x0063_9a10, sky_precipitation::low_three_bits(Ptr) -> u32))
+        .family(&SKY)
+        .translation_calls_plainly(&[0x0063_9a30])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0xb0);
+            e.mem.set_u16(this + 0xac, case.word(0) as u16);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_9a30, sky_precipitation::masked_bits(
+        Ptr, u32, u32
+    ) -> i32))
+    .family(&SKY)
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[0xffff_ff00, 0xffff, 7]),
+        Input::Of(&[0, 4, 0x1_0024]),
+    ])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0xb0);
+        e.mem.set_u16(this + 0xac, case.word(0) as u16);
+        vec![this, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn precipitation_indexed_pointers_check_the_count() {
+    Diff::new(entry!(0x0063_9a60, sky_precipitation::element_at_18(Ptr, u32) -> u32))
+        .family(&SKY)
+        .family(&leaf::LEAVES)
+        .goes_by_address(&[ARRAY_COUNT_00658930])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.register(ARRAY_COUNT_00658930, |_, _| 2u32.into_ret());
+            let this = e.mem.alloc(0x40);
+            let elements = e.mem.alloc(16);
+            for index in 0..3u32 {
+                e.mem.set_u32(this + 0x18 + 4 * index, elements + 4 * index);
+                e.mem.set_u32(elements + 4 * index, 0x8000_0000 + index);
+            }
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_9ac0, sky_precipitation::element_at_54(Ptr, u32) -> u32))
+        .family(&SKY)
+        .family(&leaf::LEAVES)
+        .translation_calls_plainly(&[0x0063_9b00])
+        .goes_by_address(&[ESIZE_009938B0])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            e.register(ESIZE_009938B0, |_, _| 2u16.into_ret());
+            let this = e.mem.alloc(0x60);
+            let elements = e.mem.alloc(16);
+            for index in 0..3u32 {
+                e.mem.set_u32(this + 0x54 + 4 * index, elements + 4 * index);
+                e.mem.set_u32(elements + 4 * index, 0x9000_0000 + index);
+            }
+            vec![this, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn precipitation_count_at_54_goes_to_the_callee() {
+    Diff::new(entry!(0x0063_9b00, sky_precipitation::count_at_54(Ptr) -> u16))
+        .family(&SKY)
+        .goes_by_address(&[ESIZE_009938B0])
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            e.register(ESIZE_009938B0, |_, a| (a[0] | 0x50000u32).into_ret());
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn precipitation_float_and_word_getters() {
+    Diff::new(entry!(0x0063_9aa0, sky_precipitation::float_at_48(Ptr) -> f32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x60);
+            e.mem.set_u32(this + 0x48, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_9b20, sky_precipitation::float_at_5c(Ptr) -> f32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x60);
+            e.mem.set_u32(this + 0x5c, case.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0063_9b40, sky_precipitation::word_at_3c(Ptr) -> u32))
+        .family(&SKY)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x40);
+            e.mem.set_u32(this + 0x3c, case.word(0));
             vec![this]
         })
         .run()
