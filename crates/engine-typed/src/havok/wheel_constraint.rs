@@ -8,7 +8,7 @@
 use super::bshavok::{enter_scope, havok_allocate, leave_scope, stream_transfer};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The wheel constraint's vtable and live counter, its cinfo block's vtable, and the data
 /// block's constructor (`00d4edc0`, thiscall on the block, answers it).
@@ -131,7 +131,7 @@ pub fn get_rtti(_e: &mut Engine) -> u32 {
 /// `00cc5090`, then the sized delete (`00aa1460`, `(this, size)`) of 0x10 bytes when bit 0 of
 /// `flags` is set. Answers `this`.
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00cc_5090, &args![this]);
+    typed_call!(super::FAMILY, 0x00cc_5090, destruct(e, this));
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x10u32]);
     }

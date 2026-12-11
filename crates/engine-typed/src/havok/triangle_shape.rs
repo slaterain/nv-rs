@@ -10,7 +10,7 @@
 use super::bshavok::{add_viewer_string, copy_bytes, enter_scope, havok_allocate, leave_scope};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_load32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `operator new` (`00aa13e0`, cdecl, size).
 const OPERATOR_NEW: u32 = 0x00aa_13e0;
@@ -132,7 +132,7 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 /// `00cca8d0`, then the sized delete (`00aa1460`, `(this, size)`) of 0x14 bytes when bit 0
 /// of `flags` is set. Answers `this`.
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    e.call(0x00cc_a8d0, &args![this]);
+    typed_call!(super::FAMILY, 0x00cc_a8d0, destructor(e, this));
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x14u32]);
     }

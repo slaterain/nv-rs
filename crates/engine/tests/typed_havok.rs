@@ -15856,7 +15856,7 @@ fn havok_wheel_constraint_create_cinfo() {
         wheel_constraint::create_cinfo(Ptr, u32) -> u32
     ))
     .hk()
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         // bit 0: a cinfo is already there; bit 1: the holder (+8) is set; bit 2: the
         // allocation fails.
@@ -16073,12 +16073,15 @@ fn havok_unary_action_link_object() {
 fn havok_unary_action_save_binary() {
     Diff::new(entry!(0x00c8_68b0, unary_action::save_binary(Ptr, u32)))
         .hk()
-        .setup(|e, _| {
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
             e.register_double(UA_SERIALIZABLE_SAVE, |_, _| Ret::default());
             let stream = object(e, 0x100, &[(0x30, 0x0e04_0200)], &[]);
             e.register_double(0x0e04_0200, |_, _| Ret::default());
             let entity = e.mem.alloc(0x20);
-            e.mem.set_u32(entity + 0xc, 0xc0de);
+            e.mem
+                .set_u32(entity + 0xc, if c.word(0) == 1 { 0 } else { 0xc0de });
+            let entity = if c.word(0) == 2 { 0 } else { entity };
             let (this, _, _) = unary_action(e, entity);
             vec![this, stream]
         })
@@ -16106,7 +16109,7 @@ fn havok_unary_action_is_equal() {
 fn havok_unary_action_process_entity() {
     Diff::new(entry!(0x00c8_6940, unary_action::process_entity(Ptr, u32)))
         .hk()
-        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, c| {
             world(e);
             let mode = c.word(0);
@@ -16121,7 +16124,7 @@ fn havok_unary_action_process_entity() {
                 &[0; 8],
             );
             e.mem
-                .set_u8(target + 0x10, if mode & 2 != 0 { 0x10 } else { 0 });
+                .set_u8(target + 0x10, if mode & 4 != 0 { 0x10 } else { 0 });
             e.register_double(0x0e04_0300, move |_, _| ret(u32::from(mode & 1 != 0)));
             e.register_double(0x0e04_0304, |_, _| Ret::default());
             e.register_double(0x0e04_0308, |_, _| Ret::default());
@@ -16141,7 +16144,7 @@ fn havok_unary_action_process_entity() {
             e.mem.set_u32(havok + 0x18, holder);
             let world_block = block(e, 0x40, &[0; 0x10]);
             e.mem
-                .set_u32(world_block + 0x18, if mode & 1 != 0 { 1 } else { 0 });
+                .set_u32(world_block + 0x18, if mode & 2 != 0 { 1 } else { 0 });
             vec![this, world_block]
         })
         .run()
@@ -16494,7 +16497,7 @@ fn havok_triangle_shape_create_cinfo() {
         triangle_shape::create_cinfo(Ptr, Ptr) -> u32
     ))
     .hk()
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         // bit 0: a Havok shape; bit 1: the cinfo already exists; bit 2: the pool fails.
         let has_shape = c.word(0) & 1 != 0;
@@ -16932,7 +16935,7 @@ fn havok_hf_create_cinfo() {
         height_field_bv_tree::create_cinfo(Ptr, Ptr) -> u32
     ))
     .hk()
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         // bit 0: a Havok shape; bit 1: the cinfo already exists; bit 2: the allocation fails.
         let has_shape = c.word(0) & 1 != 0;
@@ -16982,11 +16985,17 @@ fn havok_hf_kill_cinfo() {
 fn havok_hf_init() {
     Diff::new(entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)))
         .hk()
-        .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             hf_allocator(e);
             e.map(0x0101_1000, 0x7000);
             e.map(0x011b_1000, 0x1000);
+            // The null cinfo's `+0x10` address (0) is read.
+            e.map(0, 0x1000);
+            if c.word(0) == 2 {
+                e.mem.set_u32(0x30, 0x1234);
+                e.mem.set_u32(0x34, 0x5678);
+            }
             e.set_global(HF_ONE_DOUBLE, 1.0f64);
             if c.word(0) != 0 {
                 e.set_global(HF_COLLECTION_FLOAT, 0x7f80_0001u32);
@@ -17007,11 +17016,16 @@ fn havok_hf_init() {
             let this = object(e, 0x100, &[(0x8c, HF_SLOT_8C), (0xbc, HF_SLOT_BC)], &[0; 8]);
             e.register_double(HF_SLOT_8C, |_, _| Ret::default());
             e.register_double(HF_SLOT_BC, |_, _| Ret::default());
-            let cinfo = e.mem.alloc(0x60);
-            if c.word(0) != 0 {
-                e.mem.set_u32(cinfo + 0x40, 0x4141);
-                e.mem.set_u32(cinfo + 0x44, 0x7f80_0007);
-            }
+            let cinfo = if c.word(0) == 2 {
+                0
+            } else {
+                let cinfo = e.mem.alloc(0x60);
+                if c.word(0) != 0 {
+                    e.mem.set_u32(cinfo + 0x40, 0x4141);
+                    e.mem.set_u32(cinfo + 0x44, 0x7f80_0007);
+                }
+                cinfo
+            };
             vec![this, cinfo]
         })
         .run()
@@ -17214,7 +17228,11 @@ fn havok_world_object_copy_members() {
             ret(cinfo)
         });
         e.register_double(WO_SLOT_D0, move |_, _| ret(u32::from(mode == 0)));
-        e.register_double(WO_SLOT_48, |_, _| ret(0));
+        let converted = e.mem.alloc(0x20);
+        e.mem.set_u32(converted + 8, 0x1234);
+        e.register_double(WO_SLOT_48, move |_, _| {
+            ret(if mode == 1 { converted } else { 0 })
+        });
         let this = object(e, 0x100, &[(0xb4, WO_SLOT_B4)], &[0; 8]);
         let target = object(e, 0x100, &[(0xd0, WO_SLOT_D0), (0x48, WO_SLOT_48)], &[0; 8]);
         let entry = e.mem.alloc(0x20);
@@ -17241,7 +17259,7 @@ const WO_SLOT_D8: u32 = 0x0e07_00d8;
 fn havok_world_object_link_object() {
     Diff::new(entry!(0x00c8_59e0, world_object::link_object(Ptr, u32)))
         .hk()
-        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 7, 11])])
         .setup(|e, c| {
             e.register_double(WO_SERIALIZABLE_LINK_OBJECT, |_, _| Ret::default());
             let linked = if c.word(0) & 1 != 0 {
@@ -17411,11 +17429,20 @@ fn havok_world_object_create_display_geometry() {
         world_object::create_display_geometry(Ptr, u32) -> u32
     ))
     .hk()
-    .inputs(&[Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         e.map(WO_EMPTY_STRING, 4);
         e.mem.set_u32(WO_EMPTY_STRING, 0x5000);
-        e.register_double(WO_HEAP_ALLOCATE, |e, a| ret(e.mem.alloc(a[0])));
+        // The failed allocation leaves a null node, whose `+8` is read.
+        e.map(0, 0x1000);
+        let fail = c.word(0) == 3;
+        e.register_double(WO_HEAP_ALLOCATE, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[0]))
+            }
+        });
         e.register_double(WO_DISPLAY_CONSTRUCT, |_, a| ret(a[0]));
         let handle = if c.word(0) == 2 { 0x5000 } else { 0x6008 };
         e.register_double(WO_STRING_CREATE, move |_, _| ret(handle));
@@ -17432,7 +17459,7 @@ fn havok_world_object_create_display_geometry() {
         e.register_double(WO_SLOT_D4, |_, _| Ret::default());
         let (this, havok) = wo_chain(e, &[], target);
         e.mem.set_u32(havok + 0x2c, 0x42);
-        let node = if c.word(0) == 0 {
+        let node = if c.word(0) == 0 || c.word(0) == 3 {
             0
         } else if c.word(0) == 1 {
             let node = e.mem.alloc(0x20);
@@ -18061,18 +18088,29 @@ fn havok_transform_shape_build_display_geometry() {
 fn havok_transform_shape_create_cinfo() {
     Diff::new(entry!(0x00c8_ca60, transform_shape::create_cinfo(Ptr, Ptr) -> u32))
         .hk()
-        .inputs(&[Input::Of(&[0, 1])])
+        .translation_calls_plainly(&[0x00c8_c410])
+        .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             e.register_double(TR_POOL_ALLOCATE, |e, a| ret(e.mem.alloc(a[1])));
             e.register_double(TR_CINFO_CONSTRUCT, |_, a| ret(a[0]));
             e.register_double(TR_SHAPE_COPY_CINFO, |_, _| Ret::default());
-            e.register_double(TR_COPY_VECTOR, |_, _| Ret::default());
-            let (this, _, _) = transform_shape(e, 0);
+            e.register_double(TR_COPY_VECTOR, |e, a| {
+                let word = e.mem.u32(a[1]);
+                e.mem.set_u32(a[0], word);
+                Ret::default()
+            });
+            let (this, havok, _) = transform_shape(e, 0);
             if c.word(0) == 0 {
                 e.mem.set_u32(this + 8, 0);
             }
             if c.word(0) == 1 {
                 e.mem.set_u32(this + 0xc, 0x2222);
+            }
+            if c.word(0) == 2 {
+                // No cinfo yet and a Havok shape: CopyCinfo fills the new one.
+                for i in 0..16 {
+                    e.mem.set_u32(havok + 0x30 + 4 * i, 0x1000 + i);
+                }
             }
             let created = block(e, 4, &[0xeeee_eeee]);
             vec![this, created]
