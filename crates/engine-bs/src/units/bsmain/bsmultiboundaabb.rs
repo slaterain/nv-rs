@@ -890,7 +890,7 @@ mod tests {
         assert_eq!(e.mem.u32(made.addr()), BS_MULTI_BOUND_AABB_VTABLE);
         assert_eq!(
             calls(&mut e),
-            vec![0x00c381a0, OPERATOR_NEW, SHAPE_CONSTRUCT]
+            vec![0x00c381a0, OPERATOR_NEW, 0x00c3_7ec0, SHAPE_CONSTRUCT]
         );
     }
 
@@ -919,7 +919,9 @@ mod tests {
             vec![
                 0x00c37ee0,
                 OPERATOR_NEW,
+                0x00c3_7ec0,
                 SHAPE_CONSTRUCT,
+                0x00c3_7f70,
                 SHAPE_COPY_MEMBERS,
                 SET_CENTER_DOUBLE
             ]

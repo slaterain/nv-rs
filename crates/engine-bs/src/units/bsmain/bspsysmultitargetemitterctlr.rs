@@ -264,7 +264,7 @@ pub fn bs_psys_multi_target_emitter_ctlr_update(
                         f32::from_bits(x87_quiet_bits(now)),
                         f32::from_bits(end),
                         f32::from_bits(last),
-                        0.0,
+                        0.0f32,
                         f32::from_bits(span),
                         f32::from_bits(rate)
                     ],
@@ -970,6 +970,9 @@ mod emitter_tests {
         e.call_log = Some(vec![]);
         e.call(0x00c5_c470, &args![this, time]);
         let log = calls(&mut e);
+        let emit_args = &log.iter().find(|call| call.0 == 0x00c5_c790).unwrap().1;
+        assert_eq!(emit_args.len(), 7);
+        assert_eq!(emit_args[6], bits(10.0));
         assert_eq!(e.get(this, C::m_fStartTime), bits(2.0));
         assert_eq!(e.get(this, C::m_fWeightedLastTime), bits(1.0));
         assert_eq!(e.get(this, C::m_fScaledTime), bits(1.0));

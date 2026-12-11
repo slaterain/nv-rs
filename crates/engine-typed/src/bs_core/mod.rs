@@ -1,4 +1,6 @@
 //! Core heaps and input devices from FalloutNV.exe 1.4.0.525.
+//! Timers and rumble run with the game or worker thread’s precision. Integer
+//! conversions use x87 truncation and the original store width.
 //! HeapReplacer, the frame timing fixes and direct file access may replace entries.
 //! Those calls use the address table, and registration disables direct family calls.
 use engine_core::prelude::*;

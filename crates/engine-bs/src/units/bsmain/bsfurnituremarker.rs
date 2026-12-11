@@ -1166,6 +1166,7 @@ mod b004_tests {
         assert_eq!(
             log_of(&mut e, 0x00c5_47e0),
             vec![
+                (0x00c5_3fa0, vec![this]),
                 (DEALLOCATE, vec![MEMORY_MANAGER, 0x7700]),
                 (EXTRA_DATA_DESTRUCTOR, vec![this]),
                 (NI_DELETE, vec![this, 0x1c]),

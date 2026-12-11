@@ -14,10 +14,6 @@ const DEALLOCATE: u32 = 0x00aa_4060;
 // initializes through +0x80, so its live object is at least 0x84. Keep PC
 // accesses as verified raw offsets until the divergent layout is resolved.
 
-fn word(e: &Engine, base: Ptr, offset: u32) -> u32 {
-    e.mem.u32(base.addr().wrapping_add(offset))
-}
-
 fn set_word(e: &mut Engine, base: Ptr, offset: u32, value: u32) {
     e.mem.set_u32(base.addr().wrapping_add(offset), value);
 }

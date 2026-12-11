@@ -199,10 +199,19 @@ mod bspsysmultitargetemitterctlr_cases {
                 )
             ))
             .goes_by_address(&[0x00c5_c790])
-            .setup(|e, _| {
+            .inputs(&[engine_core::typed::diff::Input::Flag])
+            .setup(|e, c| {
                 let (this, _, _) = controller(e);
                 let master = e.get(this, C::pMasterParticleSystem);
-                e.mem.set_u16(master + 0xb8, 0);
+                if c.word(0) == 0 {
+                    e.mem.set_u16(master + 0xb8, 0);
+                } else {
+                    e.set(this, C::m_fStartTime, (-f32::MAX).to_bits());
+                    e.set(this, C::m_fLastTime, 1.0f32.to_bits());
+                    e.set(this, C::m_fFrequency, 1.0f32.to_bits());
+                    e.set(this, C::m_fHiKeyTime, 4.0f32.to_bits());
+                    e.set(this, C::m_fLastScaledTime, 0.25f32.to_bits());
+                }
                 let time = e.mem.alloc(4);
                 e.mem.set_f32(time, 2.0);
 
