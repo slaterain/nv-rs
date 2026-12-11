@@ -51,11 +51,11 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod array_emitter;
 pub mod bsmasterparticlesystem;
 pub mod bspsysmultitargetemitterctlr;
 pub mod bspsyssimplecolormodifier;
 pub mod bspsysstripupdatemodifier;
-pub mod array_emitter;
 pub mod data;
 pub mod emitter_ctlr;
 pub mod emitters;

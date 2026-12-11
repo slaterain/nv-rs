@@ -104,6 +104,11 @@ use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
+pub mod bsblastnode;
+pub mod bsbound;
+pub mod bsdamagestage1;
+pub mod bsdebrisnode;
+pub mod bsdecalpvextradata;
 pub mod bsfurnituremarker;
 pub mod bsrangenode;
 pub mod bsreference;
@@ -571,5 +576,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     functions.extend(bsreference::registrations());
     functions.extend(bsscenegraph::registrations());
     functions.extend(bsscissortrishape::registrations());
+    functions.extend(bsblastnode::registrations());
+    functions.extend(bsbound::registrations());
+    functions.extend(bsdamagestage1::registrations());
+    functions.extend(bsdebrisnode::registrations());
+    functions.extend(bsdecalpvextradata::registrations());
     functions
 }

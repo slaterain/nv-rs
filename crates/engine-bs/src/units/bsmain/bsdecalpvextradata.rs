@@ -113,7 +113,7 @@ pub fn bs_decal_placement_vector_extra_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00c63b40(e, this);
+    e.call(0x00c6_3b40, &args![this]);
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x40u32]);
     }
@@ -181,7 +181,7 @@ pub fn bs_decal_placement_vector_extra_data_create_clone(
             .u32()
     };
     let clone = Ptr::new(clone);
-    bs_decal_placement_vector_extra_data_copy_members(e, this, clone, cloning);
+    e.call(0x00c6_40f0, &args![this, clone, cloning]);
     clone
 }
 
