@@ -1,9 +1,11 @@
 //! The differential tests of the forms family's batch forms-005 units against their
-//! translations: `BGSClipRoundsForm`'s clip rounds (`bgs_clip_rounds_form`).
+//! translations: `BGSClipRoundsForm`, `BGSIdleCollection` and `BGSIdleMarker`, `BGSEquipType`,
+//! `BGSDefaultObjectManager`, `BGSDebris`, `BGSEntryPoint`, `BGSConstructibleObject`,
+//! `BGSEncounterZone`, `BGSExplosion`, `BGSHeadPart` and `BGSCameraShot`.
 //!
 //! One world serves each unit: the objects it reads, the globals and vtables it reaches, and
 //! doubles for the callees by address that do real work. A callee the exe calls as a one-line body
-//! that the typed code does in place is left out of the translation's calls ([`IN_PLACE`]).
+//! that the typed code does in place is left out of the translation's calls with `ignore_calls`.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -11,7 +13,7 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::forms::{
     bgs_camera_shot, bgs_clip_rounds_form, bgs_constructible_object, bgs_debris,
     bgs_default_object_manager, bgs_encounter_zone, bgs_entry_point, bgs_equip_type, bgs_explosion,
-    bgs_head_part, bgs_idle_collection, bgs_idle_marker,
+    bgs_head_part, bgs_idle_collection, bgs_idle_marker, FORMS,
 };
 
 /// `__RTDynamicCast`, stood in by every world that casts.
@@ -32,6 +34,7 @@ fn clip_rounds_initialize_data_component() {
         0x0047_5100,
         bgs_clip_rounds_form::initialize_data_component(u32)
     ))
+    .family(&FORMS)
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _| {
         let this = e.mem.alloc(8);
@@ -51,7 +54,8 @@ impl ClipCases for Diff {
     /// The clip rounds' copy and compare: this and other rounds, whether the cast finds a form
     /// (and which one), over the same block.
     fn clip(self) -> Diff {
-        self.ignore_calls(&[BYTE_AT_4])
+        self.family(&FORMS)
+            .ignore_calls(&[BYTE_AT_4])
             .inputs(&[
                 Input::Of(&[0, 6, 0xff]),
                 Input::Of(&[6, 7, 0]),
@@ -266,6 +270,7 @@ const IDLE_BY_ADDRESS: &[u32] = &[
     0x0048_39c0,
     0x005f_f280,
     0x0047_9ea0,
+    0x0047_9e20,
     0x005b_5e40,
     0x008b_2010,
     0x005f_f430,
@@ -323,6 +328,7 @@ fn idle_collection_initialize_data_component() {
         0x0047_97e0,
         bgs_idle_collection::initialize_data_component(u32)
     ))
+    .family(&FORMS)
     .inputs(&[Input::Of(&[0])])
     .setup(|e, _| {
         let this = e.mem.alloc(0x10);
@@ -433,13 +439,26 @@ fn idle_collection_load() {
     Diff::new(entry!(0x0047_9c40, bgs_idle_collection::load(u32, u32)))
         .goes_by_address(IDLE_BY_ADDRESS)
         .ignore_calls(&[0x0040_1080])
+        // The first value of each input is the plain case, so the IDLA case with an even size
+        // and the fix-up byte set always runs; the larger target keeps more of the others.
+        .max_cases(1024)
         .inputs(&[
-            Input::Of(&[0x464c_4449, 1, 2, 0]),
-            Input::Of(&[0x434c_4449, 0, 3, 1]),
-            Input::Of(&[0x414c_4449, 1, 2, 0]),
-            Input::Of(&[0x544c_4449, 0, 0, 0]),
-            Input::Of(&[0x424c_4449, 0, 0, 0]),
-            Input::Of(&[0x1234_5678, 0, 0, 0]),
+            // The first value of each is the plain case: an IDLA chunk of exactly the count's
+            // bytes, with the fix-up byte set, so the ids are swapped.
+            Input::Of(&[
+                0x414c_4449,
+                0x464c_4449,
+                0x434c_4449,
+                0x544c_4449,
+                0x424c_4449,
+                0x1234_5678,
+            ]),
+            Input::Of(&[1, 0, 2]),
+            Input::Of(&[2, 0, 3]),
+            Input::Of(&[4, 0, 1, 5]),
+            Input::Of(&[1, 0, 0xff]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
         ])
         .setup(|e, case| {
             idle_world(e);
@@ -451,7 +470,37 @@ fn idle_collection_load() {
             let file = e.mem.alloc(0x20);
             e.mem.set_u32(file, case.word(0));
             e.mem.set_u32(file + 4, case.word(3));
-            e.mem.set_u8(file + 8, (case.word(3) & 1) as u8);
+            // The fix-up byte is its own word, so the swap runs even when the chunk size is
+            // even (the IDLA path needs size == count * 4).
+            e.mem.set_u8(file + 8, case.word(4) as u8);
+            e.mem.set_u32(file + 0x10, 0x0102_0304);
+            vec![this, file]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The load of an `IDLT` chunk with the forms family named: `is_own_chunk` is a `typed_call!`
+/// into it, so its direct branch runs against the translation's call by address.
+#[test]
+fn idle_collection_load_timer_goes_direct() {
+    Diff::new(entry!(0x0047_9c40, bgs_idle_collection::load(u32, u32)))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0x544c_4449]), Input::Of(&[0])])
+        .setup(|e, case| {
+            let this = e.mem.alloc(0x20);
+            let file = e.mem.alloc(0x20);
+            e.mem.set_u32(file, case.word(0));
+            e.mem.set_u32(file + 4, 4);
+            e.mem.set_u32(file + 0x10, 0x3f80_0000);
+            e.register(0x0047_26b0, |e, a| ret(e.mem.u32(a[0])));
+            e.register(0x0047_27f0, |e, a| {
+                for i in 0..4 {
+                    let b = e.mem.u8(a[0] + 0x10 + i);
+                    e.mem.set_u8(a[1] + i, b);
+                }
+                Ret::default()
+            });
             vec![this, file]
         })
         .run()
@@ -461,6 +510,7 @@ fn idle_collection_load() {
 #[test]
 fn idle_collection_is_own_chunk() {
     Diff::new(entry!(0x0047_9e20, bgs_idle_collection::is_own_chunk(u32) -> bool))
+        .family(&FORMS)
         .inputs(&[Input::Of(&[
             0x464c_4449,
             0x414c_4449,
@@ -478,6 +528,7 @@ fn idle_collection_is_own_chunk() {
 #[test]
 fn idle_collection_flags_bit_0() {
     Diff::new(entry!(0x0047_9e80, bgs_idle_collection::flags_bit_0(u32) -> u32))
+        .family(&FORMS)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 0xff])])
         .setup(|e, case| {
             let this = e.mem.alloc(0x10);
@@ -2670,7 +2721,7 @@ fn encounter_zone_init_item() {
             0x0084_e3a0,
             0x0048_4ab0,
         ])
-        .inputs(&[Input::Flag, Input::Flag])
+        .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             let initialized = case.word(0);
             e.register_double(0x0040_13e0, move |_, _| initialized.into_ret());
@@ -2698,8 +2749,13 @@ fn encounter_zone_init_item() {
             });
             let this = ez_zone(e);
             e.mem.set_u32(this + 0xc, 0x1234);
-            e.mem
-                .set_u32(this + EZ_OWNER, if case.word(1) != 0 { 0xff } else { 0 });
+            // No owner, an owner the lookup doesn't find (0xff), or one it does.
+            let owner = match case.word(1) {
+                0 => 0,
+                1 => 0xff,
+                _ => 0x1234,
+            };
+            e.mem.set_u32(this + EZ_OWNER, owner);
             vec![this]
         })
         .run()
@@ -3016,6 +3072,7 @@ const CS_ACTION: u32 = 0x38;
 const CS_FLAGS: u32 = 0x44;
 const CS_GLOBAL_TIME_MULT: u32 = 0x50;
 const CS_TARGET_NODE: u32 = 0x64;
+const CS_LOCATION_NODE: u32 = 0x60;
 const CS_CAMERA_NODE: u32 = 0x6c;
 const CS_SLOT_LOAD_BOUND: u32 = 0xe0;
 const CS_SLOT_NAME: u32 = 0x130;
@@ -3527,8 +3584,12 @@ fn camera_shot_init_camera() {
         e.register_double(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
         e.register(0x0045_bc00, |_, a| (a[0] + 0x10).into_ret());
         let has_camera = case.word(1);
+        // The interpolator the controller answers, for the cases that ask for one.
+        let interpolator = e.mem.alloc(0x10);
         e.register_double(0x0065_3270, move |_, a| {
-            u32::from(has_camera != 0 && a[0] == 0x011f_4a18).into_ret()
+            let answer = (has_camera != 0 && a[0] == 0x011f_4a18)
+                || (a[0] == 0x011f_3e48 && a[1] == interpolator);
+            u32::from(answer).into_ret()
         });
         let frustum = e.mem.alloc(0x1c);
         for (i, v) in [0.0f32, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0].iter().enumerate() {
@@ -3537,7 +3598,20 @@ fn camera_shot_init_camera() {
         e.register_double(0x0045_bbe0, move |_, _| frustum.into_ret());
         e.register(0x0043_c490, |_, _| 0x0aaau32.into_ret());
         e.register(0x0043_90c0, |_, _| 0u32.into_ret());
-        e.register(0x00a5_c570, |_, _| 0u32.into_ret());
+        // A controller once: the interpolator above, through its vtable, when the case asks.
+        let controller = e.mem.alloc(0x20);
+        let controller_vtable = e.mem.alloc(0x100);
+        e.mem.set_u32(controller, controller_vtable);
+        e.mem.set_u32(controller_vtable + 0xc4, 0x00a5_9300);
+        let answer_controller = case.word(2) != 0;
+        e.register_double(0x00a5_9300, move |_, _| interpolator.into_ret());
+        e.register_double(0x00a5_c570, move |_, _| {
+            if answer_controller {
+                controller.into_ret()
+            } else {
+                0u32.into_ret()
+            }
+        });
         let setting = e.mem.alloc(4);
         e.mem.set_u32(setting, 0.75f32.to_bits());
         e.register_double(0x0040_3e20, move |_, _| setting.into_ret());
@@ -3560,12 +3634,13 @@ fn camera_shot_init_camera() {
             e.register(addr, |_, _| Ret::default());
         }
         e.register(0x0058_cba0, |_, a| u32::from(a[1] == 8).into_ret());
+        e.register(0x0047_b4d0, |_, a| (a[1] & 0x20).into_ret());
         let this = camera_shot(e);
         if case.word(3) != 0 {
             e.mem.set_u32(this + CS_CAMERA_NODE, 0x7000);
             e.mem.set_u8(this + 0x74, 0xff);
         }
-        e.mem.set_u32(this + CS_ACTION, case.word(4) + 1);
+        e.mem.set_u32(this + CS_ACTION, case.word(4) + 2);
         e.mem.set_u32(this + 0x58, 2.0f32.to_bits());
         e.mem.set_u32(this + CS_FLAGS, 0x20);
         let target = 0x5150;
@@ -3604,15 +3679,24 @@ fn camera_shot_update() {
             if case.word(0) != 0 {
                 e.mem.set_u32(this + CS_CAMERA_NODE, 0x7000);
             }
+            e.mem.set_u32(this + CS_LOCATION_NODE, 0x7008);
+            e.mem.set_u32(this + 0x34, 0);
+            e.mem.set_u32(this + 0x3c, 0);
+            e.mem.set_u32(this + CS_ACTION, 1);
+            e.mem.set_u32(this + 0x68, 0);
+            e.mem.set_u32(this + 0x74, 0);
             e.mem.set_u8(this + 0x75, case.word(1) as u8);
             let flags = if case.word(2) != 0 { 2 } else { 0 };
             e.mem.set_u32(this + CS_FLAGS, flags);
-            e.mem.set_u32(this + 0x34, 0);
-            e.mem.set_u32(this + 0x3c, 0);
-            e.mem.set_u32(this + 0x68, 0);
-            e.mem.set_u32(this + 0x74, 0);
+            // The blend runs: active, with a start and a length, so its fraction is computed.
+            e.set_global(0x011c_a728, 1u8);
+            e.set_global(0x011c_a72c, 0x3f80_0000u32);
+            e.set_global(0x011c_a734, 0x4000_0000u32);
+            // The aspect the frustum is scaled by.
+            e.map(0x0102_1000, 0x1000);
+            e.set_global(0x0102_1790, 4.0f64 / 3.0);
             e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
-            e.register(0x0043_9ef0, |_, _| 0x6100u32.into_ret());
+            e.register(0x0043_9ef0, |_, _| 0x0102_1100u32.into_ret());
             e.register(0x0045_7990, |_, _| Ret {
                 st0: 1.0,
                 ..Ret::default()
@@ -3624,16 +3708,20 @@ fn camera_shot_update() {
             e.register_double(0x0043_c490, move |_, _| translated.into_ret());
             let player_vtable = e.mem.alloc(0x240);
             e.mem.set_u32(player_vtable + 0x22c, 0x00dd_022c);
-            e.mem.set_u32(0x011d_ea3c, player_vtable);
+            let player = e.mem.alloc(4);
+            e.mem.set_u32(player, player_vtable);
+            e.mem.set_u32(0x011d_ea3c, player);
             e.register(0x00dd_022c, |_, _| 0u32.into_ret());
             e.register(0x0095_0110, |_, _| Ret::default());
             e.register(0x00a5_9c60, |_, _| Ret::default());
             e.register(0x0043_d410, |_, _| Ret::default());
             e.register(0x0058_ccd0, |_, _| 0u32.into_ret());
             e.register(0x0043_90c0, |_, _| 0u32.into_ret());
-            e.register(0x0045_bb80, |_, _| 0x6300u32.into_ret());
+            e.register(0x0045_bb80, |_, _| 0x0102_1110u32.into_ret());
             e.register(0x006a_9540, |_, _| 0x6400u32.into_ret());
             e.register(0x00a5_92c0, |_, _| Ret::default());
+            e.register(0x00a5_82f0, |_, _| Ret::default());
+            e.register(0x0045_bc00, |_, a| (a[0] + 0x10).into_ret());
             e.register(0x0063_c8a0, |_, _| Ret::default());
             e.register(0x0094_a0c0, |_, _| Ret::default());
             e.register(0x0045_c670, |_, _| 0x6500u32.into_ret());
@@ -3647,8 +3735,8 @@ fn camera_shot_update() {
                 e.mem.set_u32(frustum + 4 * i, 0x3f80_0000 + i);
             }
             e.register_double(0x0045_bbe0, move |_, _| frustum.into_ret());
-            e.register(0x0043_9e90, |_, _| 0x6800u32.into_ret());
-            e.register(0x0045_bb20, |_, _| 0x6900u32.into_ret());
+            e.register(0x0043_9e90, |_, _| 0x0102_1120u32.into_ret());
+            e.register(0x0045_bb20, |_, _| 0x0102_1130u32.into_ret());
             e.register(0x0058_d510, |e, a| {
                 e.mem.set_u32(a[1], 0x1111_0000);
                 e.mem.set_u32(a[1] + 4, 0x1111_0004);
