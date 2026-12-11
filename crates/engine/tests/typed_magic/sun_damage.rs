@@ -37,6 +37,12 @@ const HIT_EFFECT_FLOAT: u32 = 0x0101_2054;
 const SETTING_011D1944: u32 = 0x011d_1944;
 const SETTING_011D18D8: u32 = 0x011d_18d8;
 
+// The ActiveEffect base constructor's inputs, in the 0102_3000 page the world maps.
+const SPELL_PTR: u32 = 0x0102_3400;
+const SPELL_VTABLE: u32 = 0x0102_3600;
+const SPELL_TYPE_FN: u32 = 0x0ef4_0060;
+const EFFECT_PTR: u32 = 0x0102_3500;
+
 fn quiet(e: &mut Engine, callees: &[u32]) {
     for &callee in callees {
         e.register(callee, |_, _| Ret::default());
@@ -87,6 +93,16 @@ fn world(e: &mut Engine, is_player: bool, damage: f64) -> World {
     e.mem.set_u32(this + 0x24, target);
     e.mem.set_u32(this + 0x2c, 4);
     e.mem.set_f32(this + 0x1c, 4.0);
+    // The ActiveEffect base constructor: the spell's type slot, the effect item's numbers and
+    // list, and the sound handle.
+    e.mem.set_u32(SPELL_PTR, SPELL_VTABLE);
+    e.mem.set_u32(SPELL_VTABLE + 0x18, SPELL_TYPE_FN);
+    e.register_double(SPELL_TYPE_FN, |_, _| 4u32.into_ret());
+    let effect_list = e.mem.alloc(8);
+    e.mem.set_u32(EFFECT_PTR + 0x1c, effect_list);
+    e.register_double(0x0040_4390, |_, _| 25i32.into_ret());
+    e.register_double(0x0040_44d0, |_, _| 3i32.into_ret());
+    e.register_double(0x0041_a250, |_, _| Ret::default());
     let reference_vtable = e.mem.alloc(0x400);
     e.mem.set_u32(reference_vtable + SLOT_POSITION, POSITION_FN);
     e.mem
@@ -156,7 +172,6 @@ fn world(e: &mut Engine, is_player: bool, damage: f64) -> World {
             COPY_DATA_FN,
             HIT_DELETE_FN,
             0x008a_7d50,
-            0x0080_3d30,
             0x0097_3fd0,
             0x0097_4a50,
             0x0098_4f60,
@@ -180,7 +195,12 @@ fn constructor_copy_and_factory() {
         sun::sun_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[SPELL_PTR]),
+        Input::Of(&[EFFECT_PTR]),
+    ])
     .setup(|e, c| {
         world(e, false, 0.0);
         let block = e.mem.alloc(0x50);
@@ -207,6 +227,7 @@ fn constructor_copy_and_factory() {
 fn copy_carries_the_fields() {
     Diff::new(entry!(0x0082_9ac0, sun::sun_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
             world(e, false, 0.0);
@@ -215,8 +236,8 @@ fn copy_carries_the_fields() {
             let vtable = e.mem.alloc(0x50);
             e.mem.set_u32(vtable + 0x44, COPY_DATA_FN);
             e.mem.set_u32(this, vtable);
-            e.mem.set_u32(this + SPELL, 0x81);
-            e.mem.set_u32(this + EFFECT, 0x82);
+            e.mem.set_u32(this + SPELL, SPELL_PTR);
+            e.mem.set_u32(this + EFFECT, EFFECT_PTR);
             e.mem.set_u32(this + CASTER, 0x83);
             e.mem.set_u32(this + GLOW, 0x7f80_0001);
             e.mem.set_u8(this + HIT_APPLIED, 1);
