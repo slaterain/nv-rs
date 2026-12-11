@@ -154,21 +154,21 @@
 00aa4150	0	HeapReplacer
 00aa4200	0	HeapReplacer
 00aa42e0	0	HeapReplacer
-00aa44c0	2	HeapReplacer
+00aa44c0	0	HeapReplacer
 00aa4e40	1	nv-rs high-frame-rate slow motion
 00aa4ee0	1	nv-rs uncap
 00aa53f0	0	HeapReplacer
 00aa5410	0	HeapReplacer
 00aa5460	0	HeapReplacer
-00aa54a0	1	HeapReplacer
+00aa54a0	0	HeapReplacer
 00aa5610	0	HeapReplacer
 00aa58d0	0	HeapReplacer
-00aa5c80	1	HeapReplacer
+00aa5c80	0	HeapReplacer
 00aa6840	0	HeapReplacer
 00aa6f90	0	HeapReplacer
 00aa7030	0	HeapReplacer
 00aa7290	0	HeapReplacer
-00aa7300	1	HeapReplacer
+00aa7300	0	HeapReplacer
 00aa7eb0	0	ModLimitFix,CellOffsetGenerator,nv-rs direct file access
 00aa81d0	1	nv-rs direct file access
 00aa85c0	0	CellOffsetGenerator,ModLimitFix,nv-rs direct file access

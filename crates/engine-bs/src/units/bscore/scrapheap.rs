@@ -154,7 +154,7 @@ fn unlock_buffers(e: &mut Engine, manager: Ptr<ScrapHeapManager>) {
 /// `ScrapHeap::ScrapHeap` (Xbox PDB): initializes the heap with 0x10000
 /// bytes and returns it.
 pub fn scrap_heap_scrap_heap(e: &mut Engine, this: Ptr<ScrapHeap>) -> Ptr<ScrapHeap> {
-    scrap_heap_init(e, this, DEFAULT_HEAP_SIZE);
+    e.call(0x00aa_57b0, &args![this, DEFAULT_HEAP_SIZE]);
     this
 }
 
@@ -168,7 +168,7 @@ pub fn fn_00aa5410(e: &mut Engine, this: Ptr<ScrapHeap>, size: u32) -> Ptr<Scrap
     } else {
         size
     };
-    scrap_heap_init(e, this, size);
+    e.call(0x00aa_57b0, &args![this, size]);
     this
 }
 
@@ -180,7 +180,7 @@ pub fn fn_00aa5460(e: &mut Engine, this: Ptr<ScrapHeap>) {
     let start = e.get(this, ScrapHeap::pMemHeap);
     let end = e.get(this, ScrapHeap::pEndHeap);
     let manager = instance(e);
-    scrap_heap_manager_release_buffer(e, manager, start, end.wrapping_sub(start));
+    e.call(0x00aa_5b70, &args![manager, start, end.wrapping_sub(start)]);
     e.set(this, ScrapHeap::pMemHeap, 0);
     e.set(this, ScrapHeap::pCurrentStackLoc, 0);
 }
@@ -221,7 +221,7 @@ pub fn scrap_heap_allocate(e: &mut Engine, this: Ptr<ScrapHeap>, size: u32, alig
             extra = doubled.wrapping_sub(committed);
         }
         let manager = instance(e);
-        scrap_heap_manager_expand_buffer(e, manager, start, committed, extra);
+        e.call(0x00aa_5e30, &args![manager, start, committed, extra]);
         let heap_end = e.get(this, ScrapHeap::pEndHeap);
         e.set(this, ScrapHeap::pEndHeap, heap_end.wrapping_add(extra));
     }
@@ -252,7 +252,7 @@ pub fn fn_00aa55e0(
     _unused_2: u32,
     alignment: u32,
 ) -> u32 {
-    scrap_heap_allocate(e, this, size, alignment)
+    e.call(0x00aa_54a0, &args![this, size, alignment]).u32()
 }
 
 // Translated from 00aa5610 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -301,7 +301,7 @@ pub fn scrap_heap_deallocate(e: &mut Engine, this: Ptr<ScrapHeap>, block: u32) {
     let half = committed >> 1;
     if half < heap_end.wrapping_sub(top) && committed > SHRINK_FLOOR {
         let manager = instance(e);
-        scrap_heap_manager_decommit_tail(e, manager, start, committed, half);
+        e.call(0x00aa_5e90, &args![manager, start, committed, half]);
         e.set(this, ScrapHeap::pEndHeap, heap_end.wrapping_sub(half));
     }
 }
@@ -352,7 +352,7 @@ pub fn scrap_heap_init(e: &mut Engine, this: Ptr<ScrapHeap>, size: u32) {
     // is given the address of and may overwrite.
     let (start, size) = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), size);
-        let start = scrap_heap_manager_request_buffer(e, manager, slot);
+        let start = e.call(0x00aa_59b0, &args![manager, slot]).u32();
         (start, e.mem.u32(slot.addr()))
     });
     e.set(this, ScrapHeap::pMemHeap, start);
@@ -394,7 +394,7 @@ pub fn fn_00aa5860(e: &mut Engine, this: Ptr<ScrapHeapManager>) -> Ptr<ScrapHeap
 // Translated from 00aa58b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Frees every buffer of the manager (`FreeAllBuffers`).
 pub fn fn_00aa58b0(e: &mut Engine, this: Ptr<ScrapHeapManager>) {
-    scrap_heap_manager_free_all_buffers(e, this);
+    e.call(0x00aa_5c80, &args![this]);
 }
 
 // Translated from 00aa58d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -409,7 +409,7 @@ pub fn fn_00aa58d0(e: &mut Engine) {
     let manager = if block.is_null() {
         block
     } else {
-        fn_00aa5860(e, block)
+        e.call(0x00aa_5860, &args![block]).ptr()
     };
     e.set_global(MANAGER_GLOBAL, manager.addr());
 }
@@ -420,7 +420,7 @@ pub fn fn_00aa58d0(e: &mut Engine) {
 pub fn fn_00aa5950(e: &mut Engine) {
     let manager: Ptr<ScrapHeapManager> = Ptr::new(e.global(MANAGER_GLOBAL));
     if !manager.is_null() {
-        fn_00aa58b0(e, manager);
+        e.call(0x00aa_58b0, &args![manager]);
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, manager]);
     }
     e.set_global(MANAGER_GLOBAL, 0u32);
@@ -441,12 +441,12 @@ pub fn scrap_heap_manager_request_buffer(
 ) -> u32 {
     if e.get(this, ScrapHeapManager::iBufferCount) == 0 {
         let wanted = e.mem.u32(size.addr());
-        return fn_00aa5ec0(e, this, wanted);
+        return e.call(0x00aa_5ec0, &args![this, wanted]).u32();
     }
     lock_buffers(e, this, NAME_REQUEST_BUFFER);
     if e.get(this, ScrapHeapManager::iBufferCount) == 0 {
         let wanted = e.mem.u32(size.addr());
-        let buffer = fn_00aa5ec0(e, this, wanted);
+        let buffer = e.call(0x00aa_5ec0, &args![this, wanted]).u32();
         unlock_buffers(e, this);
         return buffer;
     }
@@ -459,7 +459,7 @@ pub fn scrap_heap_manager_request_buffer(
         if committed >= e.mem.u32(size.addr()) {
             e.mem.set_u32(size.addr(), committed);
             let buffer = e.get(entry, ScrapHeapBuffer::pBuffer);
-            fn_00aa5f50(e, this, index);
+            e.call(0x00aa_5f50, &args![this, index]);
             unlock_buffers(e, this);
             return buffer;
         }
@@ -470,14 +470,16 @@ pub fn scrap_heap_manager_request_buffer(
         index += 1;
     }
     let buffer = e.get(buffer_entry(this, largest_index), ScrapHeapBuffer::pBuffer);
-    fn_00aa5f50(e, this, largest_index);
+    e.call(0x00aa_5f50, &args![this, largest_index]);
     let wanted = e.mem.u32(size.addr());
-    scrap_heap_manager_expand_buffer(
-        e,
-        this,
-        buffer,
-        largest_size,
-        wanted.wrapping_sub(largest_size),
+    e.call(
+        0x00aa_5e30,
+        &args![
+            this,
+            buffer,
+            largest_size,
+            wanted.wrapping_sub(largest_size)
+        ],
     );
     unlock_buffers(e, this);
     buffer
@@ -495,12 +497,12 @@ pub fn scrap_heap_manager_release_buffer(
     size: u32,
 ) {
     if e.get(this, ScrapHeapManager::iBufferCount) >= MAX_BUFFERS {
-        scrap_heap_manager_free_buffer(e, this, buffer, size);
+        e.call(0x00aa_5f30, &args![this, buffer, size]);
     }
     lock_buffers(e, this, NAME_RELEASE_BUFFER);
     let count = e.get(this, ScrapHeapManager::iBufferCount);
     if count >= MAX_BUFFERS {
-        scrap_heap_manager_free_buffer(e, this, buffer, size);
+        e.call(0x00aa_5f30, &args![this, buffer, size]);
     } else {
         let entry = buffer_entry(this, count);
         e.set(entry, ScrapHeapBuffer::pBuffer, buffer);
@@ -530,7 +532,7 @@ pub fn scrap_heap_manager_free_all_buffers(e: &mut Engine, this: Ptr<ScrapHeapMa
         let entry = buffer_entry(this, index);
         let buffer = e.get(entry, ScrapHeapBuffer::pBuffer);
         let size = e.get(entry, ScrapHeapBuffer::iCommittedSize);
-        scrap_heap_manager_free_buffer(e, this, buffer, size);
+        e.call(0x00aa_5f30, &args![this, buffer, size]);
         index += 1;
     }
     e.set(this, ScrapHeapManager::iBufferCount, 0);
@@ -559,7 +561,7 @@ pub fn scrap_heap_manager_free_buffers(
         let buffer = e.get(entry, ScrapHeapBuffer::pBuffer);
         let size = e.get(entry, ScrapHeapBuffer::iCommittedSize);
         freed = freed.wrapping_add(size);
-        scrap_heap_manager_free_buffer(e, this, buffer, size);
+        e.call(0x00aa_5f30, &args![this, buffer, size]);
         e.set(this, ScrapHeapManager::iBufferCount, last);
     }
     let total = e.get(this, ScrapHeapManager::iBufferTotalSize);

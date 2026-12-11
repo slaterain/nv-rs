@@ -5400,6 +5400,14 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("topic_search", 0x0061_a310),
     // The IO wait fix installs the early-wake implementation by address.
     ("io_tasks", 0x00c3_dfa0),
+    // Frame timing fixes and direct file access override the original entries.
+    ("bs_core", 0x00aa_4e40),
+    ("bs_core", 0x00aa_4ee0),
+    ("bs_core", 0x00aa_7eb0),
+    ("bs_core", 0x00aa_81d0),
+    ("bs_core", 0x00aa_85c0),
+    ("bs_core", 0x00aa_8610),
+    ("bs_core", 0x00aa_8660),
 ];
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
@@ -6511,12 +6519,29 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
 /// A plain registration over a member (a fix row, an nv-rs built-in, a plugin's override: the
 /// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
 /// registered. So no family on by default, in any crate, holds one, except the rows below, each
-/// overridden only by a plugin that is not built in (kNVSE, ITR) or by a script or frame function,
+/// overridden only by a plugin that is not built in (kNVSE, ITR, HeapReplacer) or by a script or frame function,
 /// so the family goes by address only while that one runs; the families built around the wraps; and
 /// the known ones above.
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
+        // HeapReplacer takes over heap, pool and scrap buffer operations.
+        ("bs_core", 0x00aa_4150),
+        ("bs_core", 0x00aa_4200),
+        ("bs_core", 0x00aa_42e0),
+        ("bs_core", 0x00aa_44c0),
+        ("bs_core", 0x00aa_53f0),
+        ("bs_core", 0x00aa_5410),
+        ("bs_core", 0x00aa_5460),
+        ("bs_core", 0x00aa_54a0),
+        ("bs_core", 0x00aa_5610),
+        ("bs_core", 0x00aa_58d0),
+        ("bs_core", 0x00aa_5c80),
+        ("bs_core", 0x00aa_6840),
+        ("bs_core", 0x00aa_6f90),
+        ("bs_core", 0x00aa_7030),
+        ("bs_core", 0x00aa_7290),
+        ("bs_core", 0x00aa_7300),
         // ITR replaces these two handle methods only while installed.
         ("bs_audio", 0x00ad_89e0),
         ("bs_audio", 0x00ad_8b60),
@@ -6557,7 +6582,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
                 allowed_seen.push((family.name, addr));
             } else if ONLY_WHILE_A_PLUGIN_RUNS.contains(&(family.name, addr)) {
                 assert!(
-                    by.contains("kNVSE") || by.contains("ITR") || by.contains("script or frame"),
+                    (family.name == "bs_core" && *by == "HeapReplacer") || by.contains("kNVSE") || by.contains("ITR") || by.contains("script or frame"),
                     "{addr:08x} is allowed in `{}` as a plugin's, but overridable.tsv now says {by}",
                     family.name
                 );

@@ -228,10 +228,12 @@ fn low_word(value: u32) -> u16 {
 }
 fn motor_speed(strength: f64, scale: f64) -> u16 {
     use engine_core::x87::fistp_chop;
-    if low_word(fistp_chop(strength).cast_unsigned()) > 1 {
+    if low_word(u32::from_ne_bytes(fistp_chop(strength).to_ne_bytes())) > 1 {
         u16::MAX
     } else {
-        low_word(fistp_chop(scaled(strength, scale)).cast_unsigned())
+        low_word(u32::from_ne_bytes(
+            fistp_chop(scaled(strength, scale)).to_ne_bytes(),
+        ))
     }
 }
 fn queue_level(strength: f64, scale: f64) -> u32 {

@@ -25,7 +25,6 @@ mod zerooverheadheap_cases {
                 0x00aa_74c0,
                 zerooverheadheap::zero_overhead_heap_destruct(Ptr<ZeroOverheadHeap>)
             ))
-            .family(&BS_CORE)
             .setup(|e, _| {
                 let this = heap(e, 0x40);
                 // The free runs with the ZeroOverheadHeap vtable in place.
@@ -1916,8 +1915,8 @@ mod edges {
                 ZeroOverheadHeap,
             >
         ))
-        .family(&BS_CORE)
         .inputs(&[Input::Flag])
+        .goes_by_address(&[0x00aa_74c0])
         .setup(|e, c| {
             stub(e, &[0x00aa_42c0, 0x00aa_4060]);
             vec![e.mem.alloc(40), c.word(0)]
