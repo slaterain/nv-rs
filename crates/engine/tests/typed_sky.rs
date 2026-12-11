@@ -3133,3 +3133,112 @@ fn precipitation_update_reloads_and_scales() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn sun_initialize_builds_the_quads_the_light_and_the_pick() {
+    Diff::new(entry!(0x0064_0810, sky_sun::sun_initialize(Ptr, u32)))
+        .family(&SKY)
+        .goes_by_address(&[
+            0x0068_15c0,
+            0x0040_1050,
+            0x0045_2dc0,
+            0x0041_6870,
+            0x0041_4430,
+            0x0040_3e20,
+            0x00aa_13e0,
+            0x0055_9450,
+            0x0066_b0d0,
+            0x0063_3c90,
+            0x0043_b370,
+            0x00a5_ecb0,
+            0x0040_1000,
+        ])
+        .setup(|e, _| {
+            quiet_all(
+                e,
+                &[
+                    0x0040_1050,
+                    0x0049_02f0,
+                    0x0051_d000,
+                    0x0044_0490,
+                    0x0050_dd20,
+                    0x004b_c280,
+                    0x004b_c2e0,
+                    0x0053_7e90,
+                    0x0040_3550,
+                    0x0063_2d20,
+                    0x0045_8b30,
+                    0x00ba_f3c0,
+                    0x00bb_0180,
+                    0x0000_7770,
+                    0x0066_b0d0,
+                    0x0063_3c90,
+                    0x0043_b370,
+                    0x00a5_ecb0,
+                ],
+            );
+            e.register(0x00a5_ecb0, |_, a| a[0].into_ret());
+            e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+            e.register(0x0066_b0d0, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                Ret::default()
+            });
+            e.register(0x0063_3c90, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                a[0].into_ret()
+            });
+            e.map(0x0101_a6b0, 8);
+            e.set_global(0x0101_a6b0, -1.0f64);
+            e.map(0x011f_426c, 12);
+            e.mem.set_f32(0x011f_426c + 8, 1.0);
+            e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(0x0040_3e20, |_, a| {
+                let slot = match a[0] {
+                    0x011c_ce7c => 0x0000_5100,
+                    _ => 0x0000_5104,
+                };
+                slot.into_ret()
+            });
+            e.map(0x0000_5100, 8);
+            e.mem.set_f32(0x0000_5100, 2.0);
+            e.mem.set_f32(0x0000_5104, 3.0);
+            e.register(0x00aa_1070, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(0x0041_6870, |e, a| {
+                for (word, value) in a[1..].iter().enumerate() {
+                    e.mem.set_u32(a[0] + 4 * word as u32, *value);
+                }
+                a[0].into_ret()
+            });
+            e.register(0x0045_2dc0, |e, a| {
+                for (word, value) in a[1..].iter().enumerate() {
+                    e.mem.set_u32(a[0] + 4 * word as u32, *value);
+                }
+                a[0].into_ret()
+            });
+            e.register(0x0041_4430, |e, a| {
+                for (word, value) in a[1..].iter().enumerate() {
+                    e.mem.set_u32(a[0] + 4 * word as u32, *value);
+                }
+                a[0].into_ret()
+            });
+            e.register(0x00aa_13e0, |e, a| {
+                let block = e.mem.alloc(a[0]);
+                let vtable = e.mem.alloc(0xe0);
+                e.mem.set_u32(vtable + 0xdc, 0x0000_7770);
+                e.mem.set_u32(block, vtable);
+                block.into_ret()
+            });
+            for constructor in [0x00a7_4410, 0x0051_cf00, 0x00a7_5c20, 0x00e9_8f20] {
+                e.register(constructor, |_, a| a[0].into_ret());
+            }
+            e.register(0x00fd_f1c0, |_, _| Ret::default());
+            let root = object_with(e, 4, &[(0xdc, 0x0000_7770), (4, 0x00fd_f1c0)]);
+            let parent = object_with(e, 4, &[(0xdc, 0x0000_7770)]);
+            let this = e.mem.alloc(0x2c);
+            e.mem.set_u32(this + 4, root);
+            e.mem.set_f32(this + 0x20, 0.75);
+            vec![this, parent]
+        })
+        .run()
+        .assert_same();
+}
