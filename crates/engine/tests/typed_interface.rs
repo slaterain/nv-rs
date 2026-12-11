@@ -60,12 +60,23 @@ const CALLEES: &[u32] = &[
     0x0040_6d50,
     0x0040_6d90,
     0x0040_6f60,
+    0x0040_6f90,
     0x0040_8820,
     0x0040_8b20,
     0x0040_9480,
     0x0040_fba0,
     0x0040_fbf0,
+    0x0041_0360,
+    0x0041_2380,
+    0x0041_26c0,
     0x0041_4430,
+    0x0041_86f0,
+    0x0041_8770,
+    0x0041_9970,
+    0x0041_9ad0,
+    0x0041_9f80,
+    0x0042_e380,
+    0x0042_e560,
     0x0043_8390,
     0x0043_8470,
     0x0043_8eb0,
@@ -78,9 +89,12 @@ const CALLEES: &[u32] = &[
     0x0043_9410,
     0x0043_a2e0,
     0x0043_aaf0,
+    0x0043_b1b0,
     0x0043_b230,
+    0x0043_b300,
     0x0043_b480,
     0x0043_b4a0,
+    0x0043_c490,
     0x0043_cfd0,
     0x0043_d090,
     0x0043_d410,
@@ -91,22 +105,28 @@ const CALLEES: &[u32] = &[
     0x0044_7080,
     0x0044_a670,
     0x0044_f560,
+    0x0045_0b80,
     0x0045_0f90,
     0x0045_64f0,
+    0x0045_6510,
     0x0045_6540,
     0x0045_6610,
     0x0045_6a20,
+    0x0045_7070,
     0x0045_79e0,
     0x0045_7ba0,
     0x0045_7fe0,
     0x0045_a5e0,
     0x0045_bc00,
+    0x0045_c670,
     0x0045_cec0,
     0x0046_9880,
     0x0046_ffb0,
     0x0047_02f0,
     0x0047_0470,
+    0x0047_3180,
     0x0047_6b20,
+    0x0047_6c00,
     0x0047_7ba0,
     0x0047_e040,
     0x0047_e0e0,
@@ -120,6 +140,7 @@ const CALLEES: &[u32] = &[
     0x0049_ed90,
     0x004a_0370,
     0x004a_03c0,
+    0x004a_0fd0,
     0x004a_4040,
     0x004a_d050,
     0x004a_d270,
@@ -128,22 +149,32 @@ const CALLEES: &[u32] = &[
     0x004b_71d0,
     0x004b_75a0,
     0x004b_c1f0,
+    0x004b_c550,
     0x004b_c810,
     0x004b_cdb0,
+    0x004b_cf60,
     0x004b_d400,
     0x004b_d510,
     0x004b_d570,
     0x004b_d740,
     0x004b_d820,
+    0x004b_d880,
     0x004b_da70,
+    0x004b_db40,
+    0x004b_dc70,
+    0x004b_ddd0,
     0x004b_e060,
+    0x004b_e200,
     0x004b_e2d0,
     0x004b_e330,
     0x004b_e380,
     0x004b_f220,
     0x004b_f630,
+    0x004b_fba0,
     0x004c_8f30,
     0x004c_a330,
+    0x004d_4ca0,
+    0x004d_5c60,
     0x004d_e490,
     0x004e_4430,
     0x004e_8880,
@@ -162,6 +193,7 @@ const CALLEES: &[u32] = &[
     0x0052_5b20,
     0x0054_95f0,
     0x0054_dcf0,
+    0x0054_ddd0,
     0x0054_e640,
     0x0054_e750,
     0x0055_5b10,
@@ -173,6 +205,7 @@ const CALLEES: &[u32] = &[
     0x0056_7790,
     0x0056_8e50,
     0x0056_9060,
+    0x0057_2160,
     0x0057_5510,
     0x0057_5610,
     0x0057_5d10,
@@ -196,6 +229,7 @@ const CALLEES: &[u32] = &[
     0x005a_3370,
     0x005a_5e70,
     0x005a_e3d0,
+    0x005a_ea50,
     0x005b_5e40,
     0x005c_5420,
     0x005c_bb70,
@@ -218,6 +252,7 @@ const CALLEES: &[u32] = &[
     0x0064_5380,
     0x0064_6360,
     0x0064_8b50,
+    0x0064_94b0,
     0x0065_3270,
     0x0066_29f0,
     0x0066_b0d0,
@@ -245,8 +280,12 @@ const CALLEES: &[u32] = &[
     0x006f_48b0,
     0x006f_4930,
     0x006f_fe10,
+    0x0070_0300,
     0x0070_0320,
     0x0070_10e0,
+    0x0070_23a0,
+    0x0070_3c00,
+    0x0070_5fc0,
     0x0070_5fe0,
     0x0070_9430,
     0x0070_9fd0,
@@ -257,7 +296,9 @@ const CALLEES: &[u32] = &[
     0x0070_b8f0,
     0x0070_bc20,
     0x0070_c4a0,
+    0x0070_e4c0,
     0x0070_ec70,
+    0x0070_ecf0,
     0x0070_f690,
     0x0071_1ea0,
     0x0071_2450,
@@ -266,6 +307,7 @@ const CALLEES: &[u32] = &[
     0x0071_3de0,
     0x0071_3f00,
     0x0071_3fb0,
+    0x0071_48c0,
     0x0071_4c60,
     0x0071_4d90,
     0x0071_4fd0,
@@ -292,12 +334,17 @@ const CALLEES: &[u32] = &[
     0x0071_87a0,
     0x0071_8890,
     0x0071_8b60,
+    0x0071_8e10,
     0x0071_9060,
     0x0071_9b80,
     0x0071_b160,
     0x0071_d0a0,
     0x0071_d580,
+    0x0071_dca0,
+    0x0071_dd90,
     0x0071_dec0,
+    0x0071_df60,
+    0x0071_dfa0,
     0x0072_69d0,
     0x0072_6df0,
     0x0072_6ff0,
@@ -305,13 +352,20 @@ const CALLEES: &[u32] = &[
     0x0072_ceb0,
     0x0072_d250,
     0x0073_0690,
+    0x0073_0810,
+    0x0073_08e0,
     0x0073_14c0,
+    0x0073_15e0,
     0x0073_3500,
+    0x0073_5b30,
+    0x0073_acb0,
     0x0073_ad50,
     0x0073_b7e0,
     0x0074_0f30,
+    0x0075_3230,
     0x0075_3420,
     0x0075_4690,
+    0x0075_4b40,
     0x0075_4cf0,
     0x0075_77f0,
     0x0075_7b70,
@@ -320,6 +374,8 @@ const CALLEES: &[u32] = &[
     0x0075_b310,
     0x0075_b750,
     0x0075_c280,
+    0x0075_f070,
+    0x0076_17a0,
     0x0076_1a20,
     0x0076_24c0,
     0x0076_3ff0,
@@ -362,7 +418,9 @@ const CALLEES: &[u32] = &[
     0x0078_3310,
     0x0078_3440,
     0x0078_46a0,
+    0x0078_4a40,
     0x0078_4c80,
+    0x0078_8440,
     0x0078_8cc0,
     0x0078_a260,
     0x0078_d930,
@@ -372,12 +430,14 @@ const CALLEES: &[u32] = &[
     0x0079_dbb0,
     0x007a_22d0,
     0x007a_7eb0,
+    0x007a_8a10,
     0x007a_8ba0,
     0x007a_8e60,
     0x007a_a480,
     0x007a_a530,
     0x007a_a5c0,
     0x007a_a6b0,
+    0x007a_b690,
     0x007a_c1f0,
     0x007a_c730,
     0x007b_3fa0,
@@ -385,18 +445,10 @@ const CALLEES: &[u32] = &[
     0x007b_5400,
     0x007b_5520,
     0x007b_6fb0,
+    0x007b_7400,
+    0x007b_7570,
     0x007b_8d30,
-    0x0071_48c0,
-    0x0045_c670,
-    0x008d_80e0,
-    0x00c4_f270,
-    0x007f_d640,
-    0x004a_0fd0,
-    0x00b6_bee0,
-    0x00b6_c0d0,
-    0x00c4_f2d0,
-    0x0045_0b80,
-    0x0043_c490,
+    0x007b_bcf0,
     0x007b_fb30,
     0x007b_fc30,
     0x007c_01b0,
@@ -425,6 +477,7 @@ const CALLEES: &[u32] = &[
     0x007f_a0f0,
     0x007f_aef0,
     0x007f_b150,
+    0x007f_d640,
     0x0083_b8d0,
     0x0083_e510,
     0x0083_fd60,
@@ -445,6 +498,7 @@ const CALLEES: &[u32] = &[
     0x0088_c650,
     0x008c_7aa0,
     0x008c_c6d0,
+    0x008d_80e0,
     0x0090_5330,
     0x0090_5820,
     0x0093_be30,
@@ -483,6 +537,7 @@ const CALLEES: &[u32] = &[
     0x00a0_7530,
     0x00a0_7c60,
     0x00a0_7dc0,
+    0x00a0_7ed0,
     0x00a0_87d0,
     0x00a0_8b20,
     0x00a0_9080,
@@ -492,7 +547,9 @@ const CALLEES: &[u32] = &[
     0x00a0_a270,
     0x00a0_b110,
     0x00a0_d9e0,
+    0x00a0_de80,
     0x00a0_f8b0,
+    0x00a1_60c0,
     0x00a1_b020,
     0x00a1_c520,
     0x00a1_ca20,
@@ -516,6 +573,7 @@ const CALLEES: &[u32] = &[
     0x00aa_1070,
     0x00aa_13e0,
     0x00aa_4db0,
+    0x00aa_5230,
     0x00ad_7550,
     0x00ad_7ae0,
     0x00ad_7c00,
@@ -526,12 +584,20 @@ const CALLEES: &[u32] = &[
     0x00ad_8930,
     0x00ad_8b30,
     0x00ad_8ce0,
+    0x00af_fd10,
+    0x00b0_0260,
     0x00b5_7e30,
+    0x00b5_d180,
+    0x00b6_bee0,
+    0x00b6_c0d0,
     0x00ba_30f0,
     0x00ba_3130,
+    0x00ba_8b70,
     0x00bb_7a10,
     0x00bb_7c30,
     0x00c3_a8a0,
+    0x00c4_f270,
+    0x00c4_f2d0,
     0x00c5_cf30,
     0x00ec_17c0,
     0x00ec_43fb,
@@ -542,10 +608,19 @@ const CALLEES: &[u32] = &[
     0x00ec_7750,
     0x00ec_782f,
     0x00ee_6dc2,
+    0x00fd_f044,
+    0x00fd_f054,
+    0x00fd_f05c,
+    0x00fd_f060,
+    0x00fd_f0ac,
     0x00fd_f0b8,
+    0x00fd_f198,
+    0x00fd_f1c0,
+    0x00fd_f1c4,
     0x00fd_f294,
     0x00fd_f298,
     0x00fd_f29c,
+    0x00fd_f398,
 ];
 
 #[test]
@@ -722,7 +797,7 @@ fn fn_00702940_diff() {
         0x0070_2940,
         interface::interface_cpp::fn_00702940(u32, u8)
     ))
-    .in_arena(&[Arg::Word, Arg::Byte], CALLEES, &[])
+    .in_arena_of_translations(&[Arg::Word, Arg::Byte], CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -1116,7 +1191,13 @@ fn fn_00703be0_diff() {
 #[test]
 fn fn_00703c00_diff() {
     Diff::new((0x0070_3c00, interface::interface_cpp::fn_00703c00 as AbiFn))
-        .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word], CALLEES, &[])
+        .in_arena_and(
+            &[Arg::Word, Arg::Word, Arg::Word, Arg::Word],
+            CALLEES,
+            &[],
+            &[0],
+            console_world,
+        )
         .run()
         .assert_same();
 }
@@ -1127,7 +1208,13 @@ fn interface_print_line_diff() {
         0x0070_3c80,
         interface::interface_cpp::interface_print_line as AbiFn,
     ))
-    .in_arena(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word], CALLEES, &[])
+    .in_arena_and(
+        &[Arg::Word, Arg::Word, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+        &[0],
+        console_world,
+    )
     .run()
     .assert_same();
 }
@@ -1342,6 +1429,9 @@ fn fn_00704690_diff() {
         interface::interface_cpp::fn_00704690(u32)
     ))
     .in_arena(&[Arg::Word], CALLEES, &[0x007b_7890])
+    // The translation reports an error through the empty `0040fbe0`; the native body answers it
+    // in place. Not in the arena's global list: `menu_console`'s test calls `0040fbe0` for real.
+    .ignore_calls(&[0x0040_fbe0])
     .run()
     .assert_same();
 }
@@ -1700,7 +1790,9 @@ fn fn_00705830_diff() {
         0x0070_5830,
         interface::interface_cpp::fn_00705830(u32, u32, u8)
     ))
-    .in_arena(&[Arg::Word, Arg::Word, Arg::Byte], CALLEES, &[])
+    // The lock pick menu's creation (native) asks its class id through a plain Rust call in
+    // the translation.
+    .in_arena(&[Arg::Word, Arg::Word, Arg::Byte], CALLEES, &[0x0078_e080])
     .run()
     .assert_same();
 }
@@ -3156,11 +3248,15 @@ fn fn_00709ae0_diff() {
 
 #[test]
 fn fn_00709af0_diff() {
+    // The wrapper calls the lock pick menu's render, now native. Its calls (the leaf getters and
+    // the smart pointer's, done in place) leave a world that has stand-ins for them at odds with
+    // the translation's; the render's own test, with its world shaped for it, covers the native,
+    // so this one runs both sides as their translations.
     Diff::new(engine_core::entry!(
         0x0070_9af0,
         interface::interface_cpp_p2::fn_00709af0()
     ))
-    .in_arena(&[], CALLEES, &[])
+    .in_arena_of_translations(&[], CALLEES, &[])
     .run()
     .assert_same();
 }
@@ -5403,7 +5499,12 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
 /// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
-const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[("topic_search", 0x0061_a310)];
+const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
+    ("topic_search", 0x0061_a310),
+    // xNVSE's ToggleUIMessages writes a `ret` at QueueUIMessage's entry while its script command
+    // runs: the interface family goes by address while that runs.
+    ("interface", 0x0070_52f0),
+];
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
 /// rows) clears the whole family's direct bit for the run, so every `typed_call!` of the family
@@ -6753,6 +6854,18 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_14da, "hud"),
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
+        (0x0070_535c, "interface"),
+        (0x0071_d0d2, "interface"),
+        (0x0079_0461, "interface"),
+        (0x0079_0966, "interface"),
+        (0x0078_f8e5, "interface"),
+        (0x0078_fe24, "interface"),
+        (0x007b_5cac, "interface"),
+        (0x007b_5ced, "interface"),
+        (0x007b_5dad, "interface"),
+        (0x007b_58db, "interface"),
+        (0x007a_becc, "interface"),
+        (0x007a_c179, "interface"),
         (0x0079_d330, "interface"),
         (0x007b_800e, "interface"),
         (0x007b_d47d, "interface"),
@@ -12573,6 +12686,9 @@ fn repair_create_diff() {
         &[0x007b_7890, 0x007b_78a0, 0x007b_8b30],
         put_repair_menu,
     )
+    // The translation reports an error through the empty `0040fbe0`; the native body answers it
+    // in place. Not in the arena's global list: `menu_console`'s test calls `0040fbe0` for real.
+    .ignore_calls(&[0x0040_fbe0])
     .run()
     .assert_same();
 }
@@ -12650,7 +12766,7 @@ fn repair_do_click_diff() {
         interface::repair_services_menu::repair_services_menu_do_click(Ptr, i32, u32)
     ))
     .in_arena(
-        &[Arg::Ptr, Arg::RepairId, Arg::Word],
+        &[Arg::Ptr, Arg::RepairServicesId, Arg::Word],
         REPAIR_CALLEES,
         &[0x007b_7f70, 0x007b_8b30, 0x007b_78e0],
     )
@@ -12687,7 +12803,7 @@ fn repair_do_enter_diff() {
         interface::repair_services_menu::repair_services_menu_do_enter(Ptr, i32, u32)
     ))
     .in_arena_after(
-        &[Arg::Ptr, Arg::RepairId, Arg::Word],
+        &[Arg::Ptr, Arg::RepairServicesId, Arg::Word],
         REPAIR_CALLEES,
         &[],
         put_vendor_condition,
@@ -12702,7 +12818,11 @@ fn repair_do_leave_diff() {
         0x007b_8ae0,
         interface::repair_services_menu::repair_services_menu_do_leave(Ptr, i32, u32)
     ))
-    .in_arena(&[Arg::Ptr, Arg::RepairId, Arg::Word], REPAIR_CALLEES, &[])
+    .in_arena(
+        &[Arg::Ptr, Arg::RepairServicesId, Arg::Word],
+        REPAIR_CALLEES,
+        &[],
+    )
     .run()
     .assert_same();
 }
@@ -13375,6 +13495,1482 @@ fn roulette_reset_bet_chips_diff() {
         interface::roulette_menu::roulette_menu_reset_bet_chips(Ptr)
     ))
     .in_arena(&[Arg::Ptr], ROULETTE_CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The quantity menu ----
+
+#[test]
+fn quantity_menu_fn_007abdb0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bdb0,
+        interface::quantity_menu::fn_007abdb0(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_fn_007abda0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bda0,
+        interface::quantity_menu::fn_007abda0() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_ba00,
+        interface::quantity_menu::quantity_menu_create(i32, u32, u32) -> u32
+    ))
+    .in_arena(
+        &[Arg::Int, Arg::Word, Arg::Word],
+        CALLEES,
+        &[0x007a_bda0, 0x007a_bdb0],
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_close_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bdf0,
+        interface::quantity_menu::quantity_menu_close()
+    ))
+    .in_arena(&[], CALLEES, &[0x0070_7af0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_be40,
+        interface::quantity_menu::quantity_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena_and(
+        &[Arg::Ptr, Arg::Small, Arg::Word],
+        CALLEES,
+        &[0x007a_bdf0, 0x0070_7af0],
+        &[0, 1],
+        |e, jip| {
+            // The result callback a stand-in, and the open menu an object: the callback branch
+            // runs instead of stopping on the arena's random callback word.
+            e.mem.set_u32(0x011d_a614, arena::CODE + 0x40);
+            e.mem.set_u32(0x011d_a618, arena::object(3));
+            // JIP's `ShowQuantityMenu` seam at 0x7ABECC: with JIP installed and a handler
+            // answering, its routine runs and the exe's callback is skipped.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+                e.on_site_for_test(0x007a_becc, |_, _| Some(0));
+            }
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_gamepad_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_bf80,
+        interface::quantity_menu::quantity_menu_do_gamepad(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::GamepadCode, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_c130,
+        interface::quantity_menu::quantity_menu_do_gamepad_up_event(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn quantity_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_c170,
+        interface::quantity_menu::quantity_menu_do_idle(Ptr)
+    ))
+    .in_arena_and(&[Arg::Ptr], CALLEES, &[], &[0, 1], |e, jip| {
+        // JIP's G69 seam at 0x7AC179: with the fix row on and a handler answering, its
+        // click of the menu's slot +0xC runs first, as the translation does.
+        if jip == 1 {
+            e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+            e.on_site_for_test(0x007a_c179, |e, w| {
+                e.vcall(w[0], 0xc, &args![9u32, 0u32]);
+                None
+            });
+        }
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The player name entry menu ----
+
+#[test]
+fn player_name_entry_menu_fn_007ab7a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7a0,
+        interface::player_name_entry_menu::fn_007ab7a0(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b770,
+        interface::player_name_entry_menu::player_name_entry_menu_scalar_deleting_destructor(
+            Ptr, u32
+        ) -> Ptr
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Word], CALLEES, &[0x007a_b7a0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_fn_007ab7c0_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7c0,
+        interface::player_name_entry_menu::fn_007ab7c0()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn player_name_entry_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x007a_b7e0,
+        interface::player_name_entry_menu::player_name_entry_menu_do_idle(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[0x007a_b7c0])
+    .run()
+    .assert_same();
+}
+
+// ---- The hot keys wheel ----
+
+#[test]
+fn hotkeys_wheel_initialize_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1610,
+        interface::hotkeys_wheel::hotkeys_wheel_initialize(Ptr, Ptr)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_get_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1740,
+        interface::hotkeys_wheel::hotkeys_wheel_get_visible(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_set_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1760,
+        interface::hotkeys_wheel::hotkeys_wheel_set_visible(Ptr, bool)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Byte], CALLEES, &[0x0070_17b0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_update_hotkey_list_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_17b0,
+        interface::hotkeys_wheel::hotkeys_wheel_update_hotkey_list(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_fn_007019e0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_19e0,
+        interface::hotkeys_wheel::fn_007019e0(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[0x0070_17b0])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_move_highlight_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1bd0,
+        interface::hotkeys_wheel::hotkeys_wheel_move_highlight(Ptr, i32) -> i32
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[0x0070_1e00])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_highlight_hotkey_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1e00,
+        interface::hotkeys_wheel::hotkeys_wheel_highlight_hotkey(Ptr, i32)
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_fn_00701e80_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_1e80,
+        interface::hotkeys_wheel::fn_00701e80(Ptr)
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn hotkeys_wheel_is_d_pad_pressed_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_2140,
+        interface::hotkeys_wheel::hotkeys_wheel_is_d_pad_pressed() -> bool
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The item modification menu ----
+
+#[test]
+fn item_mod_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3310,
+        interface::item_mod_menu::item_mod_menu_item_mod_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_33d0,
+        interface::item_mod_menu::item_mod_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_33e0,
+        interface::item_mod_menu::item_mod_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3440,
+        interface::item_mod_menu::item_mod_menu_create() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_fn_00783640_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3640,
+        interface::item_mod_menu::fn_00783640() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_36d0,
+        interface::item_mod_menu::item_mod_menu_init_func(u32, u32)
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_sort_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3810,
+        interface::item_mod_menu::fn_00783810(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Ptr, Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3ed0,
+        interface::item_mod_menu::item_mod_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_4050,
+        interface::item_mod_menu::item_mod_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_40a0,
+        interface::item_mod_menu::item_mod_menu_do_gamepad_up_event(Ptr, i32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_40f0,
+        interface::item_mod_menu::item_mod_menu_update()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_reset_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_46a0,
+        interface::item_mod_menu::item_mod_menu_reset_menu()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3410,
+        interface::item_mod_menu::item_mod_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3650,
+        interface::item_mod_menu::item_mod_menu_destructor(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_item_mod_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_3af0,
+        interface::item_mod_menu::item_mod_menu_item_mod_item(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn item_mod_menu_init_item_mod_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_4710,
+        interface::item_mod_menu::item_mod_menu_init_item_mod_menu(u32, u8)
+    ))
+    .in_arena(
+        &[Arg::Word, Arg::Byte],
+        CALLEES,
+        &[0x0070_2680, 0x0070_27b0],
+    )
+    .run()
+    .assert_same();
+}
+
+// ---- The interface unit's queue UI message ----
+
+#[test]
+fn fn_007052f0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0070_52f0,
+        interface::interface_cpp::fn_007052f0(u32, u32, u32, u32, f32, u8) -> u8
+    ))
+    .in_arena_and(
+        &[
+            Arg::Word,
+            Arg::Word,
+            Arg::Word,
+            Arg::Word,
+            Arg::F32,
+            Arg::Byte,
+        ],
+        CALLEES,
+        &[],
+        &[0, 1],
+        |e, jip| {
+            // The manager ready and the HUD object there, so the show runs.
+            let manager = arena::object(7);
+            e.mem.set_u32(0x011d_8a80, manager);
+            e.mem.set_u8(manager, 1);
+            e.mem.set_u32(0x011d_96c0, arena::object(9));
+            // JIP's G09 seam at 0x70535C: with the fixes on and a handler answering, its
+            // float is the subtitle's time, as the translation reads it.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+                e.on_site_for_test(0x0070_535c, |_, a| Some(a[0].wrapping_add(1)));
+            }
+        },
+    )
+    .max_cases(32)
+    .goes_by_address(&[0x0040_4eb0, 0x0040_4ee0])
+    .run()
+    .assert_same();
+}
+
+// ---- The lock pick menu ----
+
+#[test]
+fn lock_pick_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_da90,
+        interface::lock_pick_menu::lock_pick_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_daa0,
+        interface::lock_pick_menu::lock_pick_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::TileId, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_dad0,
+        interface::lock_pick_menu::lock_pick_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e080_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e080,
+        interface::lock_pick_menu::fn_0078e080() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e090_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e090,
+        interface::lock_pick_menu::fn_0078e090(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_0078e0d0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e0d0,
+        interface::lock_pick_menu::fn_0078e0d0()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e0f0,
+        interface::lock_pick_menu::fn_0078e0f0(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_00790290_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0290,
+        interface::lock_pick_menu::fn_00790290() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_02b0,
+        interface::lock_pick_menu::lock_pick_menu_do_enter(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Key, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_fn_00791540_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_1540,
+        interface::lock_pick_menu::fn_00791540(Ptr, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The repair menu ----
+
+#[test]
+fn repair_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5400,
+        interface::repair_menu::repair_menu_repair_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_get_class_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54b0,
+        interface::repair_menu::repair_menu_get_class(Ptr) -> u32
+    ))
+    .in_arena(&[Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_attach_tile_by_id_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54c0,
+        interface::repair_menu::repair_menu_attach_tile_by_id(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_scalar_deleting_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_54f0,
+        interface::repair_menu::repair_menu_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .in_arena(&[Arg::Object, Arg::Small], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5520,
+        interface::repair_menu::repair_menu_create() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5720_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5720,
+        interface::repair_menu::fn_007b5720() -> u32
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5730_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5730,
+        interface::repair_menu::fn_007b5730(Ptr) -> bool
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_destructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5770,
+        interface::repair_menu::fn_007b5770(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_show_error_message_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6970,
+        interface::repair_menu::repair_menu_show_error_message(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Ptr], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6a00,
+        interface::repair_menu::repair_menu_do_leave(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_gamepad_up_event_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6a50,
+        interface::repair_menu::repair_menu_do_gamepad_up_event(Ptr, u32, u32) -> bool
+    ))
+    .in_arena(&[Arg::Object, Arg::Small, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_reset_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6fb0,
+        interface::repair_menu::repair_menu_reset_menu()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The debug console ----
+
+#[test]
+fn menu_console_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_af10,
+        interface::menu_console::fn_0071af10(
+            Ptr<interface::menu_console::MenuConsole>,
+        ) -> Ptr<interface::menu_console::MenuConsole>
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The font setting: 0, so the font array's element index stays in the array.
+        e.mem.set_u32(0x011d_8d3c, 0);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_init_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_b0e0,
+        interface::menu_console::menu_console_init(Ptr<interface::menu_console::MenuConsole>)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_instance_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_b160,
+        interface::menu_console::menu_console_instance(u8) -> Ptr
+    ))
+    .in_arena_and(&[Arg::Byte], CALLEES, &[], &[0], |e, _| {
+        // The font setting: 0, so the font array's element index stays in the array.
+        e.mem.set_u32(0x011d_8d3c, 0);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d010_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d010,
+        interface::menu_console::fn_0071d010(Ptr, u8)
+    ))
+    .in_arena(&[Arg::Object, Arg::Byte], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d750_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d750,
+        interface::menu_console::fn_0071d750(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d380_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d380,
+        interface::menu_console::fn_0071d380(Ptr<interface::menu_console::MenuConsole>, i32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d620_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d620,
+        interface::menu_console::fn_0071d620(Ptr<interface::menu_console::MenuConsole>, i8)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Byte],
+        CALLEES,
+        &[],
+        &[0, 1, 2, 3],
+        |e, v| {
+            // The last line shown, the visible lines and the strings list's count: small, so
+            // the redraw walks a few lines instead of the seeded count.
+            let this = arena::object(3);
+            e.mem.set_i32(this + 0x24, v as i32);
+            e.mem.set_u32(0x011d_8cfc + 4, 2);
+            e.mem.set_u32(this + 4 + 8, 3);
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_init_func_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_57f0,
+        interface::repair_menu::repair_menu_init_func(u32, u32)
+    ))
+    .in_arena_and(&[Arg::Word, Arg::Word], CALLEES, &[], &[0, 1], |e, jip| {
+        // JIP's FO3 repair seam at 0x7B58DB: with the patch on and a handler answering,
+        // the repair amount it gives replaces the condition, as the translation does.
+        if jip == 1 {
+            e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+            e.on_site_for_test(0x007b_58db, |_, a| {
+                Some(0x3f00_0000 ^ (a[0].wrapping_add(a[1]) & 0x007f_ffff))
+            });
+        }
+    })
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5b40,
+        interface::repair_menu::repair_menu_do_click(Ptr, i32, u32)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::RepairId, Arg::Word],
+        CALLEES,
+        &[0x007b_5d80, 0x007b_7020, 0x007b_6aa0],
+        &[0, 1],
+        |e, jip| {
+            // The repair list's vtable: the arena's stand-ins.
+            e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
+            // JIP's RepairMenuClickHook seam at 0x7B5CED: with the patch on and a handler
+            // answering "set up again" (1), the click takes that instead of the 99 test,
+            // which the item's health above 99 would otherwise pass. The click's gates
+            // (the item tile at full alpha, the shown tile's trait) are opened too.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+                e.on_site_for_test(0x007b_5ced, |_, _| Some(1));
+                e.mem.set_u64(0x0101_e568, 255.0f64.to_bits());
+                e.register_double(0x00a0_11b0, |_, _| Ret {
+                    st0: 300.0,
+                    ..Ret::default()
+                });
+                e.register_double(0x00a0_1230, |_, _| Ret {
+                    eax: 1,
+                    ..Ret::default()
+                });
+                e.register_double(0x004b_cdb0, |_, _| Ret {
+                    st0: 100.0,
+                    ..Ret::default()
+                });
+            }
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_repair_item_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5d80,
+        interface::repair_menu::repair_menu_repair_item(Ptr, u32)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Word],
+        CALLEES,
+        &[],
+        &[0, 1],
+        |e, jip| {
+            // JIP's DoRepairItemHook seam at 0x7B5DAD: with the patch on and a handler answering,
+            // its repair amount replaces the condition, as the translation does.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::ENABLE_FO3_REPAIR);
+                e.on_site_for_test(0x007b_5dad, |_, a| Some(0x3f80_0000 ^ (a[0] & 0x007f_ffff)));
+            }
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_do_enter_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6120,
+        interface::repair_menu::repair_menu_do_enter(Ptr, i32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Int, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_update_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_6aa0,
+        interface::repair_menu::repair_menu_update()
+    ))
+    .in_arena(&[], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_init_repair_menu_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_7020,
+        interface::repair_menu::repair_menu_init_repair_menu(u32)
+    ))
+    // The update it calls is a plain Rust call in the translation.
+    .in_arena_and(
+        &[Arg::Word],
+        CALLEES,
+        &[0x007b_6aa0],
+        &[0, 0x18, 0x28],
+        |e, kind| {
+            // The broken item's form: the item argument's +8 (every word value is mapped), or
+            // the global when the item is 0, and its form-type byte selects the armour (0x18),
+            // the weapon (0x28) or the plain branch. Its other words are zero, so the update's
+            // inventory walk of the form reads zeros.
+            let form = arena::object(80);
+            for off in (0..0x200u32).step_by(4) {
+                e.mem.set_u32(form + off, 0);
+            }
+            e.mem.set_u8(form + 4, kind as u8);
+            // Only the object argument's form word is written: the small words' +8 lies in
+            // the null page, which the engine's null pointers read.
+            e.mem.set_u32(arena::object(5) + 8, form);
+            e.mem.set_u32(0x011d_a760, form);
+            // The open menu is an arena object: its vtable's slots are stand-ins, not a data
+            // word that could be a family member's address. The platform swap is off, so the
+            // gamepad flag is false without reading the random words behind it.
+            e.mem.set_u32(0x011d_a75c, arena::object(3));
+            // The repair list's vtable: the arena's stand-ins.
+            e.mem.set_u32(arena::object(3) + 0x5c, arena::VTABLES);
+            e.mem.set_u8(0x011d_8a84, 0);
+            e.register_double(0x004b_71d0, |_, _| Ret::default());
+            // The tutorial message shown and the interface's sound helper: doubles, so their own
+            // walks of the random world stay out.
+            e.register_double(0x0071_8630, |_, _| Ret::default());
+            // The interface manager is not ready: the show/hide helper returns at once, as its
+            // translation does.
+            let manager = e.mem.u32(0x011d_8a80);
+            e.mem.set_u8(manager, 0);
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn repair_menu_fn_007b5950_diff() {
+    Diff::new(engine_core::entry!(
+        0x007b_5950,
+        interface::repair_menu::fn_007b5950(u32, u32) -> i32
+    ))
+    .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+// ---- The lock pick menu's constructor, click, leave and rotations ----
+
+#[test]
+fn lock_pick_menu_constructor_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_d930,
+        interface::lock_pick_menu::lock_pick_menu_lock_pick_menu(Ptr) -> Ptr
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_click_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0330,
+        interface::lock_pick_menu::lock_pick_menu_do_click(Ptr, u32, u32)
+    ))
+    // The translation now calls `fn_0078e0d0` by address too, so its call compares; the
+    // smaller-of-two-floats is done in place, so no stand-in answers it.
+    .in_arena_without(
+        &[Arg::Object, Arg::LockClickId, Arg::Word],
+        CALLEES,
+        &[],
+        &[0x0040_ebd0],
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_leave_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_02f0,
+        interface::lock_pick_menu::lock_pick_menu_do_leave(Ptr, u32, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Key, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lockpick_model_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0df0,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lockpick_model(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lock_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_0f40,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lock(Ptr, u32)
+    ))
+    .in_arena(&[Arg::Object, Arg::Word], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_create_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_db00,
+        interface::lock_pick_menu::lock_pick_menu_create(u32, u32, u32) -> u32
+    ))
+    .in_arena(
+        &[Arg::Word, Arg::Word, Arg::Word],
+        CALLEES,
+        &[0x0078_e080, 0x0078_e1c0, 0x0079_1000],
+    )
+    .goes_by_address(&[0x0044_ddc0])
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_prepare_3d_elements_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e1c0,
+        interface::lock_pick_menu::lock_pick_menu_prepare_3d_elements(Ptr)
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[0x0078_e900], &[0], |e, _| {
+        // The node, sequence and controller helpers stand in (answering nothing): their real
+        // code follows the world's random words.
+        for at in [
+            0x00a5_ecb0,
+            0x0052_4ac0,
+            0x004a_0c90,
+            0x00a5_c570,
+            0x0043_8170,
+            0x0043_81b0,
+            0x0047_a520,
+            0x0047_aab0,
+            0x0047_b220,
+            0x0048_fef0,
+            0x0074_08d0,
+            0x00a6_d2d0,
+            0x0084_d030,
+            0x00b5_ca70,
+            0x0044_0460,
+            0x0043_fa80,
+            0x004b_c1f0,
+            // The 3D camera it makes, as in its own test.
+            0x00a7_12f0,
+            0x0071_2e60,
+            0x0050_7700,
+            0x00a7_01b0,
+            0x0073_3fd0,
+            0x0057_dd70,
+        ] {
+            e.register_double(at, |_, _| Ret::default());
+        }
+        // The lock model (and so the node the calls are made on) is a real object, not a float
+        // the data pages happened to hold.
+        e.mem.set_u32(0x011d_a24c, arena::object(9));
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_create_3d_camera_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e900,
+        interface::lock_pick_menu::lock_pick_menu_create_3d_camera(Ptr) -> u32
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The camera's construction, viewport, aspect, look-at and LOD stand in (answering
+        // nothing): their real code follows the world's random words. The camera is then null,
+        // and what the calls read behind it stays in the zero page.
+        for at in [
+            0x00a7_12f0,
+            0x0071_2e60,
+            0x0050_7700,
+            0x00a7_01b0,
+            0x0073_3fd0,
+            0x0057_dd70,
+        ] {
+            e.register_double(at, |_, _| Ret::default());
+        }
+        e.register_double(0x0045_c670, |_, _| Ret {
+            eax: arena::object(7),
+            ..Ret::default()
+        });
+        // The near and field of view settings point at real floats (the world's data pages
+        // hold random words, which the setting getters would read as addresses).
+        e.mem.set_u32(0x0120_3144, arena::object(5));
+        e.mem.set_u32(0x0120_3150, arena::object(6));
+        e.mem.set_f32(arena::object(5), 0.1);
+        e.mem.set_f32(arena::object(6), 75.0);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_do_idle_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_eb50,
+        interface::lock_pick_menu::lock_pick_menu_do_idle(Ptr)
+    ))
+    .in_arena_and(
+        &[Arg::Object],
+        CALLEES,
+        &[
+            0x0078_e080,
+            0x0078_e0d0,
+            0x0079_08f0,
+            0x0079_0df0,
+            0x0079_0f40,
+            0x0079_1000,
+        ],
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        |e, state| {
+            // Each lock state in turn, without a lock target: the states' branches all run and
+            // the unlock's vcall (on a random owner) does not.
+            let base = arena::object(3);
+            e.mem
+                .set_u32(base + 0x28, if state <= 7 { state } else { 3 });
+            e.mem.set_u32(base + 0x6c, 0);
+            // The looping sound's static is set up already: its constructor and the CRT's
+            // exit-table registration (a pointer decoder over random TLS words) stay out.
+            let guard = e.mem.u32(0x011d_a2bc);
+            e.mem.set_u32(0x011d_a2bc, guard | 1);
+            // The looping sound holds no sound: the fade-out of the bending state does not
+            // follow a random handle.
+            e.mem.set_u32(0x011d_a2b0, 0xffff_ffff);
+            e.mem.set_u8(0x011d_a2b4, 0);
+            e.mem.set_u32(0x011d_a2b8, 0);
+            if state >= 8 {
+                // State 3 at the end of the turn, with the limit at or under the angle: the
+                // clamp pins the angle to the limit (equal) or leaves it above it. The
+                // translation goes on to the unlock branch on either; only a `limit > angle`
+                // return may skip it. The forced success takes the turn without input.
+                e.mem.set_u8(base + 0x98, 1);
+                e.mem.set_u8(base + 0x99, 0);
+                e.mem.set_u32(base + 0x80, 0);
+                let (angle, limit) = match state {
+                    8 => (1.0f32, 1.0f32),
+                    9 => (2.0f32, 1.0f32),
+                    _ => (1.0f32, 2.0f32),
+                };
+                e.mem.set_u32(base + 0x8c, angle.to_bits());
+                e.mem.set_u32(base + 0x90, limit.to_bits());
+                // The opening angle: 0, so the angle is past it and the unlock branch runs.
+                e.mem.set_u64(0x0106_6808, 0.0f64.to_bits());
+            }
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_render_diff() {
+    Diff::new(engine_core::entry!(
+        0x0078_e7c0,
+        interface::lock_pick_menu::fn_0078e7c0()
+    ))
+    // `00709ac0` (the camera scale) is done in place by the camera set-up; the texture
+    // pointer's reference count is added in place, so its import is a real double.
+    .in_arena_without_and(
+        &[],
+        CALLEES,
+        &[],
+        &[0x0070_9ac0, 0x00fd_f1c0],
+        &[0],
+        |e, _| {
+            e.register_double(0x00fd_f1c0, |e, words| {
+                let at = words[0];
+                let count = e.mem.u32(at);
+                e.mem.set_u32(at, count.wrapping_add(1));
+                Ret::default()
+            });
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_rotate_lockpick_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_08f0,
+        interface::lock_pick_menu::lock_pick_menu_rotate_lockpick(Ptr)
+    ))
+    .in_arena_and(
+        &[Arg::Object],
+        CALLEES,
+        &[0x0079_0df0],
+        &[0, 1],
+        |e, jip| {
+            // The gamepad's turn, so the dead zone's seam is reached.
+            e.register_double(0x004b_71d0, |_, _| Ret {
+                eax: 1,
+                ..Ret::default()
+            });
+            // JIP's D04 seam at 0x790966: with JIP installed and a handler answering the address
+            // of the dead zone's double (100.0), the axis is cleared by it; the exe's own double
+            // is a NaN, which clears nothing.
+            if jip == 1 {
+                e.set_jip_patches(engine_core::extend::jip_patches::INSTALLED);
+                e.on_site_for_test(0x0079_0966, |_, _| Some(arena::object(60)));
+                e.mem.set_u64(arena::object(60), 100.0f64.to_bits());
+                e.mem.set_u64(0x0107_18f0, f64::NAN.to_bits());
+            }
+        },
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_pick_menu_create_sweet_spot_diff() {
+    Diff::new(engine_core::entry!(
+        0x0079_1000,
+        interface::lock_pick_menu::lock_pick_menu_create_sweet_spot(Ptr)
+    ))
+    .in_arena(&[Arg::Object], CALLEES, &[])
+    .run()
+    .assert_same();
+}
+
+// ---- The debug console's print, redraw and visibility ----
+
+/// Shapes the console for the nested run of the now-native print (`0071d0a0`): the singleton at
+/// object 3, visible, with a one-line list, a font and history size that end its walks, and no
+/// loading menu. The font breaks the text into one line and the wrapped text is short.
+fn console_world(e: &mut Engine, _: u32) {
+    let this = arena::object(3);
+    e.mem.set_u32(0x011d_8ce8, this);
+    e.mem.set_u8(this + 0x38, 2);
+    e.mem.set_u32(this + 4 + 8, 1);
+    e.mem.set_i32(this + 0x24, 0);
+    e.mem.set_i32(0x011d_8d3c, 1);
+    e.mem.set_i32(0x011d_8cf4, 2);
+    e.mem.set_i32(0x011d_8d00, 2);
+    e.mem.set_u32(0x011d_a0c0, 0);
+    e.register_double(0x00a1_60c0, |_, _| Ret {
+        eax: 1,
+        ..Ret::default()
+    });
+    e.register_double(0x0040_48e0, |_, _| Ret {
+        eax: 8,
+        ..Ret::default()
+    });
+}
+
+#[test]
+fn menu_console_print_line_diff() {
+    Diff::new((
+        0x0071_d030,
+        interface::menu_console::print_line_entry as AbiFn,
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Word, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+        &[0],
+        console_world,
+    )
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_fn_0071d0a0_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d0a0,
+        interface::menu_console::fn_0071d0a0(Ptr<interface::menu_console::MenuConsole>, u32, u32)
+    ))
+    .in_arena_and(
+        &[Arg::Object, Arg::Word, Arg::Word],
+        CALLEES,
+        &[],
+        &[0, 1, 2, 3],
+        |e, v| {
+            console_world(e, 0);
+            let this = arena::object(3);
+            match v {
+                // The last line followed: the redraw runs after the line is added.
+                1 => e.mem.set_i32(this + 0x24, 1),
+                // The font breaks the text into no line: the early destructor.
+                2 => e.register_double(0x00a1_60c0, |_, _| Ret::default()),
+                // JIP's fixes' seam at 0x71D0D2 answering: both tests are skipped.
+                3 => {
+                    e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+                    e.on_site_for_test(0x0071_d0d2, |_, _| Some(1));
+                }
+                _ => {}
+            }
+        },
+    )
+    .max_cases(32)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_dump_textures_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d800,
+        interface::menu_console::menu_console_dump_textures(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0], |e, _| {
+        // The console the final message prints through, shaped like the print's own test.
+        console_world(e, 0);
+        // The allocation and the file are arena objects, so their virtual calls reach the
+        // vtables' stand-ins and the writes go to the stand-ins' log.
+        e.register_double(0x0040_1000, |_, _| Ret {
+            eax: arena::object(30),
+            ..Ret::default()
+        });
+        e.register_double(0x00b0_0260, |_, _| Ret {
+            eax: arena::object(31),
+            ..Ret::default()
+        });
+    })
+    // The texture list walks as the seeded stand-ins answer, until one says no next.
+    .max_calls(20_000)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_refresh_lines_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d410,
+        interface::menu_console::menu_console_refresh_lines(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2, 3], |e, v| {
+        // The last line, the visible lines and the strings list's count: small, so the redraw
+        // walks a few lines instead of the seeded count.
+        let this = arena::object(3);
+        e.mem.set_i32(this + 0x24, v as i32);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_toggle_visible_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d580,
+        interface::menu_console::menu_console_toggle_visible(
+            Ptr<interface::menu_console::MenuConsole>,
+        ) -> u8
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2], |e, v| {
+        // The visibility state, the last line and the strings list's count: small, so the
+        // redraw of a shown console walks a few lines.
+        let this = arena::object(3);
+        e.mem.set_u8(this + 0x38, v as u8);
+        e.mem.set_i32(this + 0x24, 0);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn menu_console_on_enter_menu_mode_diff() {
+    Diff::new(engine_core::entry!(
+        0x0071_d770,
+        interface::menu_console::menu_console_on_enter_menu_mode(
+            Ptr<interface::menu_console::MenuConsole>,
+        )
+    ))
+    .in_arena_and(&[Arg::Object], CALLEES, &[], &[0, 1, 2], |e, v| {
+        // The visibility state, the last line and the strings list's count: small, so the
+        // redraw walks a few lines.
+        let this = arena::object(3);
+        e.mem.set_u8(this + 0x38, v as u8);
+        e.mem.set_i32(this + 0x24, 0);
+        e.mem.set_u32(0x011d_8cfc + 4, 2);
+        e.mem.set_u32(this + 4 + 8, 3);
+    })
     .run()
     .assert_same();
 }

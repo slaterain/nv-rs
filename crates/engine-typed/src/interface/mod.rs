@@ -66,16 +66,23 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
 
+pub mod hotkeys_wheel;
 pub mod interface_cpp;
 pub mod interface_cpp_p2;
 pub mod interface_cpp_p3;
 pub mod interface_ranges;
 pub mod item_list_box;
+pub mod item_mod_menu;
+pub mod lock_pick_menu;
 pub mod map_menu;
 pub mod map_menu_p2;
 pub mod map_menu_p3;
+pub mod menu_console;
 pub mod menu_manager;
 pub mod menu_manager_p2;
+pub mod player_name_entry_menu;
+pub mod quantity_menu;
+pub mod repair_menu;
 pub mod repair_services_menu;
 pub mod roulette_menu;
 pub mod small_units;
@@ -98,6 +105,7 @@ pub static INTERFACE: Family = Family {
 /// The family's functions, by exe address: each file's list.
 fn funcs() -> Vec<(u32, AbiFn)> {
     let mut all = interface_cpp::funcs();
+    all.extend(hotkeys_wheel::funcs());
     all.extend(interface_cpp_p2::funcs());
     all.extend(interface_cpp_p3::funcs());
     all.extend(interface_ranges::funcs());
@@ -105,7 +113,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(roulette_menu::funcs());
     all.extend(menu_manager::funcs());
     all.extend(menu_manager_p2::funcs());
+    all.extend(player_name_entry_menu::funcs());
+    all.extend(quantity_menu::funcs());
+    all.extend(repair_menu::funcs());
     all.extend(item_list_box::funcs());
+    all.extend(item_mod_menu::funcs());
+    all.extend(lock_pick_menu::funcs());
+    all.extend(menu_console::funcs());
     all.extend(small_units::funcs());
     all.extend(stats_menu::funcs());
     all.extend(map_menu::funcs());

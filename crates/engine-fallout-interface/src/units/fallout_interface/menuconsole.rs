@@ -224,12 +224,12 @@ pub fn menu_console_instance(e: &mut Engine, create: u8) -> Ptr<MenuConsole> {
     }
     let memory = e.call(ALLOCATE, &args![0x914u32]).u32();
     let console = if memory != 0 {
-        fn_0071af10(e, Ptr::new(memory)).addr()
+        e.call(0x0071af10, &args![memory]).u32()
     } else {
         0
     };
     e.set_global(CONSOLE_INSTANCE, console);
-    menu_console_init(e, Ptr::new(console));
+    e.call(0x0071b0e0, &args![console]);
     Ptr::new(e.global::<u32>(CONSOLE_INSTANCE))
 }
 
@@ -384,7 +384,7 @@ pub fn fn_0071d0a0(e: &mut Engine, this: Ptr<MenuConsole>, format: u32, argument
             .into_ret()
             .i32();
         if e.get(this, MenuConsole::iLastString) == count {
-            menu_console_refresh_lines(e, this);
+            e.call(0x0071d410, &args![this]);
         }
         e.call(STRING_DESTRUCT, &args![text]);
     });
@@ -460,7 +460,7 @@ pub fn menu_console_toggle_visible(e: &mut Engine, this: Ptr<MenuConsole>) -> u8
     e.call(0x00ba_8b70, &args![]);
     let state = e.get(this, MenuConsole::cVisible);
     if state == 0 {
-        fn_0071d620(e, this, 1);
+        e.call(0x0071d620, &args![this, 1u32]);
         return 1;
     }
     if state == 1 {
@@ -470,15 +470,15 @@ pub fn menu_console_toggle_visible(e: &mut Engine, this: Ptr<MenuConsole>) -> u8
             if e.call(0x0071_4f70, &args![interface, 0u32]).u32() == 3 {
                 let interface = e.call(INTERFACE_GETTER, &args![]).u32();
                 if e.call(0x0071_4f70, &args![interface, 1u32]).u32() == 0 {
-                    fn_0071d620(e, this, 2);
+                    e.call(0x0071d620, &args![this, 2u32]);
                     return 0;
                 }
             }
-            fn_0071d620(e, this, 0);
+            e.call(0x0071d620, &args![this, 0u32]);
             return 0;
         }
     }
-    fn_0071d620(e, this, 0);
+    e.call(0x0071d620, &args![this, 0u32]);
     0
 }
 
@@ -507,17 +507,17 @@ pub fn fn_0071d620(e: &mut Engine, this: Ptr<MenuConsole>, state: i8) {
             )
             .into_ret()
             .i32();
-            fn_0071d380(e, this, count);
+            e.call(0x0071d380, &args![this, count]);
         } else {
             debug_text_print(e, EMPTY_STRING, x, y, 0);
         }
-        menu_console_refresh_lines(e, this);
+        e.call(0x0071d410, &args![this]);
     } else {
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
         let instance = e.call(DEBUG_TEXT_INSTANCE, &args![1u32]).u32();
         e.call(DEBUG_TEXT_DELETE_ALL, &args![instance]);
         let interface = e.call(INTERFACE_GETTER, &args![]).u32();
-        fn_0071d750(e, Ptr::new(interface));
+        e.call(0x0071d750, &args![interface]);
     }
 }
 
@@ -544,8 +544,8 @@ pub fn menu_console_on_enter_menu_mode(e: &mut Engine, this: Ptr<MenuConsole>) {
         )
         .into_ret()
         .i32();
-        fn_0071d380(e, this, count);
-        menu_console_refresh_lines(e, this);
+        e.call(0x0071d380, &args![this, count]);
+        e.call(0x0071d410, &args![this]);
         e.call(0x0070_3310, &args![0u32]);
     }
 }
@@ -1046,13 +1046,13 @@ fn idle_message(e: &mut Engine, this: Ptr<MenuConsole>, message: u32, ebp: u32) 
         }
         MESSAGE_SCROLL_BACK => {
             let lines = setting_int(e, CONSOLE_VISIBLE_LINES);
-            fn_0071d380(e, this, -lines + 1);
-            menu_console_refresh_lines(e, this);
+            e.call(0x0071d380, &args![this, -lines + 1]);
+            e.call(0x0071d410, &args![this]);
         }
         MESSAGE_SCROLL_FORWARD => {
             let lines = setting_int(e, CONSOLE_VISIBLE_LINES);
-            fn_0071d380(e, this, lines - 1);
-            menu_console_refresh_lines(e, this);
+            e.call(0x0071d380, &args![this, lines - 1]);
+            e.call(0x0071d410, &args![this]);
         }
         MESSAGE_HISTORY_OLDER => {
             let inputs = this.addr() + INPUTS_LIST;
@@ -1246,7 +1246,7 @@ fn idle_enter_line(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, length: i32
     )
     .into_ret()
     .i32();
-    fn_0071d380(e, this, count);
+    e.call(0x0071d380, &args![this, count]);
     menu_console_print_line(e, this, at(ebp, frame::LINE), &[]);
     let entered = at(ebp, frame::ENTERED_LINE);
     e.call(STRING_FROM_C_STRING, &args![entered, at(ebp, frame::LINE)]);
@@ -1302,7 +1302,7 @@ fn idle_run_command(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, interface:
     {
         e.call(0x0071_e070, &args![this.addr() + STRINGS_LIST]);
         e.set(this, MenuConsole::iLastString, 0);
-        menu_console_refresh_lines(e, this);
+        e.call(0x0071d410, &args![this]);
         return;
     }
     if e.call(STRING_MATCHES_A, &args![line, TAG_COMMAND]).i32() == 0 {
@@ -1434,12 +1434,12 @@ fn idle_run_command(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, interface:
     }
     if starts_with_b(e, ebp, NEW_FONTS_COMMAND, 9) {
         let fonts = e.call(FONT_ARRAY_GETTER, &args![]).u32();
-        fn_0071d010(e, Ptr::new(fonts), 1);
+        e.call(0x0071d010, &args![fonts, 1u32]);
         return;
     }
     if starts_with_b(e, ebp, OLD_FONTS_COMMAND, 9) {
         let fonts = e.call(FONT_ARRAY_GETTER, &args![]).u32();
-        fn_0071d010(e, Ptr::new(fonts), 0);
+        e.call(0x0071d010, &args![fonts, 0u32]);
         return;
     }
     if starts_with_b(e, ebp, ISO_COMMAND, 3) {
@@ -1463,7 +1463,7 @@ fn idle_run_command(e: &mut Engine, this: Ptr<MenuConsole>, ebp: u32, interface:
         return;
     }
     if starts_with_b(e, ebp, DUMP_TEXTURES_COMMAND, 0xd) {
-        menu_console_dump_textures(e, this);
+        e.call(0x0071_d800, &args![this]);
         return;
     }
     if starts_with_b(e, ebp, BAT_COMMAND, 3) {
