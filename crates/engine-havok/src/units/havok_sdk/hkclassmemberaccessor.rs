@@ -44,7 +44,7 @@ pub fn hk_class_member_accessor_construct(
     address: u32,
     member: Ptr,
 ) -> Ptr {
-    fn_00d87130(e, this, address, member);
+    e.call(0x00d8_7130, &args![this, address, member]);
     this
 }
 
@@ -60,7 +60,7 @@ pub fn hk_class_member_accessor_construct_ov2(
 ) -> Ptr {
     let address = e.mem.u32(source.addr());
     let class = e.mem.u32(source.addr() + 4);
-    fn_00d87150(e, this, address, Ptr::new(class), name);
+    e.call(0x00d8_7150, &args![this, address, class, name]);
     this
 }
 

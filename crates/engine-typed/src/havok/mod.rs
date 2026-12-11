@@ -114,6 +114,7 @@ pub mod keyframe;
 pub mod lifetime;
 pub mod maths;
 pub mod matrix_four;
+pub mod member_access;
 pub mod mopp;
 pub mod motion;
 pub mod objects;
@@ -502,6 +503,31 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_5a80, hkpworld_l::construct(Ptr,Ptr,u32)->Ptr),
         entry!(0x00c9_6a20, hkpworld_l::shift_broad_phase(Ptr,u32,u32,u32)),
         entry!(0x00c9_83b0, hkpworld_l::scalar_deleting_destructor(Ptr,u32)->Ptr),
+        entry!(0x00d8_7130, member_access::bind_member(Ptr, u32, Ptr)),
+        entry!(0x00d8_7150, member_access::bind_named_member(Ptr, u32, Ptr, u32)),
+        entry!(0x00d8_7180, member_access::construct(Ptr, u32, Ptr) -> Ptr),
+        entry!(0x00d8_71a0, member_access::construct_ov2(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d8_71e0, member_access::is_ok(Ptr, Ptr) -> u32),
+        entry!(0x00d8_7200, member_access::get_address(Ptr) -> u32),
+        entry!(0x00d8_7210, member_access::as_pointer(Ptr, i32) -> u32),
+        entry!(0x00d8_7220, member_access::as_cstring(Ptr, i32) -> u32),
+        entry!(0x00d8_7230, member_access::as_string_ptr(Ptr, i32) -> u32),
+        entry!(0x00d8_7250, member_access::element_stride_4_ov1(Ptr, i32) -> u32),
+        entry!(0x00d8_7260, member_access::element_stride_2_ov1(Ptr, i32) -> u32),
+        entry!(0x00d8_7270, member_access::element_stride_4_ov2(Ptr, i32) -> u32),
+        entry!(0x00d8_7280, member_access::element_stride_4_ov3(Ptr, i32) -> u32),
+        entry!(0x00d8_7290, member_access::element_stride_8_ov1(Ptr, i32) -> u32),
+        entry!(0x00d8_72a0, member_access::element_stride_8_ov2(Ptr, i32) -> u32),
+        entry!(0x00d8_72b0, member_access::element_stride_4_ov4(Ptr, i32) -> u32),
+        entry!(0x00d8_72c0, member_access::element_stride_2_ov2(Ptr, i32) -> u32),
+        entry!(0x00d8_72d0, member_access::element_stride_2_ov3(Ptr, i32) -> u32),
+        entry!(0x00d8_72e0, member_access::element_stride_1_ov1(Ptr, i32) -> u32),
+        entry!(0x00d8_72f0, member_access::element_stride_1_ov2(Ptr, i32) -> u32),
+        entry!(0x00d8_7340, member_access::as_simple_array(Ptr, i32) -> u32),
+        entry!(0x00d8_7350, member_access::as_homogeneous_array(Ptr, i32) -> u32),
+        entry!(0x00d8_7360, member_access::as_variant(Ptr, i32) -> u32),
+        entry!(0x00d8_73b0, member_access::bind_class(Ptr, u32, u32) -> Ptr),
+        entry!(0x00d8_73d0, member_access::copy_class(Ptr, Ptr) -> Ptr),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

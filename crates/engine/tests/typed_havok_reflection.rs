@@ -2,7 +2,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::havok::{reflection, HAVOK};
+use engine_typed::havok::{member_access, reflection, HAVOK};
 struct Scene {
     class: u32,
     parent: u32,
@@ -417,4 +417,423 @@ fn hk_class_get_signature() {
 #[test]
 fn initialize_class() {
     Diff::new(entry!(0x00d4_72a0, reflection::initialize_class(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,3,4])]).setup(|e,c|{let s=scene(e,c.word(0));vec![s.class,1,2,3,4,5,6,7,8,9,10,11,12,s.mode]}).run().assert_same();
+}
+
+#[test]
+fn member_bind_member() {
+    Diff::new(entry!(
+        0x00d8_7130,
+        member_access::bind_member(Ptr, u32, Ptr)
+    ))
+    .family(&HAVOK)
+    .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+    .setup(|e, c| {
+        let dest = e.mem.alloc(8);
+        let member = e.mem.alloc(24);
+        e.mem.set_u16(member + 0x12, 0x23);
+        vec![dest, c.word(0), member]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn member_bind_named_member() {
+    Diff::new(entry!(
+        0x00d8_7150,
+        member_access::bind_named_member(Ptr, u32, Ptr, u32)
+    ))
+    .family(&HAVOK)
+    .inputs(&[
+        Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+        Input::Of(&[0, 1, 2, 3, 4]),
+    ])
+    .setup(|e, c| {
+        let dest = e.mem.alloc(8);
+        let s = scene(e, c.word(1));
+        vec![dest, c.word(0), s.class, s.name]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn member_construct() {
+    Diff::new(entry!(0x00d8_7180, member_access::construct(Ptr, u32, Ptr) -> Ptr))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            let member = e.mem.alloc(24);
+            e.mem.set_u16(member + 0x12, 0x23);
+            vec![dest, c.word(0), member]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_construct_ov2() {
+    Diff::new(entry!(0x00d8_71a0, member_access::construct_ov2(Ptr, Ptr, u32) -> Ptr))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            let s = scene(e, c.word(1));
+            let src = e.mem.alloc(8);
+            e.mem.set_u32(src, c.word(0));
+            e.mem.set_u32(src + 4, s.class);
+            vec![dest, src, s.name]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_is_ok() {
+    Diff::new(entry!(0x00d8_71e0, member_access::is_ok(Ptr, Ptr) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, e.mem.alloc(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_get_address() {
+    Diff::new(entry!(0x00d8_7200, member_access::get_address(Ptr) -> u32))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_pointer() {
+    Diff::new(entry!(0x00d8_7210, member_access::as_pointer(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_cstring() {
+    Diff::new(entry!(0x00d8_7220, member_access::as_cstring(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_string_ptr() {
+    Diff::new(entry!(0x00d8_7230, member_access::as_string_ptr(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_4_ov1() {
+    Diff::new(entry!(0x00d8_7250, member_access::element_stride_4_ov1(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_2_ov1() {
+    Diff::new(entry!(0x00d8_7260, member_access::element_stride_2_ov1(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_4_ov2() {
+    Diff::new(entry!(0x00d8_7270, member_access::element_stride_4_ov2(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_4_ov3() {
+    Diff::new(entry!(0x00d8_7280, member_access::element_stride_4_ov3(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_8_ov1() {
+    Diff::new(entry!(0x00d8_7290, member_access::element_stride_8_ov1(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_8_ov2() {
+    Diff::new(entry!(0x00d8_72a0, member_access::element_stride_8_ov2(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_4_ov4() {
+    Diff::new(entry!(0x00d8_72b0, member_access::element_stride_4_ov4(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_2_ov2() {
+    Diff::new(entry!(0x00d8_72c0, member_access::element_stride_2_ov2(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_2_ov3() {
+    Diff::new(entry!(0x00d8_72d0, member_access::element_stride_2_ov3(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_1_ov1() {
+    Diff::new(entry!(0x00d8_72e0, member_access::element_stride_1_ov1(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_element_stride_1_ov2() {
+    Diff::new(entry!(0x00d8_72f0, member_access::element_stride_1_ov2(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_simple_array() {
+    Diff::new(entry!(0x00d8_7340, member_access::as_simple_array(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_homogeneous_array() {
+    Diff::new(entry!(0x00d8_7350, member_access::as_homogeneous_array(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_as_variant() {
+    Diff::new(entry!(0x00d8_7360, member_access::as_variant(Ptr, i32) -> u32))
+        .family(&HAVOK)
+        .inputs(&[
+            Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
+            Input::Of(&[0, 1, 7, u32::MAX, 0x8000_0001]),
+        ])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            e.mem.set_u32(dest, c.word(0));
+            vec![dest, c.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_bind_class() {
+    Diff::new(entry!(0x00d8_73b0, member_access::bind_class(Ptr, u32, u32) -> Ptr))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            vec![dest, c.word(0), 0x1234]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_copy_class() {
+    Diff::new(entry!(0x00d8_73d0, member_access::copy_class(Ptr, Ptr) -> Ptr))
+        .family(&HAVOK)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_fff0, u32::MAX])])
+        .setup(|e, c| {
+            let dest = e.mem.alloc(8);
+            let src = e.mem.alloc(8);
+            e.mem.set_u32(src, c.word(0));
+            e.mem.set_u32(src + 4, 0xabcd);
+            vec![dest, src]
+        })
+        .run()
+        .assert_same();
 }
