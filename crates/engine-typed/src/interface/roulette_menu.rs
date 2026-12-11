@@ -164,6 +164,9 @@ const CHIP_SETTING: u32 = 0x011d_3e08;
 const CHIPS_FORMAT: u32 = 0x0107_0e80;
 const NAME_FORMAT: u32 = 0x0101_2058;
 const PADDED_FORMAT: u32 = 0x0102_9ca8;
+/// The space text (`01020770`) the translation sets the bet tile's text to; not the
+/// interface's empty text (`01011584`).
+const SPACE_TEXT: u32 = 0x0102_0770;
 /// `Tile::SetString` (`00a01350`, `RET 0xc`), `sprintf_s` (`00406d00`) and the menu's trait
 /// (`011da870`).
 const TILE_SET_STRING: u32 = 0x00a0_1350;
@@ -3036,7 +3039,11 @@ pub fn roulette_menu_create(
         return 0;
     }
     let casino = e.global::<u32>(CASINO);
-    let item = e.call(0x0073_16d0, &args![casino]).u32();
+    let item = typed_call!(
+        super::FAMILY,
+        0x0073_16d0,
+        super::interface_ranges::fn_007316d0(e, Ptr::new(casino))
+    );
     let player = e.global::<u32>(PLAYER);
     if e.call(GET_ITEM_COUNT_IN_CONTAINER, &args![player, item])
         .i32()
@@ -3075,7 +3082,11 @@ pub fn roulette_menu_create(
     e.mem.set_u32(me.wrapping_add(MAX_BET), maximum as u32);
     e.mem.set_u32(me.wrapping_add(CURRENT_BET), minimum as u32);
     let casino = e.global::<u32>(CASINO);
-    let item = e.call(0x0073_16d0, &args![casino]).u32();
+    let item = typed_call!(
+        super::FAMILY,
+        0x0073_16d0,
+        super::interface_ranges::fn_007316d0(e, Ptr::new(casino))
+    );
     let player = e.global::<u32>(PLAYER);
     let chips = e
         .call(GET_ITEM_COUNT_IN_CONTAINER, &args![player, item])
@@ -3167,10 +3178,7 @@ pub fn roulette_menu_create(
         e.call(TILE_SET_STRING, &args![target, 0xfc4u32, text, 1u32]);
     }
     let target = e.mem.u32(roulette_menu(e).wrapping_add(0x50));
-    e.call(
-        TILE_SET_STRING,
-        &args![target, 0xfc4u32, in_place::EMPTY_TEXT, 1u32],
-    );
+    e.call(TILE_SET_STRING, &args![target, 0xfc4u32, SPACE_TEXT, 1u32]);
     let target = e.mem.u32(roulette_menu(e).wrapping_add(0x50));
     e.call(TILE_SET_INT, &args![target, 0xfa3u32, 1u32]);
     for index in [5u32, 4, 7] {

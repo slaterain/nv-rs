@@ -241,7 +241,8 @@ fn services_node_item(e: &mut Engine, node: u32) -> u32 {
 /// `Play(0)`, the handle destroyed).
 fn services_play_sound(e: &mut Engine, name: u32) {
     e.with_stack(0xc, |e, handle| {
-        let audio = in_place::AUDIO_INSTANCE;
+        // `00453a70`: the audio instance, the word at `011f6d98`.
+        let audio = e.mem.u32(in_place::AUDIO_INSTANCE);
         let found = e
             .call(
                 AUDIO_GET_SOUND_HANDLE_BY_NAME,
