@@ -8,7 +8,7 @@ use crate::prelude::*;
 // Translation incomplete: 0057eba0 - the exception-unwinding frame (FS:[0]) and the security-cookie bookkeeping are not translated.
 /// Constructor of the form `CreateFormOfType` (`00465110`) makes for form type 0x4e (0x194 bytes); `ECX` is the object.
 /// The engine map names it `TESWaterForm::TESWaterForm` (Xbox PDB); the RTTI name of the vtable it stores at `+0` (`0x0103_140c`) is `TESWaterForm`, which agrees.
-/// It runs the base and component constructors by address, stores the vtable pointers and sets the fields to their start values. It copies the floats at `01016248` (three times) and `010162c0` into `+0x168..+0x174`.
+/// It runs the base and component constructors by address, stores the vtable pointers and sets the fields to their start values. It moves the floats at `01016248` (three times) and `010162c0` into `+0x168..+0x174` through `FLD`/`FSTP`, which quiets a signalling NaN.
 /// The exception-unwinding frame is not translated.
 pub fn fn_0057eba0(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
@@ -42,14 +42,10 @@ pub fn fn_0057eba0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(base + 0x15c, 0x9);
     e.mem.set_u32(base + 0x160, 0x9);
     e.mem.set_u32(base + 0x164, 0x4);
-    let f1 = e.global::<f32>(0x0101_6248);
-    e.mem.set_f32(base + 0x168, f1);
-    let f2 = e.global::<f32>(0x0101_62c0);
-    e.mem.set_f32(base + 0x16c, f2);
-    let f3 = e.global::<f32>(0x0101_6248);
-    e.mem.set_f32(base + 0x170, f3);
-    let f4 = e.global::<f32>(0x0101_6248);
-    e.mem.set_f32(base + 0x174, f4);
+    copy_float(e, 0x0101_6248, base + 0x168);
+    copy_float(e, 0x0101_62c0, base + 0x16c);
+    copy_float(e, 0x0101_6248, base + 0x170);
+    copy_float(e, 0x0101_6248, base + 0x174);
     e.mem.set_u32(base + 0x178, 0x0);
     e.mem.set_u8(base + 0x2c, 0x1);
     e.mem.set_u8(base + 0x190, 0x0);
@@ -272,7 +268,7 @@ pub fn fn_0057ef10(e: &mut Engine, this: Ptr<TESWaterForm>) {
         STRING_SET,
         &args![this.byte_add(WATER_MATERIAL_ID), 0u32, 0u32],
     );
-    let data = fn_0057eef0(e, this);
+    let data = e.call(0x0057_eef0, &args![this]).u32();
     e.call(0x0057_e9c0, &args![data]);
     for i in 0..3 {
         e.mem
@@ -430,7 +426,7 @@ pub fn teswaterform_load(e: &mut Engine, this: Ptr<TESWaterForm>, file: Ptr) -> 
             }
             SIG_XNAM => {
                 let word = chunk_word(e, file);
-                fn_0057f890(e, this, word);
+                e.call(0x0057_f890, &args![this, word]);
             }
             _ => {}
         }
@@ -591,27 +587,27 @@ pub fn teswaterform_get_placeable_lod_water(e: &mut Engine, this: Ptr<TESWaterFo
         let p = lod_water(e, this);
         e.call(0x0048_4490, &args![p]);
         let p = lod_water(e, this);
-        fn_005805a0(e, p, 1);
+        e.call(0x0058_05a0, &args![p, 1u8]);
         let p = lod_water(e, this);
         e.call(0x004f_c360, &args![p, true]);
         let p = lod_water(e, this);
         e.call(0x004f_c3e0, &args![p, false]);
         let p = lod_water(e, this);
-        fn_00580540(e, p, 0);
+        e.call(0x0058_0540, &args![p, 0u8]);
         let p = lod_water(e, this);
         e.call(0x004f_c380, &args![p, false]);
         let p = lod_water(e, this);
         e.call(0x004f_c3a0, &args![p, true]);
         let p = lod_water(e, this);
-        fn_005802d0(e, p, 1);
+        e.call(0x0058_02d0, &args![p, 1u8]);
         let p = lod_water(e, this);
-        fn_005802f0(e, p, 0);
+        e.call(0x0058_02f0, &args![p, 0u8]);
         let p = lod_water(e, this);
         e.call(0x004f_c3c0, &args![p, true]);
         let p = lod_water(e, this);
-        fn_00580560(e, p, 0);
+        e.call(0x0058_0560, &args![p, 0u8]);
         let p = lod_water(e, this);
-        fn_00580580(e, p, 0);
+        e.call(0x0058_0580, &args![p, 0u8]);
         e.with_stack(0x104, |e, name| {
             e.call(
                 0x0040_6d00,
@@ -758,7 +754,7 @@ pub fn teswaterform_save(e: &mut Engine, this: Ptr<TESWaterForm>) {
         .call(STRING_LENGTH, &args![base + WATER_MATERIAL_ID])
         .u32()
         .wrapping_add(1);
-    let text = fn_0057fda0(e, this);
+    let text = e.call(0x0057_fda0, &args![this]).u32();
     e.call(ADD_CHUNK_ARRAY, &args![SIG_MNAM, text, length]);
     let sound = e.get(this, TESWaterForm::pWaterSound);
     if sound != 0 {
@@ -772,11 +768,11 @@ pub fn teswaterform_save(e: &mut Engine, this: Ptr<TESWaterForm>) {
     }
     e.call(SAVE_DATA, &args![this]);
     if e.call(SAVE_SWAPS_ENDIAN, &args![]).bool() {
-        fn_0057f3a0(e, Ptr::new(base + WATER_DATA));
+        e.call(0x0057_f3a0, &args![base + WATER_DATA]);
     }
     e.call(ADD_CHUNK_DATA, &args![SIG_DNAM, base + WATER_DATA, 0xc4u32]);
     if e.call(SAVE_SWAPS_ENDIAN, &args![]).bool() {
-        fn_0057f3a0(e, Ptr::new(base + WATER_DATA));
+        e.call(0x0057_f3a0, &args![base + WATER_DATA]);
     }
     e.with_stack(0xc, |e, ids| {
         for i in 0..3 {
@@ -829,13 +825,13 @@ pub fn fn_0057fde0(e: &mut Engine, this: Ptr<TESWaterForm>, source: u32) {
     e.set(this, TESWaterForm::cFlags, flags);
     let alpha = e.get(other_form, TESWaterForm::cAlpha);
     e.set(this, TESWaterForm::cAlpha, alpha);
-    let from = fn_0057eef0(e, other_form);
-    let to = fn_0057eef0(e, this);
+    let from = e.call(0x0057_eef0, &args![other_form]).u32();
+    let to = e.call(0x0057_eef0, &args![this]).u32();
     e.call(MEMCPY, &args![to, from, 0xc4u32]);
     let word = e.call(SNAM_GET, &args![other]).u32();
     e.call(SNAM_STORE, &args![this, word]);
-    let spell = fn_0057fed0(e, other_form);
-    fn_0057f890(e, this, spell);
+    let spell = e.call(0x0057_fed0, &args![other_form]).u32();
+    e.call(0x0057_f890, &args![this, spell]);
     e.call(
         MEMCPY,
         &args![
@@ -849,8 +845,8 @@ pub fn fn_0057fde0(e: &mut Engine, this: Ptr<TESWaterForm>, source: u32) {
         8,
         &args![other + WATER_NOISE_TEXTURE],
     );
-    let text = fn_0057fda0(e, other_form);
-    fn_0057fef0(e, this, text);
+    let text = e.call(0x0057_fda0, &args![other_form]).u32();
+    e.call(0x0057_fef0, &args![this, text]);
 }
 
 // Translated from 0057fed0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -898,8 +894,8 @@ pub fn fn_0057ff10(e: &mut Engine, this: Ptr<TESWaterForm>, other: u32) -> bool 
     if e.get(this, TESWaterForm::cAlpha) != e.get(other_form, TESWaterForm::cAlpha) {
         return true;
     }
-    let theirs = fn_0057eef0(e, other_form);
-    let own = fn_0057eef0(e, this);
+    let theirs = e.call(0x0057_eef0, &args![other_form]).u32();
+    let own = e.call(0x0057_eef0, &args![this]).u32();
     if e.call(MEMCMP, &args![own, theirs, 0xc4u32]).u32() != 0 {
         return true;
     }
@@ -916,10 +912,12 @@ pub fn fn_0057ff10(e: &mut Engine, this: Ptr<TESWaterForm>, other: u32) -> bool 
     if own != e.call(SNAM_GET, &args![form]).u32() {
         return true;
     }
-    if fn_0057fda0(e, this) != fn_0057fda0(e, other_form) {
+    let own = e.call(0x0057_fda0, &args![this]).u32();
+    if own != e.call(0x0057_fda0, &args![other_form]).u32() {
         return true;
     }
-    if fn_0057fed0(e, this) != fn_0057fed0(e, other_form) {
+    let own = e.call(0x0057_fed0, &args![this]).u32();
+    if own != e.call(0x0057_fed0, &args![other_form]).u32() {
         return true;
     }
     e.call(
@@ -977,13 +975,13 @@ pub fn teswaterform_get_placeable_auto_water(e: &mut Engine, this: Ptr<TESWaterF
         let p = e.mem.u32(slot);
         e.call(0x004f_c450, &args![p, 1u32]);
         let p = e.mem.u32(slot);
-        fn_00580310(e, Ptr::new(p), 1);
+        e.call(0x0058_0310, &args![p, 1u8]);
         let p = e.mem.u32(slot);
         e.call(0x004f_c3a0, &args![p, 1u32]);
         let p = e.mem.u32(slot);
-        fn_005802d0(e, Ptr::new(p), 1);
+        e.call(0x0058_02d0, &args![p, 1u8]);
         let p = e.mem.u32(slot);
-        fn_005802f0(e, Ptr::new(p), 1);
+        e.call(0x0058_02f0, &args![p, 1u8]);
         // The 0x10C-byte local at EBP-0x11C, of which 0x104 are passed on.
         e.with_stack(0x10c, |e, name| {
             e.call(
@@ -1188,6 +1186,37 @@ mod b020_tests {
     }
 
     #[test]
+    fn b020_0057eba0_moves_the_float_defaults_through_x87() {
+        let mut e = Engine::new();
+        nop(
+            &mut e,
+            &[
+                0x0048_3370,
+                0x0040_2d00,
+                0x0047_fdc0,
+                0x0063_3c90,
+                0x0041_4430,
+                0x0048_e270,
+                0x0040_37b0,
+                0x0057_e9a0,
+                0x004f_15a0,
+                0x0057_ef10,
+            ],
+        );
+        e.mem.map(0x0101_6248, 4);
+        e.mem.map(0x0101_62c0, 4);
+        e.mem.set_u32(0x0101_6248, 0x7f80_0001);
+        e.mem.set_u32(0x0101_62c0, 0x3f80_0000);
+        let this = e.new_object::<TESWaterForm>();
+        let base = this.addr();
+        e.call(0x0057_eba0, &args![this]);
+        assert_eq!(e.mem.u32(base + 0x168), 0x7fc0_0001);
+        assert_eq!(e.mem.u32(base + 0x16c), 0x3f80_0000);
+        assert_eq!(e.mem.u32(base + 0x170), 0x7fc0_0001);
+        assert_eq!(e.mem.u32(base + 0x174), 0x7fc0_0001);
+    }
+
+    #[test]
     fn b020_0057e9a0_sets_the_defaults_and_returns_this() {
         let mut e = Engine::new();
         nop(&mut e, &[0x0057_e9c0]);
@@ -1221,6 +1250,7 @@ mod b020_tests {
             calls(&mut e, 0x0057_ef10),
             vec![
                 (STRING_SET, vec![base + 0x74, 0, 0]),
+                (0x0057_eef0, vec![base]),
                 (0x0057_e9c0, vec![base + 0x84]),
             ]
         );
@@ -1623,16 +1653,22 @@ mod b020_tests {
                 (0x0040_1000, vec![0x50]),
                 (0x004f_c1b0, vec![p]),
                 (0x0048_4490, vec![p]),
+                (0x0058_05a0, vec![p, 1]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x0800_0000, 1]),
                 (0x004f_c360, vec![p, 1]),
                 (0x004f_c3e0, vec![p, 0]),
+                (0x0058_0540, vec![p, 0]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x2, 0]),
                 (0x004f_c380, vec![p, 0]),
                 (0x004f_c3a0, vec![p, 1]),
+                (0x0058_02d0, vec![p, 1]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x10, 1]),
+                (0x0058_02f0, vec![p, 0]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x20, 0]),
                 (0x004f_c3c0, vec![p, 1]),
+                (0x0058_0560, vec![p, 0]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x80, 0]),
+                (0x0058_0580, vec![p, 0]),
                 (PLACEABLE_SET_FLAG, vec![p, 0x100, 0]),
                 (0x0040_6d00, vec![name, 0x104, PLACEABLE_LOD_WATER_NAME]),
                 (0x0000_1134, vec![p, name]),
