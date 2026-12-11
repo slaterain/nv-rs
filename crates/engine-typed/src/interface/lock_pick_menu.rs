@@ -969,7 +969,7 @@ pub fn lock_pick_menu_create(e: &mut Engine, target: u32, level: u32, flag: u32)
         }
     }
     let menu: u32 = e.global(LOCK_PICK_MENU_ME);
-    if menu != 0 && leaf::word_at_4(e, menu) != 0 {
+    if menu != 0 && e.mem.u32(menu.wrapping_add(4)) != 0 {
         let menu: u32 = e.global(LOCK_PICK_MENU_ME);
         if menu != 0 {
             e.vcall(menu, 0, &args![1u32]);
@@ -1007,7 +1007,7 @@ fn create_contents(e: &mut Engine, root: u32, target: u32, level: u32, flag: u32
     e.mem.set_u32(menu + LOCK_LEVEL, level);
     let trait_id = e.call(TILE_TEXT_TO_TRAIT, &args![TRAIT_NAME_74438]).u32();
     let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
-    let tile = leaf::word_at_4(e, menu);
+    let tile = e.mem.u32(menu.wrapping_add(4));
     e.call(TILE_SET_VALUE, &args![tile, trait_id, flag & 0xff]);
     e.with_stack(0x40, |e, text| {
         let menu = e.global::<u32>(LOCK_PICK_MENU_ME);
@@ -1131,7 +1131,10 @@ pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
     }
     e.with_stack(0xc, |e, point| {
         let depth = x87_quiet_bits(e.global::<u32>(PICK_DEPTH));
-        let made = leaf::point3_new(e, point, 0u32, 0u32, depth);
+        let made = point.addr();
+        e.mem.set_u32(made, x87_quiet_bits(0));
+        e.mem.set_u32(made.wrapping_add(4), x87_quiet_bits(0));
+        e.mem.set_u32(made.wrapping_add(8), x87_quiet_bits(depth));
         for word in 0..3 {
             let value = e.mem.u32(made + 4 * word);
             e.mem.set_u32(base + PICK_TRANSLATE + 4 * word, value);
@@ -1153,8 +1156,6 @@ pub fn lock_pick_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
     e.with_stack(0x24, |e, tilt| {
         e.with_stack(0x24, |e, turn| {
             e.with_stack(0x24, |e, product| {
-                let _ = leaf::same_word(e, tilt);
-                let _ = leaf::same_word(e, turn);
                 let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
                 e.call(MATRIX_MAKE_X_ROTATION, &args![tilt, angle]);
                 let angle = x87_quiet_bits(e.global::<u32>(LOCK_TILT));
@@ -1371,14 +1372,20 @@ pub fn lock_pick_menu_create_3d_camera(e: &mut Engine, _this: Ptr) -> u32 {
     e.with_stack(0xc, |e, up| {
         e.with_stack(0xc, |e, point| {
             // `00416870` (in place): the two points' three stores.
-            leaf::point3_new(e, up, 0.0f32.to_bits(), 0.0f32.to_bits(), 1.0f32.to_bits());
-            leaf::point3_new(
-                e,
-                point,
-                0.0f32.to_bits(),
-                0.0f32.to_bits(),
-                1.0f32.to_bits(),
-            );
+            for (at, value) in [
+                (up.addr(), 0),
+                (up.addr().wrapping_add(4), 0),
+                (up.addr().wrapping_add(8), 1.0f32.to_bits()),
+            ] {
+                e.mem.set_u32(at, x87_quiet_bits(value));
+            }
+            for (at, value) in [
+                (point.addr(), 0),
+                (point.addr().wrapping_add(4), 0),
+                (point.addr().wrapping_add(8), 1.0f32.to_bits()),
+            ] {
+                e.mem.set_u32(at, x87_quiet_bits(value));
+            }
             e.call(CAMERA_LOOK_AT, &args![camera, point, up]);
         });
     });
@@ -1502,7 +1509,7 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
                 let steps = steps.addr();
                 let (difference, scaled, sum) = (steps, steps + 0x10, steps + 0x20);
                 for ring in 0..6u32 {
-                    let menu_tile = leaf::word_at_4(e, base);
+                    let menu_tile = e.mem.u32(base.wrapping_add(4));
                     let menu = e.call(TILE_MENU_3C, &args![menu_tile]).u32();
                     let spot = tile_at(e, base, 14);
                     let made = e
@@ -1518,8 +1525,11 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
                     );
                     let width = x87_store32(x87_add(offset, offset));
                     set_float(e, made, 0xfb1, x87_quiet_bits(width));
-                    e.call(TILE_SET_VALUE, &args![made, 0xfa1u32, start_value as u32]);
-                    e.call(TILE_SET_VALUE, &args![made, 0xfadu32, depth as u32]);
+                    e.call(
+                        TILE_SET_VALUE,
+                        &args![made, 0xfa1u32, super::bits(start_value)],
+                    );
+                    e.call(TILE_SET_VALUE, &args![made, 0xfadu32, super::bits(depth)]);
                     let factor: f64 = e.global(SPOT_COLOR_SCALE);
                     for (word, trait_id) in [0xfb2u32, 0xfb3, 0xfb4].into_iter().enumerate() {
                         let value = x87_store32(x87_mul(
@@ -1555,11 +1565,11 @@ pub fn lock_pick_menu_create_sweet_spot(e: &mut Engine, this: Ptr) {
 /// when there is none), renders it into the texture, and clears the culling target, the local
 /// pointer and the culling process.
 pub fn fn_0078e7c0(e: &mut Engine) {
-    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, fn_0078e7c0_in);
+    engine_core::native_draw::pass(e, engine_core::native_draw::Pass::Menu, render_menu_3d);
 }
 
 /// [`fn_0078e7c0`]'s draw.
-fn fn_0078e7c0_in(e: &mut Engine) {
+fn render_menu_3d(e: &mut Engine) {
     if lock_model(e) == 0 {
         return;
     }
@@ -2285,7 +2295,7 @@ fn open_lock(e: &mut Engine, base: u32) {
                 let amount_at = setting_float(e, KARMA_SETTING);
                 let amount = ftol(e, x87_load32(e.mem.u32(amount_at)));
                 let player = e.global::<u32>(PLAYER);
-                e.call(REWARD_KARMA, &args![player, amount as u32]);
+                e.call(REWARD_KARMA, &args![player, super::bits(amount)]);
             }
         }
     }

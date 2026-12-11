@@ -130,28 +130,28 @@ const EXTRA_DUPLICATE_FOR_CONTAINER: u32 = 0x0041_2380;
 const EXTRA_SET_COUNT: u32 = 0x0041_9ad0;
 const EXTRA_SET_HEALTH: u32 = 0x0041_9970;
 const EXTRA_GET_COUNT: u32 = 0x0041_8770;
-const EXTRA_00419F80: u32 = 0x0041_9f80;
+const EXTRA_SET_SCRIPT_LOCALS: u32 = 0x0041_9f80;
 const EXTRA_COMPARE_FOR_CONTAINER: u32 = 0x0041_26c0;
-const ITEM_0063F7B0: u32 = 0x0063_f7b0;
-const LIST_APPEND_005AE3D0: u32 = 0x005a_e3d0;
-const LIST_REMOVE_00905330: u32 = 0x0090_5330;
+const LIST_REMOVE_FIRST: u32 = 0x0063_f7b0;
+const LIST_APPEND: u32 = 0x005a_e3d0;
+const LIST_REMOVE: u32 = 0x0090_5330;
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
-const RTTI_01183108: u32 = 0x0118_3108;
-const RTTI_01183998: u32 = 0x0118_3998;
+const TYPE_BOUND_OBJECT: u32 = 0x0118_3108;
+const TYPE_TES_OBJECT_WEAP: u32 = 0x0118_3998;
 const FTOL2: u32 = 0x00ec_62c0;
 const FORMAT: u32 = 0x0040_6d00;
 const COPY: u32 = 0x0040_6d30;
 const CALC_WEAPON_DAMAGE_FOR_DISPLAY: u32 = 0x0064_50f0;
-const ROUND_004BD510: u32 = 0x004b_d510;
-const ARMOR_004BE060: u32 = 0x004b_e060;
+const ROUND_FLOAT: u32 = 0x004b_d510;
+const ARMOR_RATING: u32 = 0x004b_e060;
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const PIPBOY_MOVE_KNOB: u32 = 0x007f_8610;
 const KNOB_INDEX: u32 = 0x011d_a7d8;
 const MISC_STAT_INCREMENT: u32 = 0x004d_5c60;
 const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const GET_REPAIR_ITEM_GROUP: u32 = 0x004d_4bd0;
-const STRINGS_00408B20: u32 = 0x0040_8b20;
-const ROUND_00476B20: u32 = 0x0047_6b20;
+const COMPARE_STRINGS: u32 = 0x0040_8b20;
+const ROUND_NEAREST: u32 = 0x0047_6b20;
 const EXTRA_HAS_WEAPON_MODS: u32 = 0x0041_8ba0;
 const GET_FULL_NAME: u32 = 0x004b_e2d0;
 const LIST_BOX_ADD_ITEM: u32 = 0x0071_a320;
@@ -164,11 +164,11 @@ const ITEM_CHANGE_CONSTRUCT: u32 = 0x004b_c550;
 const TILE_GET_CHILD_BY_NAME: u32 = 0x00a0_3da0;
 const ENGLISH_TEXT: u32 = 0x0101_8348;
 const HEADLINE_TITLE_TEXT: u32 = 0x0107_5d48;
-const SETTING_011C3CB4: u32 = 0x011c_3cb4;
-const SETTING_011D4378: u32 = 0x011d_4378;
-const SETTING_011D4030: u32 = 0x011d_4030;
-const SETTING_011D4DA4: u32 = 0x011d_4da4;
-const SETTING_011D29F4: u32 = 0x011d_29f4;
+const LANGUAGE_SETTING: u32 = 0x011c_3cb4;
+const HEADLINE_SETTING: u32 = 0x011d_4378;
+const CONDITION_TITLE_SETTING: u32 = 0x011d_4030;
+const VALUE_TITLE_SETTING: u32 = 0x011d_4da4;
+const VALUE_CAPTION_SETTING: u32 = 0x011d_29f4;
 const FLOAT_MAX: u32 = 0x0040_4010;
 const APPEND: u32 = 0x0040_6d50;
 /// Formats and texts.
@@ -185,17 +185,17 @@ const FIFTY_FLOAT: u32 = 0x0101_b268;
 const SEVENTY_FIVE_FLOAT: u32 = 0x0102_f0f8;
 const HALF_ALPHA_FLOAT: u32 = 0x0101_e704;
 /// The menu settings the entered line reads.
-const SETTING_011D2C7C: u32 = 0x011d_2c7c;
-const SETTING_011D396C: u32 = 0x011d_396c;
-const SETTING_011D20C4: u32 = 0x011d_20c4;
-const SETTING_011D3DCC: u32 = 0x011d_3dcc;
-const SETTING_011D1F2C: u32 = 0x011d_1f2c;
-const SETTING_011D270C: u32 = 0x011d_270c;
-const SETTING_011D4EE8: u32 = 0x011d_4ee8;
-const SETTING_011D018C: u32 = 0x011d_018c;
-const SETTING_011D2B20: u32 = 0x011d_2b20;
-const SETTING_011DB2F0: u32 = 0x011d_b2f0;
-const SETTING_011DB358: u32 = 0x011d_b358;
+const WEAPON_DAMAGE_TITLE: u32 = 0x011d_2c7c;
+const DAMAGE_RATING_TITLE: u32 = 0x011d_396c;
+const ARMOR_RATING_TITLE: u32 = 0x011d_20c4;
+const ITEM_GOOD_SHAPE_TEXT: u32 = 0x011d_3dcc;
+const ITEM_BAD_SHAPE_TEXT: u32 = 0x011d_1f2c;
+const CANNOT_REPAIR_ITSELF_TEXT: u32 = 0x011d_270c;
+const REPAIR_COST_TOO_HIGH_FORMAT: u32 = 0x011d_4ee8;
+const REPAIR_CONDITION_LIMIT: u32 = 0x011d_018c;
+const REPAIR_COST_FORMAT: u32 = 0x011d_2b20;
+const KNOB_STEP_SETTING: u32 = 0x011d_b2f0;
+const KNOB_SPEED_SETTING: u32 = 0x011d_b358;
 
 fn me(e: &Engine) -> u32 {
     e.global::<u32>(REPAIR_MENU)
@@ -685,7 +685,7 @@ pub fn repair_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
         0x007b_5d80,
         repair_menu_repair_item(e, this, item)
     );
-    let form = leaf::word_at_8(e, item);
+    let form = e.mem.u32(item.wrapping_add(8));
     let player = e.global::<u32>(PLAYER);
     e.vcall(
         player,
@@ -820,11 +820,11 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
         None => repaired_fraction(e, item, 0),
     };
     let broken = broken_item(e);
-    let form = leaf::word_at_8(e, broken);
+    let form = e.mem.u32(broken.wrapping_add(8));
     let weapon = e
         .call(
             RT_DYNAMIC_CAST,
-            &args![form, 0u32, RTTI_01183108, RTTI_01183998, 0u32],
+            &args![form, 0u32, TYPE_BOUND_OBJECT, TYPE_TES_OBJECT_WEAP, 0u32],
         )
         .u32();
     if weapon != 0 {
@@ -836,12 +836,12 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
         fraction = x87_store32(x87_mul(f64::from(health), x87_m32(fraction)));
     } else {
         let broken = broken_item(e);
-        let form = leaf::word_at_8(e, broken);
+        let form = e.mem.u32(broken.wrapping_add(8));
         let health = e.call(HEALTH_FORM_GET_FORM_HEALTH, &args![form]).u32();
         fraction = x87_store32(x87_mul(f64::from(health), x87_m32(fraction)));
     }
     let broken = broken_item(e);
-    let form = leaf::word_at_8(e, broken);
+    let form = e.mem.u32(broken.wrapping_add(8));
     let player = e.global::<u32>(PLAYER);
     let changes = e.call(GET_INVENTORY_CHANGES, &args![player]).u32();
     let entry = e
@@ -867,7 +867,7 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
         e.call(MISC_STAT_INCREMENT, &args![0x22u32]);
         let broken = broken_item(e);
         let lists = e.mem.u32(broken);
-        e.call(ITEM_0063F7B0, &args![lists]);
+        e.call(LIST_REMOVE_FIRST, &args![lists]);
         if count > 1 {
             e.call(EXTRA_SET_COUNT, &args![old, count - 1]);
         }
@@ -888,36 +888,36 @@ pub fn repair_menu_repair_item(e: &mut Engine, _this: Ptr, item: u32) {
                     let other_count = low_word_signed(e.call(EXTRA_GET_COUNT, &args![other]).u32());
                     let other = e.mem.u32(node);
                     e.call(EXTRA_SET_COUNT, &args![other, other_count + 1]);
-                    let slot = leaf::same_word(e, node);
+                    let slot = node;
                     let broken = broken_item(e);
                     let lists = e.mem.u32(broken);
-                    e.call(LIST_APPEND_005AE3D0, &args![lists, slot]);
+                    e.call(LIST_APPEND, &args![lists, slot]);
                     stacked = true;
                 }
             }
-            node = leaf::word_at_4(e, node);
+            node = e.mem.u32(node.wrapping_add(4));
         }
         if !stacked {
             if count > 1 {
                 let lists = e.mem.u32(entry);
-                e.call(LIST_APPEND_005AE3D0, &args![lists, new_slot]);
+                e.call(LIST_APPEND, &args![lists, new_slot]);
                 let broken = broken_item(e);
                 let lists = e.mem.u32(broken);
-                e.call(LIST_APPEND_005AE3D0, &args![lists, new_slot]);
+                e.call(LIST_APPEND, &args![lists, new_slot]);
             } else {
                 let old = e.mem.u32(old_slot);
                 e.call(EXTRA_SET_HEALTH, &args![old, x87_quiet_bits(fraction)]);
                 let broken = broken_item(e);
                 let lists = e.mem.u32(broken);
-                e.call(LIST_APPEND_005AE3D0, &args![lists, old_slot]);
+                e.call(LIST_APPEND, &args![lists, old_slot]);
             }
         } else if count == 1 {
             let lists = e.mem.u32(entry);
-            e.call(LIST_REMOVE_00905330, &args![lists, old_slot]);
+            e.call(LIST_REMOVE, &args![lists, old_slot]);
         }
         if stacked || count == 1 {
             let list = e.mem.u32(new_slot);
-            e.call(EXTRA_00419F80, &args![list, 0u32]);
+            e.call(EXTRA_SET_SCRIPT_LOCALS, &args![list, 0u32]);
             let list = e.mem.u32(new_slot);
             if list != 0 {
                 e.vcall(list, 0, &args![1u32]);
@@ -953,13 +953,13 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     };
     if e.global::<i32>(KNOB_INDEX) != index {
         let step = if e.global::<i32>(KNOB_INDEX) < index {
-            let value = setting_value(e, SETTING_011DB2F0);
+            let value = setting_value(e, KNOB_STEP_SETTING);
             x87_quiet_bits(e.mem.u32(value))
         } else {
-            let value = setting_value(e, SETTING_011DB2F0);
+            let value = setting_value(e, KNOB_STEP_SETTING);
             x87_store32(-x87_load32(e.mem.u32(value)))
         };
-        let value = setting_value(e, SETTING_011DB358);
+        let value = setting_value(e, KNOB_SPEED_SETTING);
         let speed = x87_quiet_bits(e.mem.u32(value));
         let interface = in_place::manager(e);
         let pipboy = e.mem.u32(interface.wrapping_add(0x174));
@@ -970,15 +970,15 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
         return;
     }
     let mut threshold = x87_quiet_bits(e.global::<u32>(SEVENTY_FIVE_FLOAT));
-    let form = leaf::word_at_8(e, current);
+    let form = e.mem.u32(current.wrapping_add(8));
     if e.mem.u8(form.wrapping_add(4)) == 0x18 {
         threshold = x87_quiet_bits(e.global::<u32>(FIFTY_FLOAT));
     }
     let health = e.call(ITEM_GET_HEALTH, &args![current, 1u32]).f64();
     let setting = if x87_load32(threshold) <= health {
-        SETTING_011D3DCC
+        ITEM_GOOD_SHAPE_TEXT
     } else {
-        SETTING_011D1F2C
+        ITEM_BAD_SHAPE_TEXT
     };
     set_setting_text(e, 0x54, 0xfc4, setting);
     if current == broken_item(e) {
@@ -988,7 +988,7 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
             item_list_box::list_box_num_unfiltered(e, Ptr::new(base + REPAIR_LIST))
         ) > 1
         {
-            let text = in_place::setting_text(e, SETTING_011D270C);
+            let text = in_place::setting_text(e, CANNOT_REPAIR_ITSELF_TEXT);
             typed_call!(
                 super::FAMILY,
                 0x007b_6970,
@@ -1003,10 +1003,10 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     let cost = e.call(FTOL2, &args![cost_value]).i32();
     if cost > 100 {
         e.with_stack(0x40, |e, buffer| {
-            let value = setting_value(e, SETTING_011D018C);
+            let value = setting_value(e, REPAIR_CONDITION_LIMIT);
             let ten: f64 = e.global(TEN_DOUBLE);
             let limit = x87_mul(x87_m32(e.mem.u32(value)), ten).to_bits();
-            let format = in_place::setting_text(e, SETTING_011D4EE8);
+            let format = in_place::setting_text(e, REPAIR_COST_TOO_HIGH_FORMAT);
             e.call(
                 FORMAT,
                 &args![
@@ -1029,7 +1029,7 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     }
     if cost > 0 {
         e.with_stack(0x40, |e, buffer| {
-            let format = in_place::setting_text(e, SETTING_011D2B20);
+            let format = in_place::setting_text(e, REPAIR_COST_FORMAT);
             e.call(FORMAT, &args![buffer, 0x40u32, format, cost, PERCENT_TEXT]);
             typed_call!(
                 super::FAMILY,
@@ -1048,23 +1048,23 @@ pub fn repair_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u32) {
     let tile48 = e.mem.u32(base + 0x48);
     set_int(e, tile48, 0xfa3, 0);
     let broken = broken_item(e);
-    let broken_form = leaf::word_at_8(e, broken);
+    let broken_form = e.mem.u32(broken.wrapping_add(8));
     if e.mem.u8(broken_form.wrapping_add(4)) == 0x28 {
-        let text = in_place::setting_text(e, SETTING_011D2C7C);
+        let text = in_place::setting_text(e, WEAPON_DAMAGE_TITLE);
         let title = e.global::<u32>(TITLE_TRAIT);
         let tile50 = e.mem.u32(base + 0x50);
         e.call(TILE_SET_STRING, &args![tile50, title, text, 1u32]);
         let broken = broken_item(e);
-        let form = leaf::word_at_8(e, broken);
+        let form = e.mem.u32(broken.wrapping_add(8));
         let damage = weapon_damage(e, form, condition, broken);
         let value_trait = e.global::<u32>(VALUE_TRAIT);
         let tile50 = e.mem.u32(base + 0x50);
         e.call(TILE_SET_INT, &args![tile50, value_trait, damage]);
     } else {
-        let form = leaf::word_at_8(e, current);
+        let form = e.mem.u32(current.wrapping_add(8));
         if e.mem.u8(form.wrapping_add(4)) == 0x18 {
             let broken = broken_item(e);
-            let form = leaf::word_at_8(e, broken);
+            let form = e.mem.u32(broken.wrapping_add(8));
             let broken = broken_item(e);
             let health = e.call(ITEM_GET_HEALTH, &args![broken, 1u32]).f64();
             let hundred: f64 = e.global(HUNDRED_DOUBLE);
@@ -1132,7 +1132,7 @@ fn set_line_alpha(e: &mut Engine, this: Ptr, alpha: u32) {
 
 /// An armour form's two ratings at `fraction`, as `float`s.
 fn armor_ratings(e: &mut Engine, form: u32, fraction: u32) -> (u32, u32) {
-    let base = e.call(ARMOR_004BE060, &args![form]).f64();
+    let base = e.call(ARMOR_RATING, &args![form]).f64();
     let base = e.call(FTOL2, &args![base]).u32();
     let first = e
         .call(CALC_ARMOR_RATING, &args![base, x87_quiet_bits(fraction)])
@@ -1155,10 +1155,7 @@ fn weapon_damage(e: &mut Engine, form: u32, fraction: u32, item: u32) -> u32 {
         )
         .f64();
     let rounded = e
-        .call(
-            ROUND_004BD510,
-            &args![x87_store32(damage), 1.0f32.to_bits()],
-        )
+        .call(ROUND_FLOAT, &args![x87_store32(damage), 1.0f32.to_bits()])
         .f64();
     e.call(FTOL2, &args![rounded]).u32()
 }
@@ -1168,9 +1165,9 @@ fn show_armor_change(e: &mut Engine, buffer: u32, ratings: [u32; 4]) {
     let [now_base, now_damaged, then_base, then_damaged] = ratings;
     let zero: f64 = e.global(ZERO_DOUBLE);
     let chosen = if above_zero(x87_load32(then_damaged), zero) {
-        Some((SETTING_011D396C, now_damaged, then_damaged))
+        Some((DAMAGE_RATING_TITLE, now_damaged, then_damaged))
     } else if above_zero(x87_load32(then_base), zero) {
-        Some((SETTING_011D20C4, now_base, then_base))
+        Some((ARMOR_RATING_TITLE, now_base, then_base))
     } else {
         None
     };
@@ -1186,9 +1183,9 @@ fn show_armor_change(e: &mut Engine, buffer: u32, ratings: [u32; 4]) {
             set_value_int(e, 0x50, then);
         }
         None => {
-            set_title(e, 0x3c, SETTING_011D20C4);
+            set_title(e, 0x3c, ARMOR_RATING_TITLE);
             set_value_text(e, 0x3c, buffer);
-            set_title(e, 0x50, SETTING_011D20C4);
+            set_title(e, 0x50, ARMOR_RATING_TITLE);
             set_value_text(e, 0x50, buffer);
         }
     }
@@ -1249,11 +1246,11 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     let tile = menu_tile(e, 0x38);
     set_int(e, tile, 0xfa3, 1);
     let broken = broken_item(e);
-    let form = leaf::word_at_8(e, broken);
+    let form = e.mem.u32(broken.wrapping_add(8));
     let kind = u32::from(e.mem.u8(form.wrapping_add(4)));
     if kind == 0x28 {
         let title = e.global::<u32>(TITLE_TRAIT);
-        set_setting_text(e, 0x3c, title, SETTING_011D2C7C);
+        set_setting_text(e, 0x3c, title, WEAPON_DAMAGE_TITLE);
         let damage = weapon_damage(e, form, fraction, item);
         let value_trait = e.global::<u32>(VALUE_TRAIT);
         let tile = menu_tile(e, 0x3c);
@@ -1267,7 +1264,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
         e.with_stack(0x80, |e, buffer| {
             e.call(COPY, &args![buffer, 0x80u32, DASHES_TEXT]);
             let title = e.global::<u32>(TITLE_TRAIT);
-            set_setting_text(e, 0x3c, title, SETTING_011D20C4);
+            set_setting_text(e, 0x3c, title, ARMOR_RATING_TITLE);
             let value_trait = e.global::<u32>(VALUE_TRAIT);
             let tile = menu_tile(e, 0x3c);
             e.call(TILE_SET_STRING, &args![tile, value_trait, buffer, 1u32]);
@@ -1283,10 +1280,10 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     let list = me(e) + REPAIR_LIST;
     e.call(
         LIST_BOX_FOR_EACH,
-        &args![list, INIT_FUNC_007B57F0, 0u32, 0x7fff_ffffu32],
+        &args![list, INIT_FUNC, 0u32, 0x7fff_ffffu32],
     );
     let list = me(e) + REPAIR_LIST;
-    e.vcall(list, 0x20, &args![COMPARE_007B5950]);
+    e.vcall(list, 0x20, &args![COMPARE_ITEMS]);
     let player = e.global::<u32>(PLAYER);
     let skill = e
         .call(GET_CLAMPED_ACTOR_VALUE, &args![player + 0xa4, 0x27u32])
@@ -1294,7 +1291,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     let value_trait = e.global::<u32>(VALUE_TRAIT);
     let tile = menu_tile(e, 0x28);
     e.call(TILE_SET_INT, &args![tile, value_trait, skill]);
-    if item != 0 && e.call(FLAG_004B71D0, &args![]).bool() {
+    if item != 0 && e.call(GAMEPAD_IN_USE, &args![]).bool() {
         let list = me(e) + REPAIR_LIST;
         let target = e.vcall(list, 0x14, &args![1u32, 0u32]).u32();
         let interface = in_place::manager(e);
@@ -1308,7 +1305,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     let menu = me(e);
     e.vcall(menu, 0x10, &args![0xeu32, highlighted]);
     if item != 0 {
-        e.call(INTERFACE_007044C0, &args![1u32, 0u32, 0u32]);
+        e.call(INTERFACE_SET_MENU_VISIBLE, &args![1u32, 0u32, 0u32]);
         let class = typed_call!(super::FAMILY, 0x007b_5720, fn_007b5720(e));
         let manager = in_place::manager(e) + 0x4d4;
         e.call(
@@ -1323,25 +1320,25 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
 fn show_armor_ratings(e: &mut Engine, damaged: u32, base: u32, buffer: u32) {
     let zero: f64 = e.global(ZERO_DOUBLE);
     if above_zero(x87_load32(damaged), zero) {
-        set_title(e, 0x3c, SETTING_011D396C);
+        set_title(e, 0x3c, DAMAGE_RATING_TITLE);
         set_value_int(e, 0x3c, damaged);
     } else if above_zero(x87_load32(base), zero) {
-        set_title(e, 0x3c, SETTING_011D20C4);
+        set_title(e, 0x3c, ARMOR_RATING_TITLE);
         set_value_int(e, 0x3c, base);
     } else {
         e.call(COPY, &args![buffer, 0x80u32, DASHES_TEXT]);
-        set_title(e, 0x3c, SETTING_011D20C4);
+        set_title(e, 0x3c, ARMOR_RATING_TITLE);
         set_value_text(e, 0x3c, buffer);
     }
 }
 
 const LIST_BOX_FOR_EACH: u32 = 0x0073_14c0;
-const INIT_FUNC_007B57F0: u32 = 0x007b_57f0;
-const COMPARE_007B5950: u32 = 0x007b_5950;
+const INIT_FUNC: u32 = 0x007b_57f0;
+const COMPARE_ITEMS: u32 = 0x007b_5950;
 const GET_ICON_ONE: u32 = 0x004b_e200;
-const FLAG_004B71D0: u32 = 0x004b_71d0;
+const GAMEPAD_IN_USE: u32 = 0x004b_71d0;
 const SET_CURRENT_FOCUS_TARGET: u32 = 0x0071_5860;
-const INTERFACE_007044C0: u32 = 0x0070_44c0;
+const INTERFACE_SET_MENU_VISIBLE: u32 = 0x0070_44c0;
 const TUTORIAL_SHOW_MESSAGE: u32 = 0x0071_8630;
 
 // Typed from 007b6aa0
@@ -1360,34 +1357,34 @@ pub fn repair_menu_update(e: &mut Engine) {
         let player = e.global::<u32>(PLAYER);
         let changes = e.call(GET_INVENTORY_CHANGES, &args![player]).u32();
         let broken = broken_item(e);
-        let form = leaf::word_at_8(e, broken);
+        let form = e.mem.u32(broken.wrapping_add(8));
         e.call(GET_REPAIR_ITEM_GROUP, &args![changes, form, list]);
         let mut node = list.addr();
         while node != 0 && node_item(e, node) != 0 {
             update_entry(e, node);
-            node = leaf::word_at_4(e, node);
+            node = e.mem.u32(node.wrapping_add(4));
         }
-        let language = in_place::setting_text(e, SETTING_011C3CB4);
-        if e.call(STRINGS_00408B20, &args![language, ENGLISH_TEXT])
+        let language = in_place::setting_text(e, LANGUAGE_SETTING);
+        if e.call(COMPARE_STRINGS, &args![language, ENGLISH_TEXT])
             .u32()
             != 0
         {
-            let text = in_place::setting_text(e, SETTING_011D4378);
-            let root = leaf::word_at_4(e, me(e));
+            let text = in_place::setting_text(e, HEADLINE_SETTING);
+            let root = e.mem.u32(me(e).wrapping_add(4));
             let headline = e
                 .call(TILE_GET_CHILD_BY_NAME, &args![root, HEADLINE_TITLE_TEXT])
                 .u32();
             e.call(TILE_SET_STRING, &args![headline, 0xfc4u32, text, 1u32]);
             for (offset, setting) in [
-                (0x28u32, SETTING_011D4030),
-                (0x38, SETTING_011D4DA4),
-                (0x4c, SETTING_011D4DA4),
+                (0x28u32, CONDITION_TITLE_SETTING),
+                (0x38, VALUE_TITLE_SETTING),
+                (0x4c, VALUE_TITLE_SETTING),
             ] {
                 let title = e.global::<u32>(TITLE_TRAIT);
                 set_setting_text(e, offset, title, setting);
             }
-            set_setting_text(e, 0x54, 0xfc4, SETTING_011D1F2C);
-            set_setting_text(e, 0x58, 0xfc4, SETTING_011D29F4);
+            set_setting_text(e, 0x54, 0xfc4, ITEM_BAD_SHAPE_TEXT);
+            set_setting_text(e, 0x58, 0xfc4, VALUE_CAPTION_SETTING);
         }
         e.call(LIST_DESTRUCT, &args![list]);
     });
@@ -1414,13 +1411,13 @@ fn update_entry(e: &mut Engine, node: u32) {
     let mut index = 0i32;
     loop {
         let entry = node_item(e, node);
-        let count = leaf::word_at_4(e, entry) as i32;
+        let count = e.mem.i32(entry.wrapping_add(4));
         if index >= count {
             return;
         }
         let entry = node_item(e, node);
         let health = x87_store32(e.call(ITEM_GET_HEALTH, &args![entry, 1u32]).f64());
-        let rounded = x87_store32(e.call(ROUND_00476B20, &args![x87_quiet_bits(health)]).f64());
+        let rounded = x87_store32(e.call(ROUND_NEAREST, &args![x87_quiet_bits(health)]).f64());
         let extra = first_extra_list_of_node(e, node);
         let has_mods = extra != 0 && e.call(EXTRA_HAS_WEAPON_MODS, &args![extra]).bool();
         // `FCOMP double 100.0; TEST AH,5; JNP`: on when below `100.0`; at or above (or NaN)
@@ -1431,9 +1428,9 @@ fn update_entry(e: &mut Engine, node: u32) {
             Some(std::cmp::Ordering::Less)
         ) && {
             let entry = node_item(e, node);
-            let form = leaf::word_at_8(e, entry);
+            let form = e.mem.u32(entry.wrapping_add(8));
             let broken = broken_item(e);
-            form == leaf::word_at_8(e, broken)
+            form == e.mem.u32(broken.wrapping_add(8))
         };
         if !skip {
             if index == 0 {
@@ -1444,9 +1441,9 @@ fn update_entry(e: &mut Engine, node: u32) {
                     .call(LIST_BOX_ADD_ITEM, &args![list, item, name, 0u32, 0u32])
                     .u32();
                 if tile != 0 {
-                    let form = leaf::word_at_8(e, item);
+                    let form = e.mem.u32(item.wrapping_add(8));
                     let broken = broken_item(e);
-                    if form == leaf::word_at_8(e, broken) {
+                    if form == e.mem.u32(broken.wrapping_add(8)) {
                         let own = first_extra_list(e, item);
                         let broken = broken_item(e);
                         let broken_extra = first_extra_list(e, broken);
@@ -1484,7 +1481,7 @@ fn update_entry(e: &mut Engine, node: u32) {
                 let block = e.call(ALLOCATE, &args![0xcu32]).u32();
                 let item = if block != 0 {
                     let entry = node_item(e, node);
-                    let form = leaf::word_at_8(e, entry);
+                    let form = e.mem.u32(entry.wrapping_add(8));
                     e.call(ITEM_CHANGE_CONSTRUCT, &args![block, form, 1u32])
                         .u32()
                 } else {
@@ -1493,10 +1490,10 @@ fn update_entry(e: &mut Engine, node: u32) {
                 let entry = node_item(e, node);
                 let mut extra_node = e.mem.u32(entry);
                 while extra_node != 0 && node_item(e, extra_node) != 0 {
-                    let slot = leaf::same_word(e, extra_node);
+                    let slot = extra_node;
                     let lists = e.mem.u32(item);
-                    e.call(LIST_APPEND_005AE3D0, &args![lists, slot]);
-                    extra_node = leaf::word_at_4(e, extra_node);
+                    e.call(LIST_APPEND, &args![lists, slot]);
+                    extra_node = e.mem.u32(extra_node.wrapping_add(4));
                 }
                 let name = e.call(GET_FULL_NAME, &args![item]).u32();
                 let list = me(e) + REPAIR_LIST;
