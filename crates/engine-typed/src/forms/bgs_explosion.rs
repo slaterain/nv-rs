@@ -1,9 +1,10 @@
 //! `BGSExplosion`'s functions (the Xbox PDB's `bgsexplosion` source unit), each as the exe does
 //! it.
 //!
-//! The form header, flag and chunk calls are `TESForm`'s typed calls and the form id getter is
-//! the leaves family's; every other callee (the components' constructors, loaders and savers,
-//! the file readers, the cast, the model loader and the C runtime) is a call by address.
+//! The form header, flag and chunk calls are `TESForm`'s typed calls, the form id getter is
+//! the leaves family's, and the explosion's own helpers (`004fad20` to `004fb7a0`) are this
+//! family's; every other callee (the components' constructors, loaders and savers, the file
+//! readers, the cast, the model loader and the C runtime) is a call by address.
 //!
 //! No floats in the code: `Clone3D` passes the scale 1.0 as its bits.
 

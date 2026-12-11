@@ -310,7 +310,7 @@ pub fn init_item(e: &mut Engine, this: u32, owner: u32) {
 /// is exactly `count * 4` bytes, each fixed up when the file says so; `IDLT` the timer.
 pub fn load(e: &mut Engine, this: u32, file: u32) {
     let tag = e.call(GET_TES_CHUNK, &args![file]).u32();
-    if !is_own_chunk(e, tag) {
+    if !typed_call!(FAMILY, 0x0047_9e20, is_own_chunk(e, tag)) {
         return;
     }
     match tag {

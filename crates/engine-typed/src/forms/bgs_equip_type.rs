@@ -152,7 +152,7 @@ pub fn default_menu_icon(e: &mut Engine, equip_type: i32) -> u32 {
 /// `BGSEquipType::GetEquipTypeIconFilename`: the icon file name of the equip type's default menu
 /// icon (`00408da0` on the icon's string at +0x18), or the empty string when there is no icon.
 pub fn get_equip_type_icon_filename(e: &mut Engine, equip_type: i32) -> u32 {
-    let icon = default_menu_icon(e, equip_type);
+    let icon = typed_call!(FAMILY, 0x0047_9510, default_menu_icon(e, equip_type));
     if icon == 0 {
         return EMPTY_STRING;
     }
