@@ -7,8 +7,9 @@
 //! functions does float maths: they move words, counts and pointers only.
 
 use super::world::{array_push_word, array_release, bump_array, bump_array_release};
+use super::FAMILY;
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 // `hkpWorld` fields read here (Xbox PDB names, PC offsets): the broad phase, its dispatcher, the
 // collision filter, the lock counts, the pending-operation counters and the vtable.
@@ -31,7 +32,6 @@ const FLUSH_PENDING_BODY_OPERATIONS: u32 = 0x00c9_1140;
 const FIND_AGENT: u32 = 0x00cf_dd70;
 const ADD_PAIRS: u32 = 0x00cf_7080;
 const ADD_PHANTOM_BROAD_PHASE: u32 = 0x00cb_5b10;
-const FIRE_PHANTOM_ADDED: u32 = 0x00d0_0780;
 const PHANTOM_AFTER_ADD: u32 = 0x00d0_7b90;
 const ISLAND_REMOVE_ACTION: u32 = 0x00d0_7130;
 const ISLAND_ADD_ACTION: u32 = 0x00d0_7470;
@@ -305,7 +305,11 @@ pub fn add_phantom(e: &mut Engine, this: Ptr, phantom: u32) -> u32 {
     begin_critical_section(e, this);
     prepare_phantom(e, this, phantom);
     e.call(ADD_PHANTOM_BROAD_PHASE, &args![this, phantom]);
-    e.call(FIRE_PHANTOM_ADDED, &args![this, phantom]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0780,
+        super::callbacks::fire_phantom_added(e, this, phantom)
+    );
     e.call(PHANTOM_AFTER_ADD, &args![phantom]);
     end_critical_section(e, this);
     phantom

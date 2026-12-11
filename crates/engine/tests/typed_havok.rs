@@ -8663,7 +8663,6 @@ fn hkpworld_c_remove_action_diff() {
                 vec![this, 0x1234]
             } else {
                 e.register(0x00c9_0510, answer_zero);
-                e.register(0x00d0_0460, answer_zero);
                 e.register(0x00d0_7130, answer_zero);
                 e.register(0x00c9_05b0, answer_zero);
                 router_world(e);
@@ -9933,12 +9932,12 @@ fn havok_add_phantom() {
             e.register(HP_MADE, words_slot);
             e.register(0x00c9_0510, words_slot);
             e.register(0x00cb_5b10, words_slot);
-            e.register(0x00d0_0780, words_slot);
             e.register(0x00d0_7b90, words_slot);
             e.register(0x00cf_7690, words_slot);
             e.register(0x00cf_7c10, words_slot);
             e.register(0x00cf_7ae0, words_slot);
             let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+            e.mem.set_i32(world + 0x138, 0); // No phantom listeners.
             e.mem.set_i32(world + 0x94, 0);
             e.mem.set_i32(world + 0x98, 0);
             match c.word(0) {
@@ -10122,7 +10121,6 @@ const JOB_QUEUE_ADD_JOB: u32 = 0x00d0_4b90;
 const SEMAPHORE_ACQUIRE: u32 = 0x00d0_4380;
 const LINEAR_CASTER_LINEAR_CAST: u32 = 0x00cf_aed0;
 const QUEUE_ENQUEUE: u32 = 0x00cf_7690;
-const FIRE_ACTION_REMOVED: u32 = 0x00d0_0460;
 const ISLAND_REMOVE_ACTION: u32 = 0x00d0_7130;
 const FLUSH_PENDING: u32 = 0x00cf_7c10;
 const FLUSH_BODY_PENDING: u32 = 0x00cf_7ae0;
@@ -10448,7 +10446,6 @@ fn havok_hkp_world_remove_constraint() {
         world(e);
         agent_bits(e);
         e.register(QUEUE_ENQUEUE, enqueue);
-        e.register(FIRE_ACTION_REMOVED, |_, _| ret(0));
         e.register(ISLAND_REMOVE_ACTION, |_, _| ret(0));
         e.register(REMOVE_CONSTRAINT_SI, |_, _| ret(0));
         e.register(CONSTRAINT_DETACH, |_, _| ret(0));
@@ -10839,13 +10836,7 @@ fn havok_hkpworld_add_constraint() {
             let entity = hw_entity(e, island, &[0x1111_1111], 1, 4);
             e.mem.set_u32(HW_ENTITIES, entity);
             e.mem.set_i32(HW_ENTITY_COUNT, 1);
-            for addr in [
-                0x00c9_0510,
-                0x00d0_6cb0,
-                0x00d0_7470,
-                0x00cb_5570,
-                0x00d0_03c0,
-            ] {
+            for addr in [0x00c9_0510, 0x00d0_6cb0, 0x00d0_7470, 0x00cb_5570] {
                 e.register(addr, hw_slot);
             }
 
@@ -11015,7 +11006,6 @@ fn havok_hkp_world_remove_entity() {
         let result = block(e, 4, &[0x5555_5555]);
         for addr in [
             0x00cb_5c10,
-            0x00d0_05a0,
             0x00cf_fab0,
             0x00cb_4740,
             0x00d0_1a80,
@@ -11114,7 +11104,6 @@ fn havok_hkp_world_add_action() {
                 0x00d0_6cb0,
                 0x00d0_7470,
                 0x00cb_5570,
-                0x00d0_03c0,
                 0x00cf_7690,
                 0x00cf_7c10,
                 0x00cf_7ae0,
@@ -11179,7 +11168,6 @@ fn havok_hkp_world_remove_action_immediately() {
         for addr in [
             0x00c9_0510,
             0x00c9_05b0,
-            0x00d0_0460,
             0x00d0_7130,
             0x00cf_7c10,
             0x00cf_7ae0,
@@ -11327,19 +11315,16 @@ fn havok_hkp_world_add_physics_system() {
             0x00c9_4bd0,
             0x00c9_0510,
             0x00cb_5b10,
-            0x00d0_0780,
             0x00d0_7b90,
             0x00cf_3e60,
             0x00cb_3ca0,
             0x00d0_6cb0,
             0x00d0_7470,
-            0x00d0_03c0,
             0x00cf_7690,
             0x00c9_c040,
             0x00cf_1480,
             0x00cb_4640,
             0x00cb_59f0,
-            0x00d0_0500,
             0x00cf_fa00,
             0x00cf_7c10,
             0x00cf_7ae0,
@@ -11359,6 +11344,10 @@ fn havok_hkp_world_add_physics_system() {
 /// A 0x350-byte world with its two critical-section lock counts (the rest zero).
 fn book_world(e: &mut Engine, lock: i32, phantom_lock: i32) -> u32 {
     let w = block(e, 0x350, &[0x2222_2222; 0xd4]);
+    // Empty entity, phantom and world listener arrays in this sentinel-filled world.
+    for offset in [0x12c, 0x138, 0x150] {
+        e.mem.set_i32(w + offset, 0);
+    }
     e.mem.set_i32(w + 0x94, lock);
     e.mem.set_i32(w + 0x98, phantom_lock);
     w
@@ -11404,7 +11393,6 @@ fn havok_world_add_entity() {
                 0x00c9_0510,
                 0x00cb_4640,
                 0x00cb_59f0,
-                0x00d0_0500,
                 0x00cf_fa00,
                 0x00cf_7690,
                 0x00cf_7c10,
@@ -11462,7 +11450,6 @@ fn havok_world_add_phantom_batch() {
         for at in [
             0x00d0_7950,
             0x00c9_0510,
-            0x00d0_0780,
             0x00d0_7b90,
             0x00cf_7080,
             0x00cf_7690,
@@ -11574,17 +11561,13 @@ fn havok_world_remove_all() {
                 0x00c9_0510,
                 0x00c9_05b0,
                 0x00cb_3fd0,
-                0x00d0_0f30,
                 0x00c9_c040,
                 0x00cf_1480,
                 0x00cb_4640,
                 0x00cb_59f0,
-                0x00d0_0500,
                 0x00cf_fa00,
-                0x00d0_0820,
                 0x00d0_7b50,
                 0x00cb_5d00,
-                0x00d0_05a0,
                 0x00cf_fab0,
                 0x00cb_4740,
             ] {
@@ -11773,7 +11756,6 @@ const WORLD_K_ARRAY_RESERVE: u32 = 0x00c9_08c0;
 const WORLD_K_QUEUE_ENQUEUE: u32 = 0x00cf_7690;
 const WORLD_K_REMOVE_PAIRS: u32 = 0x00cf_70f0;
 const WORLD_K_ADD_PAIRS: u32 = 0x00cf_7080;
-const WORLD_K_FIRE_WORLD_ENTITY_REMOVED: u32 = 0x00d0_05a0;
 const WORLD_K_FIRE_ENTITY_REMOVED: u32 = 0x00cf_fab0;
 const WORLD_K_REMOVE_ENTITY_BP: u32 = 0x00cb_4740;
 const WORLD_K_ENTITY_RELEASE_BOUNDING_DATA: u32 = 0x00d0_1a80;
@@ -11786,7 +11768,6 @@ const WORLD_K_DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const WORLD_K_REMOVE_ALL: u32 = 0x00c9_3580;
 const WORLD_K_REMOVE_ENTITY: u32 = 0x00c9_1620;
 const WORLD_K_REMOVE_ISLAND_FROM_DIRTY_LIST: u32 = 0x00cb_3fd0;
-const WORLD_K_FIRE_WORLD_DELETED: u32 = 0x00d0_0e80;
 const WORLD_K_DISPATCH_RECORD_DESTRUCT: u32 = 0x00cf_7060;
 const WORLD_K_OPERATION_QUEUE_DESTRUCT: u32 = 0x00cf_75f0;
 const WORLD_K_GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -11967,6 +11948,8 @@ fn havok_world_remove_entity_batch() {
     ))
     .allow_nan_payloads()
     .max_calls(MAX_CALLS)
+    // This isolated world fixture uses doubles for other Havok members.
+    .goes_by_address(&[0x00d0_05a0])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -12010,7 +11993,6 @@ fn havok_world_remove_entity_batch() {
         e.register(WORLD_K_QUEUE_ENQUEUE, words_slot);
         for at in [
             WORLD_K_REMOVE_PAIRS,
-            WORLD_K_FIRE_WORLD_ENTITY_REMOVED,
             WORLD_K_FIRE_ENTITY_REMOVED,
             WORLD_K_REMOVE_ENTITY_BP,
             WORLD_K_ENTITY_RELEASE_BOUNDING_DATA,
@@ -12230,6 +12212,8 @@ fn havok_world_destructor() {
     Diff::new(entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)))
         .allow_nan_payloads()
         .max_calls(MAX_CALLS)
+        // This isolated world fixture uses doubles for other Havok members.
+        .goes_by_address(&[0x00d0_0e80])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1]),
@@ -12316,7 +12300,6 @@ fn havok_world_destructor() {
                 WORLD_K_REMOVE_ALL,
                 WORLD_K_REMOVE_ENTITY,
                 WORLD_K_REMOVE_ISLAND_FROM_DIRTY_LIST,
-                WORLD_K_FIRE_WORLD_DELETED,
                 WORLD_K_REMOVE_REFERENCE,
                 WORLD_K_DISPATCH_RECORD_DESTRUCT,
                 WORLD_K_OPERATION_QUEUE_DESTRUCT,

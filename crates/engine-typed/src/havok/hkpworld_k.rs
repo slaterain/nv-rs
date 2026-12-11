@@ -77,7 +77,6 @@ const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
 const REMOVE_PAIRS: u32 = 0x00cf_70f0;
 const ADD_PAIRS: u32 = 0x00cf_7080;
-const FIRE_WORLD_ENTITY_REMOVED: u32 = 0x00d0_05a0;
 const FIRE_ENTITY_REMOVED: u32 = 0x00cf_fab0;
 const REMOVE_ENTITY_BP: u32 = 0x00cb_4740;
 const ENTITY_RELEASE_BOUNDING_DATA: u32 = 0x00d0_1a80;
@@ -91,7 +90,6 @@ const DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const REMOVE_ALL: u32 = 0x00c9_3580;
 const REMOVE_ENTITY: u32 = 0x00c9_1620;
 const REMOVE_ISLAND_FROM_DIRTY_LIST: u32 = 0x00cb_3fd0;
-const FIRE_WORLD_DELETED: u32 = 0x00d0_0e80;
 const DISPATCH_RECORD_DESTRUCT: u32 = 0x00cf_7060;
 const OPERATION_QUEUE_DESTRUCT: u32 = 0x00cf_75f0;
 const GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -170,7 +168,7 @@ fn time_stamp_low() -> u32 {
 }
 
 /// Appends a profiling record (`label`, time stamp) to the thread's stream while it has room.
-fn profile_record(e: &mut Engine, label: u32) {
+pub(super) fn profile_record(e: &mut Engine, label: u32) {
     let slot = e.mem.u32(PROFILE_INDEX);
     let stream = e.call(TLS_GET_VALUE, &args![slot]).u32();
     let cursor = e.mem.u32(stream.wrapping_add(4));
@@ -769,7 +767,11 @@ pub fn remove_entity_batch(e: &mut Engine, this: Ptr, entities: u32, count: i32)
     let mut at = entities;
     while at != end {
         let entity = e.mem.u32(at);
-        e.call(FIRE_WORLD_ENTITY_REMOVED, &args![this, entity]);
+        typed_call!(
+            FAMILY,
+            0x00d0_05a0,
+            super::callbacks::fire_entity_removed(e, this, entity)
+        );
         let entity = e.mem.u32(at);
         e.call(FIRE_ENTITY_REMOVED, &args![entity]);
         let entity = e.mem.u32(at);
@@ -1124,7 +1126,11 @@ pub fn destructor(e: &mut Engine, this: Ptr) {
     e.call(REMOVE_ISLAND_FROM_DIRTY_LIST, &args![this, fixed_island]);
     delete_object_at(e, t.wrapping_add(WORLD_FIXED_ISLAND));
     e.mem.set_u32(t.wrapping_add(WORLD_FIXED_ISLAND), 0);
-    e.call(FIRE_WORLD_DELETED, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0e80,
+        super::callbacks::fire_world_deleted(e, this)
+    );
     drop_reference_at(e, t.wrapping_add(WORLD_BROAD_PHASE));
     let held = e.mem.u32(t.wrapping_add(WORLD_COLLISION_DISPATCHER));
     e.mem.set_u32(t.wrapping_add(WORLD_BROAD_PHASE), 0);

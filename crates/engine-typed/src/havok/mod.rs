@@ -76,6 +76,7 @@ pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod callbacks;
 pub mod casts;
 pub mod filter;
 pub mod gsk;
@@ -585,5 +586,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
 
+        entry!(0x00d0_0320, callbacks::compact_small(Ptr)),
+        entry!(0x00d0_0370, callbacks::compact_world(Ptr)),
+        entry!(0x00d0_03c0, callbacks::fire_action_added(Ptr, u32)),
+        entry!(0x00d0_0460, callbacks::fire_action_removed(Ptr, u32)),
+        entry!(0x00d0_0500, callbacks::fire_entity_added(Ptr, u32)),
+        entry!(0x00d0_05a0, callbacks::fire_entity_removed(Ptr, u32)),
+        entry!(0x00d0_06e0, callbacks::fire_entity_set_motion_type(Ptr, u32)),
+        entry!(0x00d0_0780, callbacks::fire_phantom_added(Ptr, u32)),
+        entry!(0x00d0_0820, callbacks::fire_phantom_removed(Ptr, u32)),
+        entry!(0x00d0_0960, callbacks::fire_constraint_added(Ptr, u32)),
+        entry!(0x00d0_0a00, callbacks::fire_constraint_removed(Ptr, u32)),
+        entry!(0x00d0_0fe0, callbacks::fire_island_activated(Ptr, Ptr)),
+        entry!(0x00d0_17b0, callbacks::fire_inactive_entity_moved(Ptr, u32)),
+        entry!(0x00d0_0640, callbacks::fire_entity_shape_set(Ptr, u32)),
+        entry!(0x00d0_08c0, callbacks::fire_phantom_shape_set(Ptr, u32)),
+        entry!(0x00d0_0aa0, callbacks::fire_constraint_violated(Ptr, u32)),
+        entry!(0x00d0_0b40, callbacks::fire_constraint_broken(Ptr, u32)),
+        entry!(0x00d0_0bf0, callbacks::fire_constraint_repaired(Ptr, u32)),
+        entry!(0x00d0_0ca0, callbacks::fire_contact_point_callback(Ptr, u32)),
+        entry!(0x00d0_0d40, callbacks::fire_contact_constraint_added_callback(Ptr, u32)),
+        entry!(0x00d0_0de0, callbacks::fire_contact_constraint_removed_callback(Ptr, u32)),
+        entry!(0x00d0_0e80, callbacks::fire_world_deleted(Ptr)),
+        entry!(0x00d0_0f30, callbacks::fire_world_remove_all(Ptr)),
+        entry!(0x00d0_11b0, callbacks::fire_island_deactivated(Ptr, Ptr)),
+        entry!(0x00d0_1380, callbacks::fire_post_simulation_callback(Ptr)),
+        entry!(0x00d0_1440, callbacks::fire_post_integrate(Ptr, u32)),
+        entry!(0x00d0_14f0, callbacks::fire_post_collide_callback(Ptr, u32)),
+        entry!(0x00d0_15a0, callbacks::fire_island_post_integrate(Ptr, u32, u32)),
+        entry!(0x00d0_1650, callbacks::fire_island_post_collide_callback(Ptr, u32, u32)),
+        entry!(0x00d0_1700, callbacks::fire_contact_impulse_limit_breached(Ptr, u32, u32)),
+        entry!(0x00d0_1900, callbacks::fire_contact_point_removed(Ptr, Ptr)),
+        entry!(0x00d0_19b0, callbacks::fire_contact_process(Ptr, Ptr)),
+        entry!(0x00d0_1850, callbacks::fire_contact_point_added(Ptr, u32)),
     ]
 }
