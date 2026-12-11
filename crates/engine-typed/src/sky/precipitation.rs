@@ -3,7 +3,8 @@
 
 use engine_core::typed::leaf;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32, x87_sub,
+    fistp_chop, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits,
+    x87_store32, x87_sub,
 };
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -35,7 +36,7 @@ const RANDOM_ADDEND: u32 = 0x0101_a6b0;
 /// The `float` accumulator `006377c0` adds to (`011ae5d0`).
 const PRECIP_ACCUMULATOR: u32 = 0x011a_e5d0;
 /// The model loader (`011c3b3c`), its queue and file loads (`00444040`, `00447080`), its
-/// find and after-load calls (`004470d0`, `0045a5e0`), and the `NiPointer` assignment
+/// find and after-load calls (`004472a0`, `0045a5e0`), and the `NiPointer` assignment
 /// from another pointer (`006e5cc0`).
 const MODEL_LOADER: u32 = 0x011c_3b3c;
 const MODEL_LOADER_QUEUE_MODEL: u32 = 0x0044_4040;
@@ -832,6 +833,1020 @@ pub fn precipitation_update(e: &mut Engine, this: Ptr<Precipitation>, elapsed: f
     }
 }
 
+// ---- 00637890: the precipitation child builder ----
+
+/// The calls `00637890` makes (see the translation's comments for what each one does): the
+/// root's first controller and a controller's next, the kind-of test and cast with the RTTI
+/// records, the birth-rate interpolator, the transforms, the model's geometry and its
+/// accessors, the block allocations and the point helpers, the emitters' objects and getters,
+/// the bound, the properties, `PrepareObject` and the additional geometry data's setters.
+const CHILD_FIRST_CONTROLLER: u32 = 0x0043_b230;
+const CHILD_NEXT_CONTROLLER: u32 = 0x004a_8a90;
+const CHILD_KIND_OF: u32 = 0x0043_b300;
+const CHILD_RTTI_EMITTER_CONTROLLER: u32 = 0x0120_24e8;
+const CHILD_RTTI_EMITTER: u32 = 0x0120_2540;
+const CHILD_BIRTH_RATE_INTERPOLATOR: u32 = 0x0063_9b60;
+const CHILD_TRANSFORM_CONSTRUCT: u32 = 0x0047_6a80;
+const CHILD_FIRST_CHILD: u32 = 0x004d_7d70;
+const CHILD_RTTI_CHILD_WITH_MODEL: u32 = 0x0120_2530;
+const CHILD_RTTI_CHILD_WITH_EXTENT: u32 = 0x0120_2528;
+const CHILD_RTTI_MODEL_NODE: u32 = 0x0120_2538;
+const CHILD_RTTI_GEOMETRY: u32 = 0x011f_4acc;
+const CHILD_FLOAT_50: u32 = 0x004a_7bd0;
+const CHILD_RTTI_TRI_STRIPS: u32 = 0x011f_4a20;
+const CHILD_MODEL_GEOMETRY: u32 = 0x0054_95f0;
+const CHILD_RTTI_TRI_SHAPE_DATA: u32 = 0x011f_4a88;
+const CHILD_VERTEX_COUNT: u32 = 0x004a_8ae0;
+const CHILD_TRIANGLE_COUNT: u32 = 0x0080_41a0;
+const CHILD_VERTICES: u32 = 0x007a_f430;
+const CHILD_TEXTURE_COORDINATES: u32 = 0x0055_b980;
+const CHILD_TRIANGLES: u32 = 0x00a7_b850;
+const CHILD_MIN: u32 = 0x0048_65f0;
+const CHILD_ALLOCATE: u32 = 0x0040_1000;
+const CHILD_VECTOR_CONSTRUCTOR: u32 = 0x0040_1050;
+const CHILD_POINT_CONSTRUCTOR: u32 = 0x0068_15c0;
+const CHILD_INDEX_ALLOCATE: u32 = 0x00aa_1070;
+const CHILD_OBJECT_NEW: u32 = 0x00aa_13e0;
+const CHILD_TRI_SHAPE_DYNAMIC_DATA: u32 = 0x00a8_16a0;
+const CHILD_TRI_SHAPE: u32 = 0x00a7_4480;
+const CHILD_POINT_SCALED: u32 = 0x004a_3760;
+const CHILD_TEXTURE_POINT: u32 = 0x0045_2dc0;
+const CHILD_POINT_TIMES: u32 = 0x0045_bb20;
+const CHILD_POINT_PLUS: u32 = 0x0043_9e90;
+const CHILD_TRANSFORM_POINT: u32 = 0x0052_4c40;
+const CHILD_TRANSFORM_ROTATE: u32 = 0x004b_4500;
+const CHILD_SINE_COSINE: u32 = 0x0041_69a0;
+const CHILD_TRANSFORM_INVERT: u32 = 0x004b_4880;
+const CHILD_TRANSFORM_PRODUCT: u32 = 0x0062_c250;
+const CHILD_EMITTER_OBJECT: u32 = 0x006a_1b60;
+const CHILD_EMITTER_OBJECT_2: u32 = 0x0044_edb0;
+const CHILD_WORLD_TRANSFORM: u32 = 0x0046_1130;
+const CHILD_BOUND: u32 = 0x0053_7b10;
+const CHILD_BOUND_RADIUS: u32 = 0x0084_d030;
+const CHILD_BOUND_SET_RADIUS: u32 = 0x0063_f790;
+const CHILD_SHAPE_SET_BOUND: u32 = 0x004a_5200;
+const CHILD_CLAMP_LOW: u32 = 0x0040_ebd0;
+const CHILD_CLAMP_HIGH: u32 = 0x0040_4010;
+const CHILD_HALF: u32 = 0x0101_1588;
+const CHILD_TWO: u32 = 0x0101_1590;
+const CHILD_CORNER: u32 = 0x0101_2054;
+const CHILD_SET_DATA_BLOCK_COUNT: u32 = 0x00a7_2ca0;
+const CHILD_SET_DATA_BLOCK: u32 = 0x00a7_2bb0;
+const CHILD_SET_DATA_STREAM: u32 = 0x00a7_26a0;
+const CHILD_SHAPE_SET_DATA: u32 = 0x0053_9ef0;
+const CHILD_GET_PROPERTY: u32 = 0x00a5_9d30;
+const CHILD_ATTACH_PROPERTY: u32 = 0x0043_9410;
+const CHILD_REMOVE_PROPERTY: u32 = 0x00a5_b230;
+const CHILD_PRECIPITATION_PROPERTY: u32 = 0x00bb_0d40;
+const CHILD_PROPERTY_SET: u32 = 0x005a_8060;
+const CHILD_PREPARE_OBJECT: u32 = 0x00b5_7e30;
+const CHILD_FREE: u32 = 0x0040_1030;
+const CHILD_QUAD_SIZE: u32 = 0x0079_2760;
+const CHILD_SPEED_RANGE: u32 = 0x0049_5460;
+const CHILD_DECLINATION: u32 = 0x007d_f1f0;
+const CHILD_DECLINATION_RANGE: u32 = 0x0052_6ac0;
+const CHILD_PLANE: u32 = 0x0052_6ae0;
+const CHILD_PLANE_RANGE: u32 = 0x0075_9450;
+const CHILD_RADIUS: u32 = 0x0050_81b0;
+const CHILD_RTTI_BOX_EMITTER: u32 = 0x0120_2518;
+const CHILD_RTTI_SPHERE_EMITTER: u32 = 0x0120_2510;
+const CHILD_RTTI_CYLINDER_EMITTER: u32 = 0x0120_2508;
+const CHILD_RTTI_MESH_EMITTER: u32 = 0x0120_2500;
+const CHILD_ROOT_OBJECT: u32 = 0x0096_11e0;
+const CHILD_IS_KIND_OF_ROOT: u32 = 0x0045_bad0;
+const CHILD_RTTI_BILLBOARD_NODE: u32 = 0x011f_4aa0;
+const CHILD_TABLE_DIVISOR: u32 = 0x011c_cb34;
+
+/// The kind-of test (`0043b300`) of `object` against `record`.
+fn child_is_kind_of(e: &mut Engine, record: u32, object: u32) -> bool {
+    e.call(CHILD_KIND_OF, &args![record, object]).u32() & 0xff != 0
+}
+
+/// A block of `count` elements of `size` bytes (`00401000`; all ones as the size when it
+/// overflows), each built by `006815c0` (`00401050`); null when the allocation fails.
+fn child_new_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
+    let bytes = count.saturating_mul(size);
+    let block = e.call(CHILD_ALLOCATE, &args![bytes]).u32();
+    if block == 0 {
+        return 0;
+    }
+    e.call(
+        CHILD_VECTOR_CONSTRUCTOR,
+        &args![block, size, count, CHILD_POINT_CONSTRUCTOR],
+    );
+    block
+}
+
+/// Copies `words` words from `from` to `to`.
+fn child_copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
+    for i in 0..words {
+        let value = e.mem.u32(from.wrapping_add(i * 4));
+        e.mem.set_u32(to.wrapping_add(i * 4), value);
+    }
+}
+
+/// A new `NiTriShape` (0xc4 bytes) of a new `NiTriShapeDynamicData` (0x5c bytes; vertices,
+/// positions, texture coordinates, triangles, indices); null parts when an allocation fails.
+fn child_new_tri_shape(
+    e: &mut Engine,
+    vertices: u32,
+    positions: u32,
+    coordinates: u32,
+    triangles: u32,
+    indices: u32,
+) -> u32 {
+    let block = e.call(CHILD_OBJECT_NEW, &args![0xc4u32]).u32();
+    if block == 0 {
+        return 0;
+    }
+    let data_block = e.call(CHILD_OBJECT_NEW, &args![0x5cu32]).u32();
+    let data = if data_block != 0 {
+        e.call(
+            CHILD_TRI_SHAPE_DYNAMIC_DATA,
+            &args![
+                data_block,
+                vertices,
+                positions,
+                0u32,
+                0u32,
+                coordinates,
+                1u32,
+                0u32,
+                triangles,
+                indices,
+                0u32,
+                0u32
+            ],
+        )
+        .u32()
+    } else {
+        0
+    };
+    e.call(CHILD_TRI_SHAPE, &args![block, data]).u32()
+}
+
+/// `FLD dword` of the float at `addr`.
+fn child_fld(e: &Engine, addr: u32) -> f64 {
+    x87_load32(e.mem.u32(addr))
+}
+
+/// A `float` memory operand at `addr`.
+fn child_fmem(e: &Engine, addr: u32) -> f64 {
+    x87_m32(e.mem.u32(addr))
+}
+
+/// A `double` memory operand at `addr`.
+fn child_dmem(e: &Engine, addr: u32) -> f64 {
+    f64::from_bits(e.mem.u64(addr))
+}
+
+/// A float pushed through `FLD dword`/`FSTP dword`.
+fn child_float_arg(e: &Engine, addr: u32) -> u32 {
+    x87_quiet_bits(e.mem.u32(addr))
+}
+
+/// The emitter's transform into `transform` (13 words): the product of the inverse of
+/// `second`'s world transform and `first`'s, then the velocity's rotation by it into
+/// `rotated` (3 words).
+#[allow(clippy::too_many_arguments)]
+fn child_emitter_transform(
+    e: &mut Engine,
+    first: u32,
+    second: u32,
+    slots: [u32; 5],
+    transform: u32,
+    velocity: u32,
+    rotated: u32,
+) {
+    let [first_copy, second_copy, inverse, product, rotation] = slots;
+    let world = e.call(CHILD_WORLD_TRANSFORM, &args![first]).u32();
+    child_copy_words(e, world, first_copy, 13);
+    let world = e.call(CHILD_WORLD_TRANSFORM, &args![second]).u32();
+    child_copy_words(e, world, second_copy, 13);
+    e.call(CHILD_TRANSFORM_CONSTRUCT, &args![inverse]);
+    e.call(CHILD_TRANSFORM_INVERT, &args![second_copy, inverse]);
+    let result = e
+        .call(
+            CHILD_TRANSFORM_PRODUCT,
+            &args![inverse, product, first_copy],
+        )
+        .u32();
+    child_copy_words(e, result, transform, 13);
+    let point = e
+        .call(
+            CHILD_TRANSFORM_ROTATE,
+            &args![transform, rotation, velocity],
+        )
+        .u32();
+    child_copy_words(e, point, rotated, 3);
+}
+
+/// [`child_emitter_transform`] for the box, sphere and cylinder emitters: their `006a1b60`
+/// object (`first`, already fetched) and `0044edb0` object.
+fn child_emitter_transform_split(
+    e: &mut Engine,
+    emitter: u32,
+    slots: [u32; 5],
+    first: u32,
+    transform: u32,
+    velocity: u32,
+    rotated: u32,
+) {
+    let [first_copy, second_copy, inverse, product, rotation] = slots;
+    let world = e.call(CHILD_WORLD_TRANSFORM, &args![first]).u32();
+    child_copy_words(e, world, first_copy, 13);
+    let second = e.call(CHILD_EMITTER_OBJECT_2, &args![emitter]).u32();
+    let world = e.call(CHILD_WORLD_TRANSFORM, &args![second]).u32();
+    child_copy_words(e, world, second_copy, 13);
+    e.call(CHILD_TRANSFORM_CONSTRUCT, &args![inverse]);
+    e.call(CHILD_TRANSFORM_INVERT, &args![second_copy, inverse]);
+    let result = e
+        .call(
+            CHILD_TRANSFORM_PRODUCT,
+            &args![inverse, product, first_copy],
+        )
+        .u32();
+    child_copy_words(e, result, transform, 13);
+    let point = e
+        .call(
+            CHILD_TRANSFORM_ROTATE,
+            &args![transform, rotation, velocity],
+        )
+        .u32();
+    child_copy_words(e, point, rotated, 3);
+}
+
+/// The height bound `scale * rotated.z + transform.z` (stored) clamped by `clamp` against
+/// `transform.z`, as the float it answers.
+fn child_height_bound(
+    e: &mut Engine,
+    clamp: u32,
+    scale: u32,
+    rotated_z: u32,
+    translate_z: u32,
+) -> u32 {
+    let height = x87_store32(x87_add(
+        x87_mul(child_fld(e, scale), child_fmem(e, rotated_z)),
+        child_fmem(e, translate_z),
+    ));
+    let bound = e
+        .call(
+            clamp,
+            &args![child_float_arg(e, translate_z), x87_quiet_bits(height)],
+        )
+        .f64();
+    x87_store32(bound)
+}
+
+/// The corner made by `00416870` into `temporary` and copied to `to`.
+fn child_corner(e: &mut Engine, temporary: u32, to: u32, x: u32, y: u32, z: u32) {
+    let point = typed_call!(
+        leaf::FAMILY,
+        0x0041_6870,
+        leaf::point3_new(e, temporary, x, y, z)
+    );
+    child_copy_words(e, point, to, 3);
+}
+
+/// The sphere's and cylinder's corners: `(-r, -r, low height)` and `(r, r, high height)` with
+/// `r` from `005081b0` (asked for each value).
+#[allow(clippy::too_many_arguments)]
+fn child_radius_corners(
+    e: &mut Engine,
+    emitter: u32,
+    temporaries: [u32; 2],
+    scale: u32,
+    rotated_z: u32,
+    translate_z: u32,
+    low: u32,
+    high: u32,
+) {
+    let z = child_height_bound(e, CHILD_CLAMP_LOW, scale, rotated_z, translate_z);
+    let y = x87_store32(-e.call(CHILD_RADIUS, &args![emitter]).f64());
+    let x = x87_store32(-e.call(CHILD_RADIUS, &args![emitter]).f64());
+    child_corner(e, temporaries[0], low, x, y, z);
+    let z = child_height_bound(e, CHILD_CLAMP_HIGH, scale, rotated_z, translate_z);
+    let y = x87_store32(e.call(CHILD_RADIUS, &args![emitter]).f64());
+    let x = x87_store32(e.call(CHILD_RADIUS, &args![emitter]).f64());
+    child_corner(e, temporaries[1], high, x, y, z);
+}
+
+// Typed from 00637890
+/// The precipitation geometry for one cast child: the root's first emitter controller gives
+/// the emitter and the particle count (the birth rate interpolator's value times the
+/// emitter's float, truncated to 16 bits); a model root repeats its model's triangle data
+/// (at most `0xffff / vertices` copies into new position, texture coordinate and index
+/// blocks) while another root makes quads of four corners scaled by the emitter's size (at
+/// most `0x3fff`), then the particles are placed in the emitter's volume, the geometry data
+/// is given to the shape with its bound, and the shape gets the model's properties, a new
+/// precipitation property and `PrepareObject`. Answers the new `NiTriShape` or null.
+pub fn build_precipitation_child(
+    e: &mut Engine,
+    _this: Ptr<Precipitation>,
+    root: u32,
+    _unused_2: u32,
+    snow: u32,
+) -> u32 {
+    e.with_stack(0x850, |e, frame| {
+        let f = frame.addr();
+        let at = |offset: u32| f + 0x850 - offset;
+        build_child_body(e, root, snow, &at)
+    })
+}
+
+/// The body of [`build_precipitation_child`]; `at(x)` is the frame address `EBP - x`.
+#[allow(clippy::cast_possible_truncation)] // The exe keeps the low 16 bits of the counts.
+fn build_child_body(e: &mut Engine, root: u32, snow: u32, at: &dyn Fn(u32) -> u32) -> u32 {
+    let birth_rate = at(0x10);
+    let extent = at(0xe8);
+    let transform = at(0xe4);
+    let low = at(0x8c);
+    let high = at(0x11c);
+    e.mem.set_u32(birth_rate, 0.0f32.to_bits());
+    let mut emitter = 0u32;
+    let mut first_child = 0u32;
+    let mut second_child = 0u32;
+    let mut model = 0u32;
+    let mut shape = 0u32;
+    let mut controller = e.call(CHILD_FIRST_CONTROLLER, &args![root]).u32();
+    while controller != 0 {
+        if child_is_kind_of(e, CHILD_RTTI_EMITTER_CONTROLLER, controller) {
+            let word = typed_call!(FAMILY, 0x0063_9b40, word_at_3c(e, Ptr::new(controller)));
+            emitter = e.call(KIND_OF_CAST, &args![CHILD_RTTI_EMITTER, word]).u32();
+            let interpolator = e
+                .call(CHILD_BIRTH_RATE_INTERPOLATOR, &args![controller])
+                .u32();
+            e.vcall(
+                interpolator,
+                0x9c,
+                &args![0.0f32.to_bits(), 0u32, birth_rate],
+            );
+            let rate = f64::from(typed_call!(
+                FAMILY,
+                0x0063_9aa0,
+                float_at_48(e, Ptr::new(emitter))
+            ));
+            let value = x87_mul(rate, child_fmem(e, birth_rate));
+            e.mem.set_u32(birth_rate, x87_store32(value));
+            break;
+        }
+        controller = e.call(CHILD_NEXT_CONTROLLER, &args![controller]).u32();
+    }
+    if emitter == 0 {
+        return 0;
+    }
+    let mut vertices = 0u16;
+    let mut count = fistp_chop(child_fld(e, birth_rate)) as u16;
+    e.mem.set_u32(extent, 0.0f32.to_bits());
+    e.call(CHILD_TRANSFORM_CONSTRUCT, &args![transform]);
+    e.call(CHILD_POINT_CONSTRUCTOR, &args![low]);
+    e.call(CHILD_POINT_CONSTRUCTOR, &args![high]);
+    if child_is_kind_of(e, CHILD_RTTI_MODEL_NODE, root) {
+        let mut index = 0u32;
+        loop {
+            let child = e.call(CHILD_FIRST_CHILD, &args![root, index]).u32();
+            index = index.wrapping_add(1);
+            if child == 0 {
+                break;
+            }
+            if first_child == 0 && child_is_kind_of(e, CHILD_RTTI_CHILD_WITH_MODEL, child) {
+                first_child = child;
+            }
+            if second_child == 0 && child_is_kind_of(e, CHILD_RTTI_CHILD_WITH_EXTENT, child) {
+                second_child = child;
+            }
+        }
+        if first_child != 0 {
+            let holder = typed_call!(
+                FAMILY,
+                0x0063_9a60,
+                element_at_18(e, Ptr::new(first_child), 0)
+            );
+            let object = e.vcall(holder, 0xc, &[]).u32();
+            if object != 0 {
+                let child = e.call(CHILD_OBJECT_GET, &args![object, 0u32]).u32();
+                model = e
+                    .call(KIND_OF_CAST, &args![CHILD_RTTI_GEOMETRY, child])
+                    .u32();
+            }
+        }
+        if second_child != 0 {
+            let value = e.call(CHILD_FLOAT_50, &args![second_child]).f64();
+            e.mem.set_u32(extent, x87_store32(value));
+        }
+        if e.call(KIND_OF_CAST, &args![CHILD_RTTI_TRI_STRIPS, model])
+            .u32()
+            == 0
+        {
+            let geometry = e.call(CHILD_MODEL_GEOMETRY, &args![model]).u32();
+            let data = e
+                .call(KIND_OF_CAST, &args![CHILD_RTTI_TRI_SHAPE_DATA, geometry])
+                .u32();
+            vertices = e.call(CHILD_VERTEX_COUNT, &args![data]).u32() as u16;
+            let triangles = e.call(CHILD_TRIANGLE_COUNT, &args![data]).u32() as u16;
+            let source_positions = e.call(CHILD_VERTICES, &args![data]).u32();
+            let source_coordinates = e.call(CHILD_TEXTURE_COORDINATES, &args![data]).u32();
+            let source_indices = e.call(CHILD_TRIANGLES, &args![data]).u32();
+            let most = 0xffff / u32::from(vertices);
+            count = e.call(CHILD_MIN, &args![u32::from(count), most]).u32() as u16;
+            let total = u32::from(vertices) * u32::from(count);
+            let positions = child_new_elements(e, total, 0xc);
+            let total = u32::from(vertices) * u32::from(count);
+            let coordinates = child_new_elements(e, total, 8);
+            let indices = e
+                .call(
+                    CHILD_INDEX_ALLOCATE,
+                    &args![(u32::from(triangles) * u32::from(count)) << 1],
+                )
+                .u32();
+            let mut next = 0u32;
+            for copy in 0..u32::from(count) {
+                let base = u32::from(vertices) * copy;
+                for vertex in 0..u32::from(vertices) {
+                    let to = base + vertex;
+                    child_copy_words(
+                        e,
+                        source_positions.wrapping_add(vertex * 0xc),
+                        positions.wrapping_add(to.wrapping_mul(0xc)),
+                        3,
+                    );
+                    child_copy_words(
+                        e,
+                        source_coordinates.wrapping_add(vertex * 8),
+                        coordinates.wrapping_add(to.wrapping_mul(8)),
+                        2,
+                    );
+                }
+                for triangle in 0..u32::from(triangles) {
+                    let index = u32::from(e.mem.u16(source_indices.wrapping_add(triangle * 2)));
+                    e.mem.set_u16(
+                        indices.wrapping_add(next.wrapping_mul(2)),
+                        index.wrapping_add(base) as u16,
+                    );
+                    next = next.wrapping_add(1);
+                }
+            }
+            shape = child_new_tri_shape(
+                e,
+                u32::from(vertices) * u32::from(count),
+                positions,
+                coordinates,
+                (u32::from(triangles) / 3).wrapping_mul(u32::from(count)),
+                indices,
+            );
+        }
+    } else {
+        let mut index = 0u32;
+        loop {
+            let child = e.call(CHILD_FIRST_CHILD, &args![root, index]).u32();
+            index = index.wrapping_add(1);
+            if child == 0 {
+                break;
+            }
+            if child_is_kind_of(e, CHILD_RTTI_CHILD_WITH_EXTENT, child) {
+                second_child = child;
+                break;
+            }
+        }
+        if second_child != 0 {
+            let value = e.call(CHILD_FLOAT_50, &args![second_child]).f64();
+            e.mem.set_u32(extent, x87_store32(value));
+        }
+        model = root;
+        vertices = 4;
+        count = e
+            .call(CHILD_MIN, &args![u32::from(count), 0xffff / 4u32])
+            .u32() as u16;
+        let triangles = u32::from(count) << 1;
+        let total = u32::from(count) << 2;
+        let positions = child_new_elements(e, total, 0xc);
+        let coordinates = child_new_elements(e, total, 8);
+        let indices = e
+            .call(CHILD_INDEX_ALLOCATE, &args![(triangles * 3) << 1])
+            .u32();
+        let minus = child_float_arg(e, CHILD_CORNER);
+        let (zero, one) = (0.0f32.to_bits(), 1.0f32.to_bits());
+        for quad in 0..u32::from(count) {
+            let size = x87_store32(e.call(CHILD_QUAD_SIZE, &args![emitter]).f64());
+            let base = quad << 2;
+            let corners = [
+                (at(0x4b4), at(0x4c0), minus, zero, minus),
+                (at(0x4cc), at(0x4d8), one, zero, minus),
+                (at(0x4e4), at(0x4f0), one, zero, one),
+                (at(0x4fc), at(0x508), minus, zero, one),
+            ];
+            for (k, (temporary, out, x, y, z)) in (0u32..).zip(corners) {
+                let point = typed_call!(
+                    leaf::FAMILY,
+                    0x0041_6870,
+                    leaf::point3_new(e, temporary, x, y, z)
+                );
+                let scaled = e
+                    .call(CHILD_POINT_SCALED, &args![out, x87_quiet_bits(size), point])
+                    .u32();
+                child_copy_words(
+                    e,
+                    scaled,
+                    positions.wrapping_add((base + k).wrapping_mul(0xc)),
+                    3,
+                );
+            }
+            let coordinate_values = [
+                (at(0x510), zero, one),
+                (at(0x518), one, one),
+                (at(0x520), one, zero),
+                (at(0x528), zero, zero),
+            ];
+            for (k, (temporary, u, v)) in (0u32..).zip(coordinate_values) {
+                let point = e.call(CHILD_TEXTURE_POINT, &args![temporary, u, v]).u32();
+                child_copy_words(
+                    e,
+                    point,
+                    coordinates
+                        .wrapping_add(base.wrapping_mul(8))
+                        .wrapping_add(k * 8),
+                    2,
+                );
+            }
+            let first = indices.wrapping_add(quad.wrapping_mul(6).wrapping_mul(2));
+            for (k, offset) in (0u32..).zip([0u32, 1, 2, 3, 0, 2]) {
+                e.mem
+                    .set_u16(first + k * 2, base.wrapping_add(offset) as u16);
+            }
+        }
+        shape = child_new_tri_shape(
+            e,
+            total & 0xffff,
+            positions,
+            coordinates,
+            triangles & 0xffff,
+            indices,
+        );
+    }
+    if shape == 0 {
+        return 0;
+    }
+    build_child_particles(e, root, snow, emitter, model, shape, vertices, count, at)
+}
+
+/// The particles, their geometry data and properties of [`build_precipitation_child`] (from
+/// `0063858c`).
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::cast_possible_truncation)] // The exe keeps the low 16 bits of the counts.
+fn build_child_particles(
+    e: &mut Engine,
+    root: u32,
+    snow: u32,
+    emitter: u32,
+    model: u32,
+    shape: u32,
+    vertices: u16,
+    count: u16,
+    at: &dyn Fn(u32) -> u32,
+) -> u32 {
+    let extent = at(0xe8);
+    let transform = at(0xe4);
+    let translate_z = transform + 0x2c;
+    let low = at(0x8c);
+    let high = at(0x11c);
+    let direction = at(0x110);
+    let velocity = at(0x104);
+    let rotated = at(0x60);
+    let rotated_z = rotated + 8;
+    let scale = at(0xec);
+    let base_speed = e.call(CHILD_FLOAT_50, &args![emitter]).f64();
+    let speed_range = e.call(CHILD_SPEED_RANGE, &args![emitter]).f64();
+    let random = f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e)));
+    let speed = x87_store32(x87_add(
+        x87_mul(x87_sub(random, child_dmem(e, CHILD_HALF)), speed_range),
+        base_speed,
+    ));
+    let base = e.call(CHILD_DECLINATION, &args![emitter]).f64();
+    let range = e.call(CHILD_DECLINATION_RANGE, &args![emitter]).f64();
+    let random = f64::from(typed_call!(FAMILY, 0x0063_97c0, random_scaled(e)));
+    let declination = x87_store32(x87_add(x87_mul(random, range), base));
+    let base = e.call(CHILD_PLANE, &args![emitter]).f64();
+    let range = e.call(CHILD_PLANE_RANGE, &args![emitter]).f64();
+    let random = f64::from(typed_call!(FAMILY, 0x0063_97c0, random_scaled(e)));
+    let plane = x87_store32(x87_add(x87_mul(random, range), base));
+    let (plane_sin, plane_cos) = (at(0x34), at(0x80));
+    let (sin_declination, cos_declination) = (at(0xf8), at(0x38));
+    typed_call!(
+        FAMILY,
+        0x0063_9730,
+        angle_tables(
+            e,
+            f32::from_bits(x87_quiet_bits(plane)),
+            Ptr::new(plane_sin),
+            Ptr::new(plane_cos)
+        )
+    );
+    typed_call!(
+        FAMILY,
+        0x0063_9730,
+        angle_tables(
+            e,
+            f32::from_bits(x87_quiet_bits(declination)),
+            Ptr::new(sin_declination),
+            Ptr::new(cos_declination)
+        )
+    );
+    let z = child_float_arg(e, cos_declination);
+    let y = x87_store32(x87_mul(
+        child_fld(e, sin_declination),
+        child_fmem(e, plane_sin),
+    ));
+    let x = x87_store32(x87_mul(
+        child_fld(e, sin_declination),
+        child_fmem(e, plane_cos),
+    ));
+    typed_call!(
+        leaf::FAMILY,
+        0x0041_6870,
+        leaf::point3_new(e, direction, x87_quiet_bits(x), x87_quiet_bits(y), z)
+    );
+    e.call(
+        CHILD_POINT_SCALED,
+        &args![velocity, x87_quiet_bits(speed), direction],
+    );
+    let emitter_scale = x87_store32(f64::from(typed_call!(
+        FAMILY,
+        0x0063_9aa0,
+        float_at_48(e, Ptr::new(emitter))
+    )));
+    e.mem.set_u32(scale, emitter_scale);
+    e.call(CHILD_POINT_CONSTRUCTOR, &args![rotated]);
+    let mut box_emitter = 0u32;
+    let mut cylinder = 0u32;
+    let mut sphere = 0u32;
+    let mut mesh = 0u32;
+    let two = |e: &Engine| child_dmem(e, CHILD_TWO);
+    if child_is_kind_of(e, CHILD_RTTI_BOX_EMITTER, emitter) {
+        box_emitter = e
+            .call(KIND_OF_CAST, &args![CHILD_RTTI_BOX_EMITTER, emitter])
+            .u32();
+        let first = e.call(CHILD_EMITTER_OBJECT, &args![box_emitter]).u32();
+        child_emitter_transform_split(
+            e,
+            box_emitter,
+            [at(0x230), at(0x1c8), at(0x1fc), at(0x56c), at(0x578)],
+            first,
+            transform,
+            velocity,
+            rotated,
+        );
+        let z = child_height_bound(e, CHILD_CLAMP_LOW, scale, rotated_z, translate_z);
+        let y = -x87_div(
+            f64::from(typed_call!(
+                FAMILY,
+                0x0063_9b20,
+                float_at_5c(e, Ptr::new(box_emitter))
+            )),
+            two(e),
+        );
+        let y = x87_store32(y);
+        let x = -x87_div(e.call(CHILD_RADIUS, &args![box_emitter]).f64(), two(e));
+        let x = x87_store32(x);
+        child_corner(e, at(0x584), low, x87_quiet_bits(x), x87_quiet_bits(y), z);
+        let z = child_height_bound(e, CHILD_CLAMP_HIGH, scale, rotated_z, translate_z);
+        let y = x87_store32(x87_div(
+            f64::from(typed_call!(
+                FAMILY,
+                0x0063_9b20,
+                float_at_5c(e, Ptr::new(box_emitter))
+            )),
+            two(e),
+        ));
+        let x = x87_store32(x87_div(
+            e.call(CHILD_RADIUS, &args![box_emitter]).f64(),
+            two(e),
+        ));
+        child_corner(e, at(0x590), high, x87_quiet_bits(x), x87_quiet_bits(y), z);
+    } else if child_is_kind_of(e, CHILD_RTTI_SPHERE_EMITTER, emitter) {
+        sphere = e
+            .call(KIND_OF_CAST, &args![CHILD_RTTI_SPHERE_EMITTER, emitter])
+            .u32();
+        let first = e.call(CHILD_EMITTER_OBJECT, &args![sphere]).u32();
+        child_emitter_transform_split(
+            e,
+            sphere,
+            [at(0x2cc), at(0x264), at(0x298), at(0x5c4), at(0x5d0)],
+            first,
+            transform,
+            velocity,
+            rotated,
+        );
+        child_radius_corners(
+            e,
+            sphere,
+            [at(0x5dc), at(0x5e8)],
+            scale,
+            rotated_z,
+            translate_z,
+            low,
+            high,
+        );
+    } else if child_is_kind_of(e, CHILD_RTTI_CYLINDER_EMITTER, emitter) {
+        cylinder = e
+            .call(KIND_OF_CAST, &args![CHILD_RTTI_CYLINDER_EMITTER, emitter])
+            .u32();
+        let first = e.call(CHILD_EMITTER_OBJECT, &args![cylinder]).u32();
+        child_emitter_transform_split(
+            e,
+            cylinder,
+            [at(0x368), at(0x300), at(0x334), at(0x61c), at(0x628)],
+            first,
+            transform,
+            velocity,
+            rotated,
+        );
+        child_radius_corners(
+            e,
+            cylinder,
+            [at(0x634), at(0x640)],
+            scale,
+            rotated_z,
+            translate_z,
+            low,
+            high,
+        );
+    } else if child_is_kind_of(e, CHILD_RTTI_MESH_EMITTER, emitter) {
+        mesh = e
+            .call(KIND_OF_CAST, &args![CHILD_RTTI_MESH_EMITTER, emitter])
+            .u32();
+        let first = typed_call!(FAMILY, 0x0063_9ac0, element_at_54(e, Ptr::new(mesh), 0));
+        child_emitter_transform(
+            e,
+            first,
+            root,
+            [at(0x424), at(0x3ac), at(0x3e0), at(0x674), at(0x680)],
+            transform,
+            velocity,
+            rotated,
+        );
+        let bound = at(0x378);
+        let center = at(0x3f0);
+        let radius = at(0x3e4);
+        let holder = typed_call!(FAMILY, 0x0063_9ac0, element_at_54(e, Ptr::new(mesh), 0));
+        let source = e.call(CHILD_BOUND, &args![holder]).u32();
+        child_copy_words(e, source, bound, 4);
+        let source = e.call(CHILD_POINT_CONSTRUCTOR, &args![bound]).u32();
+        child_copy_words(e, source, center, 3);
+        let value = x87_store32(e.call(CHILD_BOUND_RADIUS, &args![bound]).f64());
+        e.mem.set_u32(radius, value);
+        let z = child_height_bound(e, CHILD_CLAMP_LOW, scale, rotated_z, translate_z);
+        let y = x87_store32(x87_sub(child_fld(e, center + 4), child_fmem(e, radius)));
+        let x = x87_store32(x87_sub(child_fld(e, center), child_fmem(e, radius)));
+        child_corner(e, at(0x68c), low, x87_quiet_bits(x), x87_quiet_bits(y), z);
+        let z = child_height_bound(e, CHILD_CLAMP_HIGH, scale, rotated_z, translate_z);
+        let y = x87_store32(x87_add(child_fld(e, center + 4), child_fmem(e, radius)));
+        let x = x87_store32(x87_add(child_fld(e, center), child_fmem(e, radius)));
+        child_corner(e, at(0x698), high, x87_quiet_bits(x), x87_quiet_bits(y), z);
+    } else {
+        if shape != 0 {
+            e.vcall(shape, 0, &args![1u32]);
+        }
+        return 0;
+    }
+    let total = u32::from(vertices) * u32::from(count);
+    let positions = child_new_elements(e, total, 0xc);
+    let mesh_point = at(0x44);
+    let scaled = at(0xac);
+    e.call(CHILD_POINT_CONSTRUCTOR, &args![mesh_point]);
+    e.call(
+        CHILD_POINT_SCALED,
+        &args![scaled, child_float_arg(e, scale), rotated],
+    );
+    let point = at(0x434);
+    for particle in 0..u32::from(count) {
+        e.call(CHILD_POINT_CONSTRUCTOR, &args![point]);
+        let temporaries = if box_emitter != 0 {
+            let r = f64::from(typed_call!(
+                FAMILY,
+                0x0063_9b20,
+                float_at_5c(e, Ptr::new(box_emitter))
+            ));
+            let y = x87_store32(x87_mul(
+                x87_sub(
+                    f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                    child_dmem(e, CHILD_HALF),
+                ),
+                r,
+            ));
+            let r = e.call(CHILD_RADIUS, &args![box_emitter]).f64();
+            let x = x87_store32(x87_mul(
+                x87_sub(
+                    f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                    child_dmem(e, CHILD_HALF),
+                ),
+                r,
+            ));
+            child_corner(
+                e,
+                at(0x6b8),
+                point,
+                x87_quiet_bits(x),
+                x87_quiet_bits(y),
+                0.0f32.to_bits(),
+            );
+            let moved = e
+                .call(CHILD_TRANSFORM_POINT, &args![transform, at(0x6c4), point])
+                .u32();
+            child_copy_words(e, moved, point, 3);
+            (at(0x6d0), at(0x6dc))
+        } else if cylinder != 0 {
+            let radius = e.call(CHILD_RADIUS, &args![cylinder]).f64();
+            let distance = x87_store32(x87_mul(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                radius,
+            ));
+            let angle = x87_store32(x87_mul(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                child_fmem(e, CHILD_TABLE_DIVISOR),
+            ));
+            let (sine, cosine) = (at(0x43c), at(0x444));
+            e.call(
+                CHILD_SINE_COSINE,
+                &args![x87_quiet_bits(angle), sine, cosine],
+            );
+            let x = x87_store32(x87_mul(x87_load32(distance), child_fmem(e, cosine)));
+            e.mem.set_u32(point, x);
+            let y = x87_store32(x87_mul(x87_load32(distance), child_fmem(e, sine)));
+            e.mem.set_u32(point + 4, y);
+            let offset = x87_sub(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                child_dmem(e, CHILD_HALF),
+            );
+            let height = f64::from(typed_call!(
+                FAMILY,
+                0x0063_9b20,
+                float_at_5c(e, Ptr::new(cylinder))
+            ));
+            e.mem
+                .set_u32(point + 8, x87_store32(x87_mul(height, offset)));
+            let moved = e
+                .call(CHILD_TRANSFORM_POINT, &args![transform, at(0x6e8), point])
+                .u32();
+            child_copy_words(e, moved, point, 3);
+            (at(0x6f4), at(0x700))
+        } else if sphere != 0 {
+            let radius = e.call(CHILD_RADIUS, &args![sphere]).f64();
+            let distance = x87_store32(x87_mul(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                radius,
+            ));
+            let first_angle = x87_store32(x87_mul(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                child_fmem(e, CHILD_TABLE_DIVISOR),
+            ));
+            let second_angle = x87_store32(x87_mul(
+                f64::from(typed_call!(FAMILY, 0x0063_9780, random_fraction(e))),
+                child_fmem(e, CHILD_TABLE_DIVISOR),
+            ));
+            let (first_sine, first_cosine) = (at(0x44c), at(0x454));
+            e.call(
+                CHILD_SINE_COSINE,
+                &args![x87_quiet_bits(first_angle), first_sine, first_cosine],
+            );
+            let (second_sine, second_cosine) = (at(0x458), at(0x45c));
+            e.call(
+                CHILD_SINE_COSINE,
+                &args![x87_quiet_bits(second_angle), second_sine, second_cosine],
+            );
+            let x = x87_mul(
+                x87_mul(x87_load32(distance), child_fmem(e, second_sine)),
+                child_fmem(e, first_cosine),
+            );
+            e.mem.set_u32(point, x87_store32(x));
+            let y = x87_mul(
+                x87_mul(x87_load32(distance), child_fmem(e, second_sine)),
+                child_fmem(e, first_sine),
+            );
+            e.mem.set_u32(point + 4, x87_store32(y));
+            let z = x87_mul(x87_load32(distance), child_fmem(e, second_cosine));
+            e.mem.set_u32(point + 8, x87_store32(z));
+            let moved = e
+                .call(CHILD_TRANSFORM_POINT, &args![transform, at(0x70c), point])
+                .u32();
+            child_copy_words(e, moved, point, 3);
+            (at(0x718), at(0x724))
+        } else {
+            e.vcall(mesh, 0xa8, &args![point, mesh_point]);
+            (at(0x730), at(0x73c))
+        };
+        let (times_out, plus_out) = temporaries;
+        let random = x87_store32(f64::from(typed_call!(
+            FAMILY,
+            0x0063_9780,
+            random_fraction(e)
+        )));
+        let times = e
+            .call(
+                CHILD_POINT_TIMES,
+                &args![scaled, times_out, x87_quiet_bits(random)],
+            )
+            .u32();
+        let sum = e
+            .call(CHILD_POINT_PLUS, &args![times, plus_out, point])
+            .u32();
+        child_copy_words(e, sum, point, 3);
+        for vertex in 0..u32::from(vertices) {
+            let to =
+                positions.wrapping_add((u32::from(vertices) * particle + vertex).wrapping_mul(0xc));
+            child_copy_words(e, point, to, 3);
+        }
+    }
+    let block = e.call(CHILD_OBJECT_NEW, &args![0x2cu32]).u32();
+    let additional = if block != 0 {
+        typed_call!(
+            FAMILY,
+            0x0063_9830,
+            additional_geometry_data_construct(e, Ptr::new(block), total & 0xffff, 1, 1)
+        )
+        .addr()
+    } else {
+        0
+    };
+    e.call(CHILD_SET_DATA_BLOCK_COUNT, &args![additional, 1u32]);
+    e.call(
+        CHILD_SET_DATA_BLOCK,
+        &args![additional, 0u32, positions, total.wrapping_mul(0xc), 1u32],
+    );
+    e.call(CHILD_FREE, &args![positions]);
+    e.call(
+        CHILD_SET_DATA_STREAM,
+        &args![
+            additional,
+            0u32,
+            0u32,
+            0u32,
+            3u32,
+            total & 0xffff,
+            0xcu32,
+            0xcu32
+        ],
+    );
+    e.call(CHILD_SHAPE_SET_DATA, &args![shape, additional]);
+    let bound = at(0x9c);
+    let source = e.call(CHILD_BOUND, &args![shape]).u32();
+    child_copy_words(e, source, bound, 4);
+    let width = x87_store32(x87_div(
+        x87_sub(child_fld(e, high), child_fmem(e, low)),
+        child_dmem(e, CHILD_TWO),
+    ));
+    e.call(CHILD_BOUND_SET_RADIUS, &args![bound, x87_quiet_bits(width)]);
+    typed_call!(
+        FAMILY,
+        0x0063_97f0,
+        store_point(e, Ptr::new(bound), 0.0, 0.0, 0.0)
+    );
+    e.call(CHILD_SHAPE_SET_BOUND, &args![shape, bound]);
+    let mut kind = 1u32;
+    let object = e.call(CHILD_ROOT_OBJECT, &args![root]).u32();
+    if e.call(
+        CHILD_IS_KIND_OF_ROOT,
+        &args![CHILD_RTTI_BILLBOARD_NODE, object],
+    )
+    .u32()
+        & 0xff
+        != 0
+    {
+        let object = e.call(CHILD_ROOT_OBJECT, &args![root]).u32();
+        kind = typed_call!(FAMILY, 0x0063_9a10, low_three_bits(e, Ptr::new(object)));
+    }
+    for property in [5u32, 0] {
+        if e.call(CHILD_GET_PROPERTY, &args![model, property]).u32() != 0 {
+            let found = e.call(CHILD_GET_PROPERTY, &args![model, property]).u32();
+            e.call(CHILD_ATTACH_PROPERTY, &args![shape, found]);
+        }
+    }
+    e.call(CHILD_REMOVE_PROPERTY, &args![shape, 3u32]);
+    let snow = u32::from(snow & 0xff != 0);
+    let block = e.call(CHILD_OBJECT_NEW, &args![0xa0u32]).u32();
+    let property = if block != 0 {
+        e.call(
+            CHILD_PRECIPITATION_PROPERTY,
+            &args![
+                block,
+                u32::from(count),
+                child_float_arg(e, extent),
+                rotated,
+                low,
+                high,
+                snow,
+                kind
+            ],
+        )
+        .u32()
+    } else {
+        0
+    };
+    e.call(CHILD_ATTACH_PROPERTY, &args![shape, property]);
+    e.call(CHILD_PROPERTY_SET, &args![property, 0x1eu32]);
+    e.call(CHILD_PREPARE_OBJECT, &args![shape, 0u32, 0u32]);
+    shape
+}
+
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0063_6af0, precipitation_scalar_deleting_destructor(Ptr, u32) -> Ptr),
@@ -843,6 +1858,10 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0063_77c0, add_to_accumulator(f32)),
         entry!(0x0063_77e0, member_at_c8(Ptr) -> Ptr),
         entry!(0x0063_7800, precipitation_flush_all(Ptr<Precipitation>)),
+        entry!(
+            0x0063_7890,
+            build_precipitation_child(Ptr<Precipitation>, u32, u32, u32) -> u32
+        ),
         entry!(0x0063_9730, angle_tables(f32, Ptr, Ptr)),
         entry!(0x0063_9780, random_fraction() -> f32),
         entry!(0x0063_97b0, random() -> u32),
