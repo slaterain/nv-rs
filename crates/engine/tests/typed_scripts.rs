@@ -2307,6 +2307,7 @@ fn script_commands_p4_show_quest_targets() {
         0x007a_f430,
         0x0055_9450,
         0x0044_ddc0,
+        0x0044_0d80,
     ])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -2324,9 +2325,6 @@ fn script_commands_p4_show_quest_targets() {
         });
         e.register(0x0095_2ba0, |e, a| e.mem.u32(a[0] + 8).into_ret());
         e.register(0x005a_e380, |_, _| 2u32.into_ret());
-        e.register(0x0061_01b0, |e, a| {
-            e.mem.u32(a[0] + 0x10 + 4 * a[1]).into_ret()
-        });
         e.register(0x0040_37b0, |e, a| {
             e.mem.set_u32(a[0], 0);
             a[0].into_ret()
@@ -2351,6 +2349,9 @@ fn script_commands_p4_show_quest_targets() {
             return c4_args(e, 0x40);
         }
         let thing = c4_named_form(e, 0x200, 0x6101);
+        // The load-door lookup falls back to the target's own reference; give it a form whose
+        // type is not a load door (it reads +0x20 of it).
+        e.mem.set_u32(thing + 0x20, thing);
         let holder = c4_named_form(e, 0x201, 0x6102);
         let door = c4_named_form(e, 0x202, 0x6103);
         let door_form = e.mem.alloc(0x40);
@@ -2362,6 +2363,8 @@ fn script_commands_p4_show_quest_targets() {
         e.mem.set_u32(wrong_door + 0x20, wrong_form);
         let target = |e: &mut Engine, reference_a, reference_b, door: u32| {
             let t = e.mem.alloc(0x40);
+            // The target's own reference, which GetReference(0) answers.
+            e.mem.set_u32(t + 0xc, reference_a);
             e.mem.set_u32(t + 0x10, reference_a);
             e.mem.set_u32(t + 0x14, reference_b);
             if door != 0 {
@@ -3306,7 +3309,7 @@ fn script_commands_p4_move_to_quest_target() {
         commands::c::script_move_to_quest_target_function(commands::ScriptArgs) -> bool
     ))
     .family(&scripts::SCRIPTS)
-    .goes_by_address(&[0x008d_8520, 0x0068_15c0, 0x0072_6070])
+    .goes_by_address(&[0x008d_8520, 0x0068_15c0, 0x0072_6070, 0x0044_0d80])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 5])])
     .setup(|e, case| {
         let player = c4_move_world(e);
@@ -3314,16 +3317,15 @@ fn script_commands_p4_move_to_quest_target() {
         e.register(0x0095_2ba0, |e, a| e.mem.u32(a[0] + 0x6b0).into_ret());
         e.register(0x0068_15c0, |_, a| a[0].into_ret());
         e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
-        e.register(0x0061_01b0, |e, a| {
-            e.mem.u32(a[0] + 0x10 + 4 * a[1]).into_ret()
-        });
-        // Two targets in the list; the second reference of each is its +0x14.
+        // Two targets in the list; the target's own reference is its +0xc.
         let first = e.mem.alloc(0x40);
         let second = e.mem.alloc(0x40);
         let reference_a = c4_move_target(e, true, true);
         let reference_b = c4_move_target(e, true, true);
-        e.mem.set_u32(first + 0x14, reference_a);
-        e.mem.set_u32(second + 0x14, reference_b);
+        // GetReference(1) answers the target's own reference (0xc) when the form's 0x20 flag is
+        // clear, as it is here.
+        e.mem.set_u32(first + 0xc, reference_a);
+        e.mem.set_u32(second + 0xc, reference_b);
         let mut list = 0;
         for target in [second, first] {
             let node = e.mem.alloc(8);
