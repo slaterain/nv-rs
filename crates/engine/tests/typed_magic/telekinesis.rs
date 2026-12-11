@@ -547,6 +547,9 @@ fn quiet(e: &mut Engine, callees: &[u32]) {
 /// The globals mapped, the player (0x700 bytes) in place, its grab object, the settings with
 /// values at +4, and every non-family callee a stand-in.
 fn world(e: &mut Engine) {
+    super::base_effect(e);
+    // The listener constructor now runs for real: its proxy lookup answers nothing.
+    e.register_double(0x004a_e750, |_, _| 0u32.into_ret());
     for page in [
         0x011d_e000,
         0x011d_1000,
@@ -587,6 +590,12 @@ fn world(e: &mut Engine) {
     e.register(0x0040_3ea0, |_, _| 0x21u32.into_ret());
     e.register(0x0040_3e60, |_, _| 0u32.into_ret());
     e.register(0x004a_e750, |_, a| (a[0] + 0x10).into_ret());
+    e.register(0x00c9_c540, |_, _| Ret::default());
+    e.register(0x006c_1da0, |_, _| Ret::default());
+    e.register(0x006c_1dd0, |_, _| Ret::default());
+    // The sound handle the effect destructor checks and destroys: always invalid.
+    e.register(0x00ad_8ce0, |_, _| 0u32.into_ret());
+    e.register(0x0048_3710, |_, _| Ret::default());
     e.register(0x0096_11e0, |e, a| e.mem.u32(a[0] + 0x18).into_ret());
     e.register(0x004b_5a80, |_, a| a[0].into_ret());
     e.register(0x0087_7720, |_, _| 0x4700u32.into_ret());
@@ -610,7 +619,6 @@ fn world(e: &mut Engine) {
             COPY_DATA_FN,
             ACTOR_SLOT_2C_FN,
             PROCESS_SLOT_FN,
-            0x0080_3d30,
             0x0082_bbe0,
             0x0082_c000,
             0x0082_c660,
@@ -619,7 +627,6 @@ fn world(e: &mut Engine) {
             0x0080_2db0,
             0x0080_2dd0,
             0x0082_cd10,
-            0x0080_d930,
             0x0063_3c90,
             0x0066_b0d0,
             0x0045_cec0,
@@ -639,7 +646,6 @@ fn world(e: &mut Engine) {
             0x0048_39c0,
             0x00ec_43fb,
             0x0080_7ac0,
-            0x0080_7790,
             0x00b4_dec0,
             0x0096_1280,
             0x0095_f930,
@@ -733,7 +739,12 @@ fn constructor_destructors_and_factory() {
         tk::tk_construct(Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&magic::MAGIC)
-    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+    .inputs(&[
+        Input::Word,
+        Input::Of(&[super::BASE_SPELL]),
+        Input::Of(&[super::BASE_EFFECT]),
+    ])
     .setup(|e, c| {
         world(e);
         let this = e.mem.alloc(0x60);
@@ -767,7 +778,12 @@ fn constructor_destructors_and_factory() {
     }
     Diff::new(entry!(0x0082_b110, tk::tk_make(u32, u32, u32) -> u32))
         .family(&magic::MAGIC)
-        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
+        .inputs(&[
+            Input::Word,
+            Input::Of(&[super::BASE_SPELL]),
+            Input::Of(&[super::BASE_EFFECT]),
+        ])
         .setup(|e, c| {
             world(e);
             e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
@@ -781,6 +797,7 @@ fn constructor_destructors_and_factory() {
 fn copy_makes_a_new_effect_and_fills_it() {
     Diff::new(entry!(0x0082_a5a0, tk::tk_copy(Ptr) -> u32))
         .family(&magic::MAGIC)
+        .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
             world(e);
@@ -790,8 +807,8 @@ fn copy_makes_a_new_effect_and_fills_it() {
             e.mem.set_u32(vtable + SLOT_44, COPY_DATA_FN);
             e.mem.set_u32(this, vtable);
             e.mem.set_u32(this + 0x28, 0xa);
-            e.mem.set_u32(this + 8, 0xb);
-            e.mem.set_u32(this + 0xc, 0xc);
+            e.mem.set_u32(this + 8, super::BASE_SPELL);
+            e.mem.set_u32(this + 0xc, super::BASE_EFFECT);
             vec![this]
         })
         .run()
