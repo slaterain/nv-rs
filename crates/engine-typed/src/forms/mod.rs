@@ -94,6 +94,11 @@
 //!   destructors, start values, `ClearData`, `InitItem`, `Load`, result scripts (`GetResultScript`,
 //!   `RunResult`), copy, `GetFormDetailedString`, flag setters, owner topic tests and save game
 //!   flag hooks.
+//! - [`effect_shader`]: every function of `TESEffectShader`'s unit (`00505c40` to `00507c90`): the
+//!   form's constructor, start values, `Load`, save, copy and compare, its shader data's
+//!   constructor, defaults and byte swap, its textures and flag test, `SetupParticleShader`,
+//!   `StartParticleShader` and `StopParticleShader` with the property setters the unit holds, the
+//!   texture effect data it makes, and `StartTextureShader` and `StopTextureShader`.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -152,6 +157,7 @@ pub mod animation;
 pub mod attributes;
 pub mod conditions;
 pub mod debug_string;
+pub mod effect_shader;
 pub mod idle_manager;
 pub mod object;
 pub mod package;
@@ -892,6 +898,45 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0061_eb60, topic_info::result_script(u32, u32) -> u32),
         entry!(0x0061_f150, topic_info::add_topic_list(u32)),
         entry!(0x0061_f170, topic_info::run_result(u32, u32, u32)),
+        entry!(0x0050_5c40, effect_shader::construct(u32) -> u32),
+        entry!(0x0050_5db0, effect_shader::init_values(u32)),
+        entry!(0x0050_5e70, effect_shader::load(u32, u32) -> bool),
+        entry!(0x0050_60f0, effect_shader::save(u32)),
+        entry!(0x0050_62a0, effect_shader::copy(u32, u32)),
+        entry!(0x0050_6370, effect_shader::fill_texture(u32) -> u32),
+        entry!(0x0050_6390, effect_shader::particle_texture(u32) -> u32),
+        entry!(0x0050_63b0, effect_shader::holes_texture(u32) -> u32),
+        entry!(0x0050_63d0, effect_shader::compare(u32, u32) -> bool),
+        entry!(0x0050_64d0, effect_shader::data_construct(u32) -> u32),
+        entry!(0x0050_6510, effect_shader::data_defaults(u32)),
+        entry!(0x0050_6850, effect_shader::data_swap(u32)),
+        entry!(0x0050_7040, effect_shader::has_flag(u32, u32) -> bool),
+        entry!(0x0050_7060, effect_shader::setup_particle_shader(u32, u32, u32)),
+        entry!(0x0050_74e0, effect_shader::color_divide(u32, u32, f32) -> u32),
+        entry!(0x0050_7550, effect_shader::set_pointer_118(u32, u32)),
+        entry!(0x0050_7570, effect_shader::set_float_80(u32, f32)),
+        entry!(0x0050_7590, effect_shader::set_point_90(u32, u32, u32, u32)),
+        entry!(0x0050_75c0, effect_shader::set_point_9c(u32, u32, u32, u32)),
+        entry!(0x0050_7630, effect_shader::set_color_c4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_7660, effect_shader::set_color_d4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_7690, effect_shader::set_color_e4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_76e0, effect_shader::set_float_f4(u32, f32)),
+        entry!(0x0050_7720, effect_shader::set_float_100(u32, f32)),
+        entry!(0x0050_7740, effect_shader::set_word_110(u32, u32)),
+        entry!(0x0050_7760, effect_shader::set_word_114(u32, u32)),
+        entry!(
+            0x0050_77c0,
+            effect_shader::start_particle_shader(u32, u32, u32, u32, f32) -> u32
+        ),
+        entry!(0x0050_7810, effect_shader::stop_particle_shader(u32, u32, u32)),
+        entry!(
+            0x0050_7830,
+            effect_shader::texture_effect_data(u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0050_7b00, effect_shader::float_at_4c(u32) -> f64),
+        entry!(0x0050_7b20, effect_shader::float_at_118(u32) -> f64),
+        entry!(0x0050_7b40, effect_shader::start_texture_shader(u32, u32, u32)),
+        entry!(0x0050_7c90, effect_shader::stop_texture_shader(u32, u32, u32)),
     ]
 }
 
