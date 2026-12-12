@@ -29,7 +29,7 @@
 //!   renderer choice (the folders' part is read earlier, by the settings' reading, and must not
 //!   fix that choice). They are asked only when the run draws; a run that draws nothing has
 //!   none, and a question about them stops it there, saying it was not captured. A card without
-//!   DXT textures refuses the start ([`Card::refusal`]).
+//!   native DXT support uses the renderer's software decoder on upload.
 //!
 //! **The time zone.** Windows answers `TIME_ZONE_INFORMATION`: the standard offset (`Bias`,
 //! minutes, UTC = local + bias), and two change-over dates in its "the n-th (5: last) weekday of
@@ -879,9 +879,8 @@ pub struct DisplayInputs {
 }
 
 /// The display half's lines, the lines for the start's log (the real card and the driver name
-/// the game is given, [`display::driver_note`]; what could not be answered), and why the game
-/// cannot draw on this card, if it cannot ([`Card::refusal`]: the start is then refused).
-pub fn display_part(inputs: &DisplayInputs) -> (String, Vec<String>, Option<String>) {
+/// the game is given, [`display::driver_note`]; what could not be answered).
+pub fn display_part(inputs: &DisplayInputs) -> (String, Vec<String>) {
     let mut table = String::new();
     let mut problems = Vec::new();
     match &inputs.card {
@@ -906,8 +905,7 @@ pub fn display_part(inputs: &DisplayInputs) -> (String, Vec<String>, Option<Stri
         Ok(lines) => table.push_str(&lines),
         Err(why) => problems.push(format!("machine table: no display: {why}")),
     }
-    let refusal = inputs.card.as_ref().ok().and_then(Card::refusal);
-    (table, problems, refusal)
+    (table, problems)
 }
 
 /// The machine's memory as `GlobalMemoryStatusEx` reports it (bytes; the load in percent).
@@ -1183,7 +1181,7 @@ pub fn this_machine(own_folder: Result<std::path::PathBuf, String>) -> (String, 
 /// monitors (the window system must be there), wgpu the card. A run that draws nothing asks
 /// neither.
 #[cfg(not(windows))]
-pub fn this_display(draws: bool) -> (String, Vec<String>, Option<String>) {
+pub fn this_display(draws: bool) -> (String, Vec<String>) {
     let inputs = if draws {
         DisplayInputs {
             monitors: super::d3d9real::monitors(),

@@ -632,7 +632,7 @@ fn the_table_reads_back_with_its_answers() {
     });
     assert!(problems.is_empty(), "{problems:?}");
     assert!(!table.contains("GetAdapterDisplayMode") && !table.contains("GetDeviceCaps"));
-    let (display, problems, refusal) = display_part(&DisplayInputs {
+    let (display, problems) = display_part(&DisplayInputs {
         monitors: Ok(vec![Monitor {
             size: (3840, 2160),
             scale: 2.0,
@@ -655,7 +655,6 @@ fn the_table_reads_back_with_its_answers() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].starts_with("graphics card: Apple M2 (vendor 0000"));
     assert!(problems[0].contains("nvldumd.dll"));
-    assert!(refusal.is_none());
     table.push_str(&display);
     let mut e = crate::Engine::new();
     crate::d3d9::load_adapter_table(&mut e, &table);
@@ -713,13 +712,12 @@ fn a_missing_part_is_named_and_the_rest_is_made() {
     assert_utc(&table);
     assert!(table.contains("CpuIdFlagTest\t\t200000\nCpuid\t0\t1 0 0 0\nCpuid\t1\t0 0 0 6808000\n"));
     assert!(table.ends_with("NvApiLoad\t\t0\t7e\nNvApiEnd\n"));
-    let (display, problems, refusal) = display_part(&DisplayInputs {
+    let (display, problems) = display_part(&DisplayInputs {
         monitors: Err("no window system".into()),
         card: Err("no card".into()),
     });
     assert_eq!(problems.len(), 2);
     assert!(problems[0].contains("no card") && problems[1].contains("no window system"));
-    assert_eq!(refusal, None);
     // Without the card its identity is left out; the captured card's answers stay as captured.
     // The Russian game's pages answer, after the fixed answers' 1252 and 437.
     let mut e = crate::Engine::new();
@@ -742,23 +740,26 @@ fn a_missing_part_is_named_and_the_rest_is_made() {
     assert!(why.contains("GetAdapterDisplayMode"), "{why}");
 }
 
-/// A card without block-compressed textures: the start is refused with one plain line.
+/// A card without block-compressed textures (a Mali's Vulkan driver): the start goes on, and its
+/// line says the renderer decodes the game's DXT textures itself.
 #[test]
-fn a_card_without_dxt_textures_refuses_the_start() {
-    let (_, _, refusal) = display_part(&DisplayInputs {
-        monitors: Err("x".into()),
-        card: Ok(Card {
-            name: "llvmpipe".into(),
-            vendor: 0x10005,
-            device: 0,
-            driver: String::new(),
-            driver_info: String::new(),
-            sample_counts: vec![1],
-            bc: false,
-            float32_blendable: false,
-        }),
+fn a_card_without_dxt_textures_does_not_refuse_the_start() {
+    let card = Card {
+        name: "Mali-G68".into(),
+        vendor: 0x13b5,
+        device: 0,
+        driver: String::new(),
+        driver_info: String::new(),
+        sample_counts: vec![1],
+        bc: false,
+        float32_blendable: false,
+    };
+    let (table, notes) = display_part(&DisplayInputs {
+        monitors: Ok(Vec::new()),
+        card: Ok(card),
     });
-    assert!(refusal.unwrap().contains("llvmpipe"));
+    assert!(notes[0].contains("decoding DXT textures"));
+    assert!(table.contains("CheckDeviceFormat"));
 }
 
 /// The fixed Windows answers hold nothing personal: no user folder, no adapter, no NVIDIA lines,
@@ -867,7 +868,7 @@ mod this_system {
         assert!(problems.is_empty(), "{problems:?}");
         assert!(table.contains("GetTimeZoneInformation\t\t"));
         // A run that draws nothing asks neither the window system nor wgpu.
-        let (_, problems, refusal) = this_display(false);
+        let (_, problems) = this_display(false);
         assert_eq!(
             problems,
             [
@@ -875,7 +876,6 @@ mod this_system {
                 "machine table: no display: the run draws nothing (no renderer chosen)"
             ]
         );
-        assert_eq!(refusal, None);
     }
 }
 

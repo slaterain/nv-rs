@@ -7919,3 +7919,172 @@ fn a_clear_reads_the_viewport_and_scissor_set_before_it() {
         }
     }
 }
+
+/// A DXT1 block of one colour: `w0` `w1` and sixteen indices of 0 (the first endpoint).
+fn dxt1_block(rgb565: u16) -> Vec<u8> {
+    let mut b = rgb565.to_le_bytes().to_vec();
+    b.extend_from_slice(&rgb565.to_le_bytes());
+    b.extend_from_slice(&[0; 4]);
+    b
+}
+
+/// A DXT5 block of one colour, its alpha block `a0` `a1` and sixteen indices of 0.
+fn dxt5_block(rgb565: u16, a0: u8, a1: u8) -> Vec<u8> {
+    let mut b = vec![a0, a1, 0, 0, 0, 0, 0, 0];
+    b.extend(dxt1_block(rgb565));
+    b
+}
+
+/// Sample a single 4x4 block at texel centres and check the compressed readback.
+fn draw_block(g: &mut Gpu, code: &[u8; 4], block: &[u8]) -> Vec<[u8; 4]> {
+    const TEXTURE: u32 = 0x1700;
+    let format = u32::from_le_bytes(*code);
+    let level = TEXTURE + 1;
+    g.run(Cmd::CreateTexture {
+        device: DEVICE,
+        texture: TEXTURE,
+        levels: Data::Bytes(&words(&[level])),
+        width: 4,
+        height: 4,
+        usage: 0,
+        format,
+        pool: 1,
+    });
+    g.run(Cmd::UploadSurface {
+        surface: level,
+        row: block.len() as u32,
+        rows: 1,
+        data: Data::Bytes(block),
+    });
+    match g.run(Cmd::ReadSurface {
+        surface: level,
+        size: block.len() as u32,
+    }) {
+        Reply::Bytes(Some(b)) => assert_eq!(b, block),
+        other => panic!("ReadSurface: {other:?}"),
+    };
+    g.run(Cmd::SetTexture {
+        device: DEVICE,
+        sampler: 0,
+        texture: TEXTURE,
+    });
+    g.no_shaders();
+    g.movie_state();
+    g.clear(1, 0, 1.0);
+    g.movie_quad(-0.5, -0.5, 4., 4.);
+    let px = g.pixels();
+    g.run(Cmd::Destroy { object: TEXTURE });
+    px
+}
+
+/// Exercise each format on the normal adapter and again without requesting BC.
+/// Check known BGRA values too, so an adapter lacking BC can run the same test.
+#[test]
+fn a_card_without_block_compression_draws_the_same_dxt_and_ati_textures() {
+    let draw = |mut g: Gpu| {
+        let mut frames = Vec::new();
+        let mut explicit = vec![0x88; 8];
+        explicit.extend(dxt1_block(0xf800));
+        for (code, block, expected) in [
+            (b"DXT1", dxt1_block(0x07e0), [0, 255, 0, 255]),
+            (b"DXT2", explicit.clone(), [0, 0, 255, 136]),
+            (b"DXT3", explicit, [0, 0, 255, 136]),
+            (b"DXT4", dxt5_block(0x001f, 85, 0), [255, 0, 0, 85]),
+            (b"DXT5", dxt5_block(0x001f, 85, 0), [255, 0, 0, 85]),
+            (
+                b"ATI1",
+                vec![255, 0, 0, 0, 0, 0, 0, 0],
+                [255, 255, 255, 255],
+            ),
+            (
+                b"ATI2",
+                vec![255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0],
+                [255, 0, 255, 255], // Direct3D's RG fixup fills blue and alpha with one.
+            ),
+        ] {
+            let px = draw_block(&mut g, code, &block);
+            assert_eq!(px, vec![expected; 16], "{}", String::from_utf8_lossy(code));
+            frames.push(px);
+        }
+        // Black, white, their midpoint and transparent black in each row.
+        let px = draw_block(&mut g, b"DXT1", &[0, 0, 255, 255, 0xe4, 0xe4, 0xe4, 0xe4]);
+        assert_eq!(px[0], [0, 0, 0, 255]);
+        assert_eq!(px[1], [255; 4]);
+        assert!(near(px[2][0], 128));
+        assert_eq!(px[3], [0; 4]);
+        frames.push(px);
+        assert_eq!(g.b.inner.device().unwrap().wgpu_errors(), 0);
+        frames
+    };
+    let Some(native) = Gpu::new(4, 1).map(draw) else {
+        return;
+    };
+    let fallback = Gpu::with_env(4, 1, &[("NV_WGPU_NO_BC", "1")]).expect("same adapter without BC");
+    for (a, b) in native
+        .iter()
+        .flatten()
+        .zip(draw(fallback).into_iter().flatten())
+    {
+        assert!(a.iter().zip(b).all(|(&x, y)| near(x, y)), "{a:?} vs {b:?}");
+    }
+}
+
+/// A decoded DXT texture's small mip levels are copied at their own size: a 2x2 level is two
+/// pixels a side on the GPU (not rounded up to 4x4 the game's blocks are, which wgpu would
+/// refuse to copy past the level's end).
+#[test]
+fn update_texture_copies_decoded_dxt_levels_at_their_own_size() {
+    let Some(mut g) = Gpu::with_env(4, 1, &[("NV_WGPU_NO_BC", "1")]) else {
+        return;
+    };
+    const SOURCE: u32 = 0x1800;
+    const DESTINATION: u32 = 0x1900;
+    let format = u32::from_le_bytes(*b"DXT1");
+    // A smaller destination starts at the source's second level.
+    for (texture, size, levels) in [
+        (SOURCE, 4, words(&[0x1811, 0x1812])),
+        (DESTINATION, 2, words(&[0x1911])),
+    ] {
+        g.run(Cmd::CreateTexture {
+            device: DEVICE,
+            texture,
+            levels: Data::Bytes(&levels),
+            width: size,
+            height: size,
+            usage: 0,
+            format,
+            pool: 1,
+        });
+    }
+    // Both levels of the source (4x4 and 2x2, one block each: eight bytes a level).
+    for (surface, colour) in [(0x1811, 0x07e0u16), (0x1812, 0x001f)] {
+        let block = dxt1_block(colour);
+        g.run(Cmd::UploadSurface {
+            surface,
+            row: 8,
+            rows: 1,
+            data: Data::Bytes(&block),
+        });
+    }
+    g.run(Cmd::UpdateTexture {
+        device: DEVICE,
+        source: SOURCE,
+        destination: DESTINATION,
+    });
+    g.run(Cmd::SetTexture {
+        device: DEVICE,
+        sampler: 0,
+        texture: DESTINATION,
+    });
+    g.no_shaders();
+    g.movie_state();
+    g.clear(1, 0, 1.0);
+    g.movie_quad(-0.5, -0.5, 4., 4.);
+    assert_eq!(g.pixels(), vec![[255, 0, 0, 255]; 16], "blue 2x2 mip");
+    let d = g.b.inner.device().expect("the device");
+    assert_eq!(d.wgpu_errors(), 0, "a 2x2 level copied two pixels a side");
+    g.run(Cmd::Destroy { object: SOURCE });
+    g.run(Cmd::Destroy {
+        object: DESTINATION,
+    });
+}
