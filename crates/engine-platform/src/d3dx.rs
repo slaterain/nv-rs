@@ -1290,7 +1290,9 @@ pub fn prepare_texture(e: &mut Engine, buffer: u32, size: u32, device: u32) {
         },
         Err(_) => return,
     };
-    let bytes = e.mem.bytes(buffer, size);
+    // The same bytes the create call will compare ([`file_bytes`]: no further than the DDS header describes), so a
+    // file with bytes past its last level still finds this answer under the lock.
+    let bytes = file_bytes(e, buffer, size);
     let made = translated_texture(&bytes, false, precision, &caps);
     PREPARED.with(|p| {
         *p.borrow_mut() = Some(Prepared {
@@ -2583,6 +2585,47 @@ mod tests {
         prepare_texture(&mut e, data, size, device);
         prepare_texture(&mut e, 0, 0, 0);
         assert!(PREPARED.with(|p| p.borrow().is_none()));
+    }
+
+    /// A file with bytes past its last level (a tool's padding): the answer worked out ahead is kept for the bytes the
+    /// create call compares (the file up to what its header describes), so the create call under the renderer's lock
+    /// takes it instead of translating again.
+    #[test]
+    fn a_texture_with_bytes_past_its_last_level_is_taken_when_translated_ahead() {
+        let mut e = Engine::new();
+        engine_core::units::crt::set_x87_control_word(&mut e, 0x027f);
+        let (device, _texture, _levels) = texture_doubles(&mut e);
+        let mut file = dxt1(8, 4, 4, 40);
+        for (i, b) in file[128..144].iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(59) ^ 0x3c;
+        }
+        file.extend_from_slice(&[0xee; 24]);
+        let data = e.mem.alloc(file.len() as u32);
+        e.mem.write(data, &file);
+        let out = e.mem.alloc(4);
+        let size = file.len() as u32;
+        // The device's formats become known with a first create call.
+        assert_eq!(
+            create_texture_from_file_in_memory(
+                &mut e,
+                Ptr::new(device),
+                Ptr::new(data),
+                size,
+                Ptr::new(out)
+            ),
+            0
+        );
+        prepare_texture(&mut e, data, size, device);
+        let bytes = file_bytes(&e, data, size);
+        assert!(
+            bytes.len() < file.len(),
+            "the padding is not part of the file the create call reads"
+        );
+        let caps = device_caps(&mut e, Ptr::new(device));
+        assert!(
+            take_prepared(&bytes, false, d3dx_tex::Precision::Double, device, &caps).is_some(),
+            "the answer worked out ahead is the one taken"
+        );
     }
 
     /// The precision comes from the calling game thread's own control word: 24 bits at 0x007f
