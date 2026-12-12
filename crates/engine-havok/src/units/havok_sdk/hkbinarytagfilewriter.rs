@@ -873,13 +873,22 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
             DATA_CLASS_GET_ALL_DECLARED_MEMBER_INFO,
             &args![class, members],
         );
-        fn_00dbe790(e, this.cast(), 2, 0);
+        e.call(0x00db_e790, &args![this.cast::<()>(), 2, 0]);
         let name = e.call(DATA_CLASS_GET_NAME, &args![class]).u32();
         e.call(0x00db_ed30, &args![this, name]);
         let version = e.call(DATA_CLASS_GET_VERSION, &args![class]).i32();
-        fn_00dbe790(e, this.cast(), version as u32, version >> 31);
-        fn_00dbe790(e, this.cast(), parent_number as u32, parent_number >> 31);
-        fn_00dbe790(e, this.cast(), member_count as u32, member_count >> 31);
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), version as u32, version >> 31],
+        );
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), parent_number as u32, parent_number >> 31],
+        );
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), member_count as u32, member_count >> 31],
+        );
         if member_count > 0 {
             let mut offset = 0u32;
             for _ in 0..member_count {
@@ -888,10 +897,16 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
                 let member_name = e.get(member, MemberInfo::name);
                 e.call(0x00db_ed30, &args![this, member_name]);
                 let type_word = e.get(member, MemberInfo::type_word);
-                fn_00dbe790(e, this.cast(), type_word, (type_word as i32) >> 31);
+                e.call(
+                    0x00db_e790,
+                    &args![this.cast::<()>(), type_word, (type_word as i32) >> 31],
+                );
                 if type_word & 0x20 != 0 {
                     let tuple_size = e.get(member, MemberInfo::tuple_size);
-                    fn_00dbe790(e, this.cast(), tuple_size, (tuple_size as i32) >> 31);
+                    e.call(
+                        0x00db_e790,
+                        &args![this.cast::<()>(), tuple_size, (tuple_size as i32) >> 31],
+                    );
                 }
                 let kind = type_word & 0xf;
                 if kind == 9 || kind == 8 {
@@ -904,7 +919,7 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
                             e.call(DATA_CLASS_DESTRUCT, &args![handle]);
                         });
                     } else {
-                        fn_00dbe790(e, this.cast(), 0xffff_ffff, -1);
+                        e.call(0x00db_e790, &args![this.cast::<()>(), 0xffff_ffffu32, -1]);
                     }
                 }
                 offset = offset.wrapping_add(MEMBER_INFO_SIZE);
@@ -1262,7 +1277,10 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                         .call(DATA_ARRAY_ELEMENT_OV2, &args![array, frame + VALUE, index])
                         .u32();
                     let number = e.call(ARRAY_VALUE_AS_INT, &args![element]).i32();
-                    fn_00dbe790(e, this.cast(), number as u32, number >> 31);
+                    e.call(
+                        0x00db_e790,
+                        &args![this.cast::<()>(), number as u32, number >> 31],
+                    );
                 }
             }
             3 => {
@@ -1287,7 +1305,10 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                         break;
                     }
                 }
-                fn_00dbe790(e, this.cast(), width as u32, width >> 31);
+                e.call(
+                    0x00db_e790,
+                    &args![this.cast::<()>(), width as u32, width >> 31],
+                );
                 for index in 0..count.max(0) {
                     let element = e
                         .call(DATA_ARRAY_ELEMENT_OV2, &args![array, frame + VALUE, index])
@@ -1464,7 +1485,10 @@ pub fn writer_write_binary_value(
         if e.call(OBJECT_VALUE_GET_TYPE, &args![value]).u32() & 0x10 != 0 {
             e.call(OBJECT_VALUE_AS_ARRAY, &args![value, array_temp]);
             let size = e.call(DATA_ARRAY_GET_SIZE, &args![array_temp]).i32();
-            fn_00dbe790(e, this.cast(), size as u32, size >> 31);
+            e.call(
+                0x00db_e790,
+                &args![this.cast::<()>(), size as u32, size >> 31],
+            );
             if e.call(DATA_ARRAY_GET_TYPE, &args![array_temp]).u32() == 9
                 && e.get(member, MemberInfo::class) == 0
             {
@@ -1474,7 +1498,10 @@ pub fn writer_write_binary_value(
                 let number = e
                     .call(STRING_MAP_GET_WITH_DEFAULT, &args![classes, name, 0u32])
                     .i32();
-                fn_00dbe790(e, this.cast(), number as u32, number >> 31);
+                e.call(
+                    0x00db_e790,
+                    &args![this.cast::<()>(), number as u32, number >> 31],
+                );
                 e.call(DATA_CLASS_DESTRUCT, &args![class_temp]);
             }
             writer_write_array_items(e, this, Ptr::new(array_temp), size);
@@ -1488,7 +1515,10 @@ pub fn writer_write_binary_value(
             }
             2 => {
                 let number = e.call(OBJECT_VALUE_AS_INT, &args![value]).i32();
-                fn_00dbe790(e, this.cast(), number as u32, number >> 31);
+                e.call(
+                    0x00db_e790,
+                    &args![this.cast::<()>(), number as u32, number >> 31],
+                );
             }
             3 => {
                 let real = e.call(OBJECT_VALUE_AS_REAL, &args![value]).f32();
@@ -1541,7 +1571,7 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
         e.call(0x00db_ebe0, &args![cache, cached, object])
             .ptr::<()>();
         if e.call(DATA_OBJECT_IS_NULL, &args![cached]).u32() != 0 {
-            fn_00dbe790(e, this.cast(), 6, 0);
+            e.call(0x00db_e790, &args![this.cast::<()>(), 6, 0]);
             e.call(DATA_OBJECT_DESTRUCT, &args![cached]);
             return;
         }
@@ -1555,9 +1585,12 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
             .u32();
         let record = record_at(e, this, index);
         if e.get(record, ObjectRecord::number) >= 0 {
-            fn_00dbe790(e, this.cast(), 5, 0);
+            e.call(0x00db_e790, &args![this.cast::<()>(), 5, 0]);
             let number = e.get(record, ObjectRecord::number);
-            fn_00dbe790(e, this.cast(), number as u32, number >> 31);
+            e.call(
+                0x00db_e790,
+                &args![this.cast::<()>(), number as u32, number >> 31],
+            );
             e.call(DATA_OBJECT_DESTRUCT, &args![cached]);
             return;
         }
@@ -1565,7 +1598,7 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
         e.call(DATA_OBJECT_GET_CLASS, &args![cached, class]);
         let class_number = writer_write_class(e, this, Ptr::new(class));
         if (e.get(record, ObjectRecord::references) as i32) > 1 {
-            fn_00dbe790(e, this.cast(), 4, 0);
+            e.call(0x00db_e790, &args![this.cast::<()>(), 4, 0]);
             let next = e.get(this, TagfileWriter::next_object_number);
             e.set(record, ObjectRecord::number, next as i32);
             e.set(
@@ -1574,10 +1607,13 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
                 next.wrapping_add(1),
             );
         } else {
-            fn_00dbe790(e, this.cast(), 3, 0);
+            e.call(0x00db_e790, &args![this.cast::<()>(), 3, 0]);
         }
         e.set(record, ObjectRecord::written, 1);
-        fn_00dbe790(e, this.cast(), class_number as u32, class_number >> 31);
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), class_number as u32, class_number >> 31],
+        );
         let member_count = e.call(DATA_CLASS_GET_NUM_MEMBERS, &args![class]).i32();
         let flags: Ptr<HkArrayBase> = Ptr::new(frame + FLAGS);
         e.call(0x00db_ef20, &args![flags, member_count])
@@ -1758,7 +1794,7 @@ pub fn writer_constructor(
     e.set(object_indices, HkMapBase::m_numElems, 0);
     e.set(object_indices, HkMapBase::m_hashMod, -1);
     let allocator = router_allocator(e, 0x10);
-    fn_00dbedb0(e, object_indices, Ptr::new(allocator), 0);
+    e.call(0x00db_edb0, &args![object_indices, allocator, 0]);
     let bytes = this.at(TagfileWriter::flag_bytes);
     e.set(bytes, HkArrayBase::m_data, Ptr::NULL);
     e.set(bytes, HkArrayBase::m_size, 0);
@@ -1790,11 +1826,12 @@ pub fn hk_binary_tagfile_writer_save(
 ) -> u32 {
     e.with_stack(0x74, |e, block| {
         let writer: Ptr<TagfileWriter> = block.cast();
-        writer_constructor(e, writer, stream, listener);
+        e.call(0x00dc_0500, &args![writer, stream, listener])
+            .ptr::<TagfileWriter>();
         e.call(WRITE_32, &args![writer, 0xcab0_0d1eu32]);
         e.call(WRITE_32, &args![writer, 0xd011_faceu32]);
-        fn_00dbe790(e, writer.cast(), 1, 0);
-        fn_00dbe790(e, writer.cast(), 0, 0);
+        e.call(0x00db_e790, &args![writer.cast::<()>(), 1, 0]);
+        e.call(0x00db_e790, &args![writer.cast::<()>(), 0, 0]);
         fn_00dbf450(e, writer, object, 0);
         writer_write_object(e, writer, object);
         e.vcall(stream.addr(), 0x14, &args![]);

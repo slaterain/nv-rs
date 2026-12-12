@@ -907,7 +907,7 @@ pub fn copier_constructor(
     e.set(objects, HkMapBase::m_numElems, 0);
     e.set(objects, HkMapBase::m_hashMod, -1);
     let allocator = router_allocator(e, 0x10);
-    fn_00dc3cc0(e, objects, Ptr::new(allocator), 0);
+    e.call(0x00dc_3cc0, &args![objects, allocator, 0]);
     let in_progress = this.at(Copier::in_progress);
     e.set(in_progress, HkArrayBase::m_data, Ptr::NULL);
     e.set(in_progress, HkArrayBase::m_size, 0);
@@ -1226,7 +1226,7 @@ fn fill_native_simple_member(
                     e.call(DATA_OBJECT_DESTRUCT, &args![object]);
                     return 0;
                 }
-                copier_find_or_copy(e, this, Ptr::new(pair), Ptr::new(object), flag);
+                e.call(0x00dc_4430, &args![this, pair, object, flag]);
                 let native = e.mem.u32(pair);
                 if native == 0 {
                     e.call(DATA_OBJECT_DESTRUCT, &args![object]);
@@ -1243,7 +1243,10 @@ fn fill_native_simple_member(
             }
             e.with_stack(4, |e, object| {
                 let converted = e.call(accessors.as_object, &args![value, object]);
-                let failed = copier_fill_native_members(e, this, target, converted.ptr()) == 1;
+                let failed = e
+                    .call(0x00dc_2d60, &args![this, target, converted.ptr::<()>()])
+                    .u32()
+                    == 1;
                 e.call(DATA_OBJECT_DESTRUCT, &args![object]);
                 u32::from(failed)
             })
@@ -1257,7 +1260,7 @@ fn fill_native_simple_member(
                 let pair = frame.addr() + 4;
                 e.call(accessors.as_object, &args![value, object]);
                 if e.call(DATA_OBJECT_IS_NULL, &args![object]).u32() == 0 {
-                    copier_find_or_copy(e, this, Ptr::new(pair), Ptr::new(object), flag);
+                    e.call(0x00dc_4430, &args![this, pair, object, flag]);
                     let native = e.mem.u32(pair);
                     if native == 0 {
                         e.call(DATA_OBJECT_DESTRUCT, &args![object]);
@@ -2380,7 +2383,8 @@ pub fn hk_data_object_util_to_object_with_registry(
 ) -> u32 {
     e.with_stack(0x30, |e, block| {
         let copier: Ptr<Copier> = block.cast();
-        copier_constructor(e, copier, registry, 1);
+        e.call(0x00dc_4f20, &args![copier, registry, 1])
+            .ptr::<Copier>();
         let result = copier_to_object(e, copier, object, registry_argument);
         copier_destructor(e, copier);
         result
@@ -2409,7 +2413,8 @@ pub fn hk_data_object_util_to_resource_with_registry(
         let f = frame.addr();
         let copier_block = f + 0x40;
         let copier: Ptr<Copier> = Ptr::new(copier_block);
-        copier_constructor(e, copier, registry, 0);
+        e.call(0x00dc_4f20, &args![copier, registry, 0])
+            .ptr::<Copier>();
         if e.call(DATA_OBJECT_IS_NULL, &args![object]).u32() != 0 {
             copier_destructor(e, copier);
             return 0;

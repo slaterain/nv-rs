@@ -3044,7 +3044,7 @@ mod hkpboxmotion {
     #[test]
     fn construct_fills_the_box_motion_fields() {
         Diff::new(entry!(0x00d1_e690, vector_ops::hkpboxmotion::construct_fills_the_box_motion_fields(Ptr, Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -6780,7 +6780,7 @@ mod support_102_the_support_point_of_the_difference_uses_both_shapes {
 mod support_113_first_faces_are_built_from_the_table {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     const FACE_TABLE: u32 = 0x010e_d0f0;
     const HALF: u32 = 0x0101_6248;
     const HALF_DOUBLE: u32 = 0x0101_1588;
@@ -6803,7 +6803,7 @@ mod support_113_first_faces_are_built_from_the_table {
     #[test]
     fn first_faces_are_built_from_the_table() {
         Diff::new(entry!(0x00e2_d440, vector_ops::support_113_first_faces_are_built_from_the_table::first_faces_are_built_from_the_table(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

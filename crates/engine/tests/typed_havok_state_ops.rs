@@ -8143,7 +8143,7 @@ mod hksystemmemoryblockserver {
 mod hkoarchive {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const FILE_SYSTEM_GLOBAL: u32 = 0x0126_8364;
@@ -8155,7 +8155,7 @@ mod hkoarchive {
     #[test]
     fn opens_its_writer_through_the_file_system_object() {
         Diff::new(entry!(0x00d6_0860, state_ops::hkoarchive::opens_its_writer_through_the_file_system_object(Ptr, u32, u8) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

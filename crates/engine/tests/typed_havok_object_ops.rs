@@ -4796,7 +4796,7 @@ mod hkrotation {
 mod bhkrigidbodyt {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const RIGID_BODY_LOAD_BINARY: u32 = 0x00c8_ea30;
@@ -5102,7 +5102,6 @@ mod bhkrigidbodyt {
             0x00cb_3480,
             object_ops::bhkrigidbodyt::bhk_rigid_body_t_set_position(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13659,7 +13658,7 @@ mod hkpconvexlistagent3 {
     #[test]
     fn jumps_to_the_predicate_cleanup() {
         Diff::new(entry!(0x00d3_2bd0, object_ops::hkpconvexlistagent3::jumps_to_the_predicate_cleanup(u32, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -16282,7 +16281,7 @@ mod hksolverallocator {
 mod support_94_inserts_a_zero_third_word {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn inserts_a_zero_third_word() {
@@ -16292,7 +16291,6 @@ mod support_94_inserts_a_zero_third_word {
                 Ptr, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -16865,7 +16863,7 @@ mod hkfreelistallocator {
 mod hkoarchive {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MEMORY_COPY: u32 = 0x00cb_1260;
@@ -16903,7 +16901,6 @@ mod hkoarchive {
     #[test]
     fn hk_oarchive_is_ok() {
         Diff::new(entry!(0x00d6_07e0, object_ops::hkoarchive::hk_oarchive_is_ok(Ptr, u32) -> u32))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

@@ -6593,7 +6593,7 @@ args![again].to_vec()
 mod support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const DECOMPOSE_TRANSFORM: u32 = 0x00d7_2e90;
@@ -6605,7 +6605,7 @@ mod support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte {
     const MATRIX_MULTIPLY: u32 = 0x00cd_55b0;
     #[test]
     fn decomposition_copies_three_vectors_and_reports_a_zero_flag_byte() {
-        Diff::new(entry!(0x00ce_52e0, service_ops::support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte::decomposition_copies_three_vectors_and_reports_a_zero_flag_byte(Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ce_52e0, service_ops::support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte::decomposition_copies_three_vectors_and_reports_a_zero_flag_byte(Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -6646,7 +6646,7 @@ mod support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte {
             Ret::default()
         });
 args![this, input].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00ce_5290]).run().assert_same();
     }
 
     #[test]
@@ -10039,7 +10039,7 @@ mod hkbufferedstreamwriter {
     }
     #[test]
     fn hk_buffered_stream_writer_write() {
-        Diff::new(entry!(0x00d2_7260, service_ops::hkbufferedstreamwriter::hk_buffered_stream_writer_write(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_7260, service_ops::hkbufferedstreamwriter::hk_buffered_stream_writer_write(Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -10057,7 +10057,7 @@ mod hkbufferedstreamwriter {
         let data = e.mem.alloc(16);
         e.mem.write(data, b"ABCDEFGHIJKL");
 args![this, data, 12u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d2_7210]).run().assert_same();
     }
 
     #[test]

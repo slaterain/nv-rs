@@ -21427,7 +21427,7 @@ mod hkstacktracer {
 mod hkbsdsocket {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{link_ops, HAVOK};
+    use engine_typed::havok::link_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CONNECT: u32 = 0x00ee_6d62;
@@ -21560,7 +21560,6 @@ mod hkbsdsocket {
         Diff::new(
             entry!(0x00da_2ec0, link_ops::hkbsdsocket::hk_bsd_socket_connect(Ptr, u32, u32) -> u32),
         )
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

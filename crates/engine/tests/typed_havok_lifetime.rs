@@ -287,9 +287,9 @@ fn hkdataobjectnative_deleting_destructor() {
 #[test]
 fn hkdebugdisplay_deleting_destructor() {
     Diff::new(entry!(0x00c9_9fb0, lifetime::hkdebugdisplay_deleting_destructor(Ptr, u8) -> Ptr))
-        .family(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00c9_9f10]))
+        .goes_by_address(&[0x00c8_5750])
         .run()
         .assert_same();
 }

@@ -2597,15 +2597,17 @@ pub fn hkp_gsk_cast_ray(
         for (row, value) in identity.into_iter().enumerate() {
             st(e, f + 0x20 + 16 * row as u32, value);
         }
-        hkp_gsk_linear_cast(
-            e,
-            this,
-            Ptr::new(f + 0x1b),
-            shape,
-            Ptr::new(0),
-            Ptr::new(f + 0x20),
-            ray,
-            Ptr::new(f + 0x50),
+        e.call(
+            0x00da_9b30,
+            &args![
+                this,
+                Ptr::<()>::new(f + 0x1b),
+                shape,
+                0,
+                Ptr::<()>::new(f + 0x20),
+                ray,
+                Ptr::<()>::new(f + 0x50),
+            ],
         );
         monitor_record(e, LABEL_CAST_RAY_END);
         let hit_found = e.mem.u8(f + 0x1b) != 0;

@@ -6851,13 +6851,13 @@ args![aabb, inside].to_vec()
 mod hkpkeyframedrigidmotion {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MOTION_CONSTRUCT: u32 = 0x00c8_6530;
     #[test]
     fn hkp_keyframed_rigid_motion_construct() {
-        Diff::new(entry!(0x00d1_dfa0, sdk::hkpkeyframedrigidmotion::hkp_keyframed_rigid_motion_construct(Ptr, Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d1_dfa0, sdk::hkpkeyframedrigidmotion::hkp_keyframed_rigid_motion_construct(Ptr, Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -7233,7 +7233,7 @@ args![this, direction].to_vec()
 mod hkpconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -7243,7 +7243,6 @@ mod hkpconstraintdata {
             0x00d2_1a30,
             sdk::hkpconstraintdata::hkp_constraint_data_add_instance(Ptr, Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7715,7 +7714,7 @@ args![this, 0x4444u32, 0x100u32].to_vec()
 
     #[test]
     fn hk_buffered_stream_writer_hk_buffered_stream_writer_ov2() {
-        Diff::new(entry!(0x00d2_74c0, sdk::hkbufferedstreamwriter::hk_buffered_stream_writer_hk_buffered_stream_writer_ov2(Ptr, u32, u32, u8) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_74c0, sdk::hkbufferedstreamwriter::hk_buffered_stream_writer_hk_buffered_stream_writer_ov2(Ptr, u32, u32, u8) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -7918,7 +7917,6 @@ args![instance, 0x1au32].to_vec()
             0x00d2_7820,
             sdk::hkpworldconstraintutil::hkp_world_constraint_util_remove_constraint(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8203,7 +8201,7 @@ mod hkbufferedstreamreader {
     }
     #[test]
     fn hk_buffered_stream_reader_read() {
-        Diff::new(entry!(0x00d2_ba00, sdk::hkbufferedstreamreader::hk_buffered_stream_reader_read(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_ba00, sdk::hkbufferedstreamreader::hk_buffered_stream_reader_read(Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -20653,7 +20651,7 @@ mod support_102_probe_other_than_one_returns_two_without_solving {
     }
     #[test]
     fn probe_other_than_one_returns_two_without_solving() {
-        Diff::new(entry!(0x00df_b040, sdk::support_102_probe_other_than_one_returns_two_without_solving::probe_other_than_one_returns_two_without_solving(Ptr, Ptr, u32, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_b040, sdk::support_102_probe_other_than_one_returns_two_without_solving::probe_other_than_one_returns_two_without_solving(Ptr, Ptr, u32, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (this, object, out_a, out_b) = probe_rig(e, 3);
@@ -21319,7 +21317,7 @@ args![this, c.word(0), c.word(1)].to_vec()
 
     #[test]
     fn hk_memory_stream_reader_read() {
-        Diff::new(entry!(0x00e0_5a80, sdk::hkmemorystreamreader::hk_memory_stream_reader_read(Ptr, Ptr, i32) -> i32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e0_5a80, sdk::hkmemorystreamreader::hk_memory_stream_reader_read(Ptr, Ptr, i32) -> i32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.register(MEM_COPY, copy_double);

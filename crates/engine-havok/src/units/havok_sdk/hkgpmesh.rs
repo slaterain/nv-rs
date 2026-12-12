@@ -1335,8 +1335,14 @@ pub fn fn_00e23d70(e: &mut Engine, this: Ptr) {
 /// `hkgpAbstractMesh<Edge, Vertex, Triangle>::reset` (Xbox PDB; `this` is ECX): releases the
 /// blocks of the pools at `this + 8` and `this + 0x20` (`00e234e0`).
 pub fn hkgp_abstract_mesh_reset_00e238e0(e: &mut Engine, this: Ptr) {
-    fn_00e234e0(e, Ptr::new(this.addr() + MESH_VERTEX_POOL));
-    fn_00e234e0(e, Ptr::new(this.addr() + MESH_TRIANGLE_POOL));
+    e.call(
+        0x00e2_34e0,
+        &args![Ptr::<()>::new(this.addr() + MESH_VERTEX_POOL)],
+    );
+    e.call(
+        0x00e2_34e0,
+        &args![Ptr::<()>::new(this.addr() + MESH_TRIANGLE_POOL)],
+    );
 }
 
 // Translated from 00e24a80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1344,8 +1350,14 @@ pub fn hkgp_abstract_mesh_reset_00e238e0(e: &mut Engine, this: Ptr) {
 /// blocks of the pool at `this + 8` (`0x288`-byte blocks, `00e239c0`) and of the pool at
 /// `this + 0x20` (`0x488`-byte blocks, `00e23a10`).
 pub fn hkgp_abstract_mesh_reset_00e24a80(e: &mut Engine, this: Ptr) {
-    fn_00e239c0(e, Ptr::new(this.addr() + MESH_VERTEX_POOL));
-    fn_00e23a10(e, Ptr::new(this.addr() + MESH_TRIANGLE_POOL));
+    e.call(
+        0x00e2_39c0,
+        &args![Ptr::<()>::new(this.addr() + MESH_VERTEX_POOL)],
+    );
+    e.call(
+        0x00e2_3a10,
+        &args![Ptr::<()>::new(this.addr() + MESH_TRIANGLE_POOL)],
+    );
 }
 
 // Translated from 00e23b50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1357,10 +1369,10 @@ pub fn hkgp_abstract_mesh_reset_00e24a80(e: &mut Engine, this: Ptr) {
 pub fn hkgp_abstract_mesh_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
     let t = this.addr();
     e.mem.set_u32(t, 0x010e_af50);
-    fn_00e234e0(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e23860(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e234e0(e, Ptr::new(t + MESH_VERTEX_POOL));
-    fn_00e23860(e, Ptr::new(t + MESH_VERTEX_POOL));
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_3860, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
+    e.call(0x00e2_3860, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
     e.mem.set_u32(t, 0x0102_e388);
     if flags & 1 != 0 {
         let allocator = memory_allocator(e);
@@ -1383,10 +1395,10 @@ pub fn hkgp_abstract_mesh_triangulator_scalar_deleting_destructor(
 ) -> Ptr {
     let t = this.addr();
     e.mem.set_u32(t, 0x010e_b088);
-    fn_00e23a10(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e23d70(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e239c0(e, Ptr::new(t + MESH_VERTEX_POOL));
-    fn_00e23cf0(e, Ptr::new(t + MESH_VERTEX_POOL));
+    e.call(0x00e2_3a10, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_3d70, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_39c0, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
+    e.call(0x00e2_3cf0, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
     e.mem.set_u32(t, 0x0102_e388);
     if flags & 1 != 0 {
         let allocator = memory_allocator(e);
@@ -1477,7 +1489,7 @@ pub fn fn_00e24e40(e: &mut Engine, this: Ptr, element: u32) {
 /// Returns the element.
 pub fn fn_00e24140(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
     let pool = this.addr();
-    let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, this));
+    let element = pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![this]).u32());
     e.call(0x00e2_2ec0, &args![element, source]).ptr::<()>();
     pool_link_front(e, pool, element);
     element
@@ -1488,7 +1500,7 @@ pub fn fn_00e24140(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
 /// pool of `0xa08`-byte blocks (`this` is the pool in ECX). Returns the element.
 pub fn fn_00e241a0(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
     let pool = this.addr();
-    let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, this));
+    let element = pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![this]).u32());
     e.call(0x00e2_2f20, &args![element, source]).ptr::<()>();
     pool_link_front(e, pool, element);
     element
@@ -1501,7 +1513,7 @@ pub fn fn_00e241a0(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
 /// linked at the front of the live list. A new block is made with `00e23670` when needed.
 pub fn fn_00e247c0(e: &mut Engine, this: Ptr, source: Ptr) {
     let pool = this.addr();
-    let element = pool_take_element(e, pool, 0x288, |e| fn_00e23670(e, this));
+    let element = pool_take_element(e, pool, 0x288, |e| e.call(0x00e2_3670, &args![this]).u32());
     let s = source.addr();
     let first = e.mem.u32(s + 8);
     e.mem.set_u32(element + 8, first);
@@ -1522,7 +1534,7 @@ pub fn fn_00e247c0(e: &mut Engine, this: Ptr, source: Ptr) {
 /// the element.
 pub fn fn_00e24850(e: &mut Engine, this: Ptr, source: Ptr) -> u32 {
     let pool = this.addr();
-    let element = pool_take_element(e, pool, 0x488, |e| fn_00e23710(e, this));
+    let element = pool_take_element(e, pool, 0x488, |e| e.call(0x00e2_3710, &args![this]).u32());
     e.call(0x00e2_3080, &args![element, source]).ptr::<()>();
     pool_link_front(e, pool, element);
     element
@@ -1602,7 +1614,7 @@ pub fn hkgp_triangulator_scalar_deleting_destructor(e: &mut Engine, this: Ptr, f
     let t = this.addr();
     e.mem.set_u32(t, 0x010e_b0e0);
     e.call(0x00e2_75d0, &args![this, 1u32]);
-    fn_00e23c70(e, Ptr::new(t + 0x250));
+    e.call(0x00e2_3c70, &args![Ptr::<()>::new(t + 0x250)]);
     let allocator = memory_allocator(e);
     let capacity = e.mem.u32(t + 0x48);
     e.mem.set_u32(t + 0x44, 0);
@@ -1614,10 +1626,10 @@ pub fn hkgp_triangulator_scalar_deleting_destructor(e: &mut Engine, this: Ptr, f
     e.mem.set_u32(t + 0x40, 0);
     e.mem.set_u32(t + 0x48, 0x8000_0000);
     e.mem.set_u32(t + 8, 0x010e_b088);
-    fn_00e23a10(e, Ptr::new(t + 0x28));
-    fn_00e23d70(e, Ptr::new(t + 0x28));
-    fn_00e239c0(e, Ptr::new(t + 0x10));
-    fn_00e23cf0(e, Ptr::new(t + 0x10));
+    e.call(0x00e2_3a10, &args![Ptr::<()>::new(t + 0x28)]);
+    e.call(0x00e2_3d70, &args![Ptr::<()>::new(t + 0x28)]);
+    e.call(0x00e2_39c0, &args![Ptr::<()>::new(t + 0x10)]);
+    e.call(0x00e2_3cf0, &args![Ptr::<()>::new(t + 0x10)]);
     e.mem.set_u32(t + 8, 0x0102_e388);
     e.mem.set_u32(t, 0x0102_e388);
     if flags & 1 != 0 {
@@ -2509,8 +2521,8 @@ pub fn mesh_reset(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.call(0x00e1_14c0, &args![this]);
     copy_vec(e, t + 0xf0, ZERO_VECTOR);
-    fn_00e234e0(e, Ptr::new(t + MESH_VERTEX_POOL));
-    fn_00e234e0(e, Ptr::new(t + MESH_TRIANGLE_POOL));
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
     e.mem.set_u8(t + MESH_PROBLEM_FLAG, 0);
     e.mem.set_u8(t + MESH_DIRTY_FLAG, 0);
 }
@@ -2560,10 +2572,10 @@ pub fn hkgp_mesh_destructor(e: &mut Engine, this: Ptr) {
     e.call(0x00d9_be30, &args![t + 0x40]);
     e.call(0x00d9_c010, &args![t + 0x40 + 0x1c]);
     e.mem.set_u32(t, 0x010e_af50);
-    fn_00e234e0(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e23860(e, Ptr::new(t + MESH_TRIANGLE_POOL));
-    fn_00e234e0(e, Ptr::new(t + MESH_VERTEX_POOL));
-    fn_00e23860(e, Ptr::new(t + MESH_VERTEX_POOL));
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_3860, &args![Ptr::<()>::new(t + MESH_TRIANGLE_POOL)]);
+    e.call(0x00e2_34e0, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
+    e.call(0x00e2_3860, &args![Ptr::<()>::new(t + MESH_VERTEX_POOL)]);
     e.mem.set_u32(t, 0x0102_e388);
 }
 
@@ -6703,8 +6715,9 @@ pub fn mesh_segregate_vertices_based_on_part_id(e: &mut Engine, this: Ptr) -> u3
                         first = e.mem.u32(entry);
                     } else {
                         let pool = t + MESH_VERTEX_POOL;
-                        let element =
-                            pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+                        let element = pool_take_element(e, pool, 0xa08, |e| {
+                            e.call(0x00e2_3530, &args![pool]).u32()
+                        });
                         for word in 0..14u32 {
                             let value = e.mem.u32(first + 0x10 + 4 * word);
                             e.mem.set_u32(element + 0x10 + 4 * word, value);
@@ -6962,7 +6975,8 @@ pub fn mesh_append(e: &mut Engine, this: Ptr, other: Ptr) {
         let mut vertex = e.mem.u32(o + MESH_VERTEX_HEAD);
         while vertex != 0 {
             let pool = t + MESH_VERTEX_POOL;
-            let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+            let element =
+                pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
             for word in 0..14u32 {
                 let value = e.mem.u32(vertex + 0x10 + 4 * word);
                 e.mem.set_u32(element + 0x10 + 4 * word, value);
@@ -6978,7 +6992,8 @@ pub fn mesh_append(e: &mut Engine, this: Ptr, other: Ptr) {
         let mut source = e.mem.u32(o + MESH_TRIANGLE_HEAD);
         while source != 0 {
             let pool = t + MESH_TRIANGLE_POOL;
-            let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+            let element =
+                pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
             for word in 0..15u32 {
                 let value = e.mem.u32(source + 8 + 4 * word);
                 e.mem.set_u32(element + 8 + 4 * word, value);
@@ -7158,7 +7173,7 @@ pub fn fn_00e195c0(e: &mut Engine, this: Ptr, threshold: f32, offset: f32, other
             let mut made = [0u32; 2];
             for slot in made.iter_mut() {
                 let element = pool_take_element(e, vertex_pool, 0xa08, |e| {
-                    fn_00e23530(e, Ptr::new(vertex_pool))
+                    e.call(0x00e2_3530, &args![vertex_pool]).u32()
                 });
                 for word in 0..12u32 {
                     let value = e.mem.u32(scratch + 4 * word);
@@ -7173,7 +7188,7 @@ pub fn fn_00e195c0(e: &mut Engine, this: Ptr, threshold: f32, offset: f32, other
             store_vec(e, made[1] + VERTEX_POSITION, moved_second);
             let triangle_pool = t + MESH_TRIANGLE_POOL;
             let element = pool_take_element(e, triangle_pool, 0xa08, |e| {
-                fn_00e23530(e, Ptr::new(triangle_pool))
+                e.call(0x00e2_3530, &args![triangle_pool]).u32()
             });
             for word in 0..15u32 {
                 let value = e.mem.u32(scratch + 4 * word);
@@ -8374,7 +8389,8 @@ pub fn mesh_clone(e: &mut Engine, this: Ptr) -> Ptr {
         let mut vertex = e.mem.u32(t + MESH_VERTEX_HEAD);
         while vertex != 0 {
             let pool = clone + MESH_VERTEX_POOL;
-            let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+            let element =
+                pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
             for word in 0..14u32 {
                 let value = e.mem.u32(vertex + 0x10 + 4 * word);
                 e.mem.set_u32(element + 0x10 + 4 * word, value);
@@ -8391,7 +8407,8 @@ pub fn mesh_clone(e: &mut Engine, this: Ptr) -> Ptr {
         let mut source = e.mem.u32(t + MESH_TRIANGLE_HEAD);
         while source != 0 {
             let pool = clone + MESH_TRIANGLE_POOL;
-            let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+            let element =
+                pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
             for word in 0..15u32 {
                 let value = e.mem.u32(source + 8 + 4 * word);
                 e.mem.set_u32(element + 8 + 4 * word, value);
@@ -8644,7 +8661,8 @@ pub fn mesh_explode_parts(
                     .mem
                     .u32(e.mem.u32(maps).wrapping_add(part_index.wrapping_mul(4)));
                 let pool = mesh + MESH_TRIANGLE_POOL;
-                let element = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+                let element =
+                    pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
                 for word in 0..15u32 {
                     let value = e.mem.u32(source + 8 + 4 * word);
                     e.mem.set_u32(element + 8 + 4 * word, value);
@@ -8660,7 +8678,7 @@ pub fn mesh_explode_parts(
                         let owner = e.mem.u32(slots.wrapping_add(part.wrapping_mul(4)));
                         let vertex_pool = owner + MESH_VERTEX_POOL;
                         vertex = pool_take_element(e, vertex_pool, 0xa08, |e| {
-                            fn_00e23530(e, Ptr::new(vertex_pool))
+                            e.call(0x00e2_3530, &args![vertex_pool]).u32()
                         });
                         for word in 0..14u32 {
                             let value = e.mem.u32(old + 0x10 + 4 * word);
@@ -10163,7 +10181,7 @@ pub fn mesh_cut(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr, segregate: u8) 
                         let ratio = f32::from_bits(ratio_bits);
                         let vertex_pool = t + MESH_VERTEX_POOL;
                         let vertex = pool_take_element(e, vertex_pool, 0xa08, |e| {
-                            fn_00e23530(e, Ptr::new(vertex_pool))
+                            e.call(0x00e2_3530, &args![vertex_pool]).u32()
                         });
                         e.mem.set_u32(vertex + 0x40, 0xffff_ffff);
                         e.mem.set_u32(vertex + 0x44, 0xffff_ffff);
@@ -10544,7 +10562,8 @@ pub fn mesh_append_from_geometry(
                 e.mem.set_u32(data + 4 * index, found);
             } else {
                 let pool = t + MESH_VERTEX_POOL;
-                let vertex = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+                let vertex =
+                    pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
                 e.mem.set_u32(vertex + 0x40, 0xffff_ffff);
                 e.mem.set_u32(vertex + 0x44, 0xffff_ffff);
                 pool_link_front(e, pool, vertex);
@@ -10570,7 +10589,8 @@ pub fn mesh_append_from_geometry(
             copy_vec(e, positions + 0x10, second + VERTEX_POSITION);
             copy_vec(e, positions + 0x20, third + VERTEX_POSITION);
             let pool = t + MESH_TRIANGLE_POOL;
-            let triangle = pool_take_element(e, pool, 0xa08, |e| fn_00e23530(e, Ptr::new(pool)));
+            let triangle =
+                pool_take_element(e, pool, 0xa08, |e| e.call(0x00e2_3530, &args![pool]).u32());
             pool_link_front(e, pool, triangle);
             e.mem.set_u32(triangle + TRIANGLE_INDEX, part);
             for link in 0..3u32 {
@@ -12011,7 +12031,7 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
                             let vertex_2 = mesh_vertex_of_pair(e, pairs, third_vertex);
                             let pool = mesh + MESH_TRIANGLE_POOL;
                             let element = pool_take_element(e, pool, 0xa08, |e| {
-                                fn_00e23530(e, Ptr::new(pool))
+                                e.call(0x00e2_3530, &args![pool]).u32()
                             });
                             // The exe copies 15 uninitialised stack words over +8..+0x40 here; the
                             // words it does not set below (+0x3c and +0x40) keep them.
@@ -12690,7 +12710,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                             if e.mem.u8(local + 0x20) & 0x10 != 0 {
                                 let pool = mesh + MESH_TRIANGLE_POOL;
                                 let element = pool_take_element(e, pool, 0xa08, |e| {
-                                    fn_00e23530(e, Ptr::new(pool))
+                                    e.call(0x00e2_3530, &args![pool]).u32()
                                 });
                                 // The exe copies 15 uninitialised stack words over +8..+0x40 here; the
                                 // words it does not set below (+0x34 to +0x40) keep them.

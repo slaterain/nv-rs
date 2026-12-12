@@ -8921,7 +8921,7 @@ fn havok_active_island_bodies() {
         0x00c9_2760,
         hkpworld_d::active_island_bodies(Ptr, Ptr, Ptr) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2])])
     .max_cases(20)
     .setup(|e, c| {
@@ -8956,7 +8956,7 @@ fn havok_all_island_actions() {
         0x00c9_28c0,
         hkpworld_d::all_island_actions(Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),
@@ -9418,7 +9418,7 @@ fn havok_add_inactive_island_bodies() {
         0x00c9_26a0,
         hkpworld_e::add_inactive_island_bodies(Ptr, Ptr, Ptr) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),
@@ -9465,7 +9465,7 @@ fn havok_add_island_constraints() {
         0x00c9_27f0,
         hkpworld_e::add_island_constraints(Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 3]),

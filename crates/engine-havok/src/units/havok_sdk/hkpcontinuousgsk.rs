@@ -1215,16 +1215,20 @@ pub fn hk4d_gsk_calc_toi_final(
                 let time_word = quiet_word(e, s + 0x2c);
                 let body_a = e.mem.u32(e.mem.u32(this) + 8);
                 let body_b = e.mem.u32(e.mem.u32(this + 4) + 8);
-                let error = calc_point_velocity_assuming_angular_velocity_error(
-                    e,
-                    Ptr::new(rates),
-                    Ptr::new(body_b),
-                    Ptr::new(body_a),
-                    Ptr::new(s + 0x30),
-                    Ptr::new(s + 0x40),
-                    Ptr::new(this + 0x70),
-                    time_word,
-                );
+                let error = e
+                    .call(
+                        0x00db_49b0,
+                        &args![
+                            rates,
+                            body_b,
+                            body_a,
+                            Ptr::<()>::new(s + 0x30),
+                            Ptr::<()>::new(s + 0x40),
+                            Ptr::<()>::new(this + 0x70),
+                            time_word,
+                        ],
+                    )
+                    .f32();
                 e.mem.set_u32(s + 0x24, error.to_bits());
                 if f64::from(error) > e.mem.f64(ZERO) {
                     e.mem.set_u32(s + 0x24, 0);
@@ -1895,16 +1899,20 @@ pub fn hk4d_gsk_collide_calc_toi(
                 if slower {
                     speed_word = x87_store32(slope_value);
                 } else {
-                    let error = calc_point_velocity_assuming_angular_velocity_error(
-                        e,
-                        Ptr::new(s + 0x1e0),
-                        Ptr::new(body_b),
-                        Ptr::new(body_a),
-                        Ptr::new(s + 0x60),
-                        Ptr::new(s + 0x70),
-                        Ptr::new(this + 0x70),
-                        x87_quiet_bits(time),
-                    );
+                    let error = e
+                        .call(
+                            0x00db_49b0,
+                            &args![
+                                Ptr::<()>::new(s + 0x1e0),
+                                body_b,
+                                body_a,
+                                Ptr::<()>::new(s + 0x60),
+                                Ptr::<()>::new(s + 0x70),
+                                Ptr::<()>::new(this + 0x70),
+                                x87_quiet_bits(time),
+                            ],
+                        )
+                        .f32();
                     speed_word = error.to_bits();
                     if f64::from(error) > e.mem.f64(ZERO) {
                         speed_word = 0;

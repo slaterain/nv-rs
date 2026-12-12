@@ -1086,11 +1086,11 @@ pub fn fn_00e07680(
         long_form = second.wrapping_sub(first) != 1;
     }
     if distance > 0xfb {
-        hkp_mopp_default_assembler_add_jump(e, this, fifth);
+        e.call(0x00e0_6ed0, &args![this, fifth]);
         let generator = e.mem.u32(this_addr + 0x10);
         mark = e.mem.i32(generator + 0xc);
     }
-    hkp_mopp_default_assembler_add_jump(e, this, fourth);
+    e.call(0x00e0_6ed0, &args![this, fourth]);
     let generator = e.mem.u32(this_addr + 0x10);
     let spent = e.mem.u8(generator + 0xc).wrapping_sub(mark as u8);
     generator_push(e, generator, spent);

@@ -10988,7 +10988,7 @@ mod support_90_transform_is_built_from_the_product_and_the_translation {
     #[test]
     fn decomposition_result_block_is_the_exes_size() {
         Diff::new(entry!(0x00ce_5290, dispatch_ops::support_90_transform_is_built_from_the_product_and_the_translation::decomposition_result_block_is_the_exes_size(Ptr, Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -19316,12 +19316,12 @@ mod support_93_fills_the_record_group_128 {
 mod hkppredgskagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
 
     #[test]
     fn forwards_its_words_in_order() {
         Diff::new(entry!(0x00d4_18b0, dispatch_ops::hkppredgskagent3::forwards_its_words_in_order(u32, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -23742,7 +23742,7 @@ mod hkstopwatch {
 mod hkoarchive {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MEMORY_COPY: u32 = 0x00cb_1260;
@@ -23790,7 +23790,6 @@ mod hkoarchive {
             0x00d6_0590,
             dispatch_ops::hkoarchive::hk_oarchive_destructor(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23822,7 +23821,6 @@ mod hkoarchive {
             0x00d6_0600,
             dispatch_ops::hkoarchive::hk_oarchive_write_array_generic(Ptr, Ptr, i32, i32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23846,7 +23844,7 @@ mod hkoarchive {
     #[test]
     fn hk_oarchive_write_raw() {
         Diff::new(entry!(0x00d6_07b0, dispatch_ops::hkoarchive::hk_oarchive_write_raw(Ptr, Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -23870,7 +23868,7 @@ mod hkoarchive {
     #[test]
     fn hk_oarchive_constructor() {
         Diff::new(entry!(0x00d6_0830, dispatch_ops::hkoarchive::hk_oarchive_constructor(Ptr, Ptr, u8) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -25851,7 +25849,7 @@ mod support_96_jump_thunk_passes_both_words_to_the_decomposition {
     #[test]
     fn jump_thunk_passes_both_words_to_the_decomposition() {
         Diff::new(entry!(0x00d7_3380, dispatch_ops::support_96_jump_thunk_passes_both_words_to_the_decomposition::jump_thunk_passes_both_words_to_the_decomposition(u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
