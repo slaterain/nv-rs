@@ -10667,7 +10667,7 @@ args![data, info].to_vec()
 
     #[test]
     fn hkp_ball_and_socket_constraint_data_construct() {
-        Diff::new(entry!(0x00d5_4290, sdk::hkpballandsocketconstraintdata::hkp_ball_and_socket_constraint_data_construct(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_4290, sdk::hkpballandsocketconstraintdata::hkp_ball_and_socket_constraint_data_construct(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -24338,7 +24338,7 @@ args![this, name, out].to_vec()
 mod support_115_the_setup_makes_the_scale_and_the_bounds_and_runs_the_query {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BOUND_SCALE_DOUBLE: u32 = 0x0109_1c00;
@@ -24348,7 +24348,7 @@ mod support_115_the_setup_makes_the_scale_and_the_bounds_and_runs_the_query {
     const ALLOCATOR_FREE: u32 = 0x00aa_0200;
     #[test]
     fn the_setup_makes_the_scale_and_the_bounds_and_runs_the_query() {
-        Diff::new(entry!(0x00e6_5d90, sdk::support_115_the_setup_makes_the_scale_and_the_bounds_and_runs_the_query::the_setup_makes_the_scale_and_the_bounds_and_runs_the_query(Ptr, Ptr, Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e6_5d90, sdk::support_115_the_setup_makes_the_scale_and_the_bounds_and_runs_the_query::the_setup_makes_the_scale_and_the_bounds_and_runs_the_query(Ptr, Ptr, Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_0000, 0x2_0000);

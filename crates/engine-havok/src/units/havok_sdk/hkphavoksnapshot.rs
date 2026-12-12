@@ -228,7 +228,7 @@ pub fn fn_00cc0b50(
             )
             .u32();
         e.mem.set_u8(out.addr(), u8::from(status == 0));
-        fn_00cc0ae0(e, Ptr::new(local));
+        e.call(0x00cc_0ae0, &args![local]);
         out
     })
 }

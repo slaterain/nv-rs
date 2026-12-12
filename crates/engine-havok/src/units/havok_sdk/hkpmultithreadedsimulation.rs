@@ -1586,15 +1586,17 @@ pub fn collide_entities_needing_psi_collision_detection_narrow_phase_toi_only(
         let integrator = e.mem.u32(world + 0x78);
         let record_data = e.mem.u32(groups);
         let record_count = e.mem.i32(groups + 4);
-        process_agent_nn_entries_from_multiple_islands(
-            e,
-            this,
-            block,
-            total as i32,
-            record_data,
-            record_count,
-            integrator,
-            0,
+        e.call(
+            0x00d0_2930,
+            &args![
+                this,
+                block,
+                total as i32,
+                record_data,
+                record_count,
+                integrator,
+                0,
+            ],
         );
         let world = e.mem.u32(me + SIM_WORLD);
         leave_world_scope(e, world);

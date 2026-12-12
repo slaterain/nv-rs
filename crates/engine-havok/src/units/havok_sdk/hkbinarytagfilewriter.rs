@@ -1478,7 +1478,7 @@ pub fn writer_write_binary_value(
         if e.call(OBJECT_VALUE_GET_TYPE, &args![value]).u32() & 0x20 != 0 {
             e.call(OBJECT_VALUE_AS_ARRAY, &args![value, array_temp]);
             let size = e.call(DATA_ARRAY_GET_SIZE, &args![array_temp]).i32();
-            writer_write_array_items(e, this, Ptr::new(array_temp), size);
+            e.call(0x00db_f930, &args![this, array_temp, size]);
             e.call(DATA_ARRAY_DESTRUCT, &args![array_temp]);
             return;
         }
@@ -1504,7 +1504,7 @@ pub fn writer_write_binary_value(
                 );
                 e.call(DATA_CLASS_DESTRUCT, &args![class_temp]);
             }
-            writer_write_array_items(e, this, Ptr::new(array_temp), size);
+            e.call(0x00db_f930, &args![this, array_temp, size]);
             e.call(DATA_ARRAY_DESTRUCT, &args![array_temp]);
             return;
         }

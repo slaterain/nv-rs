@@ -255,11 +255,15 @@ pub fn hkp_constraint_data_cloning_util_clone_if_can_have_motors(e: &mut Engine,
     let copy: Ptr = e.call(construct, &args![block]).ptr();
     let atoms = copy.addr() + 0x10;
     match kind {
-        2 => {
-            hkp_limited_hinge_constraint_data_atoms_assign(e, Ptr::new(atoms), Ptr::new(at + 0x10))
-        }
-        6 => fn_00d85af0(e, Ptr::new(atoms), Ptr::new(at + 0x10)),
-        _ => fn_00d85ba0(e, Ptr::new(atoms), Ptr::new(at + 0x10)),
+        2 => e
+            .call(0x00d8_5a20, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
+        6 => e
+            .call(0x00d8_5af0, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
+        _ => e
+            .call(0x00d8_5ba0, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
     };
     let word = e.mem.u32(at + 8);
     e.mem.set_u32(copy.addr() + 8, word);

@@ -1322,7 +1322,7 @@ pub fn hkp_symmetric_agent_linear_cast_convex_list_process_collision(
     let result = result.addr();
     let before = x87_quiet(e.mem.f32(result + 0x3030));
     let mut cursor = e.mem.u32(result);
-    hkp_convex_list_agent_process_collision(e, this, second, first, third, Ptr::new(result));
+    e.call(0x00d3_3f40, &args![this, second, first, third, result]);
     let negate = [0u32, 1, 2, 3].map(|lane| e.mem.u32(NEGATE_XYZ + 4 * lane));
     while cursor < e.mem.u32(result) {
         let point = [0u32, 1, 2, 3].map(|lane| e.mem.f32(cursor + 4 * lane));

@@ -2276,7 +2276,6 @@ args![].to_vec()
             0x00cc_b350,
             group_ops::bhkplaneshape::bhk_plane_shape_load_binary(Ptr<BhkPlaneShape>, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4795,7 +4794,7 @@ args![factory, collidable_a, collidable_b, 0u32].to_vec()
 
     #[test]
     fn hkp_simple_constraint_contact_mgr_set_contact_point_properties() {
-        Diff::new(entry!(0x00cf_d800, group_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_set_contact_point_properties(Ptr, u32, u32, i32, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cf_d800, group_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_set_contact_point_properties(Ptr, u32, u32, i32, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0102_e000, 0x1000);

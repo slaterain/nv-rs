@@ -2022,7 +2022,6 @@ mod bhkpackednitristripsshape {
             )
                 -> bool
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2594,7 +2593,6 @@ mod bhknitristripsshape {
                 Ptr<BhkNiTriStripsShape>,
             ) -> bool
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

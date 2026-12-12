@@ -592,9 +592,9 @@ fn hkpgenericconstraintdata_deleting_destructor() {
 #[test]
 fn hkphavoksnapshot_deleting_destructor() {
     Diff::new(entry!(0x00cc_0dd0, lifetime::hkphavoksnapshot_deleting_destructor(Ptr, u8) -> Ptr))
-        .family(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00cc_0ae0]))
+        .goes_by_address(&[0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -6434,7 +6434,6 @@ fn object_read_constructed_vtable_ov8() {
 #[test]
 fn object_read_constructed_vtable_ov9() {
     Diff::new(entry!(0x00d6_aec0, registry::object_read_constructed_vtable_ov9() -> u32))
-        .family(&HAVOK)
         .setup(|e, _| vtable_args(e, 0x00c9_0e00))
         .run()
         .assert_same();
@@ -6876,7 +6875,6 @@ fn registry_finish_loaded_object_ov7() {
         0x00d6_ae90,
         registry::registry_finish_loaded_object_ov7(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(MODES)
     .setup(|e, c| finish_args(e, c.word(0), 0x00c9_0e00))
     .run()

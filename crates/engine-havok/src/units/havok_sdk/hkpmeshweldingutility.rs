@@ -796,16 +796,19 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                                 &args![Ptr::<()>::new(f + FRAME_PLANES), other, margin],
                             )
                             .ptr::<()>();
-                            fn_00ddd0b0(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_A),
-                                Ptr::new(f + FRAME_B),
-                                5,
-                                Ptr::new(f + FRAME_PLANES),
-                                Ptr::new(f + FRAME_OUT_A),
-                                Ptr::new(f + FRAME_OUT_B),
-                            );
+                            e.call(
+                                0x00dd_d0b0,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_A),
+                                    Ptr::<()>::new(f + FRAME_B),
+                                    5,
+                                    Ptr::<()>::new(f + FRAME_PLANES),
+                                    Ptr::<()>::new(f + FRAME_OUT_A),
+                                    Ptr::<()>::new(f + FRAME_OUT_B),
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 let from = e.mem.f32(f + FRAME_OUT_A);
                                 let to = e.mem.f32(f + FRAME_OUT_B);

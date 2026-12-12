@@ -707,7 +707,7 @@ args![this, 0u32, 5u32].to_vec()
 
     #[test]
     fn hkp_limited_hinge_constraint_data_construct() {
-        Diff::new(entry!(0x00cb_9090, scene_ops::hkplimitedhingeconstraintdata::hkp_limited_hinge_constraint_data_construct(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_9090, scene_ops::hkplimitedhingeconstraintdata::hkp_limited_hinge_constraint_data_construct(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -719,12 +719,12 @@ args![this, 0u32, 5u32].to_vec()
         let this = e.mem.alloc(0x100);
         e.mem.write(this, &[0xcd; 0x100]);
 args![this].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00cb_9170]).run().assert_same();
     }
 
     #[test]
     fn hkp_limited_hinge_constraint_data_atoms_construct() {
-        Diff::new(entry!(0x00cb_9170, scene_ops::hkplimitedhingeconstraintdata::hkp_limited_hinge_constraint_data_atoms_construct(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_9170, scene_ops::hkplimitedhingeconstraintdata::hkp_limited_hinge_constraint_data_atoms_construct(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -888,7 +888,7 @@ args![this, result].to_vec()
 
     #[test]
     fn hkp_hinge_constraint_data_construct() {
-        Diff::new(entry!(0x00cb_e7b0, scene_ops::hkphingeconstraintdata::hkp_hinge_constraint_data_construct(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_e7b0, scene_ops::hkphingeconstraintdata::hkp_hinge_constraint_data_construct(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -898,12 +898,12 @@ args![this, result].to_vec()
         let this = e.mem.alloc(0x100);
         e.mem.write(this, &[0xcd; 0x100]);
 args![this].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00cb_e820]).run().assert_same();
     }
 
     #[test]
     fn hkp_hinge_constraint_data_atoms_construct() {
-        Diff::new(entry!(0x00cb_e820, scene_ops::hkphingeconstraintdata::hkp_hinge_constraint_data_atoms_construct(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_e820, scene_ops::hkphingeconstraintdata::hkp_hinge_constraint_data_atoms_construct(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
