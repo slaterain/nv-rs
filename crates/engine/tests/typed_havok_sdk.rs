@@ -762,7 +762,6 @@ args![this, out].to_vec()
             0x00c7_5c00,
             sdk::bhkragdollcontroller::bhk_ragdoll_controller_reset_pose(u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2059,7 +2058,6 @@ mod hkpentity {
             0x00c9_c240,
             sdk::hkpentity::hkp_entity_deactivate(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2592,7 +2590,7 @@ args![this, 0x5555u32].to_vec()
 mod bhknitristripsshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const CINFO_FLOAT: u32 = 0x010c_72c0;
     const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
     const LOGGER: u32 = 0x0126_8360;
@@ -2607,7 +2605,7 @@ mod bhknitristripsshape {
     }
     #[test]
     fn bhk_ni_tri_strips_shape_can_share() {
-        Diff::new(entry!(0x00ca_6610, sdk::bhknitristripsshape::bhk_ni_tri_strips_shape_can_share(Ptr, Ptr) -> u8)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ca_6610, sdk::bhknitristripsshape::bhk_ni_tri_strips_shape_can_share(Ptr, Ptr) -> u8)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(SERIALIZABLE_COUNT, 4);
@@ -3803,7 +3801,6 @@ mod hkpworldobject {
             0x00cd_2b00,
             sdk::hkpworldobject::hkp_world_object_calc_content_statistics(Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4333,7 +4330,7 @@ mod hkpmalleableconstraintdata {
 
     #[test]
     fn the_constructor_wraps_references_and_sets_the_owner() {
-        Diff::new(entry!(0x00cd_f710, sdk::hkpmalleableconstraintdata::the_constructor_wraps_references_and_sets_the_owner(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cd_f710, sdk::hkpmalleableconstraintdata::the_constructor_wraps_references_and_sets_the_owner(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -5357,7 +5354,6 @@ args![phantom, out, 0x33u32].to_vec()
             0x00cf_2bb0,
             sdk::hkpaabbphantom::hkp_aabb_phantom_ensure_deterministic_order(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5406,7 +5402,7 @@ args![phantom].to_vec()
 mod hkpconstraintinstance {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_CONSTRAINT_IMMEDIATELY: u32 = 0x00cb_3dd0;
@@ -5434,7 +5430,6 @@ mod hkpconstraintinstance {
             0x00cf_3090,
             sdk::hkpconstraintinstance::entity_removed_callback(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6046,13 +6041,13 @@ args![this, 2u32, 5u32].to_vec()
 mod support_91_passes_the_semaphore_and_count_on {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const SEMAPHORE_RELEASE: u32 = 0x00d0_4390;
     #[test]
     fn passes_the_semaphore_and_count_on() {
-        Diff::new(entry!(0x00d0_43c0, sdk::support_91_passes_the_semaphore_and_count_on::passes_the_semaphore_and_count_on(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d0_43c0, sdk::support_91_passes_the_semaphore_and_count_on::passes_the_semaphore_and_count_on(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -10027,7 +10022,7 @@ args![this, instance].to_vec()
 mod hkrootlevelcontainer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const REF_VARIANT_GET_CLASS: u32 = 0x00d4_77a0;
     const STRING_COMPARE: u32 = 0x00cb_0fa0;
     fn container(e: &mut Engine, elements: &[(u32, u32, u32)]) -> u32 {
@@ -10073,7 +10068,7 @@ args![this, beta, 0u32].to_vec()
 
     #[test]
     fn find_by_name_compares_the_element_names() {
-        Diff::new(entry!(0x00d4_8150, sdk::hkrootlevelcontainer::find_by_name_compares_the_element_names(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_8150, sdk::hkrootlevelcontainer::find_by_name_compares_the_element_names(Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.register(STRING_COMPARE, |e, a| Ret {
@@ -12305,7 +12300,7 @@ args![object, 2i32].to_vec()
 mod support_94_clears_then_appends_the_join {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const STRING_APPEND_JOIN: u32 = 0x00d6_1e30;
@@ -12342,7 +12337,7 @@ mod support_94_clears_then_appends_the_join {
 
     #[test]
     fn sets_up_inline_storage_and_assigns_the_text() {
-        Diff::new(entry!(0x00d6_23a0, sdk::support_94_clears_then_appends_the_join::sets_up_inline_storage_and_assigns_the_text(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_23a0, sdk::support_94_clears_then_appends_the_join::sets_up_inline_storage_and_assigns_the_text(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: Log = Rc::default();
@@ -13255,7 +13250,7 @@ mod hkpbroadphaseviewer {
 mod support_96_initialises_the_object {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const STRING_POINTER_CONSTRUCT: u32 = 0x00cb_0a70;
@@ -13291,7 +13286,6 @@ mod support_96_initialises_the_object {
             0x00d6_ae10,
             sdk::support_96_initialises_the_object::initialises_the_object(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13313,7 +13307,7 @@ mod support_96_initialises_the_object {
 
     #[test]
     fn stores_the_vtable_and_constructs_its_member() {
-        Diff::new(entry!(0x00d6_ae50, sdk::support_96_initialises_the_object::stores_the_vtable_and_constructs_its_member() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_ae50, sdk::support_96_initialises_the_object::stores_the_vtable_and_constructs_its_member() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let frame = e.mem.alloc(0x40);
@@ -13755,7 +13749,7 @@ mod support_96_broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_
     const STREAM_READ: u32 = 0x0900_0011;
     #[test]
     fn broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records() {
-        Diff::new(entry!(0x00d8_5fa0, sdk::support_96_broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records::broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records(u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d8_5fa0, sdk::support_96_broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records::broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records(u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0126_8000, 0x1000);
@@ -13772,7 +13766,7 @@ args![instance].to_vec()
 
     #[test]
     fn repaired_calls_slot_0x18_and_a_full_stream_takes_no_records() {
-        Diff::new(entry!(0x00d8_6050, sdk::support_96_broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records::repaired_calls_slot_0x18_and_a_full_stream_takes_no_records(u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d8_6050, sdk::support_96_broken_calls_slot_0x14_of_each_listener_from_the_last_with_timer_records::repaired_calls_slot_0x18_and_a_full_stream_takes_no_records(u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0126_8000, 0x1000);
@@ -14869,7 +14863,7 @@ args![ecx, source, 0x31u32, 0x32u32].to_vec()
 
     #[test]
     fn the_constructor_fills_the_header_and_runs_the_base_init() {
-        Diff::new(entry!(0x00d9_7010, sdk::support_97_the_counted_block_frees_each_pointer_and_then_itself::the_constructor_fills_the_header_and_runs_the_base_init(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_7010, sdk::support_97_the_counted_block_frees_each_pointer_and_then_itself::the_constructor_fills_the_header_and_runs_the_base_init(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _calls = record(e, &[BASE_INIT]);
@@ -14882,7 +14876,7 @@ args![this].to_vec()
 mod hkpagentmachineutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const ADD_NORMAL_CHUNK: u32 = 0x00d0_6fb0;
     const AGENT_FUNCTION_TABLE: u32 = 0x16cc;
     const AGENT_STRIDE: u32 = 0x50;
@@ -14964,7 +14958,6 @@ mod hkpagentmachineutil {
             0x00d9_7130,
             sdk::hkpagentmachineutil::hkp_agent_machine_util_calc_nn_statistics(u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -14985,7 +14978,6 @@ mod hkpagentmachineutil {
             0x00d9_7250,
             sdk::hkpagentmachineutil::hkp_agent_machine_util_calc_1n_statistics(u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -15009,7 +15001,6 @@ mod hkpagentmachineutil {
                 u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -15526,7 +15517,7 @@ args![data, items.len() as u32, buffer].to_vec()
 
     #[test]
     fn stores_the_vtable_and_constructs_the_member_at_8() {
-        Diff::new(entry!(0x00da_0760, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_the_member_at_8(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_0760, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_the_member_at_8(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = recording_double(e, 0x00cb_0a70, 0);
@@ -15537,7 +15528,7 @@ args![object, 1u32].to_vec()
 
     #[test]
     fn stores_the_vtable_and_constructs_its_member() {
-        Diff::new(entry!(0x00da_0780, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_its_member() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_0780, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_its_member() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = frame_probe(e, 0x00cb_0a70, &[0x8], false);
@@ -15547,7 +15538,7 @@ args![].to_vec()
 
     #[test]
     fn stores_the_vtable_and_constructs_the_member_at_64() {
-        Diff::new(entry!(0x00da_07b0, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_the_member_at_64(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_07b0, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_the_member_at_64(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = recording_double(e, 0x00cb_0a70, 0);
@@ -15558,7 +15549,7 @@ args![object, 1u32].to_vec()
 
     #[test]
     fn stores_the_vtable_and_constructs_its_member_ov2() {
-        Diff::new(entry!(0x00da_07d0, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_its_member_ov2() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_07d0, sdk::support_97_the_pairs_are_sorted_by_key_and_stay_stable::stores_the_vtable_and_constructs_its_member_ov2() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = frame_probe(e, 0x00cb_0a70, &[0x64], false);
@@ -16469,7 +16460,7 @@ mod hkstaticclassnameregistry {
 mod support_98_stores_the_vtable_and_constructs_its_member {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn frame_probe(e: &mut Engine, address: u32, behind: &[u32], with_tail: bool) -> ProbeLog {
@@ -16499,7 +16490,7 @@ mod support_98_stores_the_vtable_and_constructs_its_member {
     type ProbeCall = (u32, u32, u32, [u32; 3]);
     #[test]
     fn stores_the_vtable_and_constructs_its_member() {
-        Diff::new(entry!(0x00db_7c40, sdk::support_98_stores_the_vtable_and_constructs_its_member::stores_the_vtable_and_constructs_its_member() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00db_7c40, sdk::support_98_stores_the_vtable_and_constructs_its_member::stores_the_vtable_and_constructs_its_member() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = frame_probe(e, 0x00cb_0a70, &[0x38], false);
@@ -17401,7 +17392,7 @@ args![out, binary].to_vec()
 mod hkpmeshshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BASE_CALC_STATISTICS: u32 = 0x00d2_13e0;
@@ -17413,7 +17404,6 @@ mod hkpmeshshape {
             0x00dc_d140,
             sdk::hkpmeshshape::hkp_mesh_shape_calc_content_statistics(Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18230,7 +18220,7 @@ args![this, source].to_vec()
 mod hkplaneequationutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BUILD_CONFIG_CONSTRUCT: u32 = 0x00d7_4d40;
@@ -18278,7 +18268,7 @@ mod hkplaneequationutil {
     type Calls = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
     #[test]
     fn get_convex_vertices_from_plane_equations() {
-        Diff::new(entry!(0x00dd_6270, sdk::hkplaneequationutil::get_convex_vertices_from_plane_equations(Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_6270, sdk::hkplaneequationutil::get_convex_vertices_from_plane_equations(Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _calls = hull_doubles(e, 0);
@@ -18392,7 +18382,6 @@ args![record].to_vec()
     #[test]
     fn hk_free_list_find_garbage() {
         Diff::new(entry!(0x00dd_7680, sdk::hkfreelist::hk_free_list_find_garbage(Ptr) -> u32))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18938,7 +18927,7 @@ args![this, 0x9000u32, 0x40u32, 0u32].to_vec()
 
     #[test]
     fn the_text_of_an_entry_is_read_inside_the_critical_section_without_its_flag() {
-        Diff::new(entry!(0x00dd_9240, sdk::support_99_the_archive_over_a_reader_references_it::the_text_of_an_entry_is_read_inside_the_critical_section_without_its_flag(u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_9240, sdk::support_99_the_archive_over_a_reader_references_it::the_text_of_an_entry_is_read_inside_the_critical_section_without_its_flag(u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (this, _log) = table(e);
@@ -19184,7 +19173,7 @@ args![this, 0u32].to_vec()
 
     #[test]
     fn hkp_world_viewer_base_construct() {
-        Diff::new(entry!(0x00dd_ccb0, sdk::hkpworldviewerbase::hkp_world_viewer_base_construct(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_ccb0, sdk::hkpworldviewerbase::hkp_world_viewer_base_construct(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -20695,7 +20684,7 @@ args![this].to_vec()
 mod support_102_stores_the_vtable_and_constructs_the_member_at_8 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn recording_double(e: &mut Engine, address: u32, answer: u32) -> CallLog {
@@ -20738,7 +20727,7 @@ mod support_102_stores_the_vtable_and_constructs_the_member_at_8 {
     type ProbeCall = (u32, u32, u32, [u32; 3]);
     #[test]
     fn stores_the_vtable_and_constructs_the_member_at_8() {
-        Diff::new(entry!(0x00df_b9f0, sdk::support_102_stores_the_vtable_and_constructs_the_member_at_8::stores_the_vtable_and_constructs_the_member_at_8(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_b9f0, sdk::support_102_stores_the_vtable_and_constructs_the_member_at_8::stores_the_vtable_and_constructs_the_member_at_8(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = recording_double(e, 0x00cb_0a70, 0);
@@ -20749,7 +20738,7 @@ args![object, 1u32].to_vec()
 
     #[test]
     fn stores_the_vtable_and_constructs_its_member() {
-        Diff::new(entry!(0x00df_ba10, sdk::support_102_stores_the_vtable_and_constructs_the_member_at_8::stores_the_vtable_and_constructs_its_member() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_ba10, sdk::support_102_stores_the_vtable_and_constructs_the_member_at_8::stores_the_vtable_and_constructs_its_member() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = frame_probe(e, 0x00cb_0a70, &[0x8], false);
@@ -21190,7 +21179,6 @@ args![data].to_vec()
             0x00e0_5250,
             sdk::hkpackfiledata::hkp_packfile_data_calc_content_statistics(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -22845,7 +22833,7 @@ mod hkppoweredchaindata {
     const SIGN_MASK: u32 = 0x010c_44d0;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const ATOM_INIT: u32 = 0x00d2_1ce0;
     const DEFAULT_DAMPING: u32 = 0x010d_0c80;
     const DEFAULT_MAX_ERROR: u32 = 0x0101_e2bc;
@@ -22856,7 +22844,6 @@ mod hkppoweredchaindata {
         Diff::new(
             entry!(0x00e3_b8f0, sdk::hkppoweredchaindata::powered_chain_construct(Ptr) -> Ptr),
         )
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -22895,7 +22882,7 @@ mod hkppoweredchaindata {
 mod hkpsimplemeshshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -22946,7 +22933,6 @@ mod hkpsimplemeshshape {
             0x00e3_c4e0,
             sdk::hkpsimplemeshshape::hkp_simple_mesh_shape_calc_content_statistics(Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23227,13 +23213,13 @@ args![this].to_vec()
 mod support_113_constructor_sets_the_vtables_and_clears_the_table {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BASE_CONSTRUCTOR: u32 = 0x00cb_fba0;
     #[test]
     fn constructor_sets_the_vtables_and_clears_the_table() {
-        Diff::new(entry!(0x00e4_5530, sdk::support_113_constructor_sets_the_vtables_and_clears_the_table::constructor_sets_the_vtables_and_clears_the_table(Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_5530, sdk::support_113_constructor_sets_the_vtables_and_clears_the_table::constructor_sets_the_vtables_and_clears_the_table(Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -23256,13 +23242,13 @@ args![this].to_vec()
 mod support_113_constructor_stores_the_vtables_and_the_empty_array {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BASE_CONSTRUCTOR: u32 = 0x00cb_fba0;
     #[test]
     fn constructor_stores_the_vtables_and_the_empty_array() {
-        Diff::new(entry!(0x00e4_68b0, sdk::support_113_constructor_stores_the_vtables_and_the_empty_array::constructor_stores_the_vtables_and_the_empty_array(Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_68b0, sdk::support_113_constructor_stores_the_vtables_and_the_empty_array::constructor_stores_the_vtables_and_the_empty_array(Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -23280,7 +23266,7 @@ args![this].to_vec()
 mod support_113_object_gets_a_reference {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -23299,7 +23285,7 @@ mod support_113_object_gets_a_reference {
     type Calls = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
     #[test]
     fn object_gets_a_reference() {
-        Diff::new(entry!(0x00e4_6b30, sdk::support_113_object_gets_a_reference::object_gets_a_reference(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_6b30, sdk::support_113_object_gets_a_reference::object_gets_a_reference(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _seen = doubles(e);
@@ -23370,7 +23356,6 @@ args![this, out, 0x11u32, 0x22u32].to_vec()
             0x00e4_6e30,
             sdk::support_116_the_filter_answers_its_out_pointer::found_agent_is_removed(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23484,7 +23469,7 @@ args![this, 0x77u32].to_vec()
 
     #[test]
     fn constructors_store_their_tables() {
-        Diff::new(entry!(0x00e4_89b0, sdk::support_116_bytes_move_into_the_low_byte_of_each_word::constructors_store_their_tables(Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_89b0, sdk::support_116_bytes_move_into_the_low_byte_of_each_word::constructors_store_their_tables(Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -24037,7 +24022,6 @@ mod hkatrackanalysis {
             0x00e4_e660,
             sdk::hkatrackanalysis::analysis_stats_display_report(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -306,12 +306,18 @@ pub fn clone_instance(e: &mut Engine, this: Ptr, entity_a: u32, entity_b: u32, m
         if constrained {
             let cloned = e.call(CLONE_DATA, &args![data]).u32();
             let block = allocate_instance(e);
-            let created = construct_instance(e, block, entity_a, 0, cloned, priority);
+            let created = e
+                .call(0x00cf_3ea0, &args![block, entity_a, 0, cloned, priority])
+                .ptr::<()>();
             e.call(REMOVE_REFERENCE, &args![cloned]);
             created
         } else {
             let block = allocate_instance(e);
-            construct_instance(e, block, entity_a, entity_b, data, priority)
+            e.call(
+                0x00cf_3ea0,
+                &args![block, entity_a, entity_b, data, priority],
+            )
+            .ptr::<()>()
         }
     } else if mode == 1 {
         let mut cloned = e.call(CLONE_IF_CAN_HAVE_MOTORS, &args![data]).u32();
@@ -320,12 +326,21 @@ pub fn clone_instance(e: &mut Engine, this: Ptr, entity_a: u32, entity_b: u32, m
             e.call(ADD_REFERENCE, &args![cloned]);
         }
         let block = allocate_instance(e);
-        let created = construct_instance(e, block, entity_a, entity_b, cloned, priority);
+        let created = e
+            .call(
+                0x00cf_3ea0,
+                &args![block, entity_a, entity_b, cloned, priority],
+            )
+            .ptr::<()>();
         e.call(REMOVE_REFERENCE, &args![cloned]);
         created
     } else {
         let block = allocate_instance(e);
-        construct_instance(e, block, entity_a, entity_b, data, priority)
+        e.call(
+            0x00cf_3ea0,
+            &args![block, entity_a, entity_b, data, priority],
+        )
+        .ptr::<()>()
     };
     let name = e.mem.u32(this.addr() + 0x28) & 0xffff_fffe;
     e.call(STRING_PTR_ASSIGN, &args![created.addr() + 0x28, name]);

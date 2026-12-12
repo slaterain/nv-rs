@@ -105,7 +105,7 @@ pub fn hkp_mopp_bv_tree_shape_cleanup_loaded_object(e: &mut Engine, object: Ptr)
 /// when `object` is not null, runs `00dfb2d0` on it (thiscall, `this` = `object`, one word = the flag, the callee pops it); the callee is in this file.
 pub fn hkp_mopp_bv_tree_shape_finish_loaded_object(e: &mut Engine, object: Ptr, flag: u32) {
     if !object.is_null() {
-        fn_00dfb2d0(e, object, flag);
+        e.call(0x00df_b2d0, &args![object, flag]).ptr::<()>();
     }
 }
 

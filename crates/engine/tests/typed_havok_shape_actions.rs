@@ -77,7 +77,6 @@ mod bhkmousespringaction {
             0x00c8_6cb0,
             shape_actions::bhkmousespringaction::bhk_mouse_spring_action_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -263,7 +262,6 @@ mod bhklistshape {
             0x00c8_adf0,
             shape_actions::bhklistshape::bhk_list_shape_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -307,7 +305,6 @@ mod bhklistshape {
             0x00c8_b000,
             shape_actions::bhklistshape::bhk_list_shape_copy_members(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -396,7 +393,7 @@ mod bhklistshape {
     #[test]
     fn bhk_list_shape_can_share() {
         Diff::new(entry!(0x00c8_b440, shape_actions::bhklistshape::bhk_list_shape_can_share(Ptr, u32) -> u8))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -496,7 +493,6 @@ mod bhkmalleableconstraint {
                 f32, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -540,7 +536,7 @@ mod bhkmalleableconstraint {
     #[test]
     fn ahkp_malleable_constraint_data_construct() {
         Diff::new(entry!(0x00ca_9aa0, shape_actions::bhkmalleableconstraint::ahkp_malleable_constraint_data_construct(Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -567,7 +563,6 @@ mod bhkmalleableconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -615,7 +610,7 @@ mod bhkmalleableconstraint {
     #[test]
     fn hk_malleable_constraint_cinfo_set_wrapped_constraint_data() {
         Diff::new(entry!(0x00ca_9e50, shape_actions::bhkmalleableconstraint::hk_malleable_constraint_cinfo_set_wrapped_constraint_data(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -634,7 +629,7 @@ mod bhkmultisphereshape {
     use super::{record, ret, vobject, Calls};
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{shape_actions, HAVOK};
+    use engine_typed::havok::shape_actions;
     use std::rc::Rc;
 
     const COUNT_MULTI_SPHERE_SHAPE: u32 = 0x0126_83dc;
@@ -655,7 +650,6 @@ mod bhkmultisphereshape {
             0x00cb_78b0,
             shape_actions::bhkmultisphereshape::bhk_multi_sphere_shape_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1027,7 +1021,6 @@ mod bhkstiffspringconstraint {
             0x00cc_58c0,
             shape_actions::bhkstiffspringconstraint::bhk_stiff_spring_constraint_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1183,7 +1176,6 @@ mod bhkmoppbvtreeshape {
             0x00cc_9c60,
             shape_actions::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1350,7 +1342,7 @@ mod bhkmoppbvtreeshape {
     #[test]
     fn load_cinfo_reads_a_new_cinfo_and_swaps_a_foreign_word() {
         Diff::new(entry!(0x00cc_9f60, shape_actions::bhkmoppbvtreeshape::load_cinfo_reads_a_new_cinfo_and_swaps_a_foreign_word(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

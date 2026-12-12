@@ -5390,7 +5390,7 @@ fn the_engine_starts_with_its_families_on() {
 #[test]
 fn havok_overrides_take_precedence_over_native_entries() {
     let family = &engine_typed::havok::HAVOK;
-    for address in [0x00c9_03b0, 0x00d1_f5a0, 0x00d1_f690] {
+    for address in [0x00c9_03a0, 0x00c9_03b0, 0x00d1_f5a0, 0x00d1_f690] {
         let mut engine = Engine::new_untyped_for_test();
         engine.typed_apply_for_test(&[family], family.name);
         assert!(engine.typed_direct(family.id, address));
@@ -5415,7 +5415,8 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
 const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("topic_search", 0x0061_a310),
-    // NV_HAVOK_REFS installs the lock-free reference release only when enabled.
+    // NV_HAVOK_REFS installs the lock-free reference operations only when enabled.
+    ("havok", 0x00c9_03a0),
     ("havok", 0x00c9_03b0),
     // The IO wait fix installs the early-wake implementation by address.
     ("io_tasks", 0x00c3_dfa0),

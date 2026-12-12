@@ -268,7 +268,7 @@ pub fn physics_system_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
     let mut index = 0u32;
     while (index as i32) < e.mem.i32(this.addr() + 0x30) {
         let phantom = element(e, this.addr() + PHANTOMS, index as i32);
-        tranform_phantom(e, Ptr::new(phantom), transform);
+        e.call(0x00d0_5df0, &args![phantom, transform]);
         index += 1;
     }
 }
@@ -401,7 +401,7 @@ pub fn physics_system_construct(e: &mut Engine, this: Ptr) -> Ptr {
 /// installs the base vtable.
 pub fn physics_system_destruct(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), PHYSICS_SYSTEM_VTABLE);
-    physics_system_remove_all(e, this);
+    e.call(0x00d0_6090, &args![this]);
     e.call(STRING_PTR_DESTRUCT, &args![this.addr() + NAME]);
     array_release(e, this.addr() + PHANTOMS);
     array_release(e, this.addr() + ACTIONS);
@@ -425,7 +425,7 @@ pub fn physics_system_clone(e: &mut Engine, this: Ptr) -> Ptr {
     let allocator_object = allocator(e);
     let block = e.vcall(allocator_object, 4, &args![0x44u32]).u32();
     e.mem.set_u16(block + 4, 0x44);
-    let copy = physics_system_construct(e, Ptr::new(block)).addr();
+    let copy = e.call(0x00d0_65e0, &args![block]).ptr::<()>().addr();
     e.call(STRING_PTR_ASSIGN, &args![copy + NAME, this + NAME]);
     let word = e.mem.u32(this + 0x3c);
     e.mem.set_u32(copy + 0x3c, word);

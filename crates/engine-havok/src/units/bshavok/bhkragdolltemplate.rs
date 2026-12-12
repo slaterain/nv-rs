@@ -328,7 +328,7 @@ pub fn fn_00cb9a90(e: &mut Engine, this: Ptr, vertex_a: Ptr, vertex_b: Ptr, radi
 /// `bhkConstraint` one (`00cb99a0`), then the class vtable (`010c8b0c`, RTTI-confirmed) and
 /// its counter (`01268648`) up by one. Answers `this`.
 pub fn fn_00cb9b30(e: &mut Engine, this: Ptr, holder: u32) -> Ptr {
-    fn_00cb99a0(e, this, holder);
+    e.call(0x00cb_99a0, &args![this, holder]).ptr::<()>();
     e.mem.set_u32(this.addr(), VTABLE_BALL_AND_SOCKET);
     count_up(e, COUNT_BALL_AND_SOCKET);
     this
@@ -533,7 +533,7 @@ pub fn fn_00cba000(e: &mut Engine, this: Ptr) {
 /// destructor body (`00cb9fd0`), then the memory manager's deallocation (`00aa4060` on
 /// `011f6238`) of `this` when bit 0 of `flags` is set. Answers `this`.
 pub fn bhk_cinfo_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00cb9fd0(e, this);
+    e.call(0x00cb_9fd0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -545,7 +545,7 @@ pub fn bhk_cinfo_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, fla
 /// PDB): the destructor body (`00cba000`), then the memory manager's deallocation (`00aa4060`
 /// on `011f6238`) of `this` when bit 0 of `flags` is set. Answers `this`.
 pub fn bhk_type_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00cba000(e, this);
+    e.call(0x00cb_a000, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -653,7 +653,7 @@ pub fn fn_00cba2d0(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::NULL;
     }
-    fn_00cba110(e, Ptr::new(block))
+    e.call(0x00cb_a110, &args![block]).ptr::<()>()
 }
 
 // Translated from 00cba340 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -754,8 +754,14 @@ impl ConstraintKind {
             ConstraintKind::LimitedHinge => {
                 e.call(LIMITED_HINGE_CONSTRUCT, &args![block, holder]).u32()
             }
-            ConstraintKind::Ragdoll => fn_00cb9b80(e, Ptr::new(block), holder).addr(),
-            ConstraintKind::Malleable => fn_00cb9a10(e, Ptr::new(block), holder).addr(),
+            ConstraintKind::Ragdoll => e
+                .call(0x00cb_9b80, &args![block, holder])
+                .ptr::<()>()
+                .addr(),
+            ConstraintKind::Malleable => e
+                .call(0x00cb_9a10, &args![block, holder])
+                .ptr::<()>()
+                .addr(),
         }
     }
 }
@@ -890,14 +896,10 @@ pub fn fn_00cba6f0(e: &mut Engine, this: Ptr, source: Ptr, scale: f32) {
         };
         let radius = x87_quiet(f32::from_bits(e.mem.u32(me + 0x38)));
         let radius = (f64::from(radius) * f64::from(x87_quiet(scale))) as f32;
-        capsule = fn_00cb9a90(
-            e,
-            Ptr::new(block),
-            Ptr::new(vertex_a),
-            Ptr::new(vertex_b),
-            radius,
-        )
-        .addr();
+        capsule = e
+            .call(0x00cb_9a90, &args![block, vertex_a, vertex_b, radius,])
+            .ptr::<()>()
+            .addr();
     }
     e.call(INTERLOCKED_INCREMENT, &args![capsule + 4]);
     let material = e.mem.u32(me + 0x3c);
@@ -993,7 +995,7 @@ fn destruct_template_array(e: &mut Engine, array: u32) {
     let buffer = e.mem.u32(array + ARRAY_BUFFER);
     if buffer != 0 {
         let size = e.mem.u32(array + ARRAY_SIZE);
-        fn_00cba0d0(e, Ptr::new(array), buffer, size);
+        e.call(0x00cb_a0d0, &args![array, buffer, size]);
         let buffer = e.mem.u32(array + ARRAY_BUFFER);
         free_array_buffer(e, array, buffer);
     }
@@ -1016,7 +1018,7 @@ pub fn fn_00cbadf0(e: &mut Engine, this: Ptr, count: u32, shrink: u32) {
             return;
         }
         let size = e.mem.u32(me + ARRAY_SIZE);
-        fn_00cba0d0(e, this, buffer, size);
+        e.call(0x00cb_a0d0, &args![this, buffer, size]);
         if shrink as u8 != 0 {
             let buffer = e.mem.u32(me + ARRAY_BUFFER);
             e.vcall(me, 8, &args![buffer]);
@@ -1040,7 +1042,10 @@ pub fn fn_00cbadf0(e: &mut Engine, this: Ptr, count: u32, shrink: u32) {
         let size = e.mem.u32(me + ARRAY_SIZE);
         if count < size {
             let buffer = e.mem.u32(me + ARRAY_BUFFER);
-            fn_00cba0d0(e, this, buffer.wrapping_add(4 * count), size - count);
+            e.call(
+                0x00cb_a0d0,
+                &args![this, buffer.wrapping_add(4 * count), size - count],
+            );
             e.mem.set_u32(me + ARRAY_SIZE, count);
             if shrink as u8 != 0 && count <= e.mem.u32(me + ARRAY_RESERVED) >> 2 {
                 e.call(ARRAY_REALLOCATE, &args![this, count, count]);
@@ -1051,11 +1056,13 @@ pub fn fn_00cbadf0(e: &mut Engine, this: Ptr, count: u32, shrink: u32) {
     }
     let size = e.mem.u32(me + ARRAY_SIZE);
     let buffer = e.mem.u32(me + ARRAY_BUFFER);
-    fn_00cb9d50(
-        e,
-        this,
-        buffer.wrapping_add(size.wrapping_mul(4)),
-        count.wrapping_sub(size),
+    e.call(
+        0x00cb_9d50,
+        &args![
+            this,
+            buffer.wrapping_add(size.wrapping_mul(4)),
+            count.wrapping_sub(size),
+        ],
     );
     e.mem.set_u32(me + ARRAY_SIZE, count);
 }
@@ -1101,7 +1108,7 @@ pub fn fn_00cbaf90(e: &mut Engine, this: Ptr) {
     let buffer = e.mem.u32(me + 0x10);
     if buffer != 0 {
         let size = e.mem.u32(array + ARRAY_SIZE);
-        fn_00cba0d0(e, Ptr::new(array), buffer, size);
+        e.call(0x00cb_a0d0, &args![array, buffer, size]);
         let buffer = e.mem.u32(array + ARRAY_BUFFER);
         free_array_buffer(e, array, buffer);
     }
@@ -1140,7 +1147,7 @@ pub fn fn_00cbb0c0(e: &mut Engine) -> Ptr {
     let block = e.call(OPERATOR_NEW, &args![0x1cu32]).u32();
     let mut object = Ptr::NULL;
     if block != 0 {
-        object = fn_00cbaf20(e, Ptr::new(block));
+        object = e.call(0x00cb_af20, &args![block]).ptr::<()>();
     }
     e.call(EXTRA_DATA_SET_NAME, &args![object, RAGDOLL_TEMPLATE_NAME]);
     object

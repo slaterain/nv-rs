@@ -438,7 +438,7 @@ pub fn fn_00d752c0(e: &mut Engine, node: Ptr, index: u32) -> u32 {
 /// words: its `RET` is plain); answers what it answers.
 pub fn fn_00d752d0(e: &mut Engine, this: Ptr<HkgpConvexHull>) -> Ptr {
     let implementation = e.get(this, HkgpConvexHull::implementation);
-    fn_00d7a180(e, implementation)
+    e.call(0x00d7_a180, &args![implementation]).ptr::<()>()
 }
 
 // Translated from 00d752e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -469,12 +469,12 @@ const POW: u32 = 0x00ec_9b00;
 /// the `double`s at `010d35e8` (`e`) and `010d35e0` (`factor`); the power is rounded to a
 /// `float` before the product and the quotient is rounded to a `float`.
 pub fn hkgp_convex_hull_get_sphericity(e: &mut Engine, this: Ptr<HkgpConvexHull>) -> f32 {
-    let volume = hkgp_convex_hull_get_volume(e, this);
+    let volume = e.call(0x00d7_52e0, &args![this]).f32();
     let exponent: f64 = e.global(SPHERICITY_EXPONENT);
     let power = e.call(POW, &args![fld(volume), exponent]).f64() as f32;
     let factor: f64 = e.global(SPHERICITY_FACTOR);
     let numerator = fld(power) * factor;
-    let area = hkgp_convex_hull_get_surface_area(e, this);
+    let area = e.call(0x00d7_5390, &args![this]).f32();
     x87_quiet((numerator / fld(area)) as f32)
 }
 
@@ -533,7 +533,7 @@ pub fn fn_00d756a0(e: &mut Engine, this: Ptr<HkgpConvexHull>, out: Ptr) {
     guard_mass_properties(e, this, 0x00d7_571e);
     e.with_stack(0x40, |e, matrix| {
         e.with_stack(0x10, |e, vector| {
-            fn_00d75490(e, this, matrix, vector);
+            e.call(0x00d7_5490, &args![this, matrix, vector]);
             let v = load_vec(e, vector.addr());
             let ones = load_vec(e, ONES_VECTOR);
             let mixed = shufps(v, unpckhps(v, ones), 0xc4);
@@ -575,7 +575,7 @@ pub fn fn_00d756a0(e: &mut Engine, this: Ptr<HkgpConvexHull>, out: Ptr) {
 pub fn fn_00d75850(e: &mut Engine, this: Ptr<HkgpConvexHull>) {
     let implementation = e.get(this, HkgpConvexHull::implementation);
     hkgp_convex_hull_impl_reset(e, implementation, 0);
-    fn_00d74dd0(e, this);
+    e.call(0x00d7_4dd0, &args![this]);
 }
 
 /// The `float` the plane search starts its maximum from (`0104e148`, `-FLT_MAX`).
@@ -591,16 +591,16 @@ const NEGATIVE_FLOAT_MAX: u32 = 0x0104_e148;
 pub fn fn_00d75880(e: &mut Engine, this: Ptr<HkgpConvexHull>, point: Ptr) -> f32 {
     let mut best = x87_quiet(e.global::<f32>(NEGATIVE_FLOAT_MAX));
     let mut index = 0;
-    if fn_00d74f10(e, this) > 0 {
+    if e.call(0x00d7_4f10, &args![this]).i32() > 0 {
         loop {
-            let plane = fn_00d74fb0(e, this, index);
+            let plane = e.call(0x00d7_4fb0, &args![this, index]).u32();
             let products = mul(load_vec(e, point.addr()), load_vec(e, plane));
             let distance = x87_quiet(sum3(products) + e.mem.f32(plane + 0xc));
             if !(fld(distance) < fld(best)) {
                 best = distance;
             }
             index += 1;
-            if index >= fn_00d74f10(e, this) {
+            if index >= e.call(0x00d7_4f10, &args![this]).i32() {
                 break;
             }
         }
@@ -637,39 +637,48 @@ pub fn fn_00d75920(
     let low = load_vec(e, cached);
     let high = load_vec(e, cached + 0x10);
     let empty = (0..3).any(|lane| high[lane] <= low[lane]);
-    if empty && fn_00d75050(e, this) > 0 {
-        let head = fn_00d75060(e, this).addr();
+    if empty && e.call(0x00d7_5050, &args![this]).i32() > 0 {
+        let head = e.call(0x00d7_5060, &args![this]).ptr::<()>().addr();
         if index == 0 {
-            let position = fn_00d74ed0(e, Ptr::new(head)).addr();
+            let position = e.call(0x00d7_4ed0, &args![head]).ptr::<()>().addr();
             copy_vec(e, position, cached);
             copy_vec(e, position, cached + 0x10);
-            let mut node = fn_00d75120(e, Ptr::new(head));
+            let mut node = e.call(0x00d7_5120, &args![head]).u32();
             while node != 0 {
-                let position = fn_00d74ed0(e, Ptr::new(node)).addr();
+                let position = e.call(0x00d7_4ed0, &args![node]).ptr::<()>().addr();
                 let point = load_vec(e, position);
                 let lower = zip_with(load_vec(e, cached), point, minps);
                 store_vec(e, cached, lower);
                 let point = load_vec(e, position);
                 let upper = zip_with(load_vec(e, cached + 0x10), point, maxps);
                 store_vec(e, cached + 0x10, upper);
-                node = fn_00d75120(e, Ptr::new(node));
+                node = e.call(0x00d7_5120, &args![node]).u32();
             }
         } else {
             e.with_stack(0x10, |e, scratch| {
-                let first = fn_00d74e80(e, this, scratch, Ptr::new(head)).addr();
+                let first = e
+                    .call(0x00d7_4e80, &args![this, scratch, head])
+                    .ptr::<()>()
+                    .addr();
                 copy_vec(e, first, cached);
-                let second = fn_00d74e80(e, this, scratch, Ptr::new(head)).addr();
+                let second = e
+                    .call(0x00d7_4e80, &args![this, scratch, head])
+                    .ptr::<()>()
+                    .addr();
                 copy_vec(e, second, cached + 0x10);
-                let mut node = fn_00d75120(e, Ptr::new(head));
+                let mut node = e.call(0x00d7_5120, &args![head]).u32();
                 while node != 0 {
-                    let position = fn_00d74e80(e, this, scratch, Ptr::new(node)).addr();
+                    let position = e
+                        .call(0x00d7_4e80, &args![this, scratch, node])
+                        .ptr::<()>()
+                        .addr();
                     let point = load_vec(e, position);
                     let lower = zip_with(load_vec(e, cached), point, minps);
                     store_vec(e, cached, lower);
                     let point = load_vec(e, position);
                     let upper = zip_with(load_vec(e, cached + 0x10), point, maxps);
                     store_vec(e, cached + 0x10, upper);
-                    node = fn_00d75120(e, Ptr::new(node));
+                    node = e.call(0x00d7_5120, &args![node]).u32();
                 }
             });
         }
@@ -714,8 +723,8 @@ pub fn fn_00d75920(
 /// overwritten. Returns `out`.
 pub fn fn_00d75b80(e: &mut Engine, _this: Ptr<HkgpConvexHull>, out: Ptr, triangle: Ptr) -> Ptr {
     let vertex_position = |e: &mut Engine, index: u32| -> Vec4 {
-        let vertex = fn_00d752c0(e, triangle, index);
-        let position = fn_00d74ed0(e, Ptr::new(vertex));
+        let vertex = e.call(0x00d7_52c0, &args![triangle, index]).u32();
+        let position = e.call(0x00d7_4ed0, &args![vertex]).ptr::<()>();
         load_vec(e, position.addr())
     };
     let origin = vertex_position(e, 0);
@@ -886,15 +895,15 @@ pub fn hkgp_convex_hull_fetch_positions(
 /// of `00d74f10` planes) to the `hkArray` `array` of 16-byte vectors, growing it first. The
 /// count is asked again for the copy loop. The plane assertions apply.
 pub fn hkgp_convex_hull_fetch_planes(e: &mut Engine, this: Ptr<HkgpConvexHull>, array: Ptr) {
-    let count = fn_00d74f10(e, this);
+    let count = e.call(0x00d7_4f10, &args![this]).i32();
     let old_size = array_append(e, array.addr(), count, 0x10);
     let data = e.mem.u32(array.addr());
     let mut destination = (old_size as u32).wrapping_shl(4).wrapping_add(data);
-    let total = fn_00d74f10(e, this);
+    let total = e.call(0x00d7_4f10, &args![this]).i32();
     if total > 0 {
         let mut index = 0;
         loop {
-            let plane = fn_00d74fb0(e, this, index);
+            let plane = e.call(0x00d7_4fb0, &args![this, index]).u32();
             copy_vec(e, plane, destination);
             destination = destination.wrapping_add(0x10);
             index += 1;
@@ -936,7 +945,7 @@ pub fn fn_00d76840(e: &mut Engine, this: Ptr<HkgpConvexHull>, plane: Ptr) -> f32
     e.with_stack(0x10, |e, input| {
         e.with_stack(0x10, |e, point| {
             store_vec(e, input.addr(), negated);
-            fn_00d76320(e, this, input, point);
+            e.call(0x00d7_6320, &args![this, input, point]);
             let plane_now = load_vec(e, plane.addr());
             let products = mul(plane_now, load_vec(e, point.addr()));
             x87_quiet(sum3(products) + plane_now[3])
@@ -949,7 +958,7 @@ pub fn fn_00d76840(e: &mut Engine, this: Ptr<HkgpConvexHull>, plane: Ptr) -> f32
 /// plane itself.
 pub fn fn_00d768b0(e: &mut Engine, this: Ptr<HkgpConvexHull>, plane: Ptr) -> f32 {
     e.with_stack(0x10, |e, point| {
-        fn_00d76320(e, this, plane, point);
+        e.call(0x00d7_6320, &args![this, plane, point]);
         let plane_now = load_vec(e, plane.addr());
         let products = mul(plane_now, load_vec(e, point.addr()));
         x87_quiet(sum3(products) + plane_now[3])
@@ -1250,7 +1259,7 @@ pub fn fn_00d76a20(e: &mut Engine, this: Ptr<HkgpConvexHull>, out: Ptr) {
     guard_mass_properties(e, this, 0x00d7_6aa4);
     e.with_stack(0x40, |e, matrix| {
         e.with_stack(0x10, |e, vector| {
-            fn_00d75490(e, this, matrix, vector);
+            e.call(0x00d7_5490, &args![this, matrix, vector]);
             let mut order = [0usize, 1, 2];
             let mut extents = [0f32; 3];
             for (row, extent) in extents.iter_mut().enumerate() {
@@ -1973,15 +1982,15 @@ pub fn fn_00d78720(e: &mut Engine, this: Ptr<HkgpConvexHull>, margin: f32, param
             e.mem.set_u32(list, 0);
             e.mem.set_u32(list + 4, 0);
             e.mem.set_u32(list + 8, 0x8000_0000);
-            let count = fn_00d75050(e, this);
+            let count = e.call(0x00d7_5050, &args![this]).i32();
             let router = e.call(MEMORY_ROUTER, &args![]).u32();
             let allocator = e.mem.u32(router + 0x10);
             if ((e.mem.u32(list + 8) & 0x3fff_ffff) as i32) < count {
                 e.call(ARRAY_RESERVE, &args![allocator, list, count, 0x10u32]);
             }
-            let mut vertex = fn_00d75060(e, this).addr();
+            let mut vertex = e.call(0x00d7_5060, &args![this]).ptr::<()>().addr();
             while vertex != 0 {
-                let position = fn_00d74ed0(e, Ptr::new(vertex)).addr();
+                let position = e.call(0x00d7_4ed0, &args![vertex]).ptr::<()>().addr();
                 let point = load_vec(e, position);
                 let difference = sub(point, centre);
                 let squares = mul(difference, difference);
@@ -1999,18 +2008,20 @@ pub fn fn_00d78720(e: &mut Engine, this: Ptr<HkgpConvexHull>, margin: f32, param
                 } else {
                     array_push_vector(e, list, point, 0x10);
                 }
-                vertex = fn_00d75120(e, Ptr::new(vertex));
+                vertex = e.call(0x00d7_5120, &args![vertex]).u32();
             }
-            let dimensions = hkgp_convex_hull_get_dimensions(e, this);
+            let dimensions = e.call(0x00d7_4e10, &args![this]).i32();
             e.with_stack(0x10, |e, array| {
                 let array = array.addr();
                 e.mem.set_u32(array, e.mem.u32(list));
                 e.mem.set_u32(array + 4, e.mem.u32(list + 4));
                 e.mem.set_u32(array + 8, 0x10);
-                let configuration = fn_00d74e00(e, this);
+                let configuration = e
+                    .call(0x00d7_4e00, &args![this])
+                    .ptr::<HkgpConvexHullImpl>();
                 if dimensions == 2 {
                     e.with_stack(0x10, |e, third| {
-                        let third = fn_00d74e50(e, this, third);
+                        let third = e.call(0x00d7_4e50, &args![this, third]).ptr::<()>();
                         fn_00d77380(e, this, Ptr::new(array), third, configuration.cast());
                     });
                 } else {
@@ -2025,16 +2036,16 @@ pub fn fn_00d78720(e: &mut Engine, this: Ptr<HkgpConvexHull>, margin: f32, param
             e.mem.set_u32(list, 0);
             e.mem.set_u32(list + 4, 0);
             e.mem.set_u32(list + 8, 0x8000_0000);
-            let count = fn_00d74f10(e, this);
+            let count = e.call(0x00d7_4f10, &args![this]).i32();
             let router = e.call(MEMORY_ROUTER, &args![]).u32();
             let allocator = e.mem.u32(router + 0x10);
             if ((e.mem.u32(list + 8) & 0x3fff_ffff) as i32) < count {
                 e.call(ARRAY_RESERVE, &args![allocator, list, count, 0x10u32]);
             }
             let mut index = 0;
-            if fn_00d74f10(e, this) > 0 {
+            if e.call(0x00d7_4f10, &args![this]).i32() > 0 {
                 loop {
-                    let plane = fn_00d74fb0(e, this, index);
+                    let plane = e.call(0x00d7_4fb0, &args![this, index]).u32();
                     let limit = e.mem.f32(params.addr() + 4);
                     let mut moved: Vec4 = std::array::from_fn(|lane| {
                         f32::from_bits(e.mem.u32(plane + 4 * lane as u32))
@@ -2050,18 +2061,20 @@ pub fn fn_00d78720(e: &mut Engine, this: Ptr<HkgpConvexHull>, margin: f32, param
                     moved[3] = (fld(moved[3]) - fld(x87_quiet(chosen))) as f32;
                     array_push_vector(e, list, moved, 0x10);
                     index += 1;
-                    if index >= fn_00d74f10(e, this) {
+                    if index >= e.call(0x00d7_4f10, &args![this]).i32() {
                         break;
                     }
                 }
             }
-            let dimensions = hkgp_convex_hull_get_dimensions(e, this);
+            let dimensions = e.call(0x00d7_4e10, &args![this]).i32();
             let data = e.mem.u32(list);
             let size = e.mem.i32(list + 4);
-            let configuration = fn_00d74e00(e, this);
+            let configuration = e
+                .call(0x00d7_4e00, &args![this])
+                .ptr::<HkgpConvexHullImpl>();
             if dimensions == 2 {
                 e.with_stack(0x10, |e, third| {
-                    let third = fn_00d74e50(e, this, third);
+                    let third = e.call(0x00d7_4e50, &args![this, third]).ptr::<()>();
                     hkgp_convex_hull_build_from_planes_ov2(
                         e,
                         this,
@@ -2131,13 +2144,13 @@ pub fn fn_00d78b90(
     tolerance: f32,
     options: u32,
 ) -> Ptr<HkgpConvexHull> {
-    if hkgp_convex_hull_get_dimensions(e, hull) != 3 {
+    if e.call(0x00d7_4e10, &args![hull]).i32() != 3 {
         return Ptr::NULL;
     }
     let mut best = hkgp_convex_hull_clone(e, hull);
-    let reference = hkgp_convex_hull_get_volume(e, best);
+    let reference = e.call(0x00d7_52e0, &args![best]).f32();
     let mut low = 4i32;
-    let mut high = fn_00d75050(e, hull);
+    let mut high = e.call(0x00d7_5050, &args![hull]).i32();
     if (high.wrapping_sub(4) as u32) & 0xffff_fffe == 0 {
         return best;
     }
@@ -2149,7 +2162,7 @@ pub fn fn_00d78b90(
             delete_object(e, candidate.addr());
             return best;
         }
-        let volume = hkgp_convex_hull_get_volume(e, candidate);
+        let volume = e.call(0x00d7_52e0, &args![candidate]).f32();
         let change = ((fld(volume) - fld(reference)) / fld(reference)) as f32;
         let magnitude = f32::from_bits(change.to_bits() & 0x7fff_ffff);
         let discarded;
@@ -2225,7 +2238,7 @@ pub fn fn_00d78ca0(e: &mut Engine, first: Ptr, second: Ptr, scale: Ptr) -> Ptr<H
             a_index += 1;
         }
         e.with_stack(0x10, |e, config| {
-            hkgp_convex_hull_build_config_build_config(e, config);
+            e.call(0x00d7_4d40, &args![config]).ptr::<()>();
             e.mem.set_u8(config.addr(), 1);
             let hull = new_hull(e);
             let result = e.with_stack(0x10, |e, source| {
@@ -2268,7 +2281,10 @@ pub fn fn_00d78ea0(e: &mut Engine, mode: u32, hulls: Ptr, count: i32) -> Ptr<Hkg
         e.mem.set_u32(list + 4, 0);
         e.mem.set_u32(list + 8, 0x8000_0000);
         let first = hull_at(e, 0);
-        let implementation = fn_00d74e00(e, first).addr();
+        let implementation = e
+            .call(0x00d7_4e00, &args![first])
+            .ptr::<HkgpConvexHullImpl>()
+            .addr();
         e.with_stack(0x10, |e, config| {
             let config = config.addr();
             for word in 0..4 {
@@ -2281,7 +2297,7 @@ pub fn fn_00d78ea0(e: &mut Engine, mode: u32, hulls: Ptr, count: i32) -> Ptr<Hkg
             let mut index = 0;
             while index < count {
                 let hull = hull_at(e, index);
-                total = total.wrapping_add(fn_00d75050(e, hull));
+                total = total.wrapping_add(e.call(0x00d7_5050, &args![hull]).i32());
                 if shared == 0 {
                     let owned = e.get(hull, HkgpConvexHull::owned_object).addr();
                     if owned != 0 {
@@ -2311,7 +2327,7 @@ pub fn fn_00d78ea0(e: &mut Engine, mode: u32, hulls: Ptr, count: i32) -> Ptr<Hkg
                         e.vcall(clone, 8, &args![owned]);
                     }
                 }
-                hkgp_convex_hull_fetch_positions(e, hull, mode, Ptr::new(list));
+                e.call(0x00d7_6120, &args![hull, mode, list]);
                 index += 1;
             }
             let hull = new_hull(e);
@@ -2319,7 +2335,7 @@ pub fn fn_00d78ea0(e: &mut Engine, mode: u32, hulls: Ptr, count: i32) -> Ptr<Hkg
             let data = e.mem.u32(list);
             let size = e.mem.i32(list + 4);
             hkgp_convex_hull_build(e, hull, Ptr::new(data), size, Ptr::new(config));
-            let dimensions = hkgp_convex_hull_get_dimensions(e, hull);
+            let dimensions = e.call(0x00d7_4e10, &args![hull]).i32();
             if dimensions != -1 {
                 release_array(e, list, 0x10, 0x10);
                 hull
@@ -2490,7 +2506,7 @@ pub fn fn_00d79250(
         if !out_array.is_null() {
             e.mem.set_u32(out_array.addr() + 4, 0);
         }
-        let count = fn_00d74f10(e, cutter);
+        let count = e.call(0x00d7_4f10, &args![cutter]).i32();
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0x10);
         let capacity = (e.mem.u32(list + 8) & 0x3fff_ffff) as i32;
@@ -2500,7 +2516,7 @@ pub fn fn_00d79250(
             e.call(ARRAY_RESERVE, &args![allocator, list, target, 4u32]);
         }
         e.mem.set_i32(list + 4, count);
-        let total = fn_00d74f10(e, cutter);
+        let total = e.call(0x00d7_4f10, &args![cutter]).i32();
         let mut index = 0;
         while index < total {
             let data = e.mem.u32(list);
@@ -2737,9 +2753,9 @@ pub fn fn_00d79850(
     e.mem.set_u32(out_part.addr(), 0);
     guard_indices(e, hull, 0x00d7_98ec);
     let mut index = 0;
-    if fn_00d74f10(e, hull) > 0 {
+    if e.call(0x00d7_4f10, &args![hull]).i32() > 0 {
         loop {
-            let plane = fn_00d74fb0(e, hull, index);
+            let plane = e.call(0x00d7_4fb0, &args![hull, index]).u32();
             let (answer, first, second) = e.with_stack(0x10, |e, copy| {
                 e.with_stack(0x8, |e, halves| {
                     copy_vec(e, plane, copy.addr());
@@ -2770,7 +2786,7 @@ pub fn fn_00d79850(
             }
             delete_object(e, second);
             index += 1;
-            if index >= fn_00d74f10(e, hull) {
+            if index >= e.call(0x00d7_4f10, &args![hull]).i32() {
                 break;
             }
         }
@@ -2795,16 +2811,16 @@ fn split_counts(
     if second == 0 {
         return false;
     }
-    if hkgp_convex_hull_get_dimensions(e, Ptr::new(first)) != 3 {
+    if e.call(0x00d7_4e10, &args![first]).i32() != 3 {
         return false;
     }
-    if hkgp_convex_hull_get_dimensions(e, Ptr::new(second)) != 3 {
+    if e.call(0x00d7_4e10, &args![second]).i32() != 3 {
         return false;
     }
     if hkgp_convex_hull_build_mass_properties(e, Ptr::new(second)) {
         return false;
     }
-    let volume = hkgp_convex_hull_get_volume(e, Ptr::new(second));
+    let volume = e.call(0x00d7_52e0, &args![second]).f32();
     if !(fld(*best) < fld(volume)) {
         return false;
     }
@@ -2815,7 +2831,7 @@ fn split_counts(
     if merged.is_null() {
         return false;
     }
-    if hkgp_convex_hull_get_dimensions(e, merged) != 3
+    if e.call(0x00d7_4e10, &args![merged]).i32() != 3
         || hkgp_convex_hull_build_mass_properties(e, merged)
     {
         delete_object(e, merged.addr());
@@ -2837,7 +2853,7 @@ fn split_counts(
     delete_object(e, previous);
     let previous = e.mem.u32(out_part.addr());
     delete_object(e, previous);
-    *best = hkgp_convex_hull_get_volume(e, Ptr::new(second));
+    *best = e.call(0x00d7_52e0, &args![second]).f32();
     e.mem.set_u32(out_merged.addr(), merged.addr());
     e.mem.set_u32(out_part.addr(), first);
     true
@@ -3057,7 +3073,7 @@ pub fn fn_00d79f90(
     fn_00d79ab0(e, hull, points, clusters, x87_quiet(radius));
     let clone = hkgp_convex_hull_clone(e, hull);
     e.with_stack(0x8, |e, config| {
-        fn_00d74d90(e, config);
+        e.call(0x00d7_4d90, &args![config]).ptr::<()>();
         let margin = -x87_quiet(radius);
         fn_00d78720(e, clone, margin, config);
     });
@@ -5233,7 +5249,7 @@ const MAP_REMOVE_KEY: u32 = 0x00cb_1fb0;
 /// `0126914c` for `+0x1b0` and resets the hull (`00d7ac40`, with 0).
 pub fn hkgp_convex_hull_impl_construct(e: &mut Engine, this: Ptr) -> Ptr<HkgpConvexHullImpl> {
     let at = this.addr();
-    hkgp_convex_hull_build_config_build_config(e, this);
+    e.call(0x00d7_4d40, &args![this]).ptr::<()>();
     e.mem.set_u32(at + 0x10, MESH_VTABLE);
     e.mem.set_u16(at + 0x16, 1);
     for (offset, value) in [
@@ -5793,7 +5809,7 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
     let half = (fld(margin) * e.global::<f64>(HALF_DOUBLE)) as f32;
     let mass_valid = e.mem.u8(implementation + 0x1b4);
     let indices_valid = e.mem.u8(implementation + 0x1b5);
-    let dimensions = hkgp_convex_hull_get_dimensions(e, this);
+    let dimensions = e.call(0x00d7_4e10, &args![this]).i32();
     // The scratch block of the exe: the temporary array at `+0x18`, the strided source at
     // `+0x30` and the copy of the build configuration at `+0x90`.
     let finished = e.with_stack(0x100, |e, frame| {
@@ -5842,7 +5858,7 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
             1 => {
                 fresh_array(e);
                 array_reserve_for(e, array, 10, 0x10);
-                hkgp_convex_hull_fetch_positions(e, this, 0, Ptr::new(array));
+                e.call(0x00d7_6120, &args![this, 0, array]);
                 let data = e.mem.u32(array);
                 let first = load_vec(e, data);
                 let second = load_vec(e, data + 0x10);
@@ -5883,20 +5899,20 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
                 let centre = fn_00d752d0(e, this).addr();
                 let centre = load_vec(e, centre);
                 let normal_at = frame + 0x60;
-                fn_00d74e50(e, this, Ptr::new(normal_at));
-                let count = fn_00d75050(e, this);
+                e.call(0x00d7_4e50, &args![this, normal_at]).ptr::<()>();
+                let count = e.call(0x00d7_5050, &args![this]).i32();
                 array_reserve_for(e, array, count.wrapping_mul(3), 0x10);
-                hkgp_convex_hull_fetch_positions(e, this, 0, Ptr::new(array));
+                e.call(0x00d7_6120, &args![this, 0, array]);
                 let normal = load_vec(e, normal_at);
-                let mut vertex = fn_00d75060(e, this).addr();
+                let mut vertex = e.call(0x00d7_5060, &args![this]).ptr::<()>().addr();
                 let negative = -x87_quiet(margin);
                 while vertex != 0 {
-                    let position = fn_00d74ed0(e, Ptr::new(vertex)).addr();
+                    let position = e.call(0x00d7_4ed0, &args![vertex]).ptr::<()>().addr();
                     let at = load_vec(e, position);
                     array_push_vector(e, array, add(mul(splat(margin), normal), at), 0x10);
                     let at = load_vec(e, position);
                     array_push_vector(e, array, add(mul(splat(negative), normal), at), 0x10);
-                    vertex = fn_00d75120(e, Ptr::new(vertex));
+                    vertex = e.call(0x00d7_5120, &args![vertex]).u32();
                 }
                 let status = build_from_array(e, this, array, source, config);
                 if status != 3 {
@@ -5912,10 +5928,10 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
             }
             3 => {
                 fresh_array(e);
-                let triangles = fn_00d75130(e, this) as i32;
+                let triangles = e.call(0x00d7_5130, &args![this]).u32() as i32;
                 array_reserve_for(e, array, triangles.wrapping_mul(3).wrapping_mul(2), 0x10);
-                hkgp_convex_hull_fetch_positions(e, this, 0, Ptr::new(array));
-                let mut triangle = fn_00d75140(e, this);
+                e.call(0x00d7_6120, &args![this, 0, array]);
+                let mut triangle = e.call(0x00d7_5140, &args![this]).u32();
                 while triangle != 0 {
                     let plane_at = frame + 0x40;
                     fn_00d75b80(e, this, Ptr::new(plane_at), Ptr::new(triangle));
@@ -5926,14 +5942,14 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
                         .u32();
                     if e.mem.u8(answer) != 0 {
                         for corner in 0..3u32 {
-                            let vertex = fn_00d752c0(e, Ptr::new(triangle), corner);
-                            let position = fn_00d74ed0(e, Ptr::new(vertex)).addr();
+                            let vertex = e.call(0x00d7_52c0, &args![triangle, corner]).u32();
+                            let position = e.call(0x00d7_4ed0, &args![vertex]).ptr::<()>().addr();
                             let plane = load_vec(e, plane_at);
                             let at = load_vec(e, position);
                             array_push_vector(e, array, add(mul(splat(margin), plane), at), 0x10);
                         }
                     }
-                    triangle = fn_00d75200(e, Ptr::new(triangle));
+                    triangle = e.call(0x00d7_5200, &args![triangle]).u32();
                 }
                 build_from_array(e, this, array, source, config);
                 release_array(e, array, 0x10, 0x10);
@@ -5956,7 +5972,7 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
     if let Some(result) = finished {
         return result;
     }
-    if hkgp_convex_hull_get_dimensions(e, this) == 3 {
+    if e.call(0x00d7_4e10, &args![this]).i32() == 3 {
         if indices_valid != 0 {
             let tolerance = x87_quiet(e.mem.f32(BUILD_CONFIG_DEFAULT_FLOAT));
             hkgp_convex_hull_build_indices(e, this, tolerance, 0);

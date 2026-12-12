@@ -460,7 +460,7 @@ pub fn fn_00c7fc60(e: &mut Engine, this: Ptr) -> u32 {
         } else {
             capacity.wrapping_mul(2)
         };
-        fn_00c7f970(e, this, bigger, count);
+        e.call(0x00c7_f970, &args![this, bigger, count]);
         e.mem.set_u32(me + 0xc, bigger);
     }
     let used = e.mem.u32(me + 8);
@@ -671,7 +671,7 @@ pub fn fn_00c7ffd0(e: &mut Engine, object: Ptr) -> u32 {
 /// that code inline) and, when there is one, answers its virtual slot `+0xE0` called with the
 /// object's `+4`; 0x24 without an owner.
 pub fn fn_00c80020(e: &mut Engine, object: Ptr) -> u32 {
-    let owner = fn_00c7ffd0(e, object);
+    let owner = e.call(0x00c7_ffd0, &args![object]).u32();
     if owner == 0 {
         return 0x24;
     }
@@ -1049,7 +1049,7 @@ pub fn bs_simple_array_av_level_scalar_deleting_destructor(
 pub fn fn_00c806b0(e: &mut Engine, node: Ptr, ray: u32, flag: u32) -> u32 {
     e.with_stack(0x3c, |e, best| {
         e.mem.set_u32(best.addr(), 0);
-        fn_00c7fcc0(e, node, ray, best, flag);
+        e.call(0x00c7_fcc0, &args![node, ray, best, flag]).bool();
         e.mem.u32(best.addr())
     })
 }
@@ -1173,7 +1173,7 @@ fn constraint_step(e: &mut Engine, cell: u32, item: u32) {
             e.call(IMPORT_INTERLOCKED_INCREMENT, &args![item + 4]);
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), item);
-                fn_00c80570(e, Ptr::new(cell), slot);
+                e.call(0x00c8_0570, &args![cell, slot]);
             });
             if e.call(IMPORT_INTERLOCKED_DECREMENT, &args![item + 4]).u32() == 0 {
                 e.vcall(item, 4, &args![]);
@@ -1231,7 +1231,7 @@ fn push_word(e: &mut Engine, array: u32, value: u32) {
 /// No map name, cdecl stack `(node, array)`: appends the answer of `00c7fb50` for the node to
 /// the pointer array the way [`bhk_util_functions_gather_rigid_bodies`] does.
 pub fn fn_00c809e0(e: &mut Engine, node: Ptr, array: Ptr) {
-    let found = fn_00c7fb50(e, node);
+    let found = e.call(0x00c7_fb50, &args![node]).u32();
     push_word(e, array.addr(), found);
 }
 
@@ -1551,7 +1551,7 @@ fn replace_one(e: &mut Engine, cell: u32, item: u32, frame: u32) {
     }
     let block = e.call(ALLOCATE, &args![0x10u32]).u32();
     let created = if block != 0 {
-        fn_00c7f9e0(e, Ptr::new(block), cinfo)
+        e.call(0x00c7_f9e0, &args![block, cinfo]).u32()
     } else {
         0
     };
@@ -1572,21 +1572,13 @@ fn replace_one(e: &mut Engine, cell: u32, item: u32, frame: u32) {
         if created != 0 {
             e.call(IMPORT_INTERLOCKED_INCREMENT, &args![created + 4]);
         }
-        bs_simple_list_ni_pointer_bhk_serializable_add_tail(
-            e,
-            Ptr::new(cell),
-            Ptr::new(frame + 0x18),
-        );
+        e.call(0x00c8_0aa0, &args![cell, Ptr::<()>::new(frame + 0x18),]);
     } else {
         if created != 0 {
             e.call(IMPORT_INTERLOCKED_INCREMENT, &args![created + 4]);
         }
         let next = e.mem.u32(cell + 4);
-        bs_simple_list_ni_pointer_bhk_serializable_add_head(
-            e,
-            Ptr::new(next),
-            Ptr::new(frame + 0x18),
-        );
+        e.call(0x00c8_0a30, &args![next, Ptr::<()>::new(frame + 0x18),]);
     }
     e.call(RELEASE_SLOT, &args![frame + 0x18]);
     if created != 0 {

@@ -97,7 +97,6 @@ fn scene(e: &mut Engine, mode: u32) -> Scene {
 #[test]
 fn hk_custom_attributes_get_attribute() {
     Diff::new(entry!(0x00d4_6cf0, reflection::hk_custom_attributes_get_attribute(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -110,7 +109,6 @@ fn hk_custom_attributes_get_attribute() {
 #[test]
 fn hk_class_get_name() {
     Diff::new(entry!(0x00d4_6d40, reflection::hk_class_get_name(Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -123,12 +121,12 @@ fn hk_class_get_name() {
 #[test]
 fn is_superclass_of() {
     Diff::new(entry!(0x00d4_6d80, reflection::is_superclass_of(Ptr, Ptr, Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.parent, s.out, if s.mode == 4 { 0 } else { s.class }]
         })
+        .goes_by_address(&[0x00d4_6d40, 0x00d4_6d50])
         .run()
         .assert_same();
 }
@@ -136,7 +134,6 @@ fn is_superclass_of() {
 #[test]
 fn hk_class_get_num_interfaces() {
     Diff::new(entry!(0x00d4_6de0, reflection::hk_class_get_num_interfaces(Ptr) -> i32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -149,7 +146,6 @@ fn hk_class_get_num_interfaces() {
 #[test]
 fn enum_count() {
     Diff::new(entry!(0x00d4_6e30, reflection::enum_count(Ptr) -> i32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -162,12 +158,12 @@ fn enum_count() {
 #[test]
 fn enum_at() {
     Diff::new(entry!(0x00d4_6e50, reflection::enum_at(Ptr, i32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.index]
         })
+        .goes_by_address(&[0x00d4_6e30])
         .run()
         .assert_same();
 }
@@ -175,12 +171,12 @@ fn enum_at() {
 #[test]
 fn enum_named() {
     Diff::new(entry!(0x00d4_6e90, reflection::enum_named(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6e30, 0x00d4_6e50])
         .run()
         .assert_same();
 }
@@ -188,7 +184,6 @@ fn enum_named() {
 #[test]
 fn declared_enum_at() {
     Diff::new(entry!(0x00d4_6ee0, reflection::declared_enum_at(Ptr, i32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -201,7 +196,6 @@ fn declared_enum_at() {
 #[test]
 fn hk_class_get_num_members() {
     Diff::new(entry!(0x00d4_6f00, reflection::hk_class_get_num_members(Ptr) -> i32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -214,12 +208,12 @@ fn hk_class_get_num_members() {
 #[test]
 fn hk_class_get_member() {
     Diff::new(entry!(0x00d4_6f20, reflection::hk_class_get_member(Ptr, i32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.index]
         })
+        .goes_by_address(&[0x00d4_6f00])
         .run()
         .assert_same();
 }
@@ -227,12 +221,12 @@ fn hk_class_get_member() {
 #[test]
 fn hk_class_get_member_ov2() {
     Diff::new(entry!(0x00d4_6f60, reflection::hk_class_get_member_ov2(Ptr, i32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.index]
         })
+        .goes_by_address(&[0x00d4_6f20])
         .run()
         .assert_same();
 }
@@ -240,7 +234,6 @@ fn hk_class_get_member_ov2() {
 #[test]
 fn hk_class_get_declared_member() {
     Diff::new(entry!(0x00d4_6f80, reflection::hk_class_get_declared_member(Ptr, i32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -253,12 +246,12 @@ fn hk_class_get_declared_member() {
 #[test]
 fn declared_member_named() {
     Diff::new(entry!(0x00d4_6f90, reflection::declared_member_named(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6f70, 0x00d4_6f80])
         .run()
         .assert_same();
 }
@@ -266,12 +259,12 @@ fn declared_member_named() {
 #[test]
 fn hk_class_get_member_by_name() {
     Diff::new(entry!(0x00d4_6fe0, reflection::hk_class_get_member_by_name(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6f00, 0x00d4_6f20])
         .run()
         .assert_same();
 }
@@ -279,25 +272,24 @@ fn hk_class_get_member_by_name() {
 #[test]
 fn hk_class_get_member_index_by_name() {
     Diff::new(entry!(0x00d4_7030, reflection::hk_class_get_member_index_by_name(Ptr, u32) -> i32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6f00, 0x00d4_6f20])
         .run()
         .assert_same();
 }
 
 #[test]
 fn hk_class_get_declared_member_index_by_name() {
-    Diff::new(entry!(0x00d4_7080, reflection::hk_class_get_declared_member_index_by_name(Ptr, u32) -> i32)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,3,4])]).setup(|e,c|{let s=scene(e,c.word(0));vec![s.class,s.name]}).run().assert_same();
+    Diff::new(entry!(0x00d4_7080, reflection::hk_class_get_declared_member_index_by_name(Ptr, u32) -> i32)).inputs(&[Input::Of(&[0,1,2,3,4])]).setup(|e,c|{let s=scene(e,c.word(0));vec![s.class,s.name]}).goes_by_address(&[0x00d4_6f70,0x00d4_6f80]).run().assert_same();
 }
 
 #[test]
 fn set_object_size() {
     Diff::new(entry!(0x00d4_70e0, reflection::set_object_size(Ptr, i32)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -310,12 +302,12 @@ fn set_object_size() {
 #[test]
 fn hk_class_has_vtable() {
     Diff::new(entry!(0x00d4_70f0, reflection::hk_class_has_vtable(Ptr, Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.out]
         })
+        .goes_by_address(&[0x00d4_6d50])
         .run()
         .assert_same();
 }
@@ -323,12 +315,12 @@ fn hk_class_has_vtable() {
 #[test]
 fn hk_class_retrieve_member() {
     Diff::new(entry!(0x00d4_7130, reflection::hk_class_retrieve_member(Ptr, i32, Ptr, Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.index, s.out, s.out + 4]
         })
+        .goes_by_address(&[0x00d4_6f00])
         .run()
         .assert_same();
 }
@@ -336,12 +328,12 @@ fn hk_class_retrieve_member() {
 #[test]
 fn hk_class_get_default() {
     Diff::new(entry!(0x00d4_71c0, reflection::hk_class_get_default(Ptr, i32, Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.index, s.writer]
         })
+        .goes_by_address(&[0x00d4_7130])
         .run()
         .assert_same();
 }
@@ -349,12 +341,12 @@ fn hk_class_get_default() {
 #[test]
 fn hk_class_get_attribute() {
     Diff::new(entry!(0x00d4_7260, reflection::hk_class_get_attribute(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6cf0])
         .run()
         .assert_same();
 }
@@ -362,7 +354,6 @@ fn hk_class_get_attribute() {
 #[test]
 fn hk_class_get_flags() {
     Diff::new(entry!(0x00d4_7280, reflection::hk_class_get_flags(Ptr) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
@@ -375,12 +366,12 @@ fn hk_class_get_flags() {
 #[test]
 fn declared_enum_named() {
     Diff::new(entry!(0x00d4_7300, reflection::declared_enum_named(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.name]
         })
+        .goes_by_address(&[0x00d4_6ef0, 0x00d4_6ee0])
         .run()
         .assert_same();
 }
@@ -391,12 +382,12 @@ fn hk_class_write_signature() {
         0x00d4_7490,
         reflection::hk_class_write_signature(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let s = scene(e, c.word(0));
         vec![s.class, s.writer]
     })
+    .goes_by_address(&[0x00d8_6920, 0x00d4_7490, 0x00d4_6d50, 0x00d8_6930])
     .run()
     .assert_same();
 }
@@ -404,19 +395,19 @@ fn hk_class_write_signature() {
 #[test]
 fn hk_class_get_signature() {
     Diff::new(entry!(0x00d4_7690, reflection::hk_class_get_signature(Ptr, u32) -> u32))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let s = scene(e, c.word(0));
             vec![s.class, s.mode]
         })
+        .goes_by_address(&[0x00d4_7490, 0x00d4_6d50])
         .run()
         .assert_same();
 }
 
 #[test]
 fn initialize_class() {
-    Diff::new(entry!(0x00d4_72a0, reflection::initialize_class(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr)).family(&HAVOK).inputs(&[Input::Of(&[0,1,2,3,4])]).setup(|e,c|{let s=scene(e,c.word(0));vec![s.class,1,2,3,4,5,6,7,8,9,10,11,12,s.mode]}).run().assert_same();
+    Diff::new(entry!(0x00d4_72a0, reflection::initialize_class(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr)).inputs(&[Input::Of(&[0,1,2,3,4])]).setup(|e,c|{let s=scene(e,c.word(0));vec![s.class,1,2,3,4,5,6,7,8,9,10,11,12,s.mode]}).run().assert_same();
 }
 
 #[test]
@@ -443,7 +434,6 @@ fn member_bind_named_member() {
         0x00d8_7150,
         member_access::bind_named_member(Ptr, u32, Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[
         Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -453,6 +443,7 @@ fn member_bind_named_member() {
         let s = scene(e, c.word(1));
         vec![dest, c.word(0), s.class, s.name]
     })
+    .goes_by_address(&[0x00d4_6fe0])
     .run()
     .assert_same();
 }
@@ -475,7 +466,6 @@ fn member_construct() {
 #[test]
 fn member_construct_ov2() {
     Diff::new(entry!(0x00d8_71a0, member_access::construct_ov2(Ptr, Ptr, u32) -> Ptr))
-        .family(&HAVOK)
         .inputs(&[
             Input::Of(&[0, 1, 0xffff_fff0, u32::MAX]),
             Input::Of(&[0, 1, 2, 3, 4]),
@@ -488,6 +478,7 @@ fn member_construct_ov2() {
             e.mem.set_u32(src + 4, s.class);
             vec![dest, src, s.name]
         })
+        .goes_by_address(&[0x00d8_7150])
         .run()
         .assert_same();
 }

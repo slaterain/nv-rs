@@ -227,7 +227,9 @@ pub fn bhk_orient_hinged_body_action_create_clone(
 ) -> Ptr<BhkOrientHingedBodyAction> {
     let (word, saved) = enter_context(e);
     e.call(CLONE_LOCK, &args![]);
-    let clone = fn_00cb84f0(e);
+    let clone = e
+        .call(0x00cb_84f0, &args![])
+        .ptr::<BhkOrientHingedBodyAction>();
     e.vcall(this.addr(), 0xc8, &args![clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);
@@ -269,7 +271,7 @@ pub fn bhk_orient_hinged_body_action_create_cinfo(
         let has_havok_object = !e.get(this, BhkOrientHingedBodyAction::phkObject).is_null();
         e.set(this, BhkOrientHingedBodyAction::pInfo, Ptr::new(block));
         if has_havok_object {
-            fn_00cb84a0(e, this, Ptr::new(block));
+            e.call(0x00cb_84a0, &args![this, block]);
         }
     }
     let info = e.get(this, BhkOrientHingedBodyAction::pInfo);

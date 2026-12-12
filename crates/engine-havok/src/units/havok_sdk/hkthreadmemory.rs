@@ -82,8 +82,8 @@ pub fn hk_thread_memory_hk_thread_memory(e: &mut Engine, this: Ptr) -> Ptr {
     for word in 0..0x22u32 {
         e.mem.set_u32(base + 0xc + word * 4, 0);
     }
-    fn_00d2c100(e, this);
-    fn_00d2c3a0(e, this, 0, 8);
+    e.call(0x00d2_c100, &args![this]);
+    e.call(0x00d2_c3a0, &args![this, 0, 8]);
     this
 }
 

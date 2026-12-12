@@ -155,7 +155,7 @@ pub fn hk_default_builtin_type_registry_init(e: &mut Engine) {
 pub fn construct_00d478c0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u16(this.addr() + 6, 1);
     e.mem.set_u32(this.addr(), VTABLE_DEFAULT_REGISTRY);
-    hk_default_builtin_type_registry_init(e);
+    e.call(0x00d4_7860, &args![]);
     this
 }
 
@@ -504,7 +504,7 @@ pub fn hk_default_builtin_type_registry_reinitialize(e: &mut Engine, this: Ptr) 
     e.call(MAP_RESERVE, &args![map, allocator, 0u32]);
     replace_registry(e, VTABLE_CLASS_REGISTRY, vtable_classes);
 
-    hk_default_builtin_type_registry_init(e);
+    e.call(0x00d4_7860, &args![]);
 }
 
 // Translated from 00d47eb0 (decompiled, FalloutNV.exe 1.4.0.525)

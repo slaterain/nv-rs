@@ -156,7 +156,7 @@ pub fn hk_free_list_allocator_hk_free_list_allocator(
     e.mem.set_u32(base + 0xa98, 0);
     e.mem.set_u32(base + 0x1c, 0);
     e.mem.set_u32(base + 0x20, 0);
-    hk_free_list_allocator_set_memory_soft_limit(e, this, 0x7fff_ffff);
+    e.call(0x00d5_fb70, &args![this, 0x7fff_ffff]);
     e.mem.set_u32(base + POOL_NEXT, base + POOL);
     e.mem.set_u32(
         base + POOL_END,
@@ -165,13 +165,15 @@ pub fn hk_free_list_allocator_hk_free_list_allocator(
     for index in 0..FREE_LIST_COUNT {
         e.mem.set_u32(base + SIZE_TABLE + index * 4, 0);
     }
-    let list = fn_00d60020(e, this, 0x200, 0x80, 0x1_0000);
+    let list = e
+        .call(0x00d6_0020, &args![this, 0x200, 0x80, 0x1_0000])
+        .u32();
     e.mem.set_u32(base + 0x16c, list);
-    let list = fn_00d60020(e, this, 0x100, 0x20, 0x8000);
+    let list = e.call(0x00d6_0020, &args![this, 0x100, 0x20, 0x8000]).u32();
     e.mem.set_u32(base + 0x12c, list);
-    let list = fn_00d60020(e, this, 0, 4, 0x100);
+    let list = e.call(0x00d6_0020, &args![this, 0, 4, 0x100]).u32();
     e.mem.set_u32(base + SIZE_TABLE, list);
-    let list = fn_00d60020(e, this, 0x220, 0x80, 0x5000);
+    let list = e.call(0x00d6_0020, &args![this, 0x220, 0x80, 0x5000]).u32();
     for size in 0x210..=0x280u32 {
         e.mem.set_u32(base + SIZE_TABLE + (size >> 4) * 4, list);
     }
@@ -180,7 +182,9 @@ pub fn hk_free_list_allocator_hk_free_list_allocator(
         if e.mem.u32(slot) == 0 {
             let alignment = if size < 0x40 { 0x10 } else { 0x20 };
             let block_size = if size >= 0x100 { size << 4 } else { 0x1000 };
-            let list = fn_00d60020(e, this, size, alignment, block_size);
+            let list = e
+                .call(0x00d6_0020, &args![this, size, alignment, block_size])
+                .u32();
             e.mem.set_u32(slot, list);
         }
     }
@@ -835,7 +839,7 @@ pub fn hk_free_list_allocator_quit(e: &mut Engine, this: Ptr) {
         loop {
             let list = e.mem.u32(slot);
             if list != 0 {
-                fn_00d5fc70(e, this, list);
+                e.call(0x00d5_fc70, &args![this, list]);
                 if next_index < e.mem.i32(base + LIST_COUNT) {
                     let mut later = next_index;
                     let mut at = slot + 4;

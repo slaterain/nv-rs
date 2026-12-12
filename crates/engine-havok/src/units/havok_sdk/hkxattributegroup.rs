@@ -124,7 +124,7 @@ pub fn hkx_attribute_group_get_quaternion_value(
     report: u8,
     out: Ptr,
 ) -> u32 {
-    let attribute = fn_00e5c670(e, this, name);
+    let attribute = e.call(0x00e5_c670, &args![this, name]).u32();
     if attribute != 0 {
         let value = e.mem.u32(attribute + 8);
         copy_16(e, value, out.addr());
@@ -147,7 +147,7 @@ pub fn hkx_attribute_group_get_matrix_value(
     report: u8,
     out: Ptr,
 ) -> u32 {
-    let attribute = fn_00e5c690(e, this, name);
+    let attribute = e.call(0x00e5_c690, &args![this, name]).u32();
     if attribute != 0 {
         let value = e.mem.u32(attribute + 8);
         for row in 0..4 {
@@ -316,7 +316,10 @@ pub fn hk_array_base_hkx_attribute_splice_into(
 /// `count`): `_spliceInto` (`00e5cdb0`) with nothing deleted: inserts `count` entries of
 /// `source` at `index`.
 pub fn fn_00e5cec0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    hk_array_base_hkx_attribute_splice_into(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00e5_cdb0,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 /// This unit's translated functions, by exe address.

@@ -2054,7 +2054,7 @@ pub fn fn_00dba1e0(e: &mut Engine) -> Ptr {
     let allocator = e.mem.u32(router.wrapping_add(0x10));
     let block = e.vcall(allocator, 4, &args![0x24u32]).u32();
     e.mem.set_u16(block.wrapping_add(4), 0x24);
-    fn_00db8540(e, Ptr::new(block))
+    e.call(0x00db_8540, &args![block]).ptr::<()>()
 }
 
 /// This unit's translated functions, by exe address.

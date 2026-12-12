@@ -209,7 +209,8 @@ pub fn hk_bsd_socket_connect(e: &mut Engine, this: Ptr, host: u32, port: u32) ->
             let first_address = e.mem.u32(list);
             e.call(MEM_COPY, &args![address + 4, first_address, length]);
         }
-        if e.mem.u32(this.addr() + HANDLE) == NO_SOCKET && open_socket_00da2de0(e, this) {
+        if e.mem.u32(this.addr() + HANDLE) == NO_SOCKET && e.call(0x00da_2de0, &args![this]).bool()
+        {
             return 1;
         }
         let handle = e.mem.u32(this.addr() + HANDLE);
@@ -288,7 +289,7 @@ pub fn hk_bsd_network_init(e: &mut Engine) {
 pub fn destructor_00da3080(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.mem.set_u32(t, VTABLE);
-    hk_bsd_socket_close(e, this);
+    e.call(0x00da_2dc0, &args![this]);
     e.mem.set_u32(t + 0x14, BASE_VTABLE);
     e.mem.set_u32(t + 8, BASE_VTABLE);
     e.mem.set_u32(t, BASE_VTABLE);
@@ -303,7 +304,7 @@ pub fn construct_00da30a0(e: &mut Engine, this: Ptr, handle: u32) -> Ptr {
     e.mem.set_u32(this.addr(), VTABLE);
     e.mem.set_u32(this.addr() + HANDLE, handle);
     if handle == NO_SOCKET {
-        open_socket_00da2de0(e, this);
+        e.call(0x00da_2de0, &args![this]).bool();
     }
     this
 }
@@ -317,7 +318,7 @@ pub fn construct_00da30a0(e: &mut Engine, this: Ptr, handle: u32) -> Ptr {
 /// builder and reported (level 0, id `-1`, line `0x16c`), the builders are destroyed and the
 /// answer is 0.
 pub fn hk_bsd_socket_listen(e: &mut Engine, this: Ptr, port: u32) -> u32 {
-    if open_socket_00da2de0(e, this) {
+    if e.call(0x00da_2de0, &args![this]).bool() {
         return 1;
     }
     // The exe's frame (offsets from its stack pointer after the saves): the option value at

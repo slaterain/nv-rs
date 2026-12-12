@@ -200,15 +200,15 @@ pub fn update_constraint_instance300(e: &mut Engine, class: u32, map: u32) {
 /// at `00e04a60`; for versions below 5 walks them with flag 8 and the callback at `00e04a80`.
 pub fn hk_class_update_metadata_inplace(e: &mut Engine, class: u32, map: u32, version: i32) {
     if version == 1 {
-        update_class_version1_inplace(e, class, map);
-        update_constraint_instance300(e, class, map);
+        e.call(0x00e0_4bb0, &args![class, map]);
+        e.call(0x00e0_4cc0, &args![class, map]);
     }
     // Version 1 is below 4: the exe falls from its version 1 steps into this walk.
     if version < 4 {
-        walk_members(e, class, map, 2, FIRST_STEP_CALLBACK);
+        e.call(0x00e0_4af0, &args![class, map, 2, FIRST_STEP_CALLBACK]);
     }
     if version < 5 {
-        walk_members(e, class, map, 8, SECOND_STEP_CALLBACK);
+        e.call(0x00e0_4af0, &args![class, map, 8, SECOND_STEP_CALLBACK]);
     }
 }
 

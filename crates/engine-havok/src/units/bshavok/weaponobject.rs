@@ -295,7 +295,7 @@ pub fn weapon_object_update_rigid_body_transforms(e: &mut Engine, node: u32, roo
         e.call(HAVOK_TO_NI_TRANSFORM, &args![ni_transform, havok_transform]);
         let scale = x87_quiet_bits(e.mem.u32(root + 0x98));
         e.mem.set_u32(frame + 0x48, scale);
-        get_transform_recursive(e, target, root, chain);
+        e.call(0x00c8_84c0, &args![target, root, chain]);
         e.call(TRANSFORM_MULTIPLY, &args![ni_transform, product, chain]);
         e.call(QUATERNION_FROM_ROTATION, &args![quaternion, product]);
         e.call(POINT_TO_HAVOK, &args![position, product + 0x24]);
@@ -413,7 +413,7 @@ pub fn weapon_object_update_chain(e: &mut Engine, this: u32) {
 /// `WeaponObject::Kill` and then the base destructor tail `00c81550`.
 pub fn weapon_object_destructor(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, WEAPON_VTABLE);
-    weapon_object_kill(e, this);
+    e.call(0x00c8_86c0, &args![this]);
     e.call(BLEND_DESTRUCT, &args![this]);
 }
 
@@ -508,7 +508,7 @@ fn drop_attachments(e: &mut Engine, body: u32) -> bool {
         {
             e.vcall(item, 0xa0, &args![]);
         }
-        fn_00c88990(e, node);
+        e.call(0x00c8_8990, &args![node]);
     }
     kept
 }
@@ -672,7 +672,7 @@ fn build_hinge(
         );
         let block = e.call(HEAP_ALLOCATE, &args![0x10u32]).u32();
         let constraint = if block != 0 {
-            fn_00c88380(e, block, info)
+            e.call(0x00c8_8380, &args![block, info]).u32()
         } else {
             0
         };
@@ -704,7 +704,7 @@ fn build_hinge(
             }
         }
         if kept {
-            weapon_object_update_chain(e, node_a);
+            e.call(0x00c8_8810, &args![node_a]);
         }
         e.mem.set_u32(info, CINFO_ENDED_VTABLE);
         e.call(CINFO_SET_DATA, &args![info, 0u32]);

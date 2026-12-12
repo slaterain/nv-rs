@@ -88,13 +88,13 @@ pub fn fn_00e31010(e: &mut Engine, flags: u8, count: i32, kind: u32, cursor: Ptr
     let aligned = offset.wrapping_add(alignment).wrapping_sub(1) & !alignment.wrapping_sub(1);
     e.mem.set_u32(cursor.addr(), aligned);
     if flags & 0xf0 == 0 {
-        fn_00e30ff0(e, kind, aligned);
+        e.call(0x00e3_0ff0, &args![kind, aligned]).u32();
         advance_by_size(e, kind, cursor);
     } else if count >= 0 {
         let mut remaining = count.wrapping_add(1);
         loop {
             let at = e.mem.u32(cursor.addr());
-            fn_00e30ff0(e, kind, at);
+            e.call(0x00e3_0ff0, &args![kind, at]).u32();
             advance_by_size(e, kind, cursor);
             remaining = remaining.wrapping_sub(1);
             if remaining == 0 {

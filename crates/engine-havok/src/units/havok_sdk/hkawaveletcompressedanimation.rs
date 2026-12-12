@@ -512,13 +512,16 @@ pub fn hka_wavelet_compressed_animation_get_data_chunks(
         panic!("integer divide fault at 0x00e2fafa");
     }
     let block = frame / block_size;
-    fn_00e2fa60(e, this, block, out + 0x18);
+    e.call(0x00e2_fa60, &args![this, block, out + 0x18]);
     if count == 4 {
         let blocks = e.mem.u32(t + 0x58);
         if blocks == 0 {
             panic!("integer divide fault at 0x00e2fb17");
         }
-        fn_00e2fa60(e, this, block.wrapping_add(1) % blocks, out + 0x24);
+        e.call(
+            0x00e2_fa60,
+            &args![this, block.wrapping_add(1) % blocks, out + 0x24],
+        );
     }
 }
 
@@ -542,10 +545,10 @@ pub fn hka_wavelet_compressed_animation_get_max_size_of_combined_data_chunks(
         loop {
             let total = e.with_stack(12, |e, chunk| {
                 let chunk = chunk.addr();
-                fn_00e2fa60(e, this, index, chunk);
+                e.call(0x00e2_fa60, &args![this, index, chunk]);
                 let mut total = fixed.wrapping_add(e.mem.u32(chunk + 4)).wrapping_add(0x70);
                 if index < last {
-                    fn_00e2fa60(e, this, index.wrapping_add(1), chunk);
+                    e.call(0x00e2_fa60, &args![this, index.wrapping_add(1), chunk]);
                     total = total.wrapping_add(e.mem.u32(chunk + 4));
                 }
                 total
@@ -798,16 +801,18 @@ pub fn decompress_block_to_cache(
     let stream = entry
         .wrapping_add(e.mem.u32(animation + 0x5c))
         .wrapping_add(data);
-    decompress(
-        e,
-        dest,
-        count,
-        block_size,
-        (high << 8) | low,
-        minimums,
-        ranges,
-        widths,
-        stream,
+    e.call(
+        0x00e3_00b0,
+        &args![
+            dest,
+            count,
+            block_size,
+            (high << 8) | low,
+            minimums,
+            ranges,
+            widths,
+            stream,
+        ],
     );
     profile_record(e, PROFILE_END);
 }
@@ -986,7 +991,10 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
         // The exe's frame slots the callees see: the argument slot that held `time` (+0x6c; the frame
         // goes there), the delta (+0x18) and the argument slot of the cache pointer (+0x80).
         let (frame_slot, delta_slot, holder) = (locals + 0x6c, locals + 0x18, locals + 0x80);
-        hka_animation_get_frame_and_delta(e, this, x87_quiet(time), frame_slot, delta_slot);
+        e.call(
+            0x00e2_f7c0,
+            &args![this, x87_quiet(time), frame_slot, delta_slot],
+        );
         let delta = f64::from(x87_quiet(e.mem.f32(delta_slot)));
         let rest_value = (1.0 - delta) as f32;
         let block_size = e.mem.u32(t + 0x2c);
@@ -1029,7 +1037,8 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
             }
             if source != table {
                 let frame = e.mem.u32(frame_slot);
-                fn_00e2f910(e, t, frame, holder, default_count);
+                e.call(0x00e2_f910, &args![t, frame, holder, default_count])
+                    .u32();
             }
         } else {
             let mut index = column;
@@ -1045,7 +1054,8 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
             }
             if source != table {
                 let frame = e.mem.u32(frame_slot);
-                fn_00e2f910(e, t, frame, holder, default_count);
+                e.call(0x00e2_f910, &args![t, frame, holder, default_count])
+                    .u32();
             }
             profile_record(e, LABEL_DECOMPRESS);
             let next_frame = e.mem.u32(frame_slot).wrapping_add(1);
@@ -1074,7 +1084,8 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
             }
             if second != table {
                 let frame = e.mem.u32(frame_slot);
-                fn_00e2f910(e, t, frame, holder, default_count);
+                e.call(0x00e2_f910, &args![t, frame, holder, default_count])
+                    .u32();
             }
         }
         profile_record(e, LABEL_RECOMPOSE);

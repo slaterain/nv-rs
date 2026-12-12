@@ -45,7 +45,11 @@ pub fn hk_color_rgb_from_floats(
         let scaled = (f64::from(x87_quiet(value)) * scale) as f32;
         converted[slot] = e.call(FLOAT_TO_INT, &args![scaled]).u32();
     }
-    hk_color_rgb_from_chars(e, converted[0], converted[1], converted[2], converted[3])
+    e.call(
+        0x00ca_bb00,
+        &args![converted[0], converted[1], converted[2], converted[3]],
+    )
+    .u32()
 }
 
 /// This unit's translated functions, by exe address.

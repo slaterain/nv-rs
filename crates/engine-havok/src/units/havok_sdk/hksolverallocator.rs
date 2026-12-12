@@ -355,12 +355,14 @@ pub fn hk_solver_allocator_buf_free(e: &mut Engine, this: Ptr, block: u32, size:
         let pair = frame.addr() + 0x10;
         e.mem.set_u32(pair, block);
         e.mem.set_u32(pair + 4, size);
-        fn_00d5eda0(
-            e,
-            Ptr::new(base + 0x18),
-            0,
-            index.wrapping_add(1) as u32,
-            pair,
+        e.call(
+            0x00d5_eda0,
+            &args![
+                Ptr::<()>::new(base + 0x18),
+                0,
+                index.wrapping_add(1) as u32,
+                pair,
+            ],
         );
     });
     e.call(LEAVE_CRITICAL_SECTION, &args![section]);

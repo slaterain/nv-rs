@@ -1036,7 +1036,7 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
             let allocator = router_allocator(e, 0x10);
             native = e.vcall(allocator, 4, &args![size]).u32();
             let packfile = e.get(this, Copier::packfile);
-            hk_packfile_data_add_chunk(e, packfile, native, size, 6);
+            e.call(0x00dc_3ce0, &args![packfile, native, size, 6]);
             let object_size = e.call(CLASS_GET_OBJECT_SIZE, &args![class]).u32();
             e.call(MEM_SET, &args![native, 0u32, object_size]);
             let found = e
@@ -1203,7 +1203,7 @@ fn fill_native_simple_member(
         }
         0x11 => {
             let vector = e.call(accessors.as_vec, &args![value, 0x10u32]).u32();
-            fn_00dc3710(e, Ptr::new(target), Ptr::new(vector));
+            e.call(0x00dc_3710, &args![target, vector]);
             0
         }
         0x12 => {
@@ -1714,13 +1714,7 @@ pub fn copier_fill_native_members(
                                 e.call(MEM_SET, &args![block, 0u32, granted]);
                                 let packfile = e.get(this, Copier::packfile);
                                 let chunk_size = e.mem.i32(field + 8).wrapping_mul(object_size);
-                                hk_packfile_data_add_chunk(
-                                    e,
-                                    packfile,
-                                    block,
-                                    chunk_size as u32,
-                                    6,
-                                );
+                                e.call(0x00dc_3ce0, &args![packfile, block, chunk_size as u32, 6,]);
                                 let mut index = 0i32;
                                 let mut offset = 0u32;
                                 if e.mem.i32(field + 8) > 0 {
@@ -1910,7 +1904,10 @@ fn store_native_element(
         NativeStore::Matrix4 => {
             let vector = e.call(ARRAY_VALUE_AS_VEC, &args![element, 0x10u32]).u32();
             let data = e.get(dest, HkArrayBase::m_data).addr();
-            fn_00dc3710(e, Ptr::new(data.wrapping_add(offset)), Ptr::new(vector));
+            e.call(
+                0x00dc_3710,
+                &args![Ptr::<()>::new(data.wrapping_add(offset)), vector],
+            );
         }
     }
 }
@@ -2162,12 +2159,9 @@ pub fn copier_copy_into_native_array(
             let size = e.get(dest, HkArrayBase::m_size);
             let data = e.get(dest, HkArrayBase::m_data).addr();
             let packfile = e.get(this, Copier::packfile);
-            hk_packfile_data_add_chunk(
-                e,
-                packfile,
-                data,
-                size.wrapping_mul(element_size) as u32,
-                0x18,
+            e.call(
+                0x00dc_3ce0,
+                &args![packfile, data, size.wrapping_mul(element_size) as u32, 0x18,],
             );
         }
         if e.get(member, HkClassMember::m_type) == 0x16 {
@@ -2443,7 +2437,7 @@ pub fn hk_data_object_util_to_resource_with_registry(
         let world = e.call(DATA_CLASS_GET_WORLD, &args![class_ret]).u32();
         e.call(DATA_CLASS_DESTRUCT, &args![f + CLASS]);
         let objects = copier.at(Copier::objects);
-        let mut index = fn_00dc35e0(e, objects);
+        let mut index = e.call(0x00dc_35e0, &args![objects]).i32();
         while index <= e.get(objects, HkMapBase::m_hashMod) {
             let table = e.get(objects, HkMapBase::m_elem);
             let slot = table.wrapping_add((index as u32).wrapping_mul(SMALL_SLOT_SIZE));

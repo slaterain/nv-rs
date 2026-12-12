@@ -283,7 +283,7 @@ pub fn fn_00cbc810(e: &mut Engine, this: Ptr, source: Ptr) {
 /// (vtable `010c91a8`, remove all, free the buckets) and, when bit 0 of `flags` is set,
 /// the block is returned to the pool. Answers `this`.
 pub fn ni_t_map_base_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
-    fn_00cbc720(e, this);
+    e.call(0x00cb_c720, &args![this]);
     if flags & 1 != 0 {
         e.call(POOL_FREE, &args![POOL_011F6238, this]);
     }
@@ -465,7 +465,7 @@ pub fn bhk_liquid_action_set_target_object(
         }
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), this.addr());
-            fn_00cbc7b0(e, Ptr::new(list), slot);
+            e.call(0x00cb_c7b0, &args![list, slot]);
         });
     }
     e.mem.set_u32(word, saved);
@@ -607,7 +607,7 @@ fn update_holder_in_frame(
                         let layer = layer_word & 0x7f;
                         let points = e.mem.u32(owner + 0x28);
                         if (layer == 1 || layer == 0xd) && e.mem.u16(points + 4) != 0 {
-                            let last = fn_00cbc8f0(e, Ptr::new(owner), 0) as u32 & 0xffff;
+                            let last = e.call(0x00cb_c8f0, &args![owner, 0]).i32() as u32 & 0xffff;
                             let data = e.mem.u32(owner + 0xc);
                             let entry = u32::from(e.mem.u8(data + last)) << 5;
                             let source = points + entry + 0x30;
@@ -854,7 +854,7 @@ fn update_stick_force(e: &mut Engine, this: Ptr<BhkLiquidAction>, force: &mut [f
 /// (`00cbc740`) and, when bit 0 of `flags` is set, the block is returned to the pool.
 /// Answers `this`.
 pub fn ni_t_map_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
-    fn_00cbc740(e, this);
+    e.call(0x00cb_c740, &args![this]);
     if flags & 1 != 0 {
         e.call(POOL_FREE, &args![POOL_011F6238, this]);
     }

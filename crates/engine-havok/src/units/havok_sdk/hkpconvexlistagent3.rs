@@ -168,7 +168,7 @@ pub fn register_convex_list_agent(e: &mut Engine, dispatcher: Ptr) {
         for offset in [0x18, 0x1c, 0x20, 0x24, 0x28] {
             e.mem.set_u32(table_addr + offset, 0);
         }
-        fill_agent_table(e, table);
+        e.call(0x00d3_3140, &args![table]);
         e.call(REGISTER_AGENT, &args![dispatcher, table, 0x12u32, 0x16u32]);
         e.call(REGISTER_AGENT, &args![dispatcher, table, 0x16u32, 0x16u32]);
     });
@@ -522,7 +522,8 @@ pub fn process(e: &mut Engine, pair: Ptr, input: u32, agent: Ptr, query: Ptr, co
             let object = e.mem.u32(pair + 0x10);
             e.mem.set_u32(s + 0x38, object);
             e.mem.set_u8(s + 0x3c, 0);
-            copy_record_00d33260(e, Ptr::new(s + 0x40), Ptr::new(pair));
+            e.call(0x00d3_3260, &args![Ptr::<()>::new(s + 0x40), pair])
+                .ptr::<()>();
             for (from, to) in [
                 (0x60, 0xa0),
                 (0x70, 0xb0),

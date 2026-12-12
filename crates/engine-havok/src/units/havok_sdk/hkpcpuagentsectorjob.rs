@@ -182,7 +182,8 @@ pub fn hk_cpu_agent_sector_job(e: &mut Engine, owner: Ptr, second: u32, job: Ptr
         let deferred = at(input, OWNER_AT);
         e.mem.set_u16(deferred + 6, 1);
         e.mem.set_u32(deferred, DEFERRED_OWNER_VTABLE);
-        fn_00d93310(e, Ptr::new(at(input, BUFFER_AT)));
+        e.call(0x00d9_3310, &args![Ptr::<()>::new(at(input, BUFFER_AT))])
+            .ptr::<()>();
         e.mem
             .set_u32(input + INPUT_MIN_TOI, x87_quiet_bits(e.mem.u32(FLOAT_MAX)));
         e.mem.set_u32(input + INPUT_ZEROED_WORDS, 0);

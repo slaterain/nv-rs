@@ -306,7 +306,10 @@ pub fn fn_00e3cc20(e: &mut Engine, table: u32, base: u32, scale: f32, out: u32, 
 /// and `scale` (a `float` passed through the x87 stack, so a signalling NaN is quieted).
 pub fn fn_00e3cd20(e: &mut Engine, this: Ptr, scale: f32, out: u32, factor: u32) {
     let table = this.addr().wrapping_add(0x10);
-    fn_00e3cc20(e, table, this.addr(), x87_quiet(scale), out, factor);
+    e.call(
+        0x00e3_cc20,
+        &args![table, this.addr(), x87_quiet(scale), out, factor],
+    );
 }
 
 /// One corner of `00e3cd50`: the three `u16` at `*(this + 0x10) + 2 * index` as
@@ -679,16 +682,18 @@ fn build_triangle_from_entry(
             frame.wrapping_add(0x60),
         );
         store_rows(e, matrix, &transform);
-        fn_00e3cd50(
-            e,
-            Ptr::new(entry),
-            first,
-            second,
-            third,
-            scale,
-            first_corner,
-            second_corner,
-            third_corner,
+        e.call(
+            0x00e3_cd50,
+            &args![
+                entry,
+                first,
+                second,
+                third,
+                scale,
+                first_corner,
+                second_corner,
+                third_corner,
+            ],
         );
         for corner in [first_corner, second_corner, third_corner] {
             e.call(SET_TRANSFORMED_POS, &args![corner, matrix, corner]);

@@ -58,7 +58,7 @@ pub fn hkp_modifier_constraint_atom_add_modifier_data_to_constraint_info(
         1 => (0x50, 1),
         2 => (0, 0x10),
         3 => (0x50, 4),
-        4 => return fn_00d22030(e, this, info),
+        4 => return e.call(0x00d2_2030, &args![this, info]).u32(),
         5 => (0xd0, 2),
         _ => return 0,
     };

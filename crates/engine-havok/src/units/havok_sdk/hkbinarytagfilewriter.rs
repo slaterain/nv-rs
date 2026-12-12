@@ -469,7 +469,7 @@ pub fn fn_00dbe920(e: &mut Engine, this: Ptr<HkMapBase>) {
 /// Not named by the engine map. Empties the map (`00dbe920`) and, unless its slots are not
 /// owned, returns them to `allocator` (vtable slot 8, the slots and their size in bytes).
 pub fn fn_00dbe950(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
-    fn_00dbe920(e, this);
+    e.call(0x00db_e920, &args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
         let slots = e.get(this, HkMapBase::m_hashMod).wrapping_add(1) as u32;
         let table = e.get(this, HkMapBase::m_elem);
@@ -516,7 +516,11 @@ pub fn writer_listener_cache_get_cached_data_object(
         let found = e.with_stack(8, |e, handle| {
             e.call(DATA_OBJECT_GET_HANDLE, &args![object, handle]);
             let (low, high) = (e.mem.u32(handle.addr()), e.mem.u32(handle.addr() + 4));
-            hk_map_base_get_with_default(e, this.at(ListenerCache::handles), low, high, 0xffff_ffff)
+            e.call(
+                0x00db_e8c0,
+                &args![this.at(ListenerCache::handles), low, high, u32::MAX],
+            )
+            .u32()
         });
         if found != 0xffff_ffff {
             let objects = this.at(ListenerCache::objects);
@@ -639,7 +643,9 @@ pub fn writer_listener_cache_call_listener_and_cache(
             e.call(DATA_OBJECT_GET_HANDLE, &args![object, handle]);
             let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
             let handles = this.at(ListenerCache::handles);
-            let found = hk_map_base_get_with_default(e, handles, low, high, 0xffff_ffff);
+            let found = e
+                .call(0x00db_e8c0, &args![handles, low, high, u32::MAX])
+                .u32();
             if found != 0xffff_ffff {
                 let objects = this.at(ListenerCache::objects);
                 let data = e.get(objects, HkArrayBase::m_data).addr();
@@ -962,7 +968,9 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
             .u32();
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let object_indices = this.at(TagfileWriter::object_indices);
-        let record_index = hk_map_base_get_with_default(e, object_indices, low, high, 0xffff_ffff);
+        let record_index = e
+            .call(0x00db_e8c0, &args![object_indices, low, high, u32::MAX])
+            .u32();
         if record_index != 0xffff_ffff {
             let record = record_at(e, this, record_index);
             let references = e.get(record, ObjectRecord::references);
@@ -1019,7 +1027,8 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
         writer_write_class(e, this, Ptr::new(class));
         let member_count = e.call(DATA_CLASS_GET_NUM_MEMBERS, &args![class]).i32();
         let flags: Ptr<HkArrayBase> = Ptr::new(frame + FLAGS);
-        writer_member_write_flags_constructor(e, flags, member_count);
+        e.call(0x00db_ef20, &args![flags, member_count])
+            .ptr::<HkArrayBase>();
         let value = frame + VALUE;
         let mut iterator = e.call(DATA_OBJECT_ITERATOR_START, &args![cached]).u32();
         while e
@@ -1174,7 +1183,10 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
                 HkArrayBase::m_size,
                 old_size.wrapping_add(byte_count),
             );
-            writer_member_write_flags_to_bytes(e, flags, data.wrapping_add(old_size as u32));
+            e.call(
+                0x00db_f0d0,
+                &args![flags, data.wrapping_add(old_size as u32)],
+            );
         }
         // The flag array's storage is returned to the router's allocator and the array emptied.
         let allocator = router_allocator(e, 0xc);
@@ -1315,7 +1327,8 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                 e.call(DATA_CLASS_GET_ALL_MEMBER_INFO, &args![class_ptr, members]);
                 e.call(DATA_CLASS_DESTRUCT, &args![class]);
                 let flags: Ptr<HkArrayBase> = Ptr::new(frame + FLAGS);
-                writer_member_write_flags_constructor(e, flags, member_count);
+                e.call(0x00db_ef20, &args![flags, member_count])
+                    .ptr::<HkArrayBase>();
                 // The members that hold something in some element are flagged.
                 let mut member_offset = 0u32;
                 for member_number in 0..member_count.max(0) {
@@ -1367,7 +1380,7 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                 array_ensure_capacity(e, bytes, byte_count, 1);
                 let data = e.get(bytes, HkArrayBase::m_data).addr();
                 e.set(bytes, HkArrayBase::m_size, byte_count);
-                writer_member_write_flags_to_bytes(e, flags, data);
+                e.call(0x00db_f0d0, &args![flags, data]);
                 e.call(WRITE_RAW, &args![this, data, byte_count]);
                 let allocator = router_allocator(e, 0xc);
                 let capacity = e.get(bytes, HkArrayBase::m_capacityAndFlags);
@@ -1530,7 +1543,9 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
             .u32();
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let object_indices = this.at(TagfileWriter::object_indices);
-        let index = hk_map_base_get_with_default(e, object_indices, low, high, 0xffff_ffff);
+        let index = e
+            .call(0x00db_e8c0, &args![object_indices, low, high, u32::MAX])
+            .u32();
         let record = record_at(e, this, index);
         if e.get(record, ObjectRecord::number) >= 0 {
             fn_00dbe790(e, this.cast(), 5, 0);
@@ -1558,14 +1573,15 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
         fn_00dbe790(e, this.cast(), class_number as u32, class_number >> 31);
         let member_count = e.call(DATA_CLASS_GET_NUM_MEMBERS, &args![class]).i32();
         let flags: Ptr<HkArrayBase> = Ptr::new(frame + FLAGS);
-        writer_member_write_flags_constructor(e, flags, member_count);
+        e.call(0x00db_ef20, &args![flags, member_count])
+            .ptr::<HkArrayBase>();
         let bytes = this.at(TagfileWriter::flag_bytes);
         let flag_data = e
             .get(record, ObjectRecord::flags_offset)
             .wrapping_add(e.get(bytes, HkArrayBase::m_data).addr());
         let byte_count = flag_byte_count(e.get(flags, HkArrayBase::m_size));
         e.call(WRITE_RAW, &args![this, flag_data, byte_count]);
-        writer_member_write_flags_from_bytes(e, flags, flag_data, byte_count);
+        e.call(0x00db_efc0, &args![flags, flag_data, byte_count]);
         // The flag block is never returned: its capacity word is built with bit 31 set, which
         // the exe tests (and so skips) all the same.
         let allocator = router_allocator(e, 0xc);

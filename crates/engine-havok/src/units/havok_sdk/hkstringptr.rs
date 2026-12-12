@@ -133,9 +133,9 @@ pub fn assign(e: &mut Engine, eax: i32, ecx: Ptr, string_ptr: Ptr<HkStringPtr>) 
         return;
     }
     let copy = if eax == -1 {
-        str_dup(e, ecx)
+        e.call(0x00cb_0aa0, &args![ecx]).ptr::<()>()
     } else {
-        str_ndup(e, eax, ecx)
+        e.call(0x00cb_0ad0, &args![eax, ecx]).ptr::<()>()
     };
     e.set(
         string_ptr,

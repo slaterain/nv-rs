@@ -420,7 +420,10 @@ pub fn hk_visual_debugger_step(e: &mut Engine, this: Ptr, delta: f32) {
             let client = e.mem.u32(entry + 4);
             let quiet = x87_store32(x87_load32(step_bits));
             e.vcall(client + 0xc, 0x18, &args![quiet]);
-            hk_visual_debugger_write_step(e, this, index as u32, f32::from_bits(step_bits));
+            e.call(
+                0x00cd_0e00,
+                &args![this, index as u32, f32::from_bits(step_bits)],
+            );
         }
         let client = e.mem.u32(entry + 4);
         if !e.vcall(client + 0xc, 0x10, &args![]).bool() {
@@ -429,7 +432,7 @@ pub fn hk_visual_debugger_step(e: &mut Engine, this: Ptr, delta: f32) {
                 write_text(e, stream, TEXT_CLIENT_DIED);
             });
             timer_end(e);
-            hk_visual_debugger_delete_client(e, this, index as u32);
+            e.call(0x00cd_0e60, &args![this, index as u32]);
         }
         index = index.wrapping_sub(1);
     }
@@ -538,8 +541,8 @@ pub fn hk_visual_debugger_shutdown(e: &mut Engine, this: Ptr) {
     timer_begin(e, TIMER_VISUAL_DEBUGGER, NAME_SHUTTING_DOWN);
     let mut index = e.mem.i32(base + 0x14).wrapping_sub(1);
     while index >= 0 {
-        hk_visual_debugger_write_step(e, this, index as u32, 0.0);
-        hk_visual_debugger_delete_client(e, this, index as u32);
+        e.call(0x00cd_0e00, &args![this, index as u32, 0.0f32]);
+        e.call(0x00cd_0e60, &args![this, index as u32]);
         report_message(e, 0x51, |e, stream| {
             write_text(e, stream, TEXT_CLIENT_DELETED);
         });
@@ -569,7 +572,7 @@ pub fn fn_00cd12b0(e: &mut Engine, this: Ptr) {
                 .wrapping_add((index as u32).wrapping_mul(8)),
         );
         if first == 0 {
-            hk_visual_debugger_delete_client(e, this, index as u32);
+            e.call(0x00cd_0e60, &args![this, index as u32]);
         }
         index = index.wrapping_sub(1);
     }
@@ -715,7 +718,7 @@ pub fn hk_visual_debugger_create_client(
         name += 1;
     }
     let last = e.mem.u32(base + 0x14).wrapping_sub(1);
-    hk_visual_debugger_write_step(e, this, last, 0.0);
+    e.call(0x00cd_0e00, &args![this, last, 0.0f32]);
 }
 
 // Translated from 00cd1520 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -852,7 +855,7 @@ pub fn hk_visual_debugger_hk_visual_debugger(
     });
     e.call(REGISTER_COMMON_PROCESSES, &args![]);
     for name in PROCESS_NAMES {
-        fn_00cd12e0(e, this, name);
+        e.call(0x00cd_12e0, &args![this, name]).u32();
     }
     let reference = e.mem.u32(base + 0x4c);
     if reference != 0 {

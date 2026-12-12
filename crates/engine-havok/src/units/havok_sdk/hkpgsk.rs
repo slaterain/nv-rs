@@ -340,7 +340,11 @@ pub fn find_closest_triangle(e: &mut Engine, triangle: Ptr, point: Ptr, scale: f
     }
     e.with_stack(0x10, |e, weights| {
         st(e, weights.addr(), d);
-        find_closest_triangle_backup(e, triangle, point, Ptr::new(weights.addr()))
+        e.call(
+            0x00da_8390,
+            &args![triangle, point, Ptr::<()>::new(weights.addr())],
+        )
+        .i32()
     })
 }
 
@@ -488,7 +492,12 @@ pub fn hkp_gsk_process_edge_triangle(
                 let ones = ld(e, ONES);
                 let point = vadd(vmul(vsub(ones, [fraction; 4]), s0), vmul(s1, [fraction; 4]));
                 st(e, f + 0x10, point);
-                let r = hkp_gsk_check_triangle_boundaries(e, this, Ptr::new(f + 0x10), triangle, 0);
+                let r = e
+                    .call(
+                        0x00da_8500,
+                        &args![this, Ptr::<()>::new(f + 0x10), triangle, 0],
+                    )
+                    .u32();
                 if r == 7 {
                     return 1;
                 }
@@ -502,7 +511,9 @@ pub fn hkp_gsk_process_edge_triangle(
                         }
                     }
                 }
-                let r = hkp_gsk_check_triangle_boundaries(e, this, simplex, triangle, 1);
+                let r = e
+                    .call(0x00da_8500, &args![this, simplex, triangle, 1])
+                    .u32();
                 if r == 7 {
                     decrement(e, counter_a.addr());
                     return 0;
@@ -539,12 +550,22 @@ pub fn hkp_gsk_process_edge_triangle(
             let ones = ld(e, ONES);
             let point = vadd(vmul(vsub(ones, [fraction; 4]), s0), vmul(s1, [fraction; 4]));
             st(e, f + 0x30, point);
-            let r = hkp_gsk_check_triangle_boundaries(e, this, Ptr::new(f + 0x30), triangle, 0);
+            let r = e
+                .call(
+                    0x00da_8500,
+                    &args![this, Ptr::<()>::new(f + 0x30), triangle, 0],
+                )
+                .u32();
             if r == 7 {
                 return 1;
             }
         }
-        let r = hkp_gsk_check_triangle_boundaries(e, this, Ptr::new(s + 0x10), triangle, 0);
+        let r = e
+            .call(
+                0x00da_8500,
+                &args![this, Ptr::<()>::new(s + 0x10), triangle, 0],
+            )
+            .u32();
         if r == 7 {
             decrement(e, counter_a.addr());
             copy16(e, s + 0x10, s);
@@ -635,13 +656,17 @@ pub fn hkp_gsk_reduce_dimension_extended(e: &mut Engine, this: Ptr) {
     if count(e, t + 4) == 3 {
         let mut i = 0;
         while i < count(e, t) {
-            let r = hkp_gsk_check_triangle_boundaries(
-                e,
-                this,
-                Ptr::new(t + 0x20 + 16 * i as u32),
-                Ptr::new(t + 0xa0),
-                0,
-            );
+            let r = e
+                .call(
+                    0x00da_8500,
+                    &args![
+                        this,
+                        Ptr::<()>::new(t + 0x20 + 16 * i as u32),
+                        Ptr::<()>::new(t + 0xa0),
+                        0,
+                    ],
+                )
+                .u32();
             if r == 7 {
                 copy16(e, t + 0x20 + 16 * i as u32, t + 0x20);
                 e.mem.set_i32(t, 1);
@@ -653,13 +678,17 @@ pub fn hkp_gsk_reduce_dimension_extended(e: &mut Engine, this: Ptr) {
     if count(e, t) == 3 {
         let mut j = 0;
         while j < count(e, t + 4) {
-            let r = hkp_gsk_check_triangle_boundaries(
-                e,
-                this,
-                Ptr::new(t + 0xa0 + 16 * j as u32),
-                Ptr::new(t + 0x20),
-                0,
-            );
+            let r = e
+                .call(
+                    0x00da_8500,
+                    &args![
+                        this,
+                        Ptr::<()>::new(t + 0xa0 + 16 * j as u32),
+                        Ptr::<()>::new(t + 0x20),
+                        0,
+                    ],
+                )
+                .u32();
             if r == 7 {
                 copy16(e, t + 0xe0 + 16 * j as u32, t + 0xe0);
                 copy16(e, t + 0xa0 + 16 * j as u32, t + 0xa0);
@@ -1183,13 +1212,12 @@ pub fn hkp_gsk_get_closest_feature(
                     }
                 }
                 PC_B3 => {
-                    let r = hkp_gsk_check_triangle_boundaries(
-                        e,
-                        this,
-                        Ptr::new(a(0)),
-                        Ptr::new(b(0)),
-                        1,
-                    );
+                    let r = e
+                        .call(
+                            0x00da_8500,
+                            &args![this, Ptr::<()>::new(a(0)), Ptr::<()>::new(b(0)), 1,],
+                        )
+                        .u32();
                     if r == 7 {
                         pc = PC_STORE_KIND;
                         continue;
@@ -1252,13 +1280,12 @@ pub fn hkp_gsk_get_closest_feature(
                     }
                 }
                 PC_A3 => {
-                    let r = hkp_gsk_check_triangle_boundaries(
-                        e,
-                        this,
-                        Ptr::new(b(0)),
-                        Ptr::new(a(0)),
-                        -1,
-                    );
+                    let r = e
+                        .call(
+                            0x00da_8500,
+                            &args![this, Ptr::<()>::new(b(0)), Ptr::<()>::new(a(0)), -1,],
+                        )
+                        .u32();
                     if r == 7 {
                         pc = PC_STORE_KIND;
                         continue;
@@ -2258,13 +2285,12 @@ pub fn hkp_gsk_linear_cast(
                     }
                 }
                 LC_B3 => {
-                    let r = hkp_gsk_check_triangle_boundaries(
-                        e,
-                        this,
-                        Ptr::new(a(0)),
-                        Ptr::new(b(0)),
-                        1,
-                    );
+                    let r = e
+                        .call(
+                            0x00da_8500,
+                            &args![this, Ptr::<()>::new(a(0)), Ptr::<()>::new(b(0)), 1,],
+                        )
+                        .u32();
                     if r == 7 {
                         pc = LC_POST;
                         continue;
@@ -2326,13 +2352,12 @@ pub fn hkp_gsk_linear_cast(
                     }
                 }
                 LC_A3 => {
-                    let r = hkp_gsk_check_triangle_boundaries(
-                        e,
-                        this,
-                        Ptr::new(b(0)),
-                        Ptr::new(a(0)),
-                        -1,
-                    );
+                    let r = e
+                        .call(
+                            0x00da_8500,
+                            &args![this, Ptr::<()>::new(b(0)), Ptr::<()>::new(a(0)), -1,],
+                        )
+                        .u32();
                     if r == 7 {
                         pc = LC_POST;
                         continue;

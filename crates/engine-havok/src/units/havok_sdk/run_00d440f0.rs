@@ -174,7 +174,9 @@ fn allocate_agent_block(e: &mut Engine, size: u32) -> u32 {
 /// the agent.
 pub fn fn_00d44280(e: &mut Engine, first: u32, second: u32, third: u32, fourth: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x38);
-    fn_00d440f0(e, Ptr::new(agent), first, second, third, fourth).addr()
+    e.call(0x00d4_40f0, &args![agent, first, second, third, fourth])
+        .ptr::<()>()
+        .addr()
 }
 
 // Translated from 00d442c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -185,7 +187,8 @@ pub fn fn_00d44280(e: &mut Engine, first: u32, second: u32, third: u32, fourth: 
 /// stores the vtable `010ce8b0`. Answers the agent.
 pub fn fn_00d442c0(e: &mut Engine, first: u32, second: u32, third: u32, fourth: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x38);
-    fn_00d440f0(e, Ptr::new(agent), second, first, third, fourth);
+    e.call(0x00d4_40f0, &args![agent, second, first, third, fourth])
+        .ptr::<()>();
     e.mem.set_u32(agent, 0x010c_e8b0);
     agent
 }

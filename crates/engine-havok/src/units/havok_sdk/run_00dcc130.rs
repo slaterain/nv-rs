@@ -116,7 +116,7 @@ pub fn fn_00dcc1b0(e: &mut Engine, reader: u32) {
 /// byte was taken, converted with the C library routine `00ecdf2d` (text, 0) and stored as a
 /// `float` (`FSTP`/`FLD`); otherwise the answer is the `float` at `01012054` (-1.0).
 pub fn fn_00dcc3b0(e: &mut Engine, reader: u32) -> f32 {
-    fn_00dcc1b0(e, reader);
+    e.call(0x00dc_c1b0, &args![reader]);
     e.with_stack(0x100, |e, buffer| {
         let buffer = buffer.addr();
         e.vcall(reader, SLOT_SET_MARK, &args![0xffu32]);
@@ -181,7 +181,7 @@ pub fn fn_00dcc3b0(e: &mut Engine, reader: u32) -> f32 {
 /// skips 5. In every other case the reader just rewinds and `out` is left alone. Answers `this`.
 pub fn fn_00dcc4a0(e: &mut Engine, this: u32, out: u32) -> u32 {
     let reader = e.mem.u32(this + 8);
-    fn_00dcc1b0(e, reader);
+    e.call(0x00dc_c1b0, &args![reader]);
     e.with_stack(8, |e, buffer| {
         let buffer = buffer.addr();
         let reader = e.mem.u32(this + 8);
@@ -252,7 +252,7 @@ pub fn fn_00dcc5e0(e: &mut Engine, this: u32, out: u32) -> u32 {
 /// written.
 pub fn fn_00dcc600(e: &mut Engine, this: u32, buffer: u32, capacity: i32, delimiter: u32) -> i32 {
     let reader = e.mem.u32(this + 8);
-    fn_00dcc1b0(e, reader);
+    e.call(0x00dc_c1b0, &args![reader]);
     let mut stored = 0i32;
     if capacity > 0 {
         loop {

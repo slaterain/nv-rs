@@ -433,14 +433,19 @@ pub fn get_data_chunks(
     let frames = e.mem.u32(a + NUM_FRAMES);
     let blocks = (frames.wrapping_add(block_size).wrapping_sub(1) as i32) / (block_size as i32);
     let blocks = blocks as u32;
-    fn_00e34bb0(e, this, block, blocks, Ptr::new(o + 0x18));
+    e.call(
+        0x00e3_4bb0,
+        &args![this, block, blocks, Ptr::<()>::new(o + 0x18)],
+    );
     if count == 4 {
-        fn_00e34bb0(
-            e,
-            this,
-            block.wrapping_add(1) % blocks,
-            blocks,
-            Ptr::new(o + 0x24),
+        e.call(
+            0x00e3_4bb0,
+            &args![
+                this,
+                block.wrapping_add(1) % blocks,
+                blocks,
+                Ptr::<()>::new(o + 0x24),
+            ],
         );
     }
 }
@@ -469,14 +474,14 @@ pub fn get_max_size_of_combined_data_chunks(e: &mut Engine, this: Ptr) -> i32 {
             e.mem.set_u32(chunk, 0);
             e.mem.set_u32(chunk + 4, 0);
             e.mem.set_u8(chunk + 8, 0);
-            fn_00e34bb0(e, this, block, blocks, Ptr::new(chunk));
+            e.call(0x00e3_4bb0, &args![this, block, blocks, chunk]);
             let mut total = e
                 .mem
                 .u32(chunk + 4)
                 .wrapping_add(static_size)
                 .wrapping_add(0x80);
             if block < blocks.wrapping_sub(1) {
-                fn_00e34bb0(e, this, block + 1, blocks, Ptr::new(chunk));
+                e.call(0x00e3_4bb0, &args![this, block + 1, blocks, chunk]);
                 total = total.wrapping_add(e.mem.u32(chunk + 4));
             }
             if total as i32 > maximum {
@@ -549,17 +554,9 @@ pub fn decompress_block_to_cache_ov2(e: &mut Engine, anim: Ptr, frame: u32, dest
         .wrapping_mul(block)
         .wrapping_add(e.mem.u32(a + STATIC_DATA_SIZE))
         .wrapping_add(data);
-    decompress_ov2(
-        e,
-        dest,
-        count,
-        block_size,
-        in_block,
-        flags,
-        Ptr::new(first),
-        Ptr::new(second),
-        Ptr::new(widths),
-        Ptr::new(block_data),
+    e.call(
+        0x00e3_49c0,
+        &args![dest, count, block_size, in_block, flags, first, second, widths, block_data,],
     );
     profile_record(e, LABEL_END);
 }
@@ -894,17 +891,19 @@ pub fn sample_partial_with_data_chunks(
     let chunk_data =
         |e: &Engine, at: u32| u32::from(e.mem.u8(c + at + 8)).wrapping_add(e.mem.u32(c + at));
     let own_block = chunk_data(e, 0x18);
-    decompress_ov2(
-        e,
-        Ptr::new(block_buffer),
-        float_count,
-        block_size,
-        in_block,
-        flags,
-        Ptr::new(first),
-        Ptr::new(second),
-        Ptr::new(widths),
-        Ptr::new(own_block),
+    e.call(
+        0x00e3_49c0,
+        &args![
+            block_buffer,
+            float_count,
+            block_size,
+            in_block,
+            flags,
+            first,
+            second,
+            widths,
+            own_block,
+        ],
     );
     let stride = e.mem.u32(anim + BLOCK_SIZE);
     let position = frame % stride;
@@ -933,17 +932,19 @@ pub fn sample_partial_with_data_chunks(
         if (end as i32) > (own_frames as i32) {
             in_block = own_frames.wrapping_sub(next.wrapping_mul(stride));
         }
-        decompress_ov2(
-            e,
-            Ptr::new(block_buffer),
-            float_count,
-            block_size,
-            in_block,
-            flags,
-            Ptr::new(first),
-            Ptr::new(second),
-            Ptr::new(widths),
-            Ptr::new(next_block),
+        e.call(
+            0x00e3_49c0,
+            &args![
+                block_buffer,
+                float_count,
+                block_size,
+                in_block,
+                flags,
+                first,
+                second,
+                widths,
+                next_block,
+            ],
         );
         let step = e.mem.u32(anim + BLOCK_SIZE);
         let mut index = 0u32;
@@ -1075,7 +1076,8 @@ pub fn sample_partial_tracks(
             index = index.wrapping_add(e.mem.u32(a + BLOCK_SIZE));
         }
         if block != e.mem.u32(block_array) {
-            fn_00e34ab0(e, this, frame, holder, own_floats);
+            e.call(0x00e3_4ab0, &args![this, frame, holder, own_floats])
+                .u32();
         }
     } else {
         let mut index = position;
@@ -1086,7 +1088,8 @@ pub fn sample_partial_tracks(
             index = index.wrapping_add(e.mem.u32(a + BLOCK_SIZE));
         }
         if block != e.mem.u32(block_array) {
-            fn_00e34ab0(e, this, frame, holder, own_floats);
+            e.call(0x00e3_4ab0, &args![this, frame, holder, own_floats])
+                .u32();
         }
         profile_record(e, LABEL_DECOMPRESS);
         let next = frame.wrapping_add(1);
@@ -1104,7 +1107,8 @@ pub fn sample_partial_tracks(
         }
         if following != e.mem.u32(block_array) {
             let held = e.mem.u32(words);
-            fn_00e34ab0(e, this, held, holder, own_floats);
+            e.call(0x00e3_4ab0, &args![this, held, holder, own_floats])
+                .u32();
         }
     }
     // The next record's time stamp is stored over the cache word, which nothing reads again.

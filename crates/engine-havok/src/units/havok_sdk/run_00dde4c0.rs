@@ -264,7 +264,8 @@ pub fn fn_00dde760(e: &mut Engine, arg_1: u32, arg_2: u32, arg_3: u32, arg_4: u3
             .wrapping_mul(0x50)
             .wrapping_add(e.mem.u32(f + 0x10));
         if slot != 0 {
-            fn_00ddea00(e, Ptr::new(slot), Ptr::new(f + 0x20));
+            e.call(0x00dd_ea00, &args![slot, Ptr::<()>::new(f + 0x20)])
+                .ptr::<()>();
         }
         let size = e.mem.u32(f + 0x14);
         e.mem.set_u32(f + 0x14, size.wrapping_add(1));
@@ -540,7 +541,10 @@ pub fn fn_00ddeb70(e: &mut Engine, data: u32, low: i32, high: i32, _unused_4: u3
 /// `hkArrayBase<T>::_insertAt`), thiscall with four words `(allocator, index, source,
 /// count)`: `00ddeab0` with nothing deleted.
 pub fn fn_00ddecb0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    fn_00ddeab0(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00dd_eab0,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 // Translated from 00ddecd0 (decompiled, FalloutNV.exe 1.4.0.525)

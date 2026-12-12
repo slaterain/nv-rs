@@ -256,7 +256,7 @@ pub fn bhk_motor_action_create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) ->
         let has_action = e.mem.u32(me + 8) != 0;
         e.mem.set_u32(me + 0xc, info);
         if has_action {
-            fn_00cc3320(e, this, info);
+            e.call(0x00cc_3320, &args![this, info]);
         }
     }
     let info = e.mem.u32(me + 0xc);

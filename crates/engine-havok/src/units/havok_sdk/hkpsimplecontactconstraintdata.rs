@@ -389,7 +389,8 @@ pub fn hkp_simple_contact_constraint_data_allocate_contact_point(
             e.mem
                 .set_u32(data + 0x2c, u32::from(e.mem.u16(new_atom + 2)));
         }
-        hkp_dynamics_cp_id_mgr_new_id(e, Ptr::new(data + 0xc), count as u8)
+        e.call(0x00d9_3140, &args![Ptr::<()>::new(data + 0xc), count as u8])
+            .i32()
     })
 }
 
@@ -451,8 +452,7 @@ fn fire_contact_point(
     let (first, last) = order;
     let event = context.frame + 0x6c;
     e.mem.set_u32(event, 2);
-    let manager =
-        hkp_simple_contact_constraint_data_get_simple_constraint_contact_mgr(e, context.data);
+    let manager = e.call(0x00d9_2820, &args![context.data]).ptr::<()>();
     e.mem.set_u32(event + 0xc, manager.addr());
     e.mem.set_u32(event + 8, context.entity_b);
     e.mem.set_u32(event + 0x10, context.word);

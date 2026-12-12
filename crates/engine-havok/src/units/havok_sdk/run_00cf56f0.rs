@@ -54,7 +54,7 @@ pub fn fn_00cf5840(e: &mut Engine, this: Ptr, index: i32) -> i32 {
 // Translated from 00cf5880 (decompiled, FalloutNV.exe 1.4.0.525)
 /// A virtual method (no map name): `00cf5840(this, -1)`, the first set bit.
 pub fn fn_00cf5880(e: &mut Engine, this: Ptr) -> i32 {
-    fn_00cf5840(e, this, -1)
+    e.call(0x00cf_5840, &args![this, -1]).i32()
 }
 
 // Translated from 00cf5820 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -64,7 +64,7 @@ mod bhkworld {
 mod support_21_a_zero_counter_only_flushes_for_a_clear_flag_and_a_non_empty_list {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CALL_00C674D0: u32 = 0x00c6_74d0;
@@ -90,7 +90,7 @@ mod support_21_a_zero_counter_only_flushes_for_a_clear_flag_and_a_non_empty_list
     #[test]
     fn a_zero_counter_only_flushes_for_a_clear_flag_and_a_non_empty_list() {
         Diff::new(entry!(0x00c6_b540, object_ops::support_21_a_zero_counter_only_flushes_for_a_clear_flag_and_a_non_empty_list::a_zero_counter_only_flushes_for_a_clear_flag_and_a_non_empty_list(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -256,7 +256,6 @@ mod bhkshape {
             0x00c8_4e50,
             object_ops::bhkshape::bhk_shape_link(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -737,7 +736,6 @@ mod bhkserializable {
             0x00c8_77b0,
             object_ops::bhkserializable::bhk_serializable_destructor(Ptr<BhkSerializable>)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2344,7 +2342,7 @@ mod bhkextradata {
     #[test]
     fn factory_names_the_object_even_when_the_allocation_failed() {
         Diff::new(entry!(0x00cc_1ef0, object_ops::bhkextradata::factory_names_the_object_even_when_the_allocation_failed() -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2832,7 +2830,7 @@ mod bhksimpleshapephantom {
     #[test]
     fn bhk_simple_shape_phantom_create_clone() {
         Diff::new(entry!(0x00c9_efa0, object_ops::bhksimpleshapephantom::bhk_simple_shape_phantom_create_clone(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -3051,7 +3049,6 @@ mod bhkphantom {
             0x00c9_f3b0,
             object_ops::bhkphantom::bhk_phantom_destruct(Ptr<BhkPhantom>)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3238,7 +3235,6 @@ mod bhksphereshape {
             0x00ca_0660,
             object_ops::bhksphereshape::bhk_sphere_shape_destructor(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3279,7 +3275,6 @@ mod bhksphereshape {
             0x00ca_0740,
             object_ops::bhksphereshape::bhk_sphere_shape_copy_members(Ptr, Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3303,7 +3298,7 @@ mod bhksphereshape {
     #[test]
     fn bhk_sphere_shape_create_clone() {
         Diff::new(entry!(0x00ca_0780, object_ops::bhksphereshape::bhk_sphere_shape_create_clone(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4464,8 +4459,8 @@ mod support_21_a_missing_array_changes_nothing {
 mod hkstringptr {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::object_ops;
     use engine_typed::havok::object_ops::layouts::HkStringPtr;
-    use engine_typed::havok::{object_ops, HAVOK};
     const EMPTY_STRING_WORD: u32 = 0x0126_8358;
     const STR_LEN: u32 = 0x00cb_10d0;
     const EMPTY: u32 = 0x00ab_0010;
@@ -4475,7 +4470,6 @@ mod hkstringptr {
             0x00cb_0a80,
             object_ops::hkstringptr::hk_string_ptr_get_length(Ptr<HkStringPtr>) -> i32
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6803,7 +6797,7 @@ mod bhkliquidaction {
 mod hkmemoryallocator {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const MEM_COPY: u32 = 0x00d2_caa0;
     const ALLOC: u32 = 0x0900_4001;
     const BUF_ALLOC: u32 = 0x0900_4003;
@@ -6814,7 +6808,7 @@ mod hkmemoryallocator {
     #[test]
     fn hk_memory_allocator_buf_alloc() {
         Diff::new(entry!(0x00cb_f1b0, object_ops::hkmemoryallocator::hk_memory_allocator_buf_alloc(Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -6870,7 +6864,6 @@ mod hkmemoryallocator {
             0x00cb_f1d0,
             object_ops::hkmemoryallocator::hk_memory_allocator_buf_free(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6926,7 +6919,6 @@ mod hkmemoryallocator {
                 Ptr, Ptr, i32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6981,7 +6973,6 @@ mod hkmemoryallocator {
             0x00cb_f220,
             object_ops::hkmemoryallocator::hk_memory_allocator_block_free_batch(Ptr, Ptr, i32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7036,7 +7027,7 @@ mod hkmemoryallocator {
     #[test]
     fn hk_memory_allocator_can_alloc_single_block() {
         Diff::new(entry!(0x00cb_f260, object_ops::hkmemoryallocator::hk_memory_allocator_can_alloc_single_block(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -7087,7 +7078,7 @@ mod hkmemoryallocator {
     #[test]
     fn hk_memory_allocator_buf_realloc() {
         Diff::new(entry!(0x00cb_f280, object_ops::hkmemoryallocator::hk_memory_allocator_buf_realloc(Ptr, Ptr, i32, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -9464,7 +9455,7 @@ mod bhkshapecollection {
     #[test]
     fn bhk_shape_collection_can_share() {
         Diff::new(entry!(0x00cd_2f10, object_ops::bhkshapecollection::bhk_shape_collection_can_share(Ptr, Ptr) -> bool))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -12349,12 +12340,12 @@ mod support_92_adds_an_agent_when_the_pair_table_says_so {
 mod support_92_hands_the_object_to_the_callee {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn hands_the_object_to_the_callee() {
         Diff::new(entry!(0x00d1_f1c0, object_ops::support_92_hands_the_object_to_the_callee::hands_the_object_to_the_callee(Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -13656,7 +13647,7 @@ mod hkpconvexlistagent3 {
     #[test]
     fn destroys_the_machine_or_jumps_to_the_predicate_function() {
         Diff::new(entry!(0x00d3_2ba0, object_ops::hkpconvexlistagent3::destroys_the_machine_or_jumps_to_the_predicate_function(u32, Ptr, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -16256,7 +16247,7 @@ mod hksolverallocator {
     #[test]
     fn hk_solver_allocator_hk_solver_allocator() {
         Diff::new(entry!(0x00d5_e900, object_ops::hksolverallocator::hk_solver_allocator_hk_solver_allocator(Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18877,12 +18868,12 @@ mod hkstaticclassnameregistry {
 mod support_98_stores_the_vtable_and_constructs_the_member {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn stores_the_vtable_and_constructs_the_member() {
         Diff::new(entry!(0x00db_7c20, object_ops::support_98_stores_the_vtable_and_constructs_the_member::stores_the_vtable_and_constructs_the_member(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -21907,12 +21898,12 @@ mod support_113_appends_and_grows_when_full {
 mod support_113_stores_the_word_in_the_new_bytes {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn stores_the_word_in_the_new_bytes() {
         Diff::new(entry!(0x00e3_1ad0, object_ops::support_113_stores_the_word_in_the_new_bytes::stores_the_word_in_the_new_bytes(u16, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -21937,7 +21928,7 @@ mod support_113_stores_the_word_in_the_new_bytes {
     #[test]
     fn stores_the_float_in_the_new_bytes() {
         Diff::new(entry!(0x00e3_1b00, object_ops::support_113_stores_the_word_in_the_new_bytes::stores_the_float_in_the_new_bytes(f32, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -22297,7 +22288,7 @@ mod hkpballgun {
 mod hkpconvexpiecemeshshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BASE_CALC_CONTENT_STATISTICS: u32 = 0x00d2_13e0;
@@ -22323,7 +22314,6 @@ mod hkpconvexpiecemeshshape {
             0x00e4_9410,
             object_ops::hkpconvexpiecemeshshape::calc_content_statistics(Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -22361,7 +22351,7 @@ mod hkpconvexpiecemeshshape {
 mod hkmemorymeshshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
     fn install_collector(e: &mut Engine) -> u32 {
         e.put_vtable(
@@ -22416,7 +22406,6 @@ mod hkmemorymeshshape {
                 Ptr, Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

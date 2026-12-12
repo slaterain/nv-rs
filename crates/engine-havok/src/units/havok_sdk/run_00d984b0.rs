@@ -398,7 +398,7 @@ pub fn fn_00d9a070(e: &mut Engine, this: Ptr, query: u32) {
 /// `[arg + 0x20]` and returns the float at `this + 0x1c`. The class is unconfirmed.
 pub fn fn_00d9a220(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
     let word = e.mem.u32(arg + 0x20);
-    fn_00d9a070(e, this, word);
+    e.call(0x00d9_a070, &args![this, word]);
     f32::from_bits(x87_quiet_bits(e.mem.u32(this.addr() + 0x1c)))
 }
 
@@ -407,7 +407,10 @@ pub fn fn_00d9a220(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
 /// `[arg + 0xc]` and returns the float at `this + 0x18`. The class is unconfirmed.
 pub fn fn_00d9a240(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
     let word = e.mem.u32(arg + 0xc);
-    fn_00d9a070(e, Ptr::new(this.addr().wrapping_sub(4)), word);
+    e.call(
+        0x00d9_a070,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(4)), word],
+    );
     f32::from_bits(x87_quiet_bits(e.mem.u32(this.addr() + 0x18)))
 }
 
@@ -497,7 +500,10 @@ pub fn fn_00d9a410(e: &mut Engine, this: Ptr, arg: u32) {
 /// `[arg + 0xc]` and returns the float at `[this + 0xc] + 4`. The class is unconfirmed.
 pub fn fn_00d9a480(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
     let word = e.mem.u32(arg + 0xc);
-    fn_00d9a410(e, Ptr::new(this.addr().wrapping_sub(4)), word);
+    e.call(
+        0x00d9_a410,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(4)), word],
+    );
     let holder = e.mem.u32(this.addr() + 0xc);
     f32::from_bits(x87_quiet_bits(e.mem.u32(holder + 4)))
 }
@@ -507,7 +513,7 @@ pub fn fn_00d9a480(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
 /// `[arg + 0x20]` and returns the float at `[this + 0x10] + 4`. The class is unconfirmed.
 pub fn fn_00d9a4a0(e: &mut Engine, this: Ptr, arg: u32) -> f32 {
     let word = e.mem.u32(arg + 0x20);
-    fn_00d9a410(e, this, word);
+    e.call(0x00d9_a410, &args![this, word]);
     let holder = e.mem.u32(this.addr() + 0x10);
     f32::from_bits(x87_quiet_bits(e.mem.u32(holder + 4)))
 }

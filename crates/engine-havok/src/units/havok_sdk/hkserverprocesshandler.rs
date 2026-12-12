@@ -313,7 +313,7 @@ pub fn fn_00d60dd0(e: &mut Engine, this: u32, step: f32) {
 /// (`this + 0x1c`) is told (`00dd95b0`) and the process is destroyed (slot 0 with flag 1). Answers
 /// 0 whether or not there was such a process.
 pub fn fn_00d60e20(e: &mut Engine, this: u32, id: u32) -> u32 {
-    let index = fn_00d60d40(e, this.wrapping_sub(8), id);
+    let index = e.call(0x00d6_0d40, &args![this.wrapping_sub(8), id]).i32();
     if index < 0 {
         return 0;
     }
@@ -345,7 +345,7 @@ pub fn fn_00d60e20(e: &mut Engine, this: u32, id: u32) -> u32 {
 /// `00c90940` with element size 4 when size equals capacity) and registered with the router
 /// (`this + 0x1c`, `00dd9600`). Answers 0.
 pub fn fn_00d60e80(e: &mut Engine, this: u32, id: u32) -> u32 {
-    if fn_00d60d40(e, this.wrapping_sub(8), id) >= 0 {
+    if e.call(0x00d6_0d40, &args![this.wrapping_sub(8), id]).i32() >= 0 {
         return 0;
     }
     let registry = e.mem.u32(PROCESS_REGISTRY);

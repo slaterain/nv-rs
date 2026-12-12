@@ -80,7 +80,9 @@ pub fn fn_00dacc00(e: &mut Engine, first: u32, second: u32, _unused_1: u32, four
     if fourth != 0 {
         let agent = e.vcall(allocator, 4, &args![0x80u32]).u32();
         e.mem.set_u16(agent + 4, 0x80);
-        hkp_gskf_agent_construct(e, Ptr::new(agent), first, second, fourth).addr()
+        e.call(0x00da_cbd0, &args![agent, first, second, fourth])
+            .ptr::<()>()
+            .addr()
     } else {
         let agent = e.vcall(allocator, 4, &args![0x30u32]).u32();
         e.mem.set_u16(agent + 4, 0x30);
@@ -112,7 +114,7 @@ pub fn fn_00dacca0(e: &mut Engine, dispatcher: Ptr) {
     e.with_stack(0x14, |e, entry| {
         e.mem.set_u8(entry.addr() + 0x10, 0);
         e.mem.set_u8(entry.addr() + 0x11, 0);
-        fn_00dacc70(e, entry);
+        e.call(0x00da_cc70, &args![entry]);
         e.call(
             REGISTER_AGENT,
             &args![dispatcher, entry, CONVEX_SHAPE_TYPE, CONVEX_SHAPE_TYPE],

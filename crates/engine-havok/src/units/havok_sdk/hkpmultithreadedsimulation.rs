@@ -1769,8 +1769,8 @@ fn finish_pairs(e: &mut Engine, this: Ptr) {
         &args![me + SIM_ADD_PAIRS, me + SIM_REMOVE_PAIRS],
     );
     profile_record(e, 0x010c_cd24);
-    sort_pair_list(e, me + SIM_ADD_PAIRS);
-    sort_pair_list(e, me + SIM_REMOVE_PAIRS);
+    e.call(0x00d0_2250, &args![me + SIM_ADD_PAIRS]);
+    e.call(0x00d0_2250, &args![me + SIM_REMOVE_PAIRS]);
     profile_record(e, 0x010c_cd18);
     e.with_stack(0x30a0, |e, out| {
         let out = out.addr();

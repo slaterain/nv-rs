@@ -104,13 +104,9 @@ pub fn hk_leak_detect_allocator_danger(
         let tracer = e.mem.u32(base + 4);
         let function = e.mem.u32(base + 0x38);
         let context = e.mem.u32(base + 0x3c);
-        fn_00da2990(
-            e,
-            Ptr::new(tracer),
-            Ptr::new(stack),
-            count as i32,
-            function,
-            context,
+        e.call(
+            0x00da_2990,
+            &args![tracer, stack, count as i32, function, context,],
         );
         print(e, base, DANGER_RULE);
     });
@@ -304,7 +300,7 @@ pub fn hk_leak_detect_allocator_checked_free(
         panic!("INT3 at 00d5f188 (hkLeakDetectAllocator::checkedFree)");
     }
     let map = e.mem.u32(base + 0x40);
-    let slot = fn_00d5f520(e, Ptr::new(map), block);
+    let slot = e.call(0x00d5_f520, &args![map, block]).u32();
     let map = e.mem.u32(base + 0x40);
     if (slot as i32) > e.mem.i32(map + 8) {
         print(e, base, MESSAGE_NOT_FROM_THIS_ALLOCATOR);
@@ -325,7 +321,7 @@ pub fn hk_leak_detect_allocator_checked_free(
         panic!("INT3 at 00d5f220 (hkLeakDetectAllocator::checkedFree)");
     }
     let map = e.mem.u32(base + 0x40);
-    fn_00d5f570(e, Ptr::new(map), slot);
+    e.call(0x00d5_f570, &args![map, slot]);
     let child = e.mem.u32(base + 0x30);
     let allocated = e.vcall(child, 0x2c, &args![block, size]).u32();
     let total = e.mem.u32(base + 0x44).wrapping_sub(allocated);

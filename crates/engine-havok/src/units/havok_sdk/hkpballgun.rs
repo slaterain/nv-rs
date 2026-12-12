@@ -230,7 +230,7 @@ pub fn hkp_ball_gun_destruct(e: &mut Engine, this: Ptr) {
     });
     let queue = e.mem.u32(gun + QUEUE);
     if queue != 0 {
-        queue_release_storage(e, Ptr::new(queue));
+        e.call(0x00e4_7390, &args![queue]);
         deallocate(e, queue, 0x14);
     }
     e.call(BASE_DESTRUCT, &args![this]);

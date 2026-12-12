@@ -648,7 +648,7 @@ pub fn hkp_packfile_writer_add_object(
     if !key_absent(e, objects, object) {
         return;
     }
-    let exact = get_exact_class(e, class, registry, object);
+    let exact = e.call(0x00db_d9f0, &args![class, registry, object]).u32();
     if exact == 0 {
         report_message(e, 1, 0xabba_abba, 0x121, None, |e| {
             let class_name = e.call(CLASS_GET_NAME, &args![class]).u32();
@@ -705,7 +705,7 @@ pub fn hkp_packfile_writer_add_object(
             e.call(RELOCATION_INFO_CONSTRUCT, &args![info]);
             let written = e.mem.u32(object_cell);
             let written_class = e.mem.u32(class_cell);
-            chase_pointers(e, written, written_class, info);
+            e.call(0x00db_db10, &args![written, written_class, info]);
             if e.mem.i32(info + 0x10) > 0 {
                 let mut position = 0i32;
                 let mut offset = 0u32;

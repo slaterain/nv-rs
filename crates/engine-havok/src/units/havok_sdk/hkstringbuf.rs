@@ -259,7 +259,10 @@ pub fn fn_00d61df0(e: &mut Engine, this: Ptr<HkStringBuf>, text: Ptr) -> Ptr<HkS
     let length = e.call(STR_LEN, &args![text]).i32();
     let size = e.get(this, HkStringBuf::m_size);
     let allocator = temp_allocator(e);
-    fn_00d62630(e, this, allocator, size.wrapping_sub(1), text, length);
+    e.call(
+        0x00d6_2630,
+        &args![this, allocator, size.wrapping_sub(1), text, length],
+    );
     this
 }
 

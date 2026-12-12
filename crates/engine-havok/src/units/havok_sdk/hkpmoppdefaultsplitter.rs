@@ -353,7 +353,7 @@ pub fn fn_00e09be0(
             e.mem.set_u32(s + 0x28, low);
             e.mem.set_u32(s + 0x2c, high);
             let queue = e.mem.u32(me + 0xc);
-            fn_00e097a0(e, Ptr::new(queue), key);
+            e.call(0x00e0_97a0, &args![queue, key]);
             let mut slot = (e.mem.u32(queue) as i32).wrapping_sub(1);
             while slot > limit {
                 let at = e
@@ -433,7 +433,7 @@ pub fn fn_00e09be0(
                     e.mem.set_u32(s + 0x30, position as u32);
                     e.mem.set_u32(s + 0x34, remaining);
                     let split_cost = fn_00e0a850(e, Ptr::new(settings), Ptr::new(s));
-                    let size_cost = fn_00e0a6c0(e, Ptr::new(settings), Ptr::new(s));
+                    let size_cost = e.call(0x00e0_a6c0, &args![settings, s]).f32();
                     let ratio = (f64::from(position) * f64::from(inverse_count)) as f32;
                     let balance = ((f64::from(ratio) * BALANCE_FACTOR)
                         * f64::from(e.mem.f32(settings + 8)))
@@ -468,7 +468,7 @@ pub fn fn_00e09be0(
                 .mem
                 .u32(items)
                 .wrapping_add((index as u32).wrapping_mul(0x14));
-            fn_00e09670(e, Ptr::new(queue), Ptr::new(element));
+            e.call(0x00e0_9670, &args![queue, element]);
             index += 1;
         }
         let queue = e.mem.u32(me + 0xc);
@@ -511,7 +511,7 @@ pub fn fn_00e09f80(e: &mut Engine, this: Ptr, parent: Ptr, items: Ptr) -> Ptr {
     e.mem.set_u32(node, parent.addr());
     let first = e.mem.u32(items_at);
     e.mem.set_u32(node + 0x60, first);
-    fn_00e098b0(e, this, items, Ptr::new(node));
+    e.call(0x00e0_98b0, &args![this, items, node]);
     for axis in 0..3u32 {
         let mediator = e.mem.u32(me + 0x28);
         let descriptor = e.mem.u32(me + 0x34).wrapping_add(0x20 * axis);
@@ -738,7 +738,7 @@ pub fn fn_00e0a270(
     if e.mem.u8(compiler + 0x14) != 0 && e.mem.u32(me + 0x14) == 0 {
         run_out_of_nodes(e, me);
     }
-    let node = fn_00e0a020(e, this).addr();
+    let node = e.call(0x00e0_a020, &args![this]).ptr::<()>().addr();
     e.mem.set_u32(node + 0x78, count as u32);
     e.mem.set_u32(node, parent);
     if parent == 0 {
@@ -759,7 +759,7 @@ pub fn fn_00e0a270(
         let (axes, values) = (f, f + 0x10);
         let (left, right) = (f + 0x20, f + 0x30);
         let (low_high, scratch) = (f + 0x40, f + 0x50);
-        fn_00e09970(e, this, Ptr::new(parent), Ptr::new(axes), Ptr::new(values));
+        e.call(0x00e0_9970, &args![this, parent, axes, values]);
         let mut last_descriptor = 0u32;
         let mut index = 0u32;
         while index < 3 {
@@ -842,7 +842,7 @@ pub fn fn_00e0a270(
             direction += 1;
             offset += 0x20;
         }
-        fn_00e098b0(e, this, items, Ptr::new(node));
+        e.call(0x00e0_98b0, &args![this, items, node]);
         let chosen = e.mem.u32(node + 0x60);
         if last_descriptor != chosen {
             let mediator = e.mem.u32(me + 0x28);

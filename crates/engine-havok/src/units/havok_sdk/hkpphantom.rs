@@ -194,7 +194,7 @@ fn fire_phantom_listeners(e: &mut Engine, this: Ptr, slot: u32) {
         }
         index -= 1;
     }
-    fn_00d07af0(e, this);
+    e.call(0x00d0_7af0, &args![this]);
 }
 
 // Translated from 00d07b50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -343,13 +343,13 @@ pub fn hkp_phantom_update_broad_phase(e: &mut Engine, this: Ptr, aabb: Ptr) {
                 ADD_PAIRS,
                 &args![dispatcher, added_data, added_count, listener],
             );
-            hkp_phantom_remove_null_overlap_listeners(e, this);
+            e.call(0x00d0_7a90, &args![this]);
         }
         let broad_phase = e.mem.u32(e.mem.u32(me + 8) + 0x58);
         if e.mem.u32(broad_phase + 0x10) != 0 {
             e.call(BROAD_PHASE_UNLOCK, &args![broad_phase]);
         }
-        hkp_phantom_set_bounding_volume_data(e, this, aabb);
+        e.call(0x00d0_7950, &args![this, aabb]);
         let world = e.mem.u32(me + 8);
         let tree = e.mem.u32(world + 0x5c);
         if tree != 0 {
@@ -450,7 +450,7 @@ pub fn fn_00d07910(e: &mut Engine, this: Ptr) {
 /// with the phantom, then removes the null listeners (the exe jumps to `00d07af0` for that).
 pub fn hkp_phantom_fire_phantom_shape_set(e: &mut Engine, this: Ptr) {
     call_phantom_listeners(e, this, 0xc);
-    fn_00d07af0(e, this);
+    e.call(0x00d0_7af0, &args![this]);
 }
 
 // Translated from 00d07c80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -531,7 +531,7 @@ pub fn hkp_phantom_deallocate_internal_arrays(e: &mut Engine, this: Ptr) {
 pub fn hkp_phantom_destruct(e: &mut Engine, this: Ptr) {
     let me = this.addr();
     e.mem.set_u32(me, PHANTOM_VTABLE);
-    fn_00d07910(e, this);
+    e.call(0x00d0_7910, &args![this]);
     release_pointer_array(e, me + 0x98);
     release_pointer_array(e, me + 0x8c);
     e.call(WORLD_OBJECT_DESTRUCT, &args![this]);

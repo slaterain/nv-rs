@@ -385,7 +385,7 @@ pub fn fn_00e51140(e: &mut Engine, data: u32, count: u32) {
             let factor = x87_quiet(f32::from_bits(e.mem.u32(SECOND_LIFT_FACTOR)));
             fn_00e50d90(e, factor, data, second_half, length as i32);
             length = length.wrapping_add(length);
-            fn_00e51070(e, data, data, length as i32);
+            e.call(0x00e5_1070, &args![data, data, length as i32]);
             if length >= count {
                 break;
             }
@@ -763,7 +763,7 @@ pub fn fn_00e50650(e: &mut Engine, source: u32, second: u32, third: u32) {
             e.mem.set_u8(data.wrapping_add(index), flag);
         }
         fn_00e4f910(e, block, second, third, 1);
-        fn_00e50ca0(e, Ptr::new(block));
+        e.call(0x00e5_0ca0, &args![block]);
     });
 }
 

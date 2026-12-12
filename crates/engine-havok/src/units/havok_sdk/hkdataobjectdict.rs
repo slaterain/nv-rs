@@ -1512,7 +1512,7 @@ pub fn hk_data_world_dict_remove_class_member(
             struct_array_implementation_remove_member(e, array, interned);
             i += 1;
         }
-        hk_data_class_dict_remove_member(e, Ptr::new(class_address), interned);
+        e.call(0x00dc_9470, &args![class_address, interned]).bool();
         array_free(e, struct_arrays, 4);
         array_free(e, objects, 4);
     });
@@ -1624,7 +1624,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
                         break;
                     }
                 }
-                hk_serialize_multi_map_remove_key(e, object_map, class);
+                e.call(0x00dc_9030, &args![object_map, class]);
             }
         });
         let mut i = 0;
@@ -1781,7 +1781,7 @@ pub fn hk_data_world_dict_add_class_member(
     let interned = intern_name(e, tracker_address, name);
     let existing = e.vcall(class_address, 0x20, &args![name]).i32();
     if existing != -1 {
-        hk_data_class_dict_remove_member(e, Ptr::new(class_address), interned);
+        e.call(0x00dc_9470, &args![class_address, interned]).bool();
     }
     let tracker_address = world_tracker(e, this);
     e.with_stack(4, |e, handle| {
@@ -1916,7 +1916,7 @@ pub fn hk_data_world_dict_construct(
     let allocator = router_allocator(e);
     let block = e.vcall(allocator, 4, &args![0x88u32]).u32();
     let tracker_ptr = if block != 0 {
-        fn_00dc7fd0(e, Ptr::new(block))
+        e.call(0x00dc_7fd0, &args![block]).ptr::<ObjectTracker>()
     } else {
         Ptr::NULL
     };
@@ -2734,7 +2734,7 @@ pub fn fn_00dc8fe0(e: &mut Engine, this: u32, key: u32, value: u32) {
     loop {
         let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
         if e.mem.u32(entry) == wanted {
-            hk_serialize_multi_map_remove_by_index(e, this, key, index);
+            e.call(0x00dc_b4b0, &args![this, key, index]).i32();
             return;
         }
         index = e.mem.i32(entry + 4);
@@ -3806,7 +3806,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             release_object(e, object);
             i += 1;
         }
-        hk_serialize_multi_map_remove_key(e, object_map, registered);
+        e.call(0x00dc_9030, &args![object_map, registered]);
         if base == e.mem.u32(objects) {
             e.mem.set_u32(objects + 4, 0);
         }
@@ -3838,7 +3838,8 @@ pub fn fn_00dcaaf0(e: &mut Engine, this: u32, old_parent: u32, class: u32) {
             loop {
                 let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
                 if e.mem.u32(entry) == class {
-                    hk_serialize_multi_map_remove_by_index(e, derived_map, old_parent, index);
+                    e.call(0x00dc_b4b0, &args![derived_map, old_parent, index])
+                        .i32();
                     break;
                 }
                 index = e.mem.i32(entry + 4);
@@ -3880,7 +3881,8 @@ pub fn object_tracker_retract_casted_object(
             .u32(entries.wrapping_add((index as u32).wrapping_mul(8)))
             == object
         {
-            hk_serialize_multi_map_remove_by_index(e, object_map, old_class, index);
+            e.call(0x00dc_b4b0, &args![object_map, old_class, index])
+                .i32();
             e.with_stack(4, |e, held| {
                 e.mem.set_u32(held.addr(), object);
                 e.call(MULTI_MAP_INSERT, &args![object_map, new_class, held.addr()]);
@@ -4373,7 +4375,7 @@ pub fn struct_array_implementation_set_object(e: &mut Engine, this: u32, index: 
             let value_first = e.mem.u32(answer);
             let value_second = e.mem.u32(answer + 4);
             let array = e.mem.u32(record + 4);
-            hk_data_array_impl_set(e, array, index, value_first, value_second);
+            e.call(0x00dc_af70, &args![array, index, value_first, value_second]);
             record_index += 1;
         }
     });
@@ -4697,12 +4699,14 @@ pub fn struct_array_object_assign(e: &mut Engine, this: u32, name: u32, value: u
     let (implementation, object_index) = struct_object_assign_target(e, this, name);
     let value_first = e.mem.u32(value);
     let value_second = e.mem.u32(value + 4);
-    hk_data_array_impl_set(
-        e,
-        implementation,
-        object_index as i32,
-        value_first,
-        value_second,
+    e.call(
+        0x00dc_af70,
+        &args![
+            implementation,
+            object_index as i32,
+            value_first,
+            value_second,
+        ],
     );
 }
 
@@ -4832,7 +4836,7 @@ pub fn fn_00dcb890(e: &mut Engine, this: u32) {
             .u32(entries.wrapping_add((entry as u32).wrapping_mul(8)))
             == this
         {
-            hk_serialize_multi_map_remove_by_index(e, array_map, key, entry);
+            e.call(0x00dc_b4b0, &args![array_map, key, entry]).i32();
             break;
         }
         entry = e
@@ -5202,7 +5206,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
             i += 1;
         }
         if has_chain {
-            hk_serialize_multi_map_remove_key(e, derived_map, class);
+            e.call(0x00dc_9030, &args![derived_map, class]);
         }
         if base == e.mem.u32(children) {
             e.mem.set_u32(children + 4, 0);

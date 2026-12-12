@@ -264,7 +264,7 @@ mod hkquaternion {
 mod bhkposearray {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     const LOAD_FIXED_STRING: u32 = 0x00a6_4df0;
     const LOAD_TRANSFORM: u32 = 0x00cf_0b00;
     const NI_OBJECT_LOAD_BINARY: u32 = 0x00a5_d610;
@@ -302,7 +302,6 @@ mod bhkposearray {
             0x00cc_1730,
             vector_ops::bhkposearray::bhk_pose_array_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4287,7 +4286,7 @@ mod hkdisplaycylinder {
 mod hkgeometryutility {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BUILD_CONFIG_CONSTRUCTOR: u32 = 0x00d7_4d40;
@@ -4350,7 +4349,6 @@ mod hkgeometryutility {
                 u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4707,7 +4705,7 @@ mod support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks {
     #[test]
     fn axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks() {
         Diff::new(entry!(0x00d6_c030, vector_ops::support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks::axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks(u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4854,7 +4852,7 @@ mod support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks {
     #[test]
     fn angular_info_calls_twice_with_the_next_axes_and_the_flipped_one() {
         Diff::new(entry!(0x00d6_c470, vector_ops::support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks::angular_info_calls_twice_with_the_next_axes_and_the_flipped_one(u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4884,7 +4882,7 @@ mod support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks {
     #[test]
     fn angular_loop_runs_once_per_axis_and_not_at_all_for_a_zero_count() {
         Diff::new(entry!(0x00d6_c500, vector_ops::support_96_axis_info_takes_the_pivots_and_the_axis_the_index_byte_picks::angular_loop_runs_once_per_axis_and_not_at_all_for_a_zero_count(u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -6379,7 +6377,7 @@ mod hkppointtopathconstraintdata {
     #[test]
     fn point_to_path_construct() {
         Diff::new(entry!(0x00de_e750, vector_ops::hkppointtopathconstraintdata::point_to_path_construct(Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

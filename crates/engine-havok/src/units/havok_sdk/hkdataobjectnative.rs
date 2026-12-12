@@ -500,7 +500,7 @@ pub fn hk_data_world_native_wrap_object(
     e.with_stack(8, |e, pair| {
         e.mem.set_u32(pair.addr(), object);
         e.mem.set_u32(pair.addr() + 4, class);
-        hk_native_data_object_impl_create(e, this, pair.addr())
+        e.call(0x00db_b260, &args![this, pair.addr()]).u32()
     })
 }
 
@@ -636,7 +636,7 @@ pub fn hk_data_world_native_new_object(
                 }
             }
         }
-        hk_native_data_object_impl_create(e, this, pair.addr())
+        e.call(0x00db_b260, &args![this, pair.addr()]).u32()
     })
 }
 
@@ -1324,7 +1324,7 @@ pub fn hk_data_class_native_get_declared_member_info(
     let member = e
         .call(CLASS_GET_DECLARED_MEMBER, &args![class, index])
         .u32();
-    hk_data_class_native_fill_member_info(e, this, member, out)
+    e.call(0x00db_be80, &args![this, member, out]).u32()
 }
 
 // Translated from 00dbbfd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1338,7 +1338,7 @@ pub fn hk_data_class_native_get_member_info(
 ) -> u32 {
     let class = e.get(this, HkDataClassNative::class).addr();
     let member = e.call(CLASS_GET_MEMBER, &args![class, index]).u32();
-    hk_data_class_native_fill_member_info(e, this, member, out)
+    e.call(0x00db_be80, &args![this, member, out]).u32()
 }
 
 // Translated from 00dbc000 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1362,13 +1362,12 @@ pub fn hk_data_array_native_as_object(
             let class = e.get(this, HkDataArrayNative::class).addr();
             let address = element_address(e, this, index);
             let object = e.mem.u32(address);
-            let found = get_variant_with_most_derived_class(
-                e,
-                object,
-                class,
-                instance_registry,
-                name_registry,
-            );
+            let found = e
+                .call(
+                    0x00db_b140,
+                    &args![object, class, instance_registry, name_registry,],
+                )
+                .u64();
             (found as u32, (found >> 32) as u32)
         }
         0x19 => {
@@ -1376,13 +1375,12 @@ pub fn hk_data_array_native_as_object(
             let instance_registry = e.mem.u32(world.addr() + 0xc);
             let class = e.get(this, HkDataArrayNative::class).addr();
             let object = element_address(e, this, index);
-            let found = get_variant_with_most_derived_class(
-                e,
-                object,
-                class,
-                instance_registry,
-                name_registry,
-            );
+            let found = e
+                .call(
+                    0x00db_b140,
+                    &args![object, class, instance_registry, name_registry,],
+                )
+                .u64();
             (found as u32, (found >> 32) as u32)
         }
         0x1c => {
@@ -1397,7 +1395,7 @@ pub fn hk_data_array_native_as_object(
     e.with_stack(8, |e, pair| {
         e.mem.set_u32(pair.addr(), object);
         e.mem.set_u32(pair.addr() + 4, class);
-        hk_native_data_object_impl_create(e, world, pair.addr())
+        e.call(0x00db_b260, &args![world, pair.addr()]).u32()
     })
 }
 
@@ -1647,13 +1645,12 @@ pub fn hk_data_object_native_as_object(
                 let pointer = e.call(ACCESSOR_AS_POINTER, &args![accessor, 0u32]).u32();
                 let class = e.call(MEMBER_GET_CLASS, &args![member]).u32();
                 let object = e.mem.u32(pointer);
-                let found = get_variant_with_most_derived_class(
-                    e,
-                    object,
-                    class,
-                    instance_registry,
-                    name_registry,
-                );
+                let found = e
+                    .call(
+                        0x00db_b140,
+                        &args![object, class, instance_registry, name_registry,],
+                    )
+                    .u64();
                 (found as u32, (found >> 32) as u32)
             }
             0x19 => {
@@ -1661,13 +1658,12 @@ pub fn hk_data_object_native_as_object(
                 let instance_registry = e.mem.u32(world.addr() + 0xc);
                 let object = e.call(ACCESSOR_GET_ADDRESS, &args![accessor]).u32();
                 let class = e.call(MEMBER_GET_CLASS, &args![member]).u32();
-                let found = get_variant_with_most_derived_class(
-                    e,
-                    object,
-                    class,
-                    instance_registry,
-                    name_registry,
-                );
+                let found = e
+                    .call(
+                        0x00db_b140,
+                        &args![object, class, instance_registry, name_registry,],
+                    )
+                    .u64();
                 (found as u32, (found >> 32) as u32)
             }
             0x1c => {
@@ -1682,7 +1678,7 @@ pub fn hk_data_object_native_as_object(
         e.with_stack(8, |e, pair| {
             e.mem.set_u32(pair.addr(), object);
             e.mem.set_u32(pair.addr() + 4, class);
-            hk_native_data_object_impl_create(e, world, pair.addr())
+            e.call(0x00db_b260, &args![world, pair.addr()]).u32()
         })
     })
 }

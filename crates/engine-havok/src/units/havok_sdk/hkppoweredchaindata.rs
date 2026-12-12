@@ -513,8 +513,14 @@ pub fn powered_chain_build_jacobian(e: &mut Engine, this: Ptr, input: u32, outpu
                 copy_float(e, entry + 0x20 + 4 * lane, cell + 4 * lane);
             }
             let (difference, difference_b) = (m + FRAME_DIFFERENCE, m + FRAME_DIFFERENCE_B);
-            fn_00e3b680(e, m + FRAME_PRODUCT_A, quaternion_b, difference);
-            fn_00e3b680(e, m + FRAME_PRODUCT_B, quaternion_b, difference_b);
+            e.call(
+                0x00e3_b680,
+                &args![m + FRAME_PRODUCT_A, quaternion_b, difference],
+            );
+            e.call(
+                0x00e3_b680,
+                &args![m + FRAME_PRODUCT_B, quaternion_b, difference_b],
+            );
             let first = zip_with(
                 load_vec(e, difference),
                 load_vec(e, difference_b),

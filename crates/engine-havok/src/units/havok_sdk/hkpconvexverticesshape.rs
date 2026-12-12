@@ -792,7 +792,7 @@ pub fn hkp_convex_vertices_shape_ctor(
     let first = e.mem.u32(vertices.addr());
     let stride = e.mem.u32(vertices.addr() + 8);
     let count = e.mem.i32(vertices.addr() + 4);
-    hkp_convex_vertices_shape_copy_vertex_data(e, this, Ptr::new(first), stride, count);
+    e.call(0x00d5_9900, &args![this, first, stride, count]);
     this
 }
 
@@ -826,7 +826,7 @@ pub fn hkp_convex_vertices_shape_transform_vertices_and_plane_equations(
         e.mem.set_u32(array, base);
         e.mem.set_u32(array + 4, 0);
         e.mem.set_u32(array + 8, count | EMPTY_CAPACITY);
-        hkp_convex_vertices_shape_get_original_vertices(e, this, Ptr::new(array));
+        e.call(0x00d5_9200, &args![this, array]);
         let rows: [Vec4; 4] =
             std::array::from_fn(|row| load_vec(e, matrix.addr() + 0x10 * row as u32));
         let data = e.mem.u32(array);
@@ -847,7 +847,7 @@ pub fn hkp_convex_vertices_shape_transform_vertices_and_plane_equations(
                 break;
             }
         }
-        hkp_convex_vertices_shape_copy_vertex_data(e, this, Ptr::new(data), 0x10, size);
+        e.call(0x00d5_9900, &args![this, data, 0x10, size]);
 
         let rows: [Vec4; 4] =
             std::array::from_fn(|row| load_vec(e, matrix.addr() + 0x10 * row as u32));

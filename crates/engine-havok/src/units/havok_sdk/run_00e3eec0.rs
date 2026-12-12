@@ -120,7 +120,7 @@ pub fn fn_00e3eec0(e: &mut Engine, base: u32, index: i32, limit: i32, _unused_4:
 pub fn fn_00e3eff0(e: &mut Engine, base: u32, count: i32, extra: u32) {
     let mut index = count / 2;
     while index > 0 {
-        fn_00e3eec0(e, base, index, count, extra);
+        e.call(0x00e3_eec0, &args![base, index, count, extra]);
         index -= 1;
     }
     if count < 1 {
@@ -147,7 +147,7 @@ pub fn fn_00e3eff0(e: &mut Engine, base: u32, count: i32, extra: u32) {
         e.mem.set_u32(last.wrapping_add(4), first_key);
         e.mem.set_u32(last.wrapping_add(8), second_key);
         last = last.wrapping_sub(12);
-        fn_00e3eec0(e, base, 1, remaining, extra);
+        e.call(0x00e3_eec0, &args![base, 1, remaining, extra]);
         remove_reference(e, object);
         if remaining < 1 {
             break;

@@ -215,7 +215,7 @@ fn create_transform_agent(
         let body = frame.addr();
         let state = body + 0x10;
         let motion = e.mem.u32(shape_body.addr() + 8);
-        hkp_motion_state_copy_constructor(e, Ptr::new(state), Ptr::new(motion));
+        e.call(0x00d4_31b0, &args![state, motion]).ptr::<()>();
         let motion = e.mem.u32(shape_body.addr() + 8);
         e.call(TRANSFORM_SET_MUL, &args![state, motion, shape + 0x30]);
         set_cd_body(e, body, child, 0, state, shape_body.addr());
@@ -607,7 +607,10 @@ pub fn hkp_symmetric_agent_transform_agent_linear_cast(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_transform_agent_linear_cast(e, this, body_b, body_a.addr(), copy, first, second);
+            e.call(
+                0x00d4_2cf0,
+                &args![this, body_b, body_a.addr(), copy, first, second],
+            );
         },
     );
 }

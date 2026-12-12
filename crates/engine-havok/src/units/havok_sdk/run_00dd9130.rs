@@ -188,7 +188,9 @@ pub fn fn_00dd9330(e: &mut Engine, this: u32, name: u32, argument: u32) -> u32 {
         e.call(LEAVE_CRITICAL_SECTION, &args![section]);
         return 0;
     }
-    let result = fn_00dd92f0(e, this, index as u32, argument);
+    let result = e
+        .call(0x00dd_92f0, &args![this, index as u32, argument])
+        .u32();
     e.call(LEAVE_CRITICAL_SECTION, &args![section]);
     result
 }

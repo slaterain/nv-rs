@@ -1769,7 +1769,10 @@ pub fn fn_00dedf10(
         e.call(SHAPE_PREPARE, &args![shape]);
         e.call(SHAPE_FINISH, &args![shape]);
         let old_size = e.mem.u32(points + 4);
-        if !fn_00dedbb0(e, shape, count as u32, points, seed_state) {
+        if !e
+            .call(0x00de_dbb0, &args![shape, count as u32, points, seed_state])
+            .bool()
+        {
             e.call(SHAPE_DESTRUCTOR, &args![shape]);
             return false;
         }
@@ -1856,7 +1859,10 @@ pub fn fn_00dedf10(
         let mut failed = false;
         for _ in 0..iterations {
             e.mem.set_u32(samples + 4, 0);
-            if !fn_00dedbb0(e, shape, want as u32, samples, seed_state) {
+            if !e
+                .call(0x00de_dbb0, &args![shape, want as u32, samples, seed_state])
+                .bool()
+            {
                 failed = true;
                 break;
             }

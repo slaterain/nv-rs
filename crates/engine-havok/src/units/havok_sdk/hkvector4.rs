@@ -131,7 +131,7 @@ pub fn fn_00c7f4a0(e: &mut Engine, out: Ptr, count: i32, floats: Ptr) {
 /// `hkVector4::isOk3` (Xbox PDB), `thiscall`, `RET 4` (`out`): `00c7f4a0` over the first three
 /// lanes; returns `out`.
 pub fn hk_vector4_is_ok3(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
-    fn_00c7f4a0(e, out, 3, this);
+    e.call(0x00c7_f4a0, &args![out, 3, this]);
     out
 }
 
@@ -139,7 +139,7 @@ pub fn hk_vector4_is_ok3(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 /// Unnamed in the engine map (`thiscall`, `RET 4`: `out`): `00c7f4a0` over all four lanes (the
 /// four-lane form of `isOk3`); returns `out`.
 pub fn fn_00c7f500(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
-    fn_00c7f4a0(e, out, 4, this);
+    e.call(0x00c7_f4a0, &args![out, 4, this]);
     out
 }
 

@@ -178,7 +178,7 @@ fn increment_u16(e: &mut Engine, address: u32) {
 fn ring_push_front(e: &mut Engine, ring: u32, job: u32) {
     let capacity = e.mem.i32(ring + 4);
     if e.mem.i32(ring + 0x10) >= capacity {
-        fn_00d056d0(e, Ptr::new(ring), grown_capacity(capacity));
+        e.call(0x00d0_56d0, &args![ring, grown_capacity(capacity)]);
     }
     if e.mem.u32(ring + 8) == 0 {
         let capacity = e.mem.u32(ring + 4);
@@ -196,7 +196,7 @@ fn ring_push_front(e: &mut Engine, ring: u32, job: u32) {
 fn ring_push_back(e: &mut Engine, ring: u32, job: u32) {
     let capacity = e.mem.i32(ring + 4);
     if e.mem.i32(ring + 0x10) >= capacity {
-        fn_00d056d0(e, Ptr::new(ring), grown_capacity(capacity));
+        e.call(0x00d0_56d0, &args![ring, grown_capacity(capacity)]);
     }
     if e.mem.u32(ring + 0xc) == e.mem.u32(ring + 4) {
         e.mem.set_u32(ring + 0xc, 0);
@@ -257,7 +257,7 @@ pub fn fn_00d04440(e: &mut Engine, this: Ptr) -> u32 {
 /// queue's semaphore (`+0x78 + 4 * index`) once.
 pub fn fn_00d04450(e: &mut Engine, this: Ptr, mask: u32) {
     let base = this.addr();
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     let shared = e.mem.u32(base + 0x18);
     e.mem.set_u32(shared.wrapping_add(0x18), mask);
     let index = i32::from(e.mem.i8(base + 0xea));
@@ -269,7 +269,7 @@ pub fn fn_00d04450(e: &mut Engine, this: Ptr, mask: u32) {
             .u32(base.wrapping_add((index as u32).wrapping_mul(4)) + 0x78);
         release_semaphore(e, semaphore);
     }
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
 }
 
 // Translated from 00d044c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -737,20 +737,20 @@ pub fn hk_job_queue_release_one_waiting_thread(e: &mut Engine, this: Ptr, index:
             return;
         }
     }
-    fn_00d048e0(e, this, data);
+    e.call(0x00d0_48e0, &args![this, data]);
 }
 
 // Translated from 00d049d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`thiscall`, `RET 4`): under the lock, stores `flag` in the word at
 /// `+0x1c` of the shared block; when it is 0, wakes every waiting thread (`00d044f0`).
 pub fn fn_00d049d0(e: &mut Engine, this: Ptr, flag: u32) {
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     let shared = e.mem.u32(this.addr() + 0x18);
     e.mem.set_u32(shared.wrapping_add(0x1c), flag);
     if flag == 0 {
-        fn_00d044f0(e, this, Ptr::new(data));
+        e.call(0x00d0_44f0, &args![this, data]);
     }
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
 }
 
 // Translated from 00d04a20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -771,7 +771,7 @@ pub fn fn_00d04a20(e: &mut Engine, this: Ptr, type_word: u32, subtype: u8, threa
     e.mem.set_u32(rule, type_word);
     e.mem.set_u8(rule + 4, subtype);
     e.mem.set_u32(rule + 8, thread);
-    hk_job_queue_update_job_query_rules(e, this);
+    e.call(0x00d0_4590, &args![this]);
 }
 
 // Translated from 00d04a80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -780,15 +780,21 @@ pub fn fn_00d04a20(e: &mut Engine, this: Ptr, type_word: u32, subtype: u8, threa
 /// (the queue index byte at `+0x3d + 8 * i`).
 pub fn fn_00d04a80(e: &mut Engine, this: Ptr, offset: u32, wanted: i32) {
     let base = this.addr();
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     let index = e.mem.u32(base + 0x30).wrapping_add(offset);
-    fn_00d056d0(e, Ptr::new(ring_of(data, index)), wanted);
+    e.call(
+        0x00d0_56d0,
+        &args![Ptr::<()>::new(ring_of(data, index)), wanted],
+    );
     let mut rule = 0i32;
     if e.mem.i32(base + 0x48) > 0 {
         let mut entry = base + 0x3d;
         loop {
             let index = u32::from(e.mem.u8(entry));
-            fn_00d056d0(e, Ptr::new(ring_of(data, index)), wanted);
+            e.call(
+                0x00d0_56d0,
+                &args![Ptr::<()>::new(ring_of(data, index)), wanted],
+            );
             rule += 1;
             entry = entry.wrapping_add(8);
             if rule >= e.mem.i32(base + 0x48) {
@@ -796,7 +802,7 @@ pub fn fn_00d04a80(e: &mut Engine, this: Ptr, offset: u32, wanted: i32) {
             }
         }
     }
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
 }
 
 // Translated from 00d04b00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -824,9 +830,9 @@ pub fn hk_job_queue_add_job_queue_locked(
 /// `hkJobQueue::addJob` (Xbox PDB), `thiscall`, `RET 8`: takes the lock, adds the job
 /// (`addJobQueueLocked`), releases the lock.
 pub fn hk_job_queue_add_job(e: &mut Engine, this: Ptr, job: Ptr, flag: u32) {
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     hk_job_queue_add_job_queue_locked(e, this, Ptr::new(data), job, flag);
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
 }
 
 // Translated from 00d04b90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -849,7 +855,7 @@ pub fn hk_job_queue_add_job_ov2(e: &mut Engine, this: Ptr, job: Ptr, flag: u32) 
 /// of that queue; then releases the lock and writes the closing record.
 pub fn hk_job_queue_add_job_batch(e: &mut Engine, this: Ptr, batch: Ptr, flag: u32) {
     profile_record(e, LABEL_ADD_JOB_BATCH);
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     let mut position = 0i32;
     if e.mem.i32(batch.addr() + 4) > 0 {
         loop {
@@ -870,7 +876,7 @@ pub fn hk_job_queue_add_job_batch(e: &mut Engine, this: Ptr, batch: Ptr, flag: u
             }
         }
     }
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
     profile_record(e, LABEL_END);
 }
 
@@ -890,7 +896,7 @@ fn call_finish_hook(e: &mut Engine, this: u32, data: u32, job: u32, answer: u32)
 /// lock and writes the closing record.
 pub fn hk_job_queue_finish_job(e: &mut Engine, this: Ptr, job: Ptr, keep: u32) {
     profile_record(e, LABEL_FINISH_JOB);
-    let data = hk_job_queue_lock_queue(e, this, 0);
+    let data = e.call(0x00d0_4400, &args![this, 0]).u32();
     e.with_stack(0x90, |e, answer| {
         let result = call_finish_hook(e, this.addr(), data, job.addr(), answer.addr());
         if result == 0 {
@@ -905,7 +911,7 @@ pub fn hk_job_queue_finish_job(e: &mut Engine, this: Ptr, job: Ptr, keep: u32) {
         let job_type = u32::from(e.mem.u8(job.addr() + 1));
         decrement_u16(e, data.wrapping_add(job_type * 2));
     }
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
     profile_record(e, LABEL_END);
 }
 
@@ -926,7 +932,7 @@ pub fn fn_00d04e80(
 ) -> u32 {
     profile_record(e, LABEL_GET_NEXT_JOB);
     loop {
-        let data = hk_job_queue_lock_queue(e, this, 0);
+        let data = e.call(0x00d0_4400, &args![this, 0]).u32();
         let mut fed: i32 = -1;
         if finished != 0 {
             e.with_stack(0x90, |e, answer| {
@@ -969,7 +975,7 @@ pub fn hk_job_queue_finish_add_and_get_next_job(
     profile_record(e, LABEL_GET_NEXT_JOB);
     let mut first = true;
     loop {
-        let data = hk_job_queue_lock_queue(e, this, 0);
+        let data = e.call(0x00d0_4400, &args![this, 0]).u32();
         let mut fed: i32 = -1;
         if first {
             decrement_u16(e, data.wrapping_add(type_slot.wrapping_mul(2)));
@@ -1065,7 +1071,8 @@ pub fn fn_00d05450(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn hk_job_queue_hk_job_queue(e: &mut Engine, this: Ptr, setup: Ptr) -> Ptr {
     let base = this.addr();
     e.call(CRITICAL_SECTION_CONSTRUCT, &args![this, 0u32]);
-    fn_00d05450(e, Ptr::new(base + 0x58));
+    e.call(0x00d0_5450, &args![Ptr::<()>::new(base + 0x58)])
+        .ptr::<()>();
     e.mem.set_u32(base + 0x1a0, 0);
     e.mem.set_u32(base + 0x1a4, 0);
     e.mem.set_u32(base + 0x1a8, EMPTY_CAPACITY);
@@ -1085,17 +1092,20 @@ pub fn hk_job_queue_hk_job_queue(e: &mut Engine, this: Ptr, setup: Ptr) -> Ptr {
     e.mem.set_u8(data.wrapping_add(0x20), 0);
     let data = e.mem.u32(base + 0x18);
     e.mem.set_u32(data.wrapping_add(0x1c), 0);
-    hk_job_queue_hw_setup_operator_(e, Ptr::new(base + 0x58), setup);
+    e.call(0x00d0_5b50, &args![Ptr::<()>::new(base + 0x58), setup])
+        .ptr::<()>();
     let threads = e.mem.u32(setup.addr() + 0x18);
     e.mem.set_u32(base + 0x24, threads);
     e.mem.set_u32(base + 0x70, 0);
     let mut offset = 0u32;
     while offset < 0x140 {
         let data = e.mem.u32(base + 0x18);
-        fn_00d056d0(
-            e,
-            Ptr::new(data.wrapping_add(offset).wrapping_add(RINGS_OFFSET)),
-            0x80,
+        e.call(
+            0x00d0_56d0,
+            &args![
+                Ptr::<()>::new(data.wrapping_add(offset).wrapping_add(RINGS_OFFSET)),
+                0x80,
+            ],
         );
         offset += RING_BYTES;
     }
@@ -1125,7 +1135,7 @@ pub fn hk_job_queue_hk_job_queue(e: &mut Engine, this: Ptr, setup: Ptr) -> Ptr {
     e.mem.set_u32(base + 0x1c, DEFAULT_POP_HOOK);
     e.mem.set_u32(base + 0x20, DEFAULT_FINISH_HOOK);
     e.mem.set_u32(base + 0x8c, 0);
-    hk_job_queue_update_job_query_rules(e, this);
+    e.call(0x00d0_4590, &args![this]);
     this
 }
 
@@ -1143,7 +1153,7 @@ pub fn fn_00d055c0(e: &mut Engine, this: Ptr) {
         let mut remaining = 0xfi32;
         loop {
             ring = ring.wrapping_sub(RING_BYTES);
-            fn_00d056a0(e, Ptr::new(ring));
+            e.call(0x00d0_56a0, &args![ring]);
             remaining -= 1;
             if remaining < 0 {
                 break;
@@ -1336,7 +1346,7 @@ pub fn hk_job_queue_find_job_internal(
         hk_job_queue_release_one_waiting_thread(e, this, fed, Ptr::new(data));
     }
     if taken >= 0 {
-        hk_job_queue_unlock_queue(e, this, data);
+        e.call(0x00d0_4420, &args![this, data]);
         return 0;
     }
     // No job: add up the jobs of the rings from +0x4c to +0x50.
@@ -1413,9 +1423,9 @@ pub fn hk_job_queue_find_job_internal(
             let number = e.call(TLS_GET_VALUE, &args![thread_slot]).u32();
             if number == 0 {
                 if mask_is_zero {
-                    fn_00d044f0(e, this, Ptr::new(data));
+                    e.call(0x00d0_44f0, &args![this, data]);
                 }
-                hk_job_queue_unlock_queue(e, this, data);
+                e.call(0x00d0_4420, &args![this, data]);
                 return 2;
             }
             let own = i32::from(e.mem.i8(base + 0xea));
@@ -1433,26 +1443,26 @@ pub fn hk_job_queue_find_job_internal(
             }
         }
         if mask_is_zero && e.mem.u32(data + 0x1c) != 1 {
-            fn_00d044f0(e, this, Ptr::new(data));
-            hk_job_queue_unlock_queue(e, this, data);
+            e.call(0x00d0_44f0, &args![this, data]);
+            e.call(0x00d0_4420, &args![this, data]);
             return 2;
         }
     }
     // A job may be available: wait for one unless the caller asked not to.
     if no_wait == 1 {
-        hk_job_queue_unlock_queue(e, this, data);
+        e.call(0x00d0_4420, &args![this, data]);
         return 1;
     }
     let number = e.call(TLS_GET_VALUE, &args![thread_slot]).u32();
     let own = i32::from(e.mem.i8(number.wrapping_add(base).wrapping_add(0xea)));
     increment_u16(e, waiting_slot(data, own));
-    hk_job_queue_unlock_queue(e, this, data);
+    e.call(0x00d0_4420, &args![this, data]);
     profile_record(e, LABEL_NO_JOB_AVAILABLE);
     let semaphore = e.mem.u32(
         base.wrapping_add((own as u32).wrapping_mul(4))
             .wrapping_add(0x78),
     );
-    fn_00d043b0(e, Ptr::new(semaphore));
+    e.call(0x00d0_43b0, &args![semaphore]).u32();
     profile_record(e, LABEL_END);
     0xffff_ffff
 }

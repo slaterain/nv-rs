@@ -300,7 +300,8 @@ pub fn copy_some_objects(
                 LAYOUT_CONSTRUCT_FROM_RULES,
                 &args![layout_two, LAYOUT_RULES],
             );
-            fn_00dc1040(e, Ptr::new(copier), layout_two, layout_one);
+            e.call(0x00dc_1040, &args![copier, layout_two, layout_one])
+                .ptr::<()>();
             let written = e.mem.u32(offsets.addr()).wrapping_add(offset);
             let previous = e.mem.u32(written + 4);
             let size = e.mem.u32(bytes + 4);

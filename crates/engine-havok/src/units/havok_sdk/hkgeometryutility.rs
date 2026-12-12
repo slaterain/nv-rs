@@ -327,7 +327,7 @@ pub fn hk_geometry_utility_create_geometry_from_plane_equations(
                 e.mem.set_u32(record + 4, count as u32);
                 e.mem.set_u32(record, data);
                 e.mem.set_u32(record + 8, 0x10);
-                hk_geometry_utility_create_convex_geometry(e, record, geometry);
+                e.call(0x00d5_a5e0, &args![record, geometry]);
             });
         } else {
             e.mem.set_u32(geometry + 0x10, 0);
@@ -529,7 +529,10 @@ pub fn fn_00d5b0c0(e: &mut Engine, rows: u32, stride: u32, vertices: u32, count:
         store_vec4(e, basis + 0x20, n2);
         // The three rows are not touched between the stores and the call (in the exe, the
         // half extents and the centre are the words the code left at its locals).
-        fn_00d5ae60(e, vertices, basis, count, stride, half_extents, centre);
+        e.call(
+            0x00d5_ae60,
+            &args![vertices, basis, count, stride, half_extents, centre],
+        );
         let mut x = X87::new();
         x.fld_f32(e.mem.f32(half_extents + 4));
         x.mul_m(float_to_x87(e.mem.f32(half_extents)));
@@ -683,7 +686,7 @@ pub fn fn_00d5b640(
     e.with_stack(0x30, |e, work| {
         let w = work.addr();
         let move_to = |e: &mut Engine, t: f32| {
-            fn_00d5b440(e, w, rows, delta, t);
+            e.call(0x00d5_b440, &args![w, rows, delta, t]);
         };
         let value_at =
             |e: &mut Engine| -> f32 { x87_quiet(fn_00d5b0c0(e, w, stride, vertices, count)) };
@@ -884,7 +887,7 @@ pub fn fn_00d5b990(
             if !test_parity_even(compare_flags(float_to_x87(answer), 0.0), 5) {
                 return best;
             }
-            fn_00d5b440(e, work, work, gradient, answer);
+            e.call(0x00d5_b440, &args![work, work, gradient, answer]);
             let old = best;
             best = x87_quiet(fn_00d5b0c0(e, work, stride, vertices, count));
             if compare_flags(float_to_x87(best), float_to_x87(old)) & 0x41 == 0 {
@@ -1021,11 +1024,14 @@ pub fn fn_00d5beb0(
                 point
             }
             2 => {
-                fn_00d5bb10(e, at, below(1), below(2), margin);
+                e.call(0x00d5_bb10, &args![at, below(1), below(2), margin]);
                 load_vec4(e, at)
             }
             _ => {
-                fn_00d5bb80(e, at, below(1), below(2), below(3), margin);
+                e.call(
+                    0x00d5_bb80,
+                    &args![at, below(1), below(2), below(3), margin],
+                );
                 load_vec4(e, at)
             }
         };
@@ -1493,8 +1499,12 @@ pub fn get_is_box_geometry(
             for axis in 0..3u32 {
                 let coordinate = block + 0x10 * k + 4 * axis;
                 let lower = bounds_at + 8 * axis;
-                if !fn_00d5ad60(e, coordinate, lower, corner_epsilon)
-                    && !fn_00d5ad60(e, coordinate, lower + 4, corner_epsilon)
+                if !e
+                    .call(0x00d5_ad60, &args![coordinate, lower, corner_epsilon])
+                    .bool()
+                    && !e
+                        .call(0x00d5_ad60, &args![coordinate, lower + 4, corner_epsilon])
+                        .bool()
                 {
                     release_box_buffers(e, array, block, block_flags);
                     return false;
@@ -2140,7 +2150,7 @@ pub fn hk_geometry_utility_calc_obb(
             e.mem.set_u32(geometry + offset + 4, 0);
             e.mem.set_u32(geometry + offset + 8, 0x8000_0000);
         }
-        hk_geometry_utility_create_convex_geometry(e, vertices, geometry);
+        e.call(0x00d5_a5e0, &args![vertices, geometry]);
         let triangles = e.mem.i32(geometry + 0x10);
         let total = triangles.wrapping_mul(3);
         e.mem.set_u32(array, 0);
@@ -2187,14 +2197,16 @@ pub fn hk_geometry_utility_calc_obb(
         store_vec4(e, basis_identity, [one, zero, zero, zero]);
         store_vec4(e, basis_identity + 0x10, [zero, one, zero, zero]);
         store_vec4(e, basis_identity + 0x20, [zero, zero, one, zero]);
-        fn_00d5ae60(
-            e,
-            points,
-            basis_identity,
-            count as u32,
-            0x10,
-            s + 0x50,
-            s + 0x70,
+        e.call(
+            0x00d5_ae60,
+            &args![
+                points,
+                basis_identity,
+                count as u32,
+                0x10,
+                s + 0x50,
+                s + 0x70,
+            ],
         );
         let volume = |e: &Engine, half: u32| {
             let mut x = X87::new();
@@ -2214,14 +2226,16 @@ pub fn hk_geometry_utility_calc_obb(
             basis_principal + 0x10,
             basis_principal + 0x20,
         );
-        fn_00d5ae60(
-            e,
-            points,
-            basis_principal,
-            count as u32,
-            0x10,
-            s + 0x40,
-            s + 0x60,
+        e.call(
+            0x00d5_ae60,
+            &args![
+                points,
+                basis_principal,
+                count as u32,
+                0x10,
+                s + 0x40,
+                s + 0x60,
+            ],
         );
         let second_volume = volume(e, s + 0x40);
         e.mem.set_f32(s + 0x1c, second_volume);
@@ -2236,14 +2250,16 @@ pub fn hk_geometry_utility_calc_obb(
                 0x14,
             );
             e.mem.set_f32(s + 0x3c, x87_quiet(refined));
-            fn_00d5ae60(
-                e,
-                points,
-                basis_identity,
-                count as u32,
-                0x10,
-                s + 0x50,
-                s + 0x70,
+            e.call(
+                0x00d5_ae60,
+                &args![
+                    points,
+                    basis_identity,
+                    count as u32,
+                    0x10,
+                    s + 0x50,
+                    s + 0x70,
+                ],
             );
             let refined = fn_00d5b990(
                 e,
@@ -2255,14 +2271,16 @@ pub fn hk_geometry_utility_calc_obb(
                 0x14,
             );
             e.mem.set_f32(s + 0x1c, x87_quiet(refined));
-            fn_00d5ae60(
-                e,
-                points,
-                basis_principal,
-                count as u32,
-                0x10,
-                s + 0x40,
-                s + 0x60,
+            e.call(
+                0x00d5_ae60,
+                &args![
+                    points,
+                    basis_principal,
+                    count as u32,
+                    0x10,
+                    s + 0x40,
+                    s + 0x60,
+                ],
             );
         }
         let identity_volume = e.mem.f32(s + 0x3c);

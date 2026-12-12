@@ -171,7 +171,7 @@ pub fn hkx_attribute_holder_find_attribute_variant_by_name(
     out: Ptr,
     name: u32,
 ) -> Ptr {
-    let index = fn_00e5c490(e, this, name);
+    let index = e.call(0x00e5_c490, &args![this, name]).i32();
     // The exe's frame (`SUB ESP,0x8`, two pushes) taken with the arguments: the null source at
     // +0x8 (00e5c4e7); the temporary is the `name` argument's own slot, +0x18 past the return
     // address at +0x10 (00e5c4f8).

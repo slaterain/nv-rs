@@ -46,7 +46,7 @@ pub fn fn_00e31570(e: &mut Engine, flags: u8, cursor: Ptr) -> u32 {
     if flags & 0xf0 == 0 {
         return 0xffff_ffff;
     }
-    fn_00e31510(e, 2, cursor);
+    e.call(0x00e3_1510, &args![2, cursor]);
     let at = e.mem.u32(cursor.addr());
     let skip = u32::from(e.mem.u8(at));
     let length = u32::from(e.mem.u16(at.wrapping_sub(2)));
@@ -77,11 +77,11 @@ pub fn fn_00e315a0(e: &mut Engine, flags: u8, count: i32, wide: u32, cursor: Ptr
     let mut bit: u32 = 1;
     for _ in 0..3 {
         if u32::from(flags) & bit.rotate_left(4) != 0 {
-            fn_00e31510(e, 4, cursor);
-            fn_00e31510(e, 4, cursor);
+            e.call(0x00e3_1510, &args![4, cursor]);
+            e.call(0x00e3_1510, &args![4, cursor]);
             counted += 1;
         } else if u32::from(flags) & bit != 0 {
-            fn_00e31510(e, 4, cursor);
+            e.call(0x00e3_1510, &args![4, cursor]);
         }
         bit = bit.rotate_left(1);
     }
@@ -98,7 +98,7 @@ pub fn fn_00e315a0(e: &mut Engine, flags: u8, count: i32, wide: u32, cursor: Ptr
         // skips the inner loop is unreachable.
         if counted > 0 {
             for _ in 0..counted {
-                fn_00e31510(e, size, cursor);
+                e.call(0x00e3_1510, &args![size, cursor]);
             }
         }
         passes = passes.wrapping_sub(1);

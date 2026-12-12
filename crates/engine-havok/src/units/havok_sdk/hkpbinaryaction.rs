@@ -142,7 +142,7 @@ pub fn hkp_binary_action_construct(
     e.mem.set_u32(action + ENTITY_A, entity_a);
     e.mem.set_u32(action + ENTITY_B, entity_b);
     if entity_b != 0 || entity_a != 0 {
-        fn_00cf4ca0(e, this);
+        e.call(0x00cf_4ca0, &args![this]);
     }
     this
 }

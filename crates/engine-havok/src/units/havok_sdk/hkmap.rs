@@ -242,7 +242,7 @@ pub fn fn_00cb1e00(e: &mut Engine, this: Ptr<HkMapBase>) {
 /// the slots are not owned, returns them to `allocator` (vtable slot 8, the
 /// slots and their size in bytes).
 pub fn hk_map_base_clear_and_deallocate(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
-    fn_00cb1e00(e, this);
+    e.call(0x00cb_1e00, &args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
         let slots = e.get(this, HkMapBase::m_hashMod).wrapping_add(1) as u32;
         let storage = e.get(this, HkMapBase::m_elem);
@@ -723,7 +723,7 @@ pub fn hk_map_base_u32_reserve(e: &mut Engine, this: Ptr<HkMapBase>, allocator: 
 pub fn fn_00cb2000(e: &mut Engine, this: Ptr<HkMapBase>, key_low: u32, key_high: u32) -> u32 {
     let slot = hk_map_base_find_key(e, this, key_low, key_high);
     if (slot as i32) <= e.get(this, HkMapBase::m_hashMod) {
-        fn_00cb1d20(e, this, slot);
+        e.call(0x00cb_1d20, &args![this, slot]);
         return 0;
     }
     1

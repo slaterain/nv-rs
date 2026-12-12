@@ -312,7 +312,9 @@ pub fn bhk_prismatic_constraint_create_clone(
 ) -> Ptr<BhkPrismaticConstraint> {
     let (word, saved) = enter_context(e);
     e.call(CLONE_LOCK, &args![]);
-    let clone = fn_00cc7500(e);
+    let clone = e
+        .call(0x00cc_7500, &args![])
+        .ptr::<BhkPrismaticConstraint>();
     e.call(BASE_CLONE_STEP, &args![this, clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);

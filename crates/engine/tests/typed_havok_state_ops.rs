@@ -1867,7 +1867,7 @@ mod support_21_folds_the_transformed_points_and_grows_the_box {
 mod support_21_copies_the_float_and_clears_the_array_even_without_entries {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     const ARRAY_REMOVE_ALL: u32 = 0x00ca_4b20;
     const ARRAY_SET_AT: u32 = 0x00ca_49a0;
     const ARRAY_SET_SIZE: u32 = 0x00ca_47f0;
@@ -1878,7 +1878,7 @@ mod support_21_copies_the_float_and_clears_the_array_even_without_entries {
     #[test]
     fn copies_the_float_and_clears_the_array_even_without_entries() {
         Diff::new(entry!(0x00ca_4d20, state_ops::support_21_copies_the_float_and_clears_the_array_even_without_entries::copies_the_float_and_clears_the_array_even_without_entries(u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -7279,7 +7279,7 @@ mod hkpgenericconstraintdata {
     #[test]
     fn hkp_generic_constraint_data() {
         Diff::new(entry!(0x00d5_0c90, state_ops::hkpgenericconstraintdata::hkp_generic_constraint_data(Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -9338,7 +9338,6 @@ mod hkdataobjectnative {
                 u32,
             ) -> Ptr
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

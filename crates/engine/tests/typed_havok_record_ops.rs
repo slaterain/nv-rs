@@ -198,7 +198,6 @@ mod bhkworld {
             0x00c6_6de0,
             record_ops::bhkworld::bhk_world_link(Ptr<BhkWorld>, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1935,7 +1934,6 @@ mod bhkpackednitristripsshape {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2172,7 +2170,7 @@ mod bhkpackednitristripsshape {
     #[test]
     fn bhk_packed_ni_tri_strips_shape_get_viewer_strings() {
         Diff::new(entry!(0x00ca_5b20, record_ops::bhkpackednitristripsshape::bhk_packed_ni_tri_strips_shape_get_viewer_strings(Ptr<BhkPackedNiTriStripsShape>, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2227,7 +2225,7 @@ mod bhkpackednitristripsshape {
     #[test]
     fn link_object_stores_the_linked_object_as_a_counted_pointer() {
         Diff::new(entry!(0x00cc_c3b0, record_ops::bhkpackednitristripsshape::link_object_stores_the_linked_object_as_a_counted_pointer(Ptr<BhkPackedNiTriStripsShape>, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2426,7 +2424,6 @@ mod bhknitristripsshape {
                 Ptr<BhkNiTriStripsShape>,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2504,7 +2501,6 @@ mod bhknitristripsshape {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2884,7 +2880,6 @@ mod bhknitristripsshape {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2946,7 +2941,6 @@ mod bhknitristripsshape {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2993,7 +2987,6 @@ mod bhknitristripsshape {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3361,7 +3354,6 @@ mod bhkliquidaction {
                 u32,
             ) -> u32
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3979,8 +3971,8 @@ mod hkpsphereshape {
 mod hkplistshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::record_ops;
     use engine_typed::havok::record_ops::layouts::HkpListShape;
-    use engine_typed::havok::{record_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const BASE_CALC_STATISTICS: u32 = 0x00d2_13e0;
@@ -4010,7 +4002,6 @@ mod hkplistshape {
                 u32,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4360,8 +4351,8 @@ mod hkptransformshape {
 mod hkpcollisiondispatcher {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::record_ops;
     use engine_typed::havok::record_ops::layouts::HkpCollisionDispatcher;
-    use engine_typed::havok::{record_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -4426,7 +4417,7 @@ mod hkpcollisiondispatcher {
     #[test]
     fn hkp_collision_dispatcher_calc_content_statistics() {
         Diff::new(entry!(0x00cf_bed0, record_ops::hkpcollisiondispatcher::hkp_collision_dispatcher_calc_content_statistics(Ptr<HkpCollisionDispatcher>, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

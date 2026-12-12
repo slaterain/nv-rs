@@ -94,7 +94,12 @@ pub fn fn_00ca4ac0(e: &mut Engine, this: Ptr, key: u32) -> u32 {
         if ((key >> 20) as i32) >= e.mem.i32(this.addr() + 0x90) {
             return u32::MAX;
         }
-        let degenerate = fn_00ca4520(e, Ptr::new(this.addr().wrapping_sub(0x10)), key);
+        let degenerate = e
+            .call(
+                0x00ca_4520,
+                &args![Ptr::<()>::new(this.addr().wrapping_sub(0x10)), key],
+            )
+            .bool();
         if !degenerate {
             return key;
         }
@@ -111,7 +116,7 @@ fn assign_empty(e: &mut Engine, entry: u32) {
     e.with_stack(8, |e, empty| {
         e.mem.set_u32(empty.addr(), 0);
         e.mem.set_u32(empty.addr() + 4, 0);
-        fn_00ca47a0(e, entry, empty.addr());
+        e.call(0x00ca_47a0, &args![entry, empty.addr()]).u32();
     });
 }
 
@@ -209,7 +214,11 @@ pub fn ni_t_large_array_hk_ni_tri_strips_data_set_size(e: &mut Engine, this: u32
             let mut index = 0u32;
             loop {
                 let destination = e.mem.u32(this + 4).wrapping_add(index * 8);
-                fn_00ca47a0(e, destination, old.wrapping_add(index * 8));
+                e.call(
+                    0x00ca_47a0,
+                    &args![destination, old.wrapping_add(index * 8)],
+                )
+                .u32();
                 index += 1;
                 if index >= e.mem.u32(this + 0xc) {
                     break;
@@ -263,7 +272,7 @@ pub fn ni_t_large_array_hk_ni_tri_strips_data_set_at(
         }
     }
     let slot = e.mem.u32(this + 4).wrapping_add(index.wrapping_mul(8));
-    fn_00ca47a0(e, slot, source);
+    e.call(0x00ca_47a0, &args![slot, source]).u32();
 }
 
 // Translated from 00ca4a90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -273,7 +282,7 @@ pub fn ni_t_large_array_hk_ni_tri_strips_data_set_at(
 /// object is the distance back to the block, handed to `MemoryManager::Deallocate`
 /// (`00aa4060`). Answers `this`.
 pub fn fn_00ca4a90(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    fn_00ca4490(e, this);
+    e.call(0x00ca_4490, &args![this]);
     if flags & 1 != 0 && this != 0 {
         let distance = u32::from(e.mem.u8(this.wrapping_sub(1)));
         e.call(

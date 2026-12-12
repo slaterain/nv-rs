@@ -49,7 +49,7 @@ pub fn fn_00d47fa0(e: &mut Engine, object: Ptr) -> u32 {
 // Translated from 00d47fd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkTypeInfo::m_cleanupLoadedObjectFunction` (Xbox PDB field name) of a class record whose class the engine map does not name (address held in the static data word at 011b4e24): cdecl with one stack word, `object`. Runs [`fn_00d47fe0`] on it with the flag word 0 and answers what it answers (the object).
 pub fn fn_00d47fd0(e: &mut Engine, object: Ptr) -> Ptr {
-    fn_00d47fe0(e, object, 0)
+    e.call(0x00d4_7fe0, &args![object, 0]).ptr::<()>()
 }
 
 // Translated from 00d47fe0 (decompiled, FalloutNV.exe 1.4.0.525)

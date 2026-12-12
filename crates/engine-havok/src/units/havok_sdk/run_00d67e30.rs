@@ -234,7 +234,7 @@ pub fn fn_00d67fa0(e: &mut Engine, this: Ptr) -> u32 {
         let world = e
             .mem
             .u32(worlds.wrapping_add((index as u32).wrapping_mul(4)));
-        fn_00d67e30(e, Ptr::new(sub_object), Ptr::new(world));
+        e.call(0x00d6_7e30, &args![sub_object, world]);
         index = index.wrapping_add(1);
         container = e.mem.u32(at.wrapping_add(0x24));
     }

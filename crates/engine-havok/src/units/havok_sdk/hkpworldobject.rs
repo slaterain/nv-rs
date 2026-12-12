@@ -275,7 +275,7 @@ pub fn hkp_world_object_construct(e: &mut Engine, this: Ptr, shape: Ptr, second:
 pub fn hkp_world_object_set_tree_data(e: &mut Engine, collidable: Ptr, value: u16) {
     let offset = i32::from(e.mem.i8(collidable.addr() + 0x10));
     let object = collidable.addr().wrapping_add(offset as u32);
-    fn_00cd29f0(e, Ptr::new(object), u32::from(value));
+    e.call(0x00cd_29f0, &args![object, u32::from(value)]);
 }
 
 /// This unit's translated functions, by exe address.

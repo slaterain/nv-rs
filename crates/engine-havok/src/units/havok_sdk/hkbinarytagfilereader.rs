@@ -668,7 +668,7 @@ pub fn read_binary_value(
                 e.call(VALUE_SET_INT_64, &args![value, number]);
             }
             2 => {
-                let number = read_float(e, this);
+                let number = e.call(0x00dc_5bb0, &args![this]).f32();
                 e.mem.set_f32(slot, number);
                 let bits = x87_quiet_bits(e.mem.u32(slot));
                 e.call(VALUE_SET_FLOAT, &args![value, bits]);
