@@ -5751,19 +5751,36 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
-    // The color callback runs after the first table lookup. Dispatch through that saved
-    // table unconditionally, then fetch the current table for the second line.
-    (
-        "havok/vector_ops/hkpstiffspringdrawer.rs",
-        "e.call(draw_line, &line);",
-    ),
-    // The class lookup can replace the object’s vtable. Dispatch through the saved table,
-    // with no comparison or in-place answer for the slot.
-    (
-        "havok/sdk/class_name_dispatch.rs",
-        "e.call(target, &args![this, name, word]);",
-    ),
 ];
+
+/// Passing a slot as the entire target of Engine::call dispatches it unconditionally.
+/// A comparison or another use of the same word is still scanned separately.
+fn dispatches_slot(before: &str, after: &str) -> bool {
+    let Some(receiver) = before.trim_end().strip_suffix(".call(") else {
+        return false;
+    };
+    let receiver = receiver.trim_end();
+    let (name, start) = scan_ident_before(receiver, receiver.len());
+    name == "e"
+        && !receiver[..start].trim_end().ends_with('.')
+        && after.trim_start().starts_with(',')
+}
+
+#[test]
+fn slot_dispatch_requires_the_engine_and_the_complete_target_argument() {
+    assert!(dispatches_slot("e.call(", ", &args![])"));
+    assert!(dispatches_slot("let value = e\n .call(  ", " , &words)"));
+    for (before, after) in [
+        ("other.call(", ", &words)"),
+        ("state.e.call(", ", &words)"),
+        ("e.call(other, ", ", &words)"),
+        ("e.call(", " == TARGET, &words)"),
+        ("e.call(", ".wrapping_add(4), &words)"),
+        ("if ", " != TARGET {"),
+    ] {
+        assert!(!dispatches_slot(before, after));
+    }
+}
 
 /// The scan of the typed sources for [`bodies_answered_in_place`].
 struct SlotScan<'a> {
@@ -6051,6 +6068,9 @@ impl SlotScan<'_> {
             }
         }
         let before = text[..at].trim_end();
+        if dispatches_slot(before, after) {
+            return;
+        }
         if before.ends_with("==") || before.ends_with("!=") {
             let left = before[..before.len() - 2].trim_end();
             let (token, _) = scan_ident_before(left, left.len());
@@ -6186,7 +6206,7 @@ impl SlotScan<'_> {
 /// guards), `matches!`, a list's `contains`, a `let` and a function's parameter. A compared token
 /// is a literal, a constant of the file or of any typed source (imported or a path), a list's
 /// elements, a local's initializer or the arguments a parameter is given; anything it can't resolve
-/// fails the test, as does a use of a slot's word it can't follow (except the logging uses listed).
+/// fails the test, as does an unresolved use. A direct Engine::call target ends that use of the word.
 ///
 /// Tests: every address of every `ignore_calls(..)` of the `typed_*.rs` files (inline lists, list
 /// constants, path-qualified ones, locals and parameters followed to the constants they are built

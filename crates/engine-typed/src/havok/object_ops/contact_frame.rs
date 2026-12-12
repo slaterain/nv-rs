@@ -6,6 +6,24 @@ use engine_core::typed_call;
 
 // Typed from 00e2b070
 pub fn build_contact_frame(e: &mut Engine, owner: Ptr, source: Ptr, value: u32, vector: Ptr) {
+    assemble(e, owner, source, value, vector, 8, 0x00d1_d530);
+}
+
+// Typed from 00e2b510
+pub fn build_alternate_frame(e: &mut Engine, owner: Ptr, source: Ptr, value: u32, vector: Ptr) {
+    assemble(e, owner, source, value, vector, 12, 0x00d1_d490);
+}
+
+// The two callers select adjacent interfaces on each of the four local objects.
+fn assemble(
+    e: &mut Engine,
+    owner: Ptr,
+    source: Ptr,
+    value: u32,
+    vector: Ptr,
+    interface: u32,
+    callback: u32,
+) {
     if owner.is_null() {
         return;
     }
@@ -62,7 +80,7 @@ pub fn build_contact_frame(e: &mut Engine, owner: Ptr, source: Ptr, value: u32, 
                 e.mem.set_u32(object + offset, word);
             }
             e.mem.set_u8(object + 0x18, 0);
-            e.mem.set_u32(frame + 0x20 + 4 * i, object + 8);
+            e.mem.set_u32(frame + 0x20 + 4 * i, object + interface);
             e.mem.set_u32(
                 frame + 0x10 + 4 * i,
                 x87_quiet_bits(e.mem.u32(vector + 4 * i)),
@@ -85,7 +103,7 @@ pub fn build_contact_frame(e: &mut Engine, owner: Ptr, source: Ptr, value: u32, 
         for (i, word) in (0u32..).zip(words) {
             e.mem.set_u32(frame - 0x40 + i * 4, word);
         }
-        e.call(0x00d1_d530, &words);
+        e.call(callback, &words);
         let result: [u32; 4] =
             std::array::from_fn(|i| e.mem.u32(frame + 0x10 + 4 * u32::try_from(i).unwrap()));
         for i in 0..4 {

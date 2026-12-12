@@ -21791,39 +21791,55 @@ mod contact_frame {
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
-        .setup(|e, c| {
-            if c.word(0) == 0 {
-                return args![0u32, 0x1000u32, 0u32, 0x2000u32].to_vec();
-            }
-            e.map(0x0100_0000, 0x0030_0000);
-            let owner = e.mem.alloc(0x20);
-            e.mem.set_u32(owner + 0x10, 0xabc0);
-            let source = e.mem.alloc(0x100);
-            for word in 0..0x3d {
-                e.mem.set_u32(source + 4 * word, 0x1000 + word);
-            }
-            e.mem.set_u8(source + 0x20, 7);
-            e.mem.set_u8(source + 0xc4, 9);
-            e.mem.set_u32(source + 0xc0, 2);
-            e.mem.set_u32(0x011b_3838, 0x7e57);
-            let vector = e.mem.alloc(16);
-            for i in 0..4 {
-                e.mem.set_f32(vector + 4 * i, (i + 1) as f32);
-            }
-            e.register_double(0x00d1_bb50, |_, _| Ret::default());
-            e.register_double(0x00d1_d530, |e, a| {
-                let frame = a[3] - 0x340;
-                for i in 0..4 {
-                    assert_eq!(e.mem.u32(a[4] + 4 * i), frame + 0x138 + i * 0x80);
-                    e.mem.set_u32(frame + 0x68 + 0x40 * i, 0xa1 + i);
-                    e.mem.set_f32(a[5] + 4 * i, (5 + i) as f32);
-                }
-                Ret::default()
-            });
-            args![owner, source, 0x4567u32, vector].to_vec()
-        })
+        .setup(|e, c| fixture(e, c.word(0), 0x00d1_d530, 0x138))
         .run()
         .assert_same();
+    }
+    #[test]
+    fn build_alternate_frame() {
+        Diff::new(entry!(
+            0x00e2_b510,
+            object_ops::contact_frame::build_alternate_frame(Ptr, Ptr, u32, Ptr)
+        ))
+        .goes_by_address(&[0x00d1_bb50])
+        .inputs(&[engine_core::typed::diff::Input::Of(&[0, 1])])
+        .allow_nan_payloads()
+        .max_calls(2000)
+        .float_sweep(24)
+        .setup(|e, c| fixture(e, c.word(0), 0x00d1_d490, 0x13c))
+        .run()
+        .assert_same();
+    }
+    fn fixture(e: &mut Engine, enabled: u32, callback: u32, offset: u32) -> Vec<u32> {
+        if enabled == 0 {
+            return args![0u32, 0x1000u32, 0u32, 0x2000u32].to_vec();
+        }
+        e.map(0x0100_0000, 0x0030_0000);
+        let owner = e.mem.alloc(0x20);
+        e.mem.set_u32(owner + 0x10, 0xabc0);
+        let source = e.mem.alloc(0x100);
+        for word in 0..0x3d {
+            e.mem.set_u32(source + 4 * word, 0x1000 + word);
+        }
+        e.mem.set_u8(source + 0x20, 7);
+        e.mem.set_u8(source + 0xc4, 9);
+        e.mem.set_u32(source + 0xc0, 2);
+        e.mem.set_u32(0x011b_3838, 0x7e57);
+        let vector = e.mem.alloc(16);
+        for i in 0..4 {
+            e.mem.set_f32(vector + 4 * i, (i + 1) as f32);
+        }
+        e.register_double(0x00d1_bb50, |_, _| Ret::default());
+        e.register_double(callback, move |e, a| {
+            let frame = a[3] - 0x340;
+            for i in 0..4 {
+                assert_eq!(e.mem.u32(a[4] + 4 * i), frame + offset + i * 0x80);
+                e.mem.set_u32(frame + 0x68 + 0x40 * i, 0xa1 + i);
+                e.mem.set_f32(a[5] + 4 * i, (5 + i) as f32);
+            }
+            Ret::default()
+        });
+        args![owner, source, 0x4567u32, vector].to_vec()
     }
 }
 

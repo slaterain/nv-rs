@@ -9761,7 +9761,6 @@ args![this, 0x4444u32, 0x8888u32].to_vec()
             0x00d4_7970,
             sdk::hkbuiltintyperegistry::hk_type_info_registry_merge(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9879,7 +9878,6 @@ args![this, 0x8888u32].to_vec()
             0x00d4_7ad0,
             sdk::hkbuiltintyperegistry::hk_dynamic_class_name_registry_merge(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10597,7 +10595,7 @@ mod hkphingelimitsdata {
 
     #[test]
     fn hkp_hinge_limits_data_is_valid() {
-        Diff::new(entry!(0x00d5_2f50, sdk::hkphingelimitsdata::hkp_hinge_limits_data_is_valid(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_2f50, sdk::hkphingelimitsdata::hkp_hinge_limits_data_is_valid(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -16610,7 +16608,7 @@ mod hkbinarypackfilewriter {
     }
     #[test]
     fn hk_binary_packfile_writer_hk_binary_packfile_writer() {
-        Diff::new(entry!(0x00db_c670, sdk::hkbinarypackfilewriter::hk_binary_packfile_writer_hk_binary_packfile_writer(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00db_c670, sdk::hkbinarypackfilewriter::hk_binary_packfile_writer_hk_binary_packfile_writer(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
