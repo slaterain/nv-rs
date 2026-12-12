@@ -92,7 +92,10 @@ pub mod computation_ops;
 pub mod contact_event_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
+pub mod covariance_ops;
+pub mod dictionary_ops;
 pub mod dispatch_ops;
+pub mod extent_ops;
 pub mod fields;
 pub mod filter;
 pub mod forward_ops;
@@ -136,6 +139,7 @@ pub mod manifold_ops;
 pub mod maths;
 pub mod matrix_four;
 pub mod member_access;
+pub mod monitoring_ops;
 pub mod mopp;
 pub mod motion;
 pub mod movement_ops;
@@ -147,6 +151,7 @@ pub mod patching_ops;
 pub mod query_ops;
 pub mod record_ops;
 pub mod records;
+pub mod reference_frame_ops;
 pub mod reflection;
 pub mod registry;
 pub mod request_ops;
@@ -164,6 +169,7 @@ pub mod sweep_ops;
 pub mod thread_cache_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
+pub mod triangle_ops;
 pub mod type_info_103;
 pub mod type_info_104;
 pub mod type_info_105;
@@ -6522,6 +6528,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cf_d320, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_remove_contact_point_impl(Ptr, u16, Ptr)),
         entry!(0x00cf_d470, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_process_contact_impl(Ptr, Ptr, Ptr, u32, Ptr)),
         entry!(0x00cf_d9f0, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_dynamics_cp_id_mgr_get_all_used_ids(Ptr, Ptr)),
+        entry!(0x00d0_c480, monitoring_ops::hkpcontinuoussimulation::hk_ls_do_simple_collision_response(u32, u32, f32, u32)),
+        entry!(0x00d2_df90, monitoring_ops::hkpbvtreestreamagent::hkp_bv_tree_stream_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00db_f930, monitoring_ops::hkbinarytagfilewriter::writer_write_array_items(Ptr<monitoring_ops::layouts::TagfileWriter>, Ptr, i32)),
+        entry!(0x00e0_7880, monitoring_ops::hkpmoppdefaultassembler::hkp_mopp_default_assembler_find_planes(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00e0_dd30, monitoring_ops::hkmonitorstreamanalyzer::hk_monitor_stream_analyzer_get_timer_limits(u32, u32, u32, u32, u32)),
+        entry!(0x00dc_7de0, dictionary_ops::hkdataobjectdict::hk_data_array_dict_create(u32, u32, u32) -> u32),
+        entry!(0x00dc_8f20, dictionary_ops::hkdataobjectdict::clear_class_name(u32, u32, u32)),
+        entry!(0x00dc_a890, dictionary_ops::hkdataobjectdict::remove_empty_class_tree(u32, u32)),
+        entry!(0x00dc_aaf0, dictionary_ops::hkdataobjectdict::reparent_class(u32, u32, u32)),
+        entry!(0x00dc_ab50, dictionary_ops::hkdataobjectdict::object_tracker_retract_casted_object(u32, u32, u32)),
+        entry!(0x00e4_1100, reference_frame_ops::hkadefaultanimatedreferenceframe::hka_default_animated_reference_frame_get_reference_frame(Ptr, f32, Ptr)),
+        entry!(0x00e4_1220, reference_frame_ops::hkadefaultanimatedreferenceframe::hka_default_animated_reference_frame_project(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00e4_13d0, reference_frame_ops::hkadefaultanimatedreferenceframe::hka_default_animated_reference_frame_get_delta_reference_frame(Ptr, f32, f32, i32, Ptr)),
+        entry!(0x00e4_1830, reference_frame_ops::hkadefaultanimatedreferenceframe::hka_default_animated_reference_frame_hka_default_animated_reference_frame(Ptr, Ptr) -> Ptr),
+        entry!(0x00e4_1bf0, reference_frame_ops::hkadefaultanimatedreferenceframe::sample_transform_track(Ptr, f32, Ptr, u32, f32)),
+        entry!(0x00d3_e530, triangle_ops::hkpspherecapsuleagent::sphere_capsule_contact(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00de_a980, triangle_ops::hkgeometryprocessing::triangle_quality(u32, u32, u32) -> f32),
+        entry!(0x00de_ab10, triangle_ops::hkgeometryprocessing::hk_geometry_processing_check_triangles_intersection(u32, u32) -> bool),
+        entry!(0x00d5_ad90, extent_ops::hkgeometryutility::near_unit_coordinate(u32, f32) -> bool),
+        entry!(0x00d5_b0c0, extent_ops::hkgeometryutility::oriented_half_volume(u32, u32, u32, u32) -> f32),
+        entry!(0x00d5_b2a0, extent_ops::hkgeometryutility::volume_gradient(u32, u32, u32, u32, f32, u32)),
+        entry!(0x00d5_bce0, extent_ops::hkgeometryutility::four_point_circumsphere(u32, u32, u32, u32, u32, f32)),
+        entry!(0x00d5_c1a0, covariance_ops::hkgeometryutility::get_mean_and_covariance(u32, i32, u32, u32, u32, u8)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

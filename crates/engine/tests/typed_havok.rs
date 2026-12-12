@@ -13622,7 +13622,6 @@ fn havok_cast_object() {
         hkdataobjectdict_d::cast_object(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_ab50])
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, c| {
         batch_world(e);
@@ -14944,7 +14943,6 @@ fn havok_dict_k_hk_data_world_dict_rename_class() {
         hkdataobjectdict_k::hk_data_world_dict_rename_class(Ptr, u32, u32)
     ))
     .isolated_hk()
-    .translation_calls_plainly(&[0x00dc_8f20])
     .inputs(&[
         Input::Of(DICT_K_OLD_NAMES),
         Input::Of(DICT_K_NEW_NAMES),

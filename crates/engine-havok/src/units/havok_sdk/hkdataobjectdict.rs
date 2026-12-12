@@ -1314,7 +1314,7 @@ pub fn hk_data_world_dict_rename_class(
     let tracker_address = world_tracker(e, this);
     let interned = intern_name(e, tracker_address, old_name);
     let tracker_address = world_tracker(e, this);
-    fn_00dc8f20(e, tracker_address, interned, new_name);
+    e.call(0x00dc_8f20, &args![tracker_address, interned, new_name]);
 }
 
 // Translated from 00dc7390 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1807,7 +1807,10 @@ pub fn hk_data_world_dict_cast_object(
     let tracker_address = world_tracker(e, this);
     let first_word = e.mem.u32(first);
     let second_word = e.mem.u32(second);
-    object_tracker_retract_casted_object(e, tracker_address, first_word, second_word);
+    e.call(
+        0x00dc_ab50,
+        &args![tracker_address, first_word, second_word],
+    );
 }
 
 // Translated from 00dc7de0 (decompiled, FalloutNV.exe 1.4.0.525)

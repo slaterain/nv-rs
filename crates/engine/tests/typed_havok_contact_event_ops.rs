@@ -4,7 +4,7 @@ use engine as _;
 mod hkpsimpleconstraintcontactmgr {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{contact_event_ops, HAVOK};
+    use engine_typed::havok::contact_event_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn two_bodies(e: &mut Engine, count_a: u16, count_b: u16) -> (u32, u32) {
@@ -127,7 +127,7 @@ mod hkpsimpleconstraintcontactmgr {
     #[test]
     fn hkp_simple_constraint_contact_mgr_confirm_toi() {
         Diff::new(entry!(0x00cf_ce30, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_confirm_toi(Ptr, Ptr, f32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

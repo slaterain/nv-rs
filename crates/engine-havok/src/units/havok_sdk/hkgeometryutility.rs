@@ -566,7 +566,10 @@ pub fn fn_00d5b2a0(
         let w = work.addr();
         copy_vec4(e, params, w);
         copy_vec4(e, params + 0x10, w + 0x10);
-        let base = x87_quiet(fn_00d5b0c0(e, params, stride, vertices, count));
+        let base = x87_quiet(
+            e.call(0x00d5_b0c0, &args![params, stride, vertices, count])
+                .f32(),
+        );
         let mut x = X87::new();
         x.fld_f32(epsilon);
         x.fld1();
@@ -579,7 +582,10 @@ pub fn fn_00d5b2a0(
                 x.add_m(float_to_x87(e.mem.f32(slot)));
                 let bumped = x.fstp_f32();
                 e.mem.set_f32(slot, bumped);
-                let value = x87_quiet(fn_00d5b0c0(e, w, stride, vertices, count));
+                let value = x87_quiet(
+                    e.call(0x00d5_b0c0, &args![w, stride, vertices, count])
+                        .f32(),
+                );
                 x.fld_f32(value);
                 x.sub_m(float_to_x87(base));
                 x.mul_m(float_to_x87(inverse));
@@ -689,8 +695,12 @@ pub fn fn_00d5b640(
         let move_to = |e: &mut Engine, t: f32| {
             e.call(0x00d5_b440, &args![w, rows, delta, t]);
         };
-        let value_at =
-            |e: &mut Engine| -> f32 { x87_quiet(fn_00d5b0c0(e, w, stride, vertices, count)) };
+        let value_at = |e: &mut Engine| -> f32 {
+            x87_quiet(
+                e.call(0x00d5_b0c0, &args![w, stride, vertices, count])
+                    .f32(),
+            )
+        };
         let failed = |e: &Engine| x87_quiet(e.mem.f32(MINUS_ONE_FLOAT));
         let load = float_to_x87;
         let step = x87_quiet(step);
@@ -702,7 +712,10 @@ pub fn fn_00d5b640(
         let mut high;
         let mut high_value;
         let mut left = 0.0f32;
-        let start = x87_quiet(fn_00d5b0c0(e, rows, stride, vertices, count));
+        let start = x87_quiet(
+            e.call(0x00d5_b0c0, &args![rows, stride, vertices, count])
+                .f32(),
+        );
         move_to(e, step);
         let stepped = value_at(e);
         let start_above = compare_flags(load(start), load(stepped)) & 0x41 == 0;
@@ -1554,7 +1567,10 @@ pub fn get_is_box_geometry(
         store_vec4(e, local_transform + 0x30, negated);
         e.call(COPY_TRANSFORM, &args![transform, local_transform]);
         let tolerance_copy = x87_quiet(tolerance);
-        let axis_aligned = (0..3u32).all(|k| fn_00d5ad90(e, rows + 0x10 * k, tolerance_copy));
+        let axis_aligned = (0..3u32).all(|k| {
+            e.call(0x00d5_ad90, &args![rows + 0x10 * k, tolerance_copy])
+                .bool()
+        });
         if axis_aligned {
             e.call(ROTATE_VECTOR, &args![half_extents, transform, half_extents]);
             e.mem.set_f32(half_extents + 0xc, 0.0);
@@ -2235,7 +2251,10 @@ pub fn hk_geometry_utility_calc_obb(
         };
         let first_volume = volume(e, s + 0x50);
         e.mem.set_f32(s + 0x3c, first_volume);
-        get_mean_and_covariance(e, points, count, 0x10, covariance, s + 0x60, 0);
+        e.call(
+            0x00d5_c1a0,
+            &args![points, count, 0x10, covariance, s + 0x60, 0],
+        );
         e.call(
             0x00d5_ac50,
             &args![

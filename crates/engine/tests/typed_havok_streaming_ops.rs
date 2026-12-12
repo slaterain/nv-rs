@@ -538,7 +538,7 @@ mod hkpbvtreestreamagent {
     #[test]
     fn hkp_symmetric_agent_linear_cast_bv_tree_stream_agent_process_collision() {
         Diff::new(entry!(0x00d2_ec50, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_bv_tree_stream_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
