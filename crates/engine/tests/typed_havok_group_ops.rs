@@ -240,7 +240,6 @@ mod bhkentity {
             0x00c9_d590,
             group_ops::bhkentity::bhk_entity_remove(Ptr<BhkEntity>) -> u8
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5596,7 +5595,7 @@ args![this, 0u32].to_vec()
 mod hkpbroadphaseborder {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{group_ops, HAVOK};
+    use engine_typed::havok::group_ops;
 
     use std::rc::Rc;
     const REMOVE_PHANTOM_BATCH: u32 = 0x00c9_5800;
@@ -5757,7 +5756,6 @@ mod hkpbroadphaseborder {
                 Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13429,7 +13427,7 @@ args![0x5000u32, 9u32].to_vec()
 mod support_102_releases_the_held_pointer_and_clears_the_slot {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{group_ops, HAVOK};
+    use engine_typed::havok::group_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn recording_double(e: &mut Engine, address: u32, answer: u32) -> CallLog {
@@ -13447,7 +13445,7 @@ mod support_102_releases_the_held_pointer_and_clears_the_slot {
     type CallLog = Rc<RefCell<Vec<Vec<u32>>>>;
     #[test]
     fn releases_the_held_pointer_and_clears_the_slot() {
-        Diff::new(entry!(0x00df_b9d0, group_ops::support_102_releases_the_held_pointer_and_clears_the_slot::releases_the_held_pointer_and_clears_the_slot(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_b9d0, group_ops::support_102_releases_the_held_pointer_and_clears_the_slot::releases_the_held_pointer_and_clears_the_slot(Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = recording_double(e, 0x00c9_05b0, 0);

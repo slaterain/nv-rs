@@ -1760,7 +1760,6 @@ mod bhkragdollcontroller {
                 Ptr, u8
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2899,7 +2898,7 @@ mod bhkserializable {
 mod bhkrefobject {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
     const SCOPE_WORD: u32 = 0x2b4;
@@ -2924,7 +2923,6 @@ mod bhkrefobject {
             0x00c8_7c90,
             dispatch_ops::bhkrefobject::bhk_ref_object_link(Ptr, u8)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2954,7 +2952,6 @@ mod bhkrefobject {
             0x00c8_7d20,
             dispatch_ops::bhkrefobject::bhk_ref_object_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3121,7 +3118,6 @@ mod weaponobject {
             0x00c8_86c0,
             dispatch_ops::weaponobject::weapon_object_kill(u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3146,7 +3142,6 @@ mod weaponobject {
             0x00c8_8810,
             dispatch_ops::weaponobject::weapon_object_update_chain(u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9992,7 +9987,7 @@ mod hkfreelistmemorysystem {
 mod hkvisualdebugger {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::collections::VecDeque;
@@ -10192,7 +10187,6 @@ mod hkvisualdebugger {
             0x00cd_0e60,
             dispatch_ops::hkvisualdebugger::hk_visual_debugger_delete_client(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12074,7 +12068,7 @@ mod hkpsimpleshapephantom {
 mod hkpconstraintinstance {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -12128,7 +12122,7 @@ mod hkpconstraintinstance {
     #[test]
     fn detaching_clears_the_slots_that_hold_the_fixed_body() {
         Diff::new(entry!(0x00cf_3040, dispatch_ops::hkpconstraintinstance::detaching_clears_the_slots_that_hold_the_fixed_body(Ptr, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -12160,7 +12154,7 @@ mod hkpconstraintinstance {
     #[test]
     fn attaching_fills_a_missing_entity_with_the_fixed_body_of_the_other_world() {
         Diff::new(entry!(0x00cf_3e60, dispatch_ops::hkpconstraintinstance::attaching_fills_a_missing_entity_with_the_fixed_body_of_the_other_world(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -13789,7 +13783,7 @@ mod hkpcollisiondispatcher {
 mod support_91_a_row_and_a_column_are_replaced {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -13798,7 +13792,7 @@ mod support_91_a_row_and_a_column_are_replaced {
     #[test]
     fn a_row_and_a_column_are_replaced() {
         Diff::new(entry!(0x00cf_b240, dispatch_ops::support_91_a_row_and_a_column_are_replaced::a_row_and_a_column_are_replaced(Ptr, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17393,7 +17387,7 @@ mod support_92_sets_count_vtables_and_link {
 mod hkpkeyframedrigidmotion {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -17403,7 +17397,6 @@ mod hkpkeyframedrigidmotion {
             0x00d1_dff0,
             dispatch_ops::hkpkeyframedrigidmotion::hkp_keyframed_rigid_motion_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18797,7 +18790,6 @@ mod hkplistagent {
             0x00d3_6940,
             dispatch_ops::hkplistagent::hkp_list_agent_get_closest_points(Ptr, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18816,7 +18808,6 @@ mod hkplistagent {
             0x00d3_6b00,
             dispatch_ops::hkplistagent::hkp_list_agent_get_penetrations(Ptr, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -21861,7 +21852,7 @@ mod hkpballsocketchaindata {
 mod hkpmoppbvtreeshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -21878,7 +21869,7 @@ mod hkpmoppbvtreeshape {
     #[test]
     fn the_destructor_releases_the_child_only_when_there_is_one() {
         Diff::new(entry!(0x00d5_43e0, dispatch_ops::hkpmoppbvtreeshape::the_destructor_releases_the_child_only_when_there_is_one(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -30333,7 +30324,7 @@ mod hkdataobjectdict {
 mod support_98_the_constructors_and_the_destructor_keep_the_reader_referenced {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -30354,7 +30345,7 @@ mod support_98_the_constructors_and_the_destructor_keep_the_reader_referenced {
     #[test]
     fn the_constructors_and_the_destructor_keep_the_reader_referenced() {
         Diff::new(entry!(0x00dc_c160, dispatch_ops::support_98_the_constructors_and_the_destructor_keep_the_reader_referenced::the_constructors_and_the_destructor_keep_the_reader_referenced(u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -32176,7 +32167,7 @@ mod hklargeblockallocator {
 mod support_99_the_archive_destructor_releases_its_reader {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -32244,7 +32235,7 @@ mod support_99_the_archive_destructor_releases_its_reader {
     #[test]
     fn the_archive_destructor_releases_its_reader() {
         Diff::new(entry!(0x00dd_91f0, dispatch_ops::support_99_the_archive_destructor_releases_its_reader::the_archive_destructor_releases_its_reader(u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -33537,7 +33528,7 @@ mod hkgeometryprocessing {
 mod hkppointtopathconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
     fn data_object(e: &mut Engine) -> u32 {
         e.mem.alloc(0xb0)
@@ -33549,7 +33540,6 @@ mod hkppointtopathconstraintdata {
             0x00de_e7d0,
             dispatch_ops::hkppointtopathconstraintdata::point_to_path_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -41986,7 +41976,7 @@ mod hkxnode {
 mod support_113_sift_down_moves_the_larger_child_up {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
@@ -42017,7 +42007,7 @@ mod support_113_sift_down_moves_the_larger_child_up {
     #[test]
     fn sift_down_moves_the_larger_child_up() {
         Diff::new(entry!(0x00e3_eec0, dispatch_ops::support_113_sift_down_moves_the_larger_child_up::sift_down_moves_the_larger_child_up(u32, i32, i32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

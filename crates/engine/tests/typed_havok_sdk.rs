@@ -2354,7 +2354,7 @@ args![this, direction].to_vec()
 
     #[test]
     fn hkp_convex_transform_shape_base_ctor() {
-        Diff::new(entry!(0x00c9_e340, sdk::hkpconvexshape::hkp_convex_transform_shape_base_ctor(Ptr, u32, f32, Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c9_e340, sdk::hkpconvexshape::hkp_convex_transform_shape_base_ctor(Ptr, u32, f32, Ptr, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let this = e.mem.alloc(0x40);
@@ -9495,7 +9495,6 @@ mod hkrefvariant {
             0x00d4_7770,
             sdk::hkrefvariant::hk_ref_variant_set(Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10788,7 +10787,7 @@ args![this, 0x77u32, 0u32].to_vec()
 
     #[test]
     fn the_base_constructor_copies_the_code_header() {
-        Diff::new(entry!(0x00d5_4490, sdk::hkpmoppbvtreeshape::the_base_constructor_copies_the_code_header(Ptr, u32, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_4490, sdk::hkpmoppbvtreeshape::the_base_constructor_copies_the_code_header(Ptr, u32, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: Log = Rc::default();
@@ -12779,7 +12778,6 @@ args![this, 0x7000u32].to_vec()
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -17275,7 +17273,7 @@ mod support_98_the_constructors_and_the_destructor_keep_the_reader_referenced {
     const READER_FACTORY: u32 = 0x0126_8364;
     #[test]
     fn the_constructors_and_the_destructor_keep_the_reader_referenced() {
-        Diff::new(entry!(0x00dc_c130, sdk::support_98_the_constructors_and_the_destructor_keep_the_reader_referenced::the_constructors_and_the_destructor_keep_the_reader_referenced(u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dc_c130, sdk::support_98_the_constructors_and_the_destructor_keep_the_reader_referenced::the_constructors_and_the_destructor_keep_the_reader_referenced(u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let calls: Rc<RefCell<Vec<(u32, u32)>>> = Rc::default();
@@ -18840,7 +18838,7 @@ mod support_99_the_archive_over_a_reader_references_it {
     }
     #[test]
     fn the_archive_over_a_reader_references_it() {
-        Diff::new(entry!(0x00dd_9130, sdk::support_99_the_archive_over_a_reader_references_it::the_archive_over_a_reader_references_it(u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_9130, sdk::support_99_the_archive_over_a_reader_references_it::the_archive_over_a_reader_references_it(u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = logging(e, "add", ADD_REFERENCE, 0);

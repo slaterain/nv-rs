@@ -1318,7 +1318,6 @@ mod bhkmoppbvtreeshape {
             0x00cc_9f10,
             shape_actions::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_copy_members(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

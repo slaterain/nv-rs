@@ -3068,7 +3068,6 @@ mod bhkphantom {
             0x00c9_f420,
             object_ops::bhkphantom::bhk_phantom_remove(Ptr<BhkPhantom>) -> u8
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11832,7 +11831,7 @@ mod hkpsimulation {
 mod support_91_two_mirrored_entries_are_replaced_with_reference_counting {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -11841,7 +11840,7 @@ mod support_91_two_mirrored_entries_are_replaced_with_reference_counting {
     #[test]
     fn two_mirrored_entries_are_replaced_with_reference_counting() {
         Diff::new(entry!(0x00cf_b1f0, object_ops::support_91_two_mirrored_entries_are_replaced_with_reference_counting::two_mirrored_entries_are_replaced_with_reference_counting(Ptr, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -14745,12 +14744,12 @@ mod support_93_registers_the_nineteen_pairs {
 mod support_93_copies_the_pointer_and_adds_a_reference {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn copies_the_pointer_and_adds_a_reference() {
         Diff::new(entry!(0x00d4_7750, object_ops::support_93_copies_the_pointer_and_adds_a_reference::copies_the_pointer_and_adds_a_reference(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17962,7 +17961,7 @@ mod support_96_world_added_thunk_passes_this_plus_8_or_null {
 mod support_96_elements_below_two_are_released_and_replaced_by_the_last {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const RELEASE: u32 = 0x00c9_05b0;
     fn array(e: &mut Engine, elements: &[(u32, u32, u32)]) -> u32 {
         let this = e.mem.alloc(8);
@@ -17980,7 +17979,7 @@ mod support_96_elements_below_two_are_released_and_replaced_by_the_last {
     #[test]
     fn elements_below_two_are_released_and_replaced_by_the_last() {
         Diff::new(entry!(0x00d7_4a20, object_ops::support_96_elements_below_two_are_released_and_replaced_by_the_last::elements_below_two_are_released_and_replaced_by_the_last(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -20393,7 +20392,7 @@ mod hkgeometryprocessing {
 mod support_101_a_new_pointer_gains_a_reference_and_the_old_one_loses_one {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -20401,7 +20400,7 @@ mod support_101_a_new_pointer_gains_a_reference_and_the_old_one_loses_one {
     #[test]
     fn a_new_pointer_gains_a_reference_and_the_old_one_loses_one() {
         Diff::new(entry!(0x00de_e6f0, object_ops::support_101_a_new_pointer_gains_a_reference_and_the_old_one_loses_one::a_new_pointer_gains_a_reference_and_the_old_one_loses_one(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

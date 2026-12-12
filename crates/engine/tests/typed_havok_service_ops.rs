@@ -719,7 +719,6 @@ mod bhkragdollcontroller {
             0x00c7_6240,
             service_ops::bhkragdollcontroller::bhk_ragdoll_share_data_destruct(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -745,6 +744,7 @@ mod bhkragdollcontroller {
             e.mem.set_u32(this + 0x1c, block + 0x10);
             args![this].to_vec()
         })
+        .goes_by_address(&[0x00c7_5100])
         .run()
         .assert_same();
     }
@@ -6161,7 +6161,7 @@ args![system, 1u32].to_vec()
 mod hkvisualdebugger {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::collections::VecDeque;
@@ -6370,7 +6370,6 @@ mod hkvisualdebugger {
                 Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6379,6 +6378,7 @@ mod hkvisualdebugger {
             let this = debugger_with(e, &[(0, 0x51), (0x12, 0x52), (0, 0x53)]);
             args![this].to_vec()
         })
+        .goes_by_address(&[0x00cd_0e60])
         .run()
         .assert_same();
     }
@@ -10982,7 +10982,7 @@ args![this, b, 8u32, 3u32, 4u32].to_vec()
 
     #[test]
     fn hkp_symmetric_agent_linear_cast_hkp_list_agent_get_closest_points() {
-        Diff::new(entry!(0x00d3_6ce0, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_get_closest_points(Ptr, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_6ce0, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_get_closest_points(Ptr, u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -11003,12 +11003,12 @@ args![this, b, 8u32, 3u32, 4u32].to_vec()
             Ret::default()
         });
 args![0x9000u32, 1u32, 2u32, 3u32, 0x44u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d3_6940]).run().assert_same();
     }
 
     #[test]
     fn hkp_symmetric_agent_linear_cast_hkp_list_agent_get_penetrations() {
-        Diff::new(entry!(0x00d3_6d20, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_get_penetrations(Ptr, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_6d20, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_get_penetrations(Ptr, u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -11030,7 +11030,7 @@ args![0x9000u32, 1u32, 2u32, 3u32, 0x44u32].to_vec()
         });
         e.call(0x00d36ce0, &args![0x9000u32, 1u32, 2u32, 3u32, 0x44u32]);
 args![0x9000u32, 5u32, 6u32, 7u32, 0x88u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d3_6b00]).run().assert_same();
     }
 }
 
@@ -14246,7 +14246,7 @@ args![this].to_vec()
 mod hkpmousepickingviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const RELEASE_REFERENCE: u32 = 0x00c9_05b0;
@@ -14269,7 +14269,7 @@ mod hkpmousepickingviewer {
     const READ_QUAD_VECTOR: u32 = 0x00dd_ac60;
     #[test]
     fn the_inner_release_callback_releases_only_for_its_own_world() {
-        Diff::new(entry!(0x00d6_6cb0, service_ops::hkpmousepickingviewer::the_inner_release_callback_releases_only_for_its_own_world(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_6cb0, service_ops::hkpmousepickingviewer::the_inner_release_callback_releases_only_for_its_own_world(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -22205,7 +22205,7 @@ args![this, 5u32].to_vec()
 mod support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
@@ -22235,7 +22235,7 @@ mod support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts {
     type Counts = Rc<RefCell<HashMap<u32, i32>>>;
     #[test]
     fn heap_sort_orders_by_both_keys_and_keeps_the_reference_counts() {
-        Diff::new(entry!(0x00e3_eff0, service_ops::support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts::heap_sort_orders_by_both_keys_and_keeps_the_reference_counts(u32, i32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e3_eff0, service_ops::support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts::heap_sort_orders_by_both_keys_and_keeps_the_reference_counts(u32, i32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -22253,7 +22253,7 @@ mod support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts {
             ],
         );
 args![base, 6i32, 0u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e3_eec0]).run().assert_same();
     }
 }
 

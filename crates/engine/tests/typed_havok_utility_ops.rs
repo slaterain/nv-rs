@@ -6,7 +6,7 @@ type Observations<T> = std::rc::Rc<std::cell::RefCell<Vec<T>>>;
 mod hkplimitedhingeconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{utility_ops, HAVOK};
+    use engine_typed::havok::utility_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -26,7 +26,7 @@ mod hkplimitedhingeconstraintdata {
     pub(crate) type Log = crate::Observations<(u32, Vec<u32>)>;
     #[test]
     fn the_destructor_body_releases_the_motor_and_ends_as_the() {
-        Diff::new(entry!(0x00cb_8b40, utility_ops::hkplimitedhingeconstraintdata::the_destructor_body_releases_the_motor_and_ends_as_the(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_8b40, utility_ops::hkplimitedhingeconstraintdata::the_destructor_body_releases_the_motor_and_ends_as_the(Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -6202,7 +6202,7 @@ args![this, 0xffff_fffeu32].to_vec()
 
     #[test]
     fn destructor_body_installs_vtables_and_releases() {
-        Diff::new(entry!(0x00e4_6b80, utility_ops::hkpconstrainedsystemfilterclass::destructor_body_installs_vtables_and_releases(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_6b80, utility_ops::hkpconstrainedsystemfilterclass::destructor_body_installs_vtables_and_releases(Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

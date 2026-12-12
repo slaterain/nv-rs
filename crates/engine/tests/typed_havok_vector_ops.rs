@@ -6331,7 +6331,7 @@ mod hkgeometryprocessing {
 mod hkppointtopathconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     type Vec4 = [f32; 4];
     const BRIDGE_ATOM_INIT: u32 = 0x00d2_1ce0;
     fn data_object(e: &mut Engine) -> u32 {
@@ -6471,7 +6471,7 @@ mod hkppointtopathconstraintdata {
     #[test]
     fn the_body_space_setter_stores_the_path_and_the_pivots() {
         Diff::new(entry!(0x00de_ea00, vector_ops::hkppointtopathconstraintdata::the_body_space_setter_stores_the_path_and_the_pivots(Ptr, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

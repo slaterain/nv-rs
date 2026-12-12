@@ -1344,7 +1344,6 @@ args![node, arrays[0], arrays[1]].to_vec()
             0x00c7_c150,
             link_ops::bhkragdollcontroller::bhk_ragdoll_controller_disable_ragdoll_anim(Ptr, u8)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1393,6 +1392,7 @@ args![node, arrays[0], arrays[1]].to_vec()
             e.mem.set_u32(this + 0x294, 7);
             args![this, 1u32].to_vec()
         })
+        .goes_by_address(&[0x00c7_a230])
         .run()
         .assert_same();
     }
@@ -6231,7 +6231,7 @@ mod bhkmultithreadedsystem {
 mod bhkragdollconstraint {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{link_ops, HAVOK};
+    use engine_typed::havok::link_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CINFO_LOAD_BINARY: u32 = 0x00c8_a230;
@@ -6297,7 +6297,6 @@ mod bhkragdollconstraint {
             0x00cc_6b80,
             link_ops::bhkragdollconstraint::hk_ragdoll_constraint_cinfo_load_binary(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13397,11 +13396,11 @@ mod hkpboxboxagent {
 mod support_93_releases_and_replaces_the_non_zero_entries {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{link_ops, HAVOK};
+    use engine_typed::havok::link_ops;
 
     #[test]
     fn releases_and_replaces_the_non_zero_entries() {
-        Diff::new(entry!(0x00d4_09d0, link_ops::support_93_releases_and_replaces_the_non_zero_entries::releases_and_replaces_the_non_zero_entries(u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_09d0, link_ops::support_93_releases_and_replaces_the_non_zero_entries::releases_and_replaces_the_non_zero_entries(u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.register(0x00c9_05b0, |_, _| Ret::default());

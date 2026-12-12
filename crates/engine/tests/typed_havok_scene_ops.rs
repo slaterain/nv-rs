@@ -609,7 +609,6 @@ args![this, 2.5f32.to_bits()].to_vec()
                 Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5141,7 +5140,6 @@ mod hkpkeyframedrigidmotion {
                 Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5764,7 +5762,7 @@ mod hkptrisampledheightfieldbvtreeshape {
 
     #[test]
     fn construction_fills_the_header_and_references_the_collection() {
-        Diff::new(entry!(0x00d2_6b50, scene_ops::hkptrisampledheightfieldbvtreeshape::construction_fills_the_header_and_references_the_collection(Ptr<HkpTriSampledHeightFieldBvTreeShape>, Ptr, u8) -> Ptr<HkpTriSampledHeightFieldBvTreeShape>)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_6b50, scene_ops::hkptrisampledheightfieldbvtreeshape::construction_fills_the_header_and_references_the_collection(Ptr<HkpTriSampledHeightFieldBvTreeShape>, Ptr, u8) -> Ptr<HkpTriSampledHeightFieldBvTreeShape>)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -30633,8 +30631,8 @@ mod hkpmultirayshape {
 mod hkpvehiclemanager {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::scene_ops;
     use engine_typed::havok::scene_ops::layouts::HkpVehicleManager;
-    use engine_typed::havok::{scene_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
@@ -30698,7 +30696,6 @@ mod hkpvehiclemanager {
             0x00e4_26b0,
             scene_ops::hkpvehiclemanager::remove_vehicle(Ptr<HkpVehicleManager>, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

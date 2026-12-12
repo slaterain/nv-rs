@@ -5393,6 +5393,9 @@ fn havok_overrides_take_precedence_over_native_entries() {
     for address in [
         0x00c9_03a0,
         0x00c9_03b0,
+        0x00c9_0510,
+        0x00c9_05b0,
+        0x00c9_0670,
         0x00ca_f4d0,
         0x00d1_f5a0,
         0x00d1_f690,
@@ -5424,6 +5427,9 @@ const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     // NV_HAVOK_REFS installs the lock-free reference operations only when enabled.
     ("havok", 0x00c9_03a0),
     ("havok", 0x00c9_03b0),
+    ("havok", 0x00c9_0510),
+    ("havok", 0x00c9_05b0),
+    ("havok", 0x00c9_0670),
     // The IO wait fix installs the early-wake implementation by address.
     ("io_tasks", 0x00c3_dfa0),
     // The host stops the audio thread at shutdown.
