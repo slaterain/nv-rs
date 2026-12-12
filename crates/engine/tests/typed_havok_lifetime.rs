@@ -1098,9 +1098,9 @@ fn hkversionpatchmanager_deleting_destructor() {
     Diff::new(
         entry!(0x00db_a580, lifetime::hkversionpatchmanager_deleting_destructor(Ptr, u8) -> Ptr),
     )
-    .family(&HAVOK)
     .inputs(MODES)
     .setup(|e, c| lifetime_args(e, c.word(0), &[0x00db_85e0]))
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }

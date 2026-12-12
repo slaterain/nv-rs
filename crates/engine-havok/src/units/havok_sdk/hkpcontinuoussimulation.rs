@@ -1390,7 +1390,7 @@ pub fn hkp_continuous_simulation_reset_collision_information_for_entities(
             let entity = e.mem.u32(entities);
             e.call(0x00d0_c3e0, &args![this, entity]);
         } else {
-            fn_00d0c290(e, this, entities, count);
+            e.call(0x00d0_c290, &args![this, entities, count]);
         }
     }
 }
@@ -2659,7 +2659,10 @@ pub fn hk_ls_toi_activate_entities_and_check_constraints(
             }
             let slot = e.mem.u32(flags) + e.mem.u16(body + ENTITY_STORAGE_INDEX) as u32;
             e.mem.set_u8(slot, 8);
-            hk_ls_collect_agent_entries_to_process(e, body, min_priority, time, flags, collected);
+            e.call(
+                0x00d0_d2c0,
+                &args![body, min_priority, time, flags, collected],
+            );
             i += 1;
         }
         let old_start = e.mem.u32(input + 0x50);
@@ -3010,9 +3013,7 @@ pub fn hkp_continuous_simulation_collide_internal(
         let world = e.get(this, HkpContinuousSimulation::world).addr();
         let entities = e.mem.u32(island + ISLAND_ENTITY_DATA);
         let count = e.mem.i32(island + ISLAND_ENTITY_COUNT);
-        hkp_continuous_simulation_collide_entities_broad_phase_continuous(
-            e, entities, count, world, 0,
-        );
+        e.call(0x00d0_d3f0, &args![entities, count, world, 0,]);
         if e.global::<u32>(ABORT_FLAG) == 1 {
             let world = e.get(this, HkpContinuousSimulation::world).addr();
             world_unlock(e, world);
@@ -3287,15 +3288,17 @@ pub fn hk_ls_localized_solve_toi(
                     }
                     let event_time = x87_quiet(e.mem.f32(event + EVENT_TIME));
                     let min_priority = e.mem.i32(limits);
-                    hk_ls_toi_activate_entities_and_check_constraints(
-                        e,
-                        input,
-                        min_priority,
-                        event_time,
-                        manager_bodies,
-                        flags,
-                        new_bodies,
-                        constraints,
+                    e.call(
+                        0x00d0_e4b0,
+                        &args![
+                            input,
+                            min_priority,
+                            event_time,
+                            manager_bodies,
+                            flags,
+                            new_bodies,
+                            constraints,
+                        ],
                     );
                     e.mem.set_u8(flag_byte, 0);
                     let fits = 'fits: {
@@ -3422,9 +3425,7 @@ pub fn hk_ls_localized_solve_toi(
                     if e.vcall(manager, 0x14, &args![]).u32() == 2 {
                         let event_time = x87_quiet(e.mem.f32(event + EVENT_TIME));
                         let island = e.mem.u32(island_slot);
-                        hk_ls_backstep_and_freeze_entire_island(
-                            e, event_time, island, flags, bodies,
-                        );
+                        e.call(0x00d0_cde0, &args![event_time, island, flags, bodies,]);
                         invalidate_bodies_and_clear(e, bodies, input);
                         release_array(e, constraints, 4);
                         release_array(e, new_bodies, 4);
@@ -3486,7 +3487,7 @@ pub fn hk_ls_localized_solve_toi(
             if e.vcall(manager, 0x10, &args![critical]).u32() == 2 {
                 let event_time = x87_quiet(e.mem.f32(event + EVENT_TIME));
                 let island = e.mem.u32(island_slot);
-                hk_ls_backstep_and_freeze_entire_island(e, event_time, island, flags, bodies);
+                e.call(0x00d0_cde0, &args![event_time, island, flags, bodies]);
                 invalidate_bodies_and_clear(e, bodies, input);
                 release_array(e, critical, 12);
                 release_array(e, constraints, 4);
@@ -3511,12 +3512,12 @@ pub fn hk_ls_localized_solve_toi(
         // The event's bodies go into an empty result array.
         if e.mem.u32(bodies + 4) == 0 {
             let allocator = heap_allocator(e);
-            fn_00d10710(e, bodies, allocator, 0, first_slot);
+            e.call(0x00d1_0710, &args![bodies, allocator, 0, first_slot]);
             let first = e.mem.u32(e.mem.u32(bodies));
             set_body_state(e, flags, first, 0x10);
             if e.mem.u32(second_slot) != 0 {
                 let allocator = heap_allocator(e);
-                fn_00d10710(e, bodies, allocator, 1, second_slot);
+                e.call(0x00d1_0710, &args![bodies, allocator, 1, second_slot]);
                 let second = e.mem.u32(e.mem.u32(bodies) + 4);
                 set_body_state(e, flags, second, 0x10);
             }
@@ -3671,13 +3672,14 @@ pub fn hkp_continuous_simulation_reintegrate_and_recollide_entities(
     });
     e.vcall(this.addr(), 0x20, &args![entities, count, world, 1u32]);
     if mode & 2 != 0 {
-        hkp_continuous_simulation_collide_entities_broad_phase_continuous(
-            e, entities, count, world, 0,
-        );
+        e.call(0x00d0_d3f0, &args![entities, count, world, 0,]);
     }
     if mode & 4 != 0 {
         let input = e.mem.u32(world + WORLD_COLLISION_INPUT);
-        fn_00d0f2e0(e, this.addr(), entities, count as u32, input);
+        e.call(
+            0x00d0_f2e0,
+            &args![this.addr(), entities, count as u32, input],
+        );
     } else if reintegrate {
         e.vcall(this.addr(), 0x20, &args![entities, count, world, 2u32]);
     }
@@ -3815,17 +3817,21 @@ pub fn hkp_continuous_simulation_simulate_toi(
         e.mem.set_u32(b + 0xc, table);
         e.call(MEM_SET, &args![table, 0u32, island_count]);
         e.mem.set_u32(table_slot, table);
-        let solved = hk_ls_localized_solve_toi(
-            e,
-            limits,
-            solver,
-            event,
-            manager,
-            world,
-            solve_bodies,
-            table_slot,
-            x87_quiet(second_value),
-        );
+        let solved = e
+            .call(
+                0x00d0_f300,
+                &args![
+                    limits,
+                    solver,
+                    event,
+                    manager,
+                    world,
+                    solve_bodies,
+                    table_slot,
+                    x87_quiet(second_value),
+                ],
+            )
+            .u32();
         e.call(SHUTDOWN_SOLVER, &args![solver]);
         notify_event_island(e, event);
         if solved == 0 {
@@ -3880,9 +3886,7 @@ pub fn hkp_continuous_simulation_simulate_toi(
             let input = e.mem.u32(world + WORLD_COLLISION_INPUT);
             let data = e.mem.u32(solve_bodies);
             if size != 0 {
-                hkp_continuous_simulation_collide_entities_broad_phase_continuous(
-                    e, data, size, world, 0,
-                );
+                e.call(0x00d0_d3f0, &args![data, size, world, 0,]);
                 if e.global::<u32>(ABORT_FLAG) != 1 {
                     e.vcall(
                         this_address,
@@ -3956,7 +3960,7 @@ pub fn hkp_continuous_simulation_scalar_deleting_destructor(
     this: Ptr<HkpContinuousSimulation>,
     flags: u32,
 ) -> Ptr<HkpContinuousSimulation> {
-    hkp_continuous_simulation_destroy(e, this);
+    e.call(0x00d0_d0d0, &args![this]);
     if flags & 1 != 0 {
         let allocator = heap_allocator(e);
         let size = e.mem.u16(this.addr() + 4) as u32;

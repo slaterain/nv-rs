@@ -710,7 +710,8 @@ pub fn fn_00d1d4a0(e: &mut Engine, tree: Ptr, query: Ptr, array: Ptr) -> u32 {
     if tree.addr() == 0 {
         return 0;
     }
-    fn_00d1c560(e, tree, query, Ptr::new(0), array, Ptr::new(0), 0)
+    e.call(0x00d1_c560, &args![tree, query, 0, array, 0, 0])
+        .u32()
 }
 
 // Translated from 00d1d4d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -720,7 +721,8 @@ pub fn fn_00d1d4d0(e: &mut Engine, tree: Ptr, query: Ptr, cursor: Ptr, max_count
     if tree.addr() == 0 {
         return 0;
     }
-    fn_00d1c560(e, tree, query, Ptr::new(0), Ptr::new(0), cursor, max_count)
+    e.call(0x00d1_c560, &args![tree, query, 0, 0, cursor, max_count])
+        .u32()
 }
 
 // Translated from 00d1d500 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -730,7 +732,8 @@ pub fn fn_00d1d500(e: &mut Engine, tree: Ptr, query: Ptr, collector: Ptr) -> u32
     if tree.addr() == 0 {
         return 0;
     }
-    fn_00d1c560(e, tree, query, collector, Ptr::new(0), Ptr::new(0), 0)
+    e.call(0x00d1_c560, &args![tree, query, collector, 0, 0, 0])
+        .u32()
 }
 
 // Translated from 00d1d540 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -740,7 +743,8 @@ pub fn fn_00d1d540(e: &mut Engine, tree: Ptr, query: Ptr, cursor: Ptr, max_count
     if tree.addr() == 0 {
         return 0;
     }
-    fn_00d1ce50(e, tree, query, Ptr::new(0), Ptr::new(0), cursor, max_count)
+    e.call(0x00d1_ce50, &args![tree, query, 0, 0, cursor, max_count])
+        .u32()
 }
 
 // Translated from 00d1d570 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -755,15 +759,8 @@ pub fn hk_aabb_tree_query_utils_query_aabb_uint(
     if tree.addr() == 0 {
         return 0;
     }
-    hk_aabb_tree_query_utils_query_aabb_internal_uint(
-        e,
-        tree,
-        query,
-        collector,
-        Ptr::new(0),
-        Ptr::new(0),
-        0,
-    )
+    e.call(0x00d1_d240, &args![tree, query, collector, 0, 0, 0,])
+        .u32()
 }
 
 /// The work stack of the tree-collision queries: a local array of 8-byte pairs with room for

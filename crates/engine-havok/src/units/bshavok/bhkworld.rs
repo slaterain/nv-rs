@@ -2194,7 +2194,7 @@ pub fn fn_00c68e90(e: &mut Engine, object: Ptr, request: Ptr) {
     let kind = e.mem.u32(request.addr() + 8);
     let callback = e.mem.u32(kind.wrapping_mul(4).wrapping_add(0x011a_fe88));
     if callback != 0 {
-        fn_00c68900(e, object, request, callback);
+        e.call(0x00c6_8900, &args![object, request, callback]);
     }
 }
 
@@ -2722,7 +2722,7 @@ fn send_object_request(
         e.mem.set_u32(base + 0x10, word_10);
         let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + kind * 4);
         if callback != 0 {
-            fn_00c68900(e, object, request, callback);
+            e.call(0x00c6_8900, &args![object, request, callback]);
         }
         e.mem.u32(base + 0xc)
     }))
@@ -2733,7 +2733,7 @@ fn send_object_request(
 /// (`fn_00c67850`).
 fn flush_pending_batches(e: &mut Engine, this: Ptr<BhkWorld>) {
     e.call(0x00c6_76e0, &args![this]);
-    fn_00c6aac0(e, this);
+    e.call(0x00c6_aac0, &args![this]);
     fn_00c67850(e, this);
 }
 
@@ -2938,7 +2938,7 @@ pub fn bhk_world_add_objects_and_move_controller(
             e.mem.set_u8(base + 4, 1);
             if e.global::<u8>(GLOBAL_ADD_PRELUDE_FLAG) != 0 {
                 e.mem.set_u32(base + 8, 0xa);
-                fn_00c68e90(e, other, request);
+                e.call(0x00c6_8e90, &args![other, request]);
             }
             e.mem.set_u32(base + 8, 0);
             e.mem.set_u32(base + 0xc, found);
@@ -2947,7 +2947,7 @@ pub fn bhk_world_add_objects_and_move_controller(
             e.mem.set_u32(base + 0x18, 1);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE);
             if callback != 0 {
-                fn_00c68900(e, other, request, callback);
+                e.call(0x00c6_8900, &args![other, request, callback]);
             }
         });
     }

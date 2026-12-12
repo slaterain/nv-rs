@@ -162,7 +162,7 @@ pub fn fn_00d9be20(e: &mut Engine, this: Ptr) {
 /// leaf count (+0x18).
 pub fn hk_aabb_tree_aabb_uint_clear(e: &mut Engine, this: Ptr) {
     let me = this.addr();
-    fn_00d9be20(e, Ptr::new(me + 0x1c));
+    e.call(0x00d9_be20, &args![Ptr::<()>::new(me + 0x1c)]);
     e.mem.set_u32(me + 0x10, 0);
     e.mem.set_u32(me + 0x14, NONE_WIDE);
     e.mem.set_u32(me + 0x18, 0);
@@ -173,7 +173,7 @@ pub fn hk_aabb_tree_aabb_uint_clear(e: &mut Engine, this: Ptr) {
 /// root index at +0x14 is the word `0x7fff`.
 pub fn fn_00d9bed0(e: &mut Engine, this: Ptr) {
     let me = this.addr();
-    fn_00d9be20(e, Ptr::new(me + 0x1c));
+    e.call(0x00d9_be20, &args![Ptr::<()>::new(me + 0x1c)]);
     e.mem.set_u32(me + 0x10, 0);
     e.mem.set_u16(me + 0x14, NONE_NARROW);
     e.mem.set_u32(me + 0x18, 0);

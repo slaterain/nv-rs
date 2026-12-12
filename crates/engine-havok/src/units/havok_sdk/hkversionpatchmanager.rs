@@ -247,7 +247,7 @@ pub fn hk_version_patch_manager_uid_from_class_version_get(
     version: u32,
 ) -> u64 {
     let base = this.addr();
-    let interned = fn_00db7d00(e, this, name);
+    let interned = e.call(0x00db_7d00, &args![this, name]).u32();
     let size = e.mem.u32(base + 0x14);
     let index = e
         .call(STRING_MAP_GET_OR_INSERT, &args![this, interned, size])
@@ -263,7 +263,7 @@ pub fn hk_version_patch_manager_uid_from_class_version_get(
 /// answers the uid of `(name, version)` (`00db7d60`, a tail jump).
 pub fn hk_version_patch_manager_get_uid(e: &mut Engine, this: Ptr, name: u32, version: u32) -> u64 {
     let cache = e.mem.u32(this.addr() + 8);
-    hk_version_patch_manager_uid_from_class_version_get(e, Ptr::new(cache), name, version)
+    e.call(0x00db_7d60, &args![cache, name, version]).u64()
 }
 
 // Translated from 00db7de0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -303,12 +303,9 @@ pub fn hk_version_patch_manager_find_last_patch_index_for_uid(
         }
         let new_name = e.mem.u32(patch + 4);
         let cache = e.mem.u32(base + 8);
-        let next = hk_version_patch_manager_uid_from_class_version_get(
-            e,
-            Ptr::new(cache),
-            new_name,
-            new_version,
-        );
+        let next = e
+            .call(0x00db_7d60, &args![cache, new_name, new_version,])
+            .u64();
         index = e
             .call(
                 U64_MAP_GET_WITH_DEFAULT,
@@ -388,7 +385,7 @@ pub fn hk_version_patch_manager_destructor(e: &mut Engine, this: Ptr) {
     let cache = e.mem.u32(base + 8);
     e.mem.set_u32(base, 0x010d_6138);
     if cache != 0 {
-        hk_version_patch_manager_uid_from_class_version_destructor(e, Ptr::new(cache));
+        e.call(0x00db_7f50, &args![cache]);
         let allocator = router_allocator(e);
         e.vcall(allocator, 8, &args![cache, 0x2cu32]);
     }
@@ -490,14 +487,17 @@ pub fn fn_00dba270(
 /// Unnamed in the engine map (`thiscall`, `RET 0x10`: `allocator`, `index`, `source`, `count`):
 /// the splice (`00dba270`) with nothing deleted: `hkArray::insertAt` of `count` records.
 pub fn fn_00dba320(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    fn_00dba270(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00db_a270,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 // Translated from 00dba340 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`thiscall`, `RET 0xc`: `allocator`, `index`, `source`): inserts one
 /// record at `index` (`00dba320` with a count of 1).
 pub fn fn_00dba340(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32) {
-    fn_00dba320(e, this, allocator, index, source, 1);
+    e.call(0x00db_a320, &args![this, allocator, index, source, 1]);
 }
 
 // Translated from 00dbe710 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -540,7 +540,7 @@ pub fn hk_serialize_multi_map_u64_insert(e: &mut Engine, this: Ptr, key: u64, va
     let head = e
         .call(U64_MAP_GET_WITH_DEFAULT, &args![base + 0xc, key, u64::MAX])
         .u32();
-    let index = hk_serialize_multi_map_u64_get_free_index(e, this);
+    let index = e.call(0x00db_e710, &args![this]).i32();
     let entry = e.mem.u32(base).wrapping_add((index as u32).wrapping_mul(8));
     let item = e.mem.u32(value.addr());
     e.mem.set_u32(entry, item);
@@ -564,7 +564,7 @@ pub fn hk_serialize_multi_map_char_ptr_insert(e: &mut Engine, this: Ptr, key: u3
             &args![base + 0xc, key, 0xffff_ffffu32],
         )
         .u32();
-    let index = hk_serialize_multi_map_u64_get_free_index(e, this);
+    let index = e.call(0x00db_e710, &args![this]).i32();
     let entry = e.mem.u32(base).wrapping_add((index as u32).wrapping_mul(8));
     let item = e.mem.u32(value.addr());
     e.mem.set_u32(entry, item);
@@ -614,7 +614,7 @@ pub fn fn_00dba4d0(e: &mut Engine, this: Ptr, item: Ptr) {
         loop {
             if key < e.mem.i32(entry + 8) {
                 let allocator = router_allocator(e);
-                fn_00dba340(e, this, allocator, index, item.addr());
+                e.call(0x00db_a340, &args![this, allocator, index, item.addr()]);
                 return;
             }
             index += 1;
@@ -760,7 +760,7 @@ pub fn fn_00db94b0(
     new_classes: Ptr,
     states: Ptr,
 ) {
-    let uid = hk_version_patch_manager_get_uid(e, manager, name, version);
+    let uid = e.call(0x00db_7dd0, &args![manager, name, version]).u64();
     let class = e.vcall(world.addr(), 0x24, &args![name]).u32();
     let mut index = -1;
     if class == 0 || e.vcall(class, 0xc, &args![]).u32() != version {
@@ -784,8 +784,8 @@ pub fn fn_00db94b0(
             e.mem.set_u32(record.addr(), uid as u32);
             e.mem.set_u32(record.addr() + 4, (uid >> 32) as u32);
             e.mem.set_i32(record.addr() + 8, index);
-            if !fn_00dba230(e, collected, record) {
-                fn_00dba4d0(e, collected, record);
+            if !e.call(0x00db_a230, &args![collected, record]).bool() {
+                e.call(0x00db_a4d0, &args![collected, record]);
             }
         });
     }
@@ -1002,7 +1002,7 @@ pub fn hk_version_patch_manager_apply_patches(
     }
     e.call(ADD_REFERENCE, &args![registry]);
     if e.mem.u32(base + 0x1c) & 0x7fff_ffff == 0 && e.mem.u32(base + 0x10) != 0 {
-        let result = hk_version_patch_manager_recompute_patch_dependencies(e, this);
+        let result = e.call(0x00db_8670, &args![this]).u32();
         if result == 1 {
             return 1;
         }
@@ -1011,10 +1011,11 @@ pub fn hk_version_patch_manager_apply_patches(
         e.mem.set_u32(patches.addr(), 0);
         e.mem.set_u32(patches.addr() + 4, 0);
         e.mem.set_u32(patches.addr() + 8, 0x8000_0000);
-        let mut result =
-            hk_version_patch_manager_prepare_patches(e, this, world, Ptr::new(registry), patches);
+        let mut result = e
+            .call(0x00db_95c0, &args![this, world, registry, patches])
+            .u32();
         if result == 0 {
-            result = apply_patches_finally(e, world, patches);
+            result = e.call(0x00db_8000, &args![world, patches]).u32();
         }
         e.call(REMOVE_REFERENCE, &args![registry]);
         clear_array(e, patches.addr(), 4);
@@ -1030,17 +1031,18 @@ pub fn hk_version_patch_manager_apply_patches(
 pub fn hk_version_patch_manager_apply_patches_debug(e: &mut Engine, this: Ptr, world: Ptr) -> u32 {
     let base = this.addr();
     if e.mem.u32(base + 0x1c) & 0x7fff_ffff == 0 && e.mem.u32(base + 0x10) != 0 {
-        let result = hk_version_patch_manager_recompute_patch_dependencies(e, this);
+        let result = e.call(0x00db_8670, &args![this]).u32();
         if result == 1 {
             return 1;
         }
     }
-    apply_patches_finally(e, world, Ptr::new(base + 0xc))
+    e.call(0x00db_8000, &args![world, Ptr::<()>::new(base + 0xc)])
+        .u32()
 }
 
 /// `UidFromClassVersion::get` on the cache object `cache`.
 fn uid_get(e: &mut Engine, cache: u32, name: u32, version: u32) -> u64 {
-    hk_version_patch_manager_uid_from_class_version_get(e, Ptr::new(cache), name, version)
+    e.call(0x00db_7d60, &args![cache, name, version]).u64()
 }
 
 /// A map local as the exe initialises it: `(0, 0, -1)` (data, count, mask word) and its
@@ -1070,12 +1072,12 @@ fn init_multimap(e: &mut Engine, multimap: u32, reserve: u32) {
 /// map at `+0x40`.
 fn release_recompute_locals(e: &mut Engine, frame: u32, second_pass: bool) {
     if second_pass {
-        hk_serialize_multi_map_char_ptr_destructor(e, Ptr::new(frame + 0x74));
-        hk_serialize_multi_map_char_ptr_destructor(e, Ptr::new(frame + 0x90));
+        e.call(0x00db_a430, &args![Ptr::<()>::new(frame + 0x74)]);
+        e.call(0x00db_a430, &args![Ptr::<()>::new(frame + 0x90)]);
         e.call(STRING_MAP_DESTRUCT, &args![frame + 0xd8]);
     }
-    hk_serialize_multi_map_char_ptr_destructor(e, Ptr::new(frame + 0x4c));
-    hk_serialize_multi_map_u64_destructor(e, Ptr::new(frame + 0x18));
+    e.call(0x00db_a430, &args![Ptr::<()>::new(frame + 0x4c)]);
+    e.call(0x00db_a3d0, &args![Ptr::<()>::new(frame + 0x18)]);
     release_u64_map(e, frame + 0x40);
 }
 
@@ -1097,7 +1099,7 @@ fn recompute_first_pass(e: &mut Engine, manager: u32, frame: u32, cache: u32) ->
         let patch = e
             .mem
             .u32(patches.wrapping_add((index as u32).wrapping_mul(4)));
-        if fn_00db7cb0(e, Ptr::new(patch)) == 0 {
+        if e.call(0x00db_7cb0, &args![patch]).u32() == 0 {
             release_recompute_locals(e, frame, false);
             return Some(1);
         }
@@ -1132,11 +1134,9 @@ fn recompute_first_pass(e: &mut Engine, manager: u32, frame: u32, cache: u32) ->
             if new_version == 0xffff_ffff
                 || (new_name != 0 && e.call(STRING_COMPARE, &args![old_name, new_name]).i32() != 0)
             {
-                hk_serialize_multi_map_char_ptr_insert(
-                    e,
-                    Ptr::new(frame + 0x4c),
-                    old_name,
-                    Ptr::new(pass_two_index),
+                e.call(
+                    0x00dc_9ec0,
+                    &args![Ptr::<()>::new(frame + 0x4c), old_name, pass_two_index,],
                 );
             }
         }
@@ -1149,7 +1149,7 @@ fn recompute_first_pass(e: &mut Engine, manager: u32, frame: u32, cache: u32) ->
                 e.mem.u32(patch)
             };
             let uid = uid_get(e, cache, name, new_version);
-            hk_serialize_multi_map_u64_insert(e, Ptr::new(multimap), uid, Ptr::new(pass_two_index));
+            e.call(0x00db_a360, &args![multimap, uid, pass_two_index]);
         }
         index += 1;
         if index >= e.mem.i32(manager + 0x10) {
@@ -1257,17 +1257,12 @@ fn recompute_second_pass(e: &mut Engine, this: Ptr, s: u32, cache: u32) -> u32 {
                     .call(U64_MAP_GET_WITH_DEFAULT, &args![uid_map, uid, u64::MAX])
                     .i32();
                 e.mem.set_i32(own_index, found);
-                let mut link = fn_00dba210(e, Ptr::new(multimap_u64), uid);
+                let mut link = e.call(0x00db_a210, &args![multimap_u64, uid]).i32();
                 while link != -1 {
                     let value = multimap_entry(e, multimap_u64, link, 0);
                     e.mem.set_u32(value_slot, value);
                     let key = e.mem.u32(own_index);
-                    hk_serialize_multi_map_char_ptr_insert(
-                        e,
-                        Ptr::new(multimap_all),
-                        key,
-                        Ptr::new(value_slot),
-                    );
+                    e.call(0x00dc_9ec0, &args![multimap_all, key, value_slot,]);
                     link = multimap_entry(e, multimap_u64, link, 4) as i32;
                 }
             }
@@ -1288,24 +1283,17 @@ fn recompute_second_pass(e: &mut Engine, this: Ptr, s: u32, cache: u32) -> u32 {
                             )
                             .i32();
                         if depended_index != -1 {
-                            hk_serialize_multi_map_char_ptr_insert(
-                                e,
-                                Ptr::new(multimap_all),
-                                depended_index as u32,
-                                Ptr::new(own_index),
+                            e.call(
+                                0x00dc_9ec0,
+                                &args![multimap_all, depended_index as u32, own_index,],
                             );
                         }
-                        let mut link = fn_00dba210(e, Ptr::new(multimap_u64), depended);
+                        let mut link = e.call(0x00db_a210, &args![multimap_u64, depended]).i32();
                         while link != -1 {
                             let value = multimap_entry(e, multimap_u64, link, 0);
                             e.mem.set_u32(late_value_slot, value);
                             let key = e.mem.u32(own_index);
-                            hk_serialize_multi_map_char_ptr_insert(
-                                e,
-                                Ptr::new(multimap_all),
-                                key,
-                                Ptr::new(late_value_slot),
-                            );
+                            e.call(0x00dc_9ec0, &args![multimap_all, key, late_value_slot,]);
                             link = multimap_entry(e, multimap_u64, link, 4) as i32;
                         }
                     }
@@ -1320,8 +1308,7 @@ fn recompute_second_pass(e: &mut Engine, this: Ptr, s: u32, cache: u32) -> u32 {
             {
                 let first = e.call(MULTI_MAP_FIRST, &args![multimap_names, name]).i32();
                 if first != -1 {
-                    let last =
-                        hk_version_patch_manager_find_last_patch_index_for_uid(e, this, uid, 0);
+                    let last = e.call(0x00db_7de0, &args![this, uid, 0]).i32();
                     let target = if last == -1 {
                         let known = e
                             .call(
@@ -1344,12 +1331,7 @@ fn recompute_second_pass(e: &mut Engine, this: Ptr, s: u32, cache: u32) -> u32 {
                         e.mem.set_u32(late_value_slot, value);
                         if last as u32 != value {
                             let key = e.mem.u32(own_index);
-                            hk_serialize_multi_map_char_ptr_insert(
-                                e,
-                                Ptr::new(target),
-                                key,
-                                Ptr::new(late_value_slot),
-                            );
+                            e.call(0x00dc_9ec0, &args![target, key, late_value_slot,]);
                         }
                         link = multimap_entry(e, multimap_names, link, 4) as i32;
                         if link == -1 {
@@ -1381,14 +1363,11 @@ fn recompute_second_pass(e: &mut Engine, this: Ptr, s: u32, cache: u32) -> u32 {
             e.call(MAP_RESERVE, &args![visited, allocator, 0u32]);
             let value = multimap_entry(e, multimap_late, link, 0);
             e.mem.set_u32(late_value_slot, value);
-            let reached = fn_00db7e70(e, key, value, Ptr::new(multimap_all), Ptr::new(visited));
+            let reached = e
+                .call(0x00db_7e70, &args![key, value, multimap_all, visited])
+                .u32();
             if reached == 0 {
-                hk_serialize_multi_map_char_ptr_insert(
-                    e,
-                    Ptr::new(multimap_all),
-                    key,
-                    Ptr::new(late_value_slot),
-                );
+                e.call(0x00dc_9ec0, &args![multimap_all, key, late_value_slot,]);
             }
             let allocator = router_allocator(e);
             e.call(MAP_CLEAR_AND_DEALLOCATE, &args![visited, allocator]);
@@ -1459,15 +1438,12 @@ fn recompute_third_pass(e: &mut Engine, this: Ptr, s: u32) -> u32 {
     if e.mem.i32(copy + 4) > 0 {
         let mut node = 0;
         loop {
-            counter = fn_00db83c0(
-                e,
-                node,
-                Ptr::new(places),
-                Ptr::new(multimap_all),
-                counter,
-                Ptr::new(walk),
-                Ptr::new(copy),
-            );
+            counter = e
+                .call(
+                    0x00db_83c0,
+                    &args![node, places, multimap_all, counter, walk, copy,],
+                )
+                .i32();
             node += 1;
             if node >= e.mem.i32(copy + 4) {
                 break;
@@ -1668,20 +1644,18 @@ fn prepare_collected_record(
             e.mem.u32(patch)
         };
         let version = e.mem.u32(patch + 0xc);
-        fn_00db94b0(
-            e,
-            Ptr::new(collected),
-            name,
-            version,
-            world,
-            this,
-            Ptr::new(new_classes),
-            Ptr::new(states),
+        e.call(
+            0x00db_94b0,
+            &args![collected, name, version, world, this, new_classes, states,],
         );
         return None;
     }
-    let name = fn_00db7d40(e, this, uid as u32, (uid >> 32) as u32);
-    let version = fn_00db7c90(e, this, uid as u32, (uid >> 32) as u32);
+    let name = e
+        .call(0x00db_7d40, &args![this, uid as u32, (uid >> 32) as u32])
+        .u32();
+    let version = e
+        .call(0x00db_7c90, &args![this, uid as u32, (uid >> 32) as u32])
+        .u32();
     if version == 0xffff_ffff {
         return None;
     }
@@ -1927,7 +1901,7 @@ pub fn hk_version_patch_manager_prepare_patches(
                 let patch = e
                     .mem
                     .u32(patches.wrapping_add((index as u32).wrapping_mul(4)));
-                if fn_00db7cb0(e, Ptr::new(patch)) == 0 {
+                if e.call(0x00db_7cb0, &args![patch]).u32() == 0 {
                     release_prepare_locals(e, s, false);
                     return 1;
                 }
@@ -1962,15 +1936,9 @@ pub fn hk_version_patch_manager_prepare_patches(
                 let entry = data.wrapping_add((index as u32).wrapping_mul(8));
                 let name = e.mem.u32(entry);
                 let version = e.mem.u32(entry + 4);
-                fn_00db94b0(
-                    e,
-                    Ptr::new(collected),
-                    name,
-                    version,
-                    world,
-                    this,
-                    Ptr::new(new_classes),
-                    Ptr::new(states),
+                e.call(
+                    0x00db_94b0,
+                    &args![collected, name, version, world, this, new_classes, states,],
                 );
                 index += 1;
                 if index >= e.mem.i32(pairs + 4) {

@@ -39584,7 +39584,7 @@ mod hkgpmesh {
     #[test]
     fn queries_the_tree_with_a_shape() {
         Diff::new(entry!(0x00e1_20e0, dispatch_ops::hkgpmesh::queries_the_tree_with_a_shape(Ptr, Ptr, f32, u8) -> u8))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

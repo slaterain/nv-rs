@@ -4414,7 +4414,6 @@ args![mesh, points, points + 0x10, points + 0x20].to_vec()
     #[test]
     fn hkgp_mesh_constructor() {
         Diff::new(entry!(0x00e1_b750, scene_ops::hkgpmesh::hkgp_mesh_constructor(Ptr) -> Ptr))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4437,6 +4436,7 @@ args![mesh, points, points + 0x10, points + 0x20].to_vec()
                 e.mem.set_u8(mesh + 0x100, 1);
                 args![mesh].to_vec()
             })
+            .goes_by_address(&[0x00e1_57f0])
             .run()
             .assert_same();
     }

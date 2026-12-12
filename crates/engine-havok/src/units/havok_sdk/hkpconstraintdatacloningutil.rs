@@ -135,7 +135,7 @@ pub fn copy_constraint_atoms_wheel(e: &mut Engine, source: Ptr) -> Ptr {
 /// No name in the engine map (the same shape as `copyConstraintAtoms`): 0xb0 bytes, the
 /// constructor `00d84bd0` of this unit, 0x94 bytes at +0x10.
 pub fn fn_00d855c0(e: &mut Engine, source: Ptr) -> Ptr {
-    copy_constraint_atoms(e, source, 0xb0, fn_00d84bd0, 0x10, 0x94)
+    copy_constraint_atoms(e, source, 0xb0, construct_at(0x00d8_4bd0), 0x10, 0x94)
 }
 
 // Translated from 00d85610 (decompiled, FalloutNV.exe 1.4.0.525)

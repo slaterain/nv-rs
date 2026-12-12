@@ -5390,7 +5390,13 @@ fn the_engine_starts_with_its_families_on() {
 #[test]
 fn havok_overrides_take_precedence_over_native_entries() {
     let family = &engine_typed::havok::HAVOK;
-    for address in [0x00c9_03a0, 0x00c9_03b0, 0x00d1_f5a0, 0x00d1_f690] {
+    for address in [
+        0x00c9_03a0,
+        0x00c9_03b0,
+        0x00ca_f4d0,
+        0x00d1_f5a0,
+        0x00d1_f690,
+    ] {
         let mut engine = Engine::new_untyped_for_test();
         engine.typed_apply_for_test(&[family], family.name);
         assert!(engine.typed_direct(family.id, address));
@@ -6599,6 +6605,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         // ITR replaces these two handle methods only while installed.
         ("bs_audio", 0x00ad_89e0),
         ("bs_audio", 0x00ad_8b60),
+        // ITR can replace the character proxy manifold update while installed.
+        ("havok", 0x00ca_f4d0),
         // ITR intercepts overlapping collidable changes on simple shape phantoms.
         ("havok", 0x00d1_f5a0),
         ("havok", 0x00d1_f690),

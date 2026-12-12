@@ -283,7 +283,7 @@ pub fn fn_00e45e60(e: &mut Engine, this: Ptr, index: i32) -> u32 {
 pub fn gravity_gun_push(e: &mut Engine, this: Ptr, transform: Ptr, body: Ptr, world: Ptr) {
     let gun = this.addr();
     if e.mem.u32(gun + 0x24) != 0 {
-        let held = fn_00e45e60(e, this, 0);
+        let held = e.call(0x00e4_5e60, &args![this, 0]).u32();
         let impulse = e.mem.f32(gun + 0x3c);
         let scaled = mul([impulse; 4], load_vec(e, transform.addr()));
         let velocity = load_vec(e, body.addr() + 0x1b0);
@@ -322,7 +322,7 @@ fn apply_impulse(e: &mut Engine, body: u32, vector: [f32; 4]) {
 /// arguments. Lets the first held body go (`fn_00e45e60`, index 0) when there is one.
 pub fn fn_00e45fb0(e: &mut Engine, this: Ptr, _a: u32, _b: u32, _c: u32) {
     if e.mem.u32(this.addr() + 0x24) != 0 {
-        fn_00e45e60(e, this, 0);
+        e.call(0x00e4_5e60, &args![this, 0]).u32();
     }
 }
 
@@ -380,7 +380,7 @@ pub fn gravity_gun_pull(e: &mut Engine, this: Ptr, transform: Ptr, body: Ptr, wo
     let product = f64::from(e.mem.f32(gun + 0x30)) * f64::from(e.mem.f32(picked + 0x1ac));
     let light = product < e.mem.f64(ONE);
     if !light && e.mem.i32(gun + 0x24) < e.mem.i32(gun + 0x2c) {
-        take_object(e, this, picked);
+        e.call(0x00e4_6000, &args![this, picked]);
         return;
     }
     let factor = -e.mem.f32(gun + 0x38);
