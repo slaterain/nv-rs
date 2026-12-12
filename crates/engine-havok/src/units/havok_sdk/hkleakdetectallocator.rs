@@ -361,7 +361,7 @@ pub fn hk_leak_detect_allocator_buf_alloc(e: &mut Engine, this: Ptr, size_cell: 
 /// `hkLeakDetectAllocator::bufFree` (Xbox PDB, virtual slot `0x10`), `RET 8`: `checkedFree` with
 /// the buffer flag 1.
 pub fn hk_leak_detect_allocator_buf_free(e: &mut Engine, this: Ptr, block: u32, size: u32) {
-    hk_leak_detect_allocator_checked_free(e, this, 1, block, size);
+    e.call(0x00d5_f150, &args![this, 1, block, size]);
 }
 
 // Translated from 00d5f2d0 (decompiled, FalloutNV.exe 1.4.0.525)

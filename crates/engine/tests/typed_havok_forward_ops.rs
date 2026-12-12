@@ -1229,7 +1229,7 @@ args![1u32, cleaned, 3u32].to_vec()
 mod hkpconvexlistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{forward_ops, HAVOK};
+    use engine_typed::havok::forward_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const GSK_COMMIT_POTENTIAL: u32 = 0x00da_cb60;
@@ -1429,7 +1429,6 @@ mod hkpconvexlistagent {
                 Ptr, Ptr, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1475,6 +1474,7 @@ mod hkpconvexlistagent {
             let (a1, a2, cast_collector) = (0x1001u32, 0x1002u32, 0x3333u32);
             args![a1, a2, input, cast_collector, start].to_vec()
         })
+        .goes_by_address(&[0x00d3_3ca0])
         .run()
         .assert_same();
     }
@@ -1487,7 +1487,6 @@ mod hkpconvexlistagent {
                 Ptr, Ptr, Ptr, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1533,6 +1532,7 @@ mod hkpconvexlistagent {
             let (a1, a2, cast_collector) = (0x1001u32, 0x1002u32, 0x3333u32);
             args![0u32, a1, a2, input, cast_collector, start].to_vec()
         })
+        .goes_by_address(&[0x00d3_3da0])
         .run()
         .assert_same();
     }

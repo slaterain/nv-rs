@@ -416,7 +416,7 @@ pub fn destructor_00d46c30(e: &mut Engine, this: Ptr) {
     if e.mem.u32(w + 0x10) == 1 {
         let track = e.mem.u32(w + 8);
         if track != 0 {
-            destructor_00d46be0(e, Ptr::new(track));
+            e.call(0x00d4_6be0, &args![track]);
             let allocator = router_allocator(e);
             e.vcall(allocator, 8, &args![track, 0x14u32]);
         }

@@ -85,6 +85,7 @@ pub mod bounds;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
+pub mod collection_ops;
 pub mod computation_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
@@ -128,6 +129,7 @@ pub mod keyframe;
 pub mod lifetime;
 pub mod link_ops;
 pub mod listener_ops;
+pub mod manifold_ops;
 pub mod maths;
 pub mod matrix_four;
 pub mod member_access;
@@ -6443,6 +6445,41 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00de_9e10, computation_ops::hkgeometryprocessing::project_onto_segment(u32, u32, u32, u32, u32) -> f32),
         entry!(0x00de_a6b0, computation_ops::hkgeometryprocessing::hk_geometry_processing_check_point_inside_triangle(u32, u32, u32, u32, f32) -> bool),
         entry!(0x00e4_7e80, computation_ops::hkplinearparametriccurve::append_point_and_accumulated_distance(Ptr<computation_ops::layouts::HkpLinearParametricCurve>, Ptr) -> u32),
+        entry!(0x00cf_1710, manifold_ops::hkswepttransformutil::hk_swept_transform_util_lerp2_ha(Ptr, f32, f32, Ptr)),
+        entry!(0x00cf_1920, manifold_ops::hkswepttransformutil::interpolate_by_fraction(Ptr, f32, Ptr)),
+        entry!(0x00d4_6be0, manifold_ops::hkarraystreamwriter::destructor(Ptr)),
+        entry!(0x00d5_f2b0, manifold_ops::hkleakdetectallocator::hk_leak_detect_allocator_buf_free(Ptr, u32, u32)),
+        entry!(0x00d6_cc80, manifold_ops::hkpbuildjacobianfromatoms::begin_angular_motor(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d6_cd70, manifold_ops::hkpbuildjacobianfromatoms::hk1d_angular_velocity_motor_begin_jacobian(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d6_d220, manifold_ops::hkpbuildjacobianfromatoms::build_linear_bilateral_input(Ptr, Ptr, u32, Ptr, u32)),
+        entry!(0x00d6_d280, manifold_ops::hkpbuildjacobianfromatoms::build_linear_limit_input(Ptr, Ptr, u32, Ptr, u32)),
+        entry!(0x00da_d640, manifold_ops::hkpgskmanifoldutil::hkgsk_manifold_cleanup(Ptr, Ptr, u32)),
+        entry!(0x00da_d6a0, manifold_ops::hkpgskmanifoldutil::vertex_against_vertex(Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00da_d720, manifold_ops::hkpgskmanifoldutil::vertex_against_edge(Ptr, Ptr, Ptr) -> u64),
+        entry!(0x00da_d860, manifold_ops::hkpgskmanifoldutil::edge_against_vertex(Ptr, Ptr, Ptr) -> u64),
+        entry!(0x00da_d990, manifold_ops::hkpgskmanifoldutil::dispatch_simplex_by_vertex_counts(Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00cb_b560, collection_ops::hkpmousespringaction::hkp_mouse_spring_action_hkp_mouse_spring_action_ov2(Ptr, Ptr, Ptr, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00d2_7f70, collection_ops::support_92_constructor_makes_every_node_a_root::constructor_makes_every_node_a_root(Ptr<collection_ops::layouts::HkUnionFind>, Ptr, i32)),
+        entry!(0x00d2_8030, collection_ops::support_92_constructor_makes_every_node_a_root::join_merges_into_the_smaller_root_and_compresses_paths(Ptr<collection_ops::layouts::HkUnionFind>, i32, i32)),
+        entry!(0x00d2_80e0, collection_ops::support_92_constructor_makes_every_node_a_root::flatten_points_every_node_at_its_root(Ptr<collection_ops::layouts::HkUnionFind>)),
+        entry!(0x00d2_8120, collection_ops::support_92_constructor_makes_every_node_a_root::numbering_groups_collects_their_sizes(Ptr<collection_ops::layouts::HkUnionFind>, Ptr)),
+        entry!(0x00d2_81b0, collection_ops::support_92_constructor_makes_every_node_a_root::moving_the_biggest_group_to_the_front_renumbers_the_nodes(Ptr<collection_ops::layouts::HkUnionFind>, Ptr) -> i32),
+        entry!(0x00d4_01d0, collection_ops::hkpboxboxagent::builds_the_agent_when_both_scaled_radii_exceed_the_tolerance(u32, u32, u32, u32) -> u32),
+        entry!(0x00d4_37a0, collection_ops::hkpshapecollectionagent::hkp_shape_collection_agent_process_collision(Ptr, Ptr, u32, u32, u32)),
+        entry!(0x00d4_3880, collection_ops::hkpshapecollectionagent::hkp_shape_collection_agent_get_closest_points(Ptr, Ptr, u32, u32, u32)),
+        entry!(0x00d4_3960, collection_ops::hkpshapecollectionagent::the_static_closest_points_walk_dispatches_through_the_table_at_0x9a8(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d4_3aa0, collection_ops::hkpshapecollectionagent::hkp_shape_collection_agent_linear_cast(Ptr, Ptr, u32, u32, u32, u32)),
+        entry!(0x00d4_3b90, collection_ops::hkpshapecollectionagent::the_filtered_keys_are_dispatched_through_the_table(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d4_3cd0, collection_ops::hkpshapecollectionagent::hkp_shape_collection_agent_get_penetrations(Ptr, Ptr, u32, u32, u32)),
+        entry!(0x00d4_3dc0, collection_ops::hkpshapecollectionagent::the_static_penetrations_walk_stops_when_the_flag_is_set(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d6_8030, collection_ops::support_95_draws_the_two_counts_and_writes_the_low_count_back::draws_the_two_counts_and_writes_the_low_count_back(Ptr, u32, i32)),
+        entry!(0x00d6_8130, collection_ops::support_95_draws_the_two_counts_and_writes_the_low_count_back::shows_every_entity_with_the_largest_axis_of_the_world(Ptr, Ptr)),
+        entry!(0x00da_7070, collection_ops::hkpsymmetricagentlinearcast::hkp_symmetric_agent_flip_collector_add_cd_point(Ptr, Ptr)),
+        entry!(0x00da_70e0, collection_ops::hkpsymmetricagentlinearcast::hkp_symmetric_agent_flip_cast_collector_add_cd_point(Ptr, Ptr)),
+        entry!(0x00dc_fc00, collection_ops::hkp1dbilateralconstraintbuildjacobian::hk_stabilized_ball_socket_constraint_build_jacobian_no_schema(u32, u32, f32, u32, u32)),
+        entry!(0x00de_15c0, collection_ops::hkdisplayaabb::hk_display_aabb_build_geometry(Ptr)),
+        entry!(0x00de_2190, collection_ops::hkdisplaybox::hk_display_box_build_geometry(Ptr)),
+        entry!(0x00e4_5460, collection_ops::hkpmountedballgun::hk_queue_hkp_rigid_body_p_set_capacity(Ptr, i32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

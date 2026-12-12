@@ -2660,11 +2660,11 @@ args![agent, entry, data].to_vec()
 mod hkppredgskagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     const CACHE_CLEANUP: u32 = 0x00da_d640;
     #[test]
     fn hkp_pred_gsk_agent3_cleanup() {
-        Diff::new(entry!(0x00d4_1860, callback_ops::hkppredgskagent3::hkp_pred_gsk_agent3_cleanup(Ptr, Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_1860, callback_ops::hkppredgskagent3::hkp_pred_gsk_agent3_cleanup(Ptr, Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let entry = e.mem.alloc(0x10);

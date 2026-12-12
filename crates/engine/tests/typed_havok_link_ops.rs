@@ -12786,7 +12786,7 @@ args![a, b, 0u32, 0x88u32].to_vec()
 mod hkpconvexlistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{link_ops, HAVOK};
+    use engine_typed::havok::link_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CAST_FORWARD: u32 = 0x00d4_3b90;
@@ -12819,7 +12819,6 @@ mod hkpconvexlistagent {
                 Ptr, Ptr, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12890,7 +12889,6 @@ mod hkpconvexlistagent {
                 u32, Ptr, Ptr, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12950,13 +12948,14 @@ mod hkpconvexlistagent {
             *hit.borrow_mut() = true;
             args![VCALL_THIS, 1u32, 2u32, input, 3u32, 4u32].to_vec()
         })
+        .goes_by_address(&[0x00d3_3ca0])
         .run()
         .assert_same();
     }
 
     #[test]
     fn forwarding_cast_builds_one_or_two_collectors_and_negates_the_vector() {
-        Diff::new(entry!(0x00d3_4810, link_ops::hkpconvexlistagent::forwarding_cast_builds_one_or_two_collectors_and_negates_the_vector(Ptr, Ptr, Ptr, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_4810, link_ops::hkpconvexlistagent::forwarding_cast_builds_one_or_two_collectors_and_negates_the_vector(Ptr, Ptr, Ptr, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

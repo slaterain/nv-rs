@@ -160,7 +160,7 @@ pub fn fn_00d280e0(e: &mut Engine, this: Ptr<HkUnionFind>) {
 /// becomes the group's number (0, 1, 2, ... in the order of the roots), every other node
 /// takes the number its root has already been given.
 pub fn fn_00d28120(e: &mut Engine, this: Ptr<HkUnionFind>, sizes: Ptr) {
-    fn_00d280e0(e, this);
+    e.call(0x00d2_80e0, &args![this]);
     let array = sizes.addr();
     let mut group = 0;
     let mut index = 0;

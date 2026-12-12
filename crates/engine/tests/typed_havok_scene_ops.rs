@@ -17125,7 +17125,6 @@ mod hkpgskfagent {
             0x00da_caf0,
             scene_ops::hkpgskfagent::hkp_gskf_agent_cleanup(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -672,7 +672,7 @@ mod hkpbvtreestreamagent {
 
     #[test]
     fn hkp_symmetric_agent_shape_collection_agent_linear_cast() {
-        Diff::new(entry!(0x00d2_f000, request_ops::hkpbvtreestreamagent::hkp_symmetric_agent_shape_collection_agent_linear_cast(Ptr, Ptr, Ptr, Ptr, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_f000, request_ops::hkpbvtreestreamagent::hkp_symmetric_agent_shape_collection_agent_linear_cast(Ptr, Ptr, Ptr, Ptr, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 let callee: u32 = SHAPE_COLLECTION_LINEAR_CAST;
 let prefix: &[u32] = &[0x7777];
 let start: u32 = 0x4444;

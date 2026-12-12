@@ -565,7 +565,7 @@ Ret::default()
     #[test]
     fn hkp_symmetric_agent_linear_cast_shape_collection_agent_get_penetrations() {
         Diff::new(entry!(0x00d2_ed90, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_get_penetrations(Ptr, Ptr, Ptr, Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -586,7 +586,7 @@ Ret::default()
     #[test]
     fn hkp_symmetric_agent_linear_cast_shape_collection_agent_get_closest_points() {
         Diff::new(entry!(0x00d2_edd0, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -607,7 +607,7 @@ Ret::default()
     #[test]
     fn hkp_symmetric_agent_linear_cast_shape_collection_agent_process_collision() {
         Diff::new(entry!(0x00d2_ee10, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
