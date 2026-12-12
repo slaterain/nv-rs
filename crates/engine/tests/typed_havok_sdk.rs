@@ -20559,7 +20559,7 @@ args![1u32].to_vec()
 
     #[test]
     fn the_closest_face_is_found_without_walking() {
-        Diff::new(entry!(0x00df_9d90, sdk::support_102_the_completion_adds_one_and_releases_the_semaphore_group_257::the_closest_face_is_found_without_walking(Ptr, Ptr, Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_9d90, sdk::support_102_the_completion_adds_one_and_releases_the_semaphore_group_257::the_closest_face_is_found_without_walking(Ptr, Ptr, Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

@@ -668,14 +668,9 @@ pub fn hkp_collection_collection_agent3_process(
             };
             let boxes = take_from_stack(e, box_buffer_size(found));
             profile_record(e, LABEL_ST_CONVERT_HITLIST);
-            fn_00d34e10(
-                e,
-                Ptr::new(agent),
-                Ptr::new(tree_source),
-                Ptr::new(tree),
-                Ptr::new(hits),
-                found,
-                Ptr::new(boxes),
+            e.call(
+                0x00d3_4e10,
+                &args![agent, tree_source, tree, hits, found, boxes,],
             );
             profile_record(e, LABEL_ST_SORT_HIT_LIST);
             sort_boxes(e, boxes, found as u32);

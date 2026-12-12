@@ -4091,7 +4091,7 @@ fn havok_closest_point() {
             0x00da_bca0,
             gsk::closest_point(Ptr, Ptr, Ptr, Ptr) -> u32
         ))
-        .hk()
+        .isolated_hk()
         .control_words(&[word])
         .inputs(&inputs(&[
             &[
@@ -4139,6 +4139,7 @@ fn havok_closest_point() {
             let point = block(e, 0x10, &[0x7777_7777; 4]);
             vec![record, cache, normal, point]
         })
+        .goes_by_address(&[0x00cd_8080, 0x00da_9790])
         .run()
         .assert_same();
     });

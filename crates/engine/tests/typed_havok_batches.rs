@@ -122,9 +122,9 @@ fn compact_world() {
 #[test]
 fn fire_action_added() {
     Diff::new(entry!(0x00d0_03c0, callbacks::fire_action_added(Ptr, u32)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| scene(e, c.word(0), 2, 0))
+        .goes_by_address(&[0x00d0_0370])
         .run()
         .assert_same();
 }
@@ -135,9 +135,9 @@ fn fire_action_removed() {
         0x00d0_0460,
         callbacks::fire_action_removed(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -145,9 +145,9 @@ fn fire_action_removed() {
 #[test]
 fn fire_entity_added() {
     Diff::new(entry!(0x00d0_0500, callbacks::fire_entity_added(Ptr, u32)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| scene(e, c.word(0), 2, 0))
+        .goes_by_address(&[0x00d0_0370])
         .run()
         .assert_same();
 }
@@ -158,9 +158,9 @@ fn fire_entity_removed() {
         0x00d0_05a0,
         callbacks::fire_entity_removed(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -171,9 +171,9 @@ fn fire_entity_set_motion_type() {
         0x00d0_06e0,
         callbacks::fire_entity_set_motion_type(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -181,9 +181,9 @@ fn fire_entity_set_motion_type() {
 #[test]
 fn fire_phantom_added() {
     Diff::new(entry!(0x00d0_0780, callbacks::fire_phantom_added(Ptr, u32)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| scene(e, c.word(0), 2, 0))
+        .goes_by_address(&[0x00d0_0370])
         .run()
         .assert_same();
 }
@@ -194,9 +194,9 @@ fn fire_phantom_removed() {
         0x00d0_0820,
         callbacks::fire_phantom_removed(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -207,9 +207,9 @@ fn fire_constraint_added() {
         0x00d0_0960,
         callbacks::fire_constraint_added(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -220,9 +220,9 @@ fn fire_constraint_removed() {
         0x00d0_0a00,
         callbacks::fire_constraint_removed(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -233,9 +233,9 @@ fn fire_island_activated() {
         0x00d0_0fe0,
         callbacks::fire_island_activated(Ptr, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370, 0x00d0_0320, 0x00c9_1120, 0x00c9_1140])
     .run()
     .assert_same();
 }
@@ -246,9 +246,9 @@ fn fire_inactive_entity_moved() {
         0x00d0_17b0,
         callbacks::fire_inactive_entity_moved(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -259,9 +259,9 @@ fn fire_entity_shape_set() {
         0x00d0_0640,
         callbacks::fire_entity_shape_set(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -272,9 +272,9 @@ fn fire_phantom_shape_set() {
         0x00d0_08c0,
         callbacks::fire_phantom_shape_set(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -285,9 +285,9 @@ fn fire_constraint_violated() {
         0x00d0_0aa0,
         callbacks::fire_constraint_violated(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -298,9 +298,9 @@ fn fire_constraint_broken() {
         0x00d0_0b40,
         callbacks::fire_constraint_broken(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -311,9 +311,9 @@ fn fire_constraint_repaired() {
         0x00d0_0bf0,
         callbacks::fire_constraint_repaired(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -324,9 +324,9 @@ fn fire_contact_point_callback() {
         0x00d0_0ca0,
         callbacks::fire_contact_point_callback(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -337,9 +337,9 @@ fn fire_contact_constraint_added_callback() {
         0x00d0_0d40,
         callbacks::fire_contact_constraint_added_callback(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -350,9 +350,9 @@ fn fire_contact_constraint_removed_callback() {
         0x00d0_0de0,
         callbacks::fire_contact_constraint_removed_callback(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -360,9 +360,9 @@ fn fire_contact_constraint_removed_callback() {
 #[test]
 fn fire_world_deleted() {
     Diff::new(entry!(0x00d0_0e80, callbacks::fire_world_deleted(Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| scene(e, c.word(0), 1, 0))
+        .goes_by_address(&[0x00d0_0370])
         .run()
         .assert_same();
 }
@@ -370,9 +370,9 @@ fn fire_world_deleted() {
 #[test]
 fn fire_world_remove_all() {
     Diff::new(entry!(0x00d0_0f30, callbacks::fire_world_remove_all(Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| scene(e, c.word(0), 1, 0))
+        .goes_by_address(&[0x00d0_0370])
         .run()
         .assert_same();
 }
@@ -383,9 +383,9 @@ fn fire_island_deactivated() {
         0x00d0_11b0,
         callbacks::fire_island_deactivated(Ptr, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370, 0x00d0_0320, 0x00c9_1120, 0x00c9_1140])
     .run()
     .assert_same();
 }
@@ -396,9 +396,9 @@ fn fire_post_simulation_callback() {
         0x00d0_1380,
         callbacks::fire_post_simulation_callback(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 1, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -409,9 +409,9 @@ fn fire_post_integrate() {
         0x00d0_1440,
         callbacks::fire_post_integrate(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -422,9 +422,9 @@ fn fire_post_collide_callback() {
         0x00d0_14f0,
         callbacks::fire_post_collide_callback(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -435,9 +435,9 @@ fn fire_island_post_integrate() {
         0x00d0_15a0,
         callbacks::fire_island_post_integrate(Ptr, u32, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 3, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -448,9 +448,9 @@ fn fire_island_post_collide_callback() {
         0x00d0_1650,
         callbacks::fire_island_post_collide_callback(Ptr, u32, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 3, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -461,9 +461,9 @@ fn fire_contact_impulse_limit_breached() {
         0x00d0_1700,
         callbacks::fire_contact_impulse_limit_breached(Ptr, u32, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 3, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -474,9 +474,9 @@ fn fire_contact_point_removed() {
         0x00d0_1900,
         callbacks::fire_contact_point_removed(Ptr, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -487,9 +487,9 @@ fn fire_contact_process() {
         0x00d0_19b0,
         callbacks::fire_contact_process(Ptr, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }
@@ -500,9 +500,9 @@ fn fire_contact_point_added() {
         0x00d0_1850,
         callbacks::fire_contact_point_added(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| scene(e, c.word(0), 2, 0))
+    .goes_by_address(&[0x00d0_0370])
     .run()
     .assert_same();
 }

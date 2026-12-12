@@ -128,6 +128,7 @@ pub mod member_access;
 pub mod mopp;
 pub mod motion;
 pub mod movement_ops;
+pub mod numeric_ops;
 pub mod object_ops;
 pub mod objects;
 pub mod patching_ops;
@@ -6275,6 +6276,47 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e1_1500, request_ops::hkgpmesh::check_problem_flag_ov2(Ptr, u32, u32)),
         entry!(0x00e1_1510, request_ops::hkgpmesh::check_problem_flag_ov3(Ptr, u32, u32)),
         entry!(0x00e1_1520, request_ops::hkgpmesh::check_problem_flag_ov4(Ptr, u32, u32)),
+        entry!(0x00cb_b1e0, numeric_ops::hkpmousespringaction::hkp_mouse_spring_action_apply_action(Ptr, Ptr)),
+        entry!(0x00cd_5400, numeric_ops::hkmatrix3::largest_element_above_the_diagonal(Ptr, Ptr, Ptr)),
+        entry!(0x00cd_7530, numeric_ops::support_90_weights::weights(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00ce_2ae0, numeric_ops::hkaskeletonmapper::hka_skeleton_mapper_check_mapping(Ptr)),
+        entry!(0x00ce_3a00, numeric_ops::hkaskeletonmapper::hka_skeleton_mapper_map_pose(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00ce_4ae0, numeric_ops::hkaskeletonmapper::assigning_to_empty_data_takes_the_skeletons_makes_room_and_copies_everything(Ptr, Ptr) -> Ptr),
+        entry!(0x00ce_baf0, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_box_volume_mass_properties(Ptr, f32, Ptr) -> u32),
+        entry!(0x00ce_bbb0, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_convex_hull_mass_properties(Ptr, f32, Ptr) -> u32),
+        entry!(0x00ce_bdf0, numeric_ops::hkpinertiatensorcomputer::rows_are_copied_and_scaled_by_the_mass_ratio(Ptr, f32, Ptr)),
+        entry!(0x00ce_be80, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_shift_inertia_to_com(Ptr, f32, Ptr)),
+        entry!(0x00ce_bf30, numeric_ops::hkpinertiatensorcomputer::the_opposite_shift_adds_the_parallel_axis_terms(Ptr, f32, Ptr)),
+        entry!(0x00ce_bfd0, numeric_ops::hkpinertiatensorcomputer::scaling_a_record_scales_its_mass_and_rows(Ptr, f32)),
+        entry!(0x00ce_c6b0, numeric_ops::hkpinertiatensorcomputer::internal_inertia_tensor_computer_compute_inertial_tensor_internal(Ptr, f32, f32, Ptr, Ptr)),
+        entry!(0x00ce_cc90, numeric_ops::hkpinertiatensorcomputer::a_record_is_given_a_new_mass_and_its_rows(Ptr, f32)),
+        entry!(0x00ce_ccf0, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_sphere_surface_mass_properties(f32, f32, f32, Ptr) -> u32),
+        entry!(0x00ce_ce50, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_box_surface_mass_properties(Ptr, f32, f32, Ptr) -> u32),
+        entry!(0x00ce_d090, numeric_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_combine_mass_properties(Ptr, Ptr) -> u32),
+        entry!(0x00ce_fb90, numeric_ops::hkpinertiatensorcomputer::the_faces_of_a_plate_share_the_mass_by_area(Ptr, f32, u8, f32, Ptr) -> u32),
+        entry!(0x00d0_a560, numeric_ops::hkpkdtreeworldmanager::build_tree_single_threaded(Ptr, Ptr, Ptr)),
+        entry!(0x00d0_a6a0, numeric_ops::hkpkdtreeworldmanager::gather_collidables_from_world(Ptr, Ptr)),
+        entry!(0x00d0_a810, numeric_ops::hkpkdtreeworldmanager::runs_a_job_on_the_queue_and_waits(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d0_ac40, numeric_ops::hkpkdtreeworldmanager::picks_the_distributed_build_only_with_both_words(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d0_ac70, numeric_ops::hkpkdtreeworldmanager::update_from_world(Ptr, Ptr, Ptr)),
+        entry!(0x00d2_6e50, numeric_ops::hkptrisampledheightfieldbvtreeshape::query_aabb(Ptr<numeric_ops::layouts::HkpTriSampledHeightFieldBvTreeShape>, Ptr, Ptr)),
+        entry!(0x00d3_4e10, numeric_ops::hkpcollectioncollectionagent3::writes_scaled_rounded_and_clamped_boxes(Ptr, Ptr, Ptr, Ptr, i32, Ptr)),
+        entry!(0x00d4_e5c0, numeric_ops::hkpwheelconstraintdata::sets_up_the_world_space_data(Ptr, u32, u32, u32, u32, u32, u32)),
+        entry!(0x00d6_3680, numeric_ops::hkpvehicleviewer::hkp_vehicle_viewer_post_simulation_callback(Ptr, u32)),
+
+
+        entry!(0x00d9_74f0, numeric_ops::support_97_the_second_bisection_compares_the_rounded_middle_with_the_step_limit::the_second_bisection_compares_the_rounded_middle_with_the_step_limit() -> f32),
+        entry!(0x00d9_86c0, numeric_ops::support_97_the_loop_walk_finds_what_the_recursive_walk_finds::the_loop_walk_finds_what_the_recursive_walk_finds(u32, u32, u32, u32, u32, u32, u32, f32, f32, f32, u32)),
+        entry!(0x00da_ad40, numeric_ops::hkpgsk::hkp_gsk_get_closest_feature(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00dc_6e50, numeric_ops::hkbinarytagfilereader::read_object_tree(u32, u32) -> u32),
+        entry!(0x00dd_d2c0, numeric_ops::support_99_run::run(u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00e2_f280, numeric_ops::hkaanimation::hka_animation_get_num_annotations(Ptr, f32, f32) -> i32),
+        entry!(0x00e2_f3e0, numeric_ops::hkaanimation::hka_animation_get_annotations(Ptr, f32, f32, Ptr, u32) -> u32),
+        entry!(0x00e3_07b0, numeric_ops::hkawaveletcompressedanimation::retrieve_from_cache(u32, u32, u32, u32) -> u32),
+        entry!(0x00e3_8140, numeric_ops::hkpvehicleinstance::clamps_the_velocities_to_the_limit(Ptr, f32, u32, u32)),
+        entry!(0x00e3_87e0, numeric_ops::hkpvehicleinstance::hkp_vehicle_instance_init(Ptr)),
+        entry!(0x00e4_40a0, numeric_ops::hkpvehicledefaultengine::calc_engine_info(Ptr<numeric_ops::layouts::HkpVehicleDefaultEngine>, u32, u32, Ptr, Ptr, Ptr)),
+        entry!(0x00e6_4f00, numeric_ops::support_115_axes_are_quantised_relative_to_the_origin_and_the_radius_is_scaled::axes_are_quantised_relative_to_the_origin_and_the_radius_is_scaled(Ptr, u32, u32, u32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

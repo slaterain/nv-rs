@@ -289,7 +289,6 @@ fn product_inverse() {
 #[test]
 fn intersect_planes() {
     Diff::new(entry!(0x00de_92d0, matrix_four::intersect_planes(Ptr, Ptr, Ptr, Ptr) -> bool))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -302,7 +301,6 @@ fn intersect_planes() {
 #[test]
 fn intersect_planes_cross() {
     Diff::new(entry!(0x00de_9410, matrix_four::intersect_planes_cross(Ptr, Ptr, Ptr, Ptr) -> bool))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -318,7 +316,6 @@ fn hkp_constraint_atom_finish() {
         0x00de_8540,
         matrix_four::hkp_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -339,7 +336,6 @@ fn hkp_constraint_atom_cleanup() {
         0x00de_8140,
         matrix_four::hkp_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -360,7 +356,6 @@ fn hkp_bridge_constraint_atom_finish() {
         0x00de_8550,
         matrix_four::hkp_bridge_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -381,7 +376,6 @@ fn hkp_bridge_constraint_atom_cleanup() {
         0x00de_8160,
         matrix_four::hkp_bridge_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -402,7 +396,6 @@ fn hkp_bridge_atoms_finish() {
         0x00de_8570,
         matrix_four::hkp_bridge_atoms_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -423,7 +416,6 @@ fn hkp_bridge_atoms_cleanup() {
         0x00de_8180,
         matrix_four::hkp_bridge_atoms_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -444,7 +436,6 @@ fn hkp_simple_contact_constraint_atom_finish() {
         0x00de_81a0,
         matrix_four::hkp_simple_contact_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -465,7 +456,6 @@ fn hkp_simple_contact_constraint_atom_cleanup() {
         0x00de_81c0,
         matrix_four::hkp_simple_contact_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -486,7 +476,6 @@ fn hkp_ball_socket_constraint_atom_finish() {
         0x00de_8590,
         matrix_four::hkp_ball_socket_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -507,7 +496,6 @@ fn hkp_ball_socket_constraint_atom_cleanup() {
         0x00de_81e0,
         matrix_four::hkp_ball_socket_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -528,7 +516,6 @@ fn hkp_stiff_spring_constraint_atom_finish() {
         0x00de_85a0,
         matrix_four::hkp_stiff_spring_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -549,7 +536,6 @@ fn hkp_stiff_spring_constraint_atom_cleanup() {
         0x00de_8200,
         matrix_four::hkp_stiff_spring_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -570,7 +556,6 @@ fn hkp_set_local_transforms_constraint_atom_finish() {
         0x00de_8730,
         matrix_four::hkp_set_local_transforms_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -591,7 +576,6 @@ fn hkp_set_local_transforms_constraint_atom_cleanup() {
         0x00de_8220,
         matrix_four::hkp_set_local_transforms_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -612,7 +596,6 @@ fn hkp_set_local_translations_constraint_atom_finish() {
         0x00de_85b0,
         matrix_four::hkp_set_local_translations_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -633,7 +616,6 @@ fn hkp_set_local_translations_constraint_atom_cleanup() {
         0x00de_8240,
         matrix_four::hkp_set_local_translations_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -654,7 +636,6 @@ fn hkp_set_local_rotations_constraint_atom_finish() {
         0x00de_85c0,
         matrix_four::hkp_set_local_rotations_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -675,7 +656,6 @@ fn hkp_set_local_rotations_constraint_atom_cleanup() {
         0x00de_8260,
         matrix_four::hkp_set_local_rotations_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -696,7 +676,6 @@ fn hkp_overwrite_pivot_constraint_atom_finish() {
         0x00de_85d0,
         matrix_four::hkp_overwrite_pivot_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -717,7 +696,6 @@ fn hkp_overwrite_pivot_constraint_atom_cleanup() {
         0x00de_8280,
         matrix_four::hkp_overwrite_pivot_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -738,7 +716,6 @@ fn hkp_lin_constraint_atom_finish() {
         0x00de_85e0,
         matrix_four::hkp_lin_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -759,7 +736,6 @@ fn hkp_lin_constraint_atom_cleanup() {
         0x00de_82a0,
         matrix_four::hkp_lin_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -780,7 +756,6 @@ fn hkp_lin_soft_constraint_atom_finish() {
         0x00de_85f0,
         matrix_four::hkp_lin_soft_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -801,7 +776,6 @@ fn hkp_lin_soft_constraint_atom_cleanup() {
         0x00de_82c0,
         matrix_four::hkp_lin_soft_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -822,7 +796,6 @@ fn hkp_lin_limit_constraint_atom_finish() {
         0x00de_8600,
         matrix_four::hkp_lin_limit_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -843,7 +816,6 @@ fn hkp_lin_limit_constraint_atom_cleanup() {
         0x00de_82e0,
         matrix_four::hkp_lin_limit_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -864,7 +836,6 @@ fn hkp2d_ang_constraint_atom_finish() {
         0x00de_8610,
         matrix_four::hkp2d_ang_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -885,7 +856,6 @@ fn hkp2d_ang_constraint_atom_cleanup() {
         0x00de_8300,
         matrix_four::hkp2d_ang_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -906,7 +876,6 @@ fn hkp_ang_constraint_atom_finish() {
         0x00de_8620,
         matrix_four::hkp_ang_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -927,7 +896,6 @@ fn hkp_ang_constraint_atom_cleanup() {
         0x00de_8320,
         matrix_four::hkp_ang_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -948,7 +916,6 @@ fn hkp_ang_limit_constraint_atom_finish() {
         0x00de_8630,
         matrix_four::hkp_ang_limit_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -969,7 +936,6 @@ fn hkp_ang_limit_constraint_atom_cleanup() {
         0x00de_8340,
         matrix_four::hkp_ang_limit_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -990,7 +956,6 @@ fn hkp_twist_limit_constraint_atom_finish() {
         0x00de_8640,
         matrix_four::hkp_twist_limit_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1011,7 +976,6 @@ fn hkp_twist_limit_constraint_atom_cleanup() {
         0x00de_8360,
         matrix_four::hkp_twist_limit_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1032,7 +996,6 @@ fn hkp_cone_limit_constraint_atom_finish() {
         0x00de_8650,
         matrix_four::hkp_cone_limit_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1053,7 +1016,6 @@ fn hkp_cone_limit_constraint_atom_cleanup() {
         0x00de_8380,
         matrix_four::hkp_cone_limit_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1074,7 +1036,6 @@ fn hkp_ang_friction_constraint_atom_finish() {
         0x00de_8660,
         matrix_four::hkp_ang_friction_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1095,7 +1056,6 @@ fn hkp_ang_friction_constraint_atom_cleanup() {
         0x00de_83a0,
         matrix_four::hkp_ang_friction_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1116,7 +1076,6 @@ fn hkp_ang_motor_constraint_atom_finish() {
         0x00de_8670,
         matrix_four::hkp_ang_motor_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1137,7 +1096,6 @@ fn hkp_ang_motor_constraint_atom_cleanup() {
         0x00de_83c0,
         matrix_four::hkp_ang_motor_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1158,7 +1116,6 @@ fn hkp_ragdoll_motor_constraint_atom_finish() {
         0x00de_8680,
         matrix_four::hkp_ragdoll_motor_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1179,7 +1136,6 @@ fn hkp_ragdoll_motor_constraint_atom_cleanup() {
         0x00de_83e0,
         matrix_four::hkp_ragdoll_motor_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1200,7 +1156,6 @@ fn hkp_lin_friction_constraint_atom_finish() {
         0x00de_8690,
         matrix_four::hkp_lin_friction_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1221,7 +1176,6 @@ fn hkp_lin_friction_constraint_atom_cleanup() {
         0x00de_8400,
         matrix_four::hkp_lin_friction_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1242,7 +1196,6 @@ fn hkp_lin_motor_constraint_atom_finish() {
         0x00de_86a0,
         matrix_four::hkp_lin_motor_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1263,7 +1216,6 @@ fn hkp_lin_motor_constraint_atom_cleanup() {
         0x00de_8420,
         matrix_four::hkp_lin_motor_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1284,7 +1236,6 @@ fn hkp_pulley_constraint_atom_finish() {
         0x00de_86b0,
         matrix_four::hkp_pulley_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1305,7 +1256,6 @@ fn hkp_pulley_constraint_atom_cleanup() {
         0x00de_8440,
         matrix_four::hkp_pulley_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1326,7 +1276,6 @@ fn hkp_modifier_constraint_atom_finish() {
         0x00de_86c0,
         matrix_four::hkp_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1347,7 +1296,6 @@ fn hkp_modifier_constraint_atom_cleanup() {
         0x00de_8460,
         matrix_four::hkp_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1368,7 +1316,6 @@ fn hkp_soft_contact_modifier_constraint_atom_finish() {
         0x00de_86d0,
         matrix_four::hkp_soft_contact_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1389,7 +1336,6 @@ fn hkp_soft_contact_modifier_constraint_atom_cleanup() {
         0x00de_8480,
         matrix_four::hkp_soft_contact_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1410,7 +1356,6 @@ fn hkp_mass_changer_modifier_constraint_atom_finish() {
         0x00de_86e0,
         matrix_four::hkp_mass_changer_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1431,7 +1376,6 @@ fn hkp_mass_changer_modifier_constraint_atom_cleanup() {
         0x00de_84a0,
         matrix_four::hkp_mass_changer_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1452,7 +1396,6 @@ fn hkp_center_of_mass_changer_modifier_constraint_atom_finish() {
         0x00de_86f0,
         matrix_four::hkp_center_of_mass_changer_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1473,7 +1416,6 @@ fn hkp_center_of_mass_changer_modifier_constraint_atom_cleanup() {
         0x00de_84c0,
         matrix_four::hkp_center_of_mass_changer_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1494,7 +1436,6 @@ fn hkp_viscous_surface_modifier_constraint_atom_finish() {
         0x00de_8700,
         matrix_four::hkp_viscous_surface_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1515,7 +1456,6 @@ fn hkp_viscous_surface_modifier_constraint_atom_cleanup() {
         0x00de_84e0,
         matrix_four::hkp_viscous_surface_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1536,7 +1476,6 @@ fn hkp_moving_surface_modifier_constraint_atom_finish() {
         0x00de_8710,
         matrix_four::hkp_moving_surface_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1557,7 +1496,6 @@ fn hkp_moving_surface_modifier_constraint_atom_cleanup() {
         0x00de_8500,
         matrix_four::hkp_moving_surface_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1578,7 +1516,6 @@ fn hkp_ignore_modifier_constraint_atom_finish() {
         0x00de_8720,
         matrix_four::hkp_ignore_modifier_constraint_atom_finish(Ptr, u32)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1599,7 +1536,6 @@ fn hkp_ignore_modifier_constraint_atom_cleanup() {
         0x00de_8520,
         matrix_four::hkp_ignore_modifier_constraint_atom_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1617,7 +1553,6 @@ fn hkp_ignore_modifier_constraint_atom_cleanup() {
 #[test]
 fn hk_aabb_cleanup() {
     Diff::new(entry!(0x00de_8740, matrix_four::hk_aabb_cleanup(Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -1638,7 +1573,6 @@ fn hk_aabb_uint32_cleanup() {
         0x00de_8760,
         matrix_four::hk_aabb_uint32_cleanup(Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);

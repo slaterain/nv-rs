@@ -134,12 +134,12 @@ fn collect_first_table() {
         0x00e0_2f60,
         records::collect_first_table(Ptr, u32, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         let mode = c.word(0);
         table(e, 0x24, mode)
     })
+    .goes_by_address(&[0x00e0_30c0, 0x00e0_2f30, 0x00c8_5750, 0x00c9_0940])
     .run()
     .assert_same();
 }
@@ -150,12 +150,12 @@ fn collect_second_table() {
         0x00e0_3010,
         records::collect_second_table(Ptr, u32, Ptr)
     ))
-    .family(&HAVOK)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         let mode = c.word(0);
         table(e, 0x28, mode)
     })
+    .goes_by_address(&[0x00e0_30c0, 0x00e0_2f30, 0x00c8_5750, 0x00c9_0940])
     .run()
     .assert_same();
 }
@@ -216,7 +216,6 @@ fn upgrade_member_flags() {
 #[test]
 fn update_class_list() {
     Diff::new(entry!(0x00e0_4d90, records::update_class_list(Ptr, u32)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -227,6 +226,7 @@ fn update_class_list() {
             }
             vec![list, 17]
         })
+        .goes_by_address(&[0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -250,12 +250,12 @@ fn set_object_value() {
 #[test]
 fn release_tree() {
     Diff::new(entry!(0x00e0_5c20, records::release_tree(Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
             tree(e, false, mode)
         })
+        .goes_by_address(&[0x00c8_5750, 0x00e0_5c20])
         .run()
         .assert_same();
 }
@@ -263,12 +263,12 @@ fn release_tree() {
 #[test]
 fn release_table() {
     Diff::new(entry!(0x00e0_5d10, records::release_table(Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
             tree(e, true, mode)
         })
+        .goes_by_address(&[0x00e0_5c20, 0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -324,7 +324,6 @@ fn sort_records() {
 #[test]
 fn destroy_storage() {
     Diff::new(entry!(0x00e0_ac80, records::destroy_storage(Ptr, u8) -> Ptr))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -333,6 +332,7 @@ fn destroy_storage() {
             e.mem.set_u16(p + 4, 32);
             vec![p, mode]
         })
+        .goes_by_address(&[0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -374,12 +374,12 @@ fn clear_pointer() {
 #[test]
 fn transpose_blocks() {
     Diff::new(entry!(0x00e2_9250, records::transpose_blocks(Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
             matrix(e, mode, 2)
         })
+        .goes_by_address(&[0x00cd_4ba0])
         .run()
         .assert_same();
 }
@@ -387,7 +387,6 @@ fn transpose_blocks() {
 #[test]
 fn add_blocks() {
     Diff::new(entry!(0x00e2_9290, records::add_blocks(Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -400,7 +399,6 @@ fn add_blocks() {
 #[test]
 fn subtract_blocks() {
     Diff::new(entry!(0x00e2_9380, records::subtract_blocks(Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -413,7 +411,6 @@ fn subtract_blocks() {
 #[test]
 fn multiply_blocks() {
     Diff::new(entry!(0x00e2_9470, records::multiply_blocks(Ptr, Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -426,7 +423,6 @@ fn multiply_blocks() {
 #[test]
 fn transform_pair() {
     Diff::new(entry!(0x00e2_9510, records::transform_pair(Ptr, Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -439,7 +435,6 @@ fn transform_pair() {
 #[test]
 fn invert_blocks() {
     Diff::new(entry!(0x00e2_9620, records::invert_blocks(Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
@@ -452,12 +447,12 @@ fn invert_blocks() {
 #[test]
 fn set_inverse() {
     Diff::new(entry!(0x00e2_98f0, records::set_inverse(Ptr, Ptr)))
-        .family(&HAVOK)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let mode = c.word(0);
             matrix(e, mode, 2)
         })
+        .goes_by_address(&[0x00e2_9620])
         .run()
         .assert_same();
 }
