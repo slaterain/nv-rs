@@ -1,5 +1,6 @@
-//! `BGSEntryPointFunction`'s unit (`005e5b80` to `005e7230`): `CheckFunctionArguments`, the entry
-//! point functions it holds (set, add, multiply, a random add, a scaled count added, the absolute
+//! `BGSEntryPointFunction`'s unit (`005e5b80` to `005e7230`) but `005e6440`, the base data's scalar
+//! deleting destructor (translated in `spellitem.rs`): `CheckFunctionArguments`, the entry point
+//! functions it holds (set, add, multiply, a random add, a scaled count added, the absolute
 //! value and its negation, a leveled list's items added, an activate choice), and the function
 //! data classes: their maker, constructors, destructors, `Duplicate`, `Compare`, save and `Load`
 //! (one value, two values, a leveled list, an activate choice), the leveled list's and the
@@ -7,11 +8,11 @@
 //!
 //! **Native.** The exe's order of reads, stores and calls stays, and so do its stack buffers.
 //! Natives are called with `typed_call!`, the folded getters the unit borrows from other classes
-//! too (`006b9130`, `00488d50`, `00413f40`, `00408840`). Called by address: what has no native body
-//! and the overridable addresses (`005b5e40`, `00474cb0`, `005ac1e0`). Virtual calls stay virtual.
-//! The one-line bodies are done in place: the file's chunk size and byte-swap byte (`00401660`,
-//! `00401680`), the record writer's big-endian byte (`00401500`) and a script's referenced objects
-//! and variables (`005d43c0`, `005d43e0`).
+//! too (`006b9130`, `00488d50`, `00413f40`, `00500940`) and `std::abs` (`00408840`). Called by
+//! address: what has no native body and the overridable addresses (`005b5e40`, `00474cb0`,
+//! `005ac1e0`). Virtual calls stay virtual. The one-line bodies are done in place: the file's chunk
+//! size and byte-swap byte (`00401660`, `00401680`), the record writer's big-endian byte
+//! (`00401500`) and a script's referenced objects and variables (`005d43c0`, `005d43e0`).
 //!
 //! **Which thread.** The loaders' threads (`Load`, `InitItem`) and main (the entry point
 //! functions, `Duplicate`, `Compare`, the saves). The entry point functions' adds and multiplies
@@ -129,12 +130,12 @@ const CHUNK_SCHR: u32 = 0x5248_4353;
 const CHUNK_SCDA: u32 = 0x4144_4353;
 /// Whether the record writer swaps what it saves (`00401500`'s byte, done in place).
 const BIG_ENDIAN: u32 = 0x011c_54ba;
-/// The file: the chunk's tag, one word of chunk data, one word into a place, chunk data of at most
-/// a size (0: the whole chunk). Done in place: the chunk's size (`00401660`, +0x25c) and whether
-/// its data needs swapping (`00401680`, the byte at +0x299).
+/// The file: the chunk's tag, one word of chunk data, two bytes (a half) into a place, chunk data
+/// of at most a size (0: the whole chunk). Done in place: the chunk's size (`00401660`, +0x25c) and
+/// whether its data needs swapping (`00401680`, the byte at +0x299).
 const GET_TES_CHUNK: u32 = 0x0047_26b0;
 const GET_CHUNK_WORD: u32 = 0x0047_27f0;
-const GET_CHUNK_WORD_INTO: u32 = 0x0047_2840;
+const GET_CHUNK_HALF: u32 = 0x0047_2840;
 const GET_CHUNK_DATA: u32 = 0x0047_2890;
 const FILE_CHUNK_SIZE_AT: u32 = 0x25c;
 const FILE_SWAPPED_AT: u32 = 0x299;
@@ -150,8 +151,8 @@ const VARIABLES: u32 = 0x4c;
 const REFERENCED_OBJECT_SIZE: u32 = 0x10;
 const REFERENCED_FORM: u32 = 8;
 const REFERENCED_VARIABLE: u32 = 0xc;
-/// A script variable's size, constructor, `Load` and name (+0x18); the variable `Load` fills between
-/// its `SLSD` and `SCVR` chunks.
+/// A script variable's size, constructor, `Load` and name (+0x18); the variable `Load` fills
+/// between its `SLSD` and `SCVR` chunks.
 const VARIABLE_SIZE: u32 = 0x20;
 const VARIABLE_CONSTRUCT: u32 = 0x005e_28b0;
 const VARIABLE_LOAD: u32 = 0x005e_2a20;
@@ -1243,7 +1244,7 @@ fn load_referenced_object(e: &mut Engine, file: u32, script: u32, field: u32) {
 /// `SLSD` makes a new script variable (kept in `011cb0fc`, loaded, appended to the script's
 /// variables), an `SCVR` names the current variable (at most 0x200 bytes read), when there is one;
 /// `SCHR` the script header, swapped when the file needs it; `SCDA` the compiled data from a
-/// zeroed stack buffer (`Script::SetCompileData`); `EPF2` the label; `EPF3` one word into +0x5c.
+/// zeroed stack buffer (`Script::SetCompileData`); `EPF2` the label; `EPF3` two bytes into +0x5c.
 /// The stack buffers are the chunk's size rounded up to 16 bytes (`__alloca_probe_16`).
 pub fn activate_choice_load(e: &mut Engine, this: u32, file: u32) -> bool {
     let script = this.wrapping_add(RESULT_SCRIPT);
@@ -1313,10 +1314,7 @@ pub fn activate_choice_load(e: &mut Engine, this: u32, file: u32) -> bool {
             });
         }
         CHUNK_EPF3 => {
-            e.call(
-                GET_CHUNK_WORD_INTO,
-                &args![file, this.wrapping_add(CHOICE_WORD)],
-            );
+            e.call(GET_CHUNK_HALF, &args![file, this.wrapping_add(CHOICE_WORD)]);
         }
         _ => {}
     }

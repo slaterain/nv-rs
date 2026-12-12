@@ -410,7 +410,7 @@ pub fn bgs_entry_point_function_data_activate_choice_set_label(
 ///   when the file needs it; `SCDA`: the compiled data, zeroed then read
 ///   into a stack buffer, given to `Script::SetCompileData`;
 /// - `EPF2`: the label ([`bgs_entry_point_function_data_activate_choice_set_label`]);
-///   `EPF3`: one word into +0x5C (`GetChunkData_ov2`).
+///   `EPF3`: two bytes into +0x5C (`GetChunkData_ov2`).
 pub fn bgs_entry_point_function_data_activate_choice_load(
     e: &mut Engine,
     this: Ptr,

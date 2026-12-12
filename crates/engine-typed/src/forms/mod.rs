@@ -100,11 +100,12 @@
 //!   `StartParticleShader` and `StopParticleShader` with the property setters the unit holds, the
 //!   texture effect data it makes, and `StartTextureShader` and `StopTextureShader`.
 //! - [`entry_point_function`]: every function of `BGSEntryPointFunction`'s unit (`005e5b80` to
-//!   `005e7230`): `CheckFunctionArguments`, the entry point functions (set, add, multiply, a random
-//!   add, a scaled count added, the absolute value and its negation, leveled items added,
-//!   `AddActivateChoiceFunction`), the function data's maker, constructors and destructors, and the
-//!   one value's, two values', leveled list's and activate choice's `Duplicate`, `Compare`, save and
-//!   `Load`, with the leveled list's and the activate choice's `InitItem`, the label setter and the
+//!   `005e7230`) but `005e6440`, the base data's scalar deleting destructor (in `spellitem.rs`):
+//!   `CheckFunctionArguments`, the entry point functions (set, add, multiply, a random add, a
+//!   scaled count added, the absolute value and its negation, leveled items added,
+//!   `AddActivateChoiceFunction`), the function data's maker, constructors and destructors, and
+//!   the one value's, two values', leveled list's and activate choice's `Duplicate`, `Compare`,
+//!   save and `Load`, with the leveled list's and the activate choice's `InitItem`, the label setter and the
 //!   activate choice's reset.
 //! - [`terminal`]: every function of `BGSTerminal`'s unit (`004ffcb0` to `00501ae0`) but the script
 //!   header getter `00500940` (the scripts family's): `InitItem`, `Load`, save, copy and compare,

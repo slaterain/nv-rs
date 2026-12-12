@@ -1,13 +1,14 @@
-//! The differential test of `BGSEntryPointFunction`'s unit (`engine_typed::forms::entry_point_function`)
-//! against its translation (`bgsentrypointfunction.rs`).
+//! The differential test of `BGSEntryPointFunction`'s unit
+//! (`engine_typed::forms::entry_point_function`) against its translation
+//! (`bgsentrypointfunction.rs`).
 //!
 //! The natives the unit calls run as themselves: `TESForm`'s (the file, the compile index, the form
-//! map lookup, flag 8, `SetTemporary`, the record writer), the allocator and `__RTDynamicCast` (over
-//! RTTI records the world builds), `strlen`, `memset`, the text length, the leaves, the folded
-//! getters it borrows (`006b9130`, `00488d50`, `00413f40`, `00500940`), `std::abs`, the form's
-//! script, the extra data list's count, script and script locals over a real list, the script
-//! referenced object's constructor and the thread word. The objects are blocks of `0x6b` with the
-//! fields each test sets and a vtable per class.
+//! map lookup, flag 8, `SetTemporary`, the record writer), the allocator and `__RTDynamicCast`
+//! (over RTTI records the world builds), `strlen`, `memset`, the text length, the leaves, the
+//! folded getters it borrows (`006b9130`, `00488d50`, `00413f40`, `00500940`), `std::abs`, the
+//! form's script, the extra data list's count, script and script locals over a real list, the
+//! script referenced object's constructor and the thread word. The objects are blocks of `0x6b`
+//! with the fields each test sets and a vtable per class.
 //!
 //! What stands in: the memory manager (failing on the call a case names), the interlocked imports,
 //! the warnings and their count, `RandomFloat`, the container and its fill from a leveled list, the
@@ -674,6 +675,55 @@ fn add_scaled_count() {
         Input::F32,
     ])
     .float_sweep(48)
+    .setup(float_entry)
+    .run()
+    .assert_same();
+}
+
+/// A passing call whose result differs between the exe's x87 and plain math: a scale of 1 + 2^-23,
+/// a count of 5 (second value 3.0) and a target of -4.0 give `0x3f80_0004` with the product and sum
+/// rounded to 24 bits (control word 0x007f), `0x3f80_0005` at 53 bits or in `f64`.
+#[test]
+fn add_scaled_count_rounding() {
+    Diff::new(entry!(
+        0x005e_5df0,
+        epf::add_scaled_count(u32, u32, u32, u32, u32)
+    ))
+    .unit()
+    .inputs(&[
+        Input::Of(&[0]),
+        Input::Of(&[1]),
+        Input::Of(&[0]),
+        Input::Of(&[TWO]),
+        Input::F32Swept(0xc080_0000),
+        Input::F32Swept(0x3f80_0001),
+        Input::F32Swept(0x4040_0000),
+    ])
+    .setup(float_entry)
+    .run()
+    .assert_same();
+}
+
+/// A passing call whose result differs between the exe's x87 and plain math: values 1.0 and
+/// 1 + 2^-23 (the `RandomFloat` stand-in answers 1 + 2^-24) and a target of 2^-60 give
+/// `0x3f80_0001` with the sum rounded to 24 bits (control word 0x007f), `0x3f80_0000` at 53 bits
+/// or in `f64`.
+#[test]
+fn add_random_value_rounding() {
+    Diff::new(entry!(
+        0x005e_5d80,
+        epf::add_random_value(u32, u32, u32, u32, u32)
+    ))
+    .unit()
+    .inputs(&[
+        Input::Of(&[0]),
+        Input::Of(&[1]),
+        Input::Of(&[0]),
+        Input::Of(&[TWO]),
+        Input::F32Swept(0x2180_0000),
+        Input::F32Swept(0x3f80_0000),
+        Input::F32Swept(0x3f80_0001),
+    ])
     .setup(float_entry)
     .run()
     .assert_same();
