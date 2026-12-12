@@ -99,6 +99,12 @@
 //!   constructor, defaults and byte swap, its textures and flag test, `SetupParticleShader`,
 //!   `StartParticleShader` and `StopParticleShader` with the property setters the unit holds, the
 //!   texture effect data it makes, and `StartTextureShader` and `StopTextureShader`.
+//! - [`terminal`]: every function of `BGSTerminal`'s unit (`004ffcb0` to `00501ae0`) but the script
+//!   header getter `00500940` (the scripts family's): `InitItem`, `Load`, save, copy and compare,
+//!   the menu items' constructor, destructors, list and `RunResultScript`, the password setter, the
+//!   hacking lock level, mini-game value and minimum skill, `Activate`, `HandleOpenFinish`, and a
+//!   reference's terminal state and lock level, with the script referenced object's constructor
+//!   and the thread word `InitItem` sets.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -171,6 +177,7 @@ pub mod package_target;
 pub mod queued_maps;
 pub mod schedule;
 pub mod std_exceptions;
+pub mod terminal;
 pub mod tesform;
 pub mod topic_info;
 pub mod unplaced_members;
@@ -937,6 +944,40 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0050_7b20, effect_shader::float_at_118(u32) -> f64),
         entry!(0x0050_7b40, effect_shader::start_texture_shader(u32, u32, u32)),
         entry!(0x0050_7c90, effect_shader::stop_texture_shader(u32, u32, u32)),
+        entry!(0x004f_fcb0, terminal::init_item(u32)),
+        entry!(0x004f_ffe0, terminal::set_thread_word(u32)),
+        entry!(0x0050_0000, terminal::load(u32, u32) -> bool),
+        entry!(0x0050_0910, terminal::referenced_object_construct(u32) -> u32),
+        entry!(0x0050_0960, terminal::item_construct(u32) -> u32),
+        entry!(0x0050_0a20, terminal::set_password(u32, u32)),
+        entry!(0x0050_0a40, terminal::save(u32)),
+        entry!(0x0050_0cb0, terminal::copy(u32, u32)),
+        entry!(0x0050_0e60, terminal::compare(u32, u32) -> bool),
+        entry!(0x0050_1050, terminal::clear_items(u32)),
+        entry!(0x0050_10c0, terminal::item_delete(u32, u32) -> u32),
+        entry!(0x0050_10f0, terminal::item_destruct(u32)),
+        entry!(0x0050_1170, terminal::add_item(u32, u32)),
+        entry!(0x0050_11a0, terminal::hack_lock_level(u32, u32) -> u32),
+        entry!(0x0050_1250, terminal::scales_with_level(u32) -> bool),
+        entry!(0x0050_1270, terminal::hack_mini_game_value(u32, u32) -> i32),
+        entry!(0x0050_12c0, terminal::is_ref_in_use(u32) -> bool),
+        entry!(
+            0x0050_1310,
+            terminal::activate(u32, u32, u32, u32, u32, u32) -> bool
+        ),
+        entry!(0x0050_15d0, terminal::starts_unlocked(u32) -> bool),
+        entry!(0x0050_15f0, terminal::handle_open_finish(u32, u32, u32)),
+        entry!(0x0050_1760, terminal::is_hack_eligible(u32, u32, f32) -> bool),
+        entry!(0x0050_17a0, terminal::min_skill_to_hack(u32, u32) -> f64),
+        entry!(0x0050_1830, terminal::run_result_script(u32, u32)),
+        entry!(0x0050_1870, terminal::is_hacked(u32) -> bool),
+        entry!(0x0050_18b0, terminal::set_hacked(u32, u32)),
+        entry!(0x0050_1930, terminal::lock_out(u32, u32)),
+        entry!(0x0050_1990, terminal::is_locked_out(u32) -> bool),
+        entry!(0x0050_1a10, terminal::remove_terminal_state(u32)),
+        entry!(0x0050_1a30, terminal::raw_difficulty(u32, u32) -> i32),
+        entry!(0x0050_1a80, terminal::set_lock_level(u32, u32, u32)),
+        entry!(0x0050_1ae0, terminal::is_unlocked(u32, u32) -> bool),
     ]
 }
 
