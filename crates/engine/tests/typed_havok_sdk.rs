@@ -1163,7 +1163,7 @@ mod bhkutilfunctions {
     const SAVED: u32 = 0x0126_7f00;
     #[test]
     fn bhk_stiff_spring_constraint_scalar_deleting_destructor() {
-        Diff::new(entry!(0x00c7_fa70, sdk::bhkutilfunctions::bhk_stiff_spring_constraint_scalar_deleting_destructor(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c7_fa70, sdk::bhkutilfunctions::bhk_stiff_spring_constraint_scalar_deleting_destructor(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_2000, 0x1000);
@@ -3872,7 +3872,7 @@ mod hkpworldobject {
 
     #[test]
     fn hkp_world_object_construct() {
-        Diff::new(entry!(0x00cd_2ce0, sdk::hkpworldobject::hkp_world_object_construct(Ptr, Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cd_2ce0, sdk::hkpworldobject::hkp_world_object_construct(Ptr, Ptr, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -5533,7 +5533,7 @@ mod hkpconstraintinstance {
 
     #[test]
     fn construct_empty_instance() {
-        Diff::new(entry!(0x00cf_3f40, sdk::hkpconstraintinstance::construct_empty_instance(Ptr, u8) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cf_3f40, sdk::hkpconstraintinstance::construct_empty_instance(Ptr, u8) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = log_calls(e, &[STRING_PTR_CONSTRUCT]);
@@ -13617,7 +13617,7 @@ args![translation, transform, 1u32].to_vec()
 
     #[test]
     fn contact_query_answers_zero_when_nothing_was_found() {
-        Diff::new(entry!(0x00d8_5160, sdk::support_96_locators_follow_both_kinds_of_wrapper::contact_query_answers_zero_when_nothing_was_found(u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d8_5160, sdk::support_96_locators_follow_both_kinds_of_wrapper::contact_query_answers_zero_when_nothing_was_found(u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -23138,7 +23138,7 @@ mod hkxenvironment {
 mod hkxattribute {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const STRING_PTR_CONSTRUCT: u32 = 0x00cb_0a60;
@@ -23158,7 +23158,6 @@ mod hkxattribute {
     #[test]
     fn hkx_attribute_hkx_attribute() {
         Diff::new(entry!(0x00e3_f8e0, sdk::hkxattribute::hkx_attribute_hkx_attribute(Ptr) -> Ptr))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
