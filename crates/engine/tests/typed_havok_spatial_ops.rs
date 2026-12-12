@@ -4129,3 +4129,525 @@ args![0, knots, 4].to_vec()
         .assert_same();
     }
 }
+
+mod dense_matrix {
+    use engine_core::prelude::*;
+    use engine_core::typed::diff::Diff;
+    use engine_typed::havok::{spatial_ops::dense_matrix as matrix, HAVOK};
+    fn dense(e: &mut Engine, values: [f32; 6]) -> Ptr {
+        let m = e.mem.alloc(20);
+        let data = e.mem.alloc(24);
+        for (i, v) in values.iter().enumerate() {
+            e.mem.set_u32(data + 4 * i as u32, v.to_bits());
+        }
+        e.mem.set_u32(m, data);
+        e.mem.set_u32(m + 4, 6);
+        e.mem.set_u32(m + 8, 6);
+        e.mem.set_u32(m + 12, 2);
+        e.mem.set_u32(m + 16, 3);
+        Ptr::new(m)
+    }
+    fn heap(e: &mut Engine) {
+        const ROUTER: u32 = 0x7100_0000;
+        e.map(ROUTER, 0x1000);
+        let router = ROUTER;
+        let heap = e.mem.alloc(4);
+        let table = e.mem.alloc(20);
+        e.mem.set_u32(router + 16, heap);
+        e.mem.set_u32(heap, table);
+        e.mem.set_u32(table + 16, 0x7100_1010);
+        e.register(0x00c8_5750, |_, _| Ret {
+            eax: ROUTER,
+            ..Ret::default()
+        });
+        e.register(0x00c9_08c0, |e, a| {
+            let data = e.mem.alloc(a[2] * a[3]);
+            e.mem.set_u32(a[1], data);
+            e.mem.set_u32(a[1] + 8, a[2]);
+            Ret::default()
+        });
+        e.register(0x00cc_0760, |e, a| Ret {
+            eax: e.mem.u32(a[0] + 12),
+            ..Ret::default()
+        });
+        e.register(0x00db_bc00, |e, a| Ret {
+            eax: e.mem.u32(a[0] + 36),
+            ..Ret::default()
+        });
+        e.register(0x00c7_b0f0, |e, a| {
+            let data = e.mem.u32(a[0]);
+            if data != 0 {
+                e.mem.free(data);
+            }
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, 0);
+            e.mem.set_u32(a[0] + 8, 0x8000_0000);
+            Ret::default()
+        });
+        e.register(0x7100_1010, |e, a| {
+            e.mem.free(a[1]);
+            Ret::default()
+        });
+    }
+    fn sparse(e: &mut Engine) -> Ptr {
+        let m = e.mem.alloc(44);
+        for (off, pair) in [
+            (0, [2.0f32.to_bits(), (-3.0f32).to_bits()]),
+            (12, [0, 1]),
+            (24, [1, 0]),
+        ] {
+            let data = e.mem.alloc(12);
+            e.mem.set_u32(data, pair[0]);
+            e.mem.set_u32(data + 4, pair[1]);
+            e.mem.set_u32(m + off, data);
+            e.mem.set_u32(m + off + 4, 2);
+            e.mem.set_u32(m + off + 8, 3);
+        }
+        e.mem.set_u32(m + 36, 2);
+        e.mem.set_u32(m + 40, 2);
+        Ptr::new(m)
+    }
+    #[test]
+    fn element_address() {
+        Diff::new(entry!(0x00e5_8780, matrix::element_address(Ptr, i32, i32) -> Ptr))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a, 1i32, 2i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn columns() {
+        Diff::new(entry!(0x00e5_87a0, matrix::columns(Ptr) -> u32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn flat_address() {
+        Diff::new(entry!(0x00e5_87b0, matrix::flat_address(Ptr, i32) -> Ptr))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a, 3i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn element() {
+        Diff::new(entry!(0x00e5_87c0, matrix::element(Ptr, i32, i32) -> f32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a, 1i32, 2i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn subtract() {
+        Diff::new(entry!(0x00e5_87e0, matrix::subtract(Ptr, Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn fill() {
+        Diff::new(entry!(0x00e5_8820, matrix::fill_matrix(Ptr, Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let scale = e.mem.alloc(4);
+                e.mem.set_u32(scale, (-2.5f32).to_bits());
+                args![a, scale].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn flat_value() {
+        Diff::new(entry!(0x00e5_8880, matrix::flat_value(Ptr, i32) -> f32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a, 4i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn element_count() {
+        Diff::new(entry!(0x00e5_8890, matrix::element_count(Ptr) -> i32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn dot() {
+        Diff::new(entry!(0x00e5_88a0, matrix::dot(Ptr, Ptr) -> f32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn multiply_add() {
+        Diff::new(entry!(
+            0x00e5_8900,
+            matrix::multiply_add(Ptr, Ptr, Ptr, Ptr)
+        ))
+        .family(&HAVOK)
+        .setup(|e, _| {
+            let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+            let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+            let scale = e.mem.alloc(4);
+            e.mem.set_u32(scale, (-2.5f32).to_bits());
+            let c = dense(e, [8.0, 7.0, 6.0, 5.0, 4.0, 3.0]);
+            args![a, b, scale, c].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn scaled_add() {
+        Diff::new(entry!(0x00e5_8960, matrix::scaled_add(Ptr, Ptr, Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                let scale = e.mem.alloc(4);
+                e.mem.set_u32(scale, (-2.5f32).to_bits());
+                args![a, scale, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn negate_into() {
+        Diff::new(entry!(0x00e5_89a0, matrix::negate_into(Ptr, Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn negate() {
+        Diff::new(entry!(0x00e5_89e0, matrix::negate(Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                args![a].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn new_sparse() {
+        Diff::new(entry!(0x00e5_8b50, matrix::new_sparse(Ptr, u32, u32)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                args![out, 2u32, 3u32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn clear_sparse() {
+        Diff::new(entry!(0x00e5_8b90, matrix::clear_sparse(Ptr)))
+            .goes_by_address(&[0x00c8_5750])
+            .setup(|e, _| {
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                for off in [0, 12, 24] {
+                    let p = out.addr() + off;
+                    let data = e.mem.alloc(16);
+                    e.mem.set_u32(p, data);
+                    e.mem.set_u32(p + 4, 2);
+                    e.mem
+                        .set_u32(p + 8, if off == 12 { 0x8000_0004 } else { 4 });
+                }
+                args![out].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn filled() {
+        Diff::new(entry!(0x00e5_8cf0, matrix::filled(Ptr, i32, i32, u32) -> Ptr))
+            .goes_by_address(&[0x00c8_5750, 0x00c9_08c0])
+            .setup(|e, _| {
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                args![out, 2i32, 3i32, 0xc020_0000u32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn unfilled() {
+        Diff::new(entry!(0x00e5_8d90, matrix::unfilled(Ptr, i32, i32) -> Ptr))
+            .goes_by_address(&[0x00c8_5750, 0x00c9_08c0])
+            .setup(|e, _| {
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                args![out, 3i32, 2i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn copy_matrix() {
+        Diff::new(entry!(0x00e5_8df0, matrix::copy_matrix(Ptr, Ptr) -> Ptr))
+            .goes_by_address(&[0x00e5_8890, 0x00c8_5750, 0x00c9_08c0])
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                args![out, a].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn difference() {
+        Diff::new(entry!(0x00e5_8e80, matrix::difference(Ptr, Ptr, Ptr) -> Ptr))
+            .goes_by_address(&[0x00e5_8df0, 0x00e5_87e0])
+            .setup(|e, _| {
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                args![a, out, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn append_sparse() {
+        Diff::new(entry!(0x00e5_8c30, matrix::append_sparse(Ptr, u32, u32, f32) -> u32))
+            .goes_by_address(&[0x00c8_5750])
+            .setup(|e, _| {
+                let sp = sparse(e);
+                heap(e);
+                args![sp, 1u32, 0u32, 0.5f32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn normal_product() {
+        Diff::new(entry!(
+            0x00e5_8a20,
+            matrix::normal_product(Ptr, Ptr, Ptr, Ptr)
+        ))
+        .family(&HAVOK)
+        // Compare the scalar or first matrix word without adjacent caller arguments.
+        .stack_bytes(4)
+        .setup(|e, _| {
+            let sp = sparse(e);
+            let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+            let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+            let c = dense(e, [8.0, 7.0, 6.0, 5.0, 4.0, 3.0]);
+            args![sp, a, b, c].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn cleared_product() {
+        Diff::new(entry!(
+            0x00e5_8b10,
+            matrix::cleared_product(Ptr, Ptr, Ptr, Ptr)
+        ))
+        .family(&HAVOK)
+        // Compare the scalar or first matrix word without adjacent caller arguments.
+        .stack_bytes(4)
+        .setup(|e, _| {
+            let sp = sparse(e);
+            let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+            let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+            let c = dense(e, [8.0, 7.0, 6.0, 5.0, 4.0, 3.0]);
+            args![sp, a, b, c].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn new_product() {
+        Diff::new(entry!(0x00e5_8ea0, matrix::new_product(Ptr, Ptr, Ptr) -> Ptr))
+            // Compare the scalar or first matrix word without adjacent caller arguments.
+            .stack_bytes(4)
+            .setup(|e, _| {
+                let sp = sparse(e);
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                args![sp, out, a].to_vec()
+            })
+            .goes_by_address(&[
+                0x00e5_87a0,
+                0x00e5_8cf0,
+                0x00db_bc00,
+                0x00e5_8a20,
+                0x00c7_b0f0,
+            ])
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn solve() {
+        Diff::new(entry!(0x00e5_8f10, matrix::solve(Ptr, Ptr, Ptr, Ptr, i32, f32) -> Ptr))
+            // Compare the scalar or first matrix word without adjacent caller arguments.
+            .stack_bytes(4)
+            .setup(|e, _| {
+                let sp = sparse(e);
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                e.mem.set_u32(a.addr() + 16, 1);
+                e.mem.set_u32(b.addr() + 16, 1);
+                args![out, sp, a, b, 8i32, 0.001f32].to_vec()
+            })
+            .goes_by_address(&[
+                0x00e5_8ea0,
+                0x00e5_8e80,
+                0x00c7_b0f0,
+                0x00e5_8df0,
+                0x00e5_8d90,
+                0x00db_bc00,
+                0x00e5_88a0,
+                0x00e5_8b10,
+                0x00e5_8960,
+                0x00e5_8900,
+            ])
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn solve_columns() {
+        Diff::new(entry!(0x00e5_90f0, matrix::solve_columns(Ptr, Ptr, Ptr, Ptr, i32, f32) -> Ptr))
+            // The convergence flag occupies one byte next to an unrelated temporary float.
+            .stack_bytes(1)
+            .setup(|e, _| {
+                let sp = sparse(e);
+                let a = dense(e, [5.0, 2.0, -3.0, 4.0, 0.0, 1.0]);
+                let out: Ptr = Ptr::new(e.mem.alloc(44));
+                heap(e);
+                let b = dense(e, [1.0, -1.0, 2.5, 0.25, 4.0, 8.0]);
+                args![out, sp, a, b, 8i32, 0.001f32].to_vec()
+            })
+            .goes_by_address(&[
+                0x00e5_8d90,
+                0x00e5_87a0,
+                0x00e5_8780,
+                0x00e5_87b0,
+                0x00e5_87c0,
+                0x00e5_8f10,
+                0x00c7_b0f0,
+            ])
+            .run()
+            .assert_same();
+    }
+}
+mod knot_search {
+    use engine_core::prelude::*;
+    use engine_core::typed::diff::Diff;
+    use engine_typed::havok::{spatial_ops::knot_search as knots, HAVOK};
+    fn knots_table(e: &mut Engine) -> Ptr {
+        let a = e.mem.alloc(32);
+        let table = e.mem.alloc(12);
+        e.mem.set_u32(table, a);
+        e.mem.set_u32(table + 4, 8);
+        e.mem.set_u32(table + 8, 8);
+        for (i, v) in [0.0f32, 0.0, 0.25, 0.5, 0.5, 0.5, 1.0, 1.0]
+            .iter()
+            .enumerate()
+        {
+            e.mem.set_u32(a + 4 * i as u32, v.to_bits());
+        }
+        Ptr::new(table)
+    }
+    #[test]
+    fn lower_bound() {
+        Diff::new(entry!(0x00e5_4750,knots::lower_bound(f32, Ptr, i32) -> i32))
+            .family(&HAVOK)
+            .float_sweep(32)
+            .setup(|e, _| {
+                let t = knots_table(e);
+                args![0.5f32, t, 7i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn multiplicity() {
+        Diff::new(entry!(0x00e5_47d0,knots::multiplicity(i32, i32, Ptr) -> i32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let t = knots_table(e);
+                args![4i32, 7i32, t].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn distinct_count() {
+        Diff::new(entry!(0x00e5_4840,knots::distinct_count(Ptr, i32) -> i32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let t = knots_table(e);
+                args![t, 7i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn mark_change() {
+        Diff::new(entry!(0x00e5_48f0,knots::mark_change(Ptr, i32, Ptr, i32) -> Ptr))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let t = knots_table(e);
+                let out: Ptr = Ptr::new(e.mem.alloc(1));
+                args![out, 5i32, t, 7i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn minimum_index() {
+        Diff::new(entry!(0x00e5_4930,knots::minimum_index(Ptr, i32) -> i32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let t = knots_table(e);
+                args![t, 8i32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+}

@@ -4,4 +4,6 @@ pub mod hkpbuildjacobianfromatoms;
 pub mod hkthreadmemory;
 pub mod support_114_vector_copy;
 
+pub mod dense_matrix;
+pub mod knot_search;
 pub mod layouts;

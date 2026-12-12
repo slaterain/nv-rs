@@ -216,12 +216,18 @@ pub fn distance_with_the_difference_reversed(e: &mut Engine, first: Ptr, second:
 pub fn next_changed_knot(e: &mut Engine, start: i32, table: Ptr, limit: i32) -> i32 {
     let mut index = start;
     e.with_stack(0x10, |e, flag| {
-        e.call(0x00e5_48f0, &args![flag, index, table, limit])
-            .ptr::<()>();
+        typed_call!(
+            FAMILY,
+            0x00e5_48f0,
+            super::knot_search::mark_change(e, flag, index, table, limit)
+        );
         while e.mem.u8(flag.addr()) == 0 {
             index = index.wrapping_add(1);
-            e.call(0x00e5_48f0, &args![flag, index, table, limit])
-                .ptr::<()>();
+            typed_call!(
+                FAMILY,
+                0x00e5_48f0,
+                super::knot_search::mark_change(e, flag, index, table, limit)
+            );
         }
     });
     index
