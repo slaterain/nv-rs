@@ -99,6 +99,13 @@
 //!   constructor, defaults and byte swap, its textures and flag test, `SetupParticleShader`,
 //!   `StartParticleShader` and `StopParticleShader` with the property setters the unit holds, the
 //!   texture effect data it makes, and `StartTextureShader` and `StopTextureShader`.
+//! - [`entry_point_function`]: every function of `BGSEntryPointFunction`'s unit (`005e5b80` to
+//!   `005e7230`): `CheckFunctionArguments`, the entry point functions (set, add, multiply, a random
+//!   add, a scaled count added, the absolute value and its negation, leveled items added,
+//!   `AddActivateChoiceFunction`), the function data's maker, constructors and destructors, and the
+//!   one value's, two values', leveled list's and activate choice's `Duplicate`, `Compare`, save and
+//!   `Load`, with the leveled list's and the activate choice's `InitItem`, the label setter and the
+//!   activate choice's reset.
 //! - [`terminal`]: every function of `BGSTerminal`'s unit (`004ffcb0` to `00501ae0`) but the script
 //!   header getter `00500940` (the scripts family's): `InitItem`, `Load`, save, copy and compare,
 //!   the menu items' constructor, destructors, list and `RunResultScript`, the password setter, the
@@ -164,6 +171,7 @@ pub mod attributes;
 pub mod conditions;
 pub mod debug_string;
 pub mod effect_shader;
+pub mod entry_point_function;
 pub mod idle_manager;
 pub mod object;
 pub mod package;
@@ -978,6 +986,54 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0050_1a30, terminal::raw_difficulty(u32, u32) -> i32),
         entry!(0x0050_1a80, terminal::set_lock_level(u32, u32, u32)),
         entry!(0x0050_1ae0, terminal::is_unlocked(u32, u32) -> bool),
+        entry!(
+            0x005e_5b80,
+            entry_point_function::check_function_arguments(u32, u32, u32, u32, u32, u32, u32) -> bool
+        ),
+        entry!(0x005e_5c70, entry_point_function::set_value(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5cc0, entry_point_function::add_value(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5d20, entry_point_function::multiply_value(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5d80, entry_point_function::add_random_value(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5df0, entry_point_function::add_scaled_count(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5ea0, entry_point_function::set_absolute(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5ef0, entry_point_function::set_negative_absolute(u32, u32, u32, u32, u32)),
+        entry!(0x005e_5f50, entry_point_function::add_leveled_items(u32, u32, u32, u32, u32)),
+        entry!(0x005e_61b0, entry_point_function::add_activate_choice(u32, u32, u32, u32, u32)),
+        entry!(0x005e_6250, entry_point_function::save_type(u32)),
+        entry!(0x005e_6280, entry_point_function::create_data(u32) -> u32),
+        entry!(0x005e_63f0, entry_point_function::one_value_construct(u32) -> u32),
+        entry!(0x005e_6420, entry_point_function::base_construct(u32) -> u32),
+        entry!(0x005e_6470, entry_point_function::base_destruct(u32)),
+        entry!(0x005e_6490, entry_point_function::destruct(u32)),
+        entry!(0x005e_64b0, entry_point_function::two_value_construct(u32) -> u32),
+        entry!(0x005e_64e0, entry_point_function::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x005e_6510, entry_point_function::leveled_list_construct(u32) -> u32),
+        entry!(0x005e_6540, entry_point_function::activate_choice_construct(u32) -> u32),
+        entry!(
+            0x005e_65d0,
+            entry_point_function::activate_choice_scalar_deleting_destructor(u32, u32) -> u32
+        ),
+        entry!(0x005e_6600, entry_point_function::activate_choice_destruct(u32)),
+        entry!(0x005e_6670, entry_point_function::one_value_duplicate(u32) -> u32),
+        entry!(0x005e_6700, entry_point_function::one_value_compare(u32, u32) -> bool),
+        entry!(0x005e_6760, entry_point_function::one_value_save(u32)),
+        entry!(0x005e_6790, entry_point_function::one_value_load(u32, u32) -> bool),
+        entry!(0x005e_67f0, entry_point_function::two_value_duplicate(u32) -> u32),
+        entry!(0x005e_6890, entry_point_function::two_value_compare(u32, u32) -> bool),
+        entry!(0x005e_6900, entry_point_function::two_value_save(u32)),
+        entry!(0x005e_6970, entry_point_function::two_value_load(u32, u32) -> bool),
+        entry!(0x005e_69d0, entry_point_function::leveled_list_duplicate(u32) -> u32),
+        entry!(0x005e_6a60, entry_point_function::leveled_list_compare(u32, u32) -> bool),
+        entry!(0x005e_6ab0, entry_point_function::leveled_list_save(u32)),
+        entry!(0x005e_6b00, entry_point_function::leveled_list_load(u32, u32) -> bool),
+        entry!(0x005e_6b70, entry_point_function::leveled_list_init_item(u32, u32)),
+        entry!(0x005e_6c30, entry_point_function::activate_choice_reset(u32)),
+        entry!(0x005e_6c60, entry_point_function::set_label(u32, u32)),
+        entry!(0x005e_6cd0, entry_point_function::activate_choice_duplicate(u32) -> u32),
+        entry!(0x005e_6d80, entry_point_function::activate_choice_compare(u32, u32) -> bool),
+        entry!(0x005e_6e50, entry_point_function::activate_choice_save(u32)),
+        entry!(0x005e_6ee0, entry_point_function::activate_choice_load(u32, u32) -> bool),
+        entry!(0x005e_7230, entry_point_function::activate_choice_init_item(u32, u32)),
     ]
 }
 
