@@ -143,6 +143,7 @@ pub mod solver;
 pub mod spatial_ops;
 pub mod state_ops;
 pub mod sweep_ops;
+pub mod tree_ops;
 pub mod type_info_103;
 pub mod type_info_104;
 pub mod type_info_105;
@@ -5483,6 +5484,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d1_d5a0, movement_ops::hkaabbtreequeryutils::hk_aabb_tree_query_utils_query_tree_collision_uint(Ptr, Ptr, Ptr) -> u32),
         entry!(0x00d1_d890, movement_ops::hkaabbtreequeryutils::hk_aabb_tree_query_utils_query_tree_collision_ov2_uint(Ptr, Ptr, Ptr) -> u32),
         entry!(0x00d1_fe70, movement_ops::hkadetectragdollpenetration::hka_detect_ragdoll_penetration_scalar_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00d9_a520, tree_ops::hkaabbtree::wide_partition_swaps_misplaced_primitives(Ptr, Ptr, Ptr, i32, i32, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00d9_a850, movement_ops::hkaabbtree::narrow_partition_uses_the_low_word_of_start_and_swaps(Ptr, Ptr, Ptr, u32, i32, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00d9_be20, movement_ops::hkaabbtree::manager_reset_clears_the_node_and_free_counts(Ptr)),
         entry!(0x00d9_c110, movement_ops::hkaabbtree::hk_aabb_tree_aabb_uint_construct(Ptr)),
@@ -5930,6 +5932,34 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dd_ca50, viewer_ops::support_99_add_geometry_replaces_word_four::display_triangle_replaces_word_six(Ptr, u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00dd_ca70, viewer_ops::support_99_add_geometry_replaces_word_four::display_text_replaces_word_four(Ptr, u32, u32, u32, u32) -> u32),
         entry!(0x00dd_ca90, viewer_ops::support_99_add_geometry_replaces_word_four::display_3d_text_replaces_word_five(Ptr, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00d9_afe0, tree_ops::hkaabbtree::wide_leaf_joins_a_root_leaf_under_a_new_root(Ptr, u32, u32, u32)),
+        entry!(0x00d9_b240, tree_ops::hkaabbtree::wide_remove_leaf_replaces_the_parent_by_the_sibling(Ptr, u32, Ptr) -> u32),
+        entry!(0x00d9_b580, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_add_leaf_internal(Ptr, u32, u32, u32)),
+        entry!(0x00d9_bb50, tree_ops::hkaabbtree::narrow_remove_leaf_replaces_the_parent_by_the_sibling(Ptr, u32, Ptr) -> u32),
+        entry!(0x00d9_be30, tree_ops::hkaabbtree::hk_aabb_tree_aabb_uint_clear(Ptr)),
+        entry!(0x00d9_be50, tree_ops::hkaabbtree::set_bounds_of_the_root_leaf_only_overwrites(Ptr, u32, Ptr)),
+        entry!(0x00d9_bed0, tree_ops::hkaabbtree::clear_empties_the_narrow_tree_and_keeps_the_high_word(Ptr)),
+        entry!(0x00d9_bef0, tree_ops::hkaabbtree::free_list_push_grows_only_when_full(Ptr, u16)),
+        entry!(0x00d9_bf30, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_node_manager_reserve(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00d9_c010, tree_ops::hkaabbtree::hk_aabb_tree_aabb_uint_node_manager_destruct(Ptr)),
+        entry!(0x00d9_c090, tree_ops::hkaabbtree::narrow_manager_destructor_frees_words_and_nodes(Ptr)),
+        entry!(0x00d9_c210, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_node_manager_push_back(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d9_c280, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_node_manager_new_node(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d9_c2d0, tree_ops::hkaabbtree::free_list_push_grows_only_when_full_ov2(Ptr, u16)),
+        entry!(0x00d9_c2e0, tree_ops::hkaabbtree::hk_aabb_tree_aabb_uint_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00d9_c320, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00d9_c360, tree_ops::hkaabbtree::walks_leave_the_tree_alone_and_ignore_a_null_start(Ptr, u32, u32)),
+        entry!(0x00d9_c450, tree_ops::hkaabbtree::wide_manager_reserve_adds_nodes_and_refreshes_the_root(Ptr, i32, Ptr, Ptr)),
+        entry!(0x00d9_c520, tree_ops::hkaabbtree::walks_leave_the_tree_alone_and_ignore_a_null_start_ov2(Ptr, u32, u32)),
+        entry!(0x00d9_c610, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_add(Ptr, Ptr, u32) -> u16),
+        entry!(0x00d9_c7d0, tree_ops::hkaabbtree::narrow_remove_empties_a_single_leaf_tree_and_frees_two_nodes_otherwise(Ptr, u32)),
+        entry!(0x00d9_c840, tree_ops::hkaabbtree::narrow_core_can_reuse_the_nodes_named_in_the_output_array(Ptr, Ptr, Ptr, i32, u32, Ptr, bool)),
+        entry!(0x00d9_cd80, tree_ops::hkaabbtree::wide_push_back_copies_the_whole_node(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d9_ce00, tree_ops::hkaabbtree::wide_new_node_returns_the_node_and_its_index(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d9_ce50, tree_ops::hkaabbtree::hk_aabb_tree_aabb16_build(Ptr, Ptr, Ptr, i32, Ptr)),
+        entry!(0x00d9_d110, tree_ops::hkaabbtree::wide_add_makes_the_first_leaf_the_root_and_joins_later_ones(Ptr, Ptr, u32) -> u32),
+        entry!(0x00d9_d1c0, tree_ops::hkaabbtree::wide_core_can_reuse_the_nodes_named_in_the_output_array(Ptr, Ptr, Ptr, i32, u32, Ptr, bool)),
+        entry!(0x00d9_d650, tree_ops::hkaabbtree::hk_aabb_tree_aabb_uint_build(Ptr, Ptr, Ptr, i32, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

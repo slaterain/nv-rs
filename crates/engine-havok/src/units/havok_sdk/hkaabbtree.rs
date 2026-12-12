@@ -199,7 +199,7 @@ pub fn fn_00d9bef0(e: &mut Engine, this: Ptr, value: u16) {
 // Translated from 00d9c2d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// A one-instruction thunk: jumps to `00d9bef0` (same arguments, `RET 4`).
 pub fn fn_00d9c2d0(e: &mut Engine, this: Ptr, value: u16) {
-    fn_00d9bef0(e, this, value);
+    e.call(0x00d9_bef0, &args![this, value]);
 }
 
 // Translated from 00d9bf30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -441,7 +441,10 @@ pub fn hk_aabb_tree_aabb16_node_manager_push_back(
     let me = this.addr();
     if e.mem.u32(me + 0x10) == 0 {
         let count = 0x80u16.wrapping_add(e.mem.u16(me + 4));
-        hk_aabb_tree_aabb16_node_manager_reserve(e, this, u32::from(count), root_out, root_index);
+        e.call(
+            0x00d9_bf30,
+            &args![this, u32::from(count), root_out, root_index],
+        );
     }
     let list_size = e.mem.u32(me + 0x10);
     let list = e.mem.u32(me + 0xc);
@@ -472,7 +475,10 @@ pub fn hk_aabb_tree_aabb16_node_manager_new_node(
     let me = this.addr();
     if e.mem.u32(me + 0x10) == 0 {
         let count = 0x80u16.wrapping_add(e.mem.u16(me + 4));
-        hk_aabb_tree_aabb16_node_manager_reserve(e, this, u32::from(count), root_out, root_index);
+        e.call(
+            0x00d9_bf30,
+            &args![this, u32::from(count), root_out, root_index],
+        );
     }
     let list = e.mem.u32(me + 0xc);
     let list_size = e.mem.u32(me + 0x10);
@@ -495,7 +501,10 @@ pub fn fn_00d9cd80(e: &mut Engine, this: Ptr, root_out: Ptr, root_index: Ptr, no
     let me = this.addr();
     if e.mem.u32(me + 0x10) == 0 {
         let count = e.mem.u32(me + 4).wrapping_add(0x80);
-        fn_00d9c450(e, this, count as i32, root_out, root_index);
+        e.call(
+            0x00d9_c450,
+            &args![this, count as i32, root_out, root_index],
+        );
     }
     let list = e.mem.u32(me + 0xc);
     let list_size = e.mem.u32(me + 0x10);
@@ -524,7 +533,10 @@ pub fn fn_00d9ce00(
     let me = this.addr();
     if e.mem.u32(me + 0x10) == 0 {
         let count = e.mem.u32(me + 4).wrapping_add(0x80);
-        fn_00d9c450(e, this, count as i32, root_out, root_index);
+        e.call(
+            0x00d9_c450,
+            &args![this, count as i32, root_out, root_index],
+        );
     }
     let list_size = e.mem.u32(me + 0x10);
     let list = e.mem.u32(me + 0xc);
@@ -549,8 +561,8 @@ pub fn hk_aabb_tree_aabb_uint_scalar_deleting_destructor(
 ) -> Ptr {
     let me = this.addr();
     e.mem.set_u32(me, WIDE_TREE_VTABLE);
-    hk_aabb_tree_aabb_uint_clear(e, this);
-    hk_aabb_tree_aabb_uint_node_manager_destruct(e, Ptr::new(me + 0x1c));
+    e.call(0x00d9_be30, &args![this]);
+    e.call(0x00d9_c010, &args![Ptr::<()>::new(me + 0x1c)]);
     if flags & 1 != 0 {
         let alloc = allocator(e);
         e.vcall(alloc, 8, &args![this, 0x80u32]);
@@ -568,8 +580,8 @@ pub fn hk_aabb_tree_aabb16_scalar_deleting_destructor(
 ) -> Ptr {
     let me = this.addr();
     e.mem.set_u32(me, NARROW_TREE_VTABLE);
-    fn_00d9bed0(e, this);
-    fn_00d9c090(e, Ptr::new(me + 0x1c));
+    e.call(0x00d9_bed0, &args![this]);
+    e.call(0x00d9_c090, &args![Ptr::<()>::new(me + 0x1c)]);
     if flags & 1 != 0 {
         let alloc = allocator(e);
         e.vcall(alloc, 8, &args![this, 0x80u32]);
@@ -811,7 +823,7 @@ pub fn fn_00d9be50(e: &mut Engine, this: Ptr, index: u32, bounds: Ptr) {
         return;
     }
     let joint = e.with_stack(4, |e, slot| {
-        fn_00d9b240(e, this, index, slot);
+        e.call(0x00d9_b240, &args![this, index, slot]).u32();
         e.mem.u32(slot.addr())
     });
     let node = node_wide(e, manager, index);
@@ -820,7 +832,7 @@ pub fn fn_00d9be50(e: &mut Engine, this: Ptr, index: u32, bounds: Ptr) {
     store_vec(e, node, min);
     store_vec(e, node + 0x10, max);
     let root = e.mem.u32(me + 0x14);
-    fn_00d9afe0(e, this, root, index, joint);
+    e.call(0x00d9_afe0, &args![this, root, index, joint]);
 }
 
 // Translated from 00d9d110 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -841,13 +853,16 @@ pub fn fn_00d9d110(e: &mut Engine, this: Ptr, bounds: Ptr, data: u32) -> u32 {
         store_vec(e, at + 0x10, max);
         e.mem.set_u32(at + 0x20, data);
         e.mem.set_u32(at + 0x28, LEAF_WIDE);
-        fn_00d9cd80(
-            e,
-            Ptr::new(manager),
-            Ptr::new(me + 0x10),
-            Ptr::new(me + 0x14),
-            block,
+        e.call(
+            0x00d9_cd80,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                block,
+            ],
         )
+        .u32()
     });
     if e.mem.u32(me + 0x14) == NONE_WIDE {
         let node = node_wide(e, manager, index);
@@ -861,17 +876,20 @@ pub fn fn_00d9d110(e: &mut Engine, this: Ptr, bounds: Ptr, data: u32) -> u32 {
         return index;
     }
     let joint = e.with_stack(4, |e, slot| {
-        fn_00d9ce00(
-            e,
-            Ptr::new(manager),
-            Ptr::new(me + 0x10),
-            Ptr::new(me + 0x14),
-            slot,
-        );
+        e.call(
+            0x00d9_ce00,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                slot,
+            ],
+        )
+        .u32();
         e.mem.u32(slot.addr())
     });
     let root = e.mem.u32(me + 0x14);
-    fn_00d9afe0(e, this, root, index, joint);
+    e.call(0x00d9_afe0, &args![this, root, index, joint]);
     let count = e.mem.u32(me + 0x18);
     e.mem.set_u32(me + 0x18, count.wrapping_add(1));
     index
@@ -1127,19 +1145,19 @@ pub fn fn_00d9bb50(e: &mut Engine, this: Ptr, index: u32, parent_out: Ptr) -> u3
 /// word `0x7fff`, root pointer 0) and frees the leaf. Counts one leaf less (`this + 0x18`).
 pub fn fn_00d9c7d0(e: &mut Engine, this: Ptr, index: u32) {
     let me = this.addr();
-    let manager = Ptr::new(me + 0x1c);
+    let manager: Ptr = Ptr::new(me + 0x1c);
     let root = e.mem.u32(me + 0x10);
     if e.mem.u16(root + 0x10) & LEAF_NARROW == 0 {
         let joint = e.with_stack(4, |e, slot| {
-            fn_00d9bb50(e, this, index, slot);
+            e.call(0x00d9_bb50, &args![this, index, slot]).u32();
             e.mem.u16(slot.addr())
         });
-        fn_00d9c2d0(e, manager, joint);
-        fn_00d9c2d0(e, manager, index as u16);
+        e.call(0x00d9_c2d0, &args![manager, joint]);
+        e.call(0x00d9_c2d0, &args![manager, index as u16]);
     } else {
         e.mem.set_u16(me + 0x14, NONE_NARROW);
         e.mem.set_u32(me + 0x10, 0);
-        fn_00d9c2d0(e, manager, index as u16);
+        e.call(0x00d9_c2d0, &args![manager, index as u16]);
     }
     let count = e.mem.u32(me + 0x18);
     e.mem.set_u32(me + 0x18, count.wrapping_sub(1));
@@ -1193,13 +1211,16 @@ pub fn hk_aabb_tree_aabb16_add(e: &mut Engine, this: Ptr, bounds: Ptr, data: u32
         }
         e.mem.set_u32(at + 0xc, data);
         e.mem.set_u16(at + 0x10, LEAF_NARROW);
-        hk_aabb_tree_aabb16_node_manager_push_back(
-            e,
-            Ptr::new(manager),
-            Ptr::new(me + 0x10),
-            Ptr::new(me + 0x14),
-            block,
-        ) as u16
+        e.call(
+            0x00d9_c210,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                block,
+            ],
+        )
+        .u32() as u16
     });
     if e.mem.u16(me + 0x14) == NONE_NARROW {
         let node = node_narrow(e, manager, u32::from(index));
@@ -1213,17 +1234,23 @@ pub fn hk_aabb_tree_aabb16_add(e: &mut Engine, this: Ptr, bounds: Ptr, data: u32
         return index;
     }
     let joint = e.with_stack(4, |e, slot| {
-        hk_aabb_tree_aabb16_node_manager_new_node(
-            e,
-            Ptr::new(manager),
-            Ptr::new(me + 0x10),
-            Ptr::new(me + 0x14),
-            slot,
-        );
+        e.call(
+            0x00d9_c280,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                slot,
+            ],
+        )
+        .u32();
         e.mem.u16(slot.addr())
     });
     let root = u32::from(e.mem.u16(me + 0x14));
-    hk_aabb_tree_aabb16_add_leaf_internal(e, this, root, u32::from(index), u32::from(joint));
+    e.call(
+        0x00d9_b580,
+        &args![this, root, u32::from(index), u32::from(joint)],
+    );
     let count = e.mem.u32(me + 0x18);
     e.mem.set_u32(me + 0x18, count.wrapping_add(1));
     index
@@ -1372,22 +1399,20 @@ impl Primitives {
     /// Takes a free node from the node manager (`newNode`); the index lands in `slot`.
     /// Returns the node address and its index.
     fn new_node(self, e: &mut Engine, tree: u32, slot: u32) -> (u32, u32) {
-        let manager = Ptr::new(tree + 0x1c);
-        let root_out = Ptr::new(tree + 0x10);
-        let root_index = Ptr::new(tree + 0x14);
+        let manager: Ptr = Ptr::new(tree + 0x1c);
+        let root_out: Ptr = Ptr::new(tree + 0x10);
+        let root_index: Ptr = Ptr::new(tree + 0x14);
         match self {
             Primitives::Wide => {
-                let node = fn_00d9ce00(e, manager, root_out, root_index, Ptr::new(slot));
+                let node = e
+                    .call(0x00d9_ce00, &args![manager, root_out, root_index, slot])
+                    .u32();
                 (node, e.mem.u32(slot))
             }
             Primitives::Narrow => {
-                let node = hk_aabb_tree_aabb16_node_manager_new_node(
-                    e,
-                    manager,
-                    root_out,
-                    root_index,
-                    Ptr::new(slot),
-                );
+                let node = e
+                    .call(0x00d9_c280, &args![manager, root_out, root_index, slot,])
+                    .u32();
                 (node, u32::from(e.mem.u16(slot)))
             }
         }
@@ -1914,22 +1939,28 @@ pub fn hk_aabb_tree_aabb16_build(
     let out = out_indices.addr();
     reserve_at_least(e, out, count, 2);
     e.mem.set_u32(out + 4, count as u32);
-    let manager = Ptr::new(me + 0x1c);
+    let manager: Ptr = Ptr::new(me + 0x1c);
     let nodes = count.wrapping_mul(2).wrapping_sub(1);
-    hk_aabb_tree_aabb16_node_manager_reserve(
-        e,
-        manager,
-        nodes as u32,
-        Ptr::new(me + 0x10),
-        Ptr::new(me + 0x14),
+    e.call(
+        0x00d9_bf30,
+        &args![
+            manager,
+            nodes as u32,
+            Ptr::<()>::new(me + 0x10),
+            Ptr::<()>::new(me + 0x14),
+        ],
     );
-    let root = hk_aabb_tree_aabb16_node_manager_new_node(
-        e,
-        manager,
-        Ptr::new(me + 0x10),
-        Ptr::new(me + 0x14),
-        Ptr::new(me + 0x14),
-    );
+    let root = e
+        .call(
+            0x00d9_c280,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                Ptr::<()>::new(me + 0x14),
+            ],
+        )
+        .u32();
     e.mem.set_u32(me + 0x10, root);
     let flags = e.mem.u16(root + 0x10);
     e.mem.set_u16(root + 0x10, flags | NONE_NARROW);
@@ -1968,15 +1999,9 @@ pub fn hk_aabb_tree_aabb16_build(
             e.mem.set_u16(out_data, root_index);
         } else {
             let node = e.mem.u32(me + 0x10);
-            fn_00d9c840(
-                e,
-                this,
-                Ptr::new(data),
-                userdata,
-                count,
-                node,
-                out_indices,
-                false,
+            e.call(
+                0x00d9_c840,
+                &args![this, data, userdata, count, node, out_indices, false,],
             );
         }
         let root_index = u32::from(e.mem.u16(me + 0x14));
@@ -1986,7 +2011,7 @@ pub fn hk_aabb_tree_aabb16_build(
             &args![this, node, root_index, u32::from(NONE_NARROW)],
         );
         let node = e.mem.u32(me + 0x10);
-        fn_00d9c520(e, this, node, 0);
+        e.call(0x00d9_c520, &args![this, node, 0]);
         release_array(e, header, 0xc);
     });
 }
@@ -2012,16 +2037,28 @@ pub fn hk_aabb_tree_aabb_uint_build(
     let out = out_indices.addr();
     reserve_at_least(e, out, count, 4);
     e.mem.set_u32(out + 4, count as u32);
-    let manager = Ptr::new(me + 0x1c);
+    let manager: Ptr = Ptr::new(me + 0x1c);
     let nodes = count.wrapping_mul(2).wrapping_sub(1);
-    fn_00d9c450(e, manager, nodes, Ptr::new(me + 0x10), Ptr::new(me + 0x14));
-    let root = fn_00d9ce00(
-        e,
-        manager,
-        Ptr::new(me + 0x10),
-        Ptr::new(me + 0x14),
-        Ptr::new(me + 0x14),
+    e.call(
+        0x00d9_c450,
+        &args![
+            manager,
+            nodes,
+            Ptr::<()>::new(me + 0x10),
+            Ptr::<()>::new(me + 0x14)
+        ],
     );
+    let root = e
+        .call(
+            0x00d9_ce00,
+            &args![
+                manager,
+                Ptr::<()>::new(me + 0x10),
+                Ptr::<()>::new(me + 0x14),
+                Ptr::<()>::new(me + 0x14),
+            ],
+        )
+        .u32();
     e.mem.set_u32(me + 0x10, root);
     let flags = e.mem.u32(root + 0x28);
     e.mem.set_u32(root + 0x28, flags | NONE_WIDE);
@@ -2059,22 +2096,16 @@ pub fn hk_aabb_tree_aabb_uint_build(
             e.mem.set_u32(out_data, root_index);
         } else {
             let node = e.mem.u32(me + 0x10);
-            fn_00d9d1c0(
-                e,
-                this,
-                Ptr::new(data),
-                userdata,
-                count,
-                node,
-                out_indices,
-                false,
+            e.call(
+                0x00d9_d1c0,
+                &args![this, data, userdata, count, node, out_indices, false,],
             );
         }
         let root_index = e.mem.u32(me + 0x14);
         let node = e.mem.u32(me + 0x10);
         e.call(FIX_UP_WIDE, &args![this, node, root_index, NONE_WIDE]);
         let node = e.mem.u32(me + 0x10);
-        fn_00d9c360(e, this, node, 0);
+        e.call(0x00d9_c360, &args![this, node, 0]);
         release_array(e, header, 0x20);
     });
 }
