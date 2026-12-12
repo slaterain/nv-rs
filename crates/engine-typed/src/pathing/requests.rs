@@ -7,6 +7,7 @@ use super::layout::{
     PathingRequestOptimalLocation,
 };
 use super::FAMILY;
+use crate::ai;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32};
@@ -671,7 +672,6 @@ const AVOID_POINTER_ASSIGN: u32 = 0x006d_adb0;
 /// (`0069e390` / `006d61e0`) and the smoothing randomness (`0051b8e0`).
 const GET_ACTOR: u32 = 0x0048_d150;
 const SET_ACTOR: u32 = 0x006d_3ac0;
-const GET_ACTOR_RADIUS: u32 = 0x009a_7c40;
 const SET_ACTOR_RADIUS: u32 = 0x0051_b840;
 const SET_ACTOR_HEIGHT: u32 = 0x006d_3ae0;
 const GET_LOCK_DATA: u32 = 0x006c_9900;
@@ -896,7 +896,11 @@ pub fn request_copy_to(e: &mut Engine, this: Ptr, other: Ptr) {
         0x006d_1bc0,
         super::pathfind_accessors::set_embedded_location(e, other, Ptr::new(origin))
     );
-    let radius = st0_float(e.call(GET_ACTOR_RADIUS, &args![this]).f64());
+    let radius = st0_float(f64::from(typed_call!(
+        ai::FAMILY,
+        0x009a_7c40,
+        ai::combat_utilities::los::float_at_6c(e, this)
+    )));
     e.call(SET_ACTOR_RADIUS, &args![other, radius]);
     let height = st0_float(typed_call!(
         FAMILY,
