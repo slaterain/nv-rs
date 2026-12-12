@@ -1,8 +1,7 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
-use crate::archives;
-use crate::scene;
+use crate::{ai, archives, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_mul};
@@ -24,7 +23,6 @@ const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 const LIST_CONTAINS_ADDR: u32 = 0x005f_65d0;
 const LIST_IS_EMPTY_ADDR: u32 = 0x004a_4460;
 const UPDATE_LIST_CLEAR_ADDR: u32 = 0x004e_e920;
-const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -420,16 +418,25 @@ pub fn remove_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32) {
             pointer_release(e, array);
             return;
         }
-        e.call(MAP_REMOVE, &args![base + FORM_ID_MAP, form_id]);
+        typed_call!(
+            ai::FAMILY,
+            0x0040_5430,
+            ai::combat_threat_map::remove_at(e, Ptr::new(base + FORM_ID_MAP), form_id)
+        );
         let mut index = 0;
         while index < obstacle_count(e, array) {
             let obstacles = obstacles_of(e, array);
             let element = array_at(e, obstacles, index);
             pointer_copy(e, obstacle, element);
             let rigid_body = rigid_body_of(e, obstacle);
-            e.call(
-                MAP_REMOVE,
-                &args![base + RIGID_BODY_TO_OBSTACLE_MAP, rigid_body],
+            typed_call!(
+                ai::FAMILY,
+                0x0040_5430,
+                ai::combat_threat_map::remove_at(
+                    e,
+                    Ptr::new(base + RIGID_BODY_TO_OBSTACLE_MAP),
+                    rigid_body,
+                )
             );
             typed_call!(
                 FAMILY,
@@ -1311,7 +1318,11 @@ pub fn handle_doors_to_remove(e: &mut Engine, this: Ptr) -> bool {
                     }
                     index += 1;
                 }
-                e.call(MAP_REMOVE, &args![closed, form_id]);
+                typed_call!(
+                    ai::FAMILY,
+                    0x0040_5430,
+                    ai::combat_threat_map::remove_at(e, Ptr::new(closed), form_id)
+                );
                 map_set_copy(e, manager + OPEN_DOOR_MAP, form_id, array);
             }
             pointer_release(e, array);
@@ -1379,7 +1390,15 @@ pub fn handle_doors_to_add(e: &mut Engine, this: Ptr) -> bool {
                     }
                     let form_id =
                         typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
-                    e.call(MAP_REMOVE, &args![manager + OPEN_DOOR_MAP, form_id]);
+                    typed_call!(
+                        ai::FAMILY,
+                        0x0040_5430,
+                        ai::combat_threat_map::remove_at(
+                            e,
+                            Ptr::new(manager + OPEN_DOOR_MAP),
+                            form_id,
+                        )
+                    );
                     let form_id =
                         typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
                     map_set_copy(e, manager + CLOSED_DOOR_MAP, form_id, array);

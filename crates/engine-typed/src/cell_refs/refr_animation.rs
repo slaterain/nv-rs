@@ -89,7 +89,6 @@ const SLOT_SET_CHANGED: u32 = 0x48;
 const SLOT_C8: u32 = 0xc8;
 /// The map `00565670` removes a key from (`00405430`), a global object.
 const MAP: u32 = 0x011c_a0e0;
-const MAP_REMOVE: u32 = 0x0040_5430;
 /// The base form's slot 0x94, and the inventory changes (`004bf220`, cdecl) and their test.
 const SLOT_BASE_94: u32 = 0x94;
 const INVENTORY_CHANGES: u32 = 0x004b_f220;
@@ -523,7 +522,11 @@ pub fn has_time_controllers(e: &mut Engine, node: u32) -> bool {
 // Typed from 00565670
 /// `cdecl(key)`: the key removed from the map at `011ca0e0` (`00405430`), and whether it was there.
 pub fn map_remove(e: &mut Engine, key: u32) -> bool {
-    e.call(MAP_REMOVE, &args![MAP, key]).bool()
+    typed_call!(
+        ai::FAMILY,
+        0x0040_5430,
+        ai::combat_threat_map::remove_at(e, Ptr::new(MAP), key)
+    )
 }
 
 // Typed from 00565690

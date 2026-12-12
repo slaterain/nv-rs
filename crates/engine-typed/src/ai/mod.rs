@@ -99,6 +99,7 @@ pub mod actor_step;
 pub mod actor_steps;
 pub mod actor_update;
 pub mod base_process;
+pub mod combat_threat_map;
 pub mod low_process;
 pub mod middle_low_process;
 pub mod mobile_object;
@@ -577,5 +578,197 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_0660, actor_steps::modifier_value(Ptr, u8, u32) -> f32),
         entry!(0x008c_4090, actor_steps::target_process_slot_3b8(Ptr) -> u32),
         entry!(0x008c_4420, actor_steps::caster_process_slot_3c8(Ptr) -> u32),
+        entry!(0x0040_5430, combat_threat_map::remove_at(Ptr, u32) -> bool),
+        entry!(
+            0x009a_44e0,
+            combat_threat_map::threat_construct(
+                Ptr<combat_threat_map::CombatThreat>,
+                Ptr,
+                f32,
+                f32,
+                f32,
+                f32,
+            ) -> Ptr<combat_threat_map::CombatThreat>
+        ),
+        entry!(
+            0x009a_45e0,
+            combat_threat_map::threat_destruct(Ptr<combat_threat_map::CombatThreat>)
+        ),
+        entry!(
+            0x009a_4710,
+            combat_threat_map::threat_score(
+                Ptr<combat_threat_map::CombatThreat>,
+                Ptr,
+                Ptr,
+                f32,
+                f32,
+                f32,
+            ) -> f32
+        ),
+        entry!(
+            0x009a_4a10,
+            combat_threat_map::threat_linear_velocity(Ptr<combat_threat_map::CombatThreat>, Ptr)
+                -> Ptr
+        ),
+        entry!(
+            0x009a_4c70,
+            combat_threat_map::threat_avoid_node(
+                Ptr<combat_threat_map::CombatThreat>,
+                Ptr<crate::pathing::layout::StaticAvoidNode>,
+                Ptr,
+            ) -> Ptr<crate::pathing::layout::StaticAvoidNode>
+        ),
+        entry!(
+            0x009a_4e30,
+            combat_threat_map::avoid_node_segment_new(Ptr, Ptr, Ptr, f32, f32) -> Ptr
+        ),
+        entry!(
+            0x009a_4e90,
+            combat_threat_map::threat_save(Ptr<combat_threat_map::CombatThreat>, Ptr)
+        ),
+        entry!(
+            0x009a_4ef0,
+            combat_threat_map::threat_load(Ptr<combat_threat_map::CombatThreat>, Ptr)
+        ),
+        entry!(
+            0x009a_4f40,
+            combat_threat_map::threat_resolve_form(Ptr<combat_threat_map::CombatThreat>, u32)
+        ),
+        entry!(
+            0x009a_4fb0,
+            combat_threat_map::map_construct(Ptr<combat_threat_map::CombatThreatMap>)
+                -> Ptr<combat_threat_map::CombatThreatMap>
+        ),
+        entry!(
+            0x009a_5020,
+            combat_threat_map::map_scalar_destruct(Ptr<combat_threat_map::CombatThreatMap>, u32)
+                -> Ptr<combat_threat_map::CombatThreatMap>
+        ),
+        entry!(
+            0x009a_5050,
+            combat_threat_map::map_destruct(Ptr<combat_threat_map::CombatThreatMap>)
+        ),
+        entry!(
+            0x009a_50b0,
+            combat_threat_map::remove_expired(Ptr<combat_threat_map::CombatThreatMap>)
+        ),
+        entry!(
+            0x009a_5170,
+            combat_threat_map::threat_is_expired(Ptr<combat_threat_map::CombatThreat>, f32) -> bool
+        ),
+        entry!(
+            0x009a_51b0,
+            combat_threat_map::threat_scalar_destruct(Ptr<combat_threat_map::CombatThreat>, u32)
+                -> Ptr<combat_threat_map::CombatThreat>
+        ),
+        entry!(
+            0x009a_51e0,
+            combat_threat_map::remove_threat(Ptr<combat_threat_map::CombatThreatMap>, Ptr)
+        ),
+        entry!(
+            0x009a_5270,
+            combat_threat_map::clear_threats(Ptr<combat_threat_map::CombatThreatMap>)
+        ),
+        entry!(
+            0x009a_52f0,
+            combat_threat_map::add_threat_from_ref(Ptr<combat_threat_map::CombatThreatMap>, Ptr)
+        ),
+        entry!(0x009a_5480, combat_threat_map::reference_duration(Ptr) -> f32),
+        entry!(
+            0x009a_54a0,
+            combat_threat_map::add_threat_from_object(
+                Ptr<combat_threat_map::CombatThreatMap>,
+                Ptr,
+                Ptr,
+                f32,
+            )
+        ),
+        entry!(
+            0x009a_5530,
+            combat_threat_map::add_threat(
+                Ptr<combat_threat_map::CombatThreatMap>,
+                Ptr,
+                f32,
+                f32,
+                f32,
+                f32,
+            )
+        ),
+        entry!(
+            0x009a_5670,
+            combat_threat_map::total_threat_at(
+                Ptr<combat_threat_map::CombatThreatMap>,
+                f32,
+                f32,
+                f32,
+                Ptr,
+                f32,
+                f32,
+                f32,
+                f32,
+            ) -> f32
+        ),
+        entry!(
+            0x009a_5780,
+            combat_threat_map::threat_start_time(Ptr<combat_threat_map::CombatThreat>, Ptr) -> Ptr
+        ),
+        entry!(
+            0x009a_57a0,
+            combat_threat_map::avoid_nodes(
+                Ptr<combat_threat_map::CombatThreatMap>,
+                Ptr,
+                Ptr,
+                f32,
+            ) -> Ptr
+        ),
+        entry!(
+            0x009a_59e0,
+            combat_threat_map::save_game(Ptr<combat_threat_map::CombatThreatMap>, Ptr)
+        ),
+        entry!(
+            0x009a_5a70,
+            combat_threat_map::load_game(Ptr<combat_threat_map::CombatThreatMap>, Ptr)
+        ),
+        entry!(
+            0x009a_5b90,
+            combat_threat_map::threat_default_construct(Ptr<combat_threat_map::CombatThreat>)
+                -> Ptr<combat_threat_map::CombatThreat>
+        ),
+        entry!(
+            0x009a_5c40,
+            combat_threat_map::init_load_game(Ptr<combat_threat_map::CombatThreatMap>, u32)
+        ),
+        entry!(
+            0x009a_5cd0,
+            combat_threat_map::set_all_debug(Ptr<combat_threat_map::CombatThreatMap>, u32)
+        ),
+        entry!(
+            0x009a_5d20,
+            combat_threat_map::ni_tmap_construct(Ptr<combat_threat_map::NiTMap>, u32)
+                -> Ptr<combat_threat_map::NiTMap>
+        ),
+        entry!(
+            0x009a_5d50,
+            combat_threat_map::ni_tmap_scalar_destruct(Ptr<combat_threat_map::NiTMap>, u32)
+                -> Ptr<combat_threat_map::NiTMap>
+        ),
+        entry!(
+            0x009a_5d80,
+            combat_threat_map::ni_tmap_base_construct(Ptr<combat_threat_map::NiTMap>, u32)
+                -> Ptr<combat_threat_map::NiTMap>
+        ),
+        entry!(
+            0x009a_5df0,
+            combat_threat_map::ni_tmap_destruct(Ptr<combat_threat_map::NiTMap>)
+        ),
+        entry!(
+            0x009a_5e50,
+            combat_threat_map::ni_tmap_base_destruct(Ptr<combat_threat_map::NiTMap>)
+        ),
+        entry!(
+            0x009a_5e80,
+            combat_threat_map::ni_tmap_base_scalar_destruct(Ptr<combat_threat_map::NiTMap>, u32)
+                -> Ptr<combat_threat_map::NiTMap>
+        ),
     ]
 }

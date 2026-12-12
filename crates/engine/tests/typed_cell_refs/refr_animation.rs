@@ -220,6 +220,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0047_aa60,
     0x008a_1710,
     0x005f_0cc0,
+    0x0040_5430,
 ];
 
 fn answer_at(addr: u32) -> u32 {

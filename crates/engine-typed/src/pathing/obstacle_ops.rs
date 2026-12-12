@@ -6,7 +6,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::FAMILY;
-use crate::distant_terrain;
+use crate::{ai, distant_terrain};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -19,7 +19,6 @@ const LIST_REMOVE: u32 = 0x0090_5330;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
-const MAP_REMOVE: u32 = 0x0040_5430;
 const OBSTACLE_ARRAY_EMPTY: u32 = 0x006c_6200;
 const FORM_TYPE: u32 = 0x0040_1170;
 const IS_SLIDING_DOOR: u32 = 0x0051_8080;
@@ -362,9 +361,14 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
                 super::obstacle_listeners::unregister_listeners(e, this, rigid_body)
             );
             let rigid_body = rigid_body_of(e, obstacle);
-            e.call(
-                MAP_REMOVE,
-                &args![base + RIGID_BODY_TO_OBSTACLE_MAP, rigid_body],
+            typed_call!(
+                ai::FAMILY,
+                0x0040_5430,
+                ai::combat_threat_map::remove_at(
+                    e,
+                    Ptr::new(base + RIGID_BODY_TO_OBSTACLE_MAP),
+                    rigid_body,
+                )
             );
             typed_call!(
                 FAMILY,

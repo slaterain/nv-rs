@@ -324,8 +324,6 @@ pub fn delete_bucket_table_c8(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 /// `00587410` (cdecl: x, y): the key of the cell at a grid position.
 const KEY_FOR_GRID: u32 = 0x0058_7410;
-/// `NiTMapBase::RemoveAt` (`00405430`, `thiscall`, `RET 4`: the key).
-const MAP_REMOVE_KEY: u32 = 0x0040_5430;
 
 // Typed from 00852d20
 /// `BGSSaveLoadReferencesMap::LoadReferencesForCell` (Xbox PDB; `thiscall`, `RET 8`): loads the
@@ -404,7 +402,11 @@ pub fn load_references_for_cell(e: &mut Engine, this: Ptr, cell: Ptr, reconstruc
             index = index.wrapping_add(1);
         }
         let map = e.mem.u32(map_slot);
-        e.call(MAP_REMOVE_KEY, &args![map, key]);
+        typed_call!(
+            ai::FAMILY,
+            0x0040_5430,
+            ai::combat_threat_map::remove_at(e, Ptr::new(map), key)
+        );
         let list = e.mem.u32(list_slot);
         if list != 0 {
             e.vcall(list, 0, &args![1u32]);

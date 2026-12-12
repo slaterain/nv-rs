@@ -30,6 +30,7 @@
 //!
 //! No float maths.
 
+use crate::ai;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
@@ -70,7 +71,6 @@ const MODEL_MAP_ENTRY_VTABLE: u32 = 0x0106_569c;
 /// (position, key and `NiPointer` out).
 const MAP_CONSTRUCT: u32 = 0x0065_8aa0;
 const MAP_CLEAN_UP: u32 = 0x0043_8af0;
-const MAP_REMOVE_AT: u32 = 0x0040_5430;
 const MAP_LOOKUP: u32 = 0x006c_62d0;
 const MAP_FIRST_POSITION: u32 = 0x004b_9ba0;
 const MAP_GET_NEXT: u32 = 0x0055_9120;
@@ -413,7 +413,11 @@ pub fn set_model(e: &mut Engine, this: Ptr, key: u32, model: u32) {
     typed_call!(super::FAMILY, 0x0065_2140, lock(e));
     with_pointer(e, |e, entry| {
         if model == 0 {
-            e.call(MAP_REMOVE_AT, &args![base.wrapping_add(4), key]);
+            typed_call!(
+                ai::FAMILY,
+                0x0040_5430,
+                ai::combat_threat_map::remove_at(e, Ptr::new(base.wrapping_add(4)), key)
+            );
             typed_call!(super::FAMILY, 0x0065_2190, unlock(e));
             return;
         }

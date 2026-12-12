@@ -635,6 +635,7 @@ fn manager_lock_paths_of_the_model_map() {
     Diff::new(entry!(0x0064_ffd0, manager::set_model(Ptr<_>, u32, u32)))
         .family(&facegen::FACEGEN)
         .goes_by_address(MATRIX_VECTOR)
+        .goes_by_address(&[0x0040_5430])
         .family(&leaf::LEAVES)
         .inputs(&[
             Input::Of(&[0, 1]),

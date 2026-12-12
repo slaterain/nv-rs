@@ -3,7 +3,9 @@
 
 use super::{filter, keyframe, maths, FAMILY};
 use crate::multibound::GridCellArray;
-use crate::{cell_refs, collision, dispatch, extra_data, game_update, image, multibound, scene};
+use crate::{
+    ai, cell_refs, collision, dispatch, extra_data, game_update, image, multibound, scene,
+};
 use engine_core::ptr::Ptr;
 use engine_core::sse::{maxps, minps, mulps};
 use engine_core::typed::leaf;
@@ -34,7 +36,6 @@ const MAP_SET: u32 = 0x0062_9c10;
 const MAP_GET: u32 = 0x0062_9cf0;
 const MAP_NEXT: u32 = 0x0062_9d70;
 const MAP_DESTRUCT: u32 = 0x0062_9e50;
-const MAP_REMOVE: u32 = 0x0040_5430;
 /// `BSSimpleArray<bhkRigidBody *>`.
 const SIMPLE_ARRAY_CONSTRUCT: u32 = 0x0062_9fd0;
 const SIMPLE_ARRAY_ADD: u32 = 0x007c_b2e0;
@@ -466,7 +467,11 @@ fn keep_hits(e: &mut Engine, this: Ptr<LoadedAreaBound>, frame: u32) {
             leaf::array_element(e, gone, index)
         );
         let key = e.mem.u32(at);
-        e.call(MAP_REMOVE, &args![map, key]);
+        typed_call!(
+            ai::FAMILY,
+            0x0040_5430,
+            ai::combat_threat_map::remove_at(e, Ptr::new(map), key)
+        );
         index += 1;
     }
     e.call(SIMPLE_ARRAY_DESTRUCT, &args![gone]);

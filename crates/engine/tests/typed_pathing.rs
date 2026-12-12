@@ -1261,8 +1261,9 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
-            // The array clear the pathing family's typed calls reach is in the dispatch family.
-            .goes_by_address(&[0x0084_54f0])
+            // The array clear the pathing family's typed calls reach is in the dispatch family,
+            // and map removal (`00405430`) is in the AI family.
+            .goes_by_address(&[0x0084_54f0, 0x0040_5430])
             // The queues' lock-free callees (the thread interface, the compare-and-swap and the
             // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
             .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
