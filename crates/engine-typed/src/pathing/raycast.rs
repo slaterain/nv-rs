@@ -781,7 +781,7 @@ pub fn init_ray_casts(e: &mut Engine, this: Ptr<PathingSearchRayCast>) -> bool {
         typed_call!(
             crate::forms::FAMILY,
             0x0050_0a20,
-            crate::forms::terminal::set_password(e, pick.addr(), cache.addr())
+            crate::forms::terminal::set_word_a0(e, pick.addr(), cache.addr())
         );
 
         let block = e.call(ALIGNED_ALLOCATE, &args![0x10u32, 0x70u32]).u32();

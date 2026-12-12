@@ -37,6 +37,7 @@ use engine_typed::interface::INTERFACE;
 use engine_typed::magic::MAGIC;
 use engine_typed::multibound::MULTIBOUND;
 use engine_typed::scene::SCENE;
+use engine_typed::scripts::SCRIPTS;
 use rtti_records::Rtti;
 
 /// Where the stand-ins find their answers and keep what they were handed.
@@ -512,7 +513,6 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(a[2], value);
         ret(0)
     });
-    e.register(0x005a_c1e0, |_, _| ret(1));
 }
 
 /// A form of `class` with an id, in the map when `mapped`.
@@ -667,42 +667,57 @@ const IN_PLACE: &[u32] = &[
     0x0040_1080, // the word swap
 ];
 
-/// What every Diff here shares: the families the unit's calls reach, `Script::Run`'s by address,
-/// with the in-place bodies left out of the calls.
+/// The families the unit's calls reach, `Script::Run`'s too unless `with_scripts` is off (then
+/// `00500940` goes by address), with the in-place bodies but `own` left out of the calls.
+fn families(d: Diff, with_scripts: bool, own: &[u32]) -> Diff {
+    let ignored: Vec<u32> = IN_PLACE
+        .iter()
+        .copied()
+        .filter(|a| !own.contains(a))
+        .collect();
+    let d = d
+        .family(&FORMS)
+        .family(&LEAVES)
+        .family(&CRT)
+        .family(&DRAW_F)
+        .family(&SCENE)
+        .family(&DISPATCH)
+        .family(&EXTRA_DATA)
+        .family(&CELL_REFS)
+        .family(&AI)
+        .family(&AI_QUERIES)
+        .family(&MULTIBOUND)
+        .family(&FACEGEN)
+        .family(&GAME_UPDATE)
+        .family(&INTERFACE)
+        .family(&MAGIC)
+        .ignore_calls(&ignored);
+    if with_scripts {
+        d.family(&SCRIPTS)
+    } else {
+        d.goes_by_address(&[0x0050_0940])
+    }
+}
+
+/// What every Diff here shares ([`families`]).
 trait Unit {
     /// For a function that calls none of the in-place bodies itself.
     fn unit(self) -> Diff;
     /// For a function that calls the in-place bodies `own` itself.
     fn calling(self, own: &[u32]) -> Diff;
+    /// Without `Script::Run`'s family, for a stand-in of it.
+    fn scriptless(self) -> Diff;
 }
 
 impl Unit for Diff {
     fn unit(self) -> Diff {
-        self.calling(&[])
+        families(self, true, &[])
     }
     fn calling(self, own: &[u32]) -> Diff {
-        let ignored: Vec<u32> = IN_PLACE
-            .iter()
-            .copied()
-            .filter(|a| !own.contains(a))
-            .collect();
-        self.family(&FORMS)
-            .family(&LEAVES)
-            .family(&CRT)
-            .family(&DRAW_F)
-            .family(&SCENE)
-            .family(&DISPATCH)
-            .family(&EXTRA_DATA)
-            .family(&CELL_REFS)
-            .family(&AI)
-            .family(&AI_QUERIES)
-            .family(&MULTIBOUND)
-            .family(&FACEGEN)
-            .family(&GAME_UPDATE)
-            .family(&INTERFACE)
-            .family(&MAGIC)
-            .goes_by_address(&[0x0050_0940])
-            .ignore_calls(&ignored)
+        families(self, true, own)
+    }
+    fn scriptless(self) -> Diff {
+        families(self, false, &[])
     }
 }
 
@@ -766,8 +781,8 @@ fn item_construct() {
 }
 
 #[test]
-fn set_password() {
-    Diff::new(entry!(0x0050_0a20, terminal::set_password(u32, u32)))
+fn set_word_a0() {
+    Diff::new(entry!(0x0050_0a20, terminal::set_word_a0(u32, u32)))
         .unit()
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -883,7 +898,7 @@ fn load() {
                 e.mem.set_u32(SCRIPT + 8 * i, *chunk);
                 e.mem.set_u32(SCRIPT + 8 * i + 4, *size);
             }
-            // `SLSD`/`SCVR` read the next chunk's tag: the turn after stays on the same one.
+            // `SLSD`/`SCVR` read the current chunk's tag again (`004726b0`), which doesn't move on.
             e.mem.set_u32(0x011c_83d4, 0);
             let mut d = Draw(scenario + 3);
             let this = terminal_form(e, &mut d, 0);
@@ -1083,6 +1098,8 @@ const MULTIPLIERS: &[u32] = &[
     0x7fc0_0000,
     0x4f80_0000,
     0x3eaa_aaab,
+    // 1.6666666: times level 3 it truncates to 5 at 24 bits and to 4 at 53.
+    0x3fd5_5555,
 ];
 
 /// A terminal for the hacking tests: flags and difficulty from the case.
@@ -1102,7 +1119,7 @@ fn hack_lock_level() {
             Input::Of(&[0, 1, 3]),
             Input::Of(&[0, 2, 4, 0xfe]),
             Input::Of(&[0, 5, 8]),
-            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
             Input::Of(&[3, 40]),
         ])
         .setup(|e, case| {
@@ -1332,10 +1349,11 @@ fn min_skill_to_hack() {
 #[test]
 fn run_result_script() {
     Diff::new(entry!(0x0050_1830, terminal::run_result_script(u32, u32)))
-        .unit()
+        .scriptless()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             world(e);
+            e.register(0x005a_c1e0, |_, _| ret(1));
             let mut d = Draw(8);
             let i = item(e, &mut d);
             let r = terminal_reference(e, case.word(0), 0xff);

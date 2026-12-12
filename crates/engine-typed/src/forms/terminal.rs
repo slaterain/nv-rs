@@ -1,17 +1,17 @@
 //! `BGSTerminal`'s unit (`004ffcb0` to `00501ae0`): the terminal's `InitItem`, `Load`, save, copy
-//! and compare, its menu items' constructor, destructors, list and result script, the password
-//! setter, the hacking difficulty, minimum skill and mini-game value, `Activate` and
+//! and compare, its menu items' constructor, destructors, list and result script, the +0xa0 word's
+//! setter (the password), the hacking difficulty, minimum skill and mini-game value, `Activate` and
 //! `HandleOpenFinish`, and a reference's terminal state (hacked, locked out, lock level), with the
 //! script referenced object's constructor and the thread word `InitItem` sets.
 //!
 //! **Native.** The exe's order of reads, stores and calls stays, and so do its stack buffers.
-//! Natives are called with `typed_call!`. Called by address: what has no native body, the
-//! overridable addresses (`005b5e40`, `005ac1e0`, `007052f0`), and two natives the exe pushes words
-//! to that their signatures can't carry (`00709470`, `0041bf80`). Virtual calls stay virtual. The
-//! one-line bodies are done in place: `005d43c0` (+0x44: a reference's extra data list, a script's
-//! referenced objects), a list node's item and empty test (`006815c0`, `008256d0`), the form type
-//! (`00401170`), the record writer's big-endian byte (`00401500`) and a float setting's value
-//! (`00403e20`, the setting's +4).
+//! Natives are called with `typed_call!`; `0041bf80` and `00709470` log the words the exe pushes
+//! (a whole -1, a sixth 0) that their callees don't read. Called by address: what has no native
+//! body and the overridable addresses (`005b5e40`, `005ac1e0`, `007052f0`). Virtual calls stay
+//! virtual. The one-line bodies are done in place: `005d43c0` (+0x44: a reference's extra data
+//! list, a script's referenced objects), a list node's item and empty test (`006815c0`,
+//! `008256d0`), the form type (`00401170`), the record writer's big-endian byte (`00401500`) and a
+//! float setting's value (`00403e20`, the setting's +4).
 //!
 //! **Which thread.** The loaders' threads (`Load`, `InitItem`) and main. The hacking level's
 //! multiply is the exe's x87 `FMUL` under the running thread's control word ([`x87_mul`]), its
@@ -223,9 +223,8 @@ const CHANGED_TERMINAL: u32 = 0x8000_0000;
 /// The lock levels `IsUnlocked` reads: unlocked, and none set.
 const LOCK_UNLOCKED: i8 = -2;
 const LOCK_NONE: i8 = -1;
-/// `ExtraDataList::SetLockOverride` (`0041bf80`, `thiscall`, a byte), called by address: for none
-/// the exe pushes the whole word -1, which its byte signature can't carry.
-const SET_LOCK_OVERRIDE: u32 = 0x0041_bf80;
+/// The lock override for none: the whole word -1 the exe pushes to
+/// `ExtraDataList::SetLockOverride` (`0041bf80`, a byte), which reads its low byte.
 const NO_LOCK_OVERRIDE: u32 = 0xffff_ffff;
 /// `BGSEntryPoint::HandleEntryPoint` (cdecl), its hacking point, and the `double` the answer is
 /// compared with.
@@ -283,9 +282,8 @@ const ALIGNMENT_EVIL: i32 = 2;
 const ALIGNMENT_VERY_EVIL: i32 = 4;
 const KARMA_SETTING: u32 = 0x011c_de20;
 const REWARD_KARMA: u32 = 0x0094_fd30;
-/// `Interface::QueueMenuCreate` (`00709470`, cdecl), called by address: the exe pushes a sixth
-/// word (0) past the five its signature reads. Its menus: computers (3) and hacking (2).
-const QUEUE_MENU_CREATE: u32 = 0x0070_9470;
+/// `Interface::QueueMenuCreate`'s menus (`00709470`, cdecl; the exe pushes a sixth word, 0, past
+/// the five it reads): computers (3) and hacking (2).
 const MENU_COMPUTERS: u32 = 3;
 const MENU_HACKING: u32 = 2;
 /// The script's run (`thiscall(script, reference, locals, 0, 1)`; JIP LN may replace it).
@@ -557,9 +555,9 @@ fn load_referenced_object(
 /// response text from the chunk, appended); the item's chunks after it: `RNAM`, `ANAM`, `INAM`,
 /// `TNAM` and `CTDA` (nothing without an item), `SCHR` (the script header, swapped when the file
 /// needs it), `SCDA` (the compile data from a zeroed buffer), `SCRO`/`SCRV` (referenced objects),
-/// and `SLSD`/`SCVR`: the next chunk read; an `SLSD` there makes a new script variable (kept in
-/// `011c83d4`, loaded, appended to the script's variables), anything else names the current
-/// variable, when there is one. Answers true.
+/// and `SLSD`/`SCVR`: the current chunk's tag read again (`004726b0`); an `SLSD` makes a new script
+/// variable (kept in `011c83d4`, loaded, appended to the script's variables), an `SCVR` names the
+/// current variable, when there is one. Answers true.
 pub fn load(e: &mut Engine, this: u32, file: u32) -> bool {
     typed_call!(FAMILY, 0x0048_5110, tesform::load_form(e, this, file));
     set_flag_8(e, this, false);
@@ -676,7 +674,7 @@ pub fn load(e: &mut Engine, this: u32, file: u32) -> bool {
                 }
                 SIG_PNAM => {
                     let note = chunk_word(e, file, word_at);
-                    typed_call!(FAMILY, 0x0050_0a20, set_password(e, this, note));
+                    typed_call!(FAMILY, 0x0050_0a20, set_word_a0(e, this, note));
                 }
                 SIG_INAM => {
                     if item != 0 {
@@ -799,8 +797,8 @@ pub fn item_construct(e: &mut Engine, this: u32) -> u32 {
 }
 
 // Typed from 00500a20
-/// Stores the password (`thiscall`, `RET 4`: a word at +0xa0).
-pub fn set_password(e: &mut Engine, this: u32, value: u32) {
+/// Stores a word at +0xa0 (`thiscall`, `RET 4`): the terminal's password, a pick data's cache.
+pub fn set_word_a0(e: &mut Engine, this: u32, value: u32) {
     e.mem.set_u32(this.wrapping_add(PASSWORD), value);
 }
 
@@ -907,7 +905,7 @@ pub fn copy(e: &mut Engine, this: u32, other: u32) {
         return;
     }
     let password = e.call(GET_PASSWORD, &args![source]).u32();
-    typed_call!(FAMILY, 0x0050_0a20, set_password(e, this, password));
+    typed_call!(FAMILY, 0x0050_0a20, set_word_a0(e, this, password));
     typed_call!(
         crt::FAMILY,
         0x0040_1460,
@@ -1345,9 +1343,11 @@ pub fn handle_open_finish(e: &mut Engine, this: u32, reference: u32, activator: 
         _ => None,
     };
     if let Some(menu) = menu {
-        e.call(
-            QUEUE_MENU_CREATE,
-            &args![menu, reference, 0u32, 0u32, 1u32, 0u32],
+        typed_call!(
+            interface::FAMILY,
+            0x0070_9470,
+            interface::interface_cpp_p2::interface_queue_menu_create(e, menu, reference, 0, 0, 1);
+            words menu, reference, 0u32, 0u32, 1u32, 0u32
         );
     } else if access == ACCESS_SKILL_TOO_LOW {
         let terminal = this.wrapping_sub(OPEN_CLOSE);
@@ -1502,7 +1502,12 @@ pub fn set_lock_level(e: &mut Engine, this: u32, reference: u32, level: u32) {
             u32::from(crt::low_byte(level))
         };
     let list = extra_list(reference);
-    e.call(SET_LOCK_OVERRIDE, &args![list, value]);
+    typed_call!(
+        extra_data::FAMILY,
+        0x0041_bf80,
+        extra_data::cell_data::set_lock_override(e, list, crt::low_byte(value));
+        words list, value
+    );
 }
 
 // Typed from 00501ae0

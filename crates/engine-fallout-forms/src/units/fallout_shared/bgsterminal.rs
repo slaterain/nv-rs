@@ -383,11 +383,11 @@ fn read_word(e: &mut Engine, file: Ptr, local: Ptr) -> u32 {
 /// `SCHR` (the script header into `00500940`'s address, `00414220` on it
 /// when `00401680` says so), `SCDA` (`Script::SetCompileData` with a zeroed
 /// buffer of the chunk's size), `SCRO`/`SCRV` (referenced objects), and
-/// `SLSD`/`SCVR`: the next chunk is read; an `SLSD` there makes a new
-/// `ScriptVariable` (0x20 bytes, `005e28b0`) kept in `011c83d4`, loaded
-/// (`005e2a20`) and appended to the script's variable list (`005d43e0`);
-/// anything else names the current variable (`004037f0` on its `+0x18`)
-/// when there is one. Returns true.
+/// `SLSD`/`SCVR`: the current chunk's tag is read again (`004726b0`); an
+/// `SLSD` makes a new `ScriptVariable` (0x20 bytes, `005e28b0`) kept in
+/// `011c83d4`, loaded (`005e2a20`) and appended to the script's variable
+/// list (`005d43e0`); an `SCVR` names the current variable (`004037f0` on
+/// its `+0x18`) when there is one. Returns true.
 pub fn fn_00500000(e: &mut Engine, this: Ptr<BGSTerminal>, file: Ptr) -> bool {
     let base = this.addr();
     let component = |offset: u32| if base != 0 { base + offset } else { 0 };

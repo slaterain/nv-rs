@@ -949,7 +949,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0050_0000, terminal::load(u32, u32) -> bool),
         entry!(0x0050_0910, terminal::referenced_object_construct(u32) -> u32),
         entry!(0x0050_0960, terminal::item_construct(u32) -> u32),
-        entry!(0x0050_0a20, terminal::set_password(u32, u32)),
+        entry!(0x0050_0a20, terminal::set_word_a0(u32, u32)),
         entry!(0x0050_0a40, terminal::save(u32)),
         entry!(0x0050_0cb0, terminal::copy(u32, u32)),
         entry!(0x0050_0e60, terminal::compare(u32, u32) -> bool),
