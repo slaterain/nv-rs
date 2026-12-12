@@ -138,7 +138,6 @@ const PIXEL_DATA_CONSTRUCT: u32 = 0x00a7_c190;
 const PIXEL_FORMAT: u32 = 0x011a_a2a0;
 const PIXEL_DATA_PIXELS: u32 = 0x0064_dac0;
 const FILL: u32 = 0x0040_3d30;
-const PIXEL_DATA_STEP: u32 = 0x004f_31b0;
 const FIXED_STRING_CONSTRUCT: u32 = 0x0043_8170;
 const FIXED_STRING_DESTRUCT: u32 = 0x0043_81b0;
 const FIXED_STRING_TEXT: u32 = 0x0043_b1b0;
@@ -664,7 +663,11 @@ fn new_pixel_data(e: &mut Engine) -> (u32, u32) {
 
 /// A source texture of `data` named `name`, kept in the `NiPointer` at `slot`.
 fn keep_texture(e: &mut Engine, data: u32, name: u32, slot: u32) {
-    e.call(PIXEL_DATA_STEP, &args![data]);
+    typed_call!(
+        crate::forms::FAMILY,
+        0x004f_31b0,
+        crate::forms::region::bump_pixel_revision(e, Ptr::new(data))
+    );
     let pixel_data = Ptr::new(data);
     typed_call!(super::FAMILY, 0x0065_16c0, set_byte_70(e, pixel_data, 1));
     e.with_stack(4, |e, text| {

@@ -1651,7 +1651,6 @@ const STRING_SET: u32 = 0x0043_8470;
 const STRING_GROW: u32 = 0x0040_37f0;
 const STRING_OBJECT_SET: u32 = 0x0050_1c10;
 const STRING_LENGTH: u32 = 0x0040_48e0;
-const STRING_COPY_LENGTH: u32 = 0x004f_4280;
 const ENTRY_TEXT: u32 = 0x0040_46b0;
 /// The RTTI type descriptors the casts name: `TESForm`, `TESFullName`, an effect's target.
 const TYPE_FORM: u32 = 0x0118_3028;
@@ -2445,7 +2444,11 @@ pub fn bs_string_operator_add_assign_ov2(e: &mut Engine, this: Ptr, source: u32)
         let characters = e.mem.u32(at);
         e.call(STRING_GROW, &args![this, characters, length]);
     }
-    let count = e.call(STRING_COPY_LENGTH, &args![source]).u32();
+    let count = typed_call!(
+        crate::forms::FAMILY,
+        0x004f_4280,
+        crate::forms::region::string_size_with_nul(e, Ptr::new(source))
+    );
     let from = e.mem.u32(source);
     let to = string_length(e, at).wrapping_add(e.mem.u32(at));
     typed_call!(

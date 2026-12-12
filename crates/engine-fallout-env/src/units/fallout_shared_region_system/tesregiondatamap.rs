@@ -85,7 +85,7 @@ pub fn fn_004f3d50(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), TES_REGION_DATA_MAP_VTABLE);
     e.call(STRING_CTOR, &args![this.addr() + 8]);
     let name = e.vcall(source.addr(), SLOT_GET_MAP_NAME, &args![]).u32();
-    tes_region_data_map_set_map_name(e, this, name);
+    e.call(0x004f_3f40, &args![this, name]);
     this
 }
 
@@ -158,7 +158,7 @@ pub fn tes_region_data_map_copy(e: &mut Engine, this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_004f3d50(e, Ptr::new(block), this)
+    e.call(0x004f_3d50, &args![block, this]).ptr()
 }
 
 /// `TESRegionData::Save` (`004f14c0`, engine map; no stack word).
@@ -365,6 +365,7 @@ mod map_tests {
                 (TES_REGION_DATA_COPY_CTOR, vec![this, source]),
                 (STRING_CTOR, vec![this + 8]),
                 (0x0f01_1000, vec![source]),
+                (0x004f_3f40, vec![this, 0x00ab_cdef]),
                 (STRING_COMPARE, vec![this + 8, 0x00ab_cdef, 1]),
                 (STRING_SET, vec![this + 8, 0x00ab_cdef, 0]),
             ]

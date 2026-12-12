@@ -152,8 +152,6 @@ const AFTER_ANIMATION: u32 = 0x0056_a4a0;
 const AFTER_ALL: u32 = 0x0057_6d50;
 const SET_FLAG_RECURSE: u32 = 0x00ba_91a0;
 const SHADER_FLAG_22_TEST: u32 = 0x0056_4f00;
-const SHADER_22_TEST: u32 = 0x004f_2640;
-const SHADER_22_SET: u32 = 0x004f_24e0;
 const SOUND_TEST: u32 = 0x00ad_8ce0;
 const SOUND_SET_NODE: u32 = 0x00ad_8f20;
 const LIGHT_RECORD: u32 = 0x004e_8030;
@@ -884,10 +882,22 @@ fn set_shader_flags(e: &mut Engine, this: u32, slot: u32) {
     if e.call(SHADER_FLAG_22_TEST, &args![this]).bool() {
         let node = held(e, slot);
         e.call(SET_FLAG_RECURSE, &args![node, SHADER_FLAG_22, 1u32]);
-        if e.call(SHADER_22_TEST, &args![this]).bool() {
-            e.call(SHADER_22_SET, &args![this, 1u32, 0u32]);
+        if typed_call!(
+            crate::forms::FAMILY,
+            0x004f_2640,
+            crate::forms::region::player_has_imposter(e, this)
+        ) {
+            typed_call!(
+                crate::forms::FAMILY,
+                0x004f_24e0,
+                crate::forms::region::set_imposter_visible(e, Ptr::new(this), 1, 0)
+            );
         } else {
-            e.call(SHADER_22_SET, &args![this, 0u32, 1u32]);
+            typed_call!(
+                crate::forms::FAMILY,
+                0x004f_24e0,
+                crate::forms::region::set_imposter_visible(e, Ptr::new(this), 0, 1)
+            );
         }
     }
 }

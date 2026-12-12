@@ -17,11 +17,11 @@ use super::magic_target::{
     effect_list, extend_matching, has_effect, in_withdrawal, is_hostile, item_of, magnitude_of,
     player_base, reset_matching, set_duration, setting_of, source_of, spell_name, spell_of,
     spell_type, stats_object, usage_monitor, MagicTarget, ACTOR_CASTER, ACTOR_TARGET,
-    EFFECT_SET_ELAPSED, MAGIC_ITEM_LIST, SLOT_EFFECT_DELETE, TEXT_SIZE, TYPE_4, TYPE_8,
-    TYPE_ALCHEMY, TYPE_POISON, TYPE_WITHDRAWAL,
+    MAGIC_ITEM_LIST, SLOT_EFFECT_DELETE, TEXT_SIZE, TYPE_4, TYPE_8, TYPE_ALCHEMY, TYPE_POISON,
+    TYPE_WITHDRAWAL,
 };
 use super::FAMILY;
-use crate::{dispatch, interface};
+use crate::{dispatch, forms, interface};
 use engine_core::extend::jip_patches;
 use engine_core::prelude::*;
 
@@ -285,7 +285,11 @@ fn add_usage(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, monitor: u32) 
         let added = magnitude_of(e, effect);
         let total = x87_quiet_bits(x87_store32(x87_add(added, magnitude)));
         e.call(EFFECT_SET_MAGNITUDE, &args![existing, total]);
-        e.call(EFFECT_SET_ELAPSED, &args![existing, 0.0f32]);
+        typed_call!(
+            forms::FAMILY,
+            0x004f_5d90,
+            forms::region::set_second_float(e, Ptr::new(existing), 0.0)
+        );
         true
     })
 }

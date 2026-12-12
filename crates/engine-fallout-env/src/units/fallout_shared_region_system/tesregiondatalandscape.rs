@@ -178,7 +178,7 @@ pub fn tes_region_data_landscape_scalar_deleting_destructor(
     this: Ptr<TESRegionDataLandscape>,
     flags: u32,
 ) -> Ptr<TESRegionDataLandscape> {
-    fn_004f2930(e, this);
+    e.call(0x004f_2930, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -213,7 +213,7 @@ pub fn fn_004f2930(e: &mut Engine, this: Ptr<TESRegionDataLandscape>) {
     e.mem.set_u32(this.addr(), VTABLE);
     let texture = e.get(this, TESRegionDataLandscape::pCanopyShadowTexture);
     if !texture.is_null() {
-        fn_004f29c0(e, texture, 1);
+        e.call(0x004f_29c0, &args![texture, 1u32]);
     }
     e.call(REGION_DATA_DESTRUCT, &args![this]);
 }
@@ -316,7 +316,7 @@ pub fn tes_region_data_landscape_copy(
     if block.is_null() {
         Ptr::NULL
     } else {
-        fn_004f2870(e, block, this)
+        e.call(0x004f_2870, &args![block, this]).ptr()
     }
 }
 
@@ -487,11 +487,11 @@ pub fn tes_region_data_landscape_get_default_full_mask_texture_prop(e: &mut Engi
             }
         }
     }
-    fn_004f31b0(e, pixels);
+    e.call(0x004f_31b0, &args![pixels]);
     e.with_stack(full_mask_frame::SIZE, |e, frame| {
         let prefs: Ptr<ThreeWordPrefs> = Ptr::new(frame.addr() + full_mask_frame::PREFS);
         let name: Ptr = Ptr::new(frame.addr() + full_mask_frame::NAME);
-        fn_004f31d0(e, prefs);
+        e.call(0x004f_31d0, &args![prefs]);
         let property_block = e.call(NI_ALLOCATE, &args![0x30u32]).u32();
         let property = if property_block == 0 {
             0
@@ -564,7 +564,7 @@ pub fn ni_texturing_property_set_base_clamp_mode(e: &mut Engine, this: Ptr, mode
             e.call(0x0096_ae90, &args![maps, 0u32, slot]);
         }
         let map = e.mem.u32(slot.addr());
-        fn_004f32b0(e, Ptr::new(map), mode as u16);
+        e.call(0x004f_32b0, &args![map, mode]);
     });
 }
 

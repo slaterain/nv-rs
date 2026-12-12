@@ -2,6 +2,8 @@
 //! test binaries that run those functions.
 
 use super::{crt_fixture, invalid_parameter_fixture, parse_error, printf_fixture};
+pub use crt_fixture::thread_data;
+use crt_fixture::FLS_GETTER;
 use engine_core::prelude::*;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT as Tree;
 
@@ -30,28 +32,10 @@ const LOAD_TREE_FORMATS: [u32; 7] = [
     0x010a_4aac,
     0x010a_4acc,
 ];
-/// Where the FLS getter [`thread_data`] registers stands.
-const FLS_GETTER: u32 = 0x0e7f_0000;
-
 pub fn ret(eax: u32) -> Ret {
     Ret {
         eax,
         ..Ret::default()
-    }
-}
-
-/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
-/// the TLS slot (`TlsGetValue`, which `___set_flsgetvalue`, the crt family's, reads) hands it back,
-/// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
-/// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
-pub fn thread_data(e: &mut Engine, block: u32) {
-    e.map(0x011c_1000, 0x1000);
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
-    e.register_double(FLS_GETTER, move |_, _| ret(block));
-    if block == 0 {
-        e.register(0x00ed_0d24, |_, _| ret(0));
     }
 }
 

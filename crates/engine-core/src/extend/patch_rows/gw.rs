@@ -19,6 +19,12 @@ pub(in super::super) const SITES: &[Entry] = &[
         owners: JIP,
         step: "3.9-GW",
     },
+    // G113: GetMediaSetBattle's entry asks JIP before the vanilla picker runs.
+    Entry {
+        addr: 0x004f_4f90,
+        owners: JIP,
+        step: "3.9-GW",
+    },
     // G74 (a fix), fn_0063c490: the current weather's wind speed (GetWindSpeedHook).
     Entry {
         addr: 0x0063_c4d6,
@@ -107,12 +113,6 @@ pub(in super::super) const SITES: &[Entry] = &[
 
 /// The group's wraps.
 pub(in super::super) const WRAPS: &[Entry] = &[
-    // G113 (a fix): TESRegionDataSound::GetMediaSetBattle 004f4f90 (the vtable word 0x1023DD8), never the last battle music again (PickBattleMediaSetHook).
-    Entry {
-        addr: 0x004f_4f90,
-        owners: JIP,
-        step: "3.9-GW",
-    },
     // G113 (a fix): MediaLocationController's pick 00595560, a shuffled bag per list (PickMediaSetHook).
     Entry {
         addr: 0x0059_5560,

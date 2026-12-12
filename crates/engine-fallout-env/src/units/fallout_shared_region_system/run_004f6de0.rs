@@ -61,7 +61,7 @@ pub fn fn_004f6e00(e: &mut Engine, x: f32, y: f32, z: f32) -> f32 {
         let length = x87_store32(e.call(UNITIZE_GET_LENGTH, &args![point]).f64());
         let unit_z = e.mem.u32(p + 8);
         let ratio = x87_store32(x87_div(x87_load32(unit_z), x87_m32(length)));
-        fn_004f6e40(e, f32::from_bits(x87_quiet_bits(ratio)))
+        e.call(0x004f_6e40, &args![x87_quiet_bits(ratio)]).f32()
     })
 }
 
@@ -101,7 +101,7 @@ pub fn fn_004f6e60(e: &mut Engine, this: Ptr, form: u32, all: u8, typed: u8) -> 
             if e.vcall(item, 4, &args![]).u32() != 0 {
                 let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
                 let item = e.mem.u32(item_address);
-                fn_004f6f70(e, Ptr::new(item))
+                e.call(0x004f_6f70, &args![item]).bool()
             } else {
                 false
             }
@@ -112,7 +112,7 @@ pub fn fn_004f6e60(e: &mut Engine, this: Ptr, form: u32, all: u8, typed: u8) -> 
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
             let nested = e.call(NESTED_LIST_005F36F0, &args![item]).u32();
-            if fn_004f6e60(e, Ptr::new(nested), form, all, typed) {
+            if e.call(0x004f_6e60, &args![nested, form, all, typed]).bool() {
                 return true;
             }
         }

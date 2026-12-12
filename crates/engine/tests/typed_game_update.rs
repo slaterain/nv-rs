@@ -3003,6 +3003,9 @@ const PW_IN_PLACE: &[u32] = &[
 /// The other families' functions the batch's typed calls reach: by address here, standing in (the
 /// leaf family's point and bound and the C runtime's `_ftol2_sse` run their translations).
 const PW_OTHER: &[u32] = &[
+    0x004f_7030,
+    0x0068_15c0,
+    0x004f_5d90,
     // The reference's scale, the cell references'.
     0x0056_7400,
     // Whether an effect on the player harms its health.
@@ -3297,7 +3300,7 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     pw_standins!(
         e,
         0x0040_1030 Z, 0x0090_5330 Z, 0x004b_5a20 N, 0x0081_0660 N, 0x0096_2950 B, 0x0045_0f90 Z,
-        0x00c6_a0b0 Z, 0x00c6_a350 Z, 0x00c6_a270 Z, 0x004f_7030 Z, 0x004f_8360 R, 0x0057_5d70 N,
+        0x00c6_a0b0 Z, 0x00c6_a350 Z, 0x00c6_a270 Z, 0x004f_8360 R, 0x0057_5d70 N,
         0x0058_6260 B, 0x005a_4320 B, 0x0098_69a0 Z, 0x0099_31c0 C, 0x0050_4e60 I,
         0x0048_cee0 B, 0x0045_6610 B, 0x0095_26b0 R, 0x008a_0c20 F, 0x0094_c3d0 F, 0x009c_8cc0 F,
         0x009c_8d60 F, 0x0049_1180 Z, 0x005f_2630 B, 0x0089_7910 C, 0x0049_39d0 Z, 0x0057_9670 R,
@@ -3306,6 +3309,10 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     );
     // The process's animation (slot 0x1b8, behind the actor's `008b70d0`).
     pw_slots!(e, 0 I, 0x178 Z, 0x494 Z, 0x4cc Z, 0x740 Z, 0x1b8 P);
+    e.register(0x0052_ce20, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        Ret::default()
+    });
     // The list's remove (`00905330`): the node holding the item drops out (the head takes its
     // successor's words, or empties), so the action list's walks end as the exe's do.
     e.register(0x0090_5330, |e, a| {

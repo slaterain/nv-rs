@@ -247,7 +247,7 @@ fn with_item<R>(e: &mut Engine, value: u32, f: impl FnOnce(&mut Engine, u32) -> 
 }
 
 /// Whether the target stores multi-byte values big-endian (`00401500`'s byte).
-fn is_big_endian(e: &mut Engine) -> bool {
+pub(super) fn is_big_endian(e: &mut Engine) -> bool {
     e.mem.u8(BIG_ENDIAN) != 0
 }
 

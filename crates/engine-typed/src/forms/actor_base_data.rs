@@ -219,7 +219,7 @@ fn faction_list_head(this: u32) -> u32 {
 }
 
 /// The item of a list node.
-fn node_item(e: &mut Engine, node: u32) -> u32 {
+pub(super) fn node_item(e: &mut Engine, node: u32) -> u32 {
     let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
     e.mem.u32(slot)
 }

@@ -73,7 +73,7 @@ pub fn fn_004f3400(e: &mut Engine, this: Ptr) {
 /// (`0046ffb0`).
 // Translation incomplete: 004f3360 - the C++ exception frame (FS:[0] chain, unwind state 0) and the /GS cookie word are not translated.
 pub fn fn_004f3360(e: &mut Engine, this: Ptr) {
-    fn_004f3400(e, this);
+    e.call(0x004f_3400, &args![this]);
     e.call(BASE_DESTRUCTOR, &args![this]);
 }
 
@@ -126,7 +126,7 @@ pub fn fn_004f3470(e: &mut Engine, this: Ptr, target: u32) -> u32 {
             0
         } else {
             let owns = u32::from(e.mem.u8(this.addr() + 8));
-            fn_004f3330(e, Ptr::new(block), owns).addr()
+            e.call(0x004f_3330, &args![block, owns]).u32()
         }
     };
     let mut node = this.addr();
@@ -135,13 +135,13 @@ pub fn fn_004f3470(e: &mut Engine, this: Ptr, target: u32) -> u32 {
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
             let copy = e.vcall(item, 0x14, &args![]).u32();
-            if !fn_004f33c0(e, Ptr::new(target), copy) && copy != 0 {
+            if !e.call(0x004f_33c0, &args![target, copy]).bool() && copy != 0 {
                 e.vcall(copy, 0, &args![1u32]);
             }
         } else {
             let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_address);
-            fn_004f33c0(e, Ptr::new(target), item);
+            e.call(0x004f_33c0, &args![target, item]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }

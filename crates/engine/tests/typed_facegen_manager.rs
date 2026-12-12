@@ -62,9 +62,9 @@ const MODEL_MAP_DELETE: u32 = 0x00ff_5004;
 const MANAGER: u32 = 0x011d_59e8;
 const LOCK_DEPTH: u32 = 0x011d_59dc;
 
-/// This unit's addresses its `typed_call!`s name: in the tests that do not name the face family
-/// they go by address.
+/// The addresses its `typed_call!`s name when their families are not named by a test.
 const UNIT: &[u32] = &[
+    0x004f_31b0,
     0x0065_2140,
     0x0065_2190,
     0x0065_9210,
@@ -371,7 +371,6 @@ fn world(e: &mut Engine) {
         0x0040_4ee0, // the scope's close
         0x0044_a540, // the string's destructor
         0x005b_5e40, // the message printer
-        0x004f_31b0, // the pixel data's step
         0x0043_81b0, // the fixed string's destructor
         0x0065_f060, // the byte vector's destructor
         0x0065_cfb0, // the vector of parts' base destructor

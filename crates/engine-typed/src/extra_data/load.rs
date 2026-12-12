@@ -16,7 +16,7 @@ use super::{
 use crate::crt::{low_byte, low_half, signed};
 use crate::{cell_refs, forms};
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{args, typed_call, Engine, Ptr};
 
 /// The file's readers (`TESFile`, Xbox PDB): the current chunk's name, its data as one word, its
 /// data into a buffer, the next chunk, the file's name.
@@ -48,7 +48,6 @@ const DOOR_TELEPORT_DATA_INIT: u32 = 0x0043_a160;
 const MAP_MARKER_DATA_INIT: u32 = 0x0043_8bb0;
 const AUDIO_MARKER_DATA_INIT: u32 = 0x0058_9450;
 const AUDIO_BUOY_MARKER_DATA_INIT: u32 = 0x0068_0890;
-const REGION_LIST_INIT: u32 = 0x004f_6320;
 const MULTIBOUND_MARKER_DATA_INIT: u32 = 0x0043_8f50;
 const NAVMESH_PORTAL_INIT: u32 = 0x0069_2870;
 const OCCLUSION_PLANE_INIT: u32 = 0x00c3_35d0;
@@ -62,8 +61,6 @@ const RAGDOLL_DATA_LOAD: u32 = 0x004d_94a0;
 const MULTIBOUND_MARKER_DATA_LOAD: u32 = 0x0043_8fc0;
 const NAVMESH_PORTAL_LOAD: u32 = 0x0069_dfd0;
 const PACKAGE_EVENT_ACTION_LOAD: u32 = 0x0067_dd20;
-const REGION_LIST_FIND: u32 = 0x004f_66c0;
-const REGION_LIST_ADD: u32 = 0x004f_6600;
 const PRIMITIVE_CREATE: u32 = 0x004a_4e90;
 
 /// A chunk's four letters as the word the file holds.
@@ -837,7 +834,12 @@ fn load_regions(e: &mut Engine, this: u32, file: u32) {
         return;
     }
     let regions = new_object(e, 0x10, |e, block| {
-        e.call(REGION_LIST_INIT, &args![block, 0u32]).u32()
+        typed_call!(
+            forms::FAMILY,
+            0x004f_6320,
+            forms::region::construct_region_list(e, Ptr::new(block), 0)
+        )
+        .addr()
     });
     let ids = e.call(OPERATOR_NEW, &args![count << 2]).u32();
     file_bytes(e, file, ids, size);
@@ -854,9 +856,17 @@ fn load_regions(e: &mut Engine, this: u32, file: u32) {
         let id = e.mem.u32(slot);
         let handler = e.mem.u32(DATA_HANDLER);
         let known = typed_call!(FAMILY, 0x0041_69d0, records::word_1d8(e, handler));
-        let region = e.call(REGION_LIST_FIND, &args![known, id]).u32();
+        let region = typed_call!(
+            forms::FAMILY,
+            0x004f_66c0,
+            forms::region::find_region(e, Ptr::new(known), id)
+        );
         if region != 0 {
-            e.call(REGION_LIST_ADD, &args![regions, region]);
+            typed_call!(
+                forms::FAMILY,
+                0x004f_6600,
+                forms::region::add_region(e, Ptr::new(regions), region)
+            );
         }
     }
     typed_call!(

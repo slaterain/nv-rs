@@ -140,7 +140,6 @@ const NODE_DETACH: u32 = 0x0045_0f90;
 const BODY_DEACTIVATE: u32 = 0x00c6_a0b0;
 const BODY_SET_MOTION: u32 = 0x00c6_a350;
 const BODY_ACTIVATE: u32 = 0x00c6_a270;
-const POINT_2D: u32 = 0x004f_7030;
 const BORDER_CONTAINS: u32 = 0x004f_8360;
 const PLAYER_WORLD_SPACE: u32 = 0x0057_5d70;
 const WORLD_HAS_BORDER: u32 = 0x0058_6260;
@@ -495,7 +494,11 @@ pub fn check_border_region(e: &mut Engine, this: u32) {
         )
         .addr();
         inside = e.with_stack(8, |e, point| {
-            e.call(POINT_2D, &args![point, position]);
+            typed_call!(
+                forms::FAMILY,
+                0x004f_7030,
+                forms::region::construct_point_from_floats(e, point, Ptr::new(position))
+            );
             let regions = e.mem.u32(this.wrapping_add(F_BORDER_REGIONS));
             let count = u32::from(typed_call!(
                 dispatch::FAMILY,

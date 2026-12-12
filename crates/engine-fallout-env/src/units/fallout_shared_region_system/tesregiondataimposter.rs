@@ -90,7 +90,7 @@ const NODE_REMOVE_0063F7B0: u32 = 0x0063_f7b0;
 /// destructor body (`004f14a0`).
 pub fn fn_004f2040(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), TES_REGION_DATA_IMPOSTER_VTABLE);
-    fn_004f2370(e, this);
+    e.call(0x004f_2370, &args![this]);
     e.call(LIST_DTOR_0046FFB0, &args![this.addr() + 8]);
     e.call(TES_REGION_DATA_DTOR, &args![this]);
 }
@@ -156,7 +156,7 @@ pub fn tes_region_data_imposter_load_region_data_imposter(
                 e.call(FIX_ID_00401080, &args![slot, 0u32]);
             }
             let id = e.mem.u32(slot.addr());
-            fn_004f2390(e, this, id);
+            e.call(0x004f_2390, &args![this, id]);
         }
     });
     e.call(DEALLOCATE, &args![ids]);
@@ -309,7 +309,7 @@ pub fn tes_region_data_imposter_copy(e: &mut Engine, this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_004f1f70(e, Ptr::new(block), this)
+    e.call(0x004f_1f70, &args![block, this]).ptr()
 }
 
 // Translated from 004f2450 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -401,6 +401,7 @@ mod imposter_tests {
         assert_eq!(
             calls,
             vec![
+                (0x004f_2370, vec![this]),
                 (LIST_OF_00413F40, vec![this]),
                 (LIST_CLEAR_00470470, vec![this + 8]),
                 (LIST_DTOR_0046FFB0, vec![this + 8]),

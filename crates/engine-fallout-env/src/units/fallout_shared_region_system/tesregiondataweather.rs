@@ -156,7 +156,7 @@ pub fn tes_region_data_weather_copy(e: &mut Engine, this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_004f5140(e, Ptr::new(block), this)
+    e.call(0x004f_5140, &args![block, this]).ptr()
 }
 
 // Translated from 004f52e0 (decompiled, FalloutNV.exe 1.4.0.525)

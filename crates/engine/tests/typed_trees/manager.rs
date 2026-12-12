@@ -345,7 +345,7 @@ fn full_manager(e: &mut Engine, map: bool, models: bool) -> u32 {
     }
     let shadow = counted(e, 1);
     e.mem.set_u32(SHADER_CANOPY_SHADOW, shadow);
-    stand_ins(e, &[(0x0045_1570, 1), (0x0045_1520, 1), (0x004f_3310, 0)]);
+    stand_ins(e, &[(0x0045_1570, 1), (0x0045_1520, 1)]);
     manager
 }
 
@@ -394,7 +394,7 @@ fn create_world(e: &mut Engine, exists: bool, refused: u32) {
         full_manager(e, true, true);
         // `full_manager` made the world again.
         construct_world(e, refused, 2, 9);
-        stand_ins(e, &[(0x0045_1570, 1), (0x0045_1520, 1), (0x004f_3310, 0)]);
+        stand_ins(e, &[(0x0045_1570, 1), (0x0045_1520, 1)]);
     }
 }
 
@@ -840,7 +840,7 @@ fn canopy_world(e: &mut Engine, shadow: u32, refused: u32) {
         }
         Ret::default()
     });
-    stand_ins(e, &[(0x0045_6800, 3), (0x004f_31b0, 1), (0x0043_81b0, 1)]);
+    stand_ins(e, &[(0x0045_6800, 3), (0x0043_81b0, 1)]);
     let pixels = dirty(e, 0x310);
     stand_in(e, 0x00a7_c190, 6, move |e, _| {
         pixel_data(e, pixels).into_ret()

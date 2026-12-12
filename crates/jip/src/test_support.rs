@@ -199,7 +199,9 @@ fn prepare(e: &mut Engine) {
         e.register(0x0059_5560, |_, _| 0x5a5bu32.into_ret());
     }
     if !e.is_registered(0x004f_4f90) {
-        e.register(0x004f_4f90, |_, _| 0x5a5cu32.into_ret());
+        e.register(0x004f_4f90, |e, a| {
+            e.site(0x004f_4f90, a).unwrap_or(0x5a5c).into_ret()
+        });
     }
     if !e.is_registered(0x005e_3630) {
         e.register(0x005e_3630, |_, _| 0x5a5du32.into_ret());

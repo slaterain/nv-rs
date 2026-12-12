@@ -213,7 +213,7 @@ pub fn tes_region_data_sound_scalar_deleting_destructor(
     this: Ptr<TESRegionDataSound>,
     flags: u32,
 ) -> Ptr<TESRegionDataSound> {
-    fn_004f4520(e, this);
+    e.call(0x004f_4520, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -259,9 +259,9 @@ pub fn fn_004f4480(
 ) -> Ptr<TESRegionDataSound> {
     e.call(REGION_DATA_COPY_CONSTRUCT, &args![this, source]);
     e.mem.set_u32(this.addr(), VTABLE);
-    fn_004f43c0(e, this.at(TESRegionDataSound::sounds));
-    let music_type = e.vcall(source.addr(), SLOT_GET_MUSIC_TYPE, &[]).ptr();
-    tes_region_data_sound_set_music_type(e, this, music_type);
+    e.call(0x004f_43c0, &args![this.at(TESRegionDataSound::sounds)]);
+    let music_type = e.vcall(source.addr(), SLOT_GET_MUSIC_TYPE, &[]).u32();
+    e.call(0x004f_4c40, &args![this, music_type]);
     let incidentals = e.get(source, TESRegionDataSound::pMediaSetIncidentals);
     e.set(this, TESRegionDataSound::pMediaSetIncidentals, incidentals);
     e.call(LIST_REMOVE_ALL, &args![battle_list(this)]);
@@ -274,8 +274,8 @@ pub fn fn_004f4480(
 // Translation incomplete: 004f4520 - C++ exception unwinding (FS:[0] frame) is not translated.
 pub fn fn_004f4520(e: &mut Engine, this: Ptr<TESRegionDataSound>) {
     e.mem.set_u32(this.addr(), VTABLE);
-    fn_004f4bd0(e, this);
-    fn_004f4420(e, this.at(TESRegionDataSound::sounds));
+    e.call(0x004f_4bd0, &args![this]);
+    e.call(0x004f_4420, &args![this.at(TESRegionDataSound::sounds)]);
     e.call(REGION_DATA_DESTRUCT, &args![this]);
 }
 
@@ -500,7 +500,7 @@ fn load_region_sound(e: &mut Engine, file: Ptr, entry: u32) -> u32 {
     let sound = if block == 0 {
         0
     } else {
-        fn_004f4830(e, Ptr::new(block)).addr()
+        e.call(0x004f_4830, &args![block]).u32()
     };
     for word in 0..3 {
         let value = e.mem.u32(entry.wrapping_add(4 * word));
@@ -561,7 +561,7 @@ pub fn tes_region_data_sound_copy(
     if block.is_null() {
         Ptr::NULL
     } else {
-        fn_004f4480(e, block, this)
+        e.call(0x004f_4480, &args![block, this]).ptr()
     }
 }
 
@@ -644,6 +644,11 @@ pub fn tes_region_data_sound_get_media_set_battle(
     e: &mut Engine,
     this: Ptr<TESRegionDataSound>,
 ) -> Ptr {
+    if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
+        if let Some(media) = e.site(0x004f_4f90, &[this.addr()]) {
+            return Ptr::new(media);
+        }
+    }
     let list = battle_list(this);
     if list == 0 || list_item(e, list) == 0 {
         return Ptr::NULL;

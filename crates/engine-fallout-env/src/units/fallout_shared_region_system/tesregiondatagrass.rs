@@ -282,7 +282,7 @@ pub fn tes_region_data_grass_copy(e: &mut Engine, this: Ptr) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_004f16c0(e, Ptr::new(block), this)
+    e.call(0x004f_16c0, &args![block, this]).ptr()
 }
 
 /// The tail every "take the source" branch of `BlendInto` shares: the
