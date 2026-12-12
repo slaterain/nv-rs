@@ -10560,7 +10560,6 @@ mod hkphingelimitsdata {
             0x00d5_2f10,
             sdk::hkphingelimitsdata::hkp_hinge_limits_data_get_constraint_info(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10660,7 +10659,7 @@ args![data, 12.5f32].to_vec()
 
     #[test]
     fn hkp_ball_and_socket_constraint_data_get_constraint_info() {
-        Diff::new(entry!(0x00d5_4210, sdk::hkpballandsocketconstraintdata::hkp_ball_and_socket_constraint_data_get_constraint_info(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_4210, sdk::hkpballandsocketconstraintdata::hkp_ball_and_socket_constraint_data_get_constraint_info(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -12412,7 +12411,6 @@ mod hkpweldingviewer {
             0x00d6_2e60,
             sdk::hkpweldingviewer::hkp_welding_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12631,7 +12629,6 @@ args![this, 0x1111u32, 0x2222u32].to_vec()
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12654,7 +12651,6 @@ args![this, 0x1111u32, 0x2222u32].to_vec()
             0x00d6_3400,
             sdk::hkpworldmemoryviewer::hkp_world_memory_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12826,7 +12822,7 @@ args![0x99u32].to_vec()
 mod hkpsimulationislandviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
     const REGISTER_PROCESS: u32 = 0x00dd_9380;
     #[test]
@@ -12835,7 +12831,6 @@ mod hkpsimulationislandviewer {
             0x00d6_51c0,
             sdk::hkpsimulationislandviewer::hkp_simulation_island_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12886,7 +12881,7 @@ args![this, 0x5000u32].to_vec()
 mod support_95_registers_the_phantoms_process_and_keeps_its_id {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -12894,7 +12889,7 @@ mod support_95_registers_the_phantoms_process_and_keeps_its_id {
     type Seen = Rc<RefCell<Vec<Vec<u32>>>>;
     #[test]
     fn registers_the_phantoms_process_and_keeps_its_id() {
-        Diff::new(entry!(0x00d6_6af0, sdk::support_95_registers_the_phantoms_process_and_keeps_its_id::registers_the_phantoms_process_and_keeps_its_id())).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_6af0, sdk::support_95_registers_the_phantoms_process_and_keeps_its_id::registers_the_phantoms_process_and_keeps_its_id())).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0126_8000, 0x2000);
@@ -13046,7 +13041,7 @@ args![this, event].to_vec()
 mod hkpinactivecontactpointviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -13057,7 +13052,6 @@ mod hkpinactivecontactpointviewer {
             0x00d6_8800,
             sdk::hkpinactivecontactpointviewer::hkp_inactive_contact_point_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13161,7 +13155,7 @@ args![0x99u32].to_vec()
 mod hkpmidphaseviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -13176,7 +13170,6 @@ mod hkpmidphaseviewer {
             0x00d6_a850,
             sdk::hkpmidphaseviewer::hkp_midphase_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13203,7 +13196,7 @@ mod hkpmidphaseviewer {
 mod hkpbroadphaseviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -13215,7 +13208,6 @@ mod hkpbroadphaseviewer {
             0x00d6_ad40,
             sdk::hkpbroadphaseviewer::hkp_broadphase_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13378,7 +13370,7 @@ args![data, 2i32, 5u32].to_vec()
 mod hkppointtoplaneconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const GET_CONSTRAINT_INFO_UTIL: u32 = 0x00d2_1a60;
     const ORTHONORMAL_EPSILON: u32 = 0x0101_7d00;
     #[test]
@@ -13387,7 +13379,6 @@ mod hkppointtoplaneconstraintdata {
             0x00d8_4760,
             sdk::hkppointtoplaneconstraintdata::point_to_plane_get_constraint_info(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -14477,7 +14468,7 @@ args![0x5000u32].to_vec()
 mod hkpsimplecontactconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const GET_CONSTRAINT_INFO_UTIL: u32 = 0x00d2_1a60;
@@ -14544,7 +14535,7 @@ mod hkpsimplecontactconstraintdata {
     const FREE_DOUBLE: u32 = 0x0900_0051;
     #[test]
     fn hkp_simple_contact_constraint_data_get_constraint_info() {
-        Diff::new(entry!(0x00d9_27b0, sdk::hkpsimplecontactconstraintdata::hkp_simple_contact_constraint_data_get_constraint_info(Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_27b0, sdk::hkpsimplecontactconstraintdata::hkp_simple_contact_constraint_data_get_constraint_info(Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log = new_log();
@@ -17535,7 +17526,7 @@ args![this, source].to_vec()
 
     #[test]
     fn the_constructor_runs_the_collection_constructor_and_sets_the_members() {
-        Diff::new(entry!(0x00dc_d310, sdk::support_98_mode_six_frees_the_welding_array::the_constructor_runs_the_collection_constructor_and_sets_the_members(u32, f32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dc_d310, sdk::support_98_mode_six_frees_the_welding_array::the_constructor_runs_the_collection_constructor_and_sets_the_members(u32, f32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(FLOAT_ONE, 8);
@@ -18144,7 +18135,7 @@ mod hkpmoppcachedshapemediator {
 
     #[test]
     fn hkp_mopp_cached_shape_mediator_set_splitting_plane_directions() {
-        Diff::new(entry!(0x00dd_5cd0, sdk::hkpmoppcachedshapemediator::hkp_mopp_cached_shape_mediator_set_splitting_plane_directions(Ptr, Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_5cd0, sdk::hkpmoppcachedshapemediator::hkp_mopp_cached_shape_mediator_set_splitting_plane_directions(Ptr, Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: Log = Rc::default();
@@ -20364,7 +20355,7 @@ args![this].to_vec()
 
     #[test]
     fn the_thunks_forward_to_the_query() {
-        Diff::new(entry!(0x00df_6af0, sdk::support_101_the_getter_reads_the_float_behind_the_inner_object::the_thunks_forward_to_the_query(Ptr, Ptr, u32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_6af0, sdk::support_101_the_getter_reads_the_float_behind_the_inner_object::the_thunks_forward_to_the_query(Ptr, Ptr, u32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: CallLog = Rc::default();
@@ -22950,7 +22941,7 @@ mod support_113_collection_statistics_tail_call_replaces_the_second_word {
     }
     #[test]
     fn collection_statistics_tail_call_replaces_the_second_word() {
-        Diff::new(entry!(0x00e3_c9c0, sdk::support_113_collection_statistics_tail_call_replaces_the_second_word::collection_statistics_tail_call_replaces_the_second_word(Ptr, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e3_c9c0, sdk::support_113_collection_statistics_tail_call_replaces_the_second_word::collection_statistics_tail_call_replaces_the_second_word(Ptr, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

@@ -88,7 +88,7 @@ pub fn hkp_default_world_maintenance_mgr_perform_maintenance(
     e.call(SPLIT_SIMULATION_ISLANDS, &args![world]);
     if pass_is_due(e, this.addr(), step.addr()) {
         profile_record(e, LABEL_NO_SPLIT);
-        hkp_default_world_maintenance_mgr_reset_world_time(e, this, world, step);
+        e.call(0x00d0_b3e0, &args![this, world, step]);
     }
     profile_record(e, LABEL_END);
 }
@@ -104,7 +104,7 @@ pub fn hkp_default_world_maintenance_mgr_perform_maintenance_no_split(
 ) {
     profile_start_record(e, LABEL_FIRST, LABEL_NO_SPLIT);
     if pass_is_due(e, this.addr(), step.addr()) {
-        hkp_default_world_maintenance_mgr_reset_world_time(e, this, world, step);
+        e.call(0x00d0_b3e0, &args![this, world, step]);
     }
     profile_record(e, LABEL_END);
 }

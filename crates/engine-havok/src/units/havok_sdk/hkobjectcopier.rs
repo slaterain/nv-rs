@@ -286,7 +286,7 @@ pub fn apply_defaults_for(e: &mut Engine, class: Ptr, member: Ptr, index: u32, s
     if e.mem.u8(member.addr() + 0xc) == 0x19 {
         let member_class = e.call(MEMBER_CLASS, &args![member]).u32();
         if member_class != 0 {
-            let mut repeat = calc_c_array_size(e, member);
+            let mut repeat = e.call(0x00e0_3100, &args![member]).i32();
             if repeat > 0 {
                 loop {
                     let mut i: i32 = 0;
@@ -397,7 +397,7 @@ pub fn write_zero(e: &mut Engine, this: Ptr, archive: Ptr, member: Ptr) {
             size = e.call(MEMBER_SIZE_IN_BYTES, &args![member]).u32();
         }
         0x14 | 0x15 | 0x1e => {
-            size = (calc_c_array_size(e, member) as u32).wrapping_mul(pointer_size);
+            size = (e.call(0x00e0_3100, &args![member]).i32() as u32).wrapping_mul(pointer_size);
         }
         0x16 | 0x17 | 0x1a | 0x1b => {
             if ty == 0x1b {
@@ -415,10 +415,10 @@ pub fn write_zero(e: &mut Engine, this: Ptr, archive: Ptr, member: Ptr) {
         0x19 => {
             let class = e.call(MEMBER_STRUCT_CLASS, &args![member]).u32();
             let object_size = e.call(CLASS_OBJECT_SIZE, &args![class]).u32();
-            size = object_size.wrapping_mul(calc_c_array_size(e, member) as u32);
+            size = object_size.wrapping_mul(e.call(0x00e0_3100, &args![member]).i32() as u32);
         }
         0x1c => {
-            size = (calc_c_array_size(e, member) as u32).wrapping_mul(pointer_size);
+            size = (e.call(0x00e0_3100, &args![member]).i32() as u32).wrapping_mul(pointer_size);
             size = size.wrapping_add(size);
         }
         _ => {
@@ -472,7 +472,7 @@ pub fn hk_relocation_info_add_global(e: &mut Engine, this: Ptr, a: u32, b: u32, 
 /// 0.
 pub fn save_cstring(e: &mut Engine, archive: Ptr, array: Ptr, text: Ptr, offset: u32) -> u32 {
     let writer = e.call(ARCHIVE_STREAM_WRITER, &args![archive]).u32();
-    pad_up(e, 2, Ptr::new(writer));
+    e.call(0x00e0_3360, &args![2, writer]);
     let writer = e.call(ARCHIVE_STREAM_WRITER, &args![archive]).u32();
     let position = e.vcall(writer, 0x20, &args![]).u32();
     grow_if_full(e, array.addr(), 8);
@@ -534,10 +534,10 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
     let pointer_size = u32::from(e.mem.u8(this.addr() + 0xc));
     match ty {
         1..=0x12 | 0x20 => {
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count_out = calc_c_array_size(e, Ptr::new(member));
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
             let size = e.call(MEMBER_SIZE_IN_BYTES, &args![member]).i32();
-            let count = fn_00e049c0(e, count_in, count_out);
+            let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let element_size = size / count_out;
             write_pod_array(
                 e,
@@ -550,7 +550,7 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
         }
         0x13 => {}
         0x14 | 0x15 | 0x1d | 0x21 => {
-            let mut remaining = calc_c_array_size(e, Ptr::new(member));
+            let mut remaining = e.call(0x00e0_3100, &args![member]).i32();
             e.mem.set_u32(frame + BODY_ZERO_FIRST, 0);
             e.mem.set_u32(frame + BODY_ZERO_FIRST + 4, 0);
             if remaining > 0 {
@@ -615,9 +615,9 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             if e.mem.u32(member_in + 8) == 0 || e.mem.u32(member + 8) == 0 {
                 return;
             }
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let mut remaining = fn_00e049c0(e, count_in, count_out);
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let mut remaining = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let enum_in = e.call(MEMBER_ENUM, &args![member_in]).u32();
             let enum_out = e.call(MEMBER_ENUM, &args![member]).u32();
             let size = e.call(MEMBER_SIZE_IN_BYTES, &args![member_in]).i32();
@@ -654,9 +654,9 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             if class_in_member == 0 || class_out_member == 0 {
                 return;
             }
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count = fn_00e049c0(e, count_in, count_out);
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let mut i: i32 = 0;
             while i < count {
                 let size = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
@@ -675,9 +675,9 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             for lane in 0..4 {
                 e.mem.set_u32(frame + BODY_ZERO_FIRST + 4 * lane, 0);
             }
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let mut remaining = fn_00e049c0(e, count_in, count_out);
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let mut remaining = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             while remaining > 0 {
                 e.call(
                     ARCHIVE_WRITE_ARRAY,
@@ -687,10 +687,13 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             }
         }
         0x1e => {
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let count = fn_00e049c0(e, count_in, count_out);
-            write_ulong_array(e, Ptr::new(in_data), count, archive, pointer_size as i32);
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
+            e.call(
+                0x00e0_3300,
+                &args![in_data, count, archive, pointer_size as i32],
+            );
         }
         0x1f => save_body_flags(e, pass, member, member_in, in_data),
         _ => {
@@ -717,9 +720,9 @@ fn save_body_flags(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32,
     if e.mem.u32(member_in + 8) == 0 || e.mem.u32(member + 8) == 0 {
         return;
     }
-    let count_in = calc_c_array_size(e, Ptr::new(member_in));
-    let count_out = calc_c_array_size(e, Ptr::new(member));
-    let mut remaining = fn_00e049c0(e, count_in, count_out);
+    let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+    let count_out = e.call(0x00e0_3100, &args![member]).i32();
+    let mut remaining = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
     let enum_in = e.call(MEMBER_ENUM, &args![member_in]).u32();
     let enum_out = e.call(MEMBER_ENUM, &args![member]).u32();
     let size = e.call(MEMBER_SIZE_IN_BYTES, &args![member_in]).i32();
@@ -863,14 +866,16 @@ fn save_body_one(
             return;
         }
         if flags & 1 != 0 {
-            apply_defaults_for(e, class_out, Ptr::new(member), index as u32, writer);
+            e.call(0x00e0_3240, &args![class_out, member, index as u32, writer])
+                .u32();
             return;
         }
     }
     let name = e.mem.u32(member);
     let member_in = e.call(CLASS_MEMBER_BY_NAME, &args![class_in, name]).u32();
     if member_in == 0 || e.vcall(this.addr(), 0x10, &args![member_in, member]).u32() == 0 {
-        apply_defaults_for(e, class_out, Ptr::new(member), index as u32, writer);
+        e.call(0x00e0_3240, &args![class_out, member, index as u32, writer])
+            .u32();
         return;
     }
     let in_data = u32::from(e.mem.u16(member_in + 0x12)).wrapping_add(data_in);
@@ -989,25 +994,21 @@ fn save_extras_member(
         0x1d => {
             let text = e.mem.u32(in_data);
             if text != 0 {
-                save_cstring(
-                    e,
-                    archive,
-                    reloc,
-                    Ptr::new(text),
-                    member_offset.wrapping_add(base),
-                );
+                e.call(
+                    0x00e0_3e20,
+                    &args![archive, reloc, text, member_offset.wrapping_add(base),],
+                )
+                .u32();
             }
         }
         0x21 => {
             let text = e.mem.u32(in_data) & 0xffff_fffe;
             if text != 0 {
-                save_cstring(
-                    e,
-                    archive,
-                    reloc,
-                    Ptr::new(text),
-                    member_offset.wrapping_add(base),
-                );
+                e.call(
+                    0x00e0_3e20,
+                    &args![archive, reloc, text, member_offset.wrapping_add(base),],
+                )
+                .u32();
             }
         }
         0x14 => save_extras_pointer_array(e, pass, member, member_in, in_data),
@@ -1018,9 +1019,9 @@ fn save_extras_member(
             if class_in_member == 0 || class_out_member == 0 {
                 return;
             }
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let count = fn_00e049c0(e, count_in, count_out);
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let mut i: i32 = 0;
             while i < count {
                 let size_in = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
@@ -1047,13 +1048,15 @@ fn save_extras_member(
             if class == 0 {
                 return;
             }
-            hk_relocation_info_add_global(
-                e,
-                reloc,
-                member_offset.wrapping_add(base),
-                class,
-                SHARED_ARGUMENT_0126CAE8,
-                1,
+            e.call(
+                0x00e0_4a00,
+                &args![
+                    reloc,
+                    member_offset.wrapping_add(base),
+                    class,
+                    SHARED_ARGUMENT_0126CAE8,
+                    1,
+                ],
             );
             let position = archive_position(e, archive);
             add_local(
@@ -1095,9 +1098,9 @@ fn save_extras_member(
             }
         }
         0x1c => {
-            let count_in = calc_c_array_size(e, Ptr::new(member_in));
-            let count_out = calc_c_array_size(e, Ptr::new(member));
-            let count = fn_00e049c0(e, count_in, count_out);
+            let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+            let count_out = e.call(0x00e0_3100, &args![member]).i32();
+            let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let pointer_in = u32::from(e.mem.u8(this.addr() + 8));
             let mut i: u32 = 0;
             let mut odd: u32 = 1;
@@ -1109,27 +1112,31 @@ fn save_extras_member(
                     .mem
                     .u32(in_data.wrapping_add(odd.wrapping_mul(pointer_in)));
                 if first != 0 {
-                    hk_relocation_info_add_global(
-                        e,
-                        reloc,
-                        member_offset
-                            .wrapping_add(base)
-                            .wrapping_add(pointer_out.wrapping_mul(i).wrapping_mul(2)),
-                        first,
-                        second,
-                        0,
+                    e.call(
+                        0x00e0_4a00,
+                        &args![
+                            reloc,
+                            member_offset
+                                .wrapping_add(base)
+                                .wrapping_add(pointer_out.wrapping_mul(i).wrapping_mul(2)),
+                            first,
+                            second,
+                            0,
+                        ],
                     );
                 }
                 if second != 0 {
-                    hk_relocation_info_add_global(
-                        e,
-                        reloc,
-                        member_offset
-                            .wrapping_add(base)
-                            .wrapping_add(pointer_out.wrapping_mul(odd)),
-                        second,
-                        SHARED_ARGUMENT_0126CAE8,
-                        0,
+                    e.call(
+                        0x00e0_4a00,
+                        &args![
+                            reloc,
+                            member_offset
+                                .wrapping_add(base)
+                                .wrapping_add(pointer_out.wrapping_mul(odd)),
+                            second,
+                            SHARED_ARGUMENT_0126CAE8,
+                            0,
+                        ],
                     );
                 }
                 odd = odd.wrapping_add(2);
@@ -1168,10 +1175,10 @@ fn save_extras_pointer_array(
     in_data: u32,
 ) {
     let (this, archive, base, reloc) = (pass.this, pass.archive, pass.base, pass.reloc);
-    let count_out = calc_c_array_size(e, Ptr::new(member));
-    let count_in = calc_c_array_size(e, Ptr::new(member_in));
-    let count = fn_00e049c0(e, count_in, count_out);
-    let count_in = calc_c_array_size(e, Ptr::new(member_in));
+    let count_out = e.call(0x00e0_3100, &args![member]).i32();
+    let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
+    let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
+    let count_in = e.call(0x00e0_3100, &args![member_in]).i32();
     let size = e.call(MEMBER_SIZE_IN_BYTES, &args![member_in]).i32();
     let stride = size / count_in;
     let mut pointer = in_data;
@@ -1186,16 +1193,17 @@ fn save_extras_pointer_array(
                 .wrapping_mul(i as u32)
                 .wrapping_add(u32::from(e.mem.u16(member + 0x12)));
             if e.mem.u8(member + 0xd) == 2 {
-                save_cstring(
-                    e,
-                    archive,
-                    reloc,
-                    Ptr::new(value),
-                    offset.wrapping_add(base),
-                );
+                e.call(
+                    0x00e0_3e20,
+                    &args![archive, reloc, value, offset.wrapping_add(base),],
+                )
+                .u32();
             } else {
                 let class = e.call(MEMBER_CLASS, &args![member]).u32();
-                hk_relocation_info_add_global(e, reloc, offset.wrapping_add(base), value, class, 0);
+                e.call(
+                    0x00e0_4a00,
+                    &args![reloc, offset.wrapping_add(base), value, class, 0],
+                );
             }
         }
         pointer = pointer.wrapping_add(stride as u32);
@@ -1243,7 +1251,7 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
                         let writer = e.call(ARCHIVE_STREAM_WRITER, &args![archive]).u32();
                         let class = e.call(MEMBER_CLASS, &args![member_in]).u32();
                         let position = e.vcall(writer, 0x20, &args![]).u32();
-                        hk_relocation_info_add_global(e, reloc, position, pointer, class, 0);
+                        e.call(0x00e0_4a00, &args![reloc, position, pointer, class, 0]);
                     }
                     e.call(
                         ARCHIVE_WRITE_RAW,
@@ -1280,7 +1288,8 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
                 }
                 if text != 0 {
                     let offset = pointer_out.wrapping_mul(i as u32).wrapping_add(start);
-                    save_cstring(e, archive, reloc, Ptr::new(text), offset);
+                    e.call(0x00e0_3e20, &args![archive, reloc, text, offset])
+                        .u32();
                 }
                 i += 1;
             }
@@ -1345,25 +1354,23 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
                 let offset = pointer_out.wrapping_mul(i as u32).wrapping_mul(2);
                 if first != 0 {
                     let second = e.mem.u32(list.wrapping_add(8 * i as u32) + 4);
-                    hk_relocation_info_add_global(
-                        e,
-                        reloc,
-                        position.wrapping_add(offset),
-                        first,
-                        second,
-                        0,
+                    e.call(
+                        0x00e0_4a00,
+                        &args![reloc, position.wrapping_add(offset), first, second, 0,],
                     );
                 }
                 let list = e.mem.u32(in_data);
                 let second = e.mem.u32(list.wrapping_add(8 * i as u32) + 4);
                 if second != 0 {
-                    hk_relocation_info_add_global(
-                        e,
-                        reloc,
-                        pointer_out.wrapping_add(offset).wrapping_add(position),
-                        second,
-                        SHARED_ARGUMENT_0126CAE8,
-                        0,
+                    e.call(
+                        0x00e0_4a00,
+                        &args![
+                            reloc,
+                            pointer_out.wrapping_add(offset).wrapping_add(position),
+                            second,
+                            SHARED_ARGUMENT_0126CAE8,
+                            0,
+                        ],
                     );
                 }
                 i += 1;
@@ -1374,7 +1381,10 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
             add_local(e, reloc, member_offset.wrapping_add(base), position);
             let pointer = e.mem.u32(in_data);
             if subtype == 0x1e {
-                write_ulong_array(e, Ptr::new(pointer), count, archive, pointer_out as i32);
+                e.call(
+                    0x00e0_3300,
+                    &args![pointer, count, archive, pointer_out as i32],
+                );
             } else {
                 let element_size = e.call(MEMBER_ARRAY_MEMBER_SIZE, &args![member]).u32();
                 write_pod_array(
@@ -1409,12 +1419,18 @@ pub fn copy_object(
     e.with_stack(0x10, |e, archive| {
         let swap = u32::from(e.mem.u8(this.addr() + 0x14));
         e.call(ARCHIVE_CONSTRUCTOR, &args![archive, writer, swap]);
-        let start = save_body(e, this, data_in, class_in, archive, class_out);
-        pad_up(e, 0x10, writer);
-        save_extras(
-            e, this, data_in, class_in, archive, class_out, start, reloc, 0,
+        let start = e
+            .call(
+                0x00e0_36b0,
+                &args![this, data_in, class_in, archive, class_out],
+            )
+            .u32();
+        e.call(0x00e0_3360, &args![0x10, writer]);
+        e.call(
+            0x00e0_3ea0,
+            &args![this, data_in, class_in, archive, class_out, start, reloc, 0,],
         );
-        pad_up(e, 0x10, writer);
+        e.call(0x00e0_3360, &args![0x10, writer]);
         let status = e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), data_in.addr());
             let result = e.call(ARCHIVE_IS_OK, &args![archive, slot]).u32();

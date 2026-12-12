@@ -416,13 +416,7 @@ pub fn hk_collection_bv_tree_agent3_extract_cached_aabbs_or_recalculate(
 /// not read it). Answers `count`.
 fn sort_boxes(e: &mut Engine, out: u32, count: u32) -> u32 {
     if count as i32 > 1 {
-        hk_algorithm_quick_sort_recursive_hk1_axis_sweep_aabb_int_hk_algorithm_less_hk1_axis_sweep_aabb_int(
-            e,
-            Ptr::new(out),
-            0,
-            count as i32 - 1,
-            0,
-        );
+        e.call(0x00d3_6360, &args![out, 0, count as i32 - 1, 0,]);
     }
     count
 }

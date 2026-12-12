@@ -2751,7 +2751,7 @@ args![this, 0xfeu32].to_vec()
 mod hkpmotoraction {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     const HALF: u32 = 0x0101_6248;
     const THREE: u32 = 0x0101_7718;
     const UNARY_ACTION_CONSTRUCT: u32 = 0x00d2_b260;
@@ -2769,7 +2769,7 @@ mod hkpmotoraction {
     }
     #[test]
     fn hkp_motor_action_hkp_motor_action() {
-        Diff::new(entry!(0x00d4_d720, callback_ops::hkpmotoraction::hkp_motor_action_hkp_motor_action(Ptr, u32, Ptr, u32, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_d720, callback_ops::hkpmotoraction::hkp_motor_action_hkp_motor_action(Ptr, u32, Ptr, u32, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 let axis: [f32; 4] = [3.0, 0.0, 4.0, 0.0];
 
 
@@ -5831,7 +5831,7 @@ mod hkppointtopathconstraintdata {
 mod support_101_walk {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     type CallLog = Rc<RefCell<Vec<Vec<u32>>>>;
@@ -5841,7 +5841,6 @@ mod support_101_walk {
             0x00df_2040,
             callback_ops::support_101_walk::walk(i32, i32, Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

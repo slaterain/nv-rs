@@ -483,7 +483,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_penetrations(
         false,
         collector,
         |e, record| {
-            hkp_multi_sphere_triangle_agent_get_penetrations(e, this, body_b, body_a, input, record)
+            e.call(0x00d3_7ed0, &args![this, body_b, body_a, input, record]);
         },
     );
 }
@@ -498,7 +498,9 @@ pub fn fn_00d38ac0(e: &mut Engine, body_a: u32, body_b: u32, input: u32, collect
         FLIPPED_PENETRATIONS_VTABLE,
         false,
         collector,
-        |e, record| fn_00d38130(e, body_b, body_a, input, record),
+        |e, record| {
+            e.call(0x00d3_8130, &args![body_b, body_a, input, record]);
+        },
     );
 }
 

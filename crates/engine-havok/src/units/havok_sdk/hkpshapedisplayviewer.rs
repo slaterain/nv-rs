@@ -560,13 +560,20 @@ pub fn hkp_shape_display_viewer_entity_added_callback(e: &mut Engine, this: Ptr,
     e.with_stack(0x300, |e, frame| {
         let s = frame.addr();
         let use_first = e.mem.u32(this - 0x18) == 0 && e.mem.u32(this - 0x14) == 0;
-        let value = fn_00d652c0(e, Ptr::new(body), u8::from(use_first), Ptr::new(s + 0x16));
+        let value = e
+            .call(
+                0x00d6_52c0,
+                &args![body, u8::from(use_first), Ptr::<()>::new(s + 0x16)],
+            )
+            .u32();
         if e.mem.u8(s + 0x16) != 0 {
             return;
         }
         e.mem.set_u32(s + 0x68, value);
         let id_key = e.mem.u32(body + 8);
-        let index = fn_00d655e0(e, Ptr::new(this - 0x28), id_key);
+        let index = e
+            .call(0x00d6_55e0, &args![Ptr::<()>::new(this - 0x28), id_key])
+            .i32();
         if index < 0 {
             return;
         }
@@ -682,7 +689,7 @@ pub fn hkp_shape_display_viewer_entity_added_callback(e: &mut Engine, this: Ptr,
                 e.mem.set_u32(s + 0x3c, size + 1);
             }
         }
-        let id = fn_00d66180(e, Ptr::new(body));
+        let id = e.call(0x00d6_6180, &args![body]).u32();
         e.mem.set_u32(s + 0x20, id);
         push_back(e, list + 4, id);
         let process_id: u32 = e.global(PROCESS_ID);

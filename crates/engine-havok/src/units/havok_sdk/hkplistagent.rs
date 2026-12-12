@@ -446,7 +446,7 @@ pub fn hkp_symmetric_agent_linear_cast_hkp_list_agent_process_collision(
     let out = output.addr();
     let mut entry = e.mem.u32(out);
     let before = x87_quiet(e.mem.f32(out + 0x3030));
-    hkp_list_agent_process_collision(e, this, second, Ptr::new(first), Ptr::new(third), out);
+    e.call(0x00d3_69a0, &args![this, second, first, third, out]);
     if entry < e.mem.u32(out) {
         loop {
             let normal = load(e, entry + 0x10);

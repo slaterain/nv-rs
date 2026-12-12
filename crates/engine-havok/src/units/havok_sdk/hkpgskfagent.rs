@@ -232,7 +232,7 @@ pub fn hkp_gskf_agent_process_collision(
         profile_record(e, LABEL_GSK);
         let time = x87_quiet_bits(e.mem.u32(input + 0x54));
         e.mem.set_u32(me + 0x18, time);
-        hkp_gskf_agent_process_collision_no_tim(e, this, body_a, body_b, input, output);
+        e.call(0x00da_ccd0, &args![this, body_a, body_b, input, output]);
     }
     profile_record(e, LABEL_END);
 }

@@ -534,7 +534,7 @@ pub fn mesh_set_plane(
         let squared = sum_of_three(mul_ps(edge_b, edge_b));
         let condition = fcom_ah(f64::from(squared), tolerance);
         if !parity_even(condition & 0x41) {
-            fn_00e11500(e, this, a.addr(), b.addr());
+            e.call(0x00e1_1500, &args![this, a.addr(), b.addr()]);
             ok = 0;
         }
     }
@@ -544,7 +544,7 @@ pub fn mesh_set_plane(
         let squared = sum_of_three(mul_ps(edge_c, edge_c));
         let condition = fcom_ah(f64::from(squared), tolerance);
         if !parity_even(condition & 0x41) {
-            fn_00e11500(e, this, a.addr(), c.addr());
+            e.call(0x00e1_1500, &args![this, a.addr(), c.addr()]);
             ok = 0;
         }
     }
@@ -555,7 +555,7 @@ pub fn mesh_set_plane(
         let squared = sum_of_three(mul_ps(edge_bc, edge_bc));
         let condition = fcom_ah(f64::from(squared), tolerance);
         if !parity_even(condition & 0x41) {
-            fn_00e11500(e, this, c.addr(), b.addr());
+            e.call(0x00e1_1500, &args![this, c.addr(), b.addr()]);
             ok = 0;
         }
     }
@@ -574,7 +574,7 @@ pub fn mesh_set_plane(
         let normal_tolerance = f64::from(x87_quiet(e.mem.f32(this.addr() + MESH_NORMAL_TOLERANCE)));
         let condition = fcom_ah(normal_tolerance, f64::from(stored_length));
         if condition & 0x41 == 0 {
-            fn_00e114f0(e, this, a.addr(), b.addr(), c.addr());
+            e.call(0x00e1_14f0, &args![this, a.addr(), b.addr(), c.addr()]);
             ok = 0;
         }
     }
@@ -725,7 +725,7 @@ pub fn mesh_apply_transform(e: &mut Engine, this: Ptr, transform: Ptr) {
         });
         vertex = e.mem.u32(vertex + ELEMENT_NEXT);
     }
-    mesh_update_plane_equations(e, this);
+    e.call(0x00e1_1a60, &args![this]);
     e.call(0x00e1_14c0, &args![this]);
 }
 
@@ -741,7 +741,7 @@ pub fn mesh_apply_scale(e: &mut Engine, this: Ptr, scale: Ptr) {
         store_vec(e, vertex + VERTEX_POSITION, mul_ps(position, factor));
         vertex = e.mem.u32(vertex + ELEMENT_NEXT);
     }
-    mesh_update_plane_equations(e, this);
+    e.call(0x00e1_1a60, &args![this]);
     e.call(0x00e1_14c0, &args![this]);
 }
 
@@ -2248,7 +2248,7 @@ pub fn fn_00e13660(e: &mut Engine, this: Ptr, point: u32, out: Ptr, found_out: u
 /// the x87 stack and rounded to a float, divided by the double at `01034208`.
 pub fn mesh_get_volume(e: &mut Engine, this: Ptr) -> f32 {
     let mut sum_bits = 0u32;
-    if mesh_is_closed_manifold(e, this) {
+    if e.call(0x00e1_2920, &args![this]).bool() {
         let mut triangle = e.mem.u32(this.addr() + MESH_TRIANGLE_HEAD);
         while triangle != 0 {
             let next = e.with_stack(0x40, |e, frame| {
@@ -2300,7 +2300,7 @@ pub fn mesh_rebuild_convex_hull(e: &mut Engine, this: Ptr) -> bool {
         e.mem.set_u32(array.addr(), 0);
         e.mem.set_u32(array.addr() + 4, 0);
         e.mem.set_u32(array.addr() + 8, 0x8000_0000);
-        mesh_fetch_positions(e, this, array);
+        e.call(0x00e1_2640, &args![this, array]).i32();
         let size = e.mem.u32(array.addr() + 4);
         let data = e.mem.u32(array.addr());
         e.call(0x00d7_71c0, &args![hull, data, size, config]);
@@ -2441,7 +2441,7 @@ pub fn mesh_remove_orphan_vertices(e: &mut Engine, this: Ptr) -> u32 {
             }
             let count = e.mem.u32(pool + POOL_COUNT);
             e.mem.set_u32(pool + POOL_COUNT, count.wrapping_sub(1));
-            pool_allocator_release_00e22f90(e, Ptr::new(pool), current);
+            e.call(0x00e2_2f90, &args![pool, current]);
             removed += 1;
         }
     }
@@ -2564,7 +2564,7 @@ fn array_free_storage_with_capacity(
 pub fn hkgp_mesh_destructor(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.mem.set_u32(t, 0x010e_b000);
-    mesh_reset(e, this);
+    e.call(0x00e1_57f0, &args![this]);
     array_clear_and_deallocate(e, t + 0xd8, 4);
     array_clear_and_deallocate(e, t + 0xcc, 16);
     array_clear_and_deallocate(e, t + 0xc0, 16);
@@ -2624,7 +2624,7 @@ pub fn hkgp_mesh_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem
         .set_u32(t + MESH_NORMAL_TOLERANCE, x87_store32(doubled));
     e.mem.set_u32(t + 0x10c, 0);
-    mesh_reset(e, this);
+    e.call(0x00e1_57f0, &args![this]);
     this
 }
 
@@ -3044,14 +3044,14 @@ pub fn mesh_normalize(
         (estimate[lane] + estimate[lane]) - product
     });
     store_vec(e, extent_out.addr(), refined);
-    mesh_apply_scale(e, this, extent_out);
-    mesh_update_plane_equations(e, this);
+    e.call(0x00e1_1b00, &args![this, extent_out]);
+    e.call(0x00e1_1a60, &args![this]);
     store_vec(e, extent_out.addr(), scaled);
     let minus_one = e.mem.f32(0x0101_2054);
     let centre = load_vec(e, centre_out.addr());
     store_vec(e, centre_out.addr(), mul_ps([minus_one; 4], centre));
     if had_hull {
-        mesh_rebuild_convex_hull(e, this);
+        e.call(0x00e1_3750, &args![this]).bool();
     }
     x87_quiet(e.mem.f32(extent_out.addr()))
 }
@@ -5590,7 +5590,7 @@ pub fn mesh_split_geometry(
                         let allocator = memory_allocator(e);
                         let source = e.mem.u32(queue);
                         let count = e.mem.i32(queue + 4);
-                        hk_array_raw_triangle_append(e, Ptr::new(pieces), allocator, source, count);
+                        e.call(0x00e2_2970, &args![pieces, allocator, source, count]);
                         k += 1;
                         e.mem.set_u32(queue + 4, 0);
                         if k >= e.mem.i32(collector + 8) {
@@ -6804,11 +6804,11 @@ pub fn mesh_split_edge(
     recompute: u8,
 ) {
     let t = this.addr();
-    let pool = Ptr::new(t + MESH_TRIANGLE_POOL);
+    let pool = Ptr::<()>::new(t + MESH_TRIANGLE_POOL);
     let link = e.mem.u32(triangle + TRIANGLE_LINK_0 + 4 * edge);
     let previous = previous_corner(edge);
     if link & 0xffff_fffc == 0 {
-        let first = fn_00e241a0(e, pool, Ptr::new(triangle));
+        let first = e.call(0x00e2_41a0, &args![pool, triangle]).u32();
         let previous_vertex = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * previous);
         let edge_vertex = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * edge);
         e.mem.set_u32(first + TRIANGLE_VERTEX_0, vertex);
@@ -6843,8 +6843,8 @@ pub fn mesh_split_edge(
     } else {
         let across_edge = link & 3;
         let across = link & 0xffff_fffc;
-        let first = fn_00e241a0(e, pool, Ptr::new(triangle));
-        let second = fn_00e241a0(e, pool, Ptr::new(across));
+        let first = e.call(0x00e2_41a0, &args![pool, triangle]).u32();
+        let second = e.call(0x00e2_41a0, &args![pool, across]).u32();
         let across_previous = previous_corner(across_edge);
         let across_next = next_corner(across_edge);
         let a_previous = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * previous);
@@ -7580,7 +7580,7 @@ pub fn mesh_fix_t_junctions(e: &mut Engine, this: Ptr, tolerance: f32, report: u
     let tol2_bits = x87_store32(x87_mul(tolerance_q, tolerance_q));
     let tol2 = x87_load32(tol2_bits);
     let mut fixes = 0u32;
-    mesh_rebuild_triangles_tree(e, this);
+    e.call(0x00e1_5e50, &args![this]);
     e.with_stack(0x100, |e, frame| {
         let s = frame.addr();
         let collector = s + 0x4c;
@@ -7672,8 +7672,8 @@ pub fn mesh_fix_t_junctions(e: &mut Engine, this: Ptr, tolerance: f32, report: u
                                     if fcom_ah(tol2, x87_load32(distance_bits)) & 0x01 != 0 {
                                         continue;
                                     }
-                                    mesh_split_edge(e, this, Ptr::new(out), triangle, k, vertex, 0);
-                                    mesh_rebuild_triangles_tree(e, this);
+                                    e.call(0x00e1_8ed0, &args![this, out, triangle, k, vertex, 0]);
+                                    e.call(0x00e1_5e50, &args![this]);
                                     fixes = fixes.wrapping_add(1);
                                     changed = true;
                                     break;
@@ -7705,7 +7705,7 @@ pub fn mesh_fix_t_junctions(e: &mut Engine, this: Ptr, tolerance: f32, report: u
             &[ReportPiece::Text(0x010e_b06c), ReportPiece::Int(fixes)],
             0xca0,
         );
-        mesh_fix_bindings(e, this);
+        e.call(0x00e1_4d10, &args![this]);
         e.mem.set_u8(t + MESH_DIRTY_FLAG, 0);
     }
 }
@@ -7761,7 +7761,7 @@ pub fn mesh_split_parts(e: &mut Engine, this: Ptr, first_part: u32, second_part:
         store_vec(e, epsilon_slot, [tolerance, 0.0, 0.0, 0.0]);
         loop {
             let mut split = false;
-            mesh_rebuild_triangles_tree(e, this);
+            e.call(0x00e1_5e50, &args![this]);
             e.mem.set_u32(pairs + 4, 0);
             e.call(QUERY_TREE_COLLISION, &args![t + 0x40, t + 0x40, pairs]);
             let mut index = 0u32;
@@ -8379,7 +8379,7 @@ pub fn mesh_clone(e: &mut Engine, this: Ptr) -> Ptr {
     let allocator = memory_allocator(e);
     let block = e.vcall(allocator, 4, &args![0x110u32]).u32();
     e.mem.set_u16(block + 4, 0x110);
-    let clone = hkgp_mesh_constructor(e, Ptr::new(block)).addr();
+    let clone = e.call(0x00e1_b750, &args![block]).ptr::<()>().addr();
     e.with_stack(0x18, |e, frame| {
         let vertex_map = frame.addr();
         let link_map = frame.addr() + 0xc;
@@ -8650,7 +8650,7 @@ pub fn mesh_explode_parts(
                     let allocator = memory_allocator(e);
                     let block = e.vcall(allocator, 4, &args![0x110u32]).u32();
                     e.mem.set_u16(block + 4, 0x110);
-                    let mesh = hkgp_mesh_constructor(e, Ptr::new(block)).addr();
+                    let mesh = e.call(0x00e1_b750, &args![block]).ptr::<()>().addr();
                     e.mem.set_u32(slot, mesh);
                     let word = e.mem.u32(t + 0x38);
                     e.mem.set_u32(mesh + 0x38, word);
@@ -8752,7 +8752,7 @@ pub fn mesh_explode_parts(
             }
             if rebuild_hull != 0 {
                 let mesh = e.mem.u32(slots + 4 * index);
-                mesh_rebuild_convex_hull(e, Ptr::new(mesh));
+                e.call(0x00e1_3750, &args![mesh]).bool();
             }
         }
         // The exe asks the router twice more before the one it uses.
@@ -8813,7 +8813,7 @@ fn offset_prism_points(e: &mut Engine, triangle: u32, points: u32) {
 /// plane equations are updated, the hull rebuilt (`00e13750`) and the tree cleared and its
 /// node manager destroyed.
 pub fn mesh_create_offset(e: &mut Engine, this: Ptr, offset: f32, iterations: i32) -> Ptr {
-    let clone = mesh_clone(e, this);
+    let clone = e.call(0x00e1_c5e0, &args![this]).ptr::<()>();
     let c = clone.addr();
     // The tree 00d9c110 builds at +0xd0 is 0x80 bytes (its last vector at +0x70), so the frame
     // runs to +0x150 (the exe's tree at ESP+0xd0 reaches the top of its `SUB ESP,0x144` block).
@@ -8831,7 +8831,7 @@ pub fn mesh_create_offset(e: &mut Engine, this: Ptr, offset: f32, iterations: i3
         e.mem.set_u32(collector + 4, 0);
         e.mem.set_u32(collector + 8, 0);
         e.mem.set_u32(collector + 12, flag_word);
-        mesh_update_plane_equations(e, clone);
+        e.call(0x00e1_1a60, &args![clone]);
         e.call(0x00e1_1e10, &args![clone]);
         e.call(0x00e1_1d80, &args![clone, 0, 0.0f32]);
         let half_bits = x87_store32(x87_mul(
@@ -8945,8 +8945,8 @@ pub fn mesh_create_offset(e: &mut Engine, this: Ptr, offset: f32, iterations: i3
             );
             vertex = e.mem.u32(vertex + ELEMENT_NEXT);
         }
-        mesh_update_plane_equations(e, clone);
-        mesh_rebuild_convex_hull(e, clone);
+        e.call(0x00e1_1a60, &args![clone]);
+        e.call(0x00e1_3750, &args![clone]).bool();
         e.mem.set_u32(tree, TREE_VTABLE_AFTER);
         e.call(TREE_CLEAR, &args![tree]);
         e.call(NODE_MANAGER_DESTRUCTOR, &args![tree + 0x1c]);
@@ -10359,7 +10359,7 @@ pub fn mesh_cut(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr, segregate: u8) 
             pool_allocator_release_00e22f90(e, Ptr::new(t + MESH_TRIANGLE_POOL), removed);
         }
         if count > 0 {
-            mesh_remove_orphan_vertices(e, this);
+            e.call(0x00e1_4a90, &args![this]).u32();
             e.call(0x00e1_14c0, &args![this]);
         }
         if segregate != 0 {
@@ -10601,15 +10601,18 @@ pub fn mesh_append_from_geometry(
             e.mem.set_u32(triangle + TRIANGLE_VERTEX_0, first);
             e.mem.set_u32(triangle + TRIANGLE_VERTEX_1, second);
             e.mem.set_u32(triangle + TRIANGLE_VERTEX_2, third);
-            mesh_set_plane(
-                e,
-                this,
-                Ptr::new(positions),
-                Ptr::new(positions + 0x10),
-                Ptr::new(positions + 0x20),
-                Ptr::new(triangle + TRIANGLE_PLANE),
-                1,
-            );
+            e.call(
+                0x00e1_1710,
+                &args![
+                    this,
+                    positions,
+                    Ptr::<()>::new(positions + 0x10),
+                    Ptr::<()>::new(positions + 0x20),
+                    Ptr::<()>::new(triangle + TRIANGLE_PLANE),
+                    1,
+                ],
+            )
+            .u8();
             let mut previous = 2u32;
             for corner in 0..3u32 {
                 let vertex_u = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * corner);
@@ -10742,7 +10745,7 @@ pub fn mesh_append_from_geometry(
             unlink_from_pool(e, t + MESH_TRIANGLE_POOL, bad);
             pool_allocator_release_00e22f90(e, Ptr::new(t + MESH_TRIANGLE_POOL), bad);
         }
-        mesh_remove_orphan_vertices(e, this);
+        e.call(0x00e1_4a90, &args![this]).u32();
         e.call(0x00e1_14c0, &args![this]);
         let allocator = memory_allocator(e);
         e.mem.set_u32(invalid + 4, 0);
@@ -12063,7 +12066,7 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
                 }
                 // The triangulator is destroyed (what `00e27df0` does, without freeing the
                 // object).
-                hkgp_triangulator_scalar_deleting_destructor(e, Ptr::new(t), 0);
+                e.call(0x00e2_7df0, &args![t, 0]).ptr::<()>();
                 // The part's vectors are freed.
                 let allocator = memory_allocator(e);
                 e.mem.set_u32(c + 4, 0);
@@ -12077,8 +12080,8 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
             }
         }
         e.call(0x00e1_4fe0, &args![this, count as u32]);
-        mesh_remove_orphan_vertices(e, this);
-        mesh_rebuild_triangles_tree(e, this);
+        e.call(0x00e1_4a90, &args![this]).u32();
+        e.call(0x00e1_5e50, &args![this]);
         e.mem.set_u8(mesh + 0x101, 0);
         // The labels are freed.
         let allocator = memory_allocator(e);
@@ -12184,7 +12187,7 @@ fn ring_entry_vertex(e: &Engine, entry: u32) -> u32 {
 /// `triangulator_reset` is not needed: the local triangulator of `00e1de00` and `00e21100` is destroyed
 /// the way `00e27df0` does.
 fn destroy_local_triangulator(e: &mut Engine, t: u32) {
-    hkgp_triangulator_scalar_deleting_destructor(e, Ptr::new(t), 0);
+    e.call(0x00e2_7df0, &args![t, 0]).ptr::<()>();
 }
 
 // Translated from 00e1de00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -12236,7 +12239,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
         e.mem.set_u32(rings, 0);
         e.mem.set_u32(rings + 4, 0);
         e.mem.set_u32(rings + 8, 0x8000_0000);
-        let closed = mesh_is_closed_manifold(e, this);
+        let closed = e.call(0x00e1_2920, &args![this]).bool();
         mesh_cut(e, this, out, plane, 1);
         'cleanup: {
             if e.mem.u32(o) != 0 {
@@ -12295,7 +12298,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                                 if known {
                                     continue;
                                 }
-                                let ring = mesh_internals_create_ring(e, triangle, corner);
+                                let ring = e.call(0x00e2_48b0, &args![triangle, corner]).u32();
                                 if ring != 0 {
                                     array_push_word(e, rings, ring);
                                 }
@@ -12808,14 +12811,14 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                     }
                     triangle = e.mem.u32(triangle);
                 }
-                if closed && !mesh_is_closed_manifold(e, this) {
+                if closed && !e.call(0x00e1_2920, &args![this]).bool() {
                     e.mem.set_u32(o, 9);
                 }
             }
         }
         free_all_rings(e, rings);
         e.mem.set_u32(rings + 4, 0);
-        mesh_remove_orphan_vertices(e, this);
+        e.call(0x00e1_4a90, &args![this]).u32();
         let allocator = memory_allocator(e);
         e.mem.set_u32(rings + 4, 0);
         array_free_storage(e, allocator, rings, 4);
@@ -12862,7 +12865,7 @@ pub fn mesh_cut_and_cap_ov2(
             e.mem.set_u32(list, 0);
             e.mem.set_u32(list + 4, 0);
             e.mem.set_u32(list + 8, 0x8000_0000);
-            mesh_flood_fill_detached_parts(e, clone);
+            e.call(0x00e1_2960, &args![clone]).i32();
             mesh_explode_parts(e, clone, Ptr::new(list), 1, 1);
             let mut index = 0i32;
             while index < e.mem.i32(list + 4) {
@@ -13170,15 +13173,18 @@ fn fill_ring_attempt(e: &mut Engine, this: Ptr, s: u32, ring: u32, seed: u32) ->
                 e.mem.set_u32(element + TRIANGLE_VERTEX_1, corners[1]);
                 e.mem.set_u32(element + TRIANGLE_VERTEX_2, corners[2]);
                 e.mem.set_u32(element + TRIANGLE_VERTEX_0, corners[0]);
-                mesh_set_plane(
-                    e,
-                    this,
-                    Ptr::new(corners[0] + VERTEX_POSITION),
-                    Ptr::new(corners[1] + VERTEX_POSITION),
-                    Ptr::new(corners[2] + VERTEX_POSITION),
-                    Ptr::new(element + TRIANGLE_PLANE),
-                    1,
-                );
+                e.call(
+                    0x00e1_1710,
+                    &args![
+                        this,
+                        Ptr::<()>::new(corners[0] + VERTEX_POSITION),
+                        Ptr::<()>::new(corners[1] + VERTEX_POSITION),
+                        Ptr::<()>::new(corners[2] + VERTEX_POSITION),
+                        Ptr::<()>::new(element + TRIANGLE_PLANE),
+                        1,
+                    ],
+                )
+                .u8();
                 let delta = local.wrapping_sub(element);
                 for corner in 0..3u32 {
                     let link = e
@@ -13381,7 +13387,7 @@ pub fn mesh_fill_holes(e: &mut Engine, this: Ptr, config: Ptr) {
                         if e.mem.u32(triangle + TRIANGLE_LINK_0 + 4 * corner) & 0xffff_fffc != 0 {
                             continue;
                         }
-                        let ring = mesh_internals_create_ring(e, triangle, corner);
+                        let ring = e.call(0x00e2_48b0, &args![triangle, corner]).u32();
                         if ring == 0 || e.mem.i32(ring + 4) < 3 {
                             continue;
                         }
@@ -13577,15 +13583,18 @@ pub fn mesh_fill_holes(e: &mut Engine, this: Ptr, config: Ptr) {
                 e.mem.set_u32(element + TRIANGLE_VERTEX_0, first_end);
                 e.mem.set_u32(element + TRIANGLE_VERTEX_1, first_start);
                 e.mem.set_u32(element + TRIANGLE_VERTEX_2, second_far);
-                mesh_set_plane(
-                    e,
-                    this,
-                    Ptr::new(first_end + VERTEX_POSITION),
-                    Ptr::new(first_start + VERTEX_POSITION),
-                    Ptr::new(second_far + VERTEX_POSITION),
-                    Ptr::new(element + TRIANGLE_PLANE),
-                    1,
-                );
+                e.call(
+                    0x00e1_1710,
+                    &args![
+                        this,
+                        Ptr::<()>::new(first_end + VERTEX_POSITION),
+                        Ptr::<()>::new(first_start + VERTEX_POSITION),
+                        Ptr::<()>::new(second_far + VERTEX_POSITION),
+                        Ptr::<()>::new(element + TRIANGLE_PLANE),
+                        1,
+                    ],
+                )
+                .u8();
                 e.mem
                     .set_u32(first + TRIANGLE_LINK_0 + 4 * first_edge, element);
                 e.mem

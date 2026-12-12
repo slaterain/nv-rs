@@ -1421,7 +1421,10 @@ pub fn collide_entities_of_one_island_narrow_phase_continuous_toi_only(
         let used = e.mem.u32(list + 4);
         if used != 0 {
             let data = e.mem.u32(list);
-            process_agent_nn_entries(e, this, data, used as i32, input, island, 0);
+            e.call(
+                0x00d0_3030,
+                &args![this, data, used as i32, input, island, 0],
+            );
         }
         empty_array(e, collisions, 8);
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
@@ -1885,7 +1888,7 @@ fn run_new_agent(e: &mut Engine, this: Ptr, out: u32, buffer: u32, agent: u32) {
     }
     let time = f64::from(f32::from_bits(x87_quiet_bits(e.mem.u32(out + 0x3030))));
     if time != e.mem.f64(MAX_TIME_DOUBLE) {
-        add_toi_event_with_critical_section_lock(e, this, out, agent, me + 0x100);
+        e.call(0x00d0_2e70, &args![this, out, agent, me + 0x100]);
     }
 }
 

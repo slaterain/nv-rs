@@ -292,7 +292,7 @@ pub fn hkp_multi_ray_convex_agent_get_penetrations(
     input: u32,
     collector: Ptr,
 ) {
-    hkp_multi_ray_convex_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d3_74f0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d376b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -379,7 +379,7 @@ pub fn fn_00d37860(e: &mut Engine, a0: Ptr, a1: Ptr, a2: u32, a3: u32) {
         e.mem.set_u32(c + 8, a3);
         e.mem.set_u8(c + 4, 0);
         e.mem.set_u32(c, PENETRATION_COLLECTOR_VTABLE);
-        hkp_multi_ray_convex_agent_static_get_penetrations(e, a1, a0, a2, collector);
+        e.call(0x00d3_74f0, &args![a1, a0, a2, collector]);
     });
 }
 
@@ -394,7 +394,7 @@ pub fn fn_00d378a0(e: &mut Engine, a0: Ptr, a1: Ptr, a2: u32, a3: u32) {
         e.mem.set_u32(c + 8, a3);
         e.mem.set_u32(c + 4, limit);
         e.mem.set_u32(c, CLOSEST_COLLECTOR_VTABLE);
-        fn_00d37280(e, a1, a0, a2, collector);
+        e.call(0x00d3_7280, &args![a1, a0, a2, collector]);
     });
 }
 
@@ -518,7 +518,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_get_closest_points
         let limit = x87_quiet_bits(e.mem.u32(NEARLY_FLOAT_MAX));
         e.mem.set_u32(c + 4, limit);
         e.mem.set_u32(c, CLOSEST_COLLECTOR_VTABLE);
-        hkp_multi_ray_convex_agent_get_closest_points(e, Ptr::new(this), a1, a0, a2, collector);
+        e.call(0x00d3_7010, &args![this, a1, a0, a2, collector]);
     });
 }
 
@@ -541,7 +541,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_get_penetrations(
         e.mem.set_u32(c + 8, a3);
         e.mem.set_u8(c + 4, 0);
         e.mem.set_u32(c, PENETRATION_COLLECTOR_VTABLE);
-        hkp_multi_ray_convex_agent_get_penetrations(e, this, a1, a0, a2, collector);
+        e.call(0x00d3_7690, &args![this, a1, a0, a2, collector]);
     });
 }
 

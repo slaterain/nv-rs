@@ -6058,7 +6058,7 @@ mod hkpextendedmeshshape {
     #[test]
     fn first_key_is_the_first_child_unless_it_is_degenerate() {
         Diff::new(entry!(0x00d5_5b40, record_ops::hkpextendedmeshshape::first_key_is_the_first_child_unless_it_is_degenerate(Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -6081,7 +6081,7 @@ mod hkpextendedmeshshape {
     #[test]
     fn next_key_walks_children_subparts_then_convex_shapes() {
         Diff::new(entry!(0x00d5_5bd0, record_ops::hkpextendedmeshshape::next_key_walks_children_subparts_then_convex_shapes(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

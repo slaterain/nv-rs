@@ -3406,7 +3406,7 @@ args![util].to_vec()
 mod hknitristripsshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{link_ops, HAVOK};
+    use engine_typed::havok::link_ops;
     const BOX_FOURTH_LANE: u32 = 0x0101_1d78;
     const BOX_START_HIGH: u32 = 0x0104_e148;
     const BOX_START_LOW: u32 = 0x0104_da48;
@@ -3450,7 +3450,7 @@ mod hknitristripsshape {
     pub(crate) const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
     #[test]
     fn hk_ni_tri_strips_shape_hk_ni_tri_strips_shape() {
-        Diff::new(entry!(0x00ca_4bc0, link_ops::hknitristripsshape::hk_ni_tri_strips_shape_hk_ni_tri_strips_shape(u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ca_4bc0, link_ops::hknitristripsshape::hk_ni_tri_strips_shape_hk_ni_tri_strips_shape(u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
 
@@ -3496,7 +3496,7 @@ mod hknitristripsshape {
         }
         let this = e.mem.alloc(0xc0);
 args![this, info].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00ca_47f0,0x00ca_49a0]).run().assert_same();
     }
 }
 
@@ -27567,7 +27567,7 @@ mod support_101_a_degenerate_triangle_clears_the_word_and_answers_true {
     }
     #[test]
     fn a_degenerate_triangle_clears_the_word_and_answers_true() {
-        Diff::new(entry!(0x00dd_e880, link_ops::support_101_a_degenerate_triangle_clears_the_word_and_answers_true::a_degenerate_triangle_clears_the_word_and_answers_true(u32, Ptr, u32, Ptr) -> bool)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_e880, link_ops::support_101_a_degenerate_triangle_clears_the_word_and_answers_true::a_degenerate_triangle_clears_the_word_and_answers_true(u32, Ptr, u32, Ptr) -> bool)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_0000, 0x1_0000);
@@ -33098,7 +33098,7 @@ args![mesh, a, 0u32, b, 0u32].to_vec()
 
     #[test]
     fn sums_the_distances_of_vertices_then_triangles() {
-        Diff::new(entry!(0x00e1_4160, link_ops::hkgpmesh::sums_the_distances_of_vertices_then_triangles(Ptr, Ptr, f32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e1_4160, link_ops::hkgpmesh::sums_the_distances_of_vertices_then_triangles(Ptr, Ptr, f32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -33112,7 +33112,7 @@ args![mesh, a, 0u32, b, 0u32].to_vec()
         let direction = e.mem.alloc(0x10);
         put_vec(e, direction, [0.0, 0.0, 1.0, 0.0]);
 args![mesh, direction, 1000.0f32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e1_3660]).run().assert_same();
     }
 
     #[test]
@@ -33158,7 +33158,7 @@ args![mesh, out].to_vec()
 
     #[test]
     fn moves_the_point_along_the_direction_by_the_clamped_distance() {
-        Diff::new(entry!(0x00e1_44d0, link_ops::hkgpmesh::moves_the_point_along_the_direction_by_the_clamped_distance(Ptr, f32, Ptr, Ptr, i32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e1_44d0, link_ops::hkgpmesh::moves_the_point_along_the_direction_by_the_clamped_distance(Ptr, f32, Ptr, Ptr, i32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         use std::cell::Cell;
 
@@ -33185,7 +33185,7 @@ args![mesh, out].to_vec()
         let point = e.mem.alloc(0x10);
         put_vec(e, point, [0.0, 0.0, 5.0, 0.0]);
 args![mesh, 1.0f32, direction, point, 2i32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e1_3660]).run().assert_same();
     }
 
     #[test]

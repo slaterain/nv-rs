@@ -132,7 +132,11 @@ pub fn fn_00df7230(e: &mut Engine, this: Ptr, node: Ptr) -> f32 {
 /// (`ADD ECX,-8`) and jumps to `00df7230`; its result is that function's.
 pub fn fn_00df72c0(e: &mut Engine, this: Ptr, node: Ptr) -> f32 {
     let inner = e.mem.u32(node.addr() + 0x20);
-    fn_00df7230(e, Ptr::new(this.addr().wrapping_sub(8)), Ptr::new(inner))
+    e.call(
+        0x00df_7230,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(8)), inner],
+    )
+    .f32()
 }
 
 // Translated from 00df72e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -140,7 +144,11 @@ pub fn fn_00df72c0(e: &mut Engine, this: Ptr, node: Ptr) -> f32 {
 /// (`ADD ECX,-0xc`) and jumps to `00df7230`; its result is that function's.
 pub fn fn_00df72e0(e: &mut Engine, this: Ptr, node: Ptr) -> f32 {
     let inner = e.mem.u32(node.addr() + 0xc);
-    fn_00df7230(e, Ptr::new(this.addr().wrapping_sub(0xc)), Ptr::new(inner))
+    e.call(
+        0x00df_7230,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(0xc)), inner],
+    )
+    .f32()
 }
 
 // Translated from 00df7300 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -148,7 +156,11 @@ pub fn fn_00df72e0(e: &mut Engine, this: Ptr, node: Ptr) -> f32 {
 /// throws its float away (`FSTP ST0`), stores `1` to the byte at `out` and returns `out`
 /// (`EAX`).
 pub fn fn_00df7300(e: &mut Engine, this: Ptr, out: Ptr, node: Ptr) -> Ptr {
-    fn_00df7230(e, Ptr::new(this.addr().wrapping_sub(4)), node);
+    e.call(
+        0x00df_7230,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(4)), node],
+    )
+    .f32();
     e.mem.set_u8(out.addr(), 1);
     out
 }
@@ -160,7 +172,7 @@ pub fn fn_00df7300(e: &mut Engine, this: Ptr, out: Ptr, node: Ptr) -> Ptr {
 pub fn fn_00df7320(e: &mut Engine, this: Ptr, object: Ptr, _unused_1: u32) -> f32 {
     let offset = i32::from(e.mem.i8(object.addr() + 5));
     let node = object.addr().wrapping_add(offset as u32);
-    fn_00df7230(e, this, Ptr::new(node))
+    e.call(0x00df_7230, &args![this, node]).f32()
 }
 
 /// This unit's translated functions, by exe address.

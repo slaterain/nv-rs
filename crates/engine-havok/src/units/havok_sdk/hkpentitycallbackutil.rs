@@ -243,7 +243,7 @@ fn fire_collision_listeners(
         }
         index -= 1;
     }
-    cleanup_null_pointers(e, Ptr::new(array));
+    e.call(0x00cf_f9b0, &args![array]);
 }
 
 // Translated from 00cffcf0 (decompiled, FalloutNV.exe 1.4.0.525)

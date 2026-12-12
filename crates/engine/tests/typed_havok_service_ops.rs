@@ -12749,7 +12749,7 @@ mod hkpgenericconstraintdata {
 mod hkpextendedmeshshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const DEGENERACY_TOLERANCE: u32 = 0x011b_2e90;
@@ -12903,7 +12903,7 @@ mod hkpextendedmeshshape {
     }
     #[test]
     fn get_num_child_shapes_in_triangles_subpart() {
-        Diff::new(entry!(0x00d5_6160, service_ops::hkpextendedmeshshape::get_num_child_shapes_in_triangles_subpart(Ptr, u32, u32) -> i32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_6160, service_ops::hkpextendedmeshshape::get_num_child_shapes_in_triangles_subpart(Ptr, u32, u32) -> i32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -12935,7 +12935,7 @@ mod hkpextendedmeshshape {
             }
         });
 args![shape, subparts + 0x60, 1u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d5_5ce0]).run().assert_same();
     }
 
     #[test]
@@ -21360,7 +21360,7 @@ mod hkgpmesh {
     }
     #[test]
     fn returns_the_distance_and_copies_the_location() {
-        Diff::new(entry!(0x00e1_3660, service_ops::hkgpmesh::returns_the_distance_and_copies_the_location(Ptr, u32, Ptr, u32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e1_3660, service_ops::hkgpmesh::returns_the_distance_and_copies_the_location(Ptr, u32, Ptr, u32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -21378,7 +21378,7 @@ mod hkgpmesh {
         let out = e.mem.alloc(0x10);
         let found = e.mem.alloc(8);
 args![mesh, 0x1234u32, out, found].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e2_2ca0]).run().assert_same();
     }
 
     #[test]

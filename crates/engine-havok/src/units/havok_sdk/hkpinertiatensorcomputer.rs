@@ -406,7 +406,7 @@ pub fn internal_inertia_tensor_computer_comp_face_integrals(
     vertices: Ptr,
     normal: Ptr,
 ) {
-    internal_inertia_tensor_computer_comp_projection_integrals(e, this, vertices);
+    e.call(0x00ce_c000, &args![this, vertices]);
     let (t, v, n) = (this.addr(), vertices.addr(), normal.addr());
     let [n0, n1, n2] = [0, 4, 8].map(|offset| load(e, n + offset));
     let [v0, v1, v2] = [0, 4, 8].map(|offset| load(e, v + offset));
@@ -792,18 +792,10 @@ pub fn hkp_inertia_tensor_computer_compute_sphere_surface_mass_properties(
     let inner_volume = (((factor * t) * t) * t) as f32;
     e.with_stack(0xa0, |e, frame| {
         let (outer, hollow) = (frame.addr(), frame.addr() + 0x50);
-        hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-            e,
-            radius,
-            outer_volume,
-            Ptr::new(outer),
-        );
-        hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-            e,
-            inner,
-            inner_volume,
-            Ptr::new(hollow),
-        );
+        e.call(0x00ce_ba60, &args![radius, outer_volume, outer,])
+            .u32();
+        e.call(0x00ce_ba60, &args![inner, inner_volume, hollow,])
+            .u32();
         subtract_record(e, outer, hollow, out);
         let scale = (f64::from(mass) / (f64::from(outer_volume) - f64::from(inner_volume))) as f32;
         fn_00cebfd0(e, Ptr::new(out), scale);
@@ -1032,12 +1024,7 @@ pub fn internal_inertia_tensor_computer_comp_volume_integrals(
                     e.mem.set_u32(t + 8, axis_c);
                     e.mem.set_u32(t, axis_a);
                     e.mem.set_u32(t + 4, axis_b);
-                    internal_inertia_tensor_computer_comp_face_integrals(
-                        e,
-                        this,
-                        Ptr::new(corners),
-                        Ptr::new(normal),
-                    );
+                    e.call(0x00ce_c3d0, &args![this, corners, normal,]);
                     let selected = if axis_a == 0 {
                         load(e, t + 0x34)
                     } else if axis_b == 0 {
@@ -1098,19 +1085,8 @@ fn geometry_volume_mass_properties(
             (base + 0x20, base + 0x30, base + 0x40, base + 0x90);
         let vertices = e.mem.u32(geometry);
         let count = e.mem.i32(geometry + 4);
-        internal_inertia_tensor_computer_comp_geometry_aabb(
-            e,
-            Ptr::new(vertices),
-            count,
-            Ptr::new(centre),
-            Ptr::new(extent),
-        );
-        hkp_inertia_tensor_computer_compute_box_volume_mass_properties(
-            e,
-            Ptr::new(extent),
-            mass,
-            Ptr::new(boxed),
-        );
+        e.call(0x00ce_c7f0, &args![vertices, count, centre, extent,]);
+        e.call(0x00ce_baf0, &args![extent, mass, boxed,]).u32();
         let middle = load_vec(e, centre);
         store_vec(e, boxed + CENTRE, middle);
         let sign = load_bits(e, SIGN_MASK);
@@ -1119,12 +1095,7 @@ fn geometry_volume_mass_properties(
             extent,
             std::array::from_fn(|lane| sign[lane] ^ middle[lane].to_bits()),
         );
-        internal_inertia_tensor_computer_comp_volume_integrals(
-            e,
-            Ptr::new(integrals),
-            Ptr::new(geometry),
-            Ptr::new(extent),
-        );
+        e.call(0x00ce_d390, &args![integrals, geometry, extent,]);
         let volume = e.mem.f32(integrals + 0x64);
         if volume <= 0.0 {
             if fallback {
@@ -1143,13 +1114,15 @@ fn geometry_volume_mass_properties(
         e.mem.set_f32(out + VOLUME, x87_quiet(volume));
         e.mem.set_f32(out + MASS, mass);
         let density = (f64::from(mass) / f64::from(volume)) as f32;
-        internal_inertia_tensor_computer_compute_inertial_tensor_internal(
-            e,
-            Ptr::new(integrals),
-            mass,
-            density,
-            Ptr::new(out + CENTRE),
-            Ptr::new(out + INERTIA),
+        e.call(
+            0x00ce_c6b0,
+            &args![
+                integrals,
+                mass,
+                density,
+                Ptr::<()>::new(out + CENTRE),
+                Ptr::<()>::new(out + INERTIA),
+            ],
         );
         let moved = load_vec(e, out + CENTRE);
         store_vec(
@@ -1649,12 +1622,7 @@ pub fn hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
             let yy = izz + ixx;
             let zz = ixx + iyy;
             write_symmetric(e, rows, [xx, yy, zz], [xy, xz, yz]);
-            hkp_inertia_tensor_computer_shift_inertia_to_com(
-                e,
-                Ptr::new(g),
-                x87_quiet(mass),
-                Ptr::new(rows),
-            );
+            e.call(0x00ce_be80, &args![g, x87_quiet(mass), rows,]);
             finish_surface(e, out, mass, thickness, length, g, rows);
         } else if limit > length {
             let g64 = [0, 1, 2].map(|lane| f64::from(centre[lane]));
@@ -1712,12 +1680,7 @@ pub fn hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
             for corners in SLAB_TRIANGLES {
                 push_triangle(e, geometry + 0xc, corners);
             }
-            hkp_inertia_tensor_computer_compute_geometry_volume_mass_properties(
-                e,
-                Ptr::new(geometry),
-                x87_quiet(mass),
-                Ptr::new(record),
-            );
+            e.call(0x00ce_d6b0, &args![geometry, x87_quiet(mass), record,]);
             e.call(GEOMETRY_DESTRUCT, &args![geometry]);
             copy_vec(e, record + CENTRE, g);
             for row in 0..3 {
@@ -1960,12 +1923,8 @@ pub fn hkp_inertia_tensor_computer_compute_capsule_volume_mass_properties(
             for row in 0..3 {
                 zero_vector(e, record + INERTIA + 0x10 * row);
             }
-            hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-                e,
-                radius,
-                sphere_mass,
-                Ptr::new(record),
-            );
+            e.call(0x00ce_ba60, &args![radius, sphere_mass, record,])
+                .u32();
             for row in 0..3 {
                 copy_vec(e, record + INERTIA + 0x10 * row, temp + 0x10 * row);
             }
@@ -2129,15 +2088,18 @@ pub fn fn_00cefb90(
             for step in 0..5 {
                 zero_vector(e, record + 0x10 * step);
             }
-            hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
-                e,
-                Ptr::new(corners),
-                Ptr::new(corners + 0x10),
-                Ptr::new(corners + 0x20),
-                part,
-                thickness,
-                Ptr::new(record),
-            );
+            e.call(
+                0x00ce_e290,
+                &args![
+                    corners,
+                    Ptr::<()>::new(corners + 0x10),
+                    Ptr::<()>::new(corners + 0x20),
+                    part,
+                    thickness,
+                    record,
+                ],
+            )
+            .u32();
             for row in 0..3 {
                 copy_vec(e, record + INERTIA + 0x10 * row, rows + 0x10 * row);
             }
@@ -2278,12 +2240,7 @@ pub fn compute_recursive_shape_volume_mass_properties(
         let rho = e.mem.f32(shape + 0x10);
         match case {
             0 => {
-                hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-                    e,
-                    rho,
-                    1.0,
-                    Ptr::new(leaf),
-                );
+                e.call(0x00ce_ba60, &args![rho, 1.0f32, leaf,]).u32();
             }
             1 => {
                 let radius = x87_quiet(rho);
@@ -2299,7 +2256,7 @@ pub fn compute_recursive_shape_volume_mass_properties(
                     Ptr::new(first),
                     Ptr::new(second),
                     grown,
-                    1.0,
+                    1.0f32,
                     Ptr::new(leaf),
                 );
             }
@@ -2313,15 +2270,11 @@ pub fn compute_recursive_shape_volume_mass_properties(
                         &args![x87_quiet(rho), x87_quiet(param3)],
                     )
                     .f64() as f32;
-                hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
-                    e,
-                    Ptr::new(first),
-                    Ptr::new(second),
-                    Ptr::new(third),
-                    1.0,
-                    thickness,
-                    Ptr::new(leaf),
-                );
+                e.call(
+                    0x00ce_e290,
+                    &args![first, second, third, 1.0f32, thickness, leaf,],
+                )
+                .u32();
             }
             3 => {
                 let half = load_vec(e, shape + 0x20);

@@ -427,7 +427,7 @@ pub fn hkp_physics_data_split_physics_systems(e: &mut Engine, source: Ptr, outpu
                                         ^ e.mem.u32(current + 0x14)
                                         ^ body;
                                     if other != 0 && e.mem.u8(other + 0xe8) != MOTION_FIXED {
-                                        try_move_entity(e, Ptr::new(group), Ptr::new(all), other);
+                                        e.call(0x00d4_bf70, &args![group, all, other]);
                                     }
                                     e.call(SYSTEM_REMOVE_CONSTRAINT, &args![all, constraint]);
                                 } else {
@@ -469,11 +469,9 @@ pub fn hkp_physics_data_split_physics_systems(e: &mut Engine, source: Ptr, outpu
                                                     if other != body
                                                         && e.mem.u8(other + 0xe8) != MOTION_FIXED
                                                     {
-                                                        try_move_entity(
-                                                            e,
-                                                            Ptr::new(group),
-                                                            Ptr::new(all),
-                                                            other,
+                                                        e.call(
+                                                            0x00d4_bf70,
+                                                            &args![group, all, other,],
                                                         );
                                                         limit = e.mem.i32(entities + 4);
                                                     }

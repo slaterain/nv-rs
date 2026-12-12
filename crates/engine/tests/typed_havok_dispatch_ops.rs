@@ -1779,7 +1779,7 @@ mod bhkragdollcontroller {
     #[test]
     fn bhk_ragdoll_powered_constraint_controller_start_motors() {
         Diff::new(entry!(0x00c7_a2d0, dispatch_ops::bhkragdollcontroller::bhk_ragdoll_powered_constraint_controller_start_motors(u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1802,7 +1802,7 @@ mod bhkragdollcontroller {
     #[test]
     fn bhk_ragdoll_powered_constraint_controller_stop_motors() {
         Diff::new(entry!(0x00c7_a380, dispatch_ops::bhkragdollcontroller::bhk_ragdoll_powered_constraint_controller_stop_motors(u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17619,7 +17619,7 @@ mod hkpconstraintatom {
     #[test]
     fn the_ignore_modifier_subtracts_the_sizes_of_the_atom_it_ends_on() {
         Diff::new(entry!(0x00d2_2030, dispatch_ops::hkpconstraintatom::the_ignore_modifier_subtracts_the_sizes_of_the_atom_it_ends_on(Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17786,7 +17786,7 @@ mod hkpworldconstraintutil {
 mod hkorienthingedbodyaction {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const ACTION_CONSTRUCT: u32 = 0x00d2_b260;
     type Vec4 = [f32; 4];
     fn store_vec(e: &mut Engine, address: u32, lanes: Vec4) {
@@ -17805,7 +17805,7 @@ mod hkorienthingedbodyaction {
     #[test]
     fn hk_orient_hinged_body_action_hk_orient_hinged_body_action() {
         Diff::new(entry!(0x00d2_acf0, dispatch_ops::hkorienthingedbodyaction::hk_orient_hinged_body_action_hk_orient_hinged_body_action(u32, u32, u32, u32, f32, f32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18233,7 +18233,7 @@ mod hkthreadmemory {
 mod hkliquidaction {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const ACTION_CONSTRUCT: u32 = 0x00d2_b260;
     const VECTOR_START: u32 = 0x0101_1d78;
     fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
@@ -18242,7 +18242,7 @@ mod hkliquidaction {
     #[test]
     fn hk_liquid_action_hk_liquid_action() {
         Diff::new(entry!(0x00d2_c910, dispatch_ops::hkliquidaction::hk_liquid_action_hk_liquid_action(u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -22244,7 +22244,7 @@ mod hkpextendedmeshshape {
     #[test]
     fn hkp_extended_mesh_shape_construct() {
         Diff::new(entry!(0x00d5_69c0, dispatch_ops::hkpextendedmeshshape::hkp_extended_mesh_shape_construct(Ptr, f32, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -29022,7 +29022,7 @@ mod hkbinarypackfilewriter {
     #[test]
     fn save_context_save_context() {
         Diff::new(entry!(0x00db_d8a0, dispatch_ops::hkbinarypackfilewriter::save_context_save_context(Ptr, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -29701,7 +29701,7 @@ mod hknativepackfileutils {
 mod hkversionutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const COPIER_CONSTRUCT: u32 = 0x00e0_3120;
@@ -29719,7 +29719,7 @@ mod hkversionutil {
     #[test]
     fn the_copier_constructor_passes_a_zero_word_and_stores_its_vtable() {
         Diff::new(entry!(0x00dc_1040, dispatch_ops::hkversionutil::the_copier_constructor_passes_a_zero_word_and_stores_its_vtable(Ptr, u32, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

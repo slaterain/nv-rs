@@ -1600,7 +1600,7 @@ mod hkpackednitristripsshape {
     #[test]
     fn hk_packed_ni_tri_strips_shape_hk_packed_ni_tri_strips_shape() {
         Diff::new(entry!(0x00ca_39f0, state_ops::hkpackednitristripsshape::hk_packed_ni_tri_strips_shape_hk_packed_ni_tri_strips_shape(u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8239,7 +8239,7 @@ mod hkoarchive {
 mod support_95_registers_the_phantoms_process_and_keeps_its_id {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PHANTOMS_PROCESS_ID: u32 = 0x0126_8ff0;
@@ -8249,7 +8249,7 @@ mod support_95_registers_the_phantoms_process_and_keeps_its_id {
     #[test]
     fn registers_the_phantoms_process_and_keeps_its_id() {
         Diff::new(entry!(0x00d6_6b10, state_ops::support_95_registers_the_phantoms_process_and_keeps_its_id::registers_the_phantoms_process_and_keeps_its_id() -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8306,7 +8306,7 @@ mod support_96_listener_thunks_pass_this_plus_8_or_null {
 mod hkpmidphaseviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -8321,7 +8321,7 @@ mod hkpmidphaseviewer {
     #[test]
     fn register_viewer_keeps_the_process_id_the_factory_returns() {
         Diff::new(entry!(0x00d6_a870, state_ops::hkpmidphaseviewer::register_viewer_keeps_the_process_id_the_factory_returns() -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8354,7 +8354,7 @@ mod hkpmidphaseviewer {
 mod hkpbroadphaseviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
@@ -8364,7 +8364,7 @@ mod hkpbroadphaseviewer {
     #[test]
     fn register_viewer_stores_the_process_id_and_it_can_be_read_back() {
         Diff::new(entry!(0x00d6_ad60, state_ops::hkpbroadphaseviewer::register_viewer_stores_the_process_id_and_it_can_be_read_back() -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -11260,7 +11260,7 @@ mod hklocalframe {
 mod support_101_the_thunks_forward_to_the_query {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const QUERY: u32 = 0x00df_6a60;
@@ -11268,7 +11268,7 @@ mod support_101_the_thunks_forward_to_the_query {
     #[test]
     fn the_thunks_forward_to_the_query() {
         Diff::new(entry!(0x00df_6b10, state_ops::support_101_the_thunks_forward_to_the_query::the_thunks_forward_to_the_query(Ptr, Ptr) -> f32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -11301,7 +11301,7 @@ mod support_101_the_thunks_forward_to_the_query {
     #[test]
     fn the_thunks_forward_to_the_query_ov2() {
         Diff::new(entry!(0x00df_6b30, state_ops::support_101_the_thunks_forward_to_the_query::the_thunks_forward_to_the_query_ov2(Ptr, Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -11472,12 +11472,12 @@ mod support_113_sets_the_identity_then_calls {
 mod support_113_constructs_the_collection {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
 
     #[test]
     fn constructs_the_collection() {
         Diff::new(entry!(0x00e3_dae0, state_ops::support_113_constructs_the_collection::constructs_the_collection(Ptr, f32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

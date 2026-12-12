@@ -12287,12 +12287,12 @@ mod support_91_query_builds_the_records_and_runs_both_casts {
 mod support_92_adds_an_agent_when_the_pair_table_says_so {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const ADD_AGENT: u32 = 0x00cc_0f40;
     #[test]
     fn adds_an_agent_when_the_pair_table_says_so() {
         Diff::new(entry!(0x00d1_0800, object_ops::support_92_adds_an_agent_when_the_pair_table_says_so::adds_an_agent_when_the_pair_table_says_so(Ptr, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -15723,12 +15723,12 @@ mod hkpmotoraction {
 mod hkpstiffspringconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const GET_CONSTRAINT_INFO_UTIL: u32 = 0x00d2_1a60;
     #[test]
     fn hkp_stiff_spring_constraint_data_get_constraint_info() {
         Diff::new(entry!(0x00d4_f070, object_ops::hkpstiffspringconstraintdata::hkp_stiff_spring_constraint_data_get_constraint_info(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17588,7 +17588,7 @@ mod hkpphantomdisplayviewer {
 mod hkpmousepickingviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
     const REGISTER_PROCESS: u32 = 0x00dd_9380;
     #[test]
@@ -17597,7 +17597,6 @@ mod hkpmousepickingviewer {
             0x00d6_6c90,
             object_ops::hkpmousepickingviewer::hkp_mouse_picking_viewer_register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -17824,14 +17823,14 @@ mod support_95_answers_the_registered_process_id_group_146 {
 mod hkpactivecontactpointviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const REGISTER: u32 = 0x00dd_9380;
     const REGISTRY: u32 = 0x0126_9cd0;
     const VIEWER_ID: u32 = 0x0126_900c;
     #[test]
     fn hkp_active_contact_point_viewer_register_viewer() {
         Diff::new(entry!(0x00d6_88d0, object_ops::hkpactivecontactpointviewer::hkp_active_contact_point_viewer_register_viewer()))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -17878,7 +17877,7 @@ mod support_96_listener_thunks_pass_this_plus_8_or_null {
 mod hkpconstraintviewer {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const DRAWER_SCALE: u32 = 0x011b_6168;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
     const PROCESS_ID: u32 = 0x0126_901c;
@@ -17891,7 +17890,6 @@ mod hkpconstraintviewer {
             0x00d6_9a00,
             object_ops::hkpconstraintviewer::register_viewer()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -19557,7 +19555,7 @@ mod hkdisplayserializeostream {
 mod hkinspectprocess {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_LISTENER: u32 = 0x00cd_13c0;
@@ -19661,7 +19659,6 @@ mod hkinspectprocess {
             0x00dd_b750,
             object_ops::hkinspectprocess::hk_inspect_process_register_process()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -20039,7 +20036,7 @@ mod support_99_hk_debug_display_process_ctor {
 mod hkdebugdisplayprocess {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const PROCESS_FACTORY: u32 = 0x0126_9cd0;
     const REGISTER_PROCESS: u32 = 0x00dd_9380;
     #[test]
@@ -20048,7 +20045,6 @@ mod hkdebugdisplayprocess {
             0x00dd_cbc0,
             object_ops::hkdebugdisplayprocess::hk_debug_display_process_register_process()
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -20435,7 +20431,7 @@ type Observations = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
 mod hkppulleyconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const GET_CONSTRAINT_INFO_UTIL: u32 = 0x00d2_1a60;
     #[test]
     fn pulley_get_constraint_info() {
@@ -20443,7 +20439,6 @@ mod hkppulleyconstraintdata {
             0x00de_ef40,
             object_ops::hkppulleyconstraintdata::pulley_get_constraint_info(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
