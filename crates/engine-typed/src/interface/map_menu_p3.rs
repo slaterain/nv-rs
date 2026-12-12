@@ -355,7 +355,6 @@ const TARGET_LOCAL_REFERENCE: u32 = 0x005c_bb70;
 const VALUE_ADD_ACTION_TILE: u32 = 0x00a0_9130;
 const VALUE_ADD_ACTION_FLOAT: u32 = 0x00a0_9080;
 const VALUE_CALCULATE: u32 = 0x00a0_9410;
-const PLAYER_COMPANIONS: u32 = 0x005e_b7e0;
 const PLAYER_BUILD_PATH_TO_TARGET: u32 = 0x0095_2d60;
 const TELEPORT_PATH_CONSTRUCT: u32 = 0x006f_48b0;
 const TELEPORT_PATH_DESTRUCT: u32 = 0x006f_4930;
@@ -2893,7 +2892,11 @@ fn follow_marker(e: &mut Engine, label: u32, marker: u32) {
 pub fn map_menu_update_companion_markers(e: &mut Engine, this: Ptr) {
     let at = this.addr();
     let player = e.mem.u32(PLAYER);
-    let mut node = e.call(PLAYER_COMPANIONS, &args![player]).u32();
+    let mut node = typed_call!(
+        forms::FAMILY,
+        0x005e_b7e0,
+        forms::perk::teammate_list(e, player)
+    );
     while node != 0 {
         let companion = item(e, node);
         e.with_stack(0x38, |e, path| {

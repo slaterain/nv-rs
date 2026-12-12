@@ -113,6 +113,14 @@
 //!   hacking lock level, mini-game value and minimum skill, `Activate`, `HandleOpenFinish`, and a
 //!   reference's terminal state and lock level, with the script referenced object's constructor
 //!   and the thread word `InitItem` sets.
+//! - [`perk`]: every function of `BGSPerk`'s unit (`005e9530` to `005ebac0`): the perk entries'
+//!   maker, constructors, destructors, `Copy`, `Compare`, `Duplicate`, save, `Load`, `InitItem`,
+//!   `ApplyPerkEntry` and `RemovePerkEntry`, the entry point entry's `CheckConditionFilters` and
+//!   `ClearData` and its conditions' deleting destructor; the perk's constructor, destructors,
+//!   defaults, `InitItem`, `Load`, save, copy and compare, its entry list (add, the two orders,
+//!   the entry of a rank), the entries applied and removed by rank, the player's sex test,
+//!   `IsPerkAttainable` and `BuildDescriptionString`, with the condition item's function index
+//!   and the player's teammate list.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -183,6 +191,7 @@ pub mod package_place;
 pub mod package_record;
 pub mod package_save;
 pub mod package_target;
+pub mod perk;
 pub mod queued_maps;
 pub mod schedule;
 pub mod std_exceptions;
@@ -1035,6 +1044,65 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_6e50, entry_point_function::activate_choice_save(u32)),
         entry!(0x005e_6ee0, entry_point_function::activate_choice_load(u32, u32) -> bool),
         entry!(0x005e_7230, entry_point_function::activate_choice_init_item(u32, u32)),
+        entry!(0x005e_9530, perk::entry_construct(u32) -> u32),
+        entry!(0x005e_95b0, perk::entry_copy(u32, u32)),
+        entry!(0x005e_95e0, perk::entry_compare(u32, u32) -> bool),
+        entry!(0x005e_9620, perk::save_header(u32, u32)),
+        entry!(0x005e_9690, perk::save_end(u32)),
+        entry!(0x005e_96b0, perk::set_rank_and_priority(u32, u32)),
+        entry!(0x005e_96e0, perk::create_entry(u32) -> u32),
+        entry!(0x005e_9800, perk::quest_entry_construct(u32) -> u32),
+        entry!(0x005e_9860, perk::quest_entry_destruct(u32)),
+        entry!(0x005e_9880, perk::quest_entry_init_item(u32, u32)),
+        entry!(0x005e_9940, perk::quest_entry_duplicate(u32) -> u32),
+        entry!(0x005e_99f0, perk::quest_entry_compare(u32, u32) -> bool),
+        entry!(0x005e_9a70, perk::quest_entry_save(u32)),
+        entry!(0x005e_9b00, perk::quest_entry_load(u32, u32) -> bool),
+        entry!(0x005e_9ba0, perk::quest_entry_apply(u32, u32, u32)),
+        entry!(0x005e_9bd0, perk::ability_entry_construct(u32) -> u32),
+        entry!(0x005e_9c00, perk::ability_entry_init_item(u32, u32)),
+        entry!(0x005e_9cc0, perk::ability_entry_duplicate(u32) -> u32),
+        entry!(0x005e_9d60, perk::ability_entry_compare(u32, u32) -> bool),
+        entry!(0x005e_9dd0, perk::ability_entry_save(u32)),
+        entry!(0x005e_9e20, perk::ability_entry_load(u32, u32) -> bool),
+        entry!(0x005e_9ee0, perk::ability_entry_apply(u32, u32, u32)),
+        entry!(0x005e_9f20, perk::ability_entry_remove(u32, u32, u32)),
+        entry!(0x005e_9f60, perk::entry_point_entry_construct(u32) -> u32),
+        entry!(0x005e_9fb0, perk::entry_point_entry_function(u32) -> u8),
+        entry!(0x005e_9fd0, perk::entry_point_entry_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x005e_a000, perk::entry_point_entry_destruct(u32)),
+        entry!(0x005e_a060, perk::check_condition_filters(u32, u32, u32) -> bool),
+        entry!(0x005e_a230, perk::clear_data(u32)),
+        entry!(0x005e_a2c0, perk::conditions_deleting_destructor(u32, u32) -> u32),
+        entry!(0x005e_a330, perk::entry_point_entry_init_item(u32, u32)),
+        entry!(0x005e_a3a0, perk::entry_point_entry_duplicate(u32) -> u32),
+        entry!(0x005e_a560, perk::entry_point_entry_compare(u32, u32) -> bool),
+        entry!(0x005e_a6b0, perk::entry_point_entry_save(u32)),
+        entry!(0x005e_a790, perk::entry_point_entry_load(u32, u32) -> bool),
+        entry!(0x005e_aa50, perk::entry_point_entry_apply(u32, u32, u32)),
+        entry!(0x005e_aa80, perk::entry_point_entry_remove(u32, u32, u32)),
+        entry!(0x005e_aab0, perk::construct(u32) -> u32),
+        entry!(0x005e_ab80, perk::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x005e_abb0, perk::destruct(u32)),
+        entry!(0x005e_ac70, perk::set_defaults(u32)),
+        entry!(0x005e_aca0, perk::clear_entries(u32)),
+        entry!(0x005e_ad20, perk::init_item(u32)),
+        entry!(0x005e_ada0, perk::load(u32, u32) -> bool),
+        entry!(0x005e_b0e0, perk::save(u32)),
+        entry!(0x005e_b1b0, perk::copy(u32, u32)),
+        entry!(0x005e_b280, perk::compare(u32, u32) -> bool),
+        entry!(0x005e_b410, perk::add_entry(u32, u32) -> bool),
+        entry!(0x005e_b460, perk::entry_order(u32, u32) -> i32),
+        entry!(0x005e_b550, perk::entry_priority_order(u32, u32) -> i32),
+        entry!(0x005e_b5e0, perk::player_sex_matches(u32) -> u8),
+        entry!(0x005e_b680, perk::condition_function(u32) -> u32),
+        entry!(0x005e_b6a0, perk::apply_ranks(u32, u32, u32, u32, u32)),
+        entry!(0x005e_b7e0, perk::teammate_list(u32) -> u32),
+        entry!(0x005e_b800, perk::apply_entries(u32, u32, u32)),
+        entry!(0x005e_b900, perk::entry_of_rank(u32, u32) -> u32),
+        entry!(0x005e_b980, perk::remove_rank_entries(u32, u32, u32, u32)),
+        entry!(0x005e_ba00, perk::is_attainable(u32, u32) -> bool),
+        entry!(0x005e_bac0, perk::build_description(u32, u32, u32)),
     ]
 }
 
