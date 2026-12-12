@@ -133,6 +133,7 @@ pub mod hkpworld_j;
 pub mod hkpworld_k;
 pub mod hkpworld_l;
 pub mod job_queue_ops;
+pub mod joint_chain_ops;
 pub mod keyframe;
 pub mod keyframe_limits_ops;
 pub mod lifetime;
@@ -150,9 +151,11 @@ pub mod native_data_ops;
 pub mod numeric_ops;
 pub mod object_ops;
 pub mod objects;
+pub mod packfile_records_ops;
 pub mod patching_ops;
 pub mod proxy_motion_ops;
 pub mod query_ops;
+pub mod ragdoll_pose_ops;
 pub mod record_ops;
 pub mod records;
 pub mod reference_frame_ops;
@@ -187,6 +190,8 @@ pub mod type_info_112;
 pub mod utility_ops;
 pub mod variant_ops;
 pub mod vector_ops;
+pub mod vehicle_motion_ops;
+pub mod vertex_match_ops;
 pub mod viewer_ops;
 pub mod world;
 pub mod world_ops;
@@ -6576,6 +6581,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d6_b3c0, keyframe_limits_ops::hkakeyframehierarchyutility::calculate_limit_ratio(Ptr, f32, f32) -> f32),
         entry!(0x00d6_b510, keyframe_limits_ops::hkakeyframehierarchyutility::build_bone_transforms(Ptr, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00d6_bec0, keyframe_limits_ops::hkakeyframehierarchyutility::calculate_rotation_difference(Ptr, Ptr, Ptr)),
+        entry!(0x00c7_7460, ragdoll_pose_ops::bhkragdollcontroller::bhk_ragdoll_controller_cast_ray(Ptr, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00c7_7ac0, ragdoll_pose_ops::bhkragdollcontroller::resolve_leg_bones(Ptr, u32, u32) -> bool),
+        entry!(0x00c7_aa60, ragdoll_pose_ops::bhkragdollcontroller::bhk_ragdoll_controller_do_look_at_ik(Ptr, u32)),
+        entry!(0x00c7_d810, ragdoll_pose_ops::bhkragdollcontroller::bhk_ragdoll_controller_sync_ragdoll_to_3d(Ptr)),
+        entry!(0x00d2_68b0, vehicle_motion_ops::hkptrisampledheightfieldbvtreeshape::calc_size_for_spu(Ptr<vehicle_motion_ops::layouts::HkpTriSampledHeightFieldBvTreeShape>, u32, u32) -> i32),
+        entry!(0x00d8_61c0, vehicle_motion_ops::hkpvelocityconstraintmotor::clone(Ptr<vehicle_motion_ops::layouts::HkpVelocityConstraintMotor>) -> Ptr<vehicle_motion_ops::layouts::HkpVelocityConstraintMotor>),
+        entry!(0x00e3_98c0, vehicle_motion_ops::hkpvehicledefaultbrake::calc_breaking_info(Ptr<vehicle_motion_ops::layouts::HkpVehicleDefaultBrake>, f32, Ptr, Ptr, Ptr)),
+        entry!(0x00e3_9ab0, vehicle_motion_ops::hkpvehicledata::hkp_vehicle_data_init(Ptr, u32, u32)),
+        entry!(0x00da_d340, vertex_match_ops::support_98_closest_segment_points::closest_segment_points(u32, u32, u32) -> u32),
+        entry!(0x00da_d4d0, vertex_match_ops::support_98_closest_segment_points::match_vertex_key(u32, u32) -> bool),
+        entry!(0x00dc_1100, vertex_match_ops::hkversionutil::packfile_object_copier_are_members_compatible(Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00e3_dee0, vertex_match_ops::hkxvertexdescription::hkx_vertex_description_operator_eq(Ptr, Ptr) -> bool),
+        entry!(0x00cd_bae0, joint_chain_ops::hkatwojointsiksolver::hka_two_joints_ik_solver_solve(u32, u32, u32) -> u32),
+        entry!(0x00d9_4ec0, packfile_records_ops::support_96_prepare_simulation_records::prepare_simulation_records(u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u8, u8, u32)),
+        entry!(0x00dc_07d0, packfile_records_ops::hknativepackfileutils::measure_packfile_sections(Ptr, u32) -> u32),
+        entry!(0x00dd_9660, packfile_records_ops::hkcommandrouter::hk_command_router_consume_commands(Ptr, Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),
