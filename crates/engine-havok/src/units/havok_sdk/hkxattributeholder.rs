@@ -229,7 +229,7 @@ pub fn hkx_attribute_holder_find_attribute_object_by_name(
         let variant = frame.addr() + 8;
         e.mem.set_u32(variant, name);
         e.mem.set_u32(variant + 4, class_record);
-        hkx_attribute_holder_find_attribute_variant_by_name(e, this, Ptr::new(variant), name);
+        e.call(0x00e5_c4d0, &args![this, variant, name]).ptr::<()>();
         let object = e.mem.u32(variant);
         if object == 0 {
             0

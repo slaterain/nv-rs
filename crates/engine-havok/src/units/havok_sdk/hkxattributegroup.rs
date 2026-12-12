@@ -219,13 +219,9 @@ pub fn hkx_attribute_group_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr 
     if other_size != 0 {
         let other_data = e.mem.u32(other.addr() + 4);
         let allocator = group_allocator(e);
-        fn_00e5cec0(
-            e,
-            Ptr::new(array),
-            allocator,
-            0,
-            other_data,
-            other_size as i32,
+        e.call(
+            0x00e5_cec0,
+            &args![array, allocator, 0, other_data, other_size as i32,],
         );
     }
     this

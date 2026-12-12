@@ -190,7 +190,7 @@ pub fn hk_class_member_get_array_member_size(e: &mut Engine, this: Ptr) -> i32 {
 /// ([`hk_class_member_get_size_in_bytes`]): a signed byte for 1, a signed 16-bit word for 2,
 /// a 32-bit word for 4, and 0 for any other size.
 pub fn hk_class_member_get_enum_value(e: &mut Engine, this: Ptr, value: Ptr) -> i32 {
-    match hk_class_member_get_size_in_bytes(e, this) {
+    match e.call(0x00d8_6980, &args![this]).i32() {
         1 => i32::from(e.mem.i8(value.addr())),
         2 => i32::from(e.mem.i16(value.addr())),
         4 => e.mem.i32(value.addr()),

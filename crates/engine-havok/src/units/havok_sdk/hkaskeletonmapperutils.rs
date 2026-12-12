@@ -396,16 +396,18 @@ pub fn fn_00ce5fe0(
     e.mem.set_u16(at, start_a as u16);
     e.mem.set_u16(at + 2, end_a as u16);
     let tolerance = f32::from_bits(x87_quiet_bits(e.mem.u32(CHAIN_TOLERANCE)));
-    hka_skeleton_mapper_utils_compute_chain_mapping(
-        e,
-        mode,
-        bones_a,
-        start_a as i16,
-        bones_b,
-        start_b as i16,
-        Ptr::new(at + 0x10),
-        tolerance,
-        1.0,
+    e.call(
+        0x00ce_5f90,
+        &args![
+            mode,
+            bones_a,
+            start_a as i16,
+            bones_b,
+            start_b as i16,
+            Ptr::<()>::new(at + 0x10),
+            tolerance,
+            1.0f32,
+        ],
     );
     e.with_stack(0x50, |e, block| {
         let base = block.addr();
@@ -919,16 +921,18 @@ fn simple_mapping(
     store_bits(e, frame + 0x130, start.1);
     e.mem.set_u16(frame + 0x100, bone_a);
     e.mem.set_u16(frame + 0x102, bone_b);
-    hka_skeleton_mapper_utils_compute_chain_mapping(
-        e,
-        mode,
-        Ptr::new(pose_a),
-        bone_a as i16,
-        Ptr::new(pose_b),
-        bone_b as i16,
-        Ptr::new(frame + 0x110),
-        tolerance,
-        scale,
+    e.call(
+        0x00ce_5f90,
+        &args![
+            mode,
+            pose_a,
+            bone_a as i16,
+            pose_b,
+            bone_b as i16,
+            Ptr::<()>::new(frame + 0x110),
+            tolerance,
+            scale,
+        ],
     );
 }
 

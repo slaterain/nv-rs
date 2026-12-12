@@ -620,7 +620,7 @@ pub fn retrieve_from_cache_ov2(
         cache_call(e, holder, 0x30, &args![]);
         let block_frame = e.mem.u32(slot + 4);
         let block_count = e.mem.u32(slot + 8);
-        decompress_block_to_cache_ov2(e, anim, block_frame, Ptr::new(fresh), block_count);
+        e.call(0x00e3_4d80, &args![anim, block_frame, fresh, block_count]);
         cache_call(e, holder, 0x2c, &args![]);
         cache_call(e, holder, 0x24, &args![slot + 8, key, size]);
         cache_call(e, holder, 0x30, &args![]);
@@ -996,7 +996,7 @@ fn fetch_block(
             return cached;
         }
     }
-    decompress_block_to_cache_ov2(e, anim, frame, Ptr::new(buffer), count);
+    e.call(0x00e3_4d80, &args![anim, frame, buffer, count]);
     buffer
 }
 

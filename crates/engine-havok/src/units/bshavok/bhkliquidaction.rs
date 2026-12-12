@@ -558,7 +558,7 @@ fn update_holder_in_frame(
                 if node != 0 {
                     let target = e.mem.u32(node + 0x18);
                     if target != 0 {
-                        bhk_liquid_action_set_target_object(e, this, target);
+                        e.call(0x00cb_cbd0, &args![this, target]);
                     }
                 }
             }
@@ -909,7 +909,7 @@ pub fn bhk_liquid_action_init(e: &mut Engine, this: Ptr<BhkLiquidAction>, info: 
             if node != 0 {
                 let target = e.mem.u32(node + 0x18);
                 if target != 0 {
-                    bhk_liquid_action_set_target_object(e, this, target);
+                    e.call(0x00cb_cbd0, &args![this, target]);
                 }
             }
         }

@@ -1314,7 +1314,7 @@ pub fn fn_00c80b20(e: &mut Engine, this: Ptr, index: u32, element: Ptr) {
     let source = element.addr();
     let count = e.mem.u32(me + 8);
     if index == count {
-        let at = fn_00c7fc60(e, this);
+        let at = e.call(0x00c7_fc60, &args![this]).u32();
         let data = e.mem.u32(me + 4);
         let low = e.mem.u32(source);
         let high = e.mem.u32(source + 4);

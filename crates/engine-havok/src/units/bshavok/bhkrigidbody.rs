@@ -982,7 +982,7 @@ pub fn bhk_rigid_body_save_binary(e: &mut Engine, this: Ptr<BhkRigidBody>, strea
         })
         .u32();
     if e.mem.u8(stream + 0x1e4) != 1 {
-        bhk_rigid_body_cinfo_endian(e, Ptr::new(cinfo));
+        e.call(0x00c8_ce70, &args![cinfo]);
     }
     e.call(ENTITY_SAVE_BINARY, &args![this, stream]);
     let count = e.call(0x00c8_d0d0, &args![this]).u32();
@@ -1006,7 +1006,7 @@ pub fn bhk_rigid_body_save_binary(e: &mut Engine, this: Ptr<BhkRigidBody>, strea
     let out = e.mem.u32(stream + 0x250);
     stream_write_word(e, out, this.addr() + BhkRigidBody::iFlags.off);
     if e.mem.u8(stream + 0x1e4) != 1 {
-        bhk_rigid_body_cinfo_endian(e, Ptr::new(cinfo));
+        e.call(0x00c8_ce70, &args![cinfo]);
     }
 }
 
@@ -1800,7 +1800,7 @@ pub fn bhk_rigid_body_load_binary(e: &mut Engine, this: Ptr<BhkRigidBody>, strea
         })
         .u32();
     if e.mem.u8(stream + 0x1e5) != 1 {
-        bhk_rigid_body_cinfo_endian(e, Ptr::new(cinfo));
+        e.call(0x00c8_ce70, &args![cinfo]);
     }
     if e.mem.f32(cinfo + 0xc8) as f64 > e.global::<f64>(MAX_LINEAR_VELOCITY_FLOOR) {
         copy_float(e, cinfo + 0xc8, DEFAULT_MAX_LINEAR_VELOCITY);
@@ -2246,7 +2246,7 @@ pub fn bhk_rigid_body_create_clone(e: &mut Engine, this: Ptr<BhkRigidBody>, arg:
     e.call(CLONE_LOCK, &args![]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![0u32]);
     let clone = construct_rigid_body(e);
-    bhk_rigid_body_copy_members(e, this, Ptr::new(clone), arg);
+    e.call(0x00c8_f2a0, &args![this, clone, arg]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![1u32]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);
@@ -2308,7 +2308,7 @@ pub fn bhk_rigid_body_create_cinfo(
             .ptr::<BhkRigidBodyCinfo>();
         e.set(this, BhkRigidBody::pInfo, cinfo.cast());
         if !e.get(this, BhkRigidBody::phkObject).is_null() {
-            bhk_rigid_body_copy_cinfo(e, this, cinfo);
+            e.call(0x00c8_cfd0, &args![this, cinfo]);
         }
     }
     let info = e.get(this, BhkRigidBody::pInfo);
@@ -2466,7 +2466,7 @@ pub fn bhk_rigid_body_get_viewer_strings(e: &mut Engine, this: Ptr<BhkRigidBody>
         let buffer = cinfo + 0x110;
         e.call(0x00c8_f510, &args![cinfo])
             .ptr::<BhkRigidBodyCinfo>();
-        bhk_rigid_body_copy_cinfo(e, this, Ptr::new(cinfo));
+        e.call(0x00c8_cfd0, &args![this, cinfo]);
         e.call(NI_POINT3_FROM_VECTOR, &args![point, cinfo + 0x30]);
         let text = e
             .call(NI_POINT3_GET_VIEWER_STRING, &args![point, POSITION_NAME])
@@ -4862,6 +4862,7 @@ mod tests {
                 0x0900_00fc,
                 HEAP_ALLOCATE,
                 REF_OBJECT_CONSTRUCT,
+                0x00c8_f2a0,
                 0x0900_00b4,
                 WORLD_OBJECT_COPY_MEMBERS,
                 0x0900_00fc,

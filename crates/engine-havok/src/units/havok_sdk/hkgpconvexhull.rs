@@ -976,8 +976,8 @@ pub fn fn_00d769c0(e: &mut Engine, this: Ptr<HkgpConvexHull>, direction: Ptr) ->
     let plane = [x, y, z, e.mem.f32(ZERO_F32)];
     e.with_stack(0x10, |e, local| {
         store_vec(e, local.addr(), plane);
-        let positive = fn_00d768b0(e, this, local);
-        let negative = fn_00d76840(e, this, local);
+        let positive = e.call(0x00d7_68b0, &args![this, local]).f32();
+        let negative = e.call(0x00d7_6840, &args![this, local]).f32();
         x87_quiet((fld(positive) - fld(negative)) as f32)
     })
 }
@@ -1971,7 +1971,7 @@ pub fn fn_00d78720(e: &mut Engine, this: Ptr<HkgpConvexHull>, margin: f32, param
     let source = if e.get(implementation, HkgpConvexHullImpl::mass_properties_valid) {
         fn_00d75600(e, this)
     } else {
-        fn_00d752d0(e, this).addr()
+        e.call(0x00d7_52d0, &args![this]).ptr::<()>().addr()
     };
     let centre: Vec4 =
         std::array::from_fn(|lane| f32::from_bits(e.mem.u32(source + 4 * lane as u32)));
@@ -2534,12 +2534,12 @@ pub fn fn_00d79250(
         };
         while current != 0 && e.mem.i32(list + 4) > 0 {
             let first_plane = plane_at(e, 0);
-            let mut best = fn_00d76840(e, cutter, Ptr::new(first_plane));
+            let mut best = e.call(0x00d7_6840, &args![cutter, first_plane]).f32();
             let mut best_index = 0;
             let mut probe = 1;
             while probe < e.mem.i32(list + 4) {
                 let probe_plane = plane_at(e, probe);
-                let value = fn_00d76840(e, cutter, Ptr::new(probe_plane));
+                let value = e.call(0x00d7_6840, &args![cutter, probe_plane]).f32();
                 if fld(best) < fld(value) {
                     best = value;
                     best_index = probe;
@@ -5896,7 +5896,7 @@ pub fn hkgp_convex_hull_expand_by_planar_margin(
             }
             2 => {
                 fresh_array(e);
-                let centre = fn_00d752d0(e, this).addr();
+                let centre = e.call(0x00d7_52d0, &args![this]).ptr::<()>().addr();
                 let centre = load_vec(e, centre);
                 let normal_at = frame + 0x60;
                 e.call(0x00d7_4e50, &args![this, normal_at]).ptr::<()>();

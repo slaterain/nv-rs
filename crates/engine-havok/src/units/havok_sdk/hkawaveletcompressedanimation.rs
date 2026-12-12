@@ -885,7 +885,7 @@ pub fn retrieve_from_cache(
             e.vcall(cache, 0x30, &args![]);
             let frame = e.mem.u32(slot_b);
             let count = e.mem.u32(slot_c);
-            decompress_block_to_cache(e, animation, frame, fresh, count);
+            e.call(0x00e3_06d0, &args![animation, frame, fresh, count]);
             let cache = e.mem.u32(holder);
             e.vcall(cache, 0x2c, &args![]);
             let cache = e.mem.u32(holder);
@@ -1009,7 +1009,7 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
         if cached != 0 {
             source = cached;
         } else {
-            decompress_block_to_cache(e, t, first_frame, table, count);
+            e.call(0x00e3_06d0, &args![t, first_frame, table, count]);
         }
         profile_record(e, LABEL_INTERPOLATE);
         let block_size = e.mem.u32(t + 0x2c);
@@ -1068,7 +1068,7 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
             if cached != 0 {
                 second = cached;
             } else {
-                decompress_block_to_cache(e, t, next_frame, table, count);
+                e.call(0x00e3_06d0, &args![t, next_frame, table, count]);
             }
             profile_record(e, LABEL_INTERPOLATE);
             let delta = f64::from(x87_quiet(e.mem.f32(delta_slot)));

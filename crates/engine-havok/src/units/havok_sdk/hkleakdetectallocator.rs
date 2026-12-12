@@ -316,7 +316,10 @@ pub fn hk_leak_detect_allocator_checked_free(
             e.mem.set_u32(record.addr(), first);
             e.mem.set_u32(record.addr() + 4, recorded);
             e.mem.set_u32(record.addr() + 8, third);
-            hk_leak_detect_allocator_danger(e, this, MESSAGE_INCORRECT_SIZE, block, record);
+            e.call(
+                0x00d5_edc0,
+                &args![this, MESSAGE_INCORRECT_SIZE, block, record],
+            );
         });
         panic!("INT3 at 00d5f220 (hkLeakDetectAllocator::checkedFree)");
     }

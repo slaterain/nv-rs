@@ -1532,7 +1532,8 @@ pub fn writer_write_object(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr
         let frame = frame.addr();
         let cached = frame + CACHED;
         let cache = this.at(TagfileWriter::cache);
-        writer_listener_cache_get_cached_data_object(e, cache, Ptr::new(cached), object);
+        e.call(0x00db_ebe0, &args![cache, cached, object])
+            .ptr::<()>();
         if e.call(DATA_OBJECT_IS_NULL, &args![cached]).u32() != 0 {
             fn_00dbe790(e, this.cast(), 6, 0);
             e.call(DATA_OBJECT_DESTRUCT, &args![cached]);
@@ -1676,7 +1677,10 @@ pub fn writer_listener_cache_destructor(e: &mut Engine, this: Ptr<ListenerCache>
     e.set(objects, HkArrayBase::m_data, Ptr::NULL);
     e.set(objects, HkArrayBase::m_capacityAndFlags, NOT_OWNED);
     let allocator = router_allocator(e, 0x10);
-    fn_00dbe950(e, this.at(ListenerCache::handles), Ptr::new(allocator));
+    e.call(
+        0x00db_e950,
+        &args![this.at(ListenerCache::handles), allocator],
+    );
 }
 
 // Translated from 00dc0460 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1711,10 +1715,9 @@ pub fn writer_destructor(e: &mut Engine, this: Ptr<TagfileWriter>) {
     e.set(bytes, HkArrayBase::m_data, Ptr::NULL);
     e.set(bytes, HkArrayBase::m_capacityAndFlags, NOT_OWNED);
     let allocator = router_allocator(e, 0x10);
-    fn_00dbe950(
-        e,
-        this.at(TagfileWriter::object_indices),
-        Ptr::new(allocator),
+    e.call(
+        0x00db_e950,
+        &args![this.at(TagfileWriter::object_indices), allocator,],
     );
     e.call(STRING_MAP_DESTRUCT, &args![this.at(TagfileWriter::classes)]);
     e.call(STRING_MAP_DESTRUCT, &args![this.at(TagfileWriter::strings)]);

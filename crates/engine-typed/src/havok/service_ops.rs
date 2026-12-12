@@ -1,0 +1,182 @@
+//! Havok SDK operations grouped by their original source units.
+pub mod bhkdashpotaction;
+pub mod bhkextendedmeshshape;
+pub mod bhkliquidaction;
+pub mod bhklistshape;
+pub mod bhkmotoraction;
+pub mod bhkmousespringaction;
+pub mod bhkmultisphereshape;
+pub mod bhkmultithreadedsystem;
+pub mod bhknicollisionobject;
+pub mod bhknitristripsshape;
+pub mod bhkorienthingedbodyaction;
+pub mod bhkpackednitristripsshape;
+pub mod bhkprismaticconstraint;
+pub mod bhkragdollcontroller;
+pub mod bhkragdollpenetrationutil;
+pub mod bhkragdolltemplate;
+pub mod bhkrigidbody;
+pub mod bhkrigidbodyt;
+pub mod bhkshapephantom;
+pub mod bhkspringaction;
+pub mod bhkutilfunctions;
+pub mod bhkworld;
+pub mod hkadeltacompressedanimation;
+pub mod hkarraystreamwriter;
+pub mod hkaskeletonmapperutils;
+pub mod hkawaveletcompressedanimation;
+pub mod hkbinarytagfilewriter;
+pub mod hkbsdsocket;
+pub mod hkbufferedstreamreader;
+pub mod hkbufferedstreamwriter;
+pub mod hkbuiltintyperegistry;
+pub mod hkclassmember;
+pub mod hkcolor;
+pub mod hkcpujobthreadpool;
+pub mod hkcrc32streamwriter;
+pub mod hkdataobjectdict;
+pub mod hkdataobjectnative;
+pub mod hkdisplaycone;
+pub mod hkdisplaysemicircle;
+pub mod hkdisplayserializeistream;
+pub mod hkfreelist;
+pub mod hkfreelistallocator;
+pub mod hkfreelistmemorysystem;
+pub mod hkgeometryprocessing;
+pub mod hkgeometryutility;
+pub mod hkgpconvexhull;
+pub mod hkgpmesh;
+pub mod hkinspectprocess;
+pub mod hkjobqueue;
+pub mod hkkdtree;
+pub mod hklargeblockallocator;
+pub mod hkleakdetectallocator;
+pub mod hkliquidaction;
+pub mod hkmap;
+pub mod hkmatrix3;
+pub mod hkmonitorstream;
+pub mod hkmonitorstreamanalyzer;
+pub mod hknativepackfileutils;
+pub mod hknitristripsshape;
+pub mod hkorienthingedbodyaction;
+pub mod hkostream;
+pub mod hkpaabbphantom;
+pub mod hkpaabbtreeworldmanager;
+pub mod hkpackfiledata;
+pub mod hkpagentregisterutil;
+pub mod hkpangulardashpotaction;
+pub mod hkpballgun;
+pub mod hkpbinaryaction;
+pub mod hkpboxboxmanifold;
+pub mod hkpcollisiondispatcher;
+pub mod hkpconstraintatomutil;
+pub mod hkpconstraintcallbackutil;
+pub mod hkpconstraintsolversetup;
+pub mod hkpconstraintutils;
+pub mod hkpconstraintviewer;
+pub mod hkpcontinuoussimulation;
+pub mod hkpconvexlistagent3;
+pub mod hkpconvexpenetrationutil;
+pub mod hkpconvexverticesshape;
+pub mod hkpcylindershape;
+pub mod hkpentity;
+pub mod hkpextendedmeshshape;
+pub mod hkpgenericconstraintdata;
+pub mod hkpgsk;
+pub mod hkpgskfagent;
+pub mod hkplistagent;
+pub mod hkpmoppdefaultassembler;
+pub mod hkpmoppdefaultsplitter;
+pub mod hkpmotion;
+pub mod hkpmousepickingviewer;
+pub mod hkpphantom;
+pub mod hkpphysicssystem;
+pub mod hkpprismaticconstraintdata;
+pub mod hkpshapephantom;
+pub mod hkpsimpleconstraintutil;
+pub mod hkpsimplecontactconstraintdata;
+pub mod hkpsimpleshapephantom;
+pub mod hkpsimpleworldraycaster;
+pub mod hkpsimulation;
+pub mod hkpsphereboxagent;
+pub mod hkptransformshape;
+pub mod hkpworldconstraintutil;
+pub mod hkpworldobject;
+pub mod hkpworldoperationutil;
+pub mod hkrelocationinfo;
+pub mod hkserializeutil;
+pub mod hkserverprocesshandler;
+pub mod hkstatisticscollector;
+pub mod hkstdiostreamwriter;
+pub mod hkstring;
+pub mod hkstringbuf;
+pub mod hkstringptr;
+pub mod hkswepttransformutil;
+pub mod hkthreadmemory;
+pub mod hkvector4;
+pub mod hkversionpatchmanager;
+pub mod hkversionutil;
+pub mod hkvisualdebugger;
+pub mod hkxattributegroup;
+pub mod hkxattributeholder;
+pub mod hkxenvironment;
+pub mod hkxsparselyanimatedenumclass;
+pub mod hkxvertexbuffer;
+pub mod support_101_the_destructor_removes_the_listener_from_every_world;
+pub mod support_101_welding_with_a_record_builds_the_array_and_gives_the_cursor_back;
+pub mod support_113_box_function_reads_the_table_inside_the_object;
+pub mod support_113_heap_sort_orders_by_both_keys_and_keeps_the_reference_counts;
+pub mod support_113_interface_removal_releases_the_item_with_this;
+pub mod support_113_reads_the_length;
+pub mod support_113_thunks_adjust_this_and_pick_the_mask_words;
+pub mod support_113_zero_flags_do_nothing;
+pub mod support_116_found_path_applies_the_clamped_transforms_in_order;
+pub mod support_116_makes_a_copy_with_the_vtable;
+pub mod support_116_polygon_entry_keeps_the_vertices_with_set_bits;
+pub mod support_116_the_wrappers_insert_with_the_right_counts;
+pub mod support_116_thunks_use_their_adjusted_this_and_words;
+pub mod support_21_nothing_happens_without_a_limit;
+pub mod support_90_decomposition_copies_three_vectors_and_reports_a_zero_flag_byte;
+pub mod support_90_first_set_bit_starts_from_minus_one;
+pub mod support_91_world_helper_is_counted_or_made;
+pub mod support_92_hands_its_words_to_the_notifying_function;
+pub mod support_92_registers_a_prepared_record;
+pub mod support_92_registers_the_record;
+pub mod support_93_allocates_the_agent_and_runs_the_constructor_in_order;
+pub mod support_93_destructs_with_the_flag_word_zero;
+pub mod support_93_registers_the_record;
+pub mod support_93_registers_the_record_group_74;
+pub mod support_93_registers_the_record_with_the_two_numbers;
+pub mod support_94_constructs_and_collects_the_bounds;
+pub mod support_94_makes_a_viewer_with_the_flag_cleared;
+pub mod support_94_splits_at_the_separator;
+pub mod support_95_adds_every_world_on_this_minus_8;
+pub mod support_95_adds_every_world_on_this_minus_8_with_the_count_read_once;
+pub mod support_95_takes_the_worlds_off_clears_the_map_and_calls_the_base_destructor;
+pub mod support_96_init_adds_each_world_of_the_context_to_the_viewer_before_it;
+pub mod support_96_matrix_is_copied_completed_and_decomposed;
+pub mod support_97_the_two_fraction_getters_around_the_dispatcher;
+pub mod support_98_a_leading_sign_and_point_are_a_number;
+pub mod support_98_the_agent_is_registered_with_the_table_minus_one_and_nine;
+pub mod support_99_the_walk_answers_its_flag_pointer;
+pub mod weaponobject;
+
+use engine_core::Engine;
+type Vec4 = [f32; 4];
+fn store_vec(e: &mut Engine, addr: u32, v: Vec4) {
+    for (lane, value) in v.into_iter().enumerate() {
+        e.mem
+            .set_f32(addr + 4 * u32::try_from(lane).expect("four lanes"), value);
+    }
+}
+fn load_vec(e: &Engine, addr: u32) -> Vec4 {
+    std::array::from_fn(|lane| {
+        e.mem
+            .f32(addr + 4 * u32::try_from(lane).expect("four lanes"))
+    })
+}
+fn zip_with(a: Vec4, b: Vec4, f: impl Fn(f32, f32) -> f32) -> Vec4 {
+    std::array::from_fn(|lane| f(a[lane], b[lane]))
+}
+
+pub mod layouts;

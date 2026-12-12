@@ -552,7 +552,7 @@ pub fn fn_00ddecb0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source
 /// `hkArrayBase<T>::_insertAt` for one element), thiscall with three words `(allocator, index,
 /// source)`: `00ddecb0` with a count of 1.
 pub fn fn_00ddecd0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32) {
-    fn_00ddecb0(e, this, allocator, index, source, 1);
+    e.call(0x00dd_ecb0, &args![this, allocator, index, source, 1]);
 }
 
 /// This unit's translated functions, by exe address.

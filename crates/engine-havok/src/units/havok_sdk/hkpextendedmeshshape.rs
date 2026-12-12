@@ -1013,7 +1013,7 @@ pub fn add_triangles_subpart(e: &mut Engine, this: Ptr, subpart: u32) {
     let high = zip_with(old_high, new_high, maxps);
     store_center_and_extents(e, me, low, high);
     let last = e.mem.u32(me + 0xb8).wrapping_sub(1);
-    let children = get_num_child_shapes_in_triangles_subpart(e, this, subpart, last);
+    let children = e.call(0x00d5_6160, &args![this, subpart, last]).i32();
     let total = e.mem.u32(me + 0xe0);
     e.mem
         .set_u32(me + 0xe0, total.wrapping_add(children as u32));

@@ -152,13 +152,12 @@ pub fn hkp_simple_contact_constraint_atom_util_expand_one(
         let wanted = if doubled < maximum { doubled } else { maximum };
         let user_datas_b = u32::from(e.mem.u8(old + 9));
         let user_datas_a = u32::from(e.mem.u8(old + 8));
-        let grown = hkp_simple_contact_constraint_atom_util_allocate_atom(
-            e,
-            wanted,
-            user_datas_a,
-            user_datas_b,
-            maximum,
-        );
+        let grown = e
+            .call(
+                0x00d9_2510,
+                &args![wanted, user_datas_a, user_datas_b, maximum,],
+            )
+            .ptr::<()>();
         e.call(0x00d9_25b0, &args![grown, atom]);
         let size = i32::from(e.mem.u16(old + 2));
         let rounded = e.call(0x00d9_2440, &args![size]).i32();
@@ -202,13 +201,12 @@ pub fn hkp_simple_contact_constraint_atom_util_optimize_capacity(
     let maximum = u32::from(e.mem.u16(old + 0xc));
     let user_datas_b = u32::from(e.mem.u8(old + 9));
     let user_datas_a = u32::from(e.mem.u8(old + 8));
-    let shrunk = hkp_simple_contact_constraint_atom_util_allocate_atom(
-        e,
-        reserved >> 1,
-        user_datas_a,
-        user_datas_b,
-        maximum,
-    );
+    let shrunk = e
+        .call(
+            0x00d9_2510,
+            &args![reserved >> 1, user_datas_a, user_datas_b, maximum,],
+        )
+        .ptr::<()>();
     e.call(0x00d9_25b0, &args![shrunk, atom]);
     let size = i32::from(e.mem.u16(old + 2));
     let rounded = e.call(0x00d9_2440, &args![size]).i32();

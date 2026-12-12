@@ -163,7 +163,7 @@ fn close_to_one(e: &Engine, sum: f32, epsilon: f32) -> bool {
 /// when a lane is not finite). Returns `out`.
 pub fn hk_vector4_is_normalized3(e: &mut Engine, this: Ptr, out: Ptr, epsilon: f32) -> Ptr {
     let finite = e.with_stack(4, |e, flag| {
-        hk_vector4_is_ok3(e, this, flag);
+        e.call(0x00c7_f4e0, &args![this, flag]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
     });
     let normalized = if finite {
@@ -182,7 +182,7 @@ pub fn hk_vector4_is_normalized3(e: &mut Engine, this: Ptr, out: Ptr, epsilon: f
 /// add it, `(sq3 + sq1) + (sq2 + sq0)`, and tested like `isNormalized3`. Returns `out`.
 pub fn fn_00c7f5b0(e: &mut Engine, this: Ptr, out: Ptr, epsilon: f32) -> Ptr {
     let finite = e.with_stack(4, |e, flag| {
-        fn_00c7f500(e, this, flag);
+        e.call(0x00c7_f500, &args![this, flag]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
     });
     let normalized = if finite {

@@ -162,13 +162,13 @@ mod support_21_a_key_in_the_chain_gives_its_16_bit_value_only {
 mod support_21_stores_the_vtable_counts_down_and_runs_the_collision_object_body {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const COLLISION_OBJECT_DESTRUCTOR_BODY: u32 = 0x00c6_c290;
     const OBJECT_COUNT: u32 = 0x0126_7e60;
     #[test]
     fn stores_the_vtable_counts_down_and_runs_the_collision_object_body() {
         Diff::new(entry!(0x00c8_1550, object_ops::support_21_stores_the_vtable_counts_down_and_runs_the_collision_object_body::stores_the_vtable_counts_down_and_runs_the_collision_object_body(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1921,7 +1921,7 @@ mod hkdebugdisplay {
     #[test]
     fn the_rotated_line_of_a_transform_makes_the_qs_transform_first() {
         Diff::new(entry!(0x00c9_96e0, object_ops::hkdebugdisplay::the_rotated_line_of_a_transform_makes_the_qs_transform_first(Ptr<HkDebugDisplay>, u32, u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1942,7 +1942,7 @@ mod hkdebugdisplay {
     #[test]
     fn the_axis_arrows_of_a_transform_make_the_qs_transform_and_quiet_the_size() {
         Diff::new(entry!(0x00c9_9870, object_ops::hkdebugdisplay::the_axis_arrows_of_a_transform_make_the_qs_transform_and_quiet_the_size(Ptr<HkDebugDisplay>, u32, f32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2933,7 +2933,6 @@ mod bhksimpleshapephantom {
                 Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4616,7 +4615,7 @@ mod support_90_matrix_copy_masks_the_fourth_lane_of_three_rows_and_sets_the_last
 mod hktransform {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const CONVERT_TO_TRANSFORM: u32 = 0x00ce_5300;
     type Lanes = [f32; 4];
     const TRANSFORM_SIZE: u32 = 0x40;
@@ -4661,7 +4660,6 @@ mod hktransform {
             0x00cb_22c0,
             object_ops::hktransform::multiplies_the_converted_source_by_the_other(Ptr, Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4680,6 +4678,7 @@ mod hktransform {
             let _want = product(e, turned, other);
             args![this, source, other].to_vec()
         })
+        .goes_by_address(&[0x00cb_2240])
         .run()
         .assert_same();
     }
@@ -5961,7 +5960,6 @@ mod bhkspcollisionobject {
                 Ptr<BhkSPCollisionObject>,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9475,7 +9473,7 @@ mod bhkshapecollection {
 mod hkmatrix3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const VECTOR4_IS_OK3: u32 = 0x00c7_f4e0;
     fn store_lanes(e: &mut Engine, addr: u32, v: Lanes) {
         for (lane, value) in v.iter().enumerate() {
@@ -9502,7 +9500,6 @@ mod hkmatrix3 {
     #[test]
     fn hk_matrix3_is_ok() {
         Diff::new(entry!(0x00cd_4af0, object_ops::hkmatrix3::hk_matrix3_is_ok(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -14730,7 +14727,7 @@ mod hkpmultisphereagent {
 mod support_93_registers_the_nineteen_pairs {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn registers_the_nineteen_pairs() {
@@ -14738,7 +14735,6 @@ mod support_93_registers_the_nineteen_pairs {
             0x00d4_6410,
             object_ops::support_93_registers_the_nineteen_pairs::registers_the_nineteen_pairs(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18195,12 +18191,12 @@ mod hkclassmember {
 mod support_96_the_member_is_passed_to_the_size_function {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const MEMBER_GET_SIZE_IN_BYTES: u32 = 0x00d8_6980;
     #[test]
     fn the_member_is_passed_to_the_size_function() {
         Diff::new(entry!(0x00d8_6bc0, object_ops::support_96_the_member_is_passed_to_the_size_function::the_member_is_passed_to_the_size_function(u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

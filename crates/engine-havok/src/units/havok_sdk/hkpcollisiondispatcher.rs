@@ -1282,7 +1282,7 @@ pub fn hkp_collision_dispatcher_scalar_deleting_destructor(
     this: Ptr<HkpCollisionDispatcher>,
     flags: u32,
 ) -> Ptr<HkpCollisionDispatcher> {
-    fn_00cfc140(e, this);
+    e.call(0x00cf_c140, &args![this]);
     if flags & 1 != 0 {
         let size = e.get(this, HkpCollisionDispatcher::m_memSizeAndFlags) as u32;
         let router = e.call(MEMORY_ROUTER, &[]).u32();

@@ -6118,7 +6118,7 @@ mod bhkrigidbodyt {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
 
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const COUNT_CLASS: u32 = 0x0126_83c0;
     const RIGID_BODY_DESTRUCT: u32 = 0x00c8_e9c0;
     const RIGID_BODY_KILL: u32 = 0x00c8_da40;
@@ -6184,7 +6184,6 @@ mod bhkrigidbodyt {
             0x00cb_30d0,
             dispatch_ops::bhkrigidbodyt::bhk_rigid_body_t_copy_members(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11983,7 +11982,7 @@ mod hkpsimpleshapephantom {
     #[test]
     fn hkp_simple_shape_phantom_set_position_and_linear_cast() {
         Diff::new(entry!(0x00d1_f270, dispatch_ops::hkpsimpleshapephantom::hkp_simple_shape_phantom_set_position_and_linear_cast(Ptr, Ptr, Ptr, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -12029,7 +12028,7 @@ mod hkpsimpleshapephantom {
     #[test]
     fn the_constructor_builds_the_shape_phantom_then_the_empty_array() {
         Diff::new(entry!(0x00d1_f730, dispatch_ops::hkpsimpleshapephantom::the_constructor_builds_the_shape_phantom_then_the_empty_array(Ptr, u32, u32, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -21450,7 +21449,7 @@ mod hkpstoragemeshshape {
 mod hkpangulardashpotaction {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const BINARY_ACTION_CONSTRUCT: u32 = 0x00cf_4d80;
     const DEFAULT_DAMPING: u32 = 0x0101_3ea4;
     const DEFAULT_ROTATION: u32 = 0x010c_71b0;
@@ -21458,7 +21457,7 @@ mod hkpangulardashpotaction {
     #[test]
     fn hkp_angular_dashpot_action_construct() {
         Diff::new(entry!(0x00d4_dbe0, dispatch_ops::hkpangulardashpotaction::hkp_angular_dashpot_action_construct(Ptr, u32, u32, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -23667,7 +23666,6 @@ mod hkfreelistallocator {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23686,7 +23684,7 @@ mod hkfreelistallocator {
     #[test]
     fn a_new_size_appends_a_list_and_a_known_size_gives_it_back() {
         Diff::new(entry!(0x00d6_0020, dispatch_ops::hkfreelistallocator::a_new_size_appends_a_list_and_a_known_size_gives_it_back(Ptr, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

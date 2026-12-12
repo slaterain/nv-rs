@@ -226,7 +226,7 @@ pub fn fn_00dcc4a0(e: &mut Engine, this: u32, out: u32) -> u32 {
 /// a `float` at `out`. Answers `this`.
 pub fn fn_00dcc5c0(e: &mut Engine, this: u32, out: u32) -> u32 {
     let reader = e.mem.u32(this + 8);
-    let value = fn_00dcc3b0(e, reader);
+    let value = e.call(0x00dc_c3b0, &args![reader]).f32();
     e.mem.set_u32(out, value.to_bits());
     this
 }
@@ -237,7 +237,7 @@ pub fn fn_00dcc5c0(e: &mut Engine, this: u32, out: u32) -> u32 {
 /// `float` it answers widened to a `double` at `out`. Answers `this`.
 pub fn fn_00dcc5e0(e: &mut Engine, this: u32, out: u32) -> u32 {
     let reader = e.mem.u32(this + 8);
-    let value = fn_00dcc3b0(e, reader);
+    let value = e.call(0x00dc_c3b0, &args![reader]).f32();
     e.mem.set_f64(out, x87_load32(value.to_bits()));
     this
 }

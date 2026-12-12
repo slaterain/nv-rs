@@ -255,7 +255,7 @@ pub fn bhk_multithreaded_system_acquire_mt_resources(
     if e.get(this, BhkMultithreadedSystem::uiMTResourceOwner) != current {
         e.with_stack(4, |e, local| {
             e.mem.set_u32(local.addr(), current);
-            bhk_multithreaded_system_init_mt_system(e, this, local, arg);
+            e.call(0x00cb_f540, &args![this, local, arg]);
         });
     }
 }

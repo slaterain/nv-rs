@@ -2942,7 +2942,12 @@ pub fn fn_00e14160(e: &mut Engine, this: Ptr, direction: Ptr, limit: f32) -> f32
 fn add_located_distance(e: &mut Engine, this: Ptr, point: Vec4, sum_bits: &mut u32) {
     e.with_stack(0x30, |e, frame| {
         store_vec(e, frame.addr(), point);
-        let distance = fn_00e13660(e, this, frame.addr(), Ptr::new(frame.addr() + 0x10), 0);
+        let distance = e
+            .call(
+                0x00e1_3660,
+                &args![this, frame.addr(), Ptr::<()>::new(frame.addr() + 0x10), 0],
+            )
+            .f32();
         let root = e.call(CRT_SQRT, &args![f64::from(distance)]).st0;
         let root_bits = x87_store32(root);
         *sum_bits = x87_store32(x87_add(x87_load32(root_bits), x87_m32(*sum_bits)));
@@ -4535,7 +4540,9 @@ pub fn fn_00e144d0(
         let mut count = count;
         let mut signed: u32;
         loop {
-            let squared = fn_00e13660(e, this, point.addr(), Ptr::new(located), side);
+            let squared = e
+                .call(0x00e1_3660, &args![this, point.addr(), located, side])
+                .f32();
             let root = e.call(CRT_SQRT, &args![f64::from(squared)]).st0;
             let distance = x87_load32(x87_store32(root));
             let low = x87_load32(negative_half);
@@ -4686,7 +4693,12 @@ pub fn fn_00e14620(e: &mut Engine, this: Ptr, max_depth: i32, scale: f32, out: P
             let radius = sum_of_three(squared);
             e.mem.set_u8(found_flag, 0);
             e.mem.set_f32(s + 0x78, radius);
-            let distance = fn_00e13660(e, this, centre, Ptr::new(s + 0xa0), found_flag);
+            let distance = e
+                .call(
+                    0x00e1_3660,
+                    &args![this, centre, Ptr::<()>::new(s + 0xa0), found_flag],
+                )
+                .f32();
             let distance_bits = x87_store32(f64::from(distance));
             e.mem.set_u32(s + 0x3c, distance_bits);
             let found = e.mem.u8(found_flag);
@@ -5626,7 +5638,9 @@ pub fn mesh_split_geometry(
 /// distance it returns, rounded to a float (reloaded through the x87 stack), negated when the
 /// found byte at `flag` is non-zero. Returns the float's bits.
 fn located_signed_distance(e: &mut Engine, this: Ptr, point: u32, located: u32, flag: u32) -> u32 {
-    let squared = fn_00e13660(e, this, point, Ptr::new(located), flag);
+    let squared = e
+        .call(0x00e1_3660, &args![this, point, located, flag])
+        .f32();
     let root = e.call(CRT_SQRT, &args![f64::from(squared)]).st0;
     let distance = x87_quiet_bits(x87_store32(root));
     if e.mem.u8(flag) != 0 {
@@ -8986,7 +9000,7 @@ pub fn fn_00e27450(e: &mut Engine, this: Ptr, edge: Ptr) {
     }
     let table = e.mem.u32(t + 0x24c);
     if e.mem.u32(table + 0xc) == 0 {
-        fn_00e27400(e, this);
+        e.call(0x00e2_7400, &args![this]);
     }
 }
 
@@ -10918,7 +10932,7 @@ pub fn triangulator_insert_point(
                     construct_edge_record(e, records + 0x20 * record);
                 }
                 if was_marked {
-                    fn_00e27ae0(e, this, triangle, corner, Ptr::new(records));
+                    e.call(0x00e2_7ae0, &args![this, triangle, corner, records]);
                 }
                 let link = e.mem.u32(triangle + TRIANGLE_LINK_0 + 4 * corner);
                 let mut result_triangle = triangle;
@@ -13069,7 +13083,7 @@ fn fill_ring_attempt(e: &mut Engine, this: Ptr, s: u32, ring: u32, seed: u32) ->
         }
     }
     let mut filled = false;
-    let more_found = fn_00e23bb0(e, Ptr::new(t));
+    let more_found = e.call(0x00e2_3bb0, &args![t]).bool();
     if !more_found && ok {
         let vertex_count = e.mem.i32(vertices + 4);
         e.mem.set_u32(new_triangles, 0);

@@ -9939,7 +9939,7 @@ fn havok_add_phantom() {
     // phantom array full or not (never full: the grow is another function's test); pending
     // operations to flush; blocked or not.
     Diff::new(entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1]),
@@ -9983,6 +9983,7 @@ fn havok_add_phantom() {
             e.mem.set_u8(world + 0x9c, c.word(4) as u8);
             vec![world, phantom]
         })
+        .goes_by_address(&[0x00c8_5750, 0x00d0_0780])
         .run()
         .assert_same();
 }

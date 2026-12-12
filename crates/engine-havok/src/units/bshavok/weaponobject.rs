@@ -547,7 +547,7 @@ pub fn weapon_object_constrain(
 ) {
     let (word, saved) = enter_scope(e);
     if node_a != 0 && node_b != 0 {
-        weapon_object_update_rigid_body_transforms(e, node_a, node_b);
+        e.call(0x00c8_8520, &args![node_a, node_b]);
         let object_a = e.call(FIND_NEXT_COLLISION_OBJECT, &args![node_a]).u32();
         let object_b = e.call(FIND_NEXT_COLLISION_OBJECT, &args![node_b]).u32();
         if object_a != 0 && object_b != 0 {

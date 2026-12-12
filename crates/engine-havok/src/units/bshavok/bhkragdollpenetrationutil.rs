@@ -1325,7 +1325,7 @@ pub fn bhk_ragdoll_penetration_util_clear(e: &mut Engine, this: Ptr<BhkRagdollPe
     while index < e.get(this, BhkRagdollPenetrationUtil::iActiveSystemsSize) {
         let system = system_at(e, this, index);
         if !system.is_null() {
-            fn_00ca2020(e, system);
+            e.call(0x00ca_2020, &args![system]);
             e.call(HEAP_FREE, &args![HEAP_SINGLETON, system]);
         }
         index += 1;

@@ -733,7 +733,7 @@ pub fn fn_00e0a270(
         if e.mem.u8(compiler + 0x14) != 0 && e.mem.u32(me + 0x1c) == 0 {
             run_out_of_nodes(e, me);
         }
-        return fn_00e09f80(e, this, Ptr::new(parent), items);
+        return e.call(0x00e0_9f80, &args![this, parent, items]).ptr::<()>();
     }
     if e.mem.u8(compiler + 0x14) != 0 && e.mem.u32(me + 0x14) == 0 {
         run_out_of_nodes(e, me);

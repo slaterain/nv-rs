@@ -874,7 +874,7 @@ pub fn hk_free_list_allocator_quit(e: &mut Engine, this: Ptr) {
 pub fn hk_free_list_allocator_destructor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, VTABLE);
-    hk_free_list_allocator_quit(e, this);
+    e.call(0x00d5_ff50, &args![this]);
     let mut list = base + 0xa94;
     let mut remaining = 0x28i32;
     loop {

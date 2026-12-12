@@ -531,7 +531,10 @@ pub fn hkp_symmetric_agent_hkp_list_agent_linear_cast(
         } else {
             0
         };
-        hkp_list_agent_linear_cast(e, this, second, first, copy, wrapper, extra);
+        e.call(
+            0x00d3_6960,
+            &args![this, second, first, copy, wrapper, extra],
+        );
     });
 }
 

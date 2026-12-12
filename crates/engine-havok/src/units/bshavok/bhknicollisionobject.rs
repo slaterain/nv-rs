@@ -949,7 +949,7 @@ pub fn bhk_ni_collision_object_scalar_deleting_destructor(
     this: Ptr<BhkNiCollisionObject>,
     flags: u32,
 ) -> Ptr<BhkNiCollisionObject> {
-    fn_00c6c290(e, this);
+    e.call(0x00c6_c290, &args![this]);
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x14u32]);
     }

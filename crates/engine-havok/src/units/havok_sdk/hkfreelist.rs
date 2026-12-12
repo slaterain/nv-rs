@@ -317,7 +317,7 @@ pub fn fn_00dd7510(
     block_size: u32,
     allocator: u32,
 ) -> u32 {
-    fn_00dd7200(e, this);
+    e.call(0x00dd_7200, &args![this]);
     fn_00dd74b0(e, this, element_size, alignment, block_size, allocator)
 }
 

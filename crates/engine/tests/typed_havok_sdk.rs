@@ -2402,7 +2402,7 @@ mod hkpphantomcallbackshape {
 mod hkpshapephantom {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const PHANTOM_DEALLOCATE_INTERNAL_ARRAYS: u32 = 0x00d0_7e20;
@@ -2525,7 +2525,6 @@ args![this, 0x5555u32].to_vec()
             0x00c9_e910,
             sdk::hkpshapephantom::hkp_shape_phantom_set_transform(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2547,7 +2546,6 @@ args![this, 0x5555u32].to_vec()
             0x00c9_e990,
             sdk::hkpshapephantom::hkp_shape_phantom_set_position(Ptr, Ptr, f32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2569,7 +2567,6 @@ args![this, 0x5555u32].to_vec()
             0x00c9_ea00,
             sdk::hkpshapephantom::hkp_shape_phantom_calc_aabb(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5097,7 +5094,6 @@ mod hkpaabbphantom {
             0x00cf_24a0,
             sdk::hkpaabbphantom::hkp_aabb_phantom_set_aabb(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -14587,7 +14583,7 @@ args![this, 1u32, 2u32, 3u32, 4u32, 5u32].to_vec()
 
     #[test]
     fn the_constructor_allocates_the_atom_and_sizes_it_from_the_bodies() {
-        Diff::new(entry!(0x00d9_2f20, sdk::hkpsimplecontactconstraintdata::the_constructor_allocates_the_atom_and_sizes_it_from_the_bodies(Ptr, u32, u32, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_2f20, sdk::hkpsimplecontactconstraintdata::the_constructor_allocates_the_atom_and_sizes_it_from_the_bodies(Ptr, u32, u32, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log = new_log();

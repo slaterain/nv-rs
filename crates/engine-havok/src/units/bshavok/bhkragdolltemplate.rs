@@ -749,7 +749,10 @@ impl ConstraintKind {
     /// Runs the constructor of the class on the new block with the cinfo holder.
     fn construct(self, e: &mut Engine, block: u32, holder: u32) -> u32 {
         match self {
-            ConstraintKind::BallAndSocket => fn_00cb9b30(e, Ptr::new(block), holder).addr(),
+            ConstraintKind::BallAndSocket => e
+                .call(0x00cb_9b30, &args![block, holder])
+                .ptr::<()>()
+                .addr(),
             ConstraintKind::Hinge => e.call(HINGE_CONSTRUCT, &args![block, holder]).u32(),
             ConstraintKind::LimitedHinge => {
                 e.call(LIMITED_HINGE_CONSTRUCT, &args![block, holder]).u32()
@@ -1129,7 +1132,10 @@ pub fn bhk_ragdoll_template_load_binary(e: &mut Engine, this: Ptr, stream: Ptr) 
         transfer(e, stream.addr(), 0x24c, 8, local.addr(), 4);
         e.mem.u32(local.addr())
     });
-    fn_00cbadf0(e, Ptr::new(this.addr() + 0xc), count, 1);
+    e.call(
+        0x00cb_adf0,
+        &args![Ptr::<()>::new(this.addr() + 0xc), count, 1],
+    );
     let mut index = 0;
     while index < count {
         e.call(STREAM_READ_LINK_ID, &args![stream]);

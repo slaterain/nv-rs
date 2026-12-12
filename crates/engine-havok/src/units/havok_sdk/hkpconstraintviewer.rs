@@ -248,13 +248,7 @@ pub fn post_simulation_callback(e: &mut Engine, this: Ptr, world: Ptr) {
                                 let records = e.mem.u32(entity + 0xac);
                                 let constraint =
                                     e.mem.u32(records.wrapping_add(record.wrapping_mul(0x30)));
-                                draw(
-                                    e,
-                                    Ptr::new(viewer),
-                                    Ptr::new(constraint),
-                                    Ptr::new(entity),
-                                    display,
-                                );
+                                e.call(0x00d6_9260, &args![viewer, constraint, entity, display,]);
                                 record += 1;
                                 if (record as i32) >= i32::from(e.mem.u16(entity + 0xb0)) {
                                     break;

@@ -627,7 +627,7 @@ pub fn bhk_rigid_body_t_create_clone(e: &mut Engine, this: Ptr, process: u32) ->
     let (word, saved) = enter_scope(e);
     e.call(CLONE_LOCK, &args![]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![0u32]);
-    let clone = fn_00cb39d0(e);
+    let clone = e.call(0x00cb_39d0, &args![]).ptr::<()>();
     e.call(0x00cb_30d0, &args![this, clone.addr(), process]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![1u32]);
     e.call(CLONE_UNLOCK, &args![]);

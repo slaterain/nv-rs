@@ -464,7 +464,7 @@ pub fn hk_large_block_allocator_alloc_large(e: &mut Engine, this: Ptr, size: u32
                 put(e, base + 0xc0, payload);
                 put(e, remainder + 4, surplus | 1);
                 put(e, surplus.wrapping_add(remainder), surplus);
-                hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(remainder), surplus);
+                e.call(0x00dd_8010, &args![this, remainder, surplus]);
                 return chunk + 0x10;
             }
         }
@@ -739,7 +739,7 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
             e.call(0x00dd_83a0, &args![this]);
             let top = word(e, base + 0x10);
             let top_size = word(e, top + 4) & 0xffff_fffc;
-            hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(top), top_size);
+            e.call(0x00dd_8010, &args![this, top, top_size]);
         }
         let usable = word(e, segment + 0x14)
             .wrapping_sub(word(e, segment + 0x10))
@@ -870,7 +870,7 @@ pub fn hk_large_block_allocator_garbage_collect(e: &mut Engine, this: Ptr) {
         let top = word(e, base + 0x10);
         if top != empty_top {
             let top_size = word(e, base + 0x14);
-            hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(top), top_size);
+            e.call(0x00dd_8010, &args![this, top, top_size]);
             put(e, base + 0x10, empty_top);
             put(e, base + 0x14, 0);
         }
@@ -994,13 +994,13 @@ pub fn hk_large_block_allocator_free(e: &mut Engine, this: Ptr, block: u32) {
         e.call(0x00dd_80d0, &args![this, next]);
         put(e, chunk + 4, size | 1);
         put(e, size.wrapping_add(chunk), size);
-        hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(chunk), size);
+        e.call(0x00dd_8010, &args![this, chunk, size]);
         return;
     }
     put(e, next + 4, next_header & 0xffff_fffe);
     put(e, chunk + 4, size | 1);
     put(e, size.wrapping_add(chunk), size);
-    hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(chunk), size);
+    e.call(0x00dd_8010, &args![this, chunk, size]);
 }
 
 // Translated from 00dd8a80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1106,7 +1106,7 @@ pub fn fn_00dd8d70(e: &mut Engine, this: Ptr, out: Ptr) {
     put(e, out.addr() + 4, handed);
     let free = total.wrapping_sub(word(e, this.addr() + 0xc0));
     put(e, out.addr() + 0xc, free);
-    let largest = fn_00dd8350(e, this);
+    let largest = e.call(0x00dd_8350, &args![this]).u32();
     put(e, out.addr() + 0x14, largest);
     put(e, out.addr() + 0x10, 0);
 }

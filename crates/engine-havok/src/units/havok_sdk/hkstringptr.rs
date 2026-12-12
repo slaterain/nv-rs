@@ -155,7 +155,7 @@ pub fn hk_string_ptr_hk_string_ptr_ov2(
 ) -> Ptr<HkStringPtr> {
     let empty: u32 = e.global(EMPTY_STRING_WORD);
     e.set(this, HkStringPtr::m_stringAndFlag, empty);
-    assign(e, -1, text, this);
+    e.call(0x00cb_0b10, &args![-1, text, this]);
     this
 }
 
@@ -171,7 +171,7 @@ pub fn hk_string_ptr_hk_string_ptr_ov3(
     let empty: u32 = e.global(EMPTY_STRING_WORD);
     e.set(this, HkStringPtr::m_stringAndFlag, empty);
     let text = e.get(other, HkStringPtr::m_stringAndFlag) & 0xffff_fffe;
-    assign(e, -1, Ptr::new(text), this);
+    e.call(0x00cb_0b10, &args![-1, text, this]);
     this
 }
 
@@ -179,7 +179,7 @@ pub fn hk_string_ptr_hk_string_ptr_ov3(
 /// `hkStringPtr::~hkStringPtr` (Xbox PDB), thiscall: `assign(-1, null)` on `this` (frees an
 /// owned copy and stores the empty-string word).
 pub fn hk_string_ptr_dtor(e: &mut Engine, this: Ptr<HkStringPtr>) {
-    assign(e, -1, Ptr::NULL, this);
+    e.call(0x00cb_0b10, &args![-1, 0u32, this]);
 }
 
 // Translated from 00cb0c10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -190,7 +190,7 @@ pub fn hk_string_ptr_operator_assign(
     this: Ptr<HkStringPtr>,
     text: Ptr,
 ) -> Ptr<HkStringPtr> {
-    assign(e, -1, text, this);
+    e.call(0x00cb_0b10, &args![-1, text, this]);
     this
 }
 
@@ -204,7 +204,7 @@ pub fn hk_string_ptr_operator_assign_ov2(
     other: Ptr<HkStringPtr>,
 ) -> Ptr<HkStringPtr> {
     let text = e.get(other, HkStringPtr::m_stringAndFlag) & 0xffff_fffe;
-    assign(e, -1, Ptr::new(text), this);
+    e.call(0x00cb_0b10, &args![-1, text, this]);
     this
 }
 
@@ -212,7 +212,7 @@ pub fn hk_string_ptr_operator_assign_ov2(
 /// `hkStringPtr::set` (Xbox PDB), thiscall, two stack words `(text, length)`:
 /// `assign(length, text)`.
 pub fn hk_string_ptr_set(e: &mut Engine, this: Ptr<HkStringPtr>, text: Ptr, length: i32) {
-    assign(e, length, text, this);
+    e.call(0x00cb_0b10, &args![length, text, this]);
 }
 
 // Translated from 00cb0c70 (decompiled, FalloutNV.exe 1.4.0.525)

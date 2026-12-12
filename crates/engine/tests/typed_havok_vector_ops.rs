@@ -3168,7 +3168,6 @@ mod hkpboxmotion {
             0x00d1_e850,
             vector_ops::hkpboxmotion::hkp_box_motion_get_inertia_inv_world(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -350,9 +350,9 @@ pub fn hk_ni_tri_strips_shape_hk_ni_tri_strips_shape(e: &mut Engine, this: u32, 
         let used = e.mem.u32(array + 0xc);
         if used >= e.mem.u32(array + 8) {
             let step = e.mem.u32(array + 0x14);
-            ni_t_large_array_hk_ni_tri_strips_data_set_size(e, array, step.wrapping_add(used));
+            e.call(0x00ca_47f0, &args![array, step.wrapping_add(used)]);
         }
-        ni_t_large_array_hk_ni_tri_strips_data_set_at(e, array, used, entry);
+        e.call(0x00ca_49a0, &args![array, used, entry]);
         index += 1;
     }
     let low = e.mem.u32(BOX_START_LOW);

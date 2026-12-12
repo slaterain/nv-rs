@@ -1006,7 +1006,10 @@ pub fn fn_00e0d180(
 /// source_index, scale)` (merges `b`'s children into it); the scale goes through the x87 each time.
 pub fn fn_00e0d280(e: &mut Engine, a: Ptr, b: u32, dest_index: i32, source_index: u32, scale: f32) {
     e.call(0x00e0_c700, &args![a, dest_index as u32, x87_quiet(scale)]);
-    fn_00e0d180(e, a.addr(), b, dest_index, source_index, x87_quiet(scale));
+    e.call(
+        0x00e0_d180,
+        &args![a.addr(), b, dest_index, source_index, x87_quiet(scale)],
+    );
 }
 
 // Translated from 00e0d880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1251,7 +1254,9 @@ pub fn output_stats_for_frame(
     let mut previous = 0u32;
     while limit_end > cursor {
         let query = x87_add(cursor, x87_m32(time.to_bits()));
-        let node = fn_00e0cc40(e, root, previous, query, index);
+        let node = e
+            .call(0x00e0_cc40, &args![root, previous, query, index])
+            .u32();
         previous = node;
         if node != 0 {
             let allocator = heap_allocator(e);
@@ -1976,7 +1981,7 @@ pub fn print_statistics_by_type(e: &mut Engine, stream: u32, node: Ptr, threshol
         e.mem.set_u32(array + 8, NOT_OWNED);
         let leftover = e.mem.u32(scratch);
         e.call(SIZE_MAP_NEW, &args![map, leftover]);
-        hk_build_size_per_name(e, node, map);
+        e.call(0x00e0_f880, &args![node, map]);
         let entries = e.mem.u32(map + 4);
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0xc);
@@ -2045,7 +2050,7 @@ pub fn print_statistics_by_type(e: &mut Engine, stream: u32, node: Ptr, threshol
                         }
                     }
                 }
-                hk_monitor_stream_analyzer_print_by_type_info_destructor(e, Ptr::new(entry));
+                e.call(0x00e1_0930, &args![entry]);
                 let allocator = object_allocator(e);
                 e.vcall(allocator, 8, &args![entry, 0x70u32]);
                 index = index.wrapping_sub(1);
@@ -2776,7 +2781,7 @@ pub fn hk_monitor_stream_analyzer_write_statistics_details_to_texture(
                     let at = image.wrapping_add(
                         (row.wrapping_sub(strip).wrapping_mul(width) as u32).wrapping_mul(4),
                     );
-                    draw_number(e, at, frame, width as u32);
+                    e.call(0x00e0_c210, &args![at, frame, width as u32]);
                 }
                 let mut thread = 0i32;
                 let mut offset = 0u32;
@@ -3288,7 +3293,7 @@ pub fn hk_monitor_stream_analyzer_write_statistics_details(
             loop {
                 let data = e.mem.u32(root_children);
                 let frame_node = e.mem.u32(data.wrapping_add(index.wrapping_mul(4)));
-                fn_00e0d880(e, node, frame_node);
+                e.call(0x00e0_d880, &args![node, frame_node]);
                 index += 1;
                 if (index as i32) >= e.mem.i32(root_children + 4) {
                     break;
@@ -3482,7 +3487,7 @@ pub fn hk_monitor_stream_analyzer_write_statistics_details(
                                     let slots = e.mem.u32(local);
                                     let dest =
                                         e.mem.u32(slots.wrapping_add(thread.wrapping_mul(4)));
-                                    fn_00e0d880(e, dest, source);
+                                    e.call(0x00e0_d880, &args![dest, source]);
                                 }
                                 thread += 1;
                                 if (thread as i32) >= e.mem.i32(trees + 4) {
@@ -3580,7 +3585,7 @@ pub fn hk_monitor_stream_analyzer_write_statistics_details(
                                             .u32(tree + CHILDREN)
                                             .wrapping_add(frame_index.wrapping_mul(4)),
                                     );
-                                    fn_00e0d880(e, node, source);
+                                    e.call(0x00e0_d880, &args![node, source]);
                                     e.call(PRINTF, &args![stream, 0x0101_2648u32]);
                                     e.call(PRINTF, &args![stream, 0x010e_aba4u32]);
                                     e.call(

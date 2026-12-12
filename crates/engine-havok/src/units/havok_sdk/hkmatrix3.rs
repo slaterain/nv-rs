@@ -747,9 +747,9 @@ pub fn fn_00cd56c0(
                 store_lanes(e, transposed + offset, columns);
             }
             e.call(0x00cd_4b60, &args![transposed]);
-            hk_matrix3_mul(e, Ptr::new(work), Ptr::new(rotation));
+            e.call(0x00cd_5680, &args![work, rotation]);
             e.call(0x00cd_55b0, &args![work, transposed, work]);
-            hk_matrix3_mul(e, eigenvectors, Ptr::new(rotation));
+            e.call(0x00cd_5680, &args![eigenvectors, rotation]);
             iterations += 1;
             off = x87_load32(x87_store32(e.call(0x00cd_53a0, &args![work]).f64()));
             converged = off < e.mem.f64(threshold_double);
@@ -769,7 +769,7 @@ pub fn fn_00cd56c0(
 /// `setMul(basis, local)` (`00cd55b0`).
 pub fn hk_matrix3_change_basis(e: &mut Engine, this: Ptr, basis: Ptr) {
     e.with_stack(0x30, |e, local| {
-        hk_matrix3_set_mul_inverse(e, local, this, basis);
+        e.call(0x00cd_5610, &args![local, this, basis]);
         e.call(0x00cd_55b0, &args![this, basis, local]);
     });
 }

@@ -315,7 +315,7 @@ pub fn hk_buffered_stream_writer_hk_buffered_stream_writer(
 pub fn hk_buffered_stream_writer_destructor(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.mem.set_u32(t, VTABLE);
-    hk_buffered_stream_writer_flush(e, this);
+    e.call(0x00d2_72e0, &args![this]).u32();
     let stream = e.mem.u32(t + 8);
     if stream != 0 {
         e.call(REMOVE_REFERENCE, &args![stream]);

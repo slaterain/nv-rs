@@ -1199,7 +1199,12 @@ pub fn hkp_gsk_get_closest_feature(
                     }
                 }
                 PC_B4 => {
-                    let r = find_closest_triangle(e, Ptr::new(b(0)), Ptr::new(a(0)), 1.0);
+                    let r = e
+                        .call(
+                            0x00da_8fb0,
+                            &args![Ptr::<()>::new(b(0)), Ptr::<()>::new(a(0)), 1.0f32],
+                        )
+                        .i32();
                     if r < 0 {
                         converged = true;
                         pc = PC_POST;
@@ -1268,7 +1273,12 @@ pub fn hkp_gsk_get_closest_feature(
                 }
                 PC_A4 => {
                     let scale = load_float(e, MINUS_ONE);
-                    let r = find_closest_triangle(e, Ptr::new(a(0)), Ptr::new(b(0)), scale);
+                    let r = e
+                        .call(
+                            0x00da_8fb0,
+                            &args![Ptr::<()>::new(a(0)), Ptr::<()>::new(b(0)), scale],
+                        )
+                        .i32();
                     if r < 0 {
                         converged = true;
                         pc = PC_POST;
@@ -2273,7 +2283,12 @@ pub fn hkp_gsk_linear_cast(
                     }
                 }
                 LC_B4 => {
-                    let r = find_closest_triangle(e, Ptr::new(b(0)), Ptr::new(a(0)), 1.0);
+                    let r = e
+                        .call(
+                            0x00da_8fb0,
+                            &args![Ptr::<()>::new(b(0)), Ptr::<()>::new(a(0)), 1.0f32],
+                        )
+                        .i32();
                     if r < 0 {
                         pc = LC_EXIT;
                     } else {
@@ -2341,7 +2356,12 @@ pub fn hkp_gsk_linear_cast(
                 }
                 LC_A4 => {
                     let scale = load_float(e, MINUS_ONE);
-                    let r = find_closest_triangle(e, Ptr::new(a(0)), Ptr::new(b(0)), scale);
+                    let r = e
+                        .call(
+                            0x00da_8fb0,
+                            &args![Ptr::<()>::new(a(0)), Ptr::<()>::new(b(0)), scale],
+                        )
+                        .i32();
                     if r < 0 {
                         pc = LC_EXIT;
                     } else {

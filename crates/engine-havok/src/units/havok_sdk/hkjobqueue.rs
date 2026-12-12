@@ -823,7 +823,7 @@ pub fn hk_job_queue_add_job_queue_locked(
     } else {
         ring_push_back(e, ring, job.addr());
     }
-    hk_job_queue_release_one_waiting_thread(e, this, index as i32, data);
+    e.call(0x00d0_4990, &args![this, index as i32, data]);
 }
 
 // Translated from 00d04b50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -868,7 +868,7 @@ pub fn hk_job_queue_add_job_batch(e: &mut Engine, this: Ptr, batch: Ptr, flag: u
                 e.call(MEM_COPY, &args![copy, source, size]);
                 let index = hk_job_queue_get_queue_index_for_job(e, this, copy);
                 ring_push(e, data, index, flag == 0, copy.addr());
-                hk_job_queue_release_one_waiting_thread(e, this, index as i32, Ptr::new(data));
+                e.call(0x00d0_4990, &args![this, index as i32, data]);
             });
             position += 1;
             if position >= e.mem.i32(batch.addr() + 4) {
@@ -904,7 +904,7 @@ pub fn hk_job_queue_finish_job(e: &mut Engine, this: Ptr, job: Ptr, keep: u32) {
             let index = hk_job_queue_get_queue_index_for_job(e, this, Ptr::new(next));
             let front = e.mem.u32(answer.addr()) == 0;
             ring_push(e, data, index, front, next);
-            hk_job_queue_release_one_waiting_thread(e, this, index as i32, Ptr::new(data));
+            e.call(0x00d0_4990, &args![this, index as i32, data]);
         }
     });
     if keep == 0 {
@@ -1334,7 +1334,7 @@ pub fn hk_job_queue_find_job_internal(
             let answer = call_pop_hook(e, base, data, job.addr(), job_out.addr());
             if answer == 1 {
                 ring_push_front(e, ring, job.addr());
-                hk_job_queue_release_one_waiting_thread(e, this, current, Ptr::new(data));
+                e.call(0x00d0_4990, &args![this, current, data]);
             }
             let job_type = u32::from(e.mem.u8(job.addr() + 1));
             increment_u16(e, data.wrapping_add(job_type * 2));
@@ -1343,7 +1343,7 @@ pub fn hk_job_queue_find_job_internal(
         break;
     }
     if fed != -1 && fed != taken {
-        hk_job_queue_release_one_waiting_thread(e, this, fed, Ptr::new(data));
+        e.call(0x00d0_4990, &args![this, fed, data]);
     }
     if taken >= 0 {
         e.call(0x00d0_4420, &args![this, data]);

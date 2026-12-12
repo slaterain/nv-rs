@@ -221,7 +221,7 @@ pub fn hk_display_serialize_i_stream_read_display_geometry(e: &mut Engine, this:
                 } else {
                     0
                 };
-                hk_display_serialize_i_stream_read_geometry(e, this, Ptr::new(geometry));
+                e.call(0x00dd_acd0, &args![this, geometry]);
                 let shape = allocate_object(e, 0x60);
                 let shape = e.call(CONVEX_CONSTRUCT, &args![shape, geometry]).u32();
                 finish_with_transform(e, out, shape, transform);

@@ -364,7 +364,10 @@ pub fn fn_00e3cf40(e: &mut Engine, this: Ptr, out: u32) {
         loop {
             let entry = e.mem.u32(this.wrapping_add(0x78)).wrapping_add(offset);
             let scale = x87_quiet(e.mem.f32(this.wrapping_add(0x90)));
-            fn_00e3cd20(e, Ptr::new(entry), scale, local, this.wrapping_add(0xe0));
+            e.call(
+                0x00e3_cd20,
+                &args![entry, scale, local, this.wrapping_add(0xe0)],
+            );
             let merged = minps(load_vec(e, out), load_vec(e, local));
             store_vec(e, out, merged);
             index += 1;
@@ -444,7 +447,10 @@ pub fn fn_00e3d250(e: &mut Engine, this: Ptr, record: u32, out: u32) {
             .wrapping_mul(0x50)
             .wrapping_add(e.mem.u32(this.wrapping_add(0x78)))
     };
-    fn_00e3cd20(e, Ptr::new(owner), scale, out, this.wrapping_add(0xe0));
+    e.call(
+        0x00e3_cd20,
+        &args![owner, scale, out, this.wrapping_add(0xe0)],
+    );
     let second_tag = e.mem.u16(record.wrapping_add(0x46));
     if second_tag == 0xffff {
         return;

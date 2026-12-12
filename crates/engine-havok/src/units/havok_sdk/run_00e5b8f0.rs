@@ -161,7 +161,7 @@ pub fn fn_00e5c420(e: &mut Engine, this: Ptr, allocator: u32, index: u32, items:
 // Translated from 00e5c440 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Thiscall, `RET 0xc`: inserts the one element at `items` at `index`: `00e5c420` with a count of 1.
 pub fn fn_00e5c440(e: &mut Engine, this: Ptr, allocator: u32, index: u32, items: u32) {
-    fn_00e5c420(e, this, allocator, index, items, 1);
+    e.call(0x00e5_c420, &args![this, allocator, index, items, 1]);
 }
 
 // Translated from 00e5c460 (decompiled, FalloutNV.exe 1.4.0.525)

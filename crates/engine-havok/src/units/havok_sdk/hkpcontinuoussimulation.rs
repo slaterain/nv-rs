@@ -3035,7 +3035,7 @@ pub fn hkp_continuous_simulation_collide_internal(
         let island = e.mem.u32(e.mem.u32(islands) + 4 * i as u32);
         let world = e.get(this, HkpContinuousSimulation::world).addr();
         let input = e.mem.u32(world + WORLD_COLLISION_INPUT);
-        hkp_continuous_simulation_collide_island_narrow_phase_continuous(e, this, island, input);
+        e.call(0x00d0_d8b0, &args![this, island, input]);
         if e.global::<u32>(ABORT_FLAG) == 1 {
             let world = e.get(this, HkpContinuousSimulation::world).addr();
             world_unlock(e, world);
@@ -3272,16 +3272,18 @@ pub fn hk_ls_localized_solve_toi(
                         }
                         e.mem.set_u32(manager_bodies + 4, 0);
                         let min_priority = e.mem.i32(limits);
-                        hk_ls_toi_check_validity_of_constraints(
-                            e,
-                            solver,
-                            input,
-                            records,
-                            counter_copy,
-                            min_priority,
-                            flags,
-                            solve_bodies,
-                            manager_bodies,
+                        e.call(
+                            0x00d0_cb00,
+                            &args![
+                                solver,
+                                input,
+                                records,
+                                counter_copy,
+                                min_priority,
+                                flags,
+                                solve_bodies,
+                                manager_bodies,
+                            ],
                         );
                         if e.mem.u32(manager_bodies + 4) == 0 {
                             break 'round;
@@ -3456,9 +3458,8 @@ pub fn hk_ls_localized_solve_toi(
                 break 'checked;
             }
             e.call(0x00d0_bf30, &args![solver, solve_bodies]);
-            hk_ls_toi_check_final_validity_of_critical_constraints(
-                e, flag_byte, solver, records, input, 0,
-            );
+            e.call(0x00d0_ceb0, &args![flag_byte, solver, records, input, 0,])
+                .u32();
             if e.mem.u8(flag_byte) != 0 {
                 break 'checked;
             }
@@ -3470,9 +3471,9 @@ pub fn hk_ls_localized_solve_toi(
                 let fourth = e.mem.u32(solver + 0x40);
                 e.call(SOLVE_STEP_JACOBIANS, &args![first, second, third, fourth]);
                 e.call(0x00d0_bf30, &args![solver, solve_bodies]);
-                let r = hk_ls_toi_check_final_validity_of_critical_constraints(
-                    e, byte_a, solver, records, input, 0,
-                );
+                let r = e
+                    .call(0x00d0_ceb0, &args![byte_a, solver, records, input, 0,])
+                    .u32();
                 if e.mem.u8(r) != 0 {
                     break 'checked;
                 }
@@ -3481,9 +3482,11 @@ pub fn hk_ls_localized_solve_toi(
             e.mem.set_u32(critical, b + 0x37c);
             e.mem.set_u32(critical + 4, 0);
             e.mem.set_u32(critical + 8, 0x8000_0020);
-            hk_ls_toi_check_final_validity_of_critical_constraints(
-                e, byte_a, solver, records, input, critical,
-            );
+            e.call(
+                0x00d0_ceb0,
+                &args![byte_a, solver, records, input, critical,],
+            )
+            .u32();
             if e.vcall(manager, 0x10, &args![critical]).u32() == 2 {
                 let event_time = x87_quiet(e.mem.f32(event + EVENT_TIME));
                 let island = e.mem.u32(island_slot);

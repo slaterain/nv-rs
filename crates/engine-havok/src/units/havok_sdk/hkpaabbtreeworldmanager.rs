@@ -1459,7 +1459,10 @@ pub fn incremental_build(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool:
                 slot = next_occupied_slot(e, base, slot + 1);
             }
             profile_record(e, LABEL_UPDATE_ACTIVE);
-            fn_00d099a0(e, this, base + 0x44, job_queue, thread_pool);
+            e.call(
+                0x00d0_99a0,
+                &args![this, base + 0x44, job_queue, thread_pool],
+            );
             profile_record(e, LABEL_SPLIT_END);
         } else {
             profile_pair(e, LABEL_DYNAMIC_BUILD, LABEL_GATHER);
@@ -1530,7 +1533,10 @@ pub fn full_build(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool: u32) {
         }
         profile_record(e, LABEL_CLEAR);
         profile_record(e, LABEL_REBUILD);
-        fn_00d099a0(e, this, base + 0x44, job_queue, thread_pool);
+        e.call(
+            0x00d0_99a0,
+            &args![this, base + 0x44, job_queue, thread_pool],
+        );
         profile_record(e, LABEL_SPLIT_END);
         if e.mem.u8(base + 0x24) != 0 {
             profile_pair(e, LABEL_INACTIVE_TREE, LABEL_GATHER);

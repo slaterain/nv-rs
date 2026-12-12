@@ -475,7 +475,12 @@ fn load_new_packfile_in_frame(
         TYPE_INFO_REGISTRY_MERGE,
         &args![local_registry, type_info_registry],
     );
-    let resource = load_packfile(e, error_details, header, stream, local_registry);
+    let resource = e
+        .call(
+            0x00d4_8760,
+            &args![error_details, header, stream, local_registry],
+        )
+        .u32();
     let world = frame + 0x30;
     e.call(WORLD_CONSTRUCTOR, &args![world]);
     e.call(WORLD_SET_CLASS_REGISTRY, &args![world, class_registry]);
@@ -711,7 +716,9 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
     e.call(STRING_BUF_CONSTRUCTOR, &args![string_buf, tag]);
     e.call(STRING_PTR_CONSTRUCTOR, &args![frame]);
     let text = e.mem.u32(string_buf);
-    let found = find_text_value(e, text, KEY_CLASS_VERSION, frame);
+    let found = e
+        .call(0x00d4_8440, &args![text, KEY_CLASS_VERSION, frame])
+        .u32();
     // The version string to assign to the result, or none when `contentsversion` set it.
     let assign = if found == 0 {
         Some(VERSION_3_0_0)
@@ -724,7 +731,10 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
             Some(VERSION_3_0_0)
         } else if (class_version.wrapping_sub(2) as u32) <= 5 {
             let text = e.mem.u32(string_buf);
-            if find_text_value(e, text, KEY_CONTENTS_VERSION, result + 4) != 0 {
+            if e.call(0x00d4_8440, &args![text, KEY_CONTENTS_VERSION, result + 4])
+                .u32()
+                != 0
+            {
                 None
             } else {
                 Some(VERSION_3_1_0)
@@ -784,14 +794,23 @@ fn load_in_frame(
         if format <= FORMAT_XML_PACKFILE as i32 {
             let singleton = e.mem.u32(REGISTRIES_SINGLETON);
             let type_info_registry = e.vcall(singleton, 0xc, &args![]).u32();
-            let result = load_packfile(e, error_details, info, stream, type_info_registry);
+            let result = e
+                .call(
+                    0x00d4_8760,
+                    &args![error_details, info, stream, type_info_registry],
+                )
+                .u32();
             e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
             return result;
         }
         if format == FORMAT_BINARY_TAGFILE as i32 {
             e.call(DICT_CONSTRUCTOR, &args![world]);
-            let failed =
-                load_binary_tagfile_into_world(e, world, error_details, class_registry, stream);
+            let failed = e
+                .call(
+                    0x00d4_8a90,
+                    &args![world, error_details, class_registry, stream],
+                )
+                .u32();
             if failed != 0 {
                 e.call(DICT_DESTRUCTOR, &args![world]);
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
@@ -976,8 +995,12 @@ fn load_on_heap_in_frame(
         FORMAT_XML_PACKFILE => {}
         FORMAT_BINARY_TAGFILE => {
             e.call(DICT_CONSTRUCTOR, &args![world]);
-            let failed =
-                load_binary_tagfile_into_world(e, world, error_details, class_registry, stream);
+            let failed = e
+                .call(
+                    0x00d4_8a90,
+                    &args![world, error_details, class_registry, stream],
+                )
+                .u32();
             if failed != 0 {
                 e.call(DICT_DESTRUCTOR, &args![world]);
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);

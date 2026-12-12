@@ -218,7 +218,7 @@ pub fn hk_kd_tree_hk_kd_tree(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
     e.mem.set_u32(at + 0x1c, 0);
     e.mem.set_u32(at + 0x20, 0);
     e.mem.set_u32(at + 0x24, NOT_OWNED);
-    hk_kd_tree_reset(e, this, cinfo);
+    e.call(0x00d9_78d0, &args![this, cinfo]);
     this
 }
 
