@@ -3707,7 +3707,6 @@ mod bhkrigidbody {
             0x00c8_da40,
             dispatch_ops::bhkrigidbody::bhk_rigid_body_kill(Ptr<BhkRigidBody>)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4403,7 +4402,6 @@ mod hkpentity {
             0x00c9_bfa0,
             dispatch_ops::hkpentity::hkp_entity_update_cached_aabb(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -16152,7 +16150,7 @@ mod hkpaabbtreeworldmanager {
     #[test]
     fn clears_the_flag_and_tail_calls_the_map_clear() {
         Diff::new(entry!(0x00d0_8550, dispatch_ops::hkpaabbtreeworldmanager::clears_the_flag_and_tail_calls_the_map_clear(Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -29988,9 +29986,9 @@ mod hkbinarytagfilereader {
 mod hkdataobjectdict {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::dispatch_ops;
     use engine_typed::havok::dispatch_ops::hkdataobjectdict::multi_map;
     use engine_typed::havok::dispatch_ops::layouts::{HkDataClassDict, ObjectTracker};
-    use engine_typed::havok::{dispatch_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     pub const MULTI_MAP_CONSTRUCT: u32 = 0x00dc_9e70;
@@ -30231,7 +30229,6 @@ mod hkdataobjectdict {
             0x00dc_9030,
             dispatch_ops::hkdataobjectdict::hk_serialize_multi_map_remove_key(u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -30313,7 +30310,7 @@ mod hkdataobjectdict {
     #[test]
     fn hk_serialize_multi_map_remove_by_index() {
         Diff::new(entry!(0x00dc_b4b0, dispatch_ops::hkdataobjectdict::hk_serialize_multi_map_remove_by_index(u32, u32, i32) -> i32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

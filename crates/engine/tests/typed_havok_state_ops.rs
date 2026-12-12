@@ -6635,7 +6635,7 @@ mod hkplistagent {
 mod hkppredgskcylinderagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     fn pair_of_shapes(e: &mut Engine, first_type: u32, second_type: u32) -> u32 {
         let pair = e.mem.alloc(8);
         for (slot, type_word) in [(0, first_type), (4, second_type)] {
@@ -6650,7 +6650,7 @@ mod hkppredgskcylinderagent3 {
     #[test]
     fn calls_the_helper_with_its_words_before_masking() {
         Diff::new(entry!(0x00d4_0b90, state_ops::hkppredgskcylinderagent3::calls_the_helper_with_its_words_before_masking(u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

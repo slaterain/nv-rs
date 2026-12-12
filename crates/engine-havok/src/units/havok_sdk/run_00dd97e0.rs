@@ -469,10 +469,10 @@ pub fn hk_server_debug_display_handler_add_geometry(
 ) -> u32 {
     begin_commands(e, this);
     if e.mem.u32(this + 4) != 0 {
-        let size = fn_00dd9d70(e, geometries);
+        let size = e.call(0x00dd_9d70, &args![geometries]).i32();
         emit(e, this, ARCHIVE_WRITE_32, &[size.wrapping_add(0x29) as u32]);
         emit(e, this, ARCHIVE_WRITE_COMMAND, &[1]);
-        fn_00dd9da0(e, this.wrapping_sub(8), geometries);
+        e.call(0x00dd_9da0, &args![this.wrapping_sub(8), geometries]);
         emit(e, this, WRITE_TRANSFORM, &[transform]);
         emit(e, this, ARCHIVE_WRITE_64U, &[id, 0]);
         emit(e, this, ARCHIVE_WRITE_32, &[tag]);
@@ -496,10 +496,10 @@ pub fn hk_server_debug_display_handler_display_geometry_ov2(
 ) -> u32 {
     begin_commands(e, this);
     if e.mem.u32(this + 4) != 0 {
-        let size = fn_00dd9d70(e, geometries);
+        let size = e.call(0x00dd_9d70, &args![geometries]).i32();
         emit(e, this, ARCHIVE_WRITE_32, &[size.wrapping_add(0x2d) as u32]);
         emit(e, this, ARCHIVE_WRITE_COMMAND, &[5]);
-        fn_00dd9da0(e, this.wrapping_sub(8), geometries);
+        e.call(0x00dd_9da0, &args![this.wrapping_sub(8), geometries]);
         emit(e, this, WRITE_TRANSFORM, &[transform]);
         emit(e, this, ARCHIVE_WRITE_32U, &[color]);
         emit(e, this, ARCHIVE_WRITE_64U, &[id, sign_word(id)]);
@@ -523,10 +523,10 @@ pub fn hk_server_debug_display_handler_display_geometry(
 ) -> u32 {
     begin_commands(e, this);
     if e.mem.u32(this + 4) != 0 {
-        let size = fn_00dd9d70(e, geometries);
+        let size = e.call(0x00dd_9d70, &args![geometries]).i32();
         emit(e, this, ARCHIVE_WRITE_32, &[size.wrapping_add(0x11) as u32]);
         emit(e, this, ARCHIVE_WRITE_COMMAND, &[6]);
-        fn_00dd9da0(e, this.wrapping_sub(8), geometries);
+        e.call(0x00dd_9da0, &args![this.wrapping_sub(8), geometries]);
         emit(e, this, ARCHIVE_WRITE_32U, &[color]);
         emit(e, this, ARCHIVE_WRITE_64U, &[id, sign_word(id)]);
         emit(e, this, ARCHIVE_WRITE_32, &[tag]);

@@ -8506,7 +8506,7 @@ fn hkpworld_c_set_simulation_time_diff() {
         0x00c9_1040,
         hkpworld_c::set_simulation_time(Ptr, f32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::F32])
     .setup(|e, c| {
         world(e);
@@ -8522,7 +8522,7 @@ fn hkpworld_c_set_simulation_time_diff() {
 #[test]
 fn hkpworld_c_simulation_test_diff() {
     Diff::new(entry!(0x00c9_1060, hkpworld_c::simulation_test(Ptr) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Word])
         .setup(|e, c| {
             world(e);
@@ -8541,7 +8541,7 @@ fn hkpworld_c_flush_pending_operations_diff() {
         0x00c9_1120,
         hkpworld_c::flush_pending_operations(Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -8559,7 +8559,7 @@ fn hkpworld_c_flush_pending_operations_diff() {
 #[test]
 fn hkpworld_c_flush_body_operations_diff() {
     Diff::new(entry!(0x00c9_1140, hkpworld_c::flush_body_operations(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
         .setup(|e, c| {
             world(e);
@@ -8577,7 +8577,7 @@ fn hkpworld_c_flush_body_operations_diff() {
 #[test]
 fn hkpworld_c_enqueue_operation_diff() {
     Diff::new(entry!(0x00c9_1160, hkpworld_c::enqueue_operation(Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Word])
         .setup(|e, c| {
             world(e);
@@ -8669,7 +8669,7 @@ fn hkpworld_c_step_simulation_time_diff() {
 #[test]
 fn hkpworld_c_remove_action_diff() {
     Diff::new(entry!(0x00c9_7f50, hkpworld_c::remove_action(Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             world(e);
@@ -8690,6 +8690,7 @@ fn hkpworld_c_remove_action_diff() {
                 vec![this, action]
             }
         })
+        .goes_by_address(&[0x00c9_1160])
         .run()
         .assert_same();
 }
@@ -8996,7 +8997,7 @@ fn havok_object_call_or_queue() {
         0x00c9_2a30,
         hkpworld_d::object_call_or_queue(Ptr, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0x4444, 0x7777]),
@@ -9269,7 +9270,7 @@ fn havok_queue_simulation_operation() {
         0x00c9_1470,
         hkpworld_e::queue_simulation_operation(Ptr, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 0xffff_ffff]),
         Input::Of(&[0x1234_5678, 0xffff_abcd]),
@@ -10000,7 +10001,7 @@ fn havok_update_collision_filter_on_phantom() {
         0x00c9_44a0,
         hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2, 3]),
@@ -10055,6 +10056,7 @@ fn havok_update_collision_filter_on_phantom() {
         e.mem.set_u8(world + 0x9c, c.word(7) as u8);
         vec![world, phantom, c.word(5)]
     })
+    .goes_by_address(&[0x00c8_5750, 0x00c9_0f40])
     .run()
     .assert_same();
 }
@@ -11154,7 +11156,7 @@ fn havok_hkp_world_remove_action_immediately() {
         0x00c9_7510,
         hkpworld_i::remove_action_immediately(Ptr, u32)
     ))
-    .hk()
+    .isolated_hk()
     .local_at(HW_ENTITIES_SLOT, 1, 0x20)
     .local_at(0x00ff_3014, 3, 4)
     .inputs(&[
@@ -11206,6 +11208,7 @@ fn havok_hkp_world_remove_action_immediately() {
         }
         vec![world, action]
     })
+    .goes_by_address(&[0x00d0_0460, 0x00c8_5750, 0x00c9_0940])
     .run()
     .assert_same();
 }
@@ -13713,7 +13716,7 @@ fn havok_fn_00dc8e30() {
         0x00dc_8e30,
         hkdataobjectdict_h::fn_00dc8e30(u32, u32) -> i32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word])
     .setup(|e, c| {
         let this = block(e, 0x40, &[0x1111_2222; 16]);
@@ -14078,7 +14081,7 @@ fn havok_fn_00dc8fe0() {
         0x00dc_8fe0,
         hkdataobjectdict_l::fn_00dc8fe0(u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(DICT_L_KEYS),
         Input::Of(DICT_L_VALUES),
@@ -14099,6 +14102,7 @@ fn havok_fn_00dc8fe0() {
         e.register(0x00cb_18f0, dict_l_find_key);
         vec![this, c.word(0), value]
     })
+    .goes_by_address(&[0x00dc_8e30, 0x00dc_b4b0])
     .run()
     .assert_same();
 }
@@ -15608,7 +15612,7 @@ fn havok_world_add_entity_batch() {
         0x00c9_4bd0,
         hkpworld_l::add_entity_batch(Ptr, u32, i32, i32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 3, 65537]), Input::Of(&[0, 1, 257])])
     .setup(|e, c| {
         batch_world(e);

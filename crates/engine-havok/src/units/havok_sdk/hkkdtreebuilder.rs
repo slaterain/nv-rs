@@ -469,7 +469,7 @@ pub fn fn_00df4ec0(
     e.with_stack(0x200, |e, frame| {
         let s = frame.addr();
         let buffer1 = e.mem.u32(tree);
-        fn_00df3170(e, bounds, s + 0x80);
+        e.call(0x00df_3170, &args![bounds, s + 0x80]);
         let extents = load_vec4(e, s + 0x80);
         let zero = e.mem.f32(ZERO_FLOAT);
         let [ex, ey, ez, _] = extents;

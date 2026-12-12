@@ -166,7 +166,8 @@ fn copy_entry(e: &mut Engine, context: u32, from: u32, to: u32) {
 /// Runs `fn_00d23480` with a scratch result byte: whether `point` is behind `plane`.
 fn behind_plane(e: &mut Engine, plane: u32, point: u32) -> bool {
     let result = e.mem.alloc(8);
-    fn_00d23480(e, ptr(result), ptr(plane), ptr(point));
+    e.call(0x00d2_3480, &args![ptr(result), ptr(plane), ptr(point)])
+        .ptr::<()>();
     let behind = e.mem.u8(result) != 0;
     e.mem.free(result);
     behind
@@ -406,11 +407,11 @@ fn project_onto_both(e: &mut Engine, context: Ptr, first: u32, second: u32, poin
     mark_vertex(e, context.addr(), first, 2);
     mark_vertex(e, context.addr(), second, 2);
     if e.mem.i32(first + 0x30) <= e.mem.i32(second + 0x30) {
-        fn_00d234e0(e, ptr(first), point, out, context);
-        fn_00d234e0(e, ptr(second), out, out, context);
+        e.call(0x00d2_34e0, &args![ptr(first), point, out, context]);
+        e.call(0x00d2_34e0, &args![ptr(second), out, out, context]);
     } else {
-        fn_00d234e0(e, ptr(second), point, out, context);
-        fn_00d234e0(e, ptr(first), out, out, context);
+        e.call(0x00d2_34e0, &args![ptr(second), point, out, context]);
+        e.call(0x00d2_34e0, &args![ptr(first), out, out, context]);
     }
 }
 
@@ -539,7 +540,7 @@ pub fn fn_00d23ca0(
         }
     }
     if sort != 0 {
-        fn_00d23380(e, context);
+        e.call(0x00d2_3380, &args![context]);
         v1 = entry_word(e, ctx, 0, 1);
         v2 = entry_word(e, ctx, 1, 1);
         v3 = entry_word(e, ctx, 2, 1);
@@ -548,12 +549,12 @@ pub fn fn_00d23ca0(
         mark_vertex(e, ctx, vertex, 1);
     }
     let count = e.mem.u32(ctx + 0x30);
-    fn_00d23850(e, context, ptr(v1), ptr(v2), point, out);
+    e.call(0x00d2_3850, &args![context, ptr(v1), ptr(v2), point, out]);
     if e.mem.u32(ctx + 0x30) == count {
-        fn_00d23850(e, context, ptr(v1), ptr(v3), out, out);
+        e.call(0x00d2_3850, &args![context, ptr(v1), ptr(v3), out, out]);
     }
     if e.mem.u32(ctx + 0x30) == count {
-        fn_00d23850(e, context, ptr(v2), ptr(v3), out, out);
+        e.call(0x00d2_3850, &args![context, ptr(v2), ptr(v3), out, out]);
     }
 }
 
@@ -592,28 +593,30 @@ pub fn fn_00d23f50(e: &mut Engine, context: Ptr) {
         match index {
             0 => {
                 let plane = entry_word(e, ctx, 0, 1);
-                fn_00d234e0(
-                    e,
-                    ptr(plane),
-                    ptr(input + 0x10),
-                    ptr(output + 0x10),
-                    context,
+                e.call(
+                    0x00d2_34e0,
+                    &args![ptr(plane), ptr(input + 0x10), ptr(output + 0x10), context,],
                 );
                 return;
             }
             1 => {
                 let buffer = e.mem.alloc(0x10);
                 let second = entry_word(e, ctx, 1, 1);
-                fn_00d234e0(e, ptr(second), ptr(input + 0x10), ptr(buffer), context);
+                e.call(
+                    0x00d2_34e0,
+                    &args![ptr(second), ptr(input + 0x10), ptr(buffer), context],
+                );
                 let first = entry_word(e, ctx, 0, 1);
                 if behind_plane(e, first, buffer) {
-                    fn_00d23850(
-                        e,
-                        context,
-                        ptr(first),
-                        ptr(second),
-                        ptr(input + 0x10),
-                        ptr(output + 0x10),
+                    e.call(
+                        0x00d2_3850,
+                        &args![
+                            context,
+                            ptr(first),
+                            ptr(second),
+                            ptr(input + 0x10),
+                            ptr(output + 0x10),
+                        ],
                     );
                 } else {
                     copy_vec(e, buffer, output + 0x10);
@@ -626,7 +629,10 @@ pub fn fn_00d23f50(e: &mut Engine, context: Ptr) {
             2 => {
                 let buffer = e.mem.alloc(0x10);
                 let third = entry_word(e, ctx, 2, 1);
-                fn_00d234e0(e, ptr(third), ptr(input + 0x10), ptr(buffer), context);
+                e.call(
+                    0x00d2_34e0,
+                    &args![ptr(third), ptr(input + 0x10), ptr(buffer), context],
+                );
                 let first = entry_word(e, ctx, 0, 1);
                 let second = entry_word(e, ctx, 1, 1);
                 if !behind_plane(e, first, buffer) && !behind_plane(e, second, buffer) {
@@ -642,13 +648,15 @@ pub fn fn_00d23f50(e: &mut Engine, context: Ptr) {
                     let input = e.mem.u32(ctx + 0x38);
                     let vertex = entry_word(e, ctx, candidate, 1);
                     let third = entry_word(e, ctx, 2, 1);
-                    fn_00d23850(
-                        e,
-                        context,
-                        ptr(vertex),
-                        ptr(third),
-                        ptr(input + 0x10),
-                        ptr(scratch),
+                    e.call(
+                        0x00d2_3850,
+                        &args![
+                            context,
+                            ptr(vertex),
+                            ptr(third),
+                            ptr(input + 0x10),
+                            ptr(scratch),
+                        ],
                     );
                     let other = entry_word(e, ctx, 1 - candidate, 1);
                     if !behind_plane(e, other, scratch) {
@@ -682,7 +690,7 @@ pub fn fn_00d23f50(e: &mut Engine, context: Ptr) {
                 copy_entry(e, ctx, 2, 1);
             }
             _ => {
-                fn_00d23380(e, context);
+                e.call(0x00d2_3380, &args![context]);
                 let buffer = e.mem.alloc(0x10);
                 let mut accepted = None;
                 for face in 1..4_u32 {
@@ -836,7 +844,7 @@ fn search(e: &mut Engine, input: u32, output: u32, solver: u32) {
         e.mem.set_u32(slot, best_index as u32);
         let margin = f64::from(e.mem.f32(record + 8)) + e.mem.f64(MARGIN_STEP);
         e.mem.set_f32(record + 8, (margin + margin) as f32);
-        fn_00d23f50(e, ptr(solver));
+        e.call(0x00d2_3f50, &args![ptr(solver)]);
         if remaining < 0.0 || remaining.is_nan() {
             return;
         }

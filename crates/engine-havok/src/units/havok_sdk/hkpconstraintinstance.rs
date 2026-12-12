@@ -300,7 +300,7 @@ pub fn clone_instance(e: &mut Engine, this: Ptr, entity_a: u32, entity_b: u32, m
     let priority = e.mem.u8(this.addr() + 0x1c);
     let created = if mode == 0 {
         let constrained = e.with_stack(4, |e, out| {
-            is_constrained_to_world(e, this, out);
+            e.call(0x00cf_2fb0, &args![this, out]).ptr::<()>();
             e.mem.u8(out.addr()) != 0
         });
         if constrained {
@@ -418,7 +418,7 @@ pub fn destruct_instance(e: &mut Engine, this: Ptr) {
 /// the `setInBodySpace` callees and are unconfirmed beyond that.
 pub fn transform_instance(e: &mut Engine, this: Ptr, transform: Ptr) {
     let constrained = e.with_stack(4, |e, out| {
-        is_constrained_to_world(e, this, out);
+        e.call(0x00cf_2fb0, &args![this, out]).ptr::<()>();
         e.mem.u8(out.addr()) != 0
     });
     if !constrained {

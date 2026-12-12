@@ -606,7 +606,7 @@ pub fn hkp_simple_constraint_contact_mgr_destructor(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base + 0x5c, 0);
     e.mem.set_u32(base + 0x50, 0);
     e.call(CONSTRAINT_INSTANCE_DESTRUCT, &args![base + 0x44]);
-    hkp_simple_contact_constraint_data_destructor(e, Ptr::new(base + 0x14));
+    e.call(0x00cf_da50, &args![Ptr::<()>::new(base + 0x14)]);
     e.mem.set_u32(base, 0x0102_e388);
 }
 
@@ -630,7 +630,8 @@ pub fn hkp_simple_constraint_contact_mgr_factory_create_contact_mgr(
     let block = e.vcall(allocator, 4, &args![0x80u32]).u32();
     e.mem.set_u16(block + 4, 0x80);
     let world = e.mem.u32(this.addr() + 8);
-    fn_00cfd670(e, Ptr::new(block), world, body_a, body_b)
+    e.call(0x00cf_d670, &args![block, world, body_a, body_b])
+        .ptr::<()>()
 }
 
 // Translated from 00cfd7d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -932,7 +933,7 @@ pub fn hkp_simple_contact_constraint_data_free_contact_point(
         size += 0x40;
     }
     third += 1;
-    hkp_simple_contact_constraint_atom_util_remove_at_and_copy(e, Ptr::new(atom), index as i32);
+    e.call(0x00cf_d950, &args![atom, index as i32]);
     let stride = u32::from(e.mem.u8(atom + 0xa));
     let slot = stride
         .wrapping_mul(i32::from(index as i16) as u32)
@@ -955,7 +956,10 @@ pub fn hkp_simple_contact_constraint_data_free_contact_point(
             .call(OPTIMIZE_CAPACITY, &args![current, 1u32, flag_byte])
             .u32();
         e.mem.set_u32(data + 0x28, new_atom);
-        fn_00cfd7d0(e, Ptr::new(data + 0xc), index as i32);
+        e.call(
+            0x00cf_d7d0,
+            &args![Ptr::<()>::new(data + 0xc), index as i32],
+        );
         let constraint = e.mem.u32(data + 0x24);
         let block = e.mem.u32(constraint + 0x30);
         if block != 0 {
@@ -1029,8 +1033,9 @@ pub fn hkp_simple_constraint_contact_mgr_remove_contact_point_impl(
             e.call(FIRE_CONTACT_POINT_REMOVED_INTERNAL, &args![body_b, event]);
         }
     });
-    let remaining =
-        hkp_simple_contact_constraint_data_free_contact_point(e, Ptr::new(mgr + 0x14), owner, id);
+    let remaining = e
+        .call(0x00cf_d200, &args![Ptr::<()>::new(mgr + 0x14), owner, id])
+        .i32();
     if remaining == 0 {
         e.vcall(owner.addr(), 0x10, &args![mgr + 0x44]);
     }
@@ -1093,14 +1098,9 @@ pub fn hkp_simple_constraint_contact_mgr_add_contact_point_impl(
         let lanes = e.mem.bytes(contact, 0x20);
         e.mem.write(point, &lanes);
         let properties = e.mem.u32(properties_out);
-        let body_a = hkp_simple_constraint_contact_mgr_set_contact_point_properties(
-            e,
-            this,
-            first,
-            second,
-            10000,
-            Ptr::new(properties),
-        );
+        let body_a = e
+            .call(0x00cf_d800, &args![this, first, second, 10000, properties,])
+            .u32();
         let body_b = e.mem.u32(mgr + 0x5c) ^ e.mem.u32(mgr + 0x58) ^ body_a;
         let velocity_a = frame + 0x20;
         let velocity_b = frame + 0x30;

@@ -2436,7 +2436,6 @@ mod bhkrigidbody {
             0x00c8_d960,
             link_ops::bhkrigidbody::bhk_rigid_body_save_binary(Ptr<BhkRigidBody>, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2471,6 +2470,7 @@ mod bhkrigidbody {
 
             args![body, stream].to_vec()
         })
+        .goes_by_address(&[0x00c8_ce70, 0x00c8_d0d0])
         .run()
         .assert_same();
     }
@@ -2510,7 +2510,6 @@ mod bhkrigidbody {
             0x00c8_ea30,
             link_ops::bhkrigidbody::bhk_rigid_body_load_binary(Ptr<BhkRigidBody>, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -27448,7 +27447,7 @@ args![result, p, q, t].to_vec()
 
     #[test]
     fn the_prism_has_the_triangle_planes_and_three_side_planes() {
-        Diff::new(entry!(0x00dd_d940, link_ops::hkpmeshweldingutility::the_prism_has_the_triangle_planes_and_three_side_planes(Ptr, Ptr, f32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_d940, link_ops::hkpmeshweldingutility::the_prism_has_the_triangle_planes_and_three_side_planes(Ptr, Ptr, f32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

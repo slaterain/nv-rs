@@ -514,7 +514,7 @@ pub fn hk_map_base_u32_get_with_default(
 /// `RET 8`: when `key` is in the map stores its value through `out` and answers 0, else
 /// answers 1.
 pub fn hk_map_base_u32_get(e: &mut Engine, this: Ptr<HkMapBase>, key: u32, out: Ptr) -> u32 {
-    let slot = hk_map_base_u32_find_key(e, this, key);
+    let slot = e.call(0x00cb_18f0, &args![this, key]).u32();
     if (slot as i32) <= e.get(this, HkMapBase::m_hashMod) {
         let slots = e.get(this, HkMapBase::m_elem);
         let value = e.mem.u32(slots.wrapping_add(slot.wrapping_mul(8)) + 4);
@@ -557,9 +557,9 @@ pub fn fn_00cb1a60(e: &mut Engine, this: Ptr<HkMapBase>) {
 /// (Xbox PDB), `RET 4`: empties the map (`00cb1a60`), then, unless the slots are not owned, returns
 /// them to `allocator` (vtable slot 8, the slots and their size in bytes).
 pub fn hk_map_base_u32_clear_and_deallocate(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
-    fn_00cb1a60(e, this);
+    e.call(0x00cb_1a60, &args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
-        let bytes = hk_map_base_u32_get_mem_size(e, this);
+        let bytes = e.call(0x00cb_17e0, &args![this]).u32();
         let storage = e.get(this, HkMapBase::m_elem);
         e.vcall(allocator.addr(), 8, &args![storage, bytes]);
     }
@@ -675,7 +675,7 @@ pub fn hk_map_base_u32_find_or_insert_key(
     let mask = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > mask {
         let slots = mask.wrapping_add(mask).wrapping_add(2);
-        hk_map_base_u32_resize_table(e, this, allocator, slots);
+        e.call(0x00cb_1ac0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let slots = e.get(this, HkMapBase::m_elem);
@@ -704,9 +704,9 @@ pub fn hk_map_base_u32_find_or_insert_key(
 /// No Xbox PDB name (`RET 4`): removes `key` from the 32-bit map when it is there and answers 0,
 /// else answers 1.
 pub fn fn_00cb1fb0(e: &mut Engine, this: Ptr<HkMapBase>, key: u32) -> u32 {
-    let slot = hk_map_base_u32_find_key(e, this, key);
+    let slot = e.call(0x00cb_18f0, &args![this, key]).u32();
     if (slot as i32) <= e.get(this, HkMapBase::m_hashMod) {
-        hk_map_base_u32_remove(e, this, slot);
+        e.call(0x00cb_19b0, &args![this, slot]);
         return 0;
     }
     1
@@ -717,14 +717,14 @@ pub fn fn_00cb1fb0(e: &mut Engine, this: Ptr<HkMapBase>, key: u32) -> u32 {
 /// `RET 8` `(allocator, count)`: rebuilds the table (`resizeTable`) with the smallest power of two
 /// that is at least 8 and at least twice `count`, as the exe tail-jumps to it.
 pub fn hk_map_base_u32_reserve(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: i32) {
-    hk_map_base_u32_resize_table(e, this, allocator, slot_count_for(count));
+    e.call(0x00cb_1ac0, &args![this, allocator, slot_count_for(count)]);
 }
 
 // Translated from 00cb2000 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No Xbox PDB name (`RET 8`): removes the 64-bit key `(key_low, key_high)` from the 64-bit map
 /// when it is there and answers 0, else answers 1.
 pub fn fn_00cb2000(e: &mut Engine, this: Ptr<HkMapBase>, key_low: u32, key_high: u32) -> u32 {
-    let slot = hk_map_base_find_key(e, this, key_low, key_high);
+    let slot = e.call(0x00cb_1c60, &args![this, key_low, key_high]).u32();
     if (slot as i32) <= e.get(this, HkMapBase::m_hashMod) {
         e.call(0x00cb_1d20, &args![this, slot]);
         return 0;

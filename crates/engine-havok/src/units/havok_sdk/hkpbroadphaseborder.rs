@@ -136,7 +136,7 @@ pub fn fn_00d0b630(e: &mut Engine, this: Ptr, _unused: u32) {
     }
     if size > 1 {
         let data = e.mem.u32(listener + 0x28);
-        quick_sort_recursive_entities(e, data, 0, size - 1, ENTITY_LESS);
+        e.call(0x00e1_0760, &args![data, 0, size - 1, ENTITY_LESS]);
     }
     let mut index = 0u32;
     if (e.mem.u32(listener + 0x2c) as i32) > 0 {

@@ -16643,7 +16643,7 @@ args![tree, vectors, vectors + 0x10, vectors + 0x20].to_vec()
 mod hkpcollidablemediator {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{scene_ops, HAVOK};
+    use engine_typed::havok::scene_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ENTITY_BATCH_RECALC_AABB: u32 = 0x00d1_a330;
@@ -16737,7 +16737,6 @@ args![this, list, context].to_vec()
                 Ptr, Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -17629,7 +17628,7 @@ args![source, 0x99u32, track].to_vec()
 
     #[test]
     fn entity_selector_listed_is_entity_ok() {
-        Diff::new(entry!(0x00dc_e8d0, scene_ops::hkpsavecontactpointsutil::entity_selector_listed_is_entity_ok(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dc_e8d0, scene_ops::hkpsavecontactpointsutil::entity_selector_listed_is_entity_ok(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -30799,8 +30798,8 @@ args![manager].to_vec()
 mod hkpvehiclecastbatchingmanager {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::scene_ops;
     use engine_typed::havok::scene_ops::layouts::HkpVehicleCastBatchingManager;
-    use engine_typed::havok::{scene_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const MANAGER_ADD_VEHICLE: u32 = 0x00e4_26f0;
@@ -30889,7 +30888,6 @@ mod hkpvehiclecastbatchingmanager {
                 Ptr<HkpVehicleCastBatchingManager>,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

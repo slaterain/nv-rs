@@ -407,7 +407,9 @@ pub fn fn_00ce9db0(e: &mut Engine, constraints: Ptr) -> u32 {
                     let length = sum3(squared);
                     let threshold = f64::from(x87_quiet(e.mem.f32(PIVOT_THRESHOLD)));
                     if threshold < f64::from(length) {
-                        let moved = fn_00ce9880(e, Ptr::new(frame + 0x30), Ptr::new(body));
+                        let moved = e
+                            .call(0x00ce_9880, &args![Ptr::<()>::new(frame + 0x30), body])
+                            .u32();
                         if moved != 0 {
                             answer = 1;
                         }

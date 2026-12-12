@@ -147,7 +147,7 @@ pub fn fn_00db76c0(e: &mut Engine, this: Ptr<HkClassEnum>) -> u32 {
     e.with_stack(0xc, |e, writer| {
         let writer = writer.addr();
         e.call(CRC_WRITER_CONSTRUCT, &args![writer, 0u32]);
-        hk_class_enum_write_signature(e, this, writer);
+        e.call(0x00db_7600, &args![this, writer]);
         e.call(CRC_WRITER_RESULT, &args![writer]).u32()
     })
 }

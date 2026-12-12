@@ -138,8 +138,8 @@ pub fn fn_00ddd7e0(e: &mut Engine, points: u32, out_a: u32, out_b: u32) -> f64 {
         let p1 = points + 0x10;
         let first = frame + 0x10;
         let second = frame + 0x20;
-        fn_00ddd620(e, p0, p1, points + 0x20, first);
-        fn_00ddd620(e, p1, p0, points + 0x30, second);
+        e.call(0x00dd_d620, &args![p0, p1, points + 0x20, first]);
+        e.call(0x00dd_d620, &args![p1, p0, points + 0x30, second]);
         let from = load_vec4(e, p0);
         let to = load_vec4(e, p1);
         let edge = sub4(to, from);

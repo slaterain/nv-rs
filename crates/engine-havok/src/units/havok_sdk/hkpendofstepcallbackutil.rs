@@ -343,15 +343,15 @@ pub fn hkp_end_of_step_callback_util_post_simulation_callback(
     let sixteen = me + 0x18;
     let twelve = me + 0xc;
     let removals = me + 0x24;
-    fn_00d9e4a0(e, Ptr::new(removals), Ptr::new(sixteen));
-    fn_00d9e680(e, Ptr::new(removals), Ptr::new(twelve));
+    e.call(0x00d9_e4a0, &args![removals, sixteen]);
+    e.call(0x00d9_e680, &args![removals, twelve]);
     if e.mem.u8(me + 8) != 0 {
         let count = e.mem.i32(me + 0x1c);
         if count > 1 {
             let data = e.mem.u32(sixteen);
             e.call(ARRAY_SORT, &args![data, 0u32, count.wrapping_sub(1), 0u32]);
         }
-        fn_00d9e8b0(e, Ptr::new(sixteen), Ptr::new(twelve));
+        e.call(0x00d9_e8b0, &args![sixteen, twelve]);
     } else {
         let count = e.mem.i32(me + 0x1c);
         let allocator = allocator_of_router(e);
@@ -379,7 +379,7 @@ pub fn hkp_end_of_step_callback_util_post_simulation_callback(
         if e.mem.u8(owner + 0x26) & 0xc != 0 {
             let callback = e.mem.u32(entry + 4);
             let third = e.mem.u32(entry + 8);
-            fn_00d9e2e0(e, Ptr::new(object), Ptr::new(callback), third);
+            e.call(0x00d9_e2e0, &args![object, callback, third]);
         }
     }
     e.mem.set_u32(me + 4, 0);

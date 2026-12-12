@@ -3484,7 +3484,7 @@ mod bhkragdollpenetrationutil {
     #[test]
     fn restarting_detection_marks_every_system_and_resets_the_timer() {
         Diff::new(entry!(0x00ca_0cd0, object_ops::bhkragdollpenetrationutil::restarting_detection_marks_every_system_and_resets_the_timer(Ptr<BhkRagdollPenetrationUtil>)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -11780,7 +11780,7 @@ mod support_91_first_marker_sets_the_owner_by_mode {
 mod hkpsimulation {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const INVALIDATE_TIM_IN_AGENT: u32 = 0x00cf_dbe0;
@@ -11804,7 +11804,6 @@ mod hkpsimulation {
                 u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -13616,7 +13615,7 @@ mod hkpconvexlistagent3 {
     #[test]
     fn creates_then_marks_the_entry() {
         Diff::new(entry!(0x00d3_2b70, object_ops::hkpconvexlistagent3::creates_then_marks_the_entry(u32, u32, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -16536,7 +16535,7 @@ mod hkfreelistallocator {
     #[test]
     fn hk_free_list_allocator_is_ok() {
         Diff::new(entry!(0x00d5_f890, object_ops::hkfreelistallocator::hk_free_list_allocator_is_ok(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

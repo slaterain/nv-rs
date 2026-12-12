@@ -2394,7 +2394,6 @@ mod bhkrigidbody {
             0x00c8_e9c0,
             service_ops::bhkrigidbody::bhk_rigid_body_destruct(Ptr<BhkRigidBody>)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2411,6 +2410,7 @@ mod bhkrigidbody {
 
             args![body].to_vec()
         })
+        .goes_by_address(&[0x00c8_da40])
         .run()
         .assert_same();
     }
@@ -2421,7 +2421,6 @@ mod bhkrigidbody {
             0x00c8_eb00,
             service_ops::bhkrigidbody::bhk_rigid_body_remove(Ptr<BhkRigidBody>) -> u32
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2438,6 +2437,7 @@ mod bhkrigidbody {
 
             args![body].to_vec()
         })
+        .goes_by_address(&[0x00c8_e770])
         .run()
         .assert_same();
     }

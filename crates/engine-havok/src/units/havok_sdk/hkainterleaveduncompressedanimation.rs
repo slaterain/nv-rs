@@ -454,16 +454,18 @@ pub fn sample_partial_tracks(
                 e.mem.set_u8(chunks + offset, 0);
             }
             e.vcall(a, SLOT_GET_DATA_CHUNKS, &args![frame, delta, chunks, 3u32]);
-            sample_partial_with_data_chunks(
-                e,
-                frame,
-                delta,
-                num_transforms,
-                transforms_out,
-                num_floats,
-                floats_out,
-                Ptr::new(chunks),
-                3,
+            e.call(
+                0x00e3_fda0,
+                &args![
+                    frame,
+                    delta,
+                    num_transforms,
+                    transforms_out,
+                    num_floats,
+                    floats_out,
+                    chunks,
+                    3,
+                ],
             );
         });
     }

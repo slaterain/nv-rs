@@ -5723,7 +5723,7 @@ mod support_99_a_difference_exactly_at_the_limit_counts_as_different {
 mod support_99_the_angle_routine_gets_the_points_and_two_adjacent_float_slots {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ANGLE: u32 = 0x00dd_d7e0;
@@ -5733,7 +5733,7 @@ mod support_99_the_angle_routine_gets_the_points_and_two_adjacent_float_slots {
     #[test]
     fn the_angle_routine_gets_the_points_and_two_adjacent_float_slots() {
         Diff::new(entry!(0x00dd_dc40, vector_ops::support_99_the_angle_routine_gets_the_points_and_two_adjacent_float_slots::the_angle_routine_gets_the_points_and_two_adjacent_float_slots(u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

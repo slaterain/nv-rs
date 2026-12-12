@@ -4379,7 +4379,7 @@ mod hkbinarytagfilewriter {
 mod support_98_run {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MAP_FIND_KEY: u32 = 0x00cb_18f0;
@@ -4390,7 +4390,6 @@ mod support_98_run {
             0x00dc_1bb0,
             callback_ops::support_98_run::run(u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

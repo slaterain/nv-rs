@@ -3246,7 +3246,7 @@ mod class_name_dispatch {
 mod hkpworldagentutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const INVALIDATE_TIM_IN_AGENT: u32 = 0x00cf_dbe0;
@@ -3267,7 +3267,6 @@ mod hkpworldagentutil {
             0x00cc_0ea0,
             sdk::hkpworldagentutil::hkp_world_agent_util_invalidate_tim(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3301,7 +3300,6 @@ mod hkpworldagentutil {
             0x00cc_0ed0,
             sdk::hkpworldagentutil::hkp_world_agent_util_warp_time(Ptr, f32, f32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6768,12 +6766,12 @@ mod hkpcontinuoussimulation {
 mod hkpentityentitybroadphaselistener {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const FIND_AGENT: u32 = 0x00cf_dd70;
     const REMOVE_AGENT: u32 = 0x00cc_10b0;
     #[test]
     fn hkp_entity_entity_broad_phase_listener_remove_collision_pair() {
-        Diff::new(entry!(0x00d1_0860, sdk::hkpentityentitybroadphaselistener::hkp_entity_entity_broad_phase_listener_remove_collision_pair(Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d1_0860, sdk::hkpentityentitybroadphaselistener::hkp_entity_entity_broad_phase_listener_remove_collision_pair(Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let handle = e.mem.alloc(0x40);
@@ -9906,7 +9904,7 @@ args![this, 0x8888u32].to_vec()
 
     #[test]
     fn hk_vtable_class_registry_get_class_from_virtual_instance() {
-        Diff::new(entry!(0x00d4_7c40, sdk::hkbuiltintyperegistry::hk_vtable_class_registry_get_class_from_virtual_instance(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_7c40, sdk::hkbuiltintyperegistry::hk_vtable_class_registry_get_class_from_virtual_instance(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -11860,7 +11858,7 @@ mod support_94_steps_the_generator_four_times {
 mod support_94_inserts_overwrites_and_probes {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const EMPTY_KEY: u32 = 0xffff_ffff;
     const HASH_MULTIPLIER: u32 = 0x9e37_79b1;
     fn home(key: u32) -> u32 {
@@ -11884,7 +11882,6 @@ mod support_94_inserts_overwrites_and_probes {
                 Ptr, u32, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -21009,7 +21006,7 @@ args![this].to_vec()
 mod hkpackfiledata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const EASY_FREE: u32 = 0x00c8_56c0;
     const MEMORY_ROUTER: u32 = 0x00c8_5750;
     const STRING_DUPLICATE: u32 = 0x00cb_1410;
@@ -21138,7 +21135,7 @@ mod hkpackfiledata {
 
     #[test]
     fn hkp_packfile_data_get_contents_type_name() {
-        Diff::new(entry!(0x00e0_5140, sdk::hkpackfiledata::hkp_packfile_data_get_contents_type_name(Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e0_5140, sdk::hkpackfiledata::hkp_packfile_data_get_contents_type_name(Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
