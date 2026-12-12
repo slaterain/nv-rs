@@ -157,7 +157,9 @@ pub fn fn_00cf4fb0(e: &mut Engine, this: Ptr<HkpListShape>, aabb: Ptr) {
 /// `hkpListShape::recalcAabbExtents` (Xbox PDB): recomputes the center and half extents
 /// (`00cf4fb0`) into a scratch aabb that is thrown away.
 pub fn hkp_list_shape_recalc_aabb_extents(e: &mut Engine, this: Ptr<HkpListShape>) {
-    e.with_stack(0x20, |e, scratch| fn_00cf4fb0(e, this, scratch));
+    e.with_stack(0x20, |e, scratch| {
+        e.call(0x00cf_4fb0, &args![this, scratch]);
+    });
 }
 
 // Translated from 00cf5590 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -177,7 +179,7 @@ pub fn hkp_list_shape_get_aabb_impl(
     let extents = lanes(e, this.addr() + 0x30);
     let threshold = lanes(e, EXTENT_THRESHOLD);
     if (0..4).all(|i| extents[i] <= threshold[i]) {
-        hkp_list_shape_recalc_aabb_extents(e, this);
+        e.call(0x00cf_5420, &args![this]);
     }
     let start = e.mem.u32(START_MINIMUM);
     for lane in 0..4 {

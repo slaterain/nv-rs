@@ -536,7 +536,7 @@ pub fn hkp_simple_constraint_contact_mgr_get_all_contact_point_ids(
     this: Ptr,
     out: Ptr,
 ) {
-    hkp_dynamics_cp_id_mgr_get_all_used_ids(e, Ptr::new(this.addr() + 0x20), out);
+    e.call(0x00cf_d9f0, &args![Ptr::<()>::new(this.addr() + 0x20), out]);
 }
 
 // Translated from 00cfd670 (decompiled, FalloutNV.exe 1.4.0.525)

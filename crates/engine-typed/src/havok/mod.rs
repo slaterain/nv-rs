@@ -89,6 +89,7 @@ pub mod callbacks;
 pub mod casts;
 pub mod collection_ops;
 pub mod computation_ops;
+pub mod contact_event_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
 pub mod dispatch_ops;
@@ -160,6 +161,7 @@ pub mod spatial_ops;
 pub mod state_ops;
 pub mod streaming_ops;
 pub mod sweep_ops;
+pub mod thread_cache_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
 pub mod type_info_103;
@@ -173,6 +175,7 @@ pub mod type_info_110;
 pub mod type_info_111;
 pub mod type_info_112;
 pub mod utility_ops;
+pub mod variant_ops;
 pub mod vector_ops;
 pub mod viewer_ops;
 pub mod world;
@@ -6500,6 +6503,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00db_1990, box_axes_ops::hkpboxboxcollisiondetection::add_additional_edge_helper(Ptr, Ptr, Ptr, f32)),
         entry!(0x00db_1ed0, box_axes_ops::hkpboxboxcollisiondetection::find_closest_point(Ptr, Ptr, Ptr, Ptr) -> u32),
         entry!(0x00db_2750, box_axes_ops::hkpboxboxcollisiondetection::calculate_closest_point(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00cc_0d30, variant_ops::hkphavoksnapshot::save_physics_data_snapshot(Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00cf_5420, variant_ops::hkplistshape::hkp_list_shape_recalc_aabb_extents(Ptr<variant_ops::layouts::HkpListShape>)),
+        entry!(0x00d3_2b40, variant_ops::hkpconvexlistagent3::warp_active_agent_time(u32, Ptr, u32, u32, u32) -> u32),
+        entry!(0x00d3_3b70, variant_ops::hkpconvexlistagent::hkp_convex_list_agent_get_closest_points(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_7860, variant_ops::hkpmultirayconvexagent::reverse_penetration_bodies(Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_7b90, variant_ops::hkpmultirayconvexagent::hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_get_closest_points(u32, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_7bd0, variant_ops::hkpmultirayconvexagent::hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_get_penetrations(u32, Ptr, Ptr, u32, u32)),
+        entry!(0x00db_c000, variant_ops::hkdataobjectnative::hk_data_array_native_as_object(Ptr<variant_ops::layouts::HkDataArrayNative>, u32) -> u32),
+        entry!(0x00db_c150, variant_ops::hkdataobjectnative::hk_data_object_native_as_array(Ptr<variant_ops::layouts::HkDataObjectNative>, u32) -> Ptr<variant_ops::layouts::HkDataArrayNative>),
+        entry!(0x00db_c4d0, variant_ops::hkdataobjectnative::hk_data_object_native_as_object(Ptr<variant_ops::layouts::HkDataObjectNative>, u32) -> u32),
+        entry!(0x00d2_c450, thread_cache_ops::hkthreadmemory::hk_thread_memory_on_row_full(Ptr, i32, u32)),
+        entry!(0x00d2_c5a0, thread_cache_ops::hkthreadmemory::hk_thread_memory_block_alloc(Ptr, i32) -> u32),
+        entry!(0x00d2_c600, thread_cache_ops::hkthreadmemory::hk_thread_memory_block_free(Ptr, u32, i32)),
+        entry!(0x00d2_c7a0, thread_cache_ops::hkthreadmemory::hk_thread_memory_release_cached_memory(Ptr)),
+        entry!(0x00cf_ce30, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_confirm_toi(Ptr, Ptr, f32, u32)),
+        entry!(0x00cf_cf80, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_add_contact_point_impl(Ptr, u32, u32, Ptr, Ptr, u32, Ptr) -> u16),
+        entry!(0x00cf_d320, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_remove_contact_point_impl(Ptr, u16, Ptr)),
+        entry!(0x00cf_d470, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_process_contact_impl(Ptr, Ptr, Ptr, u32, Ptr)),
+        entry!(0x00cf_d9f0, contact_event_ops::hkpsimpleconstraintcontactmgr::hkp_dynamics_cp_id_mgr_get_all_used_ids(Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

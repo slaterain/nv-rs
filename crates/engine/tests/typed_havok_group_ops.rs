@@ -4656,7 +4656,7 @@ args![this, collector, 0u32].to_vec()
 
     #[test]
     fn hkp_simple_constraint_contact_mgr_get_all_contact_point_ids() {
-        Diff::new(entry!(0x00cf_d660, group_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_get_all_contact_point_ids(Ptr, Ptr))).translation_calls_plainly(&[0x00cf_d9f0]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cf_d660, group_ops::hkpsimpleconstraintcontactmgr::hkp_simple_constraint_contact_mgr_get_all_contact_point_ids(Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log = new_log();
