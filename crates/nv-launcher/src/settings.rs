@@ -184,7 +184,7 @@ impl List {
 /// notes are for readers of Fallout.ini): the key, the name ([`LABEL_MAX`] with any
 /// [`EXPERIMENTAL`] mark), the text ([`ABOUT_MAX`]). No key names, values or engine words; a
 /// row with none here gets [`plain_of`] its note.
-const PLAIN: [(&str, &str, &str); 48] = [
+const PLAIN: [(&str, &str, &str); 49] = [
     ("bAmbientOcclusion", "Ambient occlusion", "A soft shade in corners, creases and where things meet the ground. Costs a little speed."),
     ("fAmbientOcclusionStrength", "Ambient occlusion strength", "How strong the ambient occlusion's shade is, from 0.1 (faint) to 1.0 (all of it)."),
     ("bSunShadows", "Sun shadows", "Objects cast shadows on the ground and on each other from the sun, and faintly from the moon at night, out to about 140 m. Costs about 1 ms a frame."),
@@ -212,6 +212,7 @@ const PLAIN: [(&str, &str, &str); 48] = [
     ("bGridShiftWait", "Very fast movement freeze fix", "Moving very fast across areas no longer freezes the game when an area finishes loading just as you cross into the next."),
     ("bTextureReadFirst", "Textures read ahead of drawing", "Texture files are read and unpacked first, so drawing does not wait for them."),
     ("bCellEntryWait", "No pause entering new areas", "Entering a new outdoor area no longer pauses for the areas loaded ahead; they load in the background afterwards."),
+    ("bScriptsAfterAITasks", "Script and physics freeze fix", "Scripts on objects and quests that move or turn objects no longer freeze or stop the game by running at the same moment as the physics."),
     ("bCellOffsets", "Faster area loads with mods", "Areas from mods (and from YUP or TTW) are found through a table made as the game loads, not by searching the file each time."),
     ("bFacialHairByRaceFolder", "Facial hair kept to its race", "Facial hair a race mod brings for its own heads is offered only to that race in the character menu."),
     ("bStripLodWater", "No hidden water under the Strip", "The distant water under the Strip's ground, which is never seen, is no longer made."),
