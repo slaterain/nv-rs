@@ -163,7 +163,10 @@ pub fn hk_cached_hash_map_insert(e: &mut Engine, this: Ptr<HkCachedHashMap>, key
     let count = e.get(this, HkCachedHashMap::m_numElems);
     let mask = e.get(this, HkCachedHashMap::m_hashMod);
     if count.wrapping_add(count) > mask {
-        fn_00d87860(e, this, mask.wrapping_mul(2).wrapping_add(2));
+        e.call(
+            0x00d8_7860,
+            &args![this, mask.wrapping_mul(2).wrapping_add(2)],
+        );
     }
     let mut slot = hash_mod(e, this) & hash;
     if e.mem.u32(word_address(e, this, slot)) != EMPTY {
@@ -444,7 +447,7 @@ pub fn fn_00d87860(e: &mut Engine, this: Ptr<HkCachedHashMap>, slots: i32) {
                             .wrapping_mul(4),
                     ),
                 );
-                hk_cached_hash_map_insert(e, this, Ptr::new(key), value);
+                e.call(0x00d8_74d0, &args![this, key, value]);
             }
         }
     }

@@ -82,6 +82,8 @@ pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod box_axes_ops;
+pub mod box_query_ops;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
@@ -136,6 +138,7 @@ pub mod member_access;
 pub mod mopp;
 pub mod motion;
 pub mod movement_ops;
+pub mod native_data_ops;
 pub mod numeric_ops;
 pub mod object_ops;
 pub mod objects;
@@ -6480,6 +6483,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00de_15c0, collection_ops::hkdisplayaabb::hk_display_aabb_build_geometry(Ptr)),
         entry!(0x00de_2190, collection_ops::hkdisplaybox::hk_display_box_build_geometry(Ptr)),
         entry!(0x00e4_5460, collection_ops::hkpmountedballgun::hk_queue_hkp_rigid_body_p_set_capacity(Ptr, i32)),
+        entry!(0x00d8_74d0, native_data_ops::hkstringmap::hk_cached_hash_map_insert(Ptr<native_data_ops::layouts::HkCachedHashMap>, Ptr, u32)),
+        entry!(0x00d8_7580, native_data_ops::hkstringmap::find_existing_string(Ptr<native_data_ops::layouts::HkCachedHashMap>, Ptr) -> i32),
+        entry!(0x00d8_76a0, native_data_ops::hkstringmap::erase_and_relocate(Ptr<native_data_ops::layouts::HkCachedHashMap>, u32)),
+        entry!(0x00d8_7860, native_data_ops::hkstringmap::expand_string_table(Ptr<native_data_ops::layouts::HkCachedHashMap>, i32)),
+        entry!(0x00db_bcf0, native_data_ops::hkdataobjectnative::hk_data_array_native_as_int(Ptr<native_data_ops::layouts::HkDataArrayNative>, u32) -> u32),
+        entry!(0x00db_c310, native_data_ops::hkdataobjectnative::hk_data_object_native_as_string(Ptr<native_data_ops::layouts::HkDataObjectNative>, u32) -> u32),
+        entry!(0x00db_c370, native_data_ops::hkdataobjectnative::hk_data_object_native_as_int(Ptr<native_data_ops::layouts::HkDataObjectNative>, u32) -> u64),
+        entry!(0x00db_c5c0, native_data_ops::hkdataobjectnative::hk_data_object_native_as_real(Ptr<native_data_ops::layouts::HkDataObjectNative>, u32) -> f32),
+        entry!(0x00e0_d100, native_data_ops::hkmonitorstreamanalyzer::create_new_node(u32, u32, u32, u8) -> u32),
+        entry!(0x00db_0b00, box_query_ops::hkpboxboxcollisiondetection::check_completeness(Ptr, u32, u32)),
+        entry!(0x00df_b610, box_query_ops::hkawaveletcompressedanimationclass::hka_animation_sample_partial_tracks(Ptr, u32, u32, u32, u32, u32, u32)),
+        entry!(0x00df_b670, box_query_ops::hkawaveletcompressedanimationclass::hka_animation_get_data_chunks(Ptr, u32, u32, u32, u32)),
+        entry!(0x00db_0ec0, box_axes_ops::hkpboxboxcollisiondetection::check_intersection(Ptr, Ptr) -> u32),
+        entry!(0x00db_15a0, box_axes_ops::hkpboxboxcollisiondetection::is_valid_edge_edge(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00db_1990, box_axes_ops::hkpboxboxcollisiondetection::add_additional_edge_helper(Ptr, Ptr, Ptr, f32)),
+        entry!(0x00db_1ed0, box_axes_ops::hkpboxboxcollisiondetection::find_closest_point(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00db_2750, box_axes_ops::hkpboxboxcollisiondetection::calculate_closest_point(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

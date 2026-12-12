@@ -9681,7 +9681,6 @@ args![].to_vec()
             0x00d4_78e0,
             sdk::hkbuiltintyperegistry::hk_type_info_registry_register_type_info(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
