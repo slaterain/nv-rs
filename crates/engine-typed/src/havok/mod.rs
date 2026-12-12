@@ -94,6 +94,7 @@ pub mod contact_ops;
 pub mod conversion_ops;
 pub mod covariance_ops;
 pub mod dictionary_ops;
+pub mod dispatch_memory_ops;
 pub mod dispatch_ops;
 pub mod extent_ops;
 pub mod fields;
@@ -131,7 +132,9 @@ pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
 pub mod hkpworld_l;
+pub mod job_queue_ops;
 pub mod keyframe;
+pub mod keyframe_limits_ops;
 pub mod lifetime;
 pub mod link_ops;
 pub mod listener_ops;
@@ -148,6 +151,7 @@ pub mod numeric_ops;
 pub mod object_ops;
 pub mod objects;
 pub mod patching_ops;
+pub mod proxy_motion_ops;
 pub mod query_ops;
 pub mod record_ops;
 pub mod records;
@@ -6551,6 +6555,27 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d5_b2a0, extent_ops::hkgeometryutility::volume_gradient(u32, u32, u32, u32, f32, u32)),
         entry!(0x00d5_bce0, extent_ops::hkgeometryutility::four_point_circumsphere(u32, u32, u32, u32, u32, f32)),
         entry!(0x00d5_c1a0, covariance_ops::hkgeometryutility::get_mean_and_covariance(u32, i32, u32, u32, u32, u8)),
+        entry!(0x00d0_1e50, job_queue_ops::support_92_dispatch_integration_job::dispatch_integration_job(u32, Ptr) -> u32),
+        entry!(0x00d5_21b0, job_queue_ops::support_94_append_constraint_command::append_constraint_command(Ptr, u8, f32, f32) -> u32),
+        entry!(0x00dd_a850, job_queue_ops::support_99_classify_shape_list::classify_shape_list(u32) -> i32),
+        entry!(0x00e3_1b20, job_queue_ops::hkasplinecompressedanimationctor::write_compressed_vector_samples(Ptr, u8, u32, u32, u32, u32, i32, u32)),
+        entry!(0x00ca_e900, proxy_motion_ops::hkpcharacterproxy::hkp_character_proxy_check_support_with_collector(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr, Ptr)),
+        entry!(0x00ca_efd0, proxy_motion_ops::hkpcharacterproxy::check_proxy_support(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr)),
+        entry!(0x00ca_fad0, proxy_motion_ops::hkpcharacterproxy::integrate_with_local_collectors(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr)),
+        entry!(0x00ca_fbd0, proxy_motion_ops::hkpcharacterproxy::hkp_character_proxy_integrate_with_collectors(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00ca_fbf0, proxy_motion_ops::hkpcharacterproxy::integrate_motion_state(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr, Ptr, i32)),
+        entry!(0x00d0_2160, dispatch_memory_ops::hkpmultithreadedsimulation::compare_handle_pairs(u32, u32) -> bool),
+        entry!(0x00d2_caf0, dispatch_memory_ops::hkmemutil::copy_words_backward(u32, u32, u32)),
+        entry!(0x00d2_cb20, dispatch_memory_ops::hkmemutil::copy_halfwords_backward(u32, u32, u32)),
+        entry!(0x00d4_6c30, dispatch_memory_ops::hkarraystreamwriter::destructor(Ptr)),
+        entry!(0x00d9_2380, dispatch_memory_ops::support_96_dispatch_agent_input::dispatch_agent_input(Ptr, u32, Ptr, u32, u32) -> u32),
+        entry!(0x00dd_c9c0, dispatch_memory_ops::support_99_forward_process_coordinates::forward_process_coordinates(Ptr, u32, u32, u32, f32, f32, f32, u32) -> u32),
+        entry!(0x00df_7a90, dispatch_memory_ops::support_102_finish_last_job::finish_last_job(u32, u32, Ptr) -> u32),
+        entry!(0x00ca_de20, proxy_motion_ops::hkpcharacterproxy::hkp_character_proxy_integrate_implementation(Ptr<proxy_motion_ops::layouts::HkpCharacterProxy>, Ptr, Ptr, Ptr, Ptr, Ptr, i32)),
+        entry!(0x00d6_b330, keyframe_limits_ops::hkakeyframehierarchyutility::limit_vector_length(Ptr, f32)),
+        entry!(0x00d6_b3c0, keyframe_limits_ops::hkakeyframehierarchyutility::calculate_limit_ratio(Ptr, f32, f32) -> f32),
+        entry!(0x00d6_b510, keyframe_limits_ops::hkakeyframehierarchyutility::build_bone_transforms(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d6_bec0, keyframe_limits_ops::hkakeyframehierarchyutility::calculate_rotation_difference(Ptr, Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

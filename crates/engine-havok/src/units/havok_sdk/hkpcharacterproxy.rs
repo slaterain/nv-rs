@@ -1876,15 +1876,17 @@ pub fn fn_00cafad0(e: &mut Engine, this: Ptr<HkpCharacterProxy>, step: Ptr, velo
         let f = frame.addr();
         construct_collector(e, f + 0x3b0, f + 0x3d0);
         construct_collector(e, f + 0x10, f + 0x30);
-        hkp_character_proxy_integrate_implementation(
-            e,
-            this,
-            step,
-            velocity,
-            Ptr::new(f + 0x3b0),
-            Ptr::new(f + 0x10),
-            Ptr::new(0),
-            0,
+        e.call(
+            0x00ca_de20,
+            &args![
+                this,
+                step,
+                velocity,
+                Ptr::<()>::new(f + 0x3b0),
+                Ptr::<()>::new(f + 0x10),
+                0,
+                0,
+            ],
         );
         destruct_collector(e, f + 0x10, true);
         destruct_collector(e, f + 0x3b0, false);
@@ -1902,15 +1904,9 @@ pub fn hkp_character_proxy_integrate_with_collectors(
     cast_collector: Ptr,
     start_collector: Ptr,
 ) {
-    hkp_character_proxy_integrate_implementation(
-        e,
-        this,
-        step,
-        velocity,
-        cast_collector,
-        start_collector,
-        Ptr::new(0),
-        0,
+    e.call(
+        0x00ca_de20,
+        &args![this, step, velocity, cast_collector, start_collector, 0, 0,],
     );
 }
 
@@ -1929,15 +1925,17 @@ pub fn fn_00cafbf0(
         let f = frame.addr();
         construct_collector(e, f + 0x3b0, f + 0x3d0);
         construct_collector(e, f + 0x10, f + 0x30);
-        hkp_character_proxy_integrate_implementation(
-            e,
-            this,
-            step,
-            velocity,
-            Ptr::new(f + 0x3b0),
-            Ptr::new(f + 0x10),
-            out,
-            limit,
+        e.call(
+            0x00ca_de20,
+            &args![
+                this,
+                step,
+                velocity,
+                Ptr::<()>::new(f + 0x3b0),
+                Ptr::<()>::new(f + 0x10),
+                out,
+                limit,
+            ],
         );
         destruct_collector(e, f + 0x10, true);
         destruct_collector(e, f + 0x3b0, false);
