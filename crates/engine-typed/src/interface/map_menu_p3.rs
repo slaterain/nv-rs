@@ -20,9 +20,10 @@
 //! getters and setters, a value's actions cleared, a node's child and controller, an array's
 //! construction and a cast are the dispatch family's; the pathing locations' constructor and
 //! assignment, the points' length, sum and root, the teleport paths' arrays and the array's shrink
-//! test the pathing family's; the larger float the drawing family's; a text's length and a form by
-//! id the forms family's; the TES object's world space the multibound family's; the player's map
-//! marker the HUD family's; a reference's seen data and a colour's constructor the extra data
+//! test the pathing family's; the larger float the drawing family's; a text's length, a form by id
+//! and the player's teammate list (`005eb7e0`) the forms family's; the TES object's world space the
+//! multibound family's; the player's map marker the HUD family's; a reference's seen data and a
+//! colour's constructor the extra data
 //! family's; a node's update the scene family's; `_ftol2` and `_stricmp` the C runtime's; the
 //! `Interface::` functions, the list boxes' and this file's own are this family's (all through
 //! `typed_call!`). Done in place ([`IN_PLACE`] and the other files' lists): the interface manager,

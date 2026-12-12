@@ -113,14 +113,16 @@
 //!   hacking lock level, mini-game value and minimum skill, `Activate`, `HandleOpenFinish`, and a
 //!   reference's terminal state and lock level, with the script referenced object's constructor
 //!   and the thread word `InitItem` sets.
-//! - [`perk`]: every function of `BGSPerk`'s unit (`005e9530` to `005ebac0`): the perk entries'
-//!   maker, constructors, destructors, `Copy`, `Compare`, `Duplicate`, save, `Load`, `InitItem`,
-//!   `ApplyPerkEntry` and `RemovePerkEntry`, the entry point entry's `CheckConditionFilters` and
-//!   `ClearData` and its conditions' deleting destructor; the perk's constructor, destructors,
-//!   defaults, `InitItem`, `Load`, save, copy and compare, its entry list (add, the two orders,
-//!   the entry of a rank), the entries applied and removed by rank, the player's sex test,
-//!   `IsPerkAttainable` and `BuildDescriptionString`, with the condition item's function index
-//!   and the player's teammate list.
+//! - [`perk`]: every function of `BGSPerk`'s unit (`005e9530` to `005ebac0`) but `005e9560`/
+//!   `005e9590`, `BGSPerkEntry`'s scalar deleting destructor and destructor (translated in
+//!   `run_005e9560.rs`), and `005e9830`, the quest entry's scalar deleting destructor (translated
+//!   in `spellitem.rs`): the perk entries' maker, constructors, destructors, `Copy`, `Compare`,
+//!   `Duplicate`, save, `Load`, `InitItem`, `ApplyPerkEntry` and `RemovePerkEntry`, the entry
+//!   point entry's `CheckConditionFilters` and `ClearData` and its conditions' deleting
+//!   destructor; the perk's constructor, destructors, defaults, `InitItem`, `Load`, save, copy and
+//!   compare, its entry list (add, the two orders, the entry of a rank), the entries applied and
+//!   removed by rank, the player's sex test, `IsPerkAttainable` and `BuildDescriptionString`, with
+//!   the condition item's function index and the player's teammate list.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes

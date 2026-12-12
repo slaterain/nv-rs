@@ -10724,6 +10724,7 @@ fn map_menu_toggle_notes_challenge_mode_diff() {
         interface::map_menu_p2::map_menu_toggle_notes_challenge_mode(Ptr, u8)
     ))
     .in_map_menu(&[Arg::MapMenu, Arg::Byte], &[0, 6, 3], 4000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11706,6 +11707,7 @@ fn map_menu_do_wheel_move_diff() {
         &[8, 9, 0, 1, 3],
         2000,
     )
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11722,6 +11724,7 @@ fn map_menu_zoom_map_diff() {
     ))
     .in_map_world(&[Arg::MapMenu, Arg::Byte, Arg::F32], &[8, 9, 1, 2, 7], 2000)
     .max_cases(128)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11745,6 +11748,7 @@ fn map_menu_update_local_map_diff() {
         interface::map_menu_p3::map_menu_update_local_map(Ptr)
     ))
     .in_map_world(&[Arg::MapMenu], &[8, 0, 7, 10], 3000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

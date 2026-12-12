@@ -1875,25 +1875,41 @@ fn teammates(e: &mut Engine, count: u32) {
 
 #[test]
 fn apply_ranks() {
-    // The ranks (low bytes), the flag, the player's count, the teammates.
+    // The first rank (1 matches the rank-0 entry, 0x103's low byte the rank-2 entries), the second
+    // (with first rank 1, 2 matches the rank-1 entry; 0x103's low byte the rank-2 entries), the
+    // flag, the player's count, the teammates, and JIP's G12 seam at `0x5EB79B`: 0 not installed,
+    // 1 installed and answering, 2 installed and not answering.
     Diff::new(entry!(
         0x005e_b6a0,
         perk::apply_ranks(u32, u32, u32, u32, u32)
     ))
     .unit()
     .inputs(&[
-        Input::Of(&[1, 0x102, 3]),
-        Input::Of(&[2, 1]),
+        Input::Of(&[1, 0x103, 5]),
+        Input::Of(&[2, 3, 0x103]),
         Input::Of(&[0, 1, 0x100]),
         Input::Of(&[1, 0, 0xffff_ffff]),
         Input::Of(&[2, 0]),
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
         world(e);
         set_answer(e, A_PLAYER_COUNT, case.word(3));
+        if case.word(5) != 0 {
+            e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+        }
+        match case.word(5) {
+            1 => e.on_site_for_test(0x005e_b79b, |_, _| Some(0)),
+            2 => e.on_site_for_test(0x005e_b79b, |_, _| None),
+            _ => {}
+        }
         let mut d = Draw(10);
-        let p = perk_with(e, &mut d, 4, 0);
-        e.mem.set_u32(e.mem.u32(PLAYER) + 0x600, 0);
+        let p = perk_form(e, &mut d);
+        // (kind, rank): ranks + 1 of 1, 2, 3 and 3; the player's kind (2) first and third.
+        for (kind, rank) in [(2, 0), (1, 1), (2, 2), (0, 2)] {
+            let n = entry(e, kind, rank, 0);
+            append(e, p + PERK_ENTRIES, n);
+        }
         teammates(e, case.word(4));
         let actor = form(e, ACTOR, 0x0600_0100, false);
         vec![p, actor, case.word(0), case.word(1), case.word(2)]

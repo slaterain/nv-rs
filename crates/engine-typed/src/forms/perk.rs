@@ -1,11 +1,14 @@
-//! `BGSPerk`'s unit (`005e9530` to `005ebac0`): the perk entries' classes (`BGSPerkEntry` and the
-//! quest, ability and entry point entries: their maker, constructors, destructors, `Copy`,
-//! `Compare`, `Duplicate`, save, `Load`, `InitItem`, `ApplyPerkEntry` and `RemovePerkEntry`, the
-//! entry point entry's `CheckConditionFilters`, `ClearData` and its conditions' deleting
-//! destructor), and the perk itself: its constructor, destructors and defaults, `InitItem`,
-//! `Load`, save, copy and compare, the entry list (add, the two orders, the entry of a rank), the
-//! entries applied and removed by rank, `IsPerkAttainable` and `BuildDescriptionString`, with the
-//! condition item's function index and the player's teammate list it reads.
+//! `BGSPerk`'s unit (`005e9530` to `005ebac0`) but `005e9560`/`005e9590`, `BGSPerkEntry`'s scalar
+//! deleting destructor and destructor (translated in `run_005e9560.rs`), and `005e9830`, the quest
+//! entry's scalar deleting destructor (translated in `spellitem.rs`): the perk entries' classes
+//! (`BGSPerkEntry` and the quest, ability and entry point entries: their maker, constructors,
+//! destructors, `Copy`, `Compare`, `Duplicate`, save, `Load`, `InitItem`, `ApplyPerkEntry` and
+//! `RemovePerkEntry`, the entry point entry's `CheckConditionFilters`, `ClearData` and its
+//! conditions' deleting destructor), and the perk itself: its constructor, destructors and
+//! defaults, `InitItem`, `Load`, save, copy and compare, the entry list (add, the two orders, the
+//! entry of a rank), the entries applied and removed by rank, `IsPerkAttainable` and
+//! `BuildDescriptionString`, with the condition item's function index and the player's teammate
+//! list it reads.
 //!
 //! **Native.** The exe's order of reads, stores and calls stays, and so do its stack buffers.
 //! Natives are called with `typed_call!`, the folded bodies the unit borrows from other classes
@@ -1891,8 +1894,9 @@ fn setting(e: &mut Engine, setting: u32) -> u32 {
 ///   `" %s "` with the "or" label when the item's or flag is set and an item follows, `", "` when an
 ///   item follows; a location test (0x1c1) gives the location's name with `" %d"` of its second
 ///   parameter when that is above 0, and nothing new in the work buffer without a location (its
-///   last contents are appended again); any other item lists nothing; the first item listed after
-///   a long heading is preceded by `", "`;
+///   last contents are appended again); any other item lists nothing but counts as listed (no
+///   `"--"`), with the `", "` after a long heading at index 0; the first item listed after a long
+///   heading is preceded by `", "`;
 /// - `"--"` when nothing was listed, `"\n\n"`, `"%s: %d\n\n"` with the level's label and the level,
 ///   then the description's text (its slot +0x10 with 0 and `DESC`).
 pub fn build_description(e: &mut Engine, this: u32, buffer: u32, size: u32) {
