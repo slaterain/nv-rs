@@ -2013,7 +2013,7 @@ mod hkpcollisioncallbackutil {
             records,
         };
 args![VCALL_THIS, s.constraint].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00cf_ffb0]).run().assert_same();
     }
 
     #[test]
@@ -2064,7 +2064,7 @@ args![VCALL_THIS, s.constraint].to_vec()
             records,
         };
 args![VCALL_THIS, s.constraint].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_0060]).run().assert_same();
     }
 }
 

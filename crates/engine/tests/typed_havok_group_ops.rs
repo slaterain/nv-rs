@@ -4455,7 +4455,7 @@ args![this, 1u32, 1.5f32, 3u32, 4u32, 5u32, 6u32].to_vec()
             log_event(e, address, WORDS, &log);
         }
 args![this, 0xaau32, 0xbbu32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_01c0]).run().assert_same();
     }
 
     #[test]
@@ -4479,7 +4479,7 @@ args![this, 0xaau32, 0xbbu32].to_vec()
             log_event(e, address, WORDS, &log);
         }
 args![0x1234u32, toi, 0xccu32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00cf_ff00]).run().assert_same();
     }
 
     #[test]
@@ -4530,7 +4530,7 @@ args![this,
                     0x77u32,
                     float_pointer,
                     0x99u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_0110]).run().assert_same();
     }
 
     #[test]

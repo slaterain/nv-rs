@@ -2104,6 +2104,162 @@ mod hkpentitycallbackutil {
         );
         listeners
     }
+
+    fn callback_args(e: &mut Engine, slot: u32, collision: bool) -> Vec<u32> {
+        e.map(0x0126_8000, 0x1000);
+        let entity = e.mem.alloc(0x220);
+        let array = if collision {
+            entity + 0x200
+        } else {
+            let ext = e.mem.alloc(16);
+            e.mem.set_u32(entity + 0x214, ext);
+            ext + 8
+        };
+        let data = e.mem.alloc(12);
+        e.mem.set_u32(array, data);
+        e.mem.set_u16(array + 4, 3);
+        e.mem.set_u16(array + 6, 3);
+        e.mem.set_u32(data + 4, 0);
+        for off in [0, 8] {
+            let listener = e.mem.alloc(4);
+            let table = e.mem.alloc(32);
+            e.mem.set_u32(data + off, listener);
+            e.mem.set_u32(listener, table);
+            e.mem.set_u32(table + slot, 0x7100_1200 + off);
+            e.register(0x7100_1200 + off, |_, _| Ret::default());
+        }
+        // Leave no room for host clock records.
+        let stream = e.mem.alloc(16);
+        e.mem.set_u32(stream + 4, stream);
+        e.mem.set_u32(stream + 12, stream);
+        e.set_global(MONITOR_SLOT, 5u32);
+        e.register_double(TLS_GET_VALUE, move |_, _| Ret {
+            eax: stream,
+            ..Ret::default()
+        });
+        if collision {
+            vec![entity, e.mem.alloc(32)]
+        } else {
+            vec![entity]
+        }
+    }
+    #[test]
+    fn entity_shape_set() {
+        Diff::new(entry!(
+            0x00cf_fcf0,
+            scene_ops::hkpentitycallbackutil::entity_shape_set(Ptr<HkpEntityCallbacks>)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0xc, false))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn entity_set_motion_type() {
+        Diff::new(entry!(
+            0x00cf_fda0,
+            scene_ops::hkpentitycallbackutil::entity_set_motion_type(Ptr<HkpEntityCallbacks>)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x10, false))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn entity_deleted() {
+        Diff::new(entry!(
+            0x00cf_fe50,
+            scene_ops::hkpentitycallbackutil::entity_deleted(Ptr<HkpEntityCallbacks>)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x14, false))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_point_callback_internal() {
+        Diff::new(entry!(
+            0x00cf_ff00,
+            scene_ops::hkpentitycallbackutil::contact_point_callback_internal(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x0, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_constraint_added_callback() {
+        Diff::new(entry!(
+            0x00cf_ffb0,
+            scene_ops::hkpentitycallbackutil::contact_constraint_added_callback(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x4, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_constraint_removed_callback() {
+        Diff::new(entry!(
+            0x00d0_0060,
+            scene_ops::hkpentitycallbackutil::contact_constraint_removed_callback(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x8, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_point_added_internal() {
+        Diff::new(entry!(
+            0x00d0_0110,
+            scene_ops::hkpentitycallbackutil::contact_point_added_internal(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x10, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_point_removed_internal() {
+        Diff::new(entry!(
+            0x00d0_01c0,
+            scene_ops::hkpentitycallbackutil::contact_point_removed_internal(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x14, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn contact_process_internal() {
+        Diff::new(entry!(
+            0x00d0_0270,
+            scene_ops::hkpentitycallbackutil::contact_process_internal(
+                Ptr<HkpEntityCallbacks>,
+                u32,
+            )
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| callback_args(e, 0x18, true))
+        .run()
+        .assert_same();
+    }
     #[test]
     fn cleanup_null_pointers() {
         Diff::new(entry!(

@@ -19112,6 +19112,56 @@ mod hkpsphereboxagent {
         e.mem.set_u32(out + 4, 0xabcd);
         (out, buffer)
     }
+    fn closest_args(e: &mut Engine, method: bool) -> Vec<u32> {
+        e.map(0x0100_0000, 0x0030_0000);
+        e.map(0x00fd_f000, 0x1000);
+
+        for lane in 0..4 {
+            e.mem.set_u32(ABS_MASK + 4 * lane, 0x7fff_ffff);
+            e.mem.set_u32(SIGN_MASK + 4 * lane, 0x8000_0000);
+            e.mem.set_u32(NEGATE_XYZ_MASK + 4 * lane, 0x8000_0000);
+        }
+        e.mem.set_u32(NEGATE_XYZ_MASK + 12, 0);
+        e.mem.set_f32(THREE_F32, 3.0);
+        e.mem.set_f32(HALF_F32, 0.5);
+        e.put_vtable(AGENT_VTABLE, &[DESTRUCTOR_DOUBLE]);
+        e.put_vtable(OWNER_VTABLE, &[0, 0, 0, CREATE_DOUBLE, 0, REMOVE_DOUBLE]);
+        e.put_vtable(COLLECTOR_VTABLE, &[0, COLLECTOR_DOUBLE]);
+
+        noop(e, COLLECTOR_DOUBLE);
+        let _stream = profile(e);
+        let collector = collector_object(e);
+
+        let (sphere, cuboid) = scene(e, [3.0, 0.0, 0.0]);
+        let close = input(e, 2.0);
+        let mut words = vec![sphere, cuboid, close, collector];
+        if method {
+            words.insert(0, 0x7777_0000);
+        }
+        words
+    }
+    #[test]
+    fn sphere_box_closest() {
+        Diff::new(entry!(
+            0x00d3_c910,
+            dispatch_ops::hkpsphereboxagent::sphere_box_closest(u32, u32, u32, u32, u32)
+        ))
+        .goes_by_address(&[0x00c7_f690])
+        .setup(|e, _| closest_args(e, true))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn static_sphere_box_closest() {
+        Diff::new(entry!(
+            0x00d3_cc00,
+            dispatch_ops::hkpsphereboxagent::static_sphere_box_closest(u32, u32, u32, u32)
+        ))
+        .goes_by_address(&[0x00c7_f690])
+        .setup(|e, _| closest_args(e, false))
+        .run()
+        .assert_same();
+    }
     #[test]
     fn hkp_sphere_box_agent_static_get_penetrations() {
         Diff::new(entry!(
@@ -44606,5 +44656,138 @@ mod support_116_assigns_pointers_and_arrays_with_reference_counts {
             })
             .run()
             .assert_same();
+    }
+}
+
+mod sphere_contacts {
+    use engine_core::prelude::*;
+    use engine_core::typed::diff::Diff;
+    use engine_typed::havok::{dispatch_ops::hkpspheresphereagent as spheres, HAVOK};
+    fn body(e: &mut Engine, radius: f32, z: f32) -> u32 {
+        let object = e.mem.alloc(16);
+        let shape = e.mem.alloc(24);
+        let motion = e.mem.alloc(64);
+        e.mem.set_u32(object, shape);
+        e.mem.set_u32(object + 8, motion);
+        e.mem.set_f32(shape + 16, radius);
+        for (i, v) in [0.0, 0.0, z, 1.0].into_iter().enumerate() {
+            e.mem.set_f32(motion + 48 + 4 * i as u32, v);
+        }
+        object
+    }
+    fn sphere_args(e: &mut Engine, z: f32, method: bool, process: bool) -> Vec<u32> {
+        e.map(0x0126_8000, 0x1000);
+        let stream = e.mem.alloc(16);
+        e.mem.set_u32(stream + 4, stream);
+        e.mem.set_u32(stream + 12, stream);
+        e.set_global(0x0126_835c, 3u32);
+        e.register_double(0x00fd_f044, move |_, _| Ret {
+            eax: stream,
+            ..Ret::default()
+        });
+        e.register(0x00ec_6040, |_, a| Ret {
+            st0: f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32)).sqrt(),
+            ..Ret::default()
+        });
+        for (i, v) in [0.25f32, 0.5, 0.75, 7.0].into_iter().enumerate() {
+            e.set_global(0x0126_8370 + 4 * i as u32, v);
+        }
+        let a = body(e, 1.0, z);
+        let b = body(e, 2.0, 0.0);
+        let input = e.mem.alloc(32);
+        e.mem.set_f32(input + 8, 0.0);
+        let collector = e.mem.alloc(4);
+        let table = e.mem.alloc(24);
+        e.mem.set_u32(collector, table);
+        for off in [4, 12, 20] {
+            e.mem.set_u32(table + off, 0x7100_1110 + off);
+            e.register(0x7100_1110 + off, |_, _| Ret {
+                eax: 11,
+                ..Ret::default()
+            });
+        }
+        let mut args = Vec::new();
+        if method {
+            let agent = e.mem.alloc(16);
+            e.mem.set_u32(agent + 8, collector);
+            e.mem.set_u16(agent + 12, if z > 3.0 { 5 } else { 0xffff });
+            args.push(agent);
+        }
+        let target = if process {
+            let out = e.mem.alloc(0x3040);
+            let records = e.mem.alloc(0x100);
+            e.mem.set_u32(out, records);
+            e.mem.set_u32(out + 4, 0);
+            out
+        } else {
+            collector
+        };
+        args.extend([a, b, input, target]);
+        args
+    }
+    #[test]
+    fn static_penetration() {
+        for z in [0.0f32, 2.0, 4.0] {
+            Diff::new(entry!(
+                0x00d3_f6a0,
+                spheres::static_penetration(Ptr, Ptr, u32, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| sphere_args(e, z, false, false))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn penetration() {
+        for z in [0.0f32, 2.0, 4.0] {
+            Diff::new(entry!(
+                0x00d3_fcc0,
+                spheres::penetration(Ptr, Ptr, Ptr, u32, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| sphere_args(e, z, true, false))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn process_contact_pair() {
+        for z in [0.0f32, 2.0, 4.0] {
+            Diff::new(entry!(
+                0x00d3_f780,
+                spheres::process_contact_pair(Ptr, Ptr, Ptr, Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| sphere_args(e, z, true, true))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn closest_pair() {
+        for z in [0.0f32, 2.0, 4.0] {
+            Diff::new(entry!(
+                0x00d3_f980,
+                spheres::closest_pair(Ptr, Ptr, Ptr, Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| sphere_args(e, z, true, false))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn static_closest_pair() {
+        for z in [0.0f32, 2.0, 4.0] {
+            Diff::new(entry!(
+                0x00d3_fb20,
+                spheres::static_closest_pair(Ptr, Ptr, Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| sphere_args(e, z, false, false))
+            .run()
+            .assert_same();
+        }
     }
 }

@@ -2548,17 +2548,20 @@ pub fn add_object_batch(
                 )
             );
         }
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00d1_9d90,
-            &args![me + 0xac, nodes, ends[0], new_x.data, doubled],
+            merge_x(e, me + 0xac, nodes, ends[0], new_x.data, doubled)
         );
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00d1_9e40,
-            &args![me + 0xb8, nodes, ends[1], new_y.data, doubled],
+            merge_y(e, me + 0xb8, nodes, ends[1], new_y.data, doubled)
         );
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00d1_9ef0,
-            &args![me + 0xc4, nodes, ends[2], new_z.data, doubled],
+            merge_z(e, me + 0xc4, nodes, ends[2], new_z.data, doubled)
         );
         if e.get(this, Hkp3AxisSweep::marker_count) != 0 {
             let mut marker_index = 0i32;
@@ -2935,11 +2938,11 @@ pub fn remove_object_batch(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, objects: u3
         typed_call!(FAMILY,0x00d1_38a0, crate::havok::sweep_ops::hkp3axissweep::collide_1_axis_one_list(e, me, copies.data, removed_count, pairs));
         typed_call!(FAMILY,0x00d1_3620, crate::havok::spatial_ops::hkp3axissweep::collide_1_axis(e, this.cast(), copies.data, removed_count, neighbours.data, survivors as i32, 1i32, pairs));
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        e.call(0x00d1_a040, &args![me + 0xac, nodes, mapping]);
+        typed_call!(FAMILY,0x00d1_a040,compact_x(e,me + 0xac, nodes, mapping));
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        e.call(0x00d1_a0e0, &args![me + 0xb8, nodes, mapping]);
+        typed_call!(FAMILY,0x00d1_a0e0,compact_y(e,me + 0xb8, nodes, mapping));
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        e.call(0x00d1_a180, &args![me + 0xc4, nodes, mapping]);
+        typed_call!(FAMILY,0x00d1_a180,compact_z(e,me + 0xc4, nodes, mapping));
 
         // The markers' nodes lose the removed endpoints and their overlap lists are remapped.
         if e.get(this, Hkp3AxisSweep::marker_count) != 0 {
@@ -3023,4 +3026,247 @@ impl EndpointMove {
     fn max_field(&self) -> u32 {
         AXIS_NODE_FIELDS[self.axis][1]
     }
+}
+
+const NODE_FIELD_TABLE: u32 = 0x011b_37a4;
+fn low_half(word: u32) -> u16 {
+    let [lo, hi, _, _] = word.to_le_bytes();
+    u16::from_le_bytes([lo, hi])
+}
+fn merge_endpoints_from_back(
+    e: &mut Engine,
+    table: u32,
+    array: u32,
+    nodes: u32,
+    end: i32,
+    new_endpoints: u32,
+    count: i32,
+) {
+    let data = e.mem.u32(array);
+    let mut old_at = data
+        .wrapping_add((end.wrapping_sub(count) as u32).wrapping_mul(4))
+        .wrapping_sub(4);
+    let mut new_at = new_endpoints
+        .wrapping_add((count as u32).wrapping_mul(4))
+        .wrapping_sub(4);
+    let mut old_value = e.mem.u16(old_at) as u32;
+    let mut new_value = e.mem.u16(new_at) as u32;
+    let mut index = end.wrapping_sub(1);
+    let mut to = data.wrapping_add((index as u32).wrapping_mul(4));
+    loop {
+        let from = if old_value > new_value {
+            old_at
+        } else {
+            new_at
+        };
+        let endpoint = e.mem.u32(from);
+        e.mem.set_u32(to, endpoint);
+        let field = e.mem.u32(table + (e.mem.u16(from) as u32 & 1) * 4);
+        let id = e.mem.u16(from + 2) as u32;
+        e.mem.set_u16(
+            nodes.wrapping_add(id << 4).wrapping_add(field),
+            low_half(index as u32),
+        );
+        to = to.wrapping_sub(4);
+        index = index.wrapping_sub(1);
+        if old_value > new_value {
+            old_at = old_at.wrapping_sub(4);
+            old_value = e.mem.u16(old_at) as u32;
+            continue;
+        }
+        new_at = new_at.wrapping_sub(4);
+        new_value = e.mem.u16(new_at) as u32;
+        if new_at < new_endpoints {
+            break;
+        }
+    }
+}
+fn compact_endpoints(e: &mut Engine, table: u32, array: u32, nodes: u32, mapping: u32) {
+    let data = e.mem.u32(array);
+    let end = data.wrapping_add(e.mem.u32(array + 4).wrapping_mul(4));
+    let mut cursor = data;
+    let mut to = data;
+    let mut kept = 0u32;
+    while cursor < end {
+        let id = e.mem.u16(cursor + 2) as u32;
+        let table_base = e.mem.u32(mapping);
+        let mapped = e.mem.i32(table_base.wrapping_add(id.wrapping_mul(4)));
+        if mapped >= 0 {
+            let endpoint = e.mem.u32(cursor);
+            e.mem.set_u32(to, endpoint);
+            e.mem.set_u16(to + 2, low_half(mapped as u32));
+            let field = e.mem.u32(table + (e.mem.u16(cursor) as u32 & 1) * 4);
+            e.mem.set_u16(
+                (mapped as u32)
+                    .wrapping_shl(4)
+                    .wrapping_add(field)
+                    .wrapping_add(nodes),
+                low_half(kept),
+            );
+            to += 4;
+            kept += 1;
+        }
+        cursor += 4;
+    }
+    array_reserve_at_least(e, array, kept as i32, 4);
+    e.mem.set_u32(array + 4, kept);
+}
+// Typed from 00d11470
+pub fn boxes_overlap(
+    e: &mut Engine,
+    this: Ptr<Hkp3AxisSweep>,
+    first_index: u32,
+    second_index: u32,
+) -> bool {
+    let nodes = e.get(this, Hkp3AxisSweep::nodes);
+    let second = nodes + e.mem.u32(second_index) * 16;
+    let first = nodes + e.mem.u32(first_index) * 16;
+    let word = |e: &Engine, node: u32, off: u32| e.mem.u16(node + off);
+    let mut bits = word(e, second, 10).wrapping_sub(word(e, first, 8));
+    bits |= word(e, first, 10).wrapping_sub(word(e, second, 8));
+    bits |= word(e, second, 4).wrapping_sub(word(e, first, 0));
+    bits |= word(e, first, 4).wrapping_sub(word(e, second, 0));
+    if bits & 0x8000 != 0 {
+        return false;
+    }
+    let high = e.mem.u32(second + 4).wrapping_sub(e.mem.u32(first));
+    let low = e.mem.u32(first + 4).wrapping_sub(e.mem.u32(second));
+    (high | low) & 0x8000_8000 == 0
+}
+// Typed from 00d11620
+pub fn object_count(e: &mut Engine, this: Ptr<Hkp3AxisSweep>) -> i32 {
+    e.get(this, Hkp3AxisSweep::node_count).wrapping_sub(1)
+}
+// Typed from 00d11630
+pub fn cache_bytes(e: &mut Engine, this: Ptr<Hkp3AxisSweep>) -> i32 {
+    let nodes = e.get(this, Hkp3AxisSweep::node_count);
+    let markers = e.get(this, Hkp3AxisSweep::marker_count);
+    nodes
+        .wrapping_sub(markers)
+        .wrapping_mul(3)
+        .wrapping_mul(8)
+        .wrapping_add(0x24)
+}
+// Typed from 00d19d90
+pub fn merge_x(e: &mut Engine, array: u32, nodes: u32, end: i32, new_endpoints: u32, count: i32) {
+    merge_endpoints_from_back(e, NODE_FIELD_TABLE, array, nodes, end, new_endpoints, count);
+}
+// Typed from 00d19e40
+pub fn merge_y(e: &mut Engine, array: u32, nodes: u32, end: i32, new_endpoints: u32, count: i32) {
+    merge_endpoints_from_back(
+        e,
+        NODE_FIELD_TABLE + 8,
+        array,
+        nodes,
+        end,
+        new_endpoints,
+        count,
+    );
+}
+// Typed from 00d19ef0
+pub fn merge_z(e: &mut Engine, array: u32, nodes: u32, end: i32, new_endpoints: u32, count: i32) {
+    merge_endpoints_from_back(
+        e,
+        NODE_FIELD_TABLE + 16,
+        array,
+        nodes,
+        end,
+        new_endpoints,
+        count,
+    );
+}
+// Typed from 00d1a040
+pub fn compact_x(e: &mut Engine, array: u32, nodes: u32, mapping: u32) {
+    compact_endpoints(e, NODE_FIELD_TABLE, array, nodes, mapping);
+}
+// Typed from 00d1a0e0
+pub fn compact_y(e: &mut Engine, array: u32, nodes: u32, mapping: u32) {
+    compact_endpoints(e, NODE_FIELD_TABLE + 8, array, nodes, mapping);
+}
+// Typed from 00d1a180
+pub fn compact_z(e: &mut Engine, array: u32, nodes: u32, mapping: u32) {
+    compact_endpoints(e, NODE_FIELD_TABLE + 16, array, nodes, mapping);
+}
+
+// Typed from 00d142b0
+pub fn add_integer_box(
+    e: &mut Engine,
+    this: Ptr<Hkp3AxisSweep>,
+    handle: u32,
+    aabb: u32,
+    pairs: u32,
+) {
+    let me = this.addr();
+    let mut bounds = [(0u16, 0u16); 3];
+    for (axis, range) in bounds.iter_mut().enumerate() {
+        let at = aabb.wrapping_add(4 * u32::try_from(axis).expect("three axes"));
+        let upper = e.mem.u32(at.wrapping_add(16)) >> 15;
+        let high = if upper == 0xffff { upper } else { upper + 1 };
+        *range = (((e.mem.u32(at) >> 15) & 0xfffe) as u16, low_half(high | 1));
+    }
+    let node_id = e.get(this, Hkp3AxisSweep::node_count) as u32;
+    let array = me + 0xa0;
+    array_make_room(e, array, 16);
+    let count = e.mem.u32(array + 4);
+    let node = e.mem.u32(array).wrapping_add(count << 4);
+    e.mem.set_u32(array + 4, count.wrapping_add(1));
+    let nodes = e.mem.u32(array);
+    for (axis, (low_at, high_at)) in [(8, 10), (0, 4), (2, 6)].into_iter().enumerate() {
+        let (low, high) = bounds[axis];
+        typed_call!(
+            FAMILY,
+            0x00d1_1da0,
+            crate::havok::sweep_ops::hkp3axissweep::hkp_bp_axis_insert(
+                e,
+                me + AXIS_ARRAYS[axis],
+                nodes,
+                node_id,
+                low,
+                high,
+                node + low_at,
+                node + high_at
+            )
+        );
+    }
+    typed_call!(
+        FAMILY,
+        0x00d1_0b30,
+        crate::havok::sweep_ops::hkp3axissweep::new_node_raises_the_indices_above_its_endpoints(
+            e, me, nodes, node_id, node
+        )
+    );
+    e.mem.set_u32(node + 12, handle);
+    e.mem.set_u32(handle, node_id);
+    let count = e.get(this, Hkp3AxisSweep::node_count);
+    let block = alloc_node_bits(e, count, false);
+    typed_call!(
+        FAMILY,
+        0x00d1_12c0,
+        set_bits_based_on_x_interval(
+            e,
+            this,
+            count,
+            i32::from(bounds[0].0),
+            Ptr::new(node),
+            low_half(node_id),
+            block.data
+        )
+    );
+    for_each_marked_node(e, this, block.data, |e, other| {
+        if !records_overlap(e, other, node) {
+            return;
+        }
+        let other_handle = e.mem.u32(other + 12);
+        if other_handle & 1 == 0 {
+            push_pair(e, pairs, handle, other_handle);
+        } else {
+            let markers = e.get(this, Hkp3AxisSweep::markers);
+            marker_overlap_add(
+                e,
+                markers.wrapping_add(other_handle & !1),
+                low_half(node_id),
+            );
+        }
+    });
+    stack_free(e, &block, 2);
 }

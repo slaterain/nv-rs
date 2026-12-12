@@ -1159,7 +1159,7 @@ let address: u32 = 0x00d3_d000;
         }
         words.extend([cuboid, sphere, close, 0x1234u32]);
 words
-}).run().assert_same();
+}).goes_by_address(&[0x00d3_c910]).run().assert_same();
     }
 
     #[test]
@@ -1213,6 +1213,7 @@ words
             words.extend([cuboid, sphere, close, 0x1234u32]);
             words
         })
+        .goes_by_address(&[0x00d3_cc00])
         .run()
         .assert_same();
     }

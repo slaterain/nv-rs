@@ -1,10 +1,15 @@
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
-const ENTITY_FIRE_ADDED: u32 = 0x00cf_ffb0;
 const LABEL_ADDED: u32 = 0x010c_d2e8;
 const WORLD_FIRE_ADDED: u32 = 0x00d0_0d40;
-fn fire_callbacks(e: &mut Engine, constraint: Ptr, label: u32, world_fire: u32, entity_fire: u32) {
+fn fire_callbacks(
+    e: &mut Engine,
+    constraint: Ptr,
+    label: u32,
+    world_fire: u32,
+    entity_fire: impl Fn(&mut Engine, u32, u32),
+) {
     profile_record(e, label);
     let data = e.mem.u32(constraint.addr() + 0xc);
     let kind = e.vcall(data, 0x20, &args![]).u32();
@@ -20,9 +25,9 @@ fn fire_callbacks(e: &mut Engine, constraint: Ptr, label: u32, world_fire: u32, 
             let world = e.mem.u32(entity_a + 8);
             e.call(world_fire, &args![world, event]);
             e.mem.set_u32(event.addr(), 0);
-            e.call(entity_fire, &args![entity_a, event]);
+            entity_fire(e, entity_a, event.addr());
             e.mem.set_u32(event.addr(), 1);
-            e.call(entity_fire, &args![entity_b, event]);
+            entity_fire(e, entity_b, event.addr());
         });
     }
     profile_record(e, LABEL_END);
@@ -48,7 +53,6 @@ fn time_stamp_low() -> u32 {
         })
         .unwrap_or(0)
 }
-const ENTITY_FIRE_REMOVED: u32 = 0x00d0_0060;
 const LABEL_REMOVED: u32 = 0x010c_d2f8;
 const WORLD_FIRE_REMOVED: u32 = 0x00d0_0de0;
 // Typed from 00d0ae80
@@ -62,7 +66,17 @@ pub fn hkp_collision_callback_util_constraint_added_callback(
         constraint,
         LABEL_ADDED,
         WORLD_FIRE_ADDED,
-        ENTITY_FIRE_ADDED,
+        |e, entity, event| {
+            typed_call!(
+                FAMILY,
+                0x00cf_ffb0,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_constraint_added_callback(
+                    e,
+                    Ptr::new(entity),
+                    event
+                )
+            )
+        },
     );
 }
 
@@ -77,6 +91,16 @@ pub fn hkp_collision_callback_util_constraint_removed_callback(
         constraint,
         LABEL_REMOVED,
         WORLD_FIRE_REMOVED,
-        ENTITY_FIRE_REMOVED,
+        |e, entity, event| {
+            typed_call!(
+                FAMILY,
+                0x00d0_0060,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_constraint_removed_callback(
+                    e,
+                    Ptr::new(entity),
+                    event
+                )
+            )
+        },
     );
 }

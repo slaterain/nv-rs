@@ -72,3 +72,88 @@ pub fn cleanup_null_pointers(e: &mut Engine, array: Ptr) {
 pub fn hkp_entity_callback_util_fire_entity_added(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>) {
     fire_listeners(e, entity, LABEL_ADDED, 0x4);
 }
+
+fn notify_collision(
+    e: &mut Engine,
+    entity: Ptr<HkpEntityCallbacks>,
+    label: u32,
+    slot: u32,
+    event: u32,
+) {
+    let array = entity.addr().wrapping_add(0x200);
+    for i in (0..u32::from(e.mem.u16(array + 4))).rev() {
+        let offset = 4 * i;
+        if e.mem.u32(e.mem.u32(array).wrapping_add(offset)) == 0 {
+            continue;
+        }
+        profile_record(e, label);
+        let listener = e.mem.u32(e.mem.u32(array).wrapping_add(offset));
+        e.vcall(listener, slot, &args![event]);
+        profile_record(e, LABEL_END);
+    }
+    engine_core::typed_call!(
+        crate::havok::FAMILY,
+        0x00cf_f9b0,
+        cleanup_null_pointers(e, Ptr::new(array))
+    );
+}
+const LABEL_SHAPE_SET: u32 = 0x010c_c9f4;
+// Typed from 00cffcf0
+pub fn entity_shape_set(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>) {
+    fire_listeners(e, entity, LABEL_SHAPE_SET, 0xc);
+}
+const LABEL_SET_MOTION_TYPE: u32 = 0x010c_ca04;
+// Typed from 00cffda0
+pub fn entity_set_motion_type(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>) {
+    fire_listeners(e, entity, LABEL_SET_MOTION_TYPE, 0x10);
+}
+const LABEL_DELETED: u32 = 0x010c_ca18;
+// Typed from 00cffe50
+pub fn entity_deleted(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>) {
+    fire_listeners(e, entity, LABEL_DELETED, 0x14);
+}
+const LABEL_CONTACT_POINT: u32 = 0x010c_ca24;
+// Typed from 00cfff00
+pub fn contact_point_callback_internal(
+    e: &mut Engine,
+    entity: Ptr<HkpEntityCallbacks>,
+    event: u32,
+) {
+    notify_collision(e, entity, LABEL_CONTACT_POINT, 0x0, event);
+}
+const LABEL_CONSTRAINT_ADDED: u32 = 0x010c_ca2c;
+// Typed from 00cfffb0
+pub fn contact_constraint_added_callback(
+    e: &mut Engine,
+    entity: Ptr<HkpEntityCallbacks>,
+    event: u32,
+) {
+    notify_collision(e, entity, LABEL_CONSTRAINT_ADDED, 0x4, event);
+}
+const LABEL_CONSTRAINT_REMOVED: u32 = 0x010c_ca38;
+// Typed from 00d00060
+pub fn contact_constraint_removed_callback(
+    e: &mut Engine,
+    entity: Ptr<HkpEntityCallbacks>,
+    event: u32,
+) {
+    notify_collision(e, entity, LABEL_CONSTRAINT_REMOVED, 0x8, event);
+}
+const LABEL_POINT_ADDED: u32 = 0x010c_ca44;
+// Typed from 00d00110
+pub fn contact_point_added_internal(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>, event: u32) {
+    e.mem.set_u32(event + 0xc, entity.addr());
+    notify_collision(e, entity, LABEL_POINT_ADDED, 0x10, event);
+}
+const LABEL_POINT_REMOVED: u32 = 0x010c_ca50;
+// Typed from 00d001c0
+pub fn contact_point_removed_internal(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>, event: u32) {
+    e.mem.set_u32(event + 0x10, entity.addr());
+    notify_collision(e, entity, LABEL_POINT_REMOVED, 0x14, event);
+}
+const LABEL_PROCESS: u32 = 0x010c_ca5c;
+// Typed from 00d00270
+pub fn contact_process_internal(e: &mut Engine, entity: Ptr<HkpEntityCallbacks>, event: u32) {
+    e.mem.set_u32(event + 8, entity.addr());
+    notify_collision(e, entity, LABEL_PROCESS, 0x18, event);
+}

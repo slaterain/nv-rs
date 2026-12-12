@@ -57,7 +57,18 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_box_agent_get_closest_points(
         e.mem.set_f32(wrapper.addr() + 4, value);
         e.mem
             .set_u32(wrapper.addr(), CLOSEST_POINTS_COLLECTOR_VTABLE);
-        e.call(0x00d3_c910, &args![this, b, a, c, wrapper.addr()]);
+        typed_call!(
+            FAMILY,
+            0x00d3_c910,
+            crate::havok::dispatch_ops::hkpsphereboxagent::sphere_box_closest(
+                e,
+                this,
+                b,
+                a,
+                c,
+                wrapper.addr()
+            )
+        );
     });
 }
 
@@ -69,6 +80,16 @@ pub fn check_symmetric_closest_points(e: &mut Engine, a: u32, b: u32, c: u32, co
         e.mem.set_u32(wrapper.addr() + 8, collector);
         e.mem
             .set_u32(wrapper.addr(), CLOSEST_POINTS_COLLECTOR_VTABLE);
-        e.call(0x00d3_cc00, &args![b, a, c, wrapper.addr()]);
+        typed_call!(
+            FAMILY,
+            0x00d3_cc00,
+            crate::havok::dispatch_ops::hkpsphereboxagent::static_sphere_box_closest(
+                e,
+                b,
+                a,
+                c,
+                wrapper.addr()
+            )
+        );
     });
 }

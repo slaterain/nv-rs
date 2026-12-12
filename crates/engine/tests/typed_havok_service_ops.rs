@@ -2902,6 +2902,7 @@ mod hkpentity {
             let _masters = e.mem.u32(entity + 0xac);
             args![entity].to_vec()
         })
+        .goes_by_address(&[0x00cf_fe50])
         .run()
         .assert_same();
     }

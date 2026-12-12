@@ -17,7 +17,7 @@ fn minps(dst: f32, src: f32) -> f32 {
         src
     }
 }
-fn profile_record(e: &mut Engine, label: u32) {
+pub(super) fn profile_record(e: &mut Engine, label: u32) {
     let slot: u32 = e.global(PROFILE_SLOT);
     let stream = e.call(TLS_GET_VALUE, &args![slot]).u32();
     let cursor = e.mem.u32(stream + 4);
@@ -253,4 +253,26 @@ pub fn hkp_sphere_box_agent_process_collision(
         }
     }
     profile_record(e, PROFILE_END);
+}
+
+fn collect_closest(e: &mut Engine, a: u32, b: u32, input: u32, collector: u32) {
+    profile_record(e, PROFILE_SPHERE_BOX);
+    if let Some(hit) = sphere_box_test(e, a, b, input) {
+        let position = contact_position(e, a, &hit);
+        e.with_stack(0x30, |e, point| {
+            write_contact(e, point.addr(), position, &hit);
+            e.mem.set_u32(point.addr() + 32, a);
+            e.mem.set_u32(point.addr() + 36, b);
+            e.vcall(collector, 4, &args![point]);
+        });
+    }
+    profile_record(e, PROFILE_END);
+}
+// Typed from 00d3c910
+pub fn sphere_box_closest(e: &mut Engine, _this: u32, a: u32, b: u32, input: u32, collector: u32) {
+    collect_closest(e, a, b, input, collector);
+}
+// Typed from 00d3cc00
+pub fn static_sphere_box_closest(e: &mut Engine, a: u32, b: u32, input: u32, collector: u32) {
+    collect_closest(e, a, b, input, collector);
 }

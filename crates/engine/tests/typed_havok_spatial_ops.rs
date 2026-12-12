@@ -213,6 +213,154 @@ mod hkp3axissweep {
         e.mem.set_f32(collector + 8, fraction);
         collector
     }
+
+    fn endpoint_array(e: &mut Engine, words: &[u32]) -> u32 {
+        let arr = e.mem.alloc(12);
+        let size = words.len() as u32;
+        let data = e.mem.alloc(4 * size);
+        for (i, &word) in words.iter().enumerate() {
+            e.mem.set_u32(data + 4 * i as u32, word);
+        }
+        e.mem.set_u32(arr, data);
+        e.mem.set_u32(arr + 4, size);
+        e.mem.set_u32(arr + 8, size);
+        arr
+    }
+    fn merge_args(e: &mut Engine) -> Vec<u32> {
+        put_u32s(e, NODE_FIELD_TABLE, &[8, 10, 0, 4, 2, 6]);
+        let nodes = e.mem.alloc(128);
+        let array = endpoint_array(e, &[0, 0x10010, 0x20030, 0, 0]);
+        let added = endpoint_array(e, &[0x70020, 0x70041]);
+        vec![array, nodes, 5, e.mem.u32(added), 2]
+    }
+    fn compact_args(e: &mut Engine) -> Vec<u32> {
+        put_u32s(e, NODE_FIELD_TABLE, &[8, 10, 0, 4, 2, 6]);
+        e.register(0x00c8_5750, |_, _| Ret::default());
+        let nodes = e.mem.alloc(128);
+        let array = endpoint_array(e, &[0, 0x10010, 0x20030, 0x10031, 0x20041]);
+        let map = endpoint_array(e, &[0, u32::MAX, 1]);
+        vec![array, nodes, map]
+    }
+    fn sweep_counts(e: &mut Engine) -> Vec<u32> {
+        let sweep = e.mem.alloc(0x100);
+        e.mem.set_u32(sweep + 0xa4, 13);
+        e.mem.set_u32(sweep + 0xd0, 3);
+        vec![sweep]
+    }
+    fn overlap_args(e: &mut Engine) -> Vec<u32> {
+        let sweep = e.mem.alloc(0x100);
+        let nodes = e.mem.alloc(32);
+        let indices = e.mem.alloc(8);
+        e.mem.set_u32(sweep + 0xa0, nodes);
+        e.mem.set_u32(indices, 0);
+        e.mem.set_u32(indices + 4, 1);
+        for offset in [0, 16] {
+            e.mem.set_u32(nodes + offset, 0x0001_0001);
+            e.mem.set_u32(nodes + offset + 4, 0x0005_0005);
+            e.mem.set_u16(nodes + offset + 8, 2);
+            e.mem.set_u16(nodes + offset + 10, 6);
+        }
+        vec![sweep, indices, indices + 4]
+    }
+    #[test]
+    fn boxes_overlap() {
+        Diff::new(entry!(
+            0x00d1_1470,
+            spatial_ops::hkp3axissweep::boxes_overlap(Ptr<Hkp3AxisSweep>, u32, u32) -> bool
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| overlap_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn object_count() {
+        Diff::new(entry!(
+            0x00d1_1620,
+            spatial_ops::hkp3axissweep::object_count(Ptr<Hkp3AxisSweep>) -> i32
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| sweep_counts(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn cache_bytes() {
+        Diff::new(entry!(
+            0x00d1_1630,
+            spatial_ops::hkp3axissweep::cache_bytes(Ptr<Hkp3AxisSweep>) -> i32
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| sweep_counts(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn merge_x() {
+        Diff::new(entry!(
+            0x00d1_9d90,
+            spatial_ops::hkp3axissweep::merge_x(u32, u32, i32, u32, i32)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| merge_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn merge_y() {
+        Diff::new(entry!(
+            0x00d1_9e40,
+            spatial_ops::hkp3axissweep::merge_y(u32, u32, i32, u32, i32)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| merge_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn merge_z() {
+        Diff::new(entry!(
+            0x00d1_9ef0,
+            spatial_ops::hkp3axissweep::merge_z(u32, u32, i32, u32, i32)
+        ))
+        .family(&engine_typed::havok::HAVOK)
+        .setup(|e, _| merge_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn compact_x() {
+        Diff::new(entry!(
+            0x00d1_a040,
+            spatial_ops::hkp3axissweep::compact_x(u32, u32, u32)
+        ))
+        .goes_by_address(&[0x00c8_5750])
+        .setup(|e, _| compact_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn compact_y() {
+        Diff::new(entry!(
+            0x00d1_a0e0,
+            spatial_ops::hkp3axissweep::compact_y(u32, u32, u32)
+        ))
+        .goes_by_address(&[0x00c8_5750])
+        .setup(|e, _| compact_args(e))
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn compact_z() {
+        Diff::new(entry!(
+            0x00d1_a180,
+            spatial_ops::hkp3axissweep::compact_z(u32, u32, u32)
+        ))
+        .goes_by_address(&[0x00c8_5750])
+        .setup(|e, _| compact_args(e))
+        .run()
+        .assert_same();
+    }
     #[test]
     fn set_bits_based_on_x_interval() {
         Diff::new(entry!(
@@ -352,6 +500,130 @@ mod hkp3axissweep {
         .assert_same();
     }
 
+    fn prepared_sweep(e: &mut Engine) -> Ptr<Hkp3AxisSweep> {
+        put_f32s(e, QUANTISE_MAX, &[65532.0; 4]);
+        put_f32s(e, QUANTISE_ADD, &[65536.0; 4]);
+        put_f32s(e, QUANTISE_MAX_32, &[2147352576.0; 4]);
+        put_f32s(e, QUANTISE_MIN_32, &[0.0; 4]);
+        put_u32s(e, SIGN_MASK, &[0x8000_0000; 4]);
+        put_f32s(e, ONES, &[1.0; 4]);
+        put_f32s(e, SCALE_FLOAT, &[65532.0, 1.0 / 65532.0]);
+        put_f32s(e, ZERO_FLOAT, &[0.0]);
+        put_u32s(e, NODE_FIELD_TABLE, &[8, 10, 0, 4, 2, 6]);
+        put_f32s(e, TEN_FLOAT, &[10.0]);
+        put_f32s(e, ELEVEN_FLOAT, &[11.0]);
+        put_f32s(e, UNIT_FLOAT, &[1.0]);
+        put_f32s(e, NEG_TWO_FLOAT, &[-2.0]);
+        put_f32s(e, TWO_FLOAT, &[2.0]);
+        put_u32s(e, RUNNING_MIN_START, &[0x7f7f_ffee]);
+        put_u32s(e, RUNNING_MAX_START, &[0xff7f_ffee]);
+        e.map(HALF_DOUBLE, 8);
+        e.mem.set_f64(HALF_DOUBLE, 0.5);
+        e.map(ELEVEN_DOUBLE, 8);
+        e.mem.set_f64(ELEVEN_DOUBLE, 11.0);
+        e.map(TINY_DOUBLE, 8);
+        e.mem.set_f64(TINY_DOUBLE, 1.1920928955078125e-07);
+        let slots: [u32; 30] = [
+            0x00d1_a2d0,
+            0x00c9_0350,
+            0x00d1_19e0,
+            0x00d1_0ac0,
+            0x00d1_14e0,
+            0x00d1_42b0,
+            0x00d1_8400,
+            0x00d1_4600,
+            0x00d1_93e0,
+            0x00d1_1620,
+            0x00d1_2040,
+            0x00d1_2b80,
+            0x00d1_5fc0,
+            0x00d1_0ff0,
+            0x00d1_1fa0,
+            0x00d1_19c0,
+            0x00d1_0e10,
+            0x00d1_4ef0,
+            0x00d1_4100,
+            0x00d1_1470,
+            0x00d1_75f0,
+            0x00d1_0f00,
+            0x00d1_a2a0,
+            0x00d1_6300,
+            0x00d1_1630,
+            0x00d1_5f10,
+            0x00d1_59a0,
+            0x00d1_6c50,
+            0x00d1_1020,
+            0x00d1_54a0,
+        ];
+        e.put_vtable(VTABLE, &slots);
+
+        e.map(ROUTER, 0x20);
+        e.map(BUMP_REGION, 0x2_0000);
+        e.mem.set_u32(ROUTER, BUMP_REGION);
+        e.mem.set_u32(ROUTER + 0xc, STACK_ALLOCATOR);
+        e.mem.set_u32(ROUTER + 0x10, HEAP_ALLOCATOR);
+        e.put_vtable(
+            ALLOCATOR_VTABLES,
+            &[
+                FAKE_HEAP_NOOP,
+                FAKE_HEAP_NOOP,
+                FAKE_HEAP_NOOP,
+                FAKE_STACK_ALLOC,
+                FAKE_STACK_FREE,
+            ],
+        );
+
+        e.map(STACK_ALLOCATOR, 8);
+        e.map(HEAP_ALLOCATOR, 8);
+        e.mem.set_u32(STACK_ALLOCATOR, ALLOCATOR_VTABLES);
+        e.mem.set_u32(HEAP_ALLOCATOR, ALLOCATOR_VTABLES);
+        e.put_vtable(COLLECTOR_VTABLE, &[0, FAKE_COLLECT]);
+        e.register(MEMORY_ROUTER, fake_router);
+        e.register(ARRAY_GROW, fake_grow);
+        e.register(ARRAY_RESERVE, fake_reserve);
+        e.register(EASY_ALLOC, fake_easy_alloc);
+        e.register(EASY_FREE, noop);
+        e.register(BASE_CONSTRUCTOR, noop);
+        e.register(BASE_DESTRUCTOR, noop);
+        e.register(STATISTICS_ALLOCATED_SIZE, fake_allocated_size);
+        e.register(STATISTICS_ADD_NORMAL_CHUNK, noop);
+        e.register(RADIX_SORT_16, fake_radix_sort);
+        e.register(FLOAT_TO_INT64, fake_float_to_int64);
+        e.register(FAKE_STACK_ALLOC, fake_stack_alloc);
+        e.register(FAKE_STACK_FREE, noop);
+        e.register(FAKE_HEAP_NOOP, noop);
+        e.register(FAKE_COLLECT, fake_collect);
+        e.register(FAKE_STATISTICS, noop);
+
+        let this = e.new_object::<Hkp3AxisSweep>();
+        let min = vec_at(e, [-100.0, -100.0, -100.0, 0.0]);
+        let max = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
+        e.call(0x00d1_3bd0, &args![this, min, max, 4])
+            .ptr::<Hkp3AxisSweep>();
+        let low = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
+        let high = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
+        let scale = vec_at(e, [1.0e7, 1.0e7, 1.0e7, 0.0]);
+        e.call(0x00d1_1020, &args![this, low, high, scale]);
+
+        this
+    }
+    #[test]
+    fn inserting_integer_bounds() {
+        Diff::new(entry!(
+            0x00d1_42b0,
+            spatial_ops::hkp3axissweep::add_integer_box(Ptr<Hkp3AxisSweep>, u32, u32, u32)
+        ))
+        .setup(|e, _| {
+            let this = prepared_sweep(e);
+            let pairs = empty_array(e);
+            let handle = e.mem.alloc(8);
+            let bounds = int_box(e, [(12, 29), (18, 41), (26, 51)]);
+            args![this, handle, bounds, pairs].to_vec()
+        })
+        .goes_by_address(&[0x00c8_5750, 0x00d1_1da0, 0x00d1_0b30, 0x00d1_12c0])
+        .run()
+        .assert_same();
+    }
     #[test]
     fn add_object() {
         Diff::new(entry!(
@@ -362,110 +634,7 @@ mod hkp3axissweep {
         .max_calls(2000)
         .float_sweep(24)
         .setup(|e, _| {
-            put_f32s(e, QUANTISE_MAX, &[65532.0; 4]);
-            put_f32s(e, QUANTISE_ADD, &[65536.0; 4]);
-            put_f32s(e, QUANTISE_MAX_32, &[2147352576.0; 4]);
-            put_f32s(e, QUANTISE_MIN_32, &[0.0; 4]);
-            put_u32s(e, SIGN_MASK, &[0x8000_0000; 4]);
-            put_f32s(e, ONES, &[1.0; 4]);
-            put_f32s(e, SCALE_FLOAT, &[65532.0, 1.0 / 65532.0]);
-            put_f32s(e, ZERO_FLOAT, &[0.0]);
-            put_u32s(e, NODE_FIELD_TABLE, &[8, 10, 0, 4, 2, 6]);
-            put_f32s(e, TEN_FLOAT, &[10.0]);
-            put_f32s(e, ELEVEN_FLOAT, &[11.0]);
-            put_f32s(e, UNIT_FLOAT, &[1.0]);
-            put_f32s(e, NEG_TWO_FLOAT, &[-2.0]);
-            put_f32s(e, TWO_FLOAT, &[2.0]);
-            put_u32s(e, RUNNING_MIN_START, &[0x7f7f_ffee]);
-            put_u32s(e, RUNNING_MAX_START, &[0xff7f_ffee]);
-            e.map(HALF_DOUBLE, 8);
-            e.mem.set_f64(HALF_DOUBLE, 0.5);
-            e.map(ELEVEN_DOUBLE, 8);
-            e.mem.set_f64(ELEVEN_DOUBLE, 11.0);
-            e.map(TINY_DOUBLE, 8);
-            e.mem.set_f64(TINY_DOUBLE, 1.1920928955078125e-07);
-            let slots: [u32; 30] = [
-                0x00d1_a2d0,
-                0x00c9_0350,
-                0x00d1_19e0,
-                0x00d1_0ac0,
-                0x00d1_14e0,
-                0x00d1_42b0,
-                0x00d1_8400,
-                0x00d1_4600,
-                0x00d1_93e0,
-                0x00d1_1620,
-                0x00d1_2040,
-                0x00d1_2b80,
-                0x00d1_5fc0,
-                0x00d1_0ff0,
-                0x00d1_1fa0,
-                0x00d1_19c0,
-                0x00d1_0e10,
-                0x00d1_4ef0,
-                0x00d1_4100,
-                0x00d1_1470,
-                0x00d1_75f0,
-                0x00d1_0f00,
-                0x00d1_a2a0,
-                0x00d1_6300,
-                0x00d1_1630,
-                0x00d1_5f10,
-                0x00d1_59a0,
-                0x00d1_6c50,
-                0x00d1_1020,
-                0x00d1_54a0,
-            ];
-            e.put_vtable(VTABLE, &slots);
-
-            e.map(ROUTER, 0x20);
-            e.map(BUMP_REGION, 0x2_0000);
-            e.mem.set_u32(ROUTER, BUMP_REGION);
-            e.mem.set_u32(ROUTER + 0xc, STACK_ALLOCATOR);
-            e.mem.set_u32(ROUTER + 0x10, HEAP_ALLOCATOR);
-            e.put_vtable(
-                ALLOCATOR_VTABLES,
-                &[
-                    FAKE_HEAP_NOOP,
-                    FAKE_HEAP_NOOP,
-                    FAKE_HEAP_NOOP,
-                    FAKE_STACK_ALLOC,
-                    FAKE_STACK_FREE,
-                ],
-            );
-
-            e.map(STACK_ALLOCATOR, 8);
-            e.map(HEAP_ALLOCATOR, 8);
-            e.mem.set_u32(STACK_ALLOCATOR, ALLOCATOR_VTABLES);
-            e.mem.set_u32(HEAP_ALLOCATOR, ALLOCATOR_VTABLES);
-            e.put_vtable(COLLECTOR_VTABLE, &[0, FAKE_COLLECT]);
-            e.register(MEMORY_ROUTER, fake_router);
-            e.register(ARRAY_GROW, fake_grow);
-            e.register(ARRAY_RESERVE, fake_reserve);
-            e.register(EASY_ALLOC, fake_easy_alloc);
-            e.register(EASY_FREE, noop);
-            e.register(BASE_CONSTRUCTOR, noop);
-            e.register(BASE_DESTRUCTOR, noop);
-            e.register(STATISTICS_ALLOCATED_SIZE, fake_allocated_size);
-            e.register(STATISTICS_ADD_NORMAL_CHUNK, noop);
-            e.register(RADIX_SORT_16, fake_radix_sort);
-            e.register(FLOAT_TO_INT64, fake_float_to_int64);
-            e.register(FAKE_STACK_ALLOC, fake_stack_alloc);
-            e.register(FAKE_STACK_FREE, noop);
-            e.register(FAKE_HEAP_NOOP, noop);
-            e.register(FAKE_COLLECT, fake_collect);
-            e.register(FAKE_STATISTICS, noop);
-
-            let this = e.new_object::<Hkp3AxisSweep>();
-            let min = vec_at(e, [-100.0, -100.0, -100.0, 0.0]);
-            let max = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
-            e.call(0x00d1_3bd0, &args![this, min, max, 4])
-                .ptr::<Hkp3AxisSweep>();
-            let low = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
-            let high = vec_at(e, [100.0, 100.0, 100.0, 0.0]);
-            let scale = vec_at(e, [1.0e7, 1.0e7, 1.0e7, 0.0]);
-            e.call(0x00d1_1020, &args![this, low, high, scale]);
-
+            let this = prepared_sweep(e);
             let me = this.addr();
             store_vec4(e, me + OFFSET_LOW_32, [100.0, 100.0, 100.0, 0.0]);
             store_vec4(e, me + OFFSET_HIGH_32, [100.0, 100.0, 100.0, 0.0]);
@@ -3154,6 +3323,7 @@ mod hkp3axissweep {
             let pairs = empty_array(e);
             args![this, handles, boxes, pairs].to_vec()
         })
+        .goes_by_address(&[0x00d1_9d90, 0x00d1_9e40, 0x00d1_9ef0])
         .run()
         .assert_same();
     }
@@ -3296,6 +3466,7 @@ mod hkp3axissweep {
             let pairs = empty_array(e);
             args![this, objects, pairs].to_vec()
         })
+        .goes_by_address(&[0x00d1_a040, 0x00d1_a0e0, 0x00d1_a180])
         .run()
         .assert_same();
     }

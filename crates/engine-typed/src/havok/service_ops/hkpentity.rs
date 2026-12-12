@@ -62,7 +62,6 @@ fn small_array_release(e: &mut Engine, array: u32, element_size: u32) {
 }
 const ENTITY_MOTION: u32 = 0xe0;
 const ENTITY_VTABLE: u32 = 0x010c_6f7c;
-const FIRE_ENTITY_DELETED: u32 = 0x00cf_fe50;
 const REFERENCED_OBJECT_RELEASE: u32 = 0x00c9_05b0;
 // Typed from 00c9c040
 pub fn hkp_entity_set_cached_shape_data(e: &mut Engine, this: Ptr, world: Ptr, shape: Ptr) {
@@ -271,7 +270,11 @@ pub fn entity_destructor_runs_each_step_in_order(e: &mut Engine, this: Ptr) {
         e.vcall(listener_object, 0, &args![1u32]);
         e.mem.set_u32(me + 0x98, 0);
     }
-    e.call(FIRE_ENTITY_DELETED, &args![me]);
+    typed_call!(
+        FAMILY,
+        0x00cf_fe50,
+        crate::havok::scene_ops::hkpentitycallbackutil::entity_deleted(e, Ptr::new(me))
+    );
     let block = e.mem.u32(me + ENTITY_EXTENDED_LISTENERS);
     if block != 0 {
         typed_call!(FAMILY,0x00c9_d340, crate::havok::dispatch_ops::hkpentity::listener_block_destructor_frees_the_second_array_then_the_first(e, Ptr::new(block)));

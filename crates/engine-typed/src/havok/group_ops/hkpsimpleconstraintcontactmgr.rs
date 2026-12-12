@@ -1,9 +1,6 @@
 use crate::havok::FAMILY;
 use engine_core::prelude::*;
 use engine_core::typed_call;
-const FIRE_CONTACT_POINT_REMOVED_INTERNAL: u32 = 0x00d0_01c0;
-const FIRE_CONTACT_POINT_CALLBACK_INTERNAL: u32 = 0x00cf_ff00;
-const FIRE_CONTACT_POINT_ADDED_INTERNAL: u32 = 0x00d0_0110;
 const OWNER_COUNTER_FIRST: u32 = 0xc;
 const OWNER_COUNTER_SECOND: u32 = 0x10;
 const OWNER_COUNTER_THIRD: u32 = 0x14;
@@ -114,10 +111,26 @@ pub fn hkp_simple_constraint_contact_mgr_remove_toi_impl(
             crate::havok::callbacks::fire_contact_point_removed(e, Ptr::new(world), event)
         );
         if e.mem.u16(body_a + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_REMOVED_INTERNAL, &args![body_a, event]);
+            typed_call!(
+                FAMILY,
+                0x00d0_01c0,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_removed_internal(
+                    e,
+                    Ptr::new(body_a),
+                    event.addr()
+                )
+            );
         }
         if e.mem.u16(body_b + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_REMOVED_INTERNAL, &args![body_b, event]);
+            typed_call!(
+                FAMILY,
+                0x00d0_01c0,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_removed_internal(
+                    e,
+                    Ptr::new(body_b),
+                    event.addr()
+                )
+            );
         }
     });
 }
@@ -158,12 +171,28 @@ pub fn hkp_simple_constraint_contact_mgr_fire_callbacks_for_earliest_toi(
         let body_a = e.mem.u32(toi + 0xc);
         e.mem.set_u32(at, 0);
         if e.mem.u16(body_a + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_CALLBACK_INTERNAL, &args![body_a, event]);
+            typed_call!(
+                FAMILY,
+                0x00cf_ff00,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_callback_internal(
+                    e,
+                    Ptr::new(body_a),
+                    event.addr()
+                )
+            );
         }
         let body_b = e.mem.u32(toi + 0x10);
         e.mem.set_u32(at, 1);
         if e.mem.u16(body_b + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_CALLBACK_INTERNAL, &args![body_b, event]);
+            typed_call!(
+                FAMILY,
+                0x00cf_ff00,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_callback_internal(
+                    e,
+                    Ptr::new(body_b),
+                    event.addr()
+                )
+            );
         }
     });
 }
@@ -208,10 +237,26 @@ pub fn hkp_simple_constraint_contact_mgr_add_toi_impl(
             crate::havok::callbacks::fire_contact_point_added(e, Ptr::new(world), event.addr())
         );
         if e.mem.u16(body_a + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_ADDED_INTERNAL, &args![body_a, event]);
+            typed_call!(
+                FAMILY,
+                0x00d0_0110,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_added_internal(
+                    e,
+                    Ptr::new(body_a),
+                    event.addr()
+                )
+            );
         }
         if e.mem.u16(body_b + 0x204) != 0 {
-            e.call(FIRE_CONTACT_POINT_ADDED_INTERNAL, &args![body_b, event]);
+            typed_call!(
+                FAMILY,
+                0x00d0_0110,
+                crate::havok::scene_ops::hkpentitycallbackutil::contact_point_added_internal(
+                    e,
+                    Ptr::new(body_b),
+                    event.addr()
+                )
+            );
         }
         let result = e.mem.u32(at + 0x20);
         if result == 1 {
