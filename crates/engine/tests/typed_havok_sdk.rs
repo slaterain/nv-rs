@@ -647,7 +647,7 @@ args![this, 1u8].to_vec()
 
     #[test]
     fn bhk_ragdoll_controller_get_eye_offset() {
-        Diff::new(entry!(0x00c7_57b0, sdk::bhkragdollcontroller::bhk_ragdoll_controller_get_eye_offset(Ptr, Ptr) -> bool)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c7_57b0, sdk::bhkragdollcontroller::bhk_ragdoll_controller_get_eye_offset(Ptr, Ptr) -> bool)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -947,7 +947,6 @@ args![0x7777u32, 3u32].to_vec()
             0x00c7_a8d0,
             sdk::bhkragdollcontroller::bhk_ragdoll_controller_enable_ragdoll_anim(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1689,7 +1688,6 @@ mod hkreferencedobject {
             0x00c9_0360,
             sdk::hkreferencedobject::calc_content_statistics(Ptr, Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1771,7 +1769,7 @@ mod hkreferencedobject {
 mod support_90_constructor_builds_the_section_and_sets_the_words {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CRITICAL_SECTION_CONSTRUCT: u32 = 0x00cf_6da0;
@@ -1781,7 +1779,7 @@ mod support_90_constructor_builds_the_section_and_sets_the_words {
     const FREE_SLOT_DOUBLE: u32 = 0x0900_0011;
     #[test]
     fn constructor_builds_the_section_and_sets_the_words() {
-        Diff::new(entry!(0x00c9_0830, sdk::support_90_constructor_builds_the_section_and_sets_the_words::constructor_builds_the_section_and_sets_the_words(Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c9_0830, sdk::support_90_constructor_builds_the_section_and_sets_the_words::constructor_builds_the_section_and_sets_the_words(Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -4154,13 +4152,13 @@ args![this].to_vec()
 mod support_90_initialises_four_empty_arrays_and_runs_the_setup {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const SETUP: u32 = 0x00cd_b150;
     #[test]
     fn initialises_four_empty_arrays_and_runs_the_setup() {
-        Diff::new(entry!(0x00cd_b2f0, sdk::support_90_initialises_four_empty_arrays_and_runs_the_setup::initialises_four_empty_arrays_and_runs_the_setup(Ptr, u32, u32, u32, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cd_b2f0, sdk::support_90_initialises_four_empty_arrays_and_runs_the_setup::initialises_four_empty_arrays_and_runs_the_setup(Ptr, u32, u32, u32, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -10934,7 +10932,7 @@ mod support_94_the_count_is_computed_once_and_cached {
     const COUNT_CHILD_SHAPES: u32 = 0x00d1_f1e0;
     #[test]
     fn the_count_is_computed_once_and_cached() {
-        Diff::new(entry!(0x00d5_54a0, sdk::support_94_the_count_is_computed_once_and_cached::the_count_is_computed_once_and_cached(Ptr) -> i32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_54a0, sdk::support_94_the_count_is_computed_once_and_cached::the_count_is_computed_once_and_cached(Ptr) -> i32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -12331,7 +12329,6 @@ mod support_94_clears_then_appends_the_join {
                 Ptr, u32, u32, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -15917,7 +15914,6 @@ args![socket, 0x77u32, 0x400u32, 0xfu32].to_vec()
     #[test]
     fn hk_bsd_network_init() {
         Diff::new(entry!(0x00da_2ff0, sdk::hkbsdsocket::hk_bsd_network_init()))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
