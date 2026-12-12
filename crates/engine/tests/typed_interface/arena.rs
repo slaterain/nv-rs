@@ -565,6 +565,10 @@ static INDEX: [u32; 24] = [
 /// The other families' typed functions the family calls through `typed_call!`: by address in these
 /// tests (their stand-ins answer), each family's own tests run them.
 const OTHER_FAMILIES: &[u32] = &[
+    // The C runtime's `strcpy_s` and `strcat_s` wrappers and its rounding to an integer.
+    0x0040_6d30,
+    0x0040_6d50,
+    0x0040_6d90,
     0x0070_0320,
     0x00ec_62c0,
     0x006b_3eb0,

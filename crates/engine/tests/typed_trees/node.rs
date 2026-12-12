@@ -697,17 +697,22 @@ const VIEWER_STRINGS: &[Input] = &[
 ];
 
 fn viewer_strings_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
-    const FORMAT: u32 = 0x0040_6d00;
     node_world(e);
     fail_allocation(e, case.word(1));
     logging(e, &[(0x00a5_ea70, 2)]);
     stand_in(e, 0x00a7_d330, 1, |_, a| (a[0] + 0x1000).into_ret());
-    stand_in(e, FORMAT, 3, |e, a| {
-        if let Some(&word) = a.get(3) {
-            log(e, FORMAT, word);
-        }
-        Ret::default()
-    });
+    // The formats at `01066f0c` to `01066f40`, as the exe has them.
+    crt_printf(
+        e,
+        &[
+            (0x0106_6f0c, b"-No Model-"),
+            (0x0106_6f18, b"Seed = %d"),
+            (0x0106_6f24, b"Type = Base"),
+            (0x0106_6f30, b"Type = Instance"),
+            // The class name the stand-in at `00a7d330` answers for `01066f40`.
+            (0x0106_7f40, b"BSTreeNode"),
+        ],
+    );
     let mut models = [0; 2];
     if case.word(0) != 0 {
         for (i, (at, kind)) in models.iter_mut().zip([case.word(0), 2]).enumerate() {
@@ -729,7 +734,7 @@ fn viewer_strings_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
         }
         Ret::default()
     });
-    vec![node, 0x1234_5678]
+    vec![node, STRINGS]
 }
 
 #[test]
@@ -764,20 +769,37 @@ fn node_levels_and_strings_reach_every_branch() {
         |_| false,
         &[
             ("no model", |e| {
-                logged(e, 0x0040_6d00).contains(&0x0106_6f0c)
+                added_lines(e).contains(&b"-No Model-".to_vec())
             }),
             ("an instance", |e| {
-                logged(e, 0x0040_6d00).contains(&0x0106_6f30)
+                added_lines(e).contains(&b"Type = Instance".to_vec())
             }),
-            ("a base", |e| logged(e, 0x0040_6d00).contains(&0x0106_6f24)),
+            ("a base", |e| {
+                added_lines(e).contains(&b"Type = Base".to_vec())
+            }),
             ("the seed of another model", |e| {
-                logged(e, 0x0040_6d00).contains(&0x8765_4322)
+                added_lines(e).contains(&format!("Seed = {}", 0x8765_4322u32 as i32).into_bytes())
             }),
             ("a failed allocation", |e| {
-                logged(e, 0x0040_6d00).contains(&0)
+                logged(e, ADD_STRING).contains(&0)
             }),
         ],
     );
+}
+
+/// The viewer strings' add (`0096a610`), whose stand-in logs each line it is handed.
+const ADD_STRING: u32 = 0x0096_a610;
+
+/// The list the viewer strings are added to, which the add's stand-in logs first.
+const STRINGS: u32 = 0x1234_5678;
+
+/// The texts of the lines the viewer strings added (a failed allocation's null line left out).
+fn added_lines(e: &Engine) -> Vec<Vec<u8>> {
+    logged(e, ADD_STRING)
+        .into_iter()
+        .filter(|&line| line != 0 && line != STRINGS)
+        .map(|line| e.mem.cstr(line))
+        .collect()
 }
 
 /// How many words the slots' stand-ins logged.

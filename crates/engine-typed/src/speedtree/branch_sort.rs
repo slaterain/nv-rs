@@ -11,7 +11,6 @@ use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
 /// Clears the vector's first, last and end pointers.
 fn clear_pointers(e: &mut Engine, vector: u32) {
@@ -626,7 +625,7 @@ pub fn push_heap(e: &mut Engine, first: u32, hole: i32, top: i32, value: u32, _u
 /// Constructs the checked-iterator proxy and buys zero words, clearing the first, last and end
 /// pointers. Returns `this`.
 pub fn construct_word_vector(e: &mut Engine, this: Ptr) -> Ptr {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     if proxy != 0 {
         e.mem.set_u32(proxy, this.addr());
     }

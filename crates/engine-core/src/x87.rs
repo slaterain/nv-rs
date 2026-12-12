@@ -1121,6 +1121,14 @@ pub fn x87_fistp64(x: X87Ext) -> i64 {
     imp::fistp64(x, control_word())
 }
 
+/// `FISTP dword`: `value` rounded with the control word's rounding mode ([`control_word`]); the
+/// integer indefinite 0x8000_0000 for a NaN or a value outside a word. The rounding goes through
+/// [`x87_fistp64`], whose integer a word holds exactly whenever the word store would succeed.
+#[inline]
+pub fn x87_fistp32(value: f64) -> i32 {
+    i32::try_from(x87_fistp64(X87Ext::load64(value))).unwrap_or(i32::MIN)
+}
+
 /// `FISTP qword` inside the compiler's truncating sequence (`FNSTCW`, `OR
 /// 0xC00`, `FLDCW`, `FISTP`, `FLDCW`, as `_ftol2`-style code sets it): the
 /// value rounded toward zero, the integer indefinite for a NaN or a value out

@@ -2,7 +2,7 @@
 //! without first telling the map (its slot +0x28) and releasing the value they hold. Through the
 //! store ([`super::store`]): a node is a guest block or a moved one.
 
-use super::layout::{HashListNode, Holder, LockFreeMap};
+use super::layout::{BucketHead, HashListNode, Holder, LockFreeMap, Marked};
 use super::store::{clear_word, free, holder_release, store};
 use super::{holder, FAMILY};
 use crate::dispatch;
@@ -123,3 +123,46 @@ pub fn compare_and_swap(e: &mut Engine, link: Ptr, new: u32, expected: u32) -> b
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
     swapped
 }
+
+// Typed from 0044dec0
+/// The node a marked pointer names, its mark cleared (`thiscall(this)`).
+pub fn marked_node(e: &mut Engine, this: Ptr<BucketHead>) -> Ptr<HashListNode> {
+    let s = store(e);
+    s.get(e, this, BucketHead::head).node()
+}
+
+// Typed from 0044df00
+/// [`marked_node`] again, under another name (`thiscall(this)`): the exe calls `0044dec0`.
+pub fn marked_node_again(e: &mut Engine, this: Ptr<BucketHead>) -> Ptr<HashListNode> {
+    typed_call!(FAMILY, 0x0044_dec0, marked_node(e, this))
+}
+
+// Typed from 0044df20
+/// Whether the node is marked deleted (`thiscall(this)`): `0044dff0` on its link at +8.
+pub fn is_deleted(e: &mut Engine, this: Ptr<HashListNode>) -> bool {
+    typed_call!(
+        FAMILY,
+        0x0044_dff0,
+        is_marked(e, HashListNode::next_link(this))
+    )
+}
+
+// Typed from 0044dff0
+/// Whether a marked pointer's mark is set (`thiscall(this)`).
+pub fn is_marked(e: &mut Engine, this: Ptr<BucketHead>) -> bool {
+    let s = store(e);
+    s.get(e, this, BucketHead::head).is_marked()
+}
+
+// Typed from 0044e010
+/// Sets or clears a marked pointer's mark (`thiscall(this, on)`, the low byte of `on`). Pathing's
+/// search tags its own words with it, so the word may be any guest word.
+pub fn set_mark(e: &mut Engine, this: Ptr<BucketHead>, on: bool) {
+    let s = store(e);
+    let word = s.get(e, this, BucketHead::head).word();
+    let word = if on { word | MARK } else { word & !MARK };
+    s.set(e, this, BucketHead::head, Marked(word));
+}
+
+/// The mark bit of a marked pointer.
+const MARK: u32 = 1;

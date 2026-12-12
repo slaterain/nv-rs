@@ -106,8 +106,6 @@ const STRRCHR: u32 = 0x00ec_6e30;
 const STRRCHR_WRAPPER: u32 = 0x0040_ab30;
 const STRSTR: u32 = 0x00ec_7750;
 const SPRINTF: u32 = 0x00ec_623a;
-const BOUNDED_COPY: u32 = 0x0040_6d30;
-const BOUNDED_APPEND: u32 = 0x0040_6d50;
 const ANIMATION_UPDATE: u32 = 0x0049_1180;
 const ANIMATION_CONSTRUCT: u32 = 0x0048_f810;
 const ANIMATION_SIZE: u32 = 0x13c;
@@ -238,13 +236,15 @@ const PATH_MALE_LOCOMOTION: u32 = 0x0102_ffbc;
 const PATH_FULL_MALE_IDLE: u32 = 0x0102_ff94;
 /// A word on the stack: the list walk's position, the fixed string, the change flags.
 const WORD_SIZE: u32 = 4;
-/// A form's type, called by address as `Load3D` calls it.
-const FORM_TYPE: u32 = 0x0040_1170;
 
 /// A form's type (`00401170`).
 #[inline]
 pub(super) fn form_type(e: &mut Engine, form: u32) -> u8 {
-    e.call(FORM_TYPE, &args![form]).u8()
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    )
 }
 
 /// The type of the reference's base form, read from the reference as the exe reads it each time.
@@ -709,7 +709,11 @@ fn character_animation(
         let model = e.call(GET_MODEL, &args![this]).u32();
         e.with_stack(PATH_SIZE, |e, path| {
             let path = path.addr();
-            e.call(BOUNDED_COPY, &args![path, PATH_SIZE, model]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x0040_6d30,
+                crate::crt::game_wrappers::strcpy_s(e, Ptr::new(path), PATH_SIZE, Ptr::new(model))
+            );
             let slash = e.call(STRRCHR_WRAPPER, &args![path, BACKSLASH]).u32();
             if slash != 0 {
                 e.mem.set_u8(slash, 0);
@@ -1067,7 +1071,11 @@ fn add_holster_and_death_files(e: &mut Engine, this: u32, path: u32, slash: u32,
         }
     }
     let room = PATH_SIZE.wrapping_sub(slash.wrapping_sub(path));
-    e.call(BOUNDED_COPY, &args![slash, room, PATH_DEATH]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d30,
+        crate::crt::game_wrappers::strcpy_s(e, Ptr::new(slash), room, Ptr::new(PATH_DEATH))
+    );
     let model = e.call(GET_MODEL, &args![this]).u32();
     let loader = e.global::<u32>(MODEL_LOADER);
     e.call(BUILD_FILE_LIST, &args![loader, path, model, list]);
@@ -1113,14 +1121,59 @@ pub fn build_kf_file_list(e: &mut Engine, this: u32, selector: u32) -> u32 {
             } else {
                 e.with_stack(PATH_SIZE, |e, path| {
                     let path = path.addr();
-                    e.call(BOUNDED_COPY, &args![path, PATH_SIZE, PATH_DATA]);
-                    e.call(BOUNDED_APPEND, &args![path, PATH_SIZE, PATH_MESHES]);
-                    e.call(BOUNDED_APPEND, &args![path, PATH_SIZE, PATH_BACKSLASH]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(path),
+                            PATH_SIZE,
+                            Ptr::new(PATH_DATA)
+                        )
+                    );
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d50,
+                        crate::crt::game_wrappers::strcat_s(
+                            e,
+                            Ptr::new(path),
+                            PATH_SIZE,
+                            Ptr::new(PATH_MESHES)
+                        )
+                    );
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d50,
+                        crate::crt::game_wrappers::strcat_s(
+                            e,
+                            Ptr::new(path),
+                            PATH_SIZE,
+                            Ptr::new(PATH_BACKSLASH)
+                        )
+                    );
                     let model = e.call(GET_MODEL, &args![this]).u32();
-                    e.call(BOUNDED_APPEND, &args![path, PATH_SIZE, model]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d50,
+                        crate::crt::game_wrappers::strcat_s(
+                            e,
+                            Ptr::new(path),
+                            PATH_SIZE,
+                            Ptr::new(model)
+                        )
+                    );
                     let slash = e.call(STRRCHR_WRAPPER, &args![path, BACKSLASH]).u32();
                     let room = PATH_SIZE.wrapping_sub(slash.wrapping_sub(path));
-                    e.call(BOUNDED_COPY, &args![slash, room, PATH_MT_IDLE]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(slash),
+                            room,
+                            Ptr::new(PATH_MT_IDLE)
+                        )
+                    );
                     let model = e.call(GET_MODEL, &args![this]).u32();
                     let loader = e.global::<u32>(MODEL_LOADER);
                     list = e
@@ -1145,7 +1198,16 @@ pub fn build_kf_file_list(e: &mut Engine, this: u32, selector: u32) -> u32 {
                 let model = e.vcall(model_holder, SLOT_MODEL_PATH, &args![]).u32();
                 e.with_stack(PATH_SIZE, |e, path| {
                     let path = path.addr();
-                    e.call(BOUNDED_COPY, &args![path, PATH_SIZE, model]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(path),
+                            PATH_SIZE,
+                            Ptr::new(model)
+                        )
+                    );
                     let slash = e.call(STRRCHR_WRAPPER, &args![path, BACKSLASH]).u32();
                     let room = PATH_SIZE
                         .wrapping_sub(slash.wrapping_sub(path))
@@ -1162,7 +1224,16 @@ pub fn build_kf_file_list(e: &mut Engine, this: u32, selector: u32) -> u32 {
                     } else {
                         PATH_MALE_IDLES
                     };
-                    e.call(BOUNDED_COPY, &args![slash, room, idles]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(slash),
+                            room,
+                            Ptr::new(idles)
+                        )
+                    );
                     let idle_manager = e.global::<u32>(IDLE_MANAGER);
                     let idle_list = e
                         .call(ROOT_FILENAME_LIST, &args![idle_manager, path, 0u32])
@@ -1175,16 +1246,40 @@ pub fn build_kf_file_list(e: &mut Engine, this: u32, selector: u32) -> u32 {
                     e.with_stack(PATH_SIZE, |e, short| {
                         let full = full.addr();
                         let short = short.addr();
-                        e.call(
-                            BOUNDED_COPY,
-                            &args![full, PATH_SIZE, PATH_FULL_MALE_LOCOMOTION],
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d30,
+                            crate::crt::game_wrappers::strcpy_s(
+                                e,
+                                Ptr::new(full),
+                                PATH_SIZE,
+                                Ptr::new(PATH_FULL_MALE_LOCOMOTION)
+                            )
                         );
-                        e.call(BOUNDED_COPY, &args![short, PATH_SIZE, PATH_MALE_LOCOMOTION]);
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d30,
+                            crate::crt::game_wrappers::strcpy_s(
+                                e,
+                                Ptr::new(short),
+                                PATH_SIZE,
+                                Ptr::new(PATH_MALE_LOCOMOTION)
+                            )
+                        );
                         let loader = e.global::<u32>(MODEL_LOADER);
                         list = e
                             .call(BUILD_FILE_LIST, &args![loader, full, short, 0u32])
                             .u32();
-                        e.call(BOUNDED_COPY, &args![full, PATH_SIZE, PATH_FULL_MALE_IDLE]);
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d30,
+                            crate::crt::game_wrappers::strcpy_s(
+                                e,
+                                Ptr::new(full),
+                                PATH_SIZE,
+                                Ptr::new(PATH_FULL_MALE_IDLE)
+                            )
+                        );
                         let slash = e.call(STRRCHR_WRAPPER, &args![full, BACKSLASH]).u32();
                         add_holster_and_death_files(e, this, full, slash, list);
                     });

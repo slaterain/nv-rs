@@ -34,14 +34,13 @@ const WORDS_DESTRUCT: u32 = 0x0047_3f00;
 const STRIPS_DATA_CONSTRUCT: u32 = 0x00a7_5dc0;
 const SHAPE_DATA_CONSTRUCT: u32 = 0x00a7_b630;
 pub(super) const SHAPE_CONSTRUCT: u32 = 0x00a7_4480;
-/// `NiGeometryData`'s setters: the consistency, the keep flags, the compress flags and the additional
+/// `NiGeometryData`'s setters: the consistency and the additional
 /// data; the values the trees' static geometry gets and the method of strips with tangents.
 const SET_CONSISTENCY: u32 = 0x00a6_7050;
-const SET_KEEP_FLAGS: u32 = 0x0044_10d0;
-const SET_COMPRESS_FLAGS: u32 = 0x0044_10f0;
 const SET_ADDITIONAL_DATA: u32 = 0x00a6_7260;
 const CONSISTENCY_STATIC: u32 = 0x4000;
-const KEEP_POSITIONS_AND_INDICES: u32 = 0x11;
+const KEEP_POSITIONS_AND_INDICES: u8 = 0x11;
+const COMPRESS_FLAGS: u8 = 1;
 const NORMALS_WITH_TANGENTS: u32 = 0x1000;
 
 /// The constructors of [`WindVertices`], of the branch and leaf shader properties and of the leaf
@@ -373,14 +372,20 @@ fn fill_wind_vertices(e: &mut Engine, holder: u32, floats: u32, count: u16) {
 
 /// The flags every tree geometry gets: never changed again, positions and indices kept.
 fn set_static(e: &mut Engine, data: impl Fn(&mut Engine) -> u32) {
-    for (setter, value) in [
-        (SET_CONSISTENCY, CONSISTENCY_STATIC),
-        (SET_KEEP_FLAGS, KEEP_POSITIONS_AND_INDICES),
-        (SET_COMPRESS_FLAGS, 1),
-    ] {
-        let data = data(e);
-        e.call(setter, &args![data, value]);
-    }
+    let geometry = data(e);
+    e.call(SET_CONSISTENCY, &args![geometry, CONSISTENCY_STATIC]);
+    let geometry = data(e);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_10d0,
+        crate::cell_refs::queue::set_byte_38(e, geometry, KEEP_POSITIONS_AND_INDICES)
+    );
+    let geometry = data(e);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0044_10f0,
+        crate::cell_refs::queue::set_byte_39(e, geometry, COMPRESS_FLAGS)
+    );
 }
 
 const BRANCH_ARRAYS: [Field<BSTreeModel, Ptr>; 2] = [

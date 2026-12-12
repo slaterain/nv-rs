@@ -9,7 +9,7 @@ use super::{
     new_object, read_word, records, word_at, zero_bytes, EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE,
     OPERATOR_NEW,
 };
-use crate::lockfree;
+use crate::{dispatch, lockfree};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -91,11 +91,15 @@ const EXTRA_CREATURE_AWAKE_SOUND_INIT: u32 = 0x0043_61e0;
 const EXTRA_CREATURE_MOVEMENT_SOUND_INIT: u32 = 0x0043_6300;
 const EXTRA_WEAPON_IDLE_SOUND_INIT: u32 = 0x0043_6420;
 const EXTRA_WEAPON_ATTACK_SOUND_INIT: u32 = 0x0043_6540;
-/// What the setters run on the data they replace or delete: the animation's scalar deleting
-/// destructor (`this`, flags), the map marker and audio marker data's destructors
-/// (`this`), the audio buoy marker data's scalar deleting destructor (`this`, flags) and the
-/// reference's `SetTargeted(bool)`.
-const ANIM_DELETE: u32 = 0x0041_8d20;
+/// The animation's destructor (`0048fb50`, `thiscall(this)`).
+const ANIM_DESTRUCT: u32 = 0x0048_fb50;
+/// `ExtraLight`'s constructor (`thiscall(block, light)`) and the store of an extra data's type
+/// (`004f15a0`, `thiscall(extra, type)`).
+const EXTRA_LIGHT_INIT: u32 = 0x0043_08f0;
+const SET_EXTRA_TYPE: u32 = 0x004f_15a0;
+/// What the setters run on the data they replace or delete: the map marker and audio marker data's
+/// destructors (`this`), the audio buoy marker data's scalar deleting destructor (`this`, flags)
+/// and the reference's `SetTargeted(bool)`.
 const MAP_MARKER_DATA_DROP: u32 = 0x0043_8bf0;
 const AUDIO_MARKER_DATA_DROP: u32 = 0x0058_9500;
 const AUDIO_BUOY_MARKER_DATA_DELETE: u32 = 0x007b_3fa0;
@@ -651,10 +655,18 @@ pub fn set_anim_ptr(e: &mut Engine, this: u32, animation: u32) -> u32 {
     }
     let old = word_at(e, extra, EXTRA_PAYLOAD);
     if old != 0 {
-        e.call(ANIM_DELETE, &args![old, 1u32]);
+        typed_call!(FAMILY, 0x0041_8d20, anim_delete(e, old, 1));
     }
     e.mem.set_u32(extra.wrapping_add(EXTRA_PAYLOAD), animation);
     extra
+}
+
+// Typed from 00418d20
+/// The animation's scalar deleting destructor: its destructor (`0048fb50`), then `operator delete`
+/// with bit 0 of `flags`. Answers `this`.
+pub fn anim_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
+    e.call(ANIM_DESTRUCT, &args![this]);
+    free_when(e, this, flags)
 }
 
 // Typed from 00418d50
@@ -665,6 +677,69 @@ pub fn starting_position(e: &mut Engine, this: u32, position: u32) -> u32 {
         0 => add_new(e, this, 0x24, EXTRA_STARTING_POSITION_INIT, Some(position)),
         extra => extra,
     }
+}
+
+// Typed from 00418e30
+/// The type 0x29 extra data's light set, the old one deleted first ([`light_data_delete`] with 1)
+/// when there was one; or an `ExtraLight` (0x10 bytes, the family's `004308f0`) added, a failed
+/// allocation's null too. Answers the extra data.
+pub fn set_light(e: &mut Engine, this: u32, light: u32) -> u32 {
+    let extra = first_of_kind(e, this, KIND_LIGHT);
+    if extra != 0 {
+        replace_light(e, extra, light);
+        return extra;
+    }
+    add_new(e, this, 0x10, EXTRA_LIGHT_INIT, Some(light))
+}
+
+// Typed from 00418f10
+/// The light data's scalar deleting destructor: [`light_data_drop`], then `operator delete` with
+/// bit 0 of `flags`. Answers `this`.
+pub fn light_data_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
+    typed_call!(FAMILY, 0x0041_8f40, light_data_drop(e, this));
+    free_when(e, this, flags)
+}
+
+// Typed from 00418f40
+/// The light data's destructor: its counted pointer at +0 released (the dispatch family's
+/// `NiPointer::~NiPointer`, `0045cec0`).
+pub fn light_data_drop(e: &mut Engine, this: u32) {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0045_cec0,
+        dispatch::refs::release_held(e, Ptr::new(this))
+    );
+}
+
+// Typed from 00418f60
+/// The type 0x40 extra data's light set as [`set_light`] does; a new one is an `ExtraLight`
+/// (`004308f0`) given type 0x40 (`004f15a0`, by address: JIP LN NVSE replaces it), a failed
+/// allocation's null too, then added.
+pub fn set_spell_effect_light(e: &mut Engine, this: u32, light: u32) -> u32 {
+    let extra = first_of_kind(e, this, KIND_SPELL_EFFECT_LIGHT);
+    if extra != 0 {
+        replace_light(e, extra, light);
+        return extra;
+    }
+    let made = new_object(e, 0x10, |e, block| {
+        super::objects::construct_at(e, EXTRA_LIGHT_INIT, block, &[light])
+    });
+    e.call(
+        SET_EXTRA_TYPE,
+        &args![made, u32::from(KIND_SPELL_EFFECT_LIGHT)],
+    );
+    list_add(e, this, made);
+    made
+}
+
+/// A light extra data's light replaced: the old one deleted ([`light_data_delete`] with 1) when
+/// there was one.
+fn replace_light(e: &mut Engine, extra: u32, light: u32) {
+    let old = word_at(e, extra, EXTRA_PAYLOAD);
+    if old != 0 {
+        typed_call!(FAMILY, 0x0041_8f10, light_data_delete(e, old, 1));
+    }
+    e.mem.set_u32(extra.wrapping_add(EXTRA_PAYLOAD), light);
 }
 
 // Typed from 00419050

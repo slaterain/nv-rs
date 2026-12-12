@@ -26,11 +26,14 @@ pub const TREE_ID: u32 = 0x459;
 /// The formats of a chunk's diffuse and normal map paths.
 pub const DIFFUSE_PATH: u32 = 0x0106_e100;
 pub const NORMAL_MAP_PATH: u32 = 0x0106_e140;
+/// The chunk's mesh path format (`0106e0c8`, read from the exe).
+pub const MESH_PATH: u32 = 0x0106_e0c8;
+pub const MESH_PATH_FORMAT: &[u8] = b"Data\\Meshes\\Landscape\\LOD\\%s\\%s.Level%i.X%i.Y%i.NIF";
 pub const APPEND_WORD: u32 = 0x007c_b2e0;
 
 /// The C runtime's thread block in the C locale, for the crt natives that read it (`sprintf`,
 /// `_ismbblead`): the FLS getter in the TLS slot hands it out, and `GetLastError` and
-/// `SetLastError` keep nothing. Its locale info is the global one with `sprintf`'s state table
+/// `SetLastError` keep nothing, and the invalid parameter handler returns. Its locale info is the global one with `sprintf`'s state table
 /// ([`super::printf_fixture::install_printf`]), and its multibyte info the global one, whose table
 /// has no lead byte, so `_LocaleUpdate` brings neither up to date. Each of `formats` is written at
 /// its address.
@@ -49,6 +52,8 @@ pub fn crt_thread(e: &mut Engine, formats: &[(u32, &[u8])]) {
     e.register(SET_LAST_ERROR, |_, _| Ret::default());
     e.register(TLS_GET_VALUE, |_, _| CRT_FLS_GETTER.into_ret());
     e.register_double(CRT_FLS_GETTER, move |_, _| thread.into_ret());
+    // A buffer too small for `sprintf_s` reaches the invalid parameter handler, which returns.
+    super::invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
     for &(at, text) in formats {
         e.map(at, text.len() as u32 + 1);
         e.mem.set_cstr(at, text);

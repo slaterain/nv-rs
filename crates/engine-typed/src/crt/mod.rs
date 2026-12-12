@@ -51,6 +51,9 @@
 //! time zone ([`time`]), `cos`, `sin` and `tan` with their x87 and SSE2 bodies ([`trig`]), and the
 //! wide-character conversions with `%a` ([`wide`]).
 //!
+//! The game's own wrappers over runtime routines (the in-place byte swap, `floor` of a float,
+//! `sprintf_s`, `strcpy_s`, `strcat_s` and the rounding `FISTP`) are in [`game_wrappers`].
+//!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
 //! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
@@ -84,6 +87,7 @@ pub mod exit_heap;
 pub mod fdiv;
 pub mod files;
 pub mod fpinit;
+pub mod game_wrappers;
 pub mod glue;
 pub mod io2;
 pub mod lcmap;
@@ -851,5 +855,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(misc2::funcs());
     all.extend(misc4::funcs());
     all.extend(misc5::funcs());
+    all.extend(game_wrappers::funcs());
     all
 }

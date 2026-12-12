@@ -21,7 +21,6 @@ const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
 const WORD_UNINIT_COPY_CHECKED: u32 = 0x00b2_4960;
@@ -153,7 +152,7 @@ fn move_bytes(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
 
 /// Allocates a container proxy block and links it back to `this`.
 fn construct_proxy(e: &mut Engine, this: Ptr<StlVector>) {
-    let block = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let block = super::allocate_proxy(e);
     let proxy = if block != 0 {
         e.mem.set_u32(block, this.addr());
         block

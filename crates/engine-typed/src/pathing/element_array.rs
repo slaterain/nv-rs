@@ -33,8 +33,6 @@ const EDGE_PORTAL_LOAD: u32 = 0x0069_dfd0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// `operator new(size)` (`00401000`, cdecl).
 const OPERATOR_NEW: u32 = 0x0040_1000;
-/// `00406ce0(value)` (cdecl, `float` argument): `floor`, result in ST0.
-const FLOOR: u32 = 0x0040_6ce0;
 /// `00647ba0(&value, minimum, maximum)` (cdecl): clamps an `int` in place.
 const CLAMP_INT: u32 = 0x0064_7ba0;
 /// `00647bd0(&value, minimum, maximum)` (cdecl): clamps an unsigned word in place.
@@ -193,7 +191,11 @@ fn cell_offsets(e: &Engine, this: Ptr<NavMeshGrid>, point: u32) -> (f32, f32) {
 
 /// `floor` of a `float` (the call's ST0 result).
 fn floor(e: &mut Engine, value: f32) -> f64 {
-    e.call(FLOOR, &args![value]).f64()
+    f64::from(typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6ce0,
+        crate::crt::game_wrappers::floor_float(e, value)
+    ))
 }
 
 /// `_ftol2` of the floor of a cell offset, its low word as a signed integer.

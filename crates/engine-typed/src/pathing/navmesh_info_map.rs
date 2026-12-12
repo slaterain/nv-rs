@@ -97,8 +97,6 @@ const FORM_GET_FILE: u32 = 0x0048_4e60;
 const FILE_GET_MASTER: u32 = 0x0047_1c20;
 /// `00460340` (`ECX` only): whether bit 1 of the word at +8 of a form is set.
 const FORM_FLAG_2: u32 = 0x0046_0340;
-/// `00401170` (`ECX` only): the byte at +4 of a form (its form type), zero-extended.
-const FORM_TYPE: u32 = 0x0040_1170;
 /// `00484020` (`thiscall`, `RET 4`, `tesform`): the comparison `006b6910` falls back on.
 const FORM_COMPARE: u32 = 0x0048_4020;
 /// `0047c850` (`ECX` only): returns 0 in AL.
@@ -626,7 +624,12 @@ pub fn init_item(e: &mut Engine, this: Ptr) {
 /// `form`'s type (`00401170`) is 0x43, else what `00484020(this, form)` returns (all of EAX).
 pub fn compare_form(e: &mut Engine, this: Ptr, form: Ptr) -> u32 {
     // `MOV AL,1` over EAX = 0x43's zero upper bytes: EAX is 1.
-    if e.call(FORM_TYPE, &args![form]).u32() == 0x43 {
+    if u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, form)
+    )) == 0x43
+    {
         return 1;
     }
     e.call(FORM_COMPARE, &args![this, form]).u32()
@@ -1217,7 +1220,12 @@ pub fn update(e: &mut Engine, this: Ptr) -> u8 {
             leaf::array_element(e, list, index)
         );
         let form = e.mem.u32(element);
-        if e.call(FORM_TYPE, &args![form]).u32() == 0x43 {
+        if u32::from(typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_1170,
+            crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+        )) == 0x43
+        {
             of_type = of_type.wrapping_add(1);
         }
         index = index.wrapping_add(1);

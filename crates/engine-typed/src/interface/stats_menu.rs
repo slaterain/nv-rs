@@ -221,7 +221,6 @@ const GET_TILE_FOR: u32 = 0x007a_22d0;
 /// rounding (`00406d90`, cdecl: a float), a misc stat's value (`005a3370`).
 const GET_CLAMPED_ACTOR_VALUE: u32 = 0x0066_ef20;
 const AV_DERIVE_SKILL: u32 = 0x0064_3c90;
-const ROUND: u32 = 0x0040_6d90;
 const MISC_STAT_VALUE: u32 = 0x005a_3370;
 /// The player's level (`0087f9f0`, `AX`) and name (`0055d520`); `GamePlayFormulas::
 /// GetRequiredExperiencePoints` (cdecl).
@@ -403,6 +402,23 @@ fn show_change(e: &mut Engine, tile: u32, up: bool) {
     set_text(e, tile, USER_3, if up { ARROW_UP } else { ARROW_DOWN });
     let item = e.mem.u32(tile.wrapping_add(0x28));
     tile_set_int(e, item, USER_1, 1);
+}
+
+/// `BSSimpleList<EffectItemData *>`'s constructor (`thiscall`), run on the list at +4.
+const STATUS_LIST_CONSTRUCT: u32 = 0x0096_a2d0;
+/// Where the status data list's embedded list starts.
+const STATUS_LIST: u32 = 4;
+
+// Typed from 00406db0
+/// The `StatsMenu::StatusDataList` constructor (`thiscall`): the embedded list at +4 built
+/// (`0096a2d0`), then the vtable. Returns `this`.
+pub fn status_data_list_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(
+        STATUS_LIST_CONSTRUCT,
+        &args![this.addr().wrapping_add(STATUS_LIST)],
+    );
+    e.mem.set_u32(this.addr(), STATUS_DATA_LIST_VTABLE);
+    this
 }
 
 // Typed from 00406de0
@@ -1131,7 +1147,11 @@ pub fn stats_menu_skills_update_fn(e: &mut Engine, tile: u32, value: u32) {
     let owner = if player == 0 { 0 } else { values };
     let derived = super::narrow(e.call(AV_DERIVE_SKILL, &args![owner, value, 0u32]).f64());
     let modified = super::narrow(e.call(AV_DERIVE_SKILL, &args![owner, value, 1u32]).f64());
-    let rounded = e.call(ROUND, &args![derived - modified]).i32();
+    let rounded = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d90,
+        crate::crt::game_wrappers::round_to_int(e, derived - modified)
+    );
     let change = current.wrapping_sub(base).wrapping_add(rounded);
     tile_set_int(e, tile, USER_2, current);
     if change == 0 {
@@ -3914,6 +3934,7 @@ fn append_entry(e: &mut Engine, description: u32, text: u32, entry: u32) {
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     use engine_core::entry;
     vec![
+        entry!(0x0040_6db0, status_data_list_new(Ptr) -> Ptr),
         entry!(0x0040_6de0, fn_00406de0(Ptr)),
         entry!(0x007d_b1c0, fn_007db1c0() -> u32),
         entry!(0x007d_b250, fn_007db250(Ptr, u32, u32)),

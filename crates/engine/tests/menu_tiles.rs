@@ -1765,7 +1765,8 @@ fn calc_scene(
     e.register_double(0x00a0_a0b0, move |_, w| {
         ret(if w[2] % 2 == 0 { found } else { 0 })
     });
-    // `sprintf_s(buffer, size, "%d", n)`: the integer's digits.
+    // `sprintf_s(buffer, size, "%d", n)`: the integer's digits. `00406d00` is the crt family's, so
+    // the tests of this setup send that family by address ([`crt_members`]).
     e.register_double(0x0040_6d00, |e, w| {
         let digits = (w[3] as i32).to_string();
         e.mem.write(w[0], digits.as_bytes());
@@ -1836,7 +1837,7 @@ fn calculate_value_scenes_diff() {
         dispatch::tile::calculate_value(Ptr<_>, u8)
     ))
     .family(&dispatch::DISPATCH)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .ignore_calls(&[0x00a0_c000, 0x00a0_c020, 0x00a0_c060, 0x00ad_87c0])
     .translation_calls_plainly(&[0x00a0_37e0, 0x00ed_4563])
@@ -1906,7 +1907,7 @@ fn calculate_value_float_sweep_diff() {
         dispatch::tile::calculate_value(Ptr<_>, u8)
     ))
     .family(&dispatch::DISPATCH)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .ignore_calls(&[0x00a0_c000, 0x00a0_c020, 0x00a0_c060, 0x00ad_87c0])
     .translation_calls_plainly(&[0x00a0_37e0, 0x00ed_4563])
@@ -2040,4 +2041,9 @@ fn clear_actions_in_place_diff() {
     .setup(destructor_words)
     .run()
     .assert_same();
+}
+
+/// The crt family's addresses, for the tests whose setup stands in its `sprintf_s` (`00406d00`).
+fn crt_members() -> Vec<u32> {
+    (crt::CRT.funcs)().iter().map(|f| f.0).collect()
 }

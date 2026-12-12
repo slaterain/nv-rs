@@ -77,6 +77,9 @@ const FORMS_BY_ADDRESS: [u32; 7] = [
     0x0048_61f0, // TESForm::LoadData
 ];
 
+/// The form flag 8 test (`dispatch`), stood in for below.
+const FORM_FLAG_TEST: &[u32] = &[0x0040_13e0];
+
 /// The chunk tags of the alchemy item's load, and one it ignores.
 const TAGS: &[u32] = &[
     0x4c44_4f4d, // MODL
@@ -328,6 +331,7 @@ impl Items for Diff {
             .family(&scripts::SCRIPTS)
             .family(&scene::SCENE)
             .goes_by_address(&FORMS_BY_ADDRESS)
+            .goes_by_address(FORM_FLAG_TEST)
     }
 }
 

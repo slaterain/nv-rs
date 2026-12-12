@@ -93,7 +93,6 @@ const WATER_LOG: u32 = 0x0101_9f08;
 
 /// The callees called by address, named for their place in the load where the Xbox PDB gives no
 /// name.
-const FORM_TYPE: u32 = 0x0040_1170;
 const EXTRA_LIST: u32 = 0x005d_43c0;
 const WORLD_OBJECT: u32 = 0x0059_bb30;
 const WORLD_OBJECT_SET: u32 = 0x0093_7090;
@@ -222,7 +221,11 @@ pub(super) fn held(e: &mut Engine, slot: u32) -> u32 {
 }
 
 fn form_type(e: &mut Engine, form: u32) -> u32 {
-    e.call(FORM_TYPE, &args![form]).u32()
+    u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    ))
 }
 
 /// Whether the reference has a base form of `kind` (the exe asks `007af430` twice).

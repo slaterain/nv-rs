@@ -59,6 +59,20 @@ const DIRTY: u8 = 0x6b;
 const MAX_CALLS: usize = 20_000;
 const FLOAT_SWEEP: usize = 64;
 
+/// What the crt family's `sprintf_s` (`00406d00`) reads, so it runs as it is on both sides: a
+/// thread block in the C locale (`__lookuptable` and `__lookuptable_s` with it), the invalid
+/// parameter handler for a null or short buffer (it returns), and each of `formats` at its address.
+fn crt_printf(e: &mut Engine, formats: &[(u32, &[u8])]) {
+    let thread = e.mem.alloc(0x214);
+    rt_fixture::thread_data(e, thread);
+    printf_fixture::install_printf(e, thread);
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
+    for &(at, text) in formats {
+        e.map(at, text.len() as u32 + 1);
+        e.mem.set_cstr(at, text);
+    }
+}
+
 fn log(e: &mut Engine, tag: u32, word: u32) {
     let n = e.mem.u32(LOG);
     assert!(8 * n + 12 <= LOG_SIZE, "the stand-ins' log is full");
@@ -161,6 +175,8 @@ const CRT_BY_ADDRESS: &[u32] = &[
     0x0040_1000,
     0x0040_1460,
     0x0040_3d30,
+    0x0040_6d30,
+    0x0040_6d50,
     0x00ec_44d0,
     0x00ec_5fce,
     0x00ec_6130,
@@ -226,5 +242,7 @@ fn tree_families(d: Diff) -> Diff {
         .translation_calls_plainly(&[0x0065_3290])
         // A reference's scale, the cell references' (typed_cell_refs.rs).
         .goes_by_address(&[0x0056_7400])
+        // The geometry data's flag byte setters (`cell_refs`) and the vector copy (`lockfree`).
+        .goes_by_address(&[0x0044_10d0, 0x0044_10f0, 0x0044_d600])
         .max_calls(MAX_CALLS)
 }

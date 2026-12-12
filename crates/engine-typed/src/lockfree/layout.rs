@@ -159,6 +159,25 @@ image! {
         0x18 iCount: u32,
     }
 
+    /// A thread's view of a [`LockFreeQueue`], 0x14 bytes
+    /// (`operator new(0x14)` before `0044cd00`): the queue, this thread's two referenced-node slots,
+    /// and the nodes it retired and hasn't freed yet.
+    pub struct QueueInterface / QueueInterfaceImage: 0x14 {
+        0x00 queue: Ptr<LockFreeQueue>,
+        0x04 first_slot: Ptr<NodeSlot>,
+        0x08 second_slot: Ptr<NodeSlot>,
+        0x0c retired_count: u32,
+        /// The retired nodes, linked through their +4 word.
+        0x10 retired: Ptr<QueueNode>,
+    }
+
+    /// A queue's node, 8 bytes (`operator new(8)` before `0044dfc0`): the next node and the value's
+    /// holder; once retired, the +4 word links the retired list instead.
+    pub struct QueueNode / QueueNodeImage: 8 {
+        0x0 next: Ptr<QueueNode>,
+        0x4 value: u32,
+    }
+
     /// A counted pointer's slot (`NiPointer<T>`, Xbox PDB): the object, whose count is at +8.
     pub struct Holder / HolderImage: 4 {
         0x0 object: Ptr<RefObject>,

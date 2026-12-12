@@ -27,7 +27,7 @@
 //! No floats.
 
 use super::FAMILY;
-use crate::crt;
+use crate::{crt, lockfree};
 use engine_core::{args, typed_call, Engine};
 
 /// The storage (+4), the length (+0x14) and the reserve (+0x18).
@@ -46,10 +46,6 @@ const NPOS: u32 = u32::MAX;
 const OUT_OF_RANGE: u32 = 0x00ec_30e8;
 /// `_Xlen`: throws `length_error`.
 const TOO_LONG: u32 = 0x00ec_30b0;
-/// `_Traits_helper::copy_s(dest, destsize, src, count)` and `move_s` (cdecl; `move_s` reads the
-/// `ECX` it is entered with, the string, as its first word).
-const COPY_CHARS: u32 = 0x0044_ccd0;
-const MOVE_CHARS: u32 = 0x0044_d580;
 /// The allocator's `allocate(count)` (with the string as `ECX`).
 const ALLOCATE: u32 = 0x0065_f7a0;
 /// The allocator's `Deallocate(ptr, size)`, with the string as `ECX`.
@@ -153,7 +149,11 @@ pub fn assign_range(e: &mut Engine, this: u32, right: u32, offset: u32, count: u
         let source = characters(e, right).wrapping_add(offset);
         let room = reserve(e, this);
         let destination = characters(e, this);
-        e.call(COPY_CHARS, &args![destination, room, source, count]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_ccd0,
+            lockfree::library::traits_copy_s(e, destination, room, source, count)
+        );
         set_length(e, this, count);
     }
     this
@@ -184,7 +184,11 @@ pub fn erase(e: &mut Engine, this: u32, position: u32, count: u32) -> u32 {
         let source = start.wrapping_add(position).wrapping_add(count);
         let room = reserve(e, this).wrapping_sub(position);
         let destination = start.wrapping_add(position);
-        e.call(MOVE_CHARS, &args![this, destination, room, source, tail]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_d580,
+            lockfree::library::traits_move_s(e, this, destination, room, source, tail)
+        );
         let new_length = length(e, this).wrapping_sub(count);
         set_length(e, this, new_length);
     }
@@ -199,9 +203,16 @@ pub fn tidy(e: &mut Engine, this: u32, built: bool, new_length: u32) -> u32 {
     if built && reserve(e, this) >= HEAP_RESERVE {
         let heap = e.mem.u32(this.wrapping_add(BUFFER));
         if new_length > 0 {
-            e.call(
-                COPY_CHARS,
-                &args![this.wrapping_add(BUFFER), HEAP_RESERVE, heap, new_length],
+            typed_call!(
+                lockfree::FAMILY,
+                0x0044_ccd0,
+                lockfree::library::traits_copy_s(
+                    e,
+                    this.wrapping_add(BUFFER),
+                    HEAP_RESERVE,
+                    heap,
+                    new_length
+                )
             );
         }
         let block = reserve(e, this).wrapping_add(1);
@@ -240,7 +251,11 @@ pub fn assign_chars(e: &mut Engine, this: u32, text: u32, count: u32) -> u32 {
     if grow(e, this, count) {
         let room = reserve(e, this);
         let destination = characters(e, this);
-        e.call(COPY_CHARS, &args![destination, room, text, count]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_ccd0,
+            lockfree::library::traits_copy_s(e, destination, room, text, count)
+        );
         set_length(e, this, count);
     }
     this
@@ -318,7 +333,11 @@ pub fn copy_to_new_storage(e: &mut Engine, this: u32, new_length: u32, old_lengt
     let block = e.call(ALLOCATE, &args![this, size]).u32();
     if old_length > 0 {
         let source = characters(e, this);
-        e.call(COPY_CHARS, &args![block, size, source, old_length]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_ccd0,
+            lockfree::library::traits_copy_s(e, block, size, source, old_length)
+        );
     }
     typed_call!(FAMILY, 0x0044_a730, tidy(e, this, true, 0));
     e.mem.set_u32(this.wrapping_add(BUFFER), block);

@@ -18,8 +18,6 @@ use super::parts_layout::StlVector;
 use super::run_00b0eca0::CheckedIterator;
 use super::run_00b32410 as vectors;
 
-const PROXY_ALLOCATE: u32 = 0x0044_d670;
-
 /// The element-specific operations shared by the strip vectors.
 struct VectorOfVectors {
     clear: fn(&mut Engine, Ptr<StlVector>),
@@ -139,7 +137,7 @@ const STRIPS: VectorOfVectors = VectorOfVectors {
 /// proxy block (`0044d670`) whose first word is the vector, stored at the vector's start (a null
 /// block stays null).
 fn construct_proxy(e: &mut Engine, vector: u32) {
-    let proxy = e.call(PROXY_ALLOCATE, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     let stored = if proxy == 0 {
         0
     } else {

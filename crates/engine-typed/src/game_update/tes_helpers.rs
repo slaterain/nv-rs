@@ -66,8 +66,6 @@ const EXTERIOR_WORLD: u32 = 0x011c_a0d8;
 /// The path's buffer of `00456b10`, the string copy and append (`cdecl(to, size, from)`), the
 /// `.hkx` suffix and the world's save (`thiscall(world, path)`).
 const PATH_SIZE: u32 = 0x104;
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
 const HKX_SUFFIX: u32 = 0x0101_7cec;
 const WORLD_SAVE: u32 = 0x00c6_7430;
 /// The world's toggle (`thiscall(world, byte)`).
@@ -293,8 +291,16 @@ pub fn save_world(e: &mut Engine, _this: Ptr, name: u32) {
         return;
     }
     e.with_stack(PATH_SIZE, |e, path| {
-        e.call(STRING_COPY, &args![path, PATH_SIZE, name]);
-        e.call(STRING_APPEND, &args![path, PATH_SIZE, HKX_SUFFIX]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d30,
+            crate::crt::game_wrappers::strcpy_s(e, path, PATH_SIZE, Ptr::new(name))
+        );
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d50,
+            crate::crt::game_wrappers::strcat_s(e, path, PATH_SIZE, Ptr::new(HKX_SUFFIX))
+        );
         e.call(WORLD_SAVE, &args![world, path]);
     });
 }

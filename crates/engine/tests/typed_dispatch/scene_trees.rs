@@ -974,6 +974,7 @@ fn speedtree_set_lod_level() {
             0x0044_ab90,
             0x0065_f7f0,
         ])
+        .goes_by_address(&[0x0044_ccd0])
         .inputs(&[Input::Flag, Input::F32])
         .setup(|e, case| {
             for page in [0x0101_2000, 0x010a_5000, 0x011f_8000] {

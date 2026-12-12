@@ -196,9 +196,6 @@ fn init_static_random(e: &mut Engine, (object, flag, destructor): (u32, u32, u32
     }
 }
 
-/// `operator new`-style allocation of the container proxy
-/// (`thiscall`-free helper at `0044d670`: count, hint).
-const PROXY_ALLOCATE: u32 = 0x0044_d670;
 /// `std::_Uninit_copy(first, last, dest, allocator, tag, tag)` (`cdecl`,
 /// `00b25a90`; unnamed in the engine map).
 const UNINIT_COPY: u32 = 0x00b2_5a90;
@@ -2119,7 +2116,7 @@ pub fn fn_00b3b810(e: &mut Engine, this: Ptr) {
 /// pointer are not read. Returns `this`.
 // Typed from 00b3b9f0
 pub fn fn_00b3b9f0(e: &mut Engine, this: Ptr, _comparator: u32, _allocator: u32) -> Ptr {
-    let block = e.call(PROXY_ALLOCATE, &args![1u32, 0u32]).u32();
+    let block = super::allocate_proxy(e);
     let proxy = if block != 0 {
         e.mem.set_u32(block, this.addr());
         block

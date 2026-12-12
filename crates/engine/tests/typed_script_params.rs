@@ -213,6 +213,8 @@ impl Common for Diff {
             .allow_nan_payloads()
             // The command record lookup is the game update family's (typed_game_update.rs).
             .goes_by_address(&[0x005b_1120])
+            // The form's byte and flag getters stand in here (typed_dispatch/form_words.rs).
+            .goes_by_address(&[0x0040_1170, 0x0040_13e0])
     }
 }
 

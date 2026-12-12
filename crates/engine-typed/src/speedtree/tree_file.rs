@@ -743,7 +743,7 @@ pub fn parse_collision_objects(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: 
 /// map): a proxy block from `0044d670` (1, 0) whose first word is `this`, stored at `+0`,
 /// then the vector's initialising `00b0e9c0(this, 0)`. Returns `this`.
 pub fn construct_collision_shapes(e: &mut Engine, this: Ptr) -> Ptr {
-    let proxy = e.call(0x0044_d670, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     if proxy != 0 {
         e.mem.set_u32(proxy, this.addr());
     }

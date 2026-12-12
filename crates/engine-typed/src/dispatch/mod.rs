@@ -36,6 +36,11 @@
 //!   Such a registration over a member sends the whole family's `typed_call!`s by address for the
 //!   rest of the run (`State::replaced` in engine-core), so it costs the family its direct calls,
 //!   not only this function; no built-in replaces it today.
+//! - [`form_words`]: the small form functions at the start of the exe: `BGSDehydrationStage`'s
+//!   constructor, the two form vtable slots most classes share, the byte at +4 and the tests of one
+//!   flag of the flag word at +8.
+//! - [`string_map`]: the constructors of the game setting collection's string-keyed hash map and its
+//!   deleting destructor.
 //!
 //! Stage 1: the objects stay in guest memory where the game made them. Each function stays
 //! registered at its exe address; a call inside the family, or into another family, is a
@@ -62,12 +67,14 @@ use engine_core::{entry, AbiFn};
 use crate::culling::layout::{NiAVObject, NiMatrix3, NiNode, NiPoint3, NiTransform};
 
 pub mod extra;
+pub mod form_words;
 pub mod layout;
 pub mod math;
 pub mod ray;
 pub mod refs;
 pub mod saveload;
 pub mod scene;
+pub mod string_map;
 pub mod tile;
 
 use layout::{LightLock, RefObject};
@@ -250,5 +257,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_3130, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
         // The same function at a second address: instruction for instruction the same body.
         entry!(0x00a1_e380, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
+        // The small form functions at the start of the exe.
+        entry!(0x0040_10b0, form_words::dehydration_stage_new(Ptr) -> Ptr),
+        entry!(0x0040_1130, form_words::forward_to_slot_20(Ptr, u32)),
+        entry!(0x0040_1150, form_words::byte_at_4_forwarded(Ptr) -> u8),
+        entry!(0x0040_1170, form_words::byte_at_4(Ptr) -> u8),
+        entry!(0x0040_1190, form_words::flag_400(Ptr) -> bool),
+        entry!(0x0040_11b0, form_words::flag_10000(Ptr) -> bool),
+        entry!(0x0040_11d0, form_words::flag_20000(Ptr) -> bool),
+        entry!(0x0040_11f0, form_words::flag_80000(Ptr) -> bool),
+        entry!(0x0040_1210, form_words::flag_2000000(Ptr) -> bool),
+        entry!(0x0040_1230, form_words::flag_40000000(Ptr) -> bool),
+        entry!(0x0040_1250, form_words::flag_200(Ptr) -> bool),
+        entry!(0x0040_13e0, form_words::flag_8(Ptr) -> bool),
+        entry!(0x0040_1270, form_words::no_five(Ptr, u32, u32, u32, u32, u32) -> bool),
+        // The game setting collection's string map.
+        entry!(0x0040_5570, string_map::map_new(Ptr, u32, u8) -> Ptr),
+        entry!(0x0040_55a0, string_map::map_delete(Ptr, u32) -> Ptr),
+        entry!(0x0040_55d0, string_map::string_map_new(Ptr, u32, u8) -> Ptr),
+        entry!(0x0040_5600, string_map::map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x0040_5630, string_map::hash_map_new(Ptr, u32) -> Ptr),
     ]
 }

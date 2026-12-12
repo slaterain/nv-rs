@@ -66,7 +66,7 @@
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
-use engine_core::{entry, AbiFn};
+use engine_core::{entry, typed_call, AbiFn, Engine};
 use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
@@ -884,4 +884,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b1_6830, flare_vectors::iterators_differ(Ptr, Ptr) -> bool),
         entry!(0x00b1_6890, flare_vectors::advance_flares(Ptr, u32) -> Ptr),
     ]
+}
+
+/// The checked-iterator proxy's block: `0044d670` with the `(1, 0)` the constructors push. It reads
+/// only the count (`[EBP+8]`; checked with `native dis 0x0044d670`).
+fn allocate_proxy(e: &mut Engine) -> u32 {
+    typed_call!(
+        crate::lockfree::FAMILY,
+        0x0044_d670,
+        crate::lockfree::library::allocate_words(e, 1);
+        words 1u32, 0u32
+    )
 }

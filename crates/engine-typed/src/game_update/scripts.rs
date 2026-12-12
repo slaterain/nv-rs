@@ -76,7 +76,6 @@ const REFERENCE_SET_PARENT_CELL: u32 = 0x0087_ce80;
 const REFERENCE_STORE_OWNER_WORD: u32 = 0x0049_eea0;
 const REFERENCE_SET_EXTRA: u32 = 0x0056_8bb0;
 const REFERENCE_SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
-const SCRIPT_OBJECT_TEST: u32 = 0x0040_13e0;
 /// The inventory's dirty count byte (+0x10) and the script form type.
 const INVENTORY_COUNT_DIRTY: u32 = 0x10;
 const FORM_TYPE_SCRIPT: u32 = 0x11;
@@ -370,7 +369,13 @@ fn run_entry_script(
         0x0041_8800,
         extra_data::access::script(e, extra)
     );
-    if script == 0 || e.call(SCRIPT_OBJECT_TEST, &args![script]).u8() == 0 {
+    if script == 0
+        || !typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_13e0,
+            crate::dispatch::form_words::flag_8(e, Ptr::new(script))
+        )
+    {
         return false;
     }
     if form_type(e, script) == FORM_TYPE_SCRIPT {

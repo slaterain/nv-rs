@@ -19,14 +19,15 @@ use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 use layout::{
-    HashListNode, Holder, InterfaceManager, LockFreeMap, LockFreeMapIterator, LockFreeQueue,
-    MapInterface, NodeSlot,
+    BucketHead, HashListNode, Holder, InterfaceManager, LockFreeMap, LockFreeMapIterator,
+    LockFreeQueue, MapInterface, NodeSlot, QueueInterface, QueueNode,
 };
 
 pub mod holder;
 pub mod iface;
 pub mod instances;
 pub mod layout;
+pub mod library;
 pub mod manager;
 pub mod map;
 pub mod node;
@@ -444,6 +445,108 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x0044_9bd0,
             instances::anim_idle_iterator_delete(u32, u32) -> u32
+        ),
+        // The map's, nodes', managers' and queues' small members, and the helpers placed among them.
+        entry!(0x0044_bdb0, map::offer(Ptr<LockFreeMap>, u32) -> u8),
+        entry!(
+            0x0044_c1c0,
+            map::key_not_below(Ptr<LockFreeMap>, u32, u32) -> bool
+        ),
+        entry!(0x0044_caa0, map::bucket_of(Ptr<LockFreeMap>, u32) -> u32),
+        entry!(0x0044_cac0, map::copy_key(Ptr<LockFreeMap>, u32, Ptr<u32>)),
+        entry!(
+            0x0044_ee20,
+            map::bucket_head(Ptr<LockFreeMap>, u32) -> Ptr<BucketHead>
+        ),
+        entry!(
+            0x0044_dec0,
+            node::marked_node(Ptr<BucketHead>) -> Ptr<HashListNode>
+        ),
+        entry!(
+            0x0044_df00,
+            node::marked_node_again(Ptr<BucketHead>) -> Ptr<HashListNode>
+        ),
+        entry!(0x0044_df20, node::is_deleted(Ptr<HashListNode>) -> bool),
+        entry!(0x0044_dff0, node::is_marked(Ptr<BucketHead>) -> bool),
+        entry!(0x0044_e010, node::set_mark(Ptr<BucketHead>, bool)),
+        entry!(0x0044_d5b0, manager::tls_get_value(u32) -> u32),
+        entry!(0x0044_e330, manager::tls_alloc() -> u32),
+        entry!(0x0044_e340, manager::tls_set_value(u32, u32) -> u32),
+        entry!(0x0044_e360, manager::tls_free(u32) -> u32),
+        entry!(
+            0x0044_ee40,
+            manager::destroy_queue_manager(Ptr<InterfaceManager>)
+        ),
+        entry!(
+            0x0044_ed20,
+            manager::delete_queue_manager(Ptr<InterfaceManager>, u32) -> Ptr<InterfaceManager>
+        ),
+        entry!(
+            0x0044_e370,
+            holder::copy_pointer(Ptr<Holder>, Ptr<Holder>) -> Ptr<Holder>
+        ),
+        entry!(
+            0x0044_cd00,
+            queue::construct_interface(
+                Ptr<QueueInterface>,
+                Ptr<LockFreeQueue>,
+                Ptr<NodeSlot>,
+                Ptr<NodeSlot>,
+            ) -> Ptr<QueueInterface>
+        ),
+        entry!(
+            0x0044_dfc0,
+            queue::construct_node(Ptr<QueueNode>) -> Ptr<QueueNode>
+        ),
+        entry!(
+            0x0044_e4f0,
+            queue::retire(Ptr<QueueInterface>, Ptr<QueueNode>)
+        ),
+        entry!(0x0044_eed0, queue::scan_retired(Ptr<QueueInterface>)),
+        entry!(0x0044_f3e0, queue::thread_count(Ptr<LockFreeQueue>) -> u32),
+        entry!(0x0044_f400, queue::destroy_interface(Ptr<QueueInterface>)),
+        entry!(
+            0x0044_f3b0,
+            queue::delete_interface(Ptr<QueueInterface>, u32) -> Ptr<QueueInterface>
+        ),
+        entry!(0x0044_e170, queue::clear(Ptr<LockFreeQueue>, bool)),
+        entry!(
+            0x0044_ccd0,
+            library::traits_copy_s(u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_d580,
+            library::traits_move_s(u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0044_d600, library::copy_range(u32, u32, u32) -> u32),
+        entry!(0x0044_d670, library::allocate_words(u32) -> u32),
+        entry!(0x0044_d6c0, library::bad_alloc_construct(Ptr, u32) -> Ptr),
+        entry!(0x0044_d6f0, library::bad_alloc_destroy(Ptr)),
+        entry!(0x0044_d710, library::bad_alloc_delete(Ptr, u32) -> Ptr),
+        entry!(0x0044_e050, library::uncount_item(Ptr, Ptr) -> bool),
+        entry!(0x0044_e0d0, library::item_key(Ptr) -> u64),
+        entry!(0x0044_e0f0, library::write_words(Ptr, u32, u32) -> u32),
+        entry!(
+            0x0044_e120,
+            library::stream_write(Ptr, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_e420,
+            library::copy_s_tagged(u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0044_e440, library::copy_s(u32, u32, u32, u32) -> u32),
+        entry!(
+            0x0044_e460,
+            library::move_s_tagged(u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0044_e480, library::move_s(u32, u32, u32, u32) -> u32),
+        entry!(
+            0x0044_e4a0,
+            library::move_elements(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_f440,
+            library::construct_float_ini_setting(Ptr, u32, u32) -> Ptr
         ),
         // The task manager's map with 64-bit keys: its bucket search and the key compare it calls.
         entry!(

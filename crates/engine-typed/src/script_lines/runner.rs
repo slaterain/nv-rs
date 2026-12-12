@@ -20,9 +20,7 @@ const QUERY_PERFORMANCE_FREQUENCY: u32 = 0x00fd_f0a4;
 const QUERY_PERFORMANCE_COUNTER: u32 = 0x00fd_f0a0;
 /// Whether the interface's debug text is shown (the profiler runs then).
 const DEBUG_TEXT_SHOWN: u32 = 0x0070_2fc0;
-/// The script's compiled-data flag test, the locals made for a run, the locals' delete, the
-/// profiler timer's add.
-const FORM_FLAG_BIT_3: u32 = 0x0040_13e0;
+/// The locals made for a run, the locals' delete, the profiler timer's add.
 const NEW_LOCALS: u32 = 0x005a_bf60;
 const DELETE_LOCALS: u32 = 0x0041_af70;
 const ADD_PROFILER_TIME: u32 = 0x005e_1140;
@@ -194,7 +192,13 @@ pub fn run_lines(
             e.call(QUERY_PERFORMANCE_COUNTER, &args![start]);
         }
         e.mem.set_u8(me + 0xa1, 0);
-        if script.is_null() || !e.call(FORM_FLAG_BIT_3, &args![script]).bool() {
+        if script.is_null()
+            || !typed_call!(
+                crate::dispatch::FAMILY,
+                0x0040_13e0,
+                crate::dispatch::form_words::flag_8(e, script.cast())
+            )
+        {
             return e.mem.u8(me + 0xa1) != 0;
         }
         let running = e.mem.u32(me + RUNNING);
@@ -364,7 +368,13 @@ pub fn build_action_list(
     locals: Ptr,
 ) -> bool {
     let me = this.addr();
-    if script.is_null() || !e.call(FORM_FLAG_BIT_3, &args![script]).bool() {
+    if script.is_null()
+        || !typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_13e0,
+            crate::dispatch::form_words::flag_8(e, script.cast())
+        )
+    {
         return false;
     }
     // The running script's word is read once: the exe reads it again for the log line's name, and

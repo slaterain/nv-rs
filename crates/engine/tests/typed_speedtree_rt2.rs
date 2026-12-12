@@ -14,6 +14,18 @@ use engine_typed::speedtree::{geometry, speedtreert, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
 use std::{cell::RefCell, rc::Rc};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_d670,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 const SCENARIOS: &[u32] = &[0, 1, 2, 3];
 const DISCRETE_LEAF_LOD: u32 = 0x011f_8b78;
 const FLIP_BILLBOARD_V: u32 = 0x011f_8b79;
@@ -385,6 +397,7 @@ fn lod_chunk() {
         0x00b0_92a0,
         tree_file::parse_lod_info(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -433,6 +446,7 @@ fn parse_error_lifetime() {
         }
     };
     Diff::new(entry!(0x00b0_9480, tree_file::construct_parse_error(Ptr, Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
@@ -440,6 +454,7 @@ fn parse_error_lifetime() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_96a0, tree_file::construct_parse_error_base(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
@@ -447,6 +462,7 @@ fn parse_error_lifetime() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_9730, tree_file::delete_parse_error_base(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
@@ -457,6 +473,7 @@ fn parse_error_lifetime() {
         0x00b0_9780,
         tree_file::destroy_parse_error_base(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
@@ -464,6 +481,7 @@ fn parse_error_lifetime() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_97b0, tree_file::copy_parse_error(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 0x100, 0x101])])
@@ -478,6 +496,7 @@ fn wind_chunk() {
         0x00b0_97e0,
         tree_file::parse_wind_info(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -504,6 +523,7 @@ fn embedded_texture_chunk() {
         0x00b0_9960,
         tree_file::parse_embedded_tex_coords(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -597,6 +617,7 @@ fn filename_strings() {
         }
     };
     Diff::new(entry!(0x00b0_9ef0, tree_file::construct_filename(Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr))
+.goes_by_address(LOCKFREE_HELPERS)
     .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -604,6 +625,7 @@ fn filename_strings() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_9f70, tree_file::destroy_filename(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -611,6 +633,7 @@ fn filename_strings() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_9f90, tree_file::filename_no_path(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -663,6 +686,7 @@ fn collision_objects() {
         0x00b0_a260,
         tree_file::collision_object_count(Ptr<CSpeedTreeRT>) -> i32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(SCENARIOS)])
@@ -673,6 +697,7 @@ fn collision_objects() {
         0x00b0_a2a0,
         tree_file::get_collision_object(Ptr<CSpeedTreeRT>, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
@@ -687,6 +712,7 @@ fn collision_chunk() {
         0x00b0_a490,
         tree_file::parse_collision_objects(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -752,12 +778,14 @@ fn shape_vectors() {
         }
     };
     Diff::new(entry!(0x00b0_dc10, tree_file::clear_byte_vector(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS)])
         .setup(move |e, c| setup(e, c, 0x00b0_dc10))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_dfb0, tree_file::construct_collision_shapes(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS)])
         .setup(move |e, c| setup(e, c, 0x00b0_dfb0))
@@ -767,6 +795,7 @@ fn shape_vectors() {
         0x00b0_e090,
         tree_file::push_collision_shape(Ptr, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(SCENARIOS)])
     .setup(move |e, c| setup(e, c, 0x00b0_e090))
@@ -803,18 +832,21 @@ fn checked_iterators() {
         vec![iterator]
     };
     Diff::new(entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS)])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_ebb0, tree_file::dereference_iterator(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS)])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_ec20, tree_file::advance_word_iterator(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS)])
         .setup(setup)
@@ -858,54 +890,63 @@ fn indexed_geometry_vectors() {
         vec![object]
     };
     Diff::new(entry!(0x00b0_b4b0, geometry::first_color(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b530, geometry::first_coord(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b5b0, geometry::first_normal(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b630, geometry::first_binormal(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b6b0, geometry::first_tangent(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b730, geometry::first_tex_coord(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b7b0, geometry::first_second_tex_coord(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b830, geometry::first_wind_weight(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_b8b0, geometry::first_wind_matrix_index(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag])
         .setup(setup)
@@ -942,12 +983,14 @@ fn strip_queries() {
         vec![object, level]
     };
     Diff::new(entry!(0x00b0_a9a0, geometry::strip_count(Ptr, u16) -> u16))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 4, u32::MAX, 5])])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_aa20, geometry::first_strip_length(Ptr, u16) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 4, u32::MAX, 5])])
         .setup(setup)
@@ -1042,6 +1085,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b1d0,
         geometry::get_branch_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
@@ -1054,6 +1098,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b920,
         geometry::get_frond_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
@@ -1070,6 +1115,7 @@ fn leaf_geometry_queries() {
         0x00b0_ad00,
         geometry::get_leaf_geometry_at_lod(Ptr<CSpeedTreeRT>, u32, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
@@ -1094,6 +1140,7 @@ fn leaf_geometry_queries() {
         0x00b0_bc00,
         geometry::get_leaf_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
@@ -1116,6 +1163,7 @@ fn geometry_flags() {
         0x00b0_ab20,
         geometry::get_geometry(Ptr<CSpeedTreeRT>, u32, u32, i16, i16, i16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
@@ -1188,6 +1236,7 @@ fn billboard_records() {
         0x00b0_c050,
         geometry::get_billboards_360(Ptr<CSpeedTreeRT>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
@@ -1201,6 +1250,7 @@ fn billboard_records() {
         0x00b0_c4f0,
         geometry::get_billboard_geometry(Ptr<CSpeedTreeRT>, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
@@ -1216,6 +1266,7 @@ fn billboard_records() {
 #[test]
 fn azimuth() {
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .goes_by_address(&[0x00ec_9760])
         .inputs(&[Input::F32, Input::F32])
@@ -1228,6 +1279,7 @@ fn azimuth() {
         .assert_same();
     // The subnormal product rounds to different words at 24 and 53 bits.
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .goes_by_address(&[0x00ec_9760])
         .setup(|e, _| {
@@ -1249,6 +1301,7 @@ const ROUNDING_BY_THREAD: &[(u32, u32)] = &[
 #[test]
 fn billboard_vertices() {
     Diff::new(entry!(0x00b0_c780, geometry::billboard_vertices(Ptr, f32, f32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .control_words(&[MAIN_THREAD, OTHER_THREADS])
         .inputs(&[Input::Of(SCENARIOS), Input::Flag])
@@ -1276,6 +1329,7 @@ fn transition_values() {
         0x00b0_c8d0,
         geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
     .family(&crt::CRT)
@@ -1294,6 +1348,7 @@ fn transition_values() {
         0x00b0_c8d0,
         geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&SPEEDTREE)
     .goes_by_address(CRT_BY_ADDRESS)
     .family(&leaf::LEAVES)
@@ -1348,6 +1403,7 @@ fn transition_values_args(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn vector_arithmetic() {
     Diff::new(entry!(0x00b0_cf90, geometry::add_vec3(Ptr, Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS), Input::Flag])
         .setup(|e, c| {
@@ -1364,6 +1420,7 @@ fn vector_arithmetic() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_cff0, geometry::scale_vec3(Ptr, Ptr, f32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(SCENARIOS), Input::Flag])
         .setup(|e, c| {
@@ -1386,6 +1443,7 @@ fn lod_size_adjustments() {
         0x00b0_cb10,
         geometry::get_leaf_lod_size_adjustments(Ptr<CSpeedTreeRT>) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
@@ -1421,6 +1479,7 @@ fn delete_frond_geometry() {
         0x00b0_a7a0,
         geometry::delete_frond_geometry(Ptr<CSpeedTreeRT>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -1451,6 +1510,7 @@ fn projected_shadow() {
         0x00b0_cd40,
         tree_file::parse_projected_shadow(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Flag])
@@ -1478,6 +1538,7 @@ fn self_shadow_coordinates() {
         0x00b0_cdd0,
         geometry::compute_self_shadow_tex_coords(Ptr<CSpeedTreeRT>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .family(&crt::CRT)
@@ -1608,6 +1669,7 @@ fn texture_names() {
         0x00b0_d040,
         tree_file::get_textures(Ptr<CSpeedTreeRT>, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
@@ -1615,6 +1677,7 @@ fn texture_names() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_d490, tree_file::frond_texture_name(Ptr, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .string_families()
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1629,6 +1692,7 @@ fn user_data() {
         0x00b0_d500,
         tree_file::parse_user_data(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(SCENARIOS)])
@@ -1647,6 +1711,7 @@ fn user_data() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_d7c0, tree_file::copy_user_data(u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&SPEEDTREE)
         .family(&crt::CRT)
         .inputs(&[Input::Flag])
@@ -1668,6 +1733,7 @@ fn horizontal_billboard_corners() {
         0x00b0_d5f0,
         tree_file::set_horizontal_billboard_corners(Ptr<CSpeedTreeRT>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&SPEEDTREE)
     .inputs(&[Input::Flag, Input::Of(SCENARIOS)])
     .setup(|e, c| {
@@ -1693,6 +1759,7 @@ fn composite_map() {
         0x00b0_d810,
         tree_file::parse_composite_map(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1769,6 +1836,7 @@ fn tree_user_data_reads_only_the_requested_word() {
         0x00b0_d5d0,
         speedtreert::tree_user_data_word(Ptr<speedtreert::CSpeedTreeRT>) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 0x3f80_0001, 0xfedc_ba98])])
     .setup(|e, case| {

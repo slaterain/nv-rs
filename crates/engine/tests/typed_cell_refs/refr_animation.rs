@@ -83,6 +83,10 @@ enum Kind {
 }
 use Kind::{Bits, Fixed, Float};
 
+/// Natives of other families this file's typed code reaches with `typed_call!`; their own
+/// differential tests run them.
+const BATCH_NATIVES: &[u32] = &[0x0040_1170, 0x0040_6d30, 0x0040_6d50];
+
 const NONE: &[Pick] = &[Word(0)];
 const MAYBE_OBJECT: &[Pick] = &[Word(0), Object, Object];
 const AN_OBJECT: &[Pick] = &[Object];
@@ -612,6 +616,7 @@ fn seeds_and(words: &'static [u32]) -> [Input; 2] {
 #[test]
 fn must_ref_persist() {
     Diff::new(entry!(0x0056_5260, refr_animation::must_ref_persist(u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .run()
         .assert_same();
@@ -620,6 +625,7 @@ fn must_ref_persist() {
 #[test]
 fn get_ref_persists() {
     Diff::new(entry!(0x0056_53d0, refr_animation::get_ref_persists(u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .run()
         .assert_same();
@@ -628,6 +634,7 @@ fn get_ref_persists() {
 #[test]
 fn persistent_flag() {
     Diff::new(entry!(0x0056_5450, refr_animation::persistent_flag(u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .run()
         .assert_same();
@@ -640,6 +647,7 @@ fn set_ref_persists() {
         0x0056_5480,
         refr_animation::set_ref_persists(u32, u8)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .animation_case()
     .inputs(&seeds_and(&[0, 1, 0x80, 0x100]))
     .max_cases(SEEDS.len() * 4)
@@ -652,6 +660,7 @@ fn set_ref_persists() {
 #[test]
 fn has_time_controllers() {
     Diff::new(entry!(0x0056_5580, refr_animation::has_time_controllers(u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .setup(|e, case| {
             let r = world(e, case.word(0));
@@ -664,6 +673,7 @@ fn has_time_controllers() {
 #[test]
 fn map_remove() {
     Diff::new(entry!(0x0056_5670, refr_animation::map_remove(u32) -> bool))
+        .goes_by_address(BATCH_NATIVES)
         .animation_case()
         .inputs(&seeds_and(&[0, 1, 0x1234_5678, u32::MAX]))
         .max_cases(SEEDS.len() * 4)
@@ -678,6 +688,7 @@ fn map_remove() {
 #[test]
 fn base_slot_94() {
     Diff::new(entry!(0x0056_5690, refr_animation::base_slot_94(u32) -> u8))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .run()
         .assert_same();
@@ -686,6 +697,7 @@ fn base_slot_94() {
 #[test]
 fn has_script_or_inventory() {
     Diff::new(entry!(0x0056_56d0, refr_animation::has_script_or_inventory(u32) -> u8))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         // `HasContainer` (`0055d310`) reads the base form's type in place.
         .ignore_calls(&[0x0040_1170])
@@ -696,6 +708,7 @@ fn has_script_or_inventory() {
 #[test]
 fn init_animation() {
     Diff::new(entry!(0x0056_59f0, refr_animation::init_animation(u32)))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .setup(|e, case| vec![animation_world(e, case.word(0))])
         .stack_bytes(0x400)
@@ -707,6 +720,7 @@ fn init_animation() {
 #[test]
 fn manager_byte_68() {
     Diff::new(entry!(0x0056_6910, refr_animation::manager_byte_68(u32) -> u8))
+        .goes_by_address(BATCH_NATIVES)
         .on_reference()
         .setup(|e, case| {
             world(e, case.word(0));
@@ -723,6 +737,7 @@ fn set_controller_flag_40() {
         0x0056_6930,
         refr_animation::set_controller_flag_40(u32, u8)
     ))
+    .goes_by_address(BATCH_NATIVES)
     .animation_case()
     .inputs(&seeds_and(&[0, 1, 0x80, 0x100]))
     .max_cases(SEEDS.len() * 4)
@@ -735,6 +750,7 @@ fn set_controller_flag_40() {
 #[test]
 fn build_kf_file_list() {
     Diff::new(entry!(0x0056_6970, refr_animation::build_kf_file_list(u32, u32) -> u32))
+        .goes_by_address(BATCH_NATIVES)
         .animation_case()
         .inputs(&seeds_and(&[0, 1, 0x0e00_0007]))
         .max_cases(SEEDS.len() * 3)

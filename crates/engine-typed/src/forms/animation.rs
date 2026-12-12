@@ -40,9 +40,8 @@ const NAMES: u32 = 4;
 /// word holds (`ECX` = the list).
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
 const LIST_APPEND: u32 = 0x0090_5820;
-/// `strcpy_s` (cdecl: destination, size, source) and the case-blind compare (cdecl: zero when
+/// The case-blind compare (cdecl: zero when
 /// equal). The strings' length is the `strlen` wrapper `0044a670`, this family's.
-const STRING_COPY: u32 = 0x0040_6d30;
 const STRING_COMPARE_NO_CASE: u32 = 0x0040_4dc0;
 /// A file's current chunk type (`TESFile::GetTESChunk`), its size (+0x25c, `00401660`) and its
 /// data (`TESFile::GetChunkData`: buffer, maximum size, 0 for none).
@@ -226,7 +225,16 @@ pub fn add_name(e: &mut Engine, this: u32, name: u32) {
     // The exe keeps the copy in a local and hands the list that local's address.
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), copy);
-        e.call(STRING_COPY, &args![copy, size, name]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d30,
+            crate::crt::game_wrappers::strcpy_s(
+                e,
+                engine_core::Ptr::new(copy),
+                size,
+                engine_core::Ptr::new(name)
+            )
+        );
         e.call(LIST_APPEND, &args![at(this, NAMES), slot]);
     });
 }

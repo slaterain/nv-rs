@@ -34,8 +34,6 @@ const LOS_GRID_MAP_MERGE_LOS_MAP: u32 = 0x006e_0920;
 const LOS_MAP_RESET_SCORES: u32 = 0x006e_2000;
 const LOS_MAP_FIND_OFFSET: u32 = 0x006e_1650;
 const LOS_MAP_MAX_SCORE: u32 = 0x007a_9280;
-const LOS_MAP_SET_MAX_SCORE: u32 = 0x0044_10d0;
-const LOS_MAP_SET_MIN_SCORE: u32 = 0x0044_10f0;
 const LOS_MAP_SET_SEEN_COUNT: u32 = 0x005f_4bb0;
 const LOS_MAP_SET_UNSEEN_COUNT: u32 = 0x008d_7dc0;
 const FLOAT_AT_OFFSET_0X48: u32 = 0x0063_9aa0;
@@ -62,7 +60,6 @@ const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 const TES_GLOBAL: u32 = 0x011d_ea10;
 const WORD_AT_OFFSET_0X34: u32 = 0x005f_36f0;
 const TES_EXTERIOR_CELL_AT: u32 = 0x0045_9470;
-const FORM_TYPE: u32 = 0x0040_1170;
 const ARRAY_SET_RESERVED_SIZE: u32 = 0x0084_b5c0;
 const U16_ARRAY_ELEMENT: u32 = 0x005e_eda0;
 const SCRATCH_OBJECT_CONSTRUCT: u32 = 0x0069_af30;
@@ -1003,7 +1000,15 @@ pub fn score_los_map(
                             );
                             let score = e.mem.u8(element + 4) as u32;
                             let los_map = held(e, slot);
-                            e.call(LOS_MAP_SET_MAX_SCORE, &args![los_map, score]);
+                            typed_call!(
+                                crate::cell_refs::FAMILY,
+                                0x0044_10d0,
+                                crate::cell_refs::queue::set_byte_38(
+                                    e,
+                                    los_map,
+                                    score.to_le_bytes()[0]
+                                )
+                            );
                         }
                         k += 1;
                     }
@@ -1084,7 +1089,16 @@ pub fn score_los_map(
                             );
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
                             let los_map = held(e, slot);
-                            e.call(LOS_MAP_SET_MIN_SCORE, &args![los_map, value]);
+                            typed_call!(
+                                crate::cell_refs::FAMILY,
+                                0x0044_10f0,
+                                crate::cell_refs::queue::set_byte_39(
+                                    e,
+                                    los_map,
+                                    value.to_le_bytes()[0]
+                                );
+                                words los_map, value
+                            );
                         }
                         k += 1;
                     }
@@ -1689,7 +1703,12 @@ pub fn form_cell_query(
     if (typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, results)) as i32) < 0x20 {
         e.call(ARRAY_SET_RESERVED_SIZE, &args![results, 0x20u32]);
     }
-    let cell = if e.call(FORM_TYPE, &args![form]).u32() == 0x41 {
+    let cell = if u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, form)
+    )) == 0x41
+    {
         e.call(WORD_AT_OFFSET_0X34, &args![form]).u32()
     } else {
         form.addr()

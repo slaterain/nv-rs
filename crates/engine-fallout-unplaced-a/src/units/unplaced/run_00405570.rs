@@ -27,7 +27,7 @@ const FREE: u32 = 0x0040_1030;
 /// bucket count and the copy flag (a byte, `MOVZX`), then the vtable
 /// `01012298`. Returns `this`.
 pub fn fn_00405570(e: &mut Engine, this: Ptr, buckets: u32, copy: u8) -> Ptr {
-    fn_004055d0(e, this, buckets, copy);
+    e.call(0x0040_55d0, &args![this, buckets, copy]);
     e.mem.set_u32(this.addr(), MAP_VTABLE);
     this
 }
@@ -49,7 +49,7 @@ pub fn fn_004055a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// the bucket count, the vtable `01012238`, and the copy flag (whether keys
 /// are copied) at +0x10. Returns `this`.
 pub fn fn_004055d0(e: &mut Engine, this: Ptr, buckets: u32, copy: u8) -> Ptr {
-    fn_00405600(e, this, buckets);
+    e.call(0x0040_5600, &args![this, buckets]);
     e.mem.set_u32(this.addr(), STRING_MAP_VTABLE);
     e.mem.set_u8(this.addr() + 0x10, copy);
     this
@@ -59,7 +59,7 @@ pub fn fn_004055d0(e: &mut Engine, this: Ptr, buckets: u32, copy: u8) -> Ptr {
 /// A map base constructor (`thiscall`, `RET 4`): [`fn_00405630`] with the
 /// bucket count, then the vtable `01012258`. Returns `this`.
 pub fn fn_00405600(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
-    fn_00405630(e, this, buckets);
+    e.call(0x0040_5630, &args![this, buckets]);
     e.mem.set_u32(this.addr(), MAP_BASE_VTABLE);
     this
 }
@@ -112,14 +112,16 @@ mod tests {
         e.call_log = Some(vec![]);
         assert_eq!(e.call(0x00405570, &[m, 37, 1]).u32(), m);
         let log = e.call_log.take().unwrap();
-        assert_eq!(log[1], (ALLOCATE, vec![37 * 4]));
-        assert_eq!(log[2].0, FILL);
+        // The constructors reach each other by address, so the allocator and the fill are found
+        // by address in the log.
+        let call = |address: u32| log.iter().find(|c| c.0 == address).unwrap().clone();
+        assert_eq!(call(ALLOCATE), (ALLOCATE, vec![37 * 4]));
         assert_eq!(e.mem.u32(m), MAP_VTABLE);
         assert_eq!(e.mem.u32(m + 4), 37);
         assert_eq!(e.mem.u32(m + 0xc), 0);
         assert_eq!(e.mem.u8(m + 0x10), 1);
         let array = e.mem.u32(m + 8);
-        assert_eq!(log[2].1, vec![array, 0, 37 * 4]);
+        assert_eq!(call(FILL).1, vec![array, 0, 37 * 4]);
     }
 
     #[test]

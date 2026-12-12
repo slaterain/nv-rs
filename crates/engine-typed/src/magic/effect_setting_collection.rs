@@ -34,7 +34,6 @@ const SET_BASE_COST: u32 = 0x004e_e4b0;
 const SET_ACTOR_VALUE: u32 = 0x0081_0570;
 const SET_WORD_64: u32 = 0x008d_8500;
 const SET_WORD_68: u32 = 0x0040_7800;
-const SET_ARCHETYPE: u32 = 0x0040_78a0;
 /// Adds an effect setting to the list (`cdecl(effect)`).
 const ADD_EFFECT_SETTING: u32 = 0x0040_9060;
 /// Virtual slots: the deleting destructor, the slot the walk calls, the form id setter and the editor
@@ -43,6 +42,22 @@ const SLOT_DELETE: u32 = 0x10;
 const SLOT_88: u32 = 0x88;
 const SLOT_SET_FORM_ID: u32 = 0x128;
 const SLOT_SET_EDITOR_ID: u32 = 0x134;
+/// The save size: the save-load object, its `UseSaveGameBlocks`, the block header (tag and size,
+/// 4 + 2) and the count (4); an effect setting's saved flag (`00403e60`, `thiscall(item, mask)`).
+const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
+const USE_SAVE_GAME_BLOCKS: u32 = 0x0086_2110;
+const BLOCK_HEADER_SIZE: u32 = 4 + 2;
+const COUNT_SIZE: u32 = 4;
+const HAS_FLAG: u32 = 0x0040_3e60;
+const SAVED_FLAG: u32 = 0x0020_0000;
+/// The debug switches setting, a record's flags (+5) and name slot, and the report's messages.
+const DEBUG_SWITCH: u32 = 0x011d_e4e8;
+const RECORD_FLAGS: u32 = 5;
+const SLOT_NAME: u32 = 0x130;
+const SIZE_FORMAT: u32 = 0x0101_2cb0;
+const SIZE_SHORT_FORMAT: u32 = 0x0101_2c78;
+const SIZE_LINE: u32 = 0x77;
+const SOURCE_FILE: u32 = 0x0101_2d08;
 /// The word passed for "none" to the built-in effects' setters.
 const NONE: u32 = 0xffff_ffff;
 
@@ -172,7 +187,11 @@ pub fn create_effect(
     e.call(SET_ACTOR_VALUE, &args![setting, word_6]);
     e.call(SET_WORD_64, &args![setting, word_4]);
     e.call(SET_WORD_68, &args![setting, word_8]);
-    e.call(SET_ARCHETYPE, &args![setting, word_9]);
+    typed_call!(
+        super::FAMILY,
+        0x0040_78a0,
+        super::effect_setting::set_word_98(e, Ptr::new(setting), word_9)
+    );
     e.call(ADD_EFFECT_SETTING, &args![setting]);
     setting
 }
@@ -214,9 +233,65 @@ pub fn create_default_effects(e: &mut Engine) {
     e.mem.set_u32(USAGE_MONITOR_EFFECT, last);
 }
 
+// Typed from 00408c30
+/// The collection's save size (`cdecl()`; `GetSaveSize` in its messages): 6 with save-game blocks
+/// (`TESSaveLoadGame::UseSaveGameBlocks`), 4, and 4 for each effect setting, up to the first null
+/// item, with flag 0x200000 (`00403e60`). With the debug switch's byte set (`00408d60` on
+/// `011de4e8`), the size is reported through `Error` at line 0x77, with the record being saved
+/// (`004fd3e0`) when there is one. The exe subtracts the low half of the size at the start, 0.
+pub fn save_size(e: &mut Engine) -> u32 {
+    let mut size: u32 = 0;
+    let save = e.mem.u32(SAVE_LOAD_GAME);
+    if e.call(USE_SAVE_GAME_BLOCKS, &args![save]).u8() != 0 {
+        size += BLOCK_HEADER_SIZE;
+    }
+    size += COUNT_SIZE;
+    let mut node = EFFECT_SETTINGS;
+    while node != 0 {
+        let at = node_item(e, node);
+        let item = e.mem.u32(at);
+        if item == 0 {
+            break;
+        }
+        if e.call(HAS_FLAG, &args![item, SAVED_FLAG]).u8() != 0 {
+            size = size.wrapping_add(4);
+        }
+        node = node_next(e, node);
+    }
+    let switch = typed_call!(
+        crate::game_update::FAMILY,
+        0x0040_8d60,
+        crate::game_update::readers::setting_byte(e, DEBUG_SWITCH)
+    );
+    if e.mem.u8(switch) == 0 {
+        return size;
+    }
+    let save = e.mem.u32(SAVE_LOAD_GAME);
+    let record = typed_call!(
+        crate::multibound::FAMILY,
+        0x004f_d3e0,
+        crate::multibound::getters::world_space(e, Ptr::new(save))
+    );
+    if record != 0 {
+        let id = e.mem.u32(record);
+        let form = typed_call!(
+            forms::FAMILY,
+            0x0048_39c0,
+            forms::tesform::form_by_id(e, id)
+        );
+        let flags = e.mem.u32(record.wrapping_add(RECORD_FLAGS));
+        let name = e.vcall(form, SLOT_NAME, &args![]).u32();
+        typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words SIZE_FORMAT, size, id, name, flags, SIZE_LINE, SOURCE_FILE);
+    } else {
+        typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e); words SIZE_SHORT_FORMAT, size, SIZE_LINE, SOURCE_FILE);
+    }
+    size
+}
+
 /// The unit's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x0040_8c30, save_size() -> u32),
         entry!(0x0040_8b50, usage_monitor_effect() -> u32),
         entry!(0x0040_8b60, destroy(Ptr)),
         entry!(0x0040_8bc0, clear_data(Ptr)),

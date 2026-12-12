@@ -790,14 +790,16 @@ macro_rules! typed_call {
             $crate::abi::RetVal::from_ret($e.call($addr, &words))
         }
     }};
-    ($family:expr, $addr:expr, $($f:ident)::+ ($e:ident $(, $a:expr)+) ; words $($w:expr),+ $(,)?) => {{
+    // The callee reads fewer words than its callers push: the direct call takes `$a`, the note and
+    // the call by address the pushed `$w`.
+    ($family:expr, $addr:expr, $($f:ident)::+ ($e:ident, $($a:expr),+ $(,)?) ; words $($w:expr),+ $(,)?) => {{
         let words = $crate::args![$($w),+];
         if $e.typed_direct($family, $addr) {
             if cfg!(debug_assertions) && $e.typed_noting_direct() {
                 $e.typed_note_direct($addr, &words);
             }
             $e.typed_slice_step($addr);
-            $($f)::+($e $(, $a)+)
+            $($f)::+($e, $($a),+)
         } else {
             $crate::abi::RetVal::from_ret($e.call($addr, &words))
         }
@@ -1428,7 +1430,7 @@ mod tests {
 
     const WIDE_ID: FamilyId = FamilyId::new(40);
     const LAST_ID: FamilyId = FamilyId::new(63);
-    const WIDE_LEAF: u32 = 0x0040_1080;
+    const WIDE_LEAF: u32 = 0x0040_1088;
     const LAST_LEAF: u32 = 0x0040_1090;
     const WIDE_CALLER: u32 = 0x0040_10a0;
 
@@ -1438,7 +1440,7 @@ mod tests {
         past_gate: false,
         threads: Threads::Both,
         stage2: true,
-        funcs: || vec![crate::entry!(0x0040_1080, typed_leaf(u32) -> u32)],
+        funcs: || vec![crate::entry!(0x0040_1088, typed_leaf(u32) -> u32)],
     };
     static LAST: Family = Family {
         name: "last_63",
@@ -1460,7 +1462,7 @@ mod tests {
     /// applied to [`STAND_IN`] (number 3), [`WIDE`] (40) and [`LAST`] (63).
     fn wide_engine(spec: Option<&str>) -> Engine {
         let mut e = Engine::new_untyped();
-        let (wide, f) = crate::entry!(0x0040_1080, translated_leaf(u32) -> u32);
+        let (wide, f) = crate::entry!(0x0040_1088, translated_leaf(u32) -> u32);
         e.register(wide, f);
         let (last, f) = crate::entry!(0x0040_1090, translated_leaf(u32) -> u32);
         e.register(last, f);
@@ -1825,7 +1827,7 @@ mod tests {
         let engine = |worked_out: bool| {
             let mut e = Engine::new_untyped_from_kept_table();
             e.typed.registered_log = Some(Vec::new());
-            let (wide, f) = crate::entry!(0x0040_1080, translated_leaf(u32) -> u32);
+            let (wide, f) = crate::entry!(0x0040_1088, translated_leaf(u32) -> u32);
             e.register(wide, f);
             // Called once, so the call cache holds the translation at this member's address: the
             // worked-out path has to clear that entry, or the calls at the end of the test would

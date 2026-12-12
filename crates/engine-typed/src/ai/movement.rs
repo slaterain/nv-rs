@@ -683,14 +683,19 @@ pub fn heading(e: &mut Engine, this: Ptr, skip_adjust: u8) -> f32 {
     e.call(0x004b_1480, &args![sum]).f32()
 }
 
-/// The owner's (the `ActorValueOwner` at +0xa4) actor value test of `008d4a80`.
-const AV_FLAGS: u32 = 0x0040_6d70;
-
 // Typed from 008d4a80
 /// The actor value a creature reads for `index`: 0x2d for a value with flag 0x400
 /// (`00406d70`), `index` itself otherwise.
 pub fn creature_value_index(e: &mut Engine, _this: Ptr, index: u32) -> u32 {
-    if e.call(AV_FLAGS, &args![index, 0x400u32]).bool() {
+    if typed_call!(
+        crate::magic::FAMILY,
+        0x0040_6d70,
+        crate::magic::effect_item_list::value_has_flag(
+            e,
+            i32::from_ne_bytes(index.to_ne_bytes()),
+            0x400u32
+        )
+    ) {
         0x2d
     } else {
         index

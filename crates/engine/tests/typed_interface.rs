@@ -7702,6 +7702,30 @@ impl StatsWorlds for Diff {
 }
 
 #[test]
+fn stats_menu_status_data_list_new_diff() {
+    Diff::new(engine_core::entry!(
+        0x0040_6db0,
+        interface::stats_menu::status_data_list_new(Ptr) -> Ptr
+    ))
+    .family(&interface::INTERFACE)
+    .setup(|e, _| {
+        // The list's constructor stands in, storing a word the vtable store must follow.
+        e.register(0x0096_a2d0, |e, a| {
+            e.mem.set_u32(a[0], 0x5151_5151);
+            e.mem.set_u32(a[0].wrapping_sub(4), 0x5252_5252);
+            Ret::default()
+        });
+        let this = e.mem.alloc(0x10);
+        for k in 0..4 {
+            e.mem.set_u32(this + 4 * k, 0x6b6b_6b6b);
+        }
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
 fn stats_menu_fn_00406de0_diff() {
     Diff::new(engine_core::entry!(
         0x0040_6de0,

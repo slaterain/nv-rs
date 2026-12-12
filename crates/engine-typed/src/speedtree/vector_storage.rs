@@ -10,7 +10,6 @@ use engine_core::{args, typed_call, Engine};
 const FIRST: u32 = 0x0c;
 const LAST: u32 = 0x10;
 const END: u32 = 0x14;
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
 fn clear_storage(e: &mut Engine, vector: u32) {
     for offset in [FIRST, LAST, END] {
@@ -64,7 +63,7 @@ fn buy_storage(
 }
 
 fn construct_proxy(e: &mut Engine, vector: u32) {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     if proxy != 0 {
         e.mem.set_u32(proxy, vector);
     }

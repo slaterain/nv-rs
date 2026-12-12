@@ -106,6 +106,12 @@ pub static CELL_REFS: Family = Family {
 fn funcs() -> Vec<(u32, AbiFn)> {
     let mut all = vec![
         entry!(0x0054_bcf0, references_after_load(u32, u8)),
+        entry!(0x0044_10d0, queue::set_byte_38(u32, u8)),
+        entry!(0x0044_10f0, queue::set_byte_39(u32, u8)),
+        entry!(0x0044_24c0, queue::wait_first(u32) -> u32),
+        entry!(0x0044_2510, queue::wait_second(u32) -> u32),
+        entry!(0x0044_2530, queue::release_second(u32) -> u32),
+        entry!(0x0044_2600, queue::release_first_when_clear(u32)),
         entry!(0x005a_c190, init_action_list(u32, u32)),
         entry!(0x0044_4850, queue::queue_reference(u32, u32, u32, u8)),
         entry!(0x006f_74f0, queue::task_pointer_assign(u32, u32) -> u32),

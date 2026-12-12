@@ -8,7 +8,8 @@ use crate::dispatch;
 use crate::multibound::{GridCellArray, TES};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::{typed_call, Engine};
+use engine_core::x87::x87_quiet_bits;
+use engine_core::{args, typed_call, Engine};
 
 /// The shadow scene node table (`011f91c8`, one word per scene graph).
 const SHADOW_SCENE_NODE_TABLE: u32 = 0x011f_91c8;
@@ -172,4 +173,117 @@ pub fn is_exactly(e: &mut Engine, rtti: u32, object: Ptr) -> bool {
 /// `thiscall(object, rtti)`: whether the object's slot 8 (`GetRTTI`) answers `rtti`.
 pub fn rtti_is(e: &mut Engine, this: Ptr, rtti: u32) -> bool {
     e.vcall(this.addr(), 8, &[]).u32() == rtti
+}
+
+/// The allocator (`cdecl(size)`), a reference's angles (`00430830`), `std::abs` (`00408840`), the
+/// `double` 0.01 the half extents are compared with, and the four constructors with their sizes.
+const FLAT_LIMIT: u32 = 0x0101_6408;
+const AABB_NEW: u32 = 0x00c3_7ec0;
+const AABB_SIZE: u32 = 0x24;
+const OBB_NEW: u32 = 0x00c3_6310;
+const OBB_SIZE: u32 = 0x48;
+const ROOM_NEW: u32 = 0x00c3_9640;
+const ROOM_SIZE: u32 = 0xec;
+const BOUND_NEW: u32 = 0x00c3_5e00;
+const BOUND_SIZE: u32 = 0x10;
+/// `TESObjectREFR::GetOrientation` (`thiscall(reference, out matrix)`) and
+/// `GetMultiBoundHalfExtent`, the bound's shape setter and the room's bound setter.
+const GET_ORIENTATION: u32 = 0x0056_fa00;
+const GET_HALF_EXTENT: u32 = 0x0056_9880;
+const SET_SHAPE: u32 = 0x004a_ddc0;
+/// The reference's slot whose word the shape's slot 0xb8 is given, and a shape's centre (+0x18,
+/// three floats) and axes (+0x24, a 3x3 matrix).
+const SLOT_REFERENCE_WORD: u32 = 0x1f4;
+const SLOT_SHAPE_SET: u32 = 0xb8;
+const SHAPE_CENTER: u32 = 0x18;
+const SHAPE_AXES: u32 = 0x24;
+const MATRIX_SIZE: u32 = 9 * 4;
+
+/// `count` words copied from `source` to `target`.
+fn copy_words(e: &mut Engine, source: u32, target: u32, count: u32) {
+    for k in 0..count {
+        let word = e.mem.u32(source.wrapping_add(4 * k));
+        e.mem.set_u32(target.wrapping_add(4 * k), word);
+    }
+}
+
+// Typed from 00439680
+/// The shape's three words at +0x18 set from `point` (`thiscall(shape, point)`).
+pub fn set_center(e: &mut Engine, this: u32, point: u32) {
+    copy_words(e, point, this.wrapping_add(SHAPE_CENTER), 3);
+}
+
+// Typed from 004396b0
+/// The shape's nine words at +0x24 set from `matrix` (`thiscall(shape, matrix)`, `REP MOVSD`).
+pub fn set_axes(e: &mut Engine, this: u32, matrix: u32) {
+    copy_words(e, matrix, this.wrapping_add(SHAPE_AXES), MATRIX_SIZE / 4);
+}
+
+/// An object of `size` bytes from the allocator, built by `constructor`; null when the allocation
+/// fails.
+fn construct(e: &mut Engine, size: u32, constructor: u32) -> u32 {
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    );
+    if block == 0 {
+        return 0;
+    }
+    e.call(constructor, &args![block]).u32()
+}
+
+// Typed from 004396e0
+/// A reference's multibound room (`cdecl(reference)`, null for none): an oriented box with the
+/// reference's orientation when any of its three angles' absolute values is not below 0.01 (a NaN
+/// too), else an axis-aligned one; either given the half extent and the reference's slot 0x1f4
+/// word (its slot 0xb8), set on a new `BSMultiBound` set on a new `BSMultiBoundRoom`. Answers the
+/// room.
+pub fn make_room(e: &mut Engine, reference: u32) -> u32 {
+    if reference == 0 {
+        return 0;
+    }
+    let limit = e.mem.f64(FLAT_LIMIT);
+    let mut oriented = false;
+    for axis in 0..3u32 {
+        let angles = typed_call!(
+            crate::extra_data::FAMILY,
+            0x0043_0830,
+            crate::extra_data::objects::angles_of(e, reference)
+        );
+        let angle = x87_quiet_bits(e.mem.u32(angles.wrapping_add(4 * axis)));
+        let size = f64::from(typed_call!(
+            crate::pathing::FAMILY,
+            0x0040_8840,
+            crate::pathing::point::abs(e, f32::from_bits(angle))
+        ));
+        // `FCOMP`, `TEST AH,5`, `JP`: taken unless the value is below.
+        if !matches!(size.partial_cmp(&limit), Some(std::cmp::Ordering::Less)) {
+            oriented = true;
+            break;
+        }
+    }
+    let shape = if oriented {
+        let shape = construct(e, OBB_SIZE, OBB_NEW);
+        e.with_stack(MATRIX_SIZE, |e, buffer| {
+            let matrix = e.call(GET_ORIENTATION, &args![reference, buffer]).u32();
+            typed_call!(FAMILY, 0x0043_96b0, set_axes(e, shape, matrix));
+        });
+        shape
+    } else {
+        construct(e, AABB_SIZE, AABB_NEW)
+    };
+    let extent = e.call(GET_HALF_EXTENT, &args![reference]).u32();
+    typed_call!(FAMILY, 0x0043_9680, set_center(e, shape, extent));
+    let word = e.vcall(reference, SLOT_REFERENCE_WORD, &args![]).u32();
+    e.vcall(shape, SLOT_SHAPE_SET, &args![word]);
+    let room = construct(e, ROOM_SIZE, ROOM_NEW);
+    let bound = construct(e, BOUND_SIZE, BOUND_NEW);
+    e.call(SET_SHAPE, &args![bound, shape]);
+    typed_call!(
+        crate::facegen::FAMILY,
+        0x0043_9920,
+        crate::facegen::ninode::set_animation_data(e, Ptr::new(room), bound)
+    );
+    room
 }

@@ -108,8 +108,6 @@ const VISITED_ADD: u32 = 0x0084_d310;
 const VISITED_TEST: u32 = 0x0057_c850;
 const VISITED_DROP: u32 = 0x0057_c8d0;
 const SEEN_SIZE: u32 = 4;
-/// The test that decides whether a link is followed as a reference (`004013e0`, form flag 8).
-const LINK_IS_LOADED: u32 = 0x0040_13e0;
 /// `__RTDynamicCast(object, 0, TESForm, TESObjectREFR, 0)`.
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const RTTI_TES_FORM: u32 = 0x0118_3028;
@@ -345,7 +343,11 @@ pub fn check_enable_parent_loop(e: &mut Engine, this: u32) -> bool {
                     continue;
                 }
                 e.call(VISITED_ADD, &args![visited, link, 1u32]);
-                if e.call(LINK_IS_LOADED, &args![link]).bool() {
+                if typed_call!(
+                    crate::dispatch::FAMILY,
+                    0x0040_13e0,
+                    crate::dispatch::form_words::flag_8(e, Ptr::new(link))
+                ) {
                     link = typed_call!(FAMILY, 0x0056_a9f0, enable_state_parent(e, link));
                 } else {
                     let parent = typed_call!(FAMILY, 0x0056_a9f0, enable_state_parent(e, link));

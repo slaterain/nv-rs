@@ -13,7 +13,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::forms::{queued_maps, FORMS};
 use engine_typed::lockfree::{
-    self, holder, iface, instances, manager, map, node, queue, string_map, task_map,
+    self, holder, iface, instances, library, manager, map, node, queue, string_map, task_map,
 };
 use engine_typed::{ai, crt};
 use std::cell::Cell;
@@ -50,7 +50,6 @@ const CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
 const INLINED: &[u32] = &[
     0x0040_fbe0,
     0x0044_b4b0,
-    0x0044_d5b0,
     0x0044_d7f0,
     0x0044_ddc0,
     0x0044_de20,
@@ -61,7 +60,6 @@ const INLINED: &[u32] = &[
     0x0044_df20,
     0x0044_dff0,
     0x0044_e010,
-    0x0044_e340,
     0x0044_edb0,
     0x0044_ee20,
     0x0044_f3e0,
@@ -75,6 +73,22 @@ const INLINED: &[u32] = &[
     0x0072_6070,
     0x0092_c870,
     0x0096_a2d0,
+];
+
+/// The other families' natives the lock-free code calls with `typed_call!` (the C runtime's, the
+/// cell references' counted pointers, dispatch's lock and decrement): by address here, each run
+/// by its own family's tests.
+const OTHER_FAMILIES: &[u32] = &[
+    0x0040_1460,
+    0x0040_19a0,
+    0x0040_fba0,
+    0x0040_fbf0,
+    0x0044_cbf0,
+    0x006f_74f0,
+    0x0092_c870,
+    0x00ec_78f1,
+    0x00ec_79a1,
+    0x00ec_7c66,
 ];
 
 fn ret(eax: u32) -> Ret {
@@ -137,6 +151,7 @@ impl LockfreeCase for Diff {
             .ignore_calls(INLINED)
             .max_calls(MAX_CALLS)
             .goes_by_address(&[COMPARE_EXCHANGE_BODY])
+            .goes_by_address(OTHER_FAMILIES)
     }
 }
 
@@ -1548,7 +1563,8 @@ impl Kinds for Diff {
     }
 
     fn counted_local(self) -> Diff {
-        self.local_at(0x0044_e370, 0, 4)
+        self.goes_by_address(OTHER_FAMILIES)
+            .local_at(0x0044_e370, 0, 4)
             .local_at(0x0044_cbf0, 0, 4)
             .local_at(0x004b_0460, 0, 4)
     }
@@ -3519,4 +3535,922 @@ fn instance_map_deletes() {
         .deleting_case()
         .run()
         .assert_same();
+}
+
+/// The word the stale blocks of the batch's tests are filled with.
+const STALE: u32 = 0x6b6b_6b6b;
+
+/// A block of `size` bytes, every word [`STALE`].
+fn filled(e: &mut Engine, size: u32) -> u32 {
+    let b = e.mem.alloc(size);
+    for off in (0..size).step_by(4) {
+        e.mem.set_u32(b + off, STALE);
+    }
+    b
+}
+
+/// Where the batch's stand-ins read the case's answer word and count their calls.
+const ANSWER: u32 = WORLD + 0x40;
+const CALLS: u32 = WORLD + 0x44;
+
+/// Counts a stand-in's call at [`CALLS`].
+fn count_call(e: &mut Engine) {
+    let n = e.mem.u32(CALLS);
+    e.mem.set_u32(CALLS, n + 1);
+}
+
+/// The map's offer slot (+0x18): takes the bucket whose index is the case's answer word.
+fn offer_stand_in(e: &mut Engine) {
+    e.register(VT_FN + 0x18, |e, a| {
+        count_call(e);
+        ret(u32::from(a[1] == e.mem.u32(ANSWER)) | 0x6b6b_6b00)
+    });
+}
+
+#[test]
+fn map_offer() {
+    // No bucket, one, four; the bucket that takes it the first, the last, or none; a value or none.
+    Diff::new(entry!(0x0044_bdb0, map::offer(Ptr<_>, u32) -> u8))
+        .node_case()
+        .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 3, 9]), Input::Flag])
+        .setup(|e, case| {
+            let w = world(e, true);
+            offer_stand_in(e);
+            e.mem.set_u32(w.map + 8, case.word(0));
+            e.mem.set_u32(ANSWER, case.word(1));
+            let value = if case.word(2) != 0 { w.spare } else { 0 };
+            vec![w.map, value]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn map_offer_stops_at_the_bucket_that_takes_it() {
+    for (buckets, taker, calls, taken) in [(4, 0, 1, 1), (4, 3, 4, 1), (4, 9, 4, 0), (0, 0, 0, 0)] {
+        let mut e = Engine::new();
+        let w = world(&mut e, true);
+        offer_stand_in(&mut e);
+        e.mem.set_u32(w.map + 8, buckets);
+        e.mem.set_u32(ANSWER, taker);
+        let got = e.call(0x0044_bdb0, &args![w.map, w.spare]).u8();
+        assert_eq!((e.mem.u32(CALLS), got), (calls, taken));
+    }
+}
+
+#[test]
+fn map_key_not_below() {
+    Diff::new(entry!(
+        0x0044_c1c0,
+        map::key_not_below(Ptr<_>, u32, u32) -> bool
+    ))
+    .family(&lockfree::LOCKFREE)
+    .inputs(&[Input::Of(&[STALE]), Input::Word, Input::Word])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn map_bucket_of() {
+    Diff::new(entry!(0x0044_caa0, map::bucket_of(Ptr<_>, u32) -> u32))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Of(&[1, 3, 0x10, 0xffff_ffff]), Input::Word])
+        .setup(|e, case| {
+            let map = filled(e, 0x40);
+            e.mem.set_u32(map + 8, case.word(0));
+            vec![map, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn map_copy_key() {
+    Diff::new(entry!(0x0044_cac0, map::copy_key(Ptr<_>, u32, Ptr<_>)))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let out = filled(e, 8);
+            vec![STALE, case.word(0), out]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn map_bucket_head() {
+    Diff::new(entry!(0x0044_ee20, map::bucket_head(Ptr<_>, u32) -> Ptr<_>))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Of(&[0, 3, 0x4000_0001, 0xffff_ffff])])
+        .setup(|e, case| {
+            let map = filled(e, 0x40);
+            e.mem.set_u32(map + 0xc, 0x0123_4560);
+            vec![map, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A marked pointer word in a stale block, its address.
+fn marked_word(e: &mut Engine, word: u32) -> u32 {
+    let b = filled(e, 12);
+    e.mem.set_u32(b + 4, word);
+    b + 4
+}
+
+#[test]
+fn node_marked_node() {
+    Diff::new(entry!(0x0044_dec0, node::marked_node(Ptr<_>) -> Ptr<_>))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word])
+        .setup(|e, case| vec![marked_word(e, case.word(0))])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn node_marked_node_again() {
+    Diff::new(entry!(
+        0x0044_df00,
+        node::marked_node_again(Ptr<_>) -> Ptr<_>
+    ))
+    .family(&lockfree::LOCKFREE)
+    .inputs(&[Input::Word])
+    .setup(|e, case| vec![marked_word(e, case.word(0))])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn node_is_marked() {
+    Diff::new(entry!(0x0044_dff0, node::is_marked(Ptr<_>) -> bool))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word])
+        .setup(|e, case| vec![marked_word(e, case.word(0))])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn node_is_deleted() {
+    Diff::new(entry!(0x0044_df20, node::is_deleted(Ptr<_>) -> bool))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let n = filled(e, 0xc);
+            e.mem.set_u32(n + 8, case.word(0));
+            vec![n]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn node_set_mark() {
+    // Only the low byte of the flag counts: 0x100 clears.
+    Diff::new(entry!(0x0044_e010, node::set_mark(Ptr<_>, bool)))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word, Input::Of(&[0, 1, 0x100, 0x6b6b_6b01])])
+        .setup(|e, case| vec![marked_word(e, case.word(0)), case.word(1)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn tls_get_value() {
+    Diff::new(entry!(0x0044_d5b0, manager::tls_get_value(u32) -> u32))
+        .node_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            e.mem.set_u32(W_TLS, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn tls_alloc() {
+    Diff::new(entry!(0x0044_e330, manager::tls_alloc() -> u32))
+        .node_case()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            e.mem.set_u32(ANSWER, case.word(0));
+            e.register(TLS_ALLOC, |e, _| ret(e.mem.u32(ANSWER)));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn tls_set_value() {
+    Diff::new(entry!(0x0044_e340, manager::tls_set_value(u32, u32) -> u32))
+        .node_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            vec![case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn tls_free() {
+    Diff::new(entry!(0x0044_e360, manager::tls_free(u32) -> u32))
+        .node_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            e.mem.set_u32(ANSWER, case.word(1));
+            e.register(TLS_FREE, |e, a| ret(e.mem.u32(ANSWER) ^ a[0]));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn holder_copy_pointer() {
+    Diff::new(entry!(
+        0x0044_e370,
+        holder::copy_pointer(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .family(&lockfree::LOCKFREE)
+    .goes_by_address(OTHER_FAMILIES)
+    .ignore_calls(HOLDER_INLINED)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let w = world(e, true);
+        let this = filled(e, 4);
+        let source = holder_of(e, if case.word(0) != 0 { w.spare } else { 0 });
+        vec![this, source]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A queue in guest memory: its referenced-node slots (two a thread), its interface manager (its
+/// thread count first), its delete batch size, its list of nodes from `pHead`, and a thread's
+/// interface whose retired list holds `retired` nodes; `named` of them a slot still names.
+#[derive(Clone, Copy)]
+struct Queue {
+    queue: u32,
+    manager: u32,
+    face: u32,
+}
+
+const QUEUE_THREADS: u32 = 3;
+
+/// A queue node (8 bytes, holder empty) or a retired one's 0xc-byte block, which `0044ed50` frees.
+fn queue_node(e: &mut Engine, next: u32) -> u32 {
+    let n = filled(e, 0xc);
+    e.mem.set_u32(n, next);
+    e.mem.set_u32(n + 4, 0);
+    n
+}
+
+fn queue(e: &mut Engine, listed: u32, retired: u32, named: u32, batch: u32) -> Queue {
+    let _ = world(e, true);
+    let q = filled(e, 0x30);
+    let slots = e.mem.alloc(QUEUE_THREADS * 2 * 4);
+    e.mem.set_u32(q + 0x10, slots);
+    let manager = filled(e, 0x10);
+    e.mem.set_u32(manager, QUEUE_THREADS);
+    e.mem.set_u32(manager + 4, 9);
+    let entries = e.mem.alloc(QUEUE_THREADS * 8);
+    e.mem.set_u32(manager + 8, entries);
+    e.mem.set_u32(manager + 0xc, 1);
+    e.mem.set_u32(q + 0x14, manager);
+    e.mem.set_u32(q + 0xc, batch);
+    e.mem.set_u32(q + 0x18, 7);
+    e.mem.set_u32(q + 0x20, 0);
+    e.mem.set_u32(q + 0x24, 0);
+    let mut head = 0;
+    for _ in 0..listed {
+        head = queue_node(e, head);
+    }
+    e.mem.set_u32(q + 4, head);
+    e.mem.set_u32(q + 8, head);
+    let face = filled(e, 0x14);
+    e.mem.set_u32(face, q);
+    e.mem.set_u32(face + 4, slots);
+    e.mem.set_u32(face + 8, slots + 4);
+    let mut list = 0;
+    for i in 0..retired {
+        let n = queue_node(e, 0);
+        e.mem.set_u32(n + 4, list);
+        list = n;
+        if i < named {
+            e.mem.set_u32(slots + 4 * (2 * i + 1), n);
+        }
+    }
+    e.mem.set_u32(face + 0xc, retired);
+    e.mem.set_u32(face + 0x10, list);
+    e.mem.set_u32(entries + 4, face);
+    Queue {
+        queue: q,
+        manager,
+        face,
+    }
+}
+
+/// [`INLINED`] less the queue's thread count (`0044f3e0`) and the leaf getter `00559450`, which the
+/// queue's typed code calls as functions.
+const QUEUE_INLINED: &[u32] = &[
+    0x0040_fbe0,
+    0x0044_b4b0,
+    0x0044_d7f0,
+    0x0044_ddc0,
+    0x0044_de20,
+    0x0044_de40,
+    0x0044_de80,
+    0x0044_dec0,
+    0x0044_df00,
+    0x0044_df20,
+    0x0044_dff0,
+    0x0044_e010,
+    0x0044_edb0,
+    0x0044_ee20,
+    0x0052_9000,
+    0x0053_7e90,
+    0x0066_65a0,
+    0x006e_bde0,
+    0x006e_cba0,
+    0x006e_cd40,
+    0x0072_6070,
+    0x0092_c870,
+    0x0096_a2d0,
+];
+
+/// [`INLINED`] less the count taken (`0092c870`), which [`holder::copy_pointer`] calls itself.
+const HOLDER_INLINED: &[u32] = &[
+    0x0040_fbe0,
+    0x0044_b4b0,
+    0x0044_d7f0,
+    0x0044_ddc0,
+    0x0044_de20,
+    0x0044_de40,
+    0x0044_de80,
+    0x0044_dec0,
+    0x0044_df00,
+    0x0044_df20,
+    0x0044_dff0,
+    0x0044_e010,
+    0x0044_edb0,
+    0x0044_ee20,
+    0x0044_f3e0,
+    0x0052_9000,
+    0x0053_7e90,
+    0x0055_9450,
+    0x0066_65a0,
+    0x006e_bde0,
+    0x006e_cba0,
+    0x006e_cd40,
+    0x0072_6070,
+    0x0096_a2d0,
+];
+/// The leaf getters the queue's typed code calls: by address on both sides, so the calls compare.
+const QUEUE_LEAVES: &[u32] = &[0x0055_9450, 0x0072_6070, 0x0084_e3a0];
+
+trait QueueCases {
+    fn queue_case(self) -> Diff;
+}
+
+impl QueueCases for Diff {
+    fn queue_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .goes_by_address(OTHER_FAMILIES)
+            .goes_by_address(QUEUE_LEAVES)
+            .ignore_calls(QUEUE_INLINED)
+            .max_calls(MAX_CALLS)
+            .scope_local()
+    }
+}
+
+#[test]
+fn queue_construct_interface() {
+    Diff::new(entry!(
+        0x0044_cd00,
+        queue::construct_interface(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .family(&lockfree::LOCKFREE)
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, case| {
+        let block = filled(e, 0x14);
+        vec![block, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn queue_construct_node() {
+    Diff::new(entry!(0x0044_dfc0, queue::construct_node(Ptr<_>) -> Ptr<_>))
+        .queue_case()
+        .inputs(&[])
+        .setup(|e, _| {
+            let _ = world(e, true);
+            vec![filled(e, 8)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_thread_count() {
+    Diff::new(entry!(0x0044_f3e0, queue::thread_count(Ptr<_>) -> u32))
+        .queue_case()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let q = queue(e, 0, 0, 0, 0);
+            e.mem.set_u32(q.manager, case.word(0));
+            vec![q.queue]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_scan_retired() {
+    // None, one, three retired; none, one, all of them named by a slot.
+    Diff::new(entry!(0x0044_eed0, queue::scan_retired(Ptr<_>)))
+        .queue_case()
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            let q = queue(e, 0, case.word(0), case.word(1), 100);
+            vec![q.face]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_scan_retired_sizes_the_copy_overflow_to_all_ones() {
+    // 0x2000_0000 threads: two slots each is 0x4000_0000 words, 2^32 bytes.
+    Diff::new(entry!(0x0044_eed0, queue::scan_retired(Ptr<_>)))
+        .queue_case()
+        .inputs(&[Input::Of(&[0x1fff_ffff, 0x2000_0000])])
+        .setup(|e, case| {
+            let q = queue(e, 0, 0, 0, 100);
+            e.mem.set_u32(q.manager, case.word(0));
+            e.register(0x0040_1000, |e, a| {
+                e.mem.set_u32(ANSWER, a[0]);
+                ret(0)
+            });
+            e.register(0x0040_1460, |_, _| ret(0));
+            e.register(0x0040_1030, |_, _| ret(0));
+            vec![q.face]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_retire() {
+    // The count one short of the batch or not: the scan runs or not.
+    Diff::new(entry!(0x0044_e4f0, queue::retire(Ptr<_>, Ptr<_>)))
+        .queue_case()
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[3, 4])])
+        .setup(|e, case| {
+            let q = queue(e, 0, case.word(0), 0, case.word(1));
+            let n = queue_node(e, 0);
+            vec![q.face, n]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_destroy_interface() {
+    Diff::new(entry!(0x0044_f400, queue::destroy_interface(Ptr<_>)))
+        .queue_case()
+        .inputs(&[Input::Of(&[0, 1, 3])])
+        .setup(|e, case| vec![queue(e, 0, case.word(0), 0, 100).face])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_delete_interface() {
+    Diff::new(entry!(
+        0x0044_f3b0,
+        queue::delete_interface(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .queue_case()
+    .inputs(&[Input::Of(&[0, 2]), Input::Of(&[0, 1, 2, 0xffff_ffff])])
+    .setup(|e, case| vec![queue(e, 0, case.word(0), 0, 100).face, case.word(1)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn queue_destroy_interface_scans_until_nothing_is_retired() {
+    let mut e = Engine::new();
+    let q = queue(&mut e, 0, 3, 0, 100);
+    e.call_log = Some(vec![]);
+    e.call(0x0044_f400, &args![q.face]);
+    let log = e.call_log.take().unwrap();
+    assert_eq!(log.iter().filter(|c| c.0 == 0x0044_ed50).count(), 3);
+    assert_eq!(e.mem.u32(q.face + 0xc), 0);
+}
+
+#[test]
+fn queue_destroy_manager() {
+    // No thread, one, three; the interface of thread 1 with nodes retired or not.
+    Diff::new(entry!(0x0044_ee40, manager::destroy_queue_manager(Ptr<_>)))
+        .queue_case()
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 2])])
+        .setup(|e, case| {
+            let q = queue(e, 0, case.word(1), 0, 100);
+            e.mem.set_u32(q.manager, case.word(0));
+            vec![q.manager]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_delete_manager() {
+    Diff::new(entry!(
+        0x0044_ed20,
+        manager::delete_queue_manager(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .queue_case()
+    .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
+    .setup(|e, case| vec![queue(e, 0, 1, 0, 100).manager, case.word(0)])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn queue_clear() {
+    // An empty list, one node, three; kept empty or made afresh; the allocations failing or not.
+    Diff::new(entry!(0x0044_e170, queue::clear(Ptr<_>, bool)))
+        .queue_case()
+        .inputs(&[
+            Input::Of(&[0, 1, 3]),
+            Input::Of(&[0, 1, 0x100]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            let q = queue(e, case.word(0), 0, 0, 100);
+            if case.word(2) != 0 {
+                e.register(0x0040_1000, |_, _| ret(0));
+            }
+            vec![q.queue, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_clear_deletes_every_node() {
+    let mut e = Engine::new();
+    let q = queue(&mut e, 3, 0, 0, 100);
+    e.call_log = Some(vec![]);
+    e.call(0x0044_e170, &args![q.queue, 1u32]);
+    let log = e.call_log.take().unwrap();
+    assert_eq!(log.iter().filter(|c| c.0 == 0x0044_ed50).count(), 3);
+    assert_eq!(e.mem.u32(q.queue + 4), 0);
+}
+
+/// Two 0x20-byte buffers, the second holding distinct bytes, and their addresses.
+fn buffers(e: &mut Engine) -> (u32, u32) {
+    let to = filled(e, 0x20);
+    let from = e.mem.alloc(0x20);
+    for i in 0..0x20 {
+        e.mem.set_u8(from + i, 0x31 + i as u8);
+    }
+    (to, from)
+}
+
+trait LibraryCases {
+    fn library_case(self) -> Diff;
+}
+
+impl LibraryCases for Diff {
+    fn library_case(self) -> Diff {
+        // `_Unchecked` (`0065fe40`) is the face-gen family's.
+        self.family(&lockfree::LOCKFREE)
+            .goes_by_address(&[0x0065_fe40])
+            .goes_by_address(OTHER_FAMILIES)
+            .family(&leaf::LEAVES)
+            .max_calls(MAX_CALLS)
+    }
+}
+
+#[test]
+fn library_traits_copy_s() {
+    Diff::new(entry!(0x0044_ccd0, library::traits_copy_s(u32, u32, u32, u32) -> u32))
+        .library_case()
+        .inputs(&[Input::Of(&[0x10, 0x20]), Input::Of(&[0, 3, 0x10])])
+        .setup(|e, case| {
+            let (to, from) = buffers(e);
+            vec![to, case.word(0), from, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_traits_move_s() {
+    Diff::new(entry!(0x0044_d580, library::traits_move_s(u32, u32, u32, u32, u32) -> u32))
+        .library_case()
+        .inputs(&[
+            Input::Word,
+            Input::Of(&[0x10, 0x20]),
+            Input::Of(&[0, 3, 0x10]),
+        ])
+        .setup(|e, case| {
+            let (to, from) = buffers(e);
+            vec![case.word(0), to, case.word(1), from, case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_copy_range() {
+    Diff::new(entry!(0x0044_d600, library::copy_range(u32, u32, u32) -> u32))
+        .library_case()
+        .inputs(&[Input::Of(&[0, 4, 12, 0x20])])
+        .setup(|e, case| {
+            let (to, from) = buffers(e);
+            vec![from, from + case.word(0), to]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_allocate_words() {
+    // 0, the largest count that still allocates (0x3fff_ffff) and the smallest that throws.
+    Diff::new(entry!(0x0044_d670, library::allocate_words(u32) -> u32))
+        .library_case()
+        .inputs(&[Input::Of(&[0, 1, 7, 0x3fff_ffff, 0x4000_0000, 0xffff_ffff])])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            e.mem.set_u32(ANSWER, case.word(0).rotate_left(7) ^ STALE);
+            e.register(0x0040_1000, |e, a| ret(e.mem.u32(ANSWER) ^ a[0]));
+            e.register(0x00ec_7894, |_, _| panic!("bad_alloc thrown"));
+            vec![case.word(0)]
+        })
+        .expect_stops(|case| case.word(0) >= 0x4000_0000)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_bad_alloc_construct() {
+    Diff::new(entry!(0x0044_d6c0, library::bad_alloc_construct(Ptr, u32) -> Ptr))
+        .library_case()
+        .inputs(&[])
+        .setup(|e, _| {
+            // No message: with one the exception copies it on the C runtime's heap.
+            vec![filled(e, 0xc), 0]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A `bad_alloc` that owns no text.
+fn bad_alloc(e: &mut Engine) -> u32 {
+    let this = filled(e, 0xc);
+    e.mem.set_u32(this + 4, 0);
+    e.mem.set_u32(this + 8, 0);
+    this
+}
+
+#[test]
+fn library_bad_alloc_destroy() {
+    Diff::new(entry!(0x0044_d6f0, library::bad_alloc_destroy(Ptr)))
+        .library_case()
+        .inputs(&[])
+        .setup(|e, _| vec![bad_alloc(e)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_bad_alloc_delete() {
+    Diff::new(entry!(0x0044_d710, library::bad_alloc_delete(Ptr, u32) -> Ptr))
+        .library_case()
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
+        .setup(|e, case| {
+            e.register(0x0040_1030, |e, a| {
+                e.mem.set_u32(a[0], 0x0f0f_0f0f);
+                ret(0)
+            });
+            vec![bad_alloc(e), case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A counter's virtual functions past `.text`: the index of a key, whether it counts it.
+const COUNTER_FN: u32 = 0x00ff_2000;
+
+#[test]
+fn library_uncount_item() {
+    Diff::new(entry!(0x0044_e050, library::uncount_item(Ptr, Ptr) -> bool))
+        .library_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let _ = world(e, true);
+            e.register(COUNTER_FN + 0x24, |_, a| ret(a[1].wrapping_add(a[2]) % 4));
+            e.register(COUNTER_FN + 0x14, |_, a| ret((a[1] ^ a[2]) & 0x101));
+            let vt = e.mem.alloc(0x28);
+            for slot in (0..0x28).step_by(4) {
+                e.mem.set_u32(vt + slot, COUNTER_FN + slot);
+            }
+            let this = filled(e, 0x5c);
+            e.mem.set_u32(this, vt);
+            let counts = e.mem.alloc(16);
+            for i in 0..4 {
+                e.mem.set_u32(counts + 4 * i, 10 + i);
+            }
+            e.mem.set_u32(this + 0x54, counts);
+            e.mem.set_u32(this + 0x58, 40);
+            let item = filled(e, 0x18);
+            e.mem.set_u32(item + 0x10, case.word(0));
+            e.mem.set_u32(item + 0x14, case.word(1));
+            vec![this, item]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_item_key() {
+    Diff::new(entry!(0x0044_e0d0, library::item_key(Ptr) -> u64))
+        .library_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let item = filled(e, 0x18);
+            e.mem.set_u32(item + 0x10, case.word(0));
+            e.mem.set_u32(item + 0x14, case.word(1));
+            vec![item]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A stream whose write function answers the case's word mixed with its words and records them.
+fn stream(e: &mut Engine, answer: u32) -> u32 {
+    let _ = world(e, true);
+    e.mem.set_u32(ANSWER, answer);
+    e.register(COUNTER_FN + 0x80, |e, a| {
+        for (i, w) in a.iter().take(5).enumerate() {
+            e.mem.set_u32(WORLD + 0x60 + 4 * i as u32, *w);
+        }
+        ret(e.mem.u32(ANSWER) ^ a[2])
+    });
+    let s = filled(e, 0x10);
+    e.mem.set_u32(s + 0xc, COUNTER_FN + 0x80);
+    e.mem.set_u32(s + 4, 0x100);
+    s
+}
+
+#[test]
+fn library_stream_write() {
+    Diff::new(entry!(0x0044_e120, library::stream_write(Ptr, u32, u32, u32, u32) -> u32))
+        .library_case()
+        .inputs(&[Input::Word, Input::Word, Input::Of(&[1, 0x6b6b_6b6b])])
+        .setup(|e, case| {
+            let s = stream(e, case.word(0));
+            vec![s, case.word(1), 8, case.word(2), 2]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_write_words() {
+    Diff::new(entry!(0x0044_e0f0, library::write_words(Ptr, u32, u32) -> u32))
+        .library_case()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            let s = stream(e, case.word(0));
+            vec![s, 0x0123_4567, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+trait CopyCases {
+    /// A destination room of 0x10 or 0x20 bytes and a copy of none, 3 or 0x10 of distinct bytes;
+    /// with the tag word of the tagged forms, which they don't read.
+    fn copy_case(self, tagged: bool) -> Diff;
+}
+
+impl CopyCases for Diff {
+    fn copy_case(self, tagged: bool) -> Diff {
+        let inputs: &[Input] = if tagged {
+            &[
+                Input::Of(&[0x10, 0x20]),
+                Input::Of(&[0, 3, 0x10]),
+                Input::Word,
+            ]
+        } else {
+            &[Input::Of(&[0x10, 0x20]), Input::Of(&[0, 3, 0x10])]
+        };
+        self.library_case().inputs(inputs).setup(move |e, case| {
+            let (to, from) = buffers(e);
+            let mut words = vec![to, case.word(0), from, case.word(1)];
+            if tagged {
+                words.push(case.word(2));
+            }
+            words
+        })
+    }
+}
+
+#[test]
+fn library_copy_s_tagged() {
+    Diff::new(entry!(0x0044_e420, library::copy_s_tagged(u32, u32, u32, u32, u32) -> u32))
+        .copy_case(true)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_copy_s() {
+    Diff::new(entry!(0x0044_e440, library::copy_s(u32, u32, u32, u32) -> u32))
+        .copy_case(false)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_move_s_tagged() {
+    Diff::new(entry!(0x0044_e460, library::move_s_tagged(u32, u32, u32, u32, u32) -> u32))
+        .copy_case(true)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_move_s() {
+    Diff::new(entry!(0x0044_e480, library::move_s(u32, u32, u32, u32) -> u32))
+        .copy_case(false)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn library_move_elements() {
+    // A whole number of elements, a part of one (rounded down), none, and `last` before `first`.
+    Diff::new(entry!(
+        0x0044_e4a0,
+        library::move_elements(u32, u32, u32, u32, u32, u32) -> u32
+    ))
+    .library_case()
+    .inputs(&[Input::Of(&[0, 3, 6, 0x10, 0xffff_fff8]), Input::Word])
+    .setup(|e, case| {
+        let (to, from) = buffers(e);
+        vec![
+            from,
+            from.wrapping_add(case.word(0)),
+            to,
+            case.word(1),
+            1,
+            0,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The INI settings' collection and its virtual add, past `.text`.
+const COLLECTION_FN: u32 = 0x00ff_3000;
+
+#[test]
+fn library_construct_float_ini_setting() {
+    Diff::new(entry!(
+        0x0044_f440,
+        library::construct_float_ini_setting(Ptr, u32, u32) -> Ptr
+    ))
+    .library_case()
+    .inputs(&[Input::Word, Input::F32])
+    .setup(|e, case| {
+        let _ = world(e, true);
+        e.register(COLLECTION_FN + 4, |e, a| {
+            e.mem.set_u32(WORLD + 0x80, a[1]);
+            ret(0)
+        });
+        let vt = e.mem.alloc(8);
+        e.mem.set_u32(vt + 4, COLLECTION_FN + 4);
+        let collection = filled(e, 8);
+        e.mem.set_u32(collection, vt);
+        e.mem.set_u32(ANSWER, collection);
+        e.register(0x0044_f560, |e, _| ret(e.mem.u32(ANSWER)));
+        let this = filled(e, 0xc);
+        vec![this, case.word(0), case.words()[1]]
+    })
+    .run()
+    .assert_same();
 }

@@ -126,6 +126,8 @@ const GRID_GET: &[u32] = &[0x004b_a490];
 
 /// The other families' functions the typed calls reach: by address here, standing in.
 const OTHER_FAMILIES: &[u32] = &[
+    // The form flag 8 test (`dispatch`), stood in for below.
+    0x0040_13e0,
     // The grid getter's translation reads the side through the leaf.
     0x0084_e3a0,
     0x0040_fbf0,

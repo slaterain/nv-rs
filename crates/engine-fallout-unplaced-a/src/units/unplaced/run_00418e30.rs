@@ -47,7 +47,7 @@ pub fn fn_00418e30(e: &mut Engine, this: Ptr, value: u32) -> u32 {
     if extra != 0 {
         let old = e.mem.u32(extra + 0xc);
         if old != 0 {
-            fn_00418f10(e, Ptr::new(old), 1);
+            e.call(0x0041_8f10, &args![old, 1u32]);
         }
         e.mem.set_u32(extra + 0xc, value);
         return extra;
@@ -79,7 +79,7 @@ pub fn fn_00418f60(e: &mut Engine, this: Ptr, value: u32) -> u32 {
     if extra != 0 {
         let old = e.mem.u32(extra + 0xc);
         if old != 0 {
-            fn_00418f10(e, Ptr::new(old), 1);
+            e.call(0x0041_8f10, &args![old, 1u32]);
         }
         e.mem.set_u32(extra + 0xc, value);
         return extra;

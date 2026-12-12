@@ -9,7 +9,9 @@ use engine_typed::{
     multibound, pathing, scene, scripts,
 };
 
-use super::super::world::{crt_thread, scene_object, DIFFUSE_PATH, NORMAL_MAP_PATH};
+use super::super::world::{
+    crt_thread, scene_object, DIFFUSE_PATH, MESH_PATH, MESH_PATH_FORMAT, NORMAL_MAP_PATH,
+};
 use super::{shape, storage, World};
 use crate::world::free_allocation;
 use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_FREE};
@@ -19,16 +21,15 @@ use crate::world::{
 use engine_typed::distant_terrain::calls::{
     ADD_DISTANT_WATER, BS_SHADER_PROPERTY_SET_FLAG, BS_STREAM_DESTRUCT, BS_STREAM_LOAD,
     DEFER_RELEASE, FIXED_STRING_CONSTRUCT, FIXED_STRING_C_STR, FIXED_STRING_DESTRUCT,
-    GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
-    GEOMETRY_SET_CONSISTENCY, LIGHTING_DIFFUSE_TEXTURE, LIGHTING_NORMAL_MAP,
+    GEOMETRY_GET_DATA, GEOMETRY_SET_CONSISTENCY, LIGHTING_DIFFUSE_TEXTURE, LIGHTING_NORMAL_MAP,
     MODEL_LOADER_QUEUE_TEXTURE, MULTI_BOUND_AABB_CONSTRUCT, MULTI_BOUND_CONSTRUCT,
     MULTI_BOUND_NODE_CONSTRUCT, MULTI_BOUND_SET_DATA, MULTI_BOUND_SET_SHAPE,
     NI_OBJECT_NET_SET_NAME, PRINT_WARNING, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_ENTRY_CONSTRUCT,
     QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    REMOVE_DISTANT_WATER, RENDERER, RENDERER_AFTER_QUEUE, ROOT_SET_LOCAL_TRANSLATE,
-    SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SHAPE_ENABLE_ALL_SEGMENTS, SPRINTF,
-    SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, STREAM_ROOT_COUNT, TASK_MANAGER_CANCEL_TASK,
-    TASK_POINTER_CONSTRUCT, TASK_PRIORITY, TEXTURE_PALETTE_PURGE_UNUSED, WORLD_SPACE_WATER_HEIGHT,
+    REMOVE_DISTANT_WATER, RENDERER, RENDERER_AFTER_QUEUE, SHADER_MANAGER_PREPARE_OBJECT,
+    SHADER_PROPERTY_TYPE, SHAPE_ENABLE_ALL_SEGMENTS, SPRINTF, STREAM_CONSTRUCT, STREAM_ROOT,
+    STREAM_ROOT_COUNT, TASK_MANAGER_CANCEL_TASK, TASK_POINTER_CONSTRUCT, TASK_PRIORITY,
+    TEXTURE_PALETTE_PURGE_UNUSED, WORLD_SPACE_WATER_HEIGHT,
 };
 
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
@@ -408,16 +409,10 @@ fn prepare_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
     e.register(GEOMETRY_GET_DATA, |e, a| {
         e.mem.u32(a[0] + PREPARE_DATA).into_ret()
     });
-    for (address, offset) in [
-        (GEOMETRY_DATA_SET_BYTE_38, 0x10),
-        (GEOMETRY_SET_CONSISTENCY, 0x14),
-        (GEOMETRY_DATA_SET_BYTE_39, 0x18),
-    ] {
-        e.register_double(address, move |e, a| {
-            e.mem.set_u32(a[0] + offset, a[1]);
-            Ret::default()
-        });
-    }
+    e.register_double(GEOMETRY_SET_CONSISTENCY, |e, a| {
+        e.mem.set_u32(a[0] + 0x14, a[1]);
+        Ret::default()
+    });
     e.register(RENDERER, |e, _| e.mem.u32(FIXTURE).into_ret());
     e.register(GET_RENDERER_DATA, renderer_object_data);
     e.register(PRECACHE_MESH, |e, a| {
@@ -706,17 +701,12 @@ fn chunk_constructor_queues_a_load_with_sign_extended_cell_coordinates() {
             Ret::default()
         });
         e.register(QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, |_, _| Ret::default());
-        e.register(SPRINTF_S, |e, a| {
-            if a[2] == 0x0106_e0c8 {
-                e.mem.write(a[0], b"Data\\mesh");
-            }
-            9u32.into_ret()
-        });
         crt_thread(
             e,
             &[
                 (DIFFUSE_PATH, b"d %x %x %d %d %d"),
                 (NORMAL_MAP_PATH, b"n %x %x %d %d %d"),
+                (MESH_PATH, MESH_PATH_FORMAT),
             ],
         );
         e.register(TASK_PRIORITY, |_, _| 3u32.into_ret());
@@ -846,16 +836,11 @@ fn attach_fixture(e: &mut Engine, w: &World, water_bounds: Rc<Cell<usize>>) {
         water_bounds.set(water_bounds.get() + 1);
         (9.0 + 2f64.powi(-20)).into_ret()
     });
-    for (address, offset) in [
-        (SET_WATER_BOUND_CENTER, 0xc),
-        (ROOT_SET_LOCAL_TRANSLATE, 0x18),
-    ] {
-        e.register_double(address, move |e, a| {
-            let bytes = e.mem.bytes(a[1], 12);
-            e.mem.write(a[0] + offset, &bytes);
-            Ret::default()
-        });
-    }
+    e.register_double(SET_WATER_BOUND_CENTER, |e, a| {
+        let bytes = e.mem.bytes(a[1], 12);
+        e.mem.write(a[0] + 0xc, &bytes);
+        Ret::default()
+    });
     e.register(MULTI_BOUND_NODE_CONSTRUCT, |e, a| {
         e.mem.set_u32(a[0] + 4, 1);
         a[0].into_ret()
