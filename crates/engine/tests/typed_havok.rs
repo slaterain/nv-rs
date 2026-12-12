@@ -1922,7 +1922,8 @@ fn havok_bv_tree_process() {
         0x00d2_d890,
         agents::bv_tree_process(Ptr, u32, u32, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
+    .goes_by_address(&[0x00c8_5750, 0x00cb_21e0])
     .inputs(&inputs(&[&[Input::Of(&[5, 0, u32::MAX])], &SWEPT8]))
     .max_cases(60)
     .setup(|e, c| {

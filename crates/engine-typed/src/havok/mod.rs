@@ -78,6 +78,7 @@ macro_rules! at_precision {
 }
 
 pub mod agent_ops;
+pub mod agent_tracks_ops;
 pub mod agents;
 pub mod area_bound;
 pub mod arrays;
@@ -103,6 +104,7 @@ pub mod extent_ops;
 pub mod fields;
 pub mod filter;
 pub mod forward_ops;
+pub mod generic_constraints_ops;
 pub mod geometry_ops;
 pub mod group_ops;
 pub mod gsk;
@@ -143,6 +145,7 @@ pub mod keyframe_limits_ops;
 pub mod lifetime;
 pub mod link_ops;
 pub mod listener_ops;
+pub mod look_at_ops;
 pub mod manifold_ops;
 pub mod map_storage_ops;
 pub mod maths;
@@ -6629,6 +6632,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00df_9920, job_results_ops::support_102_finish_job_by_kind::finish_job_by_kind(u32, u32, Ptr, Ptr) -> u32),
         entry!(0x00ce_55d0, skeleton_map_ops::hkaskeletonmapperutils::scale_mapping_by_bone_length(Ptr, u32, Ptr, u32, Ptr, u32, Ptr, Ptr)),
         entry!(0x00ce_61c0, skeleton_map_ops::hkaskeletonmapperutils::hka_skeleton_mapper_utils_create_mapping(Ptr, Ptr, Ptr)),
+        entry!(0x00d5_0640, generic_constraints_ops::hkpgenericconstraintdata::hatch_scheme(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d5_1170, generic_constraints_ops::hkpgenericconstraintdata::angular_limit(Ptr, Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d5_1410, generic_constraints_ops::hkpgenericconstraintdata::set_angular_motor_w(Ptr, Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00da_3930, agent_tracks_ops::hkpagent1nmachine::hk_agent1n_machine_weld(Ptr, Ptr, Ptr)),
+        entry!(0x00da_4aa0, agent_tracks_ops::hkpagent1nmachineprocess::hk_agent1n_machine_process(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00da_5b80, agent_tracks_ops::hkpagent1nmachineprocess::hk_agent_nm_machine_process(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00ce_0290, look_at_ops::hkalookatiksolver::hka_look_at_ik_solver_solve(Ptr, Ptr, Ptr, f32, Ptr, Ptr) -> Ptr),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),
