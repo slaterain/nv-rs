@@ -352,6 +352,9 @@ fn hash_key(e: &Engine, at: u32) -> u64 {
     (u64::from(e.mem.u32(at + 4)) << 32) | u64::from(e.mem.u32(at))
 }
 
+/// One directory hash with the file hash and name of each file it holds.
+type Directory = (u64, Vec<(u64, Vec<u8>)>);
+
 /// The archive manager's list: empty, or one archive whose tables hold [`HELD`]. Its directory
 /// and file hashes are what `00afd270` makes of each path (run here as the lookups run it), in
 /// hash order; it takes any type, has no last indices, keeps its file names in a table (names
@@ -371,7 +374,7 @@ fn archive_list(e: &mut Engine, present: bool) {
     }
     files.sort();
     files.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
-    let mut directories: Vec<(u64, Vec<(u64, Vec<u8>)>)> = Vec::new();
+    let mut directories: Vec<Directory> = Vec::new();
     for (directory, file, name) in files {
         match directories.last_mut() {
             Some((last, held)) if *last == directory => held.push((file, name)),
