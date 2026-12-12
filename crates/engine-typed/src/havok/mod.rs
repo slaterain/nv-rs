@@ -53,6 +53,7 @@
 //! quiets them.
 
 use self::link_ops::mopp_container::child_container;
+use self::simulation_records_ops::random_sample::advance_sample;
 use self::streaming_ops::forwarded_words::{
     forward_handler_arguments, forward_handler_slot_seventeen, forward_handler_slot_sixteen,
     forward_inner_arguments, forward_with_process_id, print_formatted_arguments, supporting_vertex,
@@ -135,6 +136,7 @@ pub mod hkpworld_j;
 pub mod hkpworld_k;
 pub mod hkpworld_l;
 pub mod job_queue_ops;
+pub mod job_results_ops;
 pub mod joint_chain_ops;
 pub mod keyframe;
 pub mod keyframe_limits_ops;
@@ -142,6 +144,7 @@ pub mod lifetime;
 pub mod link_ops;
 pub mod listener_ops;
 pub mod manifold_ops;
+pub mod map_storage_ops;
 pub mod maths;
 pub mod matrix_four;
 pub mod member_access;
@@ -171,7 +174,10 @@ pub mod sdk;
 pub mod service_ops;
 pub mod shape_actions;
 pub mod shapes;
+pub mod simulation_records_ops;
+pub mod skeleton_map_ops;
 pub mod solver;
+pub mod solver_tasks_ops;
 pub mod spatial_ops;
 pub mod state_ops;
 pub mod streaming_ops;
@@ -6607,6 +6613,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d3_29f0, triangle_contact_ops::hkpheightfieldagent::hkp_symmetric_agent_height_field_agent_linear_cast(Ptr, Ptr, Ptr, Ptr, u32, u32)),
         entry!(0x00d3_d520, triangle_contact_ops::hkpspheretriangleagent::find_triangle_contact(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
         entry!(0x00db_2960, box_refresh_ops::hkpboxboxcollisiondetection::calc_manifold(Ptr, Ptr)),
+        entry!(0x00c7_f520, map_storage_ops::hkvector4::hk_vector4_is_normalized3(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00c7_f5b0, map_storage_ops::hkvector4::check_unit_vector(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00cb_1870, map_storage_ops::hkmap::hk_map_base_u32_insert(Ptr<map_storage_ops::layouts::HkMapBase>, Ptr, u32, u32)),
+        entry!(0x00cb_1ac0, map_storage_ops::hkmap::hk_map_base_u32_resize_table(Ptr<map_storage_ops::layouts::HkMapBase>, Ptr, i32)),
+        entry!(0x00cb_1c60, map_storage_ops::hkmap::hk_map_base_find_key(Ptr<map_storage_ops::layouts::HkMapBase>, u32, u32) -> u32),
+        entry!(0x00d9_5130, solver_tasks_ops::hkpcpuintegratejob::create_build_jacobian_and_solve_jacobian_task_collection(Ptr, u32, Ptr, Ptr, Ptr)),
+        entry!(0x00d9_5cf0, solver_tasks_ops::hkpcpuintegratejob::integrate_job(Ptr, u32, Ptr) -> u32),
+        entry!(0x00cd_b6f0, simulation_records_ops::hkaragdollrigidbodycontroller::release_ragdoll_arrays(Ptr)),
+        entry!(0x00d6_1700, simulation_records_ops::support_94_matches_string_suffix::matches_string_suffix(Ptr, u32) -> bool),
+        (0x00e6_2ac0, advance_sample as AbiFn),
+        entry!(0x00d9_6870, simulation_records_ops::support_97_write_simulation_job::write_simulation_job(u32, u32, u32) -> u32),
+        entry!(0x00cb_1750, job_results_ops::support_90_report_map_error::report_map_error(u32)),
+        entry!(0x00df_8800, job_results_ops::support_102_wrap_job_array::wrap_job_array(u32, u32) -> u32),
+        entry!(0x00df_9920, job_results_ops::support_102_finish_job_by_kind::finish_job_by_kind(u32, u32, Ptr, Ptr) -> u32),
+        entry!(0x00ce_55d0, skeleton_map_ops::hkaskeletonmapperutils::scale_mapping_by_bone_length(Ptr, u32, Ptr, u32, Ptr, u32, Ptr, Ptr)),
+        entry!(0x00ce_61c0, skeleton_map_ops::hkaskeletonmapperutils::hka_skeleton_mapper_utils_create_mapping(Ptr, Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

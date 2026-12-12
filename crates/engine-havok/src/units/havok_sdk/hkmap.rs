@@ -449,7 +449,7 @@ pub fn hk_map_base_u32_insert(
     let mask = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > mask {
         let slots = mask.wrapping_add(mask).wrapping_add(2);
-        hk_map_base_u32_resize_table(e, this, allocator, slots);
+        e.call(0x00cb_1ac0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let slots = e.get(this, HkMapBase::m_elem);
@@ -606,7 +606,7 @@ pub fn hk_map_base_u32_resize_table(
             let key = e.mem.u32(address);
             if key != EMPTY {
                 let value = e.mem.u32(address + 4);
-                hk_map_base_u32_insert(e, this, allocator, key, value);
+                e.call(0x00cb_1870, &args![this, allocator, key, value]);
             }
             old += 1;
             if old >= old_slots {

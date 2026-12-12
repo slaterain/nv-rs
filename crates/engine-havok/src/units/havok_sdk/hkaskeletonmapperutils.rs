@@ -1800,16 +1800,18 @@ fn create_mapping_in_frame(e: &mut Engine, frame: u32, source: u32, out_a: u32, 
     store_identity_transform(e, out_a + 0x30);
     store_identity_transform(e, out_b + 0x30);
     if mode == 1 {
-        fn_00ce55d0(
-            e,
-            Ptr::new(local + 0x40),
-            1,
-            Ptr::new(model_a),
-            count_a,
-            Ptr::new(model_b),
-            count_b,
-            Ptr::new(out_a + 0x30),
-            Ptr::new(out_b + 0x30),
+        e.call(
+            0x00ce_55d0,
+            &args![
+                Ptr::<()>::new(local + 0x40),
+                1,
+                model_a,
+                count_a,
+                model_b,
+                count_b,
+                Ptr::<()>::new(out_a + 0x30),
+                Ptr::<()>::new(out_b + 0x30),
+            ],
         );
     }
     let sink = e.global::<u32>(REPORT_SINK);

@@ -4,12 +4,12 @@ use engine as _;
 mod support_92_dispatch_integration_job {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{job_queue_ops, HAVOK};
+    use engine_typed::havok::job_queue_ops;
 
     #[test]
     fn dispatch_integration_job() {
         Diff::new(entry!(0x00d0_1e50, job_queue_ops::support_92_dispatch_integration_job::dispatch_integration_job(u32, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

@@ -2388,7 +2388,7 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                         return 5;
                     } else {
                         e.mem.set_u32(object + 0x6c, 0);
-                        let random = fn_00e62ac0(e, count).st0;
+                        let random = e.call(0x00e6_2ac0, &args![count]).st0;
                         let current = load_vec4(e, object + 0x30);
                         let nudge = x87_mul(
                             x87_sub(random, e.mem.f64(OFFSET_SUBTRACT_DOUBLE)),
