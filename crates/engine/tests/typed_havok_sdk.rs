@@ -11904,7 +11904,7 @@ mod support_94_inserts_overwrites_and_probes {
 mod support_94_frees_the_table_when_it_owns_it {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn allocator(e: &mut Engine) -> (u32, Log) {
@@ -11938,7 +11938,6 @@ mod support_94_frees_the_table_when_it_owns_it {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12249,7 +12248,7 @@ mod support_94_answers_minus_one_when_the_search_finds_nothing {
 
     #[test]
     fn answers_minus_one_when_the_search_finds_nothing() {
-        Diff::new(entry!(0x00d6_1480, sdk::support_94_answers_minus_one_when_the_search_finds_nothing::answers_minus_one_when_the_search_finds_nothing(Ptr, u32, u32, u32) -> i32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_1480, sdk::support_94_answers_minus_one_when_the_search_finds_nothing::answers_minus_one_when_the_search_finds_nothing(Ptr, u32, u32, u32) -> i32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (object, _) = string_object_00d61470(e, b"hello");
@@ -19079,7 +19078,7 @@ args![].to_vec()
 mod hkpworldviewerbase {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -19139,7 +19138,7 @@ mod hkpworldviewerbase {
     }
     #[test]
     fn hkp_physics_context_world_listener_scalar_deleting_destructor() {
-        Diff::new(entry!(0x00dd_cc40, sdk::hkpworldviewerbase::hkp_physics_context_world_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_cc40, sdk::hkpworldviewerbase::hkp_physics_context_world_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

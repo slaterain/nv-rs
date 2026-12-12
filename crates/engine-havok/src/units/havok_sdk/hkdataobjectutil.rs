@@ -439,7 +439,7 @@ pub fn fn_00dc38f0(e: &mut Engine, this: Ptr<HkMapBase>) {
 /// Not named by the engine map. Empties a 12-byte-slot map (`00dc38f0`) and, unless its slots are
 /// not owned, returns them to `allocator` (vtable slot 8, the slots and their size in bytes).
 pub fn fn_00dc3b60(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
-    fn_00dc38f0(e, this);
+    e.call(0x00dc_38f0, &args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
         let slots = e.get(this, HkMapBase::m_hashMod).wrapping_add(1) as u32;
         let table = e.get(this, HkMapBase::m_elem);
@@ -504,7 +504,7 @@ pub fn fn_00dc3cc0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: 
             }
         }
     }
-    fn_00dc3bf0(e, this, allocator, slots);
+    e.call(0x00dc_3bf0, &args![this, allocator, slots]);
 }
 
 // ---- The maps with 16-byte slots (handle to handle) ----
@@ -659,7 +659,7 @@ pub fn hk_map_base_get(
     key_high: u32,
     out: Ptr,
 ) -> u32 {
-    let index = hk_map_base_find_key(e, this, key_low, key_high);
+    let index = e.call(0x00dc_3920, &args![this, key_low, key_high]).u32();
     if index as i32 <= e.get(this, HkMapBase::m_hashMod) {
         let table = e.get(this, HkMapBase::m_elem);
         let slot = table.wrapping_add(index.wrapping_mul(LARGE_SLOT_SIZE));
@@ -685,7 +685,7 @@ pub fn fn_00dc3bd0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: 
             }
         }
     }
-    fn_00dc39b0(e, this, allocator, slots);
+    e.call(0x00dc_39b0, &args![this, allocator, slots]);
 }
 
 // Translated from 00dc3710 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -936,7 +936,7 @@ pub fn copier_destructor(e: &mut Engine, this: Ptr<Copier>) {
     e.set(in_progress, HkArrayBase::m_data, Ptr::NULL);
     e.set(in_progress, HkArrayBase::m_capacityAndFlags, NOT_OWNED);
     let allocator = router_allocator(e, 0x10);
-    fn_00dc3b60(e, this.at(Copier::objects), Ptr::new(allocator));
+    e.call(0x00dc_3b60, &args![this.at(Copier::objects), allocator]);
     let allocator = router_allocator(e, 0x10);
     e.call(
         POINTER_MAP_CLEAR_AND_DEALLOCATE,
@@ -1027,7 +1027,7 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
         let found = e.call(DATA_OBJECT_GET_HANDLE, &args![object, handle]).u32();
         let (low, high) = (e.mem.u32(found), e.mem.u32(found + 4));
         let objects = this.at(Copier::objects);
-        let mut native = hk_map_base_get_with_default(e, objects, low, high, 0);
+        let mut native = e.call(0x00dc_36b0, &args![objects, low, high, 0]).u32();
         // Whether the block (found or new) goes on to the reference counting.
         let mut counted = true;
         if native == 0 {
@@ -3278,7 +3278,13 @@ pub fn cloner_copy_object(e: &mut Engine, this: Ptr<Cloner>, out: Ptr, source: P
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let objects = this.at(Cloner::objects);
         let destination = e.get(this, Cloner::destination).addr();
-        if hk_map_base_get(e, objects, low, high, Ptr::new(f + STORED)) == 0 {
+        if e.call(
+            0x00dc_3b90,
+            &args![objects, low, high, Ptr::<()>::new(f + STORED)],
+        )
+        .u32()
+            == 0
+        {
             e.vcall(destination, 0x28, &args![out, f + STORED]);
             return out;
         }
@@ -3338,7 +3344,7 @@ pub fn hk_data_object_util_deep_copy_world(e: &mut Engine, destination: Ptr, sou
         e.set(objects, HkMapBase::m_numElems, 0);
         e.set(objects, HkMapBase::m_hashMod, -1);
         let allocator = router_allocator(e, 0x10);
-        fn_00dc3bd0(e, objects, Ptr::new(allocator), 0);
+        e.call(0x00dc_3bd0, &args![objects, allocator, 0]);
         let contents = e.vcall(source.addr(), 0x1c, &args![f + 0x14]).u32();
         cloner_copy_object(e, cloner, Ptr::new(f + 0x18), Ptr::new(contents));
         e.call(DATA_OBJECT_DESTRUCT, &args![f + 0x18]);

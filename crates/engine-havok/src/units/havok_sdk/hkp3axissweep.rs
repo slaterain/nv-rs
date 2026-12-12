@@ -1156,18 +1156,24 @@ fn overlaps_other_axes(e: &Engine, axis: usize, moving: u32, other: u32) -> bool
 /// marker), the others append the handle pair (`00d11bc0`).
 fn notify_enter(e: &mut Engine, c: &EndpointMove, other: u32) {
     if c.axis == 0 {
-        fn_00d11c60(e, c.markers, c.node, c.node_id as u16, other, c.enter_pairs);
+        e.call(
+            0x00d1_1c60,
+            &args![c.markers, c.node, c.node_id as u16, other, c.enter_pairs],
+        );
     } else {
-        fn_00d11bc0(e, c.node, other, c.enter_pairs);
+        e.call(0x00d1_1bc0, &args![c.node, other, c.enter_pairs]);
     }
 }
 
 /// An overlap with `other` ended: `00d11d00` for x, `00d11c10` for y and z.
 fn notify_exit(e: &mut Engine, c: &EndpointMove, other: u32) {
     if c.axis == 0 {
-        fn_00d11d00(e, c.markers, c.node, c.node_id as u16, other, c.exit_pairs);
+        e.call(
+            0x00d1_1d00,
+            &args![c.markers, c.node, c.node_id as u16, other, c.exit_pairs],
+        );
     } else {
-        fn_00d11c10(e, c.node, other, c.exit_pairs);
+        e.call(0x00d1_1c10, &args![c.node, other, c.exit_pairs]);
     }
 }
 
@@ -1777,7 +1783,10 @@ pub fn calc_aabb_cache_internal(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, nodes:
         let size = e.mem.i32(array + 4);
         if size.wrapping_sub(1) > 1 {
             let base = e.mem.u32(array).wrapping_add(4);
-            quick_sort_recursive(e, base, 0, size.wrapping_sub(2), scratch & 0xffff_ff00);
+            e.call(
+                0x00d1_9fa0,
+                &args![base, 0, size.wrapping_sub(2), scratch & 0xffff_ff00],
+            );
         }
     }
     for array in arrays {
@@ -2133,37 +2142,43 @@ pub fn add_object_ov2(
     let node = e.mem.u32(nodes_array).wrapping_add(count << 4);
     e.mem.set_u32(nodes_array + 4, count.wrapping_add(1));
     let nodes = e.mem.u32(nodes_array);
-    hkp_bp_axis_insert(
-        e,
-        me + AXIS_ARRAYS[0],
-        nodes,
-        node_id,
-        min_x as u16,
-        max_x as u16,
-        node + 8,
-        node + 0xa,
+    e.call(
+        0x00d1_1da0,
+        &args![
+            me + AXIS_ARRAYS[0],
+            nodes,
+            node_id,
+            min_x as u16,
+            max_x as u16,
+            node + 8,
+            node + 0xa,
+        ],
     );
-    hkp_bp_axis_insert(
-        e,
-        me + AXIS_ARRAYS[1],
-        nodes,
-        node_id,
-        min_y as u16,
-        max_y as u16,
-        node,
-        node + 4,
+    e.call(
+        0x00d1_1da0,
+        &args![
+            me + AXIS_ARRAYS[1],
+            nodes,
+            node_id,
+            min_y as u16,
+            max_y as u16,
+            node,
+            node + 4,
+        ],
     );
-    hkp_bp_axis_insert(
-        e,
-        me + AXIS_ARRAYS[2],
-        nodes,
-        node_id,
-        min_z as u16,
-        max_z as u16,
-        node + 2,
-        node + 6,
+    e.call(
+        0x00d1_1da0,
+        &args![
+            me + AXIS_ARRAYS[2],
+            nodes,
+            node_id,
+            min_z as u16,
+            max_z as u16,
+            node + 2,
+            node + 6,
+        ],
     );
-    fn_00d10b30(e, me, nodes, node_id, node);
+    e.call(0x00d1_0b30, &args![me, nodes, node_id, node]);
     e.mem.set_u32(node + 0xc, handle);
     e.mem.set_u32(handle, node_id);
     let new_count = e.get(this, Hkp3AxisSweep::node_count);
@@ -2240,13 +2255,13 @@ pub fn remove_object(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, handle: u32, pair
     stack_free(e, &block, 2);
     let word = |e: &Engine, offset: u32| e.mem.u16(node + offset) as u32;
     let (min_x, max_x) = (word(e, 8), word(e, 0xa));
-    fn_00d11960(e, me + AXIS_ARRAYS[0], min_x, max_x);
+    e.call(0x00d1_1960, &args![me + AXIS_ARRAYS[0], min_x, max_x]);
     let (min_y, max_y) = (word(e, 0), word(e, 4));
-    fn_00d11960(e, me + AXIS_ARRAYS[1], min_y, max_y);
+    e.call(0x00d1_1960, &args![me + AXIS_ARRAYS[1], min_y, max_y]);
     let (min_z, max_z) = (word(e, 2), word(e, 6));
-    fn_00d11960(e, me + AXIS_ARRAYS[2], min_z, max_z);
+    e.call(0x00d1_1960, &args![me + AXIS_ARRAYS[2], min_z, max_z]);
     let nodes = e.mem.u32(nodes_array);
-    fn_00d10d10(e, me, nodes, count as u32, node);
+    e.call(0x00d1_0d10, &args![me, nodes, count as u32, node]);
     if id < (count as u32).wrapping_sub(1) {
         let last = e
             .mem
@@ -2322,7 +2337,7 @@ pub fn remove_object(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, handle: u32, pair
                 }
             }
         }
-        fix_deterministic_order_after_node_id_was_decreased(e, this, id);
+        e.call(0x00d1_1790, &args![this, id]);
     }
     let wanted = count.wrapping_sub(1);
     array_reserve_at_least(e, nodes_array, wanted, 0x10);
@@ -2431,9 +2446,13 @@ fn mark_nodes_in_box(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, bits: 
         let end = data
             .wrapping_add((e.mem.u32(axis + 4)).wrapping_mul(4))
             .wrapping_sub(8);
-        let first = hkp_bp_axis_find(e, axis, data + 4, end, min_value as u16);
+        let first = e
+            .call(0x00d1_0ea0, &args![axis, data + 4, end, min_value as u16])
+            .u32();
         indices[slot] = (first.wrapping_sub(data) as i32 >> 2) as u16;
-        let last = hkp_bp_axis_find(e, axis, data + 4, end, max_value as u16);
+        let last = e
+            .call(0x00d1_0ea0, &args![axis, data + 4, end, max_value as u16])
+            .u32();
         indices[2 + slot] = (last.wrapping_sub(4).wrapping_sub(data) as i32 >> 2) as u16;
     }
     let low = indices[0] as u32 | (indices[1] as u32) << 16;
@@ -2843,7 +2862,10 @@ pub fn defragment(e: &mut Engine, this: Ptr<Hkp3AxisSweep>) {
     }
     if count.wrapping_sub(1) > 1 {
         // The comparator argument is stack the exe never initialised beyond its low byte.
-        fn_00d1a220(e, pairs.data + 4, 0, count.wrapping_sub(2), 0);
+        e.call(
+            0x00d1_a220,
+            &args![pairs.data + 4, 0, count.wrapping_sub(2), 0],
+        );
     }
     let mut new_index = 0i32;
     let mut offset = 0u32;
@@ -2905,7 +2927,7 @@ pub fn defragment(e: &mut Engine, this: Ptr<Hkp3AxisSweep>) {
     }
     let mut node_index = 1i32;
     while node_index < e.get(this, Hkp3AxisSweep::node_count) {
-        fix_deterministic_order_after_node_id_was_decreased(e, this, node_index as u32);
+        e.call(0x00d1_1790, &args![this, node_index as u32]);
         node_index += 1;
     }
     stack_free(e, &map, 2);
@@ -2928,7 +2950,11 @@ pub fn fn_00d182a0(
     let heap = e.mem.u32(router + 0x10);
     let object = e.vcall(heap, 4, &args![0xe0u32]).u32();
     e.mem.set_u16(object + 4, 0xe0);
-    hkp_3_axis_sweep(e, Ptr::new(object), world_min, world_max, marker_request)
+    e.call(
+        0x00d1_3bd0,
+        &args![object, world_min, world_max, marker_request],
+    )
+    .ptr::<Hkp3AxisSweep>()
 }
 
 /// Empties an `hkArray` and gives its memory back to the heap allocator `heap` through
@@ -3315,7 +3341,7 @@ pub fn remove_object_batch(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, objects: u3
         e.mem.set_u16(neighbours_end + 8, 0xffff);
         stack_free(e, &neighbour_scratch, 2);
 
-        collide_1_axis_one_list(e, me, copies.data, removed_count, pairs);
+        e.call(0x00d1_38a0, &args![me, copies.data, removed_count, pairs]);
         collide_1_axis(
             e,
             this,
@@ -3374,7 +3400,7 @@ pub fn remove_object_batch(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, objects: u3
             let node = e
                 .mem
                 .u32(e.mem.u32(removed).wrapping_add(moved.wrapping_mul(4)));
-            fix_deterministic_order_after_node_id_was_decreased(e, this, node);
+            e.call(0x00d1_1790, &args![this, node]);
             moved += 1;
         }
         stack_free(e, &neighbours, 4);
@@ -3615,19 +3641,26 @@ pub fn add_object_batch(
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
         for new in new_arrays {
             if doubled > 1 {
-                quick_sort_recursive(e, new, 0, doubled.wrapping_sub(1), bits_end & 0xffff_ff00);
+                e.call(
+                    0x00d1_9fa0,
+                    &args![new, 0, doubled.wrapping_sub(1), bits_end & 0xffff_ff00],
+                );
             }
         }
         let mut ends = [0i32; 3];
         for axis in 0..3 {
-            ends[axis] = hkp_bp_axis_insert_tail(
-                e,
-                me + AXIS_ARRAYS[axis],
-                nodes,
-                axis as u32,
-                new_arrays[axis],
-                doubled,
-            );
+            ends[axis] = e
+                .call(
+                    0x00d1_1e80,
+                    &args![
+                        me + AXIS_ARRAYS[axis],
+                        nodes,
+                        axis as u32,
+                        new_arrays[axis],
+                        doubled,
+                    ],
+                )
+                .i32();
         }
         fn_00d19d90(e, me + 0xac, nodes, ends[0], new_x.data, doubled);
         fn_00d19e40(e, me + 0xb8, nodes, ends[1], new_y.data, doubled);
@@ -3735,7 +3768,7 @@ pub fn add_object_batch(
         stack_free(e, &old_scratch, 2);
         stack_free(e, &old_keys, 2);
 
-        collide_1_axis_one_list(e, me, new_nodes.data, count, pairs);
+        e.call(0x00d1_38a0, &args![me, new_nodes.data, count, pairs]);
         collide_1_axis(
             e,
             this,
@@ -4056,7 +4089,8 @@ pub fn cast_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, input: u32, collector
                         if id == 0 {
                             let two = x87_quiet(e.mem.f32(TWO_FLOAT));
                             e.mem.set_f32(far_times + 4 * axis as u32, two);
-                            far_axis = fn_00d19d10(e, far_times, scratch) as usize;
+                            far_axis =
+                                e.call(0x00d1_9d10, &args![far_times, scratch]).u32() as usize;
                             break;
                         }
                         let node = e
@@ -4075,7 +4109,7 @@ pub fn cast_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, input: u32, collector
                         let value = e.mem.u16(next) as f64;
                         let time = (inverse[axis] as f64 * value - end_time[axis] as f64) as f32;
                         e.mem.set_f32(far_times + 4 * axis as u32, time);
-                        far_axis = fn_00d19d10(e, far_times, scratch) as usize;
+                        far_axis = e.call(0x00d1_9d10, &args![far_times, scratch]).u32() as usize;
                         break;
                     }
                 }
@@ -4094,7 +4128,7 @@ pub fn cast_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, input: u32, collector
                     if e.mem.u8(bytes.data + id) > 8 {
                         let two = x87_quiet(e.mem.f32(TWO_FLOAT));
                         e.mem.set_f32(near_times + 4 * axis as u32, two);
-                        near_axis = fn_00d19d10(e, near_times, scratch) as usize;
+                        near_axis = e.call(0x00d1_9d10, &args![near_times, scratch]).u32() as usize;
                         break;
                     }
                     let next = cursor.wrapping_add(step[axis] as u32);
@@ -4103,7 +4137,7 @@ pub fn cast_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, input: u32, collector
                         let value = e.mem.u16(next) as f64;
                         let time = (inverse[axis] as f64 * value - start_time[axis] as f64) as f32;
                         e.mem.set_f32(near_times + 4 * axis as u32, time);
-                        near_axis = fn_00d19d10(e, near_times, scratch) as usize;
+                        near_axis = e.call(0x00d1_9d10, &args![near_times, scratch]).u32() as usize;
                         break;
                     }
                 }

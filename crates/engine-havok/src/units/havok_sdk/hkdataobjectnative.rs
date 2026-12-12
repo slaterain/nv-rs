@@ -1454,17 +1454,11 @@ fn new_object_array(
     let array = allocate(e, 0x2c);
     e.mem.set_u16(array + 4, 0x2c);
     let world = e.get(this, HkDataObjectNative::world);
-    hk_data_array_native_constructor(
-        e,
-        Ptr::new(array),
-        world,
-        Ptr::new(data),
-        count,
-        stride,
-        member_type,
-        Ptr::new(class),
-        0,
+    e.call(
+        0x00db_bb90,
+        &args![array, world, data, count, stride, member_type, class, 0,],
     )
+    .ptr::<HkDataArrayNative>()
 }
 
 // Translated from 00dbc150 (decompiled, FalloutNV.exe 1.4.0.525)

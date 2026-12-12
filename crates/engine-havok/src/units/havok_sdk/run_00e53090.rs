@@ -468,10 +468,10 @@ pub fn fn_00e53090(_e: &mut Engine, n: i32) -> i32 {
 /// Binomial coefficient (cdecl `n`, `k`): `n! / (k! * (n - k)!)` with the factorial of
 /// `00e53090` and 32-bit wrapping products, the division being the signed `IDIV`.
 pub fn fn_00e53130(e: &mut Engine, n: i32, k: i32) -> i32 {
-    let rest = fn_00e53090(e, n.wrapping_sub(k));
-    let partial = fn_00e53090(e, k);
+    let rest = e.call(0x00e5_3090, &args![n.wrapping_sub(k)]).i32();
+    let partial = e.call(0x00e5_3090, &args![k]).i32();
     let divisor = rest.wrapping_mul(partial);
-    let dividend = fn_00e53090(e, n);
+    let dividend = e.call(0x00e5_3090, &args![n]).i32();
     if divisor == 0 || (dividend == i32::MIN && divisor == -1) {
         panic!("00e5315c: IDIV divide error ({dividend} / {divisor})");
     }
@@ -8464,11 +8464,15 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     esp = esp.wrapping_sub(4);
                     e.mem.set_u32(esp, edx); // 00e55f12
                     {
-                        let r = fn_00e53130(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            e.mem.u32(esp.wrapping_add(4)) as i32,
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3130,
+                                &args![
+                                    e.mem.u32(esp) as i32,
+                                    e.mem.u32(esp.wrapping_add(4)) as i32,
+                                ],
+                            )
+                            .i32();
                         eax = r as u32;
                     } // 00e55f13
                     e.mem.set_u32(esp.wrapping_add(0x34), eax); // 00e55f18
@@ -8551,11 +8555,15 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     esp = esp.wrapping_sub(4);
                     e.mem.set_u32(esp, ebp); // 00e55f7c
                     {
-                        let r = fn_00e53130(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            e.mem.u32(esp.wrapping_add(4)) as i32,
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3130,
+                                &args![
+                                    e.mem.u32(esp) as i32,
+                                    e.mem.u32(esp.wrapping_add(4)) as i32,
+                                ],
+                            )
+                            .i32();
                         eax = r as u32;
                     } // 00e55f7d
                     e.mem.set_u32(esp.wrapping_add(0x34), eax); // 00e55f82
@@ -8567,11 +8575,15 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp, eax); // 00e55f92
                     fpu.fmul(0, 1); // 00e55f93
                     {
-                        let r = fn_00e53130(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            e.mem.u32(esp.wrapping_add(4)) as i32,
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3130,
+                                &args![
+                                    e.mem.u32(esp) as i32,
+                                    e.mem.u32(esp.wrapping_add(4)) as i32,
+                                ],
+                            )
+                            .i32();
                         eax = r as u32;
                     } // 00e55f95
                     e.mem.set_u32(esp.wrapping_add(0x3c), eax); // 00e55f9a

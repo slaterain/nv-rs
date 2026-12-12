@@ -2309,7 +2309,6 @@ args![].to_vec()
             0x00cc_b3e0,
             group_ops::bhkplaneshape::bhk_plane_shape_save_binary(Ptr<BhkPlaneShape>, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2468,7 +2467,6 @@ args![].to_vec()
             0x00cc_b810,
             group_ops::bhkplaneshape::bhk_plane_shape_get_viewer_strings(Ptr<BhkPlaneShape>, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6882,7 +6880,6 @@ mod hkpbreakableconstraintdata {
                 u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

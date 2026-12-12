@@ -686,7 +686,7 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
     e.mem.set_u8(tail + 0x28, 0);
     if bytes_read >= 8 {
         let second = e.mem.u32(buffer + 4);
-        let magic = hk_binary_tagfile_is_binary_magic(e, frame + 7, first, second);
+        let magic = e.call(0x00d4_83a0, &args![frame + 7, first, second]).u32();
         if e.mem.u8(magic) != 0 {
             e.mem.set_u32(result, FORMAT_BINARY_TAGFILE);
             return;

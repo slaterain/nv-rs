@@ -896,7 +896,7 @@ pub fn read_object_tree(e: &mut Engine, this: u32, out: u32) -> u32 {
         e.call(READ_ARRAY, &args![this, f + 0x10, 4u32, 1u32]);
         e.call(READ_ARRAY, &args![this, f, 4u32, 1u32]);
         if e.mem.u32(f + 0x10) == 0xcab0_0d1e && e.mem.u32(f) == 0xd011_face {
-            let mut tag = read_int_32(e, this) as i32;
+            let mut tag = e.call(0x00dc_5bd0, &args![this]).u32() as i32;
             loop {
                 if tag == -1 {
                     break;
@@ -907,7 +907,7 @@ pub fn read_object_tree(e: &mut Engine, this: u32, out: u32) -> u32 {
                 }
                 match case {
                     0 => {
-                        let version = read_int_32(e, this);
+                        let version = e.call(0x00dc_5bd0, &args![this]).u32();
                         if version != 0 {
                             report_error(e, f + 4, f + 0x14, 0x010d_6d7c, 1, PARSE_ERROR_ID, 0x1d9);
                             e.call(ERROR_BUILDER_DESTRUCT, &args![f + 4]);
@@ -925,7 +925,7 @@ pub fn read_object_tree(e: &mut Engine, this: u32, out: u32) -> u32 {
                     }
                     _ => break,
                 }
-                tag = read_int_32(e, this) as i32;
+                tag = e.call(0x00dc_5bd0, &args![this]).u32() as i32;
             }
         } else {
             report_error(e, f + 4, f + 0x14, 0x010d_6d38, 1, PARSE_ERROR_ID, 0x1c5);

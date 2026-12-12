@@ -1989,22 +1989,26 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[0] = shufps(xmm[0], xmm[2], 0);
                     xmm[0] = mul4(xmm[0], xmm[1]);
                     store_vec4(e, f + 0x120, xmm[0]);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xe0),
-                        Ptr::new(f + 0x20),
-                        Ptr::new(ecx),
-                        Ptr::new(f + 0x90),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xe0),
+                            Ptr::<()>::new(f + 0x20),
+                            ecx,
+                            Ptr::<()>::new(f + 0x90),
+                        ],
                     );
                     let eax = e.mem.u32(esi + 0x68);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xd0),
-                        Ptr::new(f + 0x120),
-                        Ptr::new(eax),
-                        Ptr::new(f + 0x130),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xd0),
+                            Ptr::<()>::new(f + 0x120),
+                            eax,
+                            Ptr::<()>::new(f + 0x130),
+                        ],
                     );
                     xmm[0] = load_vec4(e, f + 0xd0);
                     xmm[1] = load_vec4(e, f + 0xe0);
@@ -2043,13 +2047,15 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[1] = mul4(xmm[1], xmm[0]);
                     visited = 3;
                     store_vec4(e, f + 0x80, xmm[1]);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xf0),
-                        Ptr::new(f + 0x80),
-                        Ptr::new(ecx),
-                        Ptr::new(f + 0x90),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xf0),
+                            Ptr::<()>::new(f + 0x80),
+                            ecx,
+                            Ptr::<()>::new(f + 0x90),
+                        ],
                     );
                     xmm[0] = load_vec4(e, esi + 0x40);
                     xmm[1] = load_vec4(e, f + 0xf0);

@@ -3317,7 +3317,8 @@ pub fn hk_data_object_dict_assign_ov7(
     value: u64,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 0);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 0])
+            .u32();
         let info = e.mem.u32(access.addr());
         let member_type = e.mem.i32(info + 0x10);
         let slot = object_dict_value_slot(e, this, access.addr());

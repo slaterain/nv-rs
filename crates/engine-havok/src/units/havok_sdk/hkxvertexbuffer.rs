@@ -140,7 +140,7 @@ pub fn hkx_vertex_buffer_get_vertex_data_ptr(e: &mut Engine, this: Ptr, element:
 /// A `JMP` to `00e3dfb0` (the linker's identical-code copy of `getVertexDataPtr`, here the
 /// version for a const buffer): the same function.
 pub fn fn_00e3e020(e: &mut Engine, this: Ptr, element: Ptr) -> u32 {
-    hkx_vertex_buffer_get_vertex_data_ptr(e, this, element)
+    e.call(0x00e3_dfb0, &args![this, element]).u32()
 }
 
 // Translated from 00e3e030 (decompiled, FalloutNV.exe 1.4.0.525)

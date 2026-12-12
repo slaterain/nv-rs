@@ -1401,16 +1401,16 @@ pub fn fn_00db1d90(
         e.mem.set_u32(entry, 0);
         e.mem.set_u8(entry, first);
         e.mem.set_u8(entry + 1, second);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry) ^ flip_a;
         e.mem.set_u8(entry, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry + 1) ^ flip_b;
         e.mem.set_u8(entry + 1, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry) ^ flip_a;
         e.mem.set_u8(entry, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
     });
 }
 

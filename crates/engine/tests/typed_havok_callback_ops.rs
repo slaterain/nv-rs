@@ -1955,7 +1955,7 @@ mod hkpphysicssystem {
 mod hkpaabbtreeworldmanager {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     const MAP_GET: u32 = 0x00cb_1980;
     const MAP_INSERT: u32 = 0x00cb_1870;
     const MEMORY_ROUTER: u32 = 0x00c8_5750;
@@ -2138,7 +2138,6 @@ mod hkpaabbtreeworldmanager {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2157,13 +2156,14 @@ mod hkpaabbtreeworldmanager {
             let (ents, mgr) = (entities, mgr);
             args![mgr + offset, ents[2]].to_vec()
         })
+        .goes_by_address(&[0x00d0_8570])
         .run()
         .assert_same();
     }
 
     #[test]
     fn forwards_to_the_removal_from_the_first_listener_ov2() {
-        Diff::new(entry!(0x00d0_89d0, callback_ops::hkpaabbtreeworldmanager::forwards_to_the_removal_from_the_first_listener_ov2(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d0_89d0, callback_ops::hkpaabbtreeworldmanager::forwards_to_the_removal_from_the_first_listener_ov2(Ptr, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 let offset: u32 = 0x14;
 
         let handle: u32 = 7;
@@ -2179,7 +2179,7 @@ let offset: u32 = 0x14;
         e.mem.set_u32(mgr + 0xc, 0x1234);
         let ( ents, mgr) = (entities, mgr);
 args![mgr + offset, ents[2]].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_8570]).run().assert_same();
     }
 
     #[test]
@@ -2190,7 +2190,6 @@ args![mgr + offset, ents[2]].to_vec()
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2209,6 +2208,7 @@ args![mgr + offset, ents[2]].to_vec()
             let (ents, mgr) = (entities, mgr);
             args![mgr + offset, ents[2]].to_vec()
         })
+        .goes_by_address(&[0x00d0_8570])
         .run()
         .assert_same();
     }

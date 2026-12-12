@@ -1351,9 +1351,9 @@ pub fn fn_00d6ecb0(e: &mut Engine, atom: Ptr, info: Ptr, cursor: Ptr) {
         let second_scale = load_vec(e, atom + 0x30);
         let id = u32::from(e.mem.u16(atom + 0x12));
         let body_a = e.mem.u32(info + 0x30);
-        fn_00d71f90(e, Ptr::new(copy_a), Ptr::new(body_a));
+        e.call(0x00d7_1f90, &args![copy_a, body_a]).ptr::<()>();
         let body_b = e.mem.u32(info + 0x34);
-        fn_00d71f90(e, Ptr::new(copy_b), Ptr::new(body_b));
+        e.call(0x00d7_1f90, &args![copy_b, body_b]).ptr::<()>();
         let scaled_a = mul(load_vec(e, copy_a + 0x30), first_scale);
         store_vec(e, copy_a + 0x30, scaled_a);
         e.mem.set_u32(info_copy + 0x30, copy_a);
@@ -1598,9 +1598,9 @@ pub fn build_jacobian_from_center_of_mass_changer_modifier(
         let rotation_b = e.mem.u32(info + 0x3c);
         e.call(SET_ROTATED_DIR, &args![turned_b, rotation_b, atom + 0x30]);
         let body_a = e.mem.u32(info + 0x30);
-        fn_00d71f90(e, Ptr::new(copy_a), Ptr::new(body_a));
+        e.call(0x00d7_1f90, &args![copy_a, body_a]).ptr::<()>();
         let body_b = e.mem.u32(info + 0x34);
-        fn_00d71f90(e, Ptr::new(copy_b), Ptr::new(body_b));
+        e.call(0x00d7_1f90, &args![copy_b, body_b]).ptr::<()>();
         let position_a = add(load_vec(e, copy_a + 0x40), load_vec(e, turned_a));
         store_vec(e, copy_a + 0x40, position_a);
         let position_b = add(load_vec(e, copy_b + 0x40), load_vec(e, turned_b));

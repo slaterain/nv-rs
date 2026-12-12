@@ -301,7 +301,6 @@ mod bhkshape {
             0x00c8_51c0,
             object_ops::bhkshape::bhk_shape_get_viewer_strings(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -16003,7 +16002,6 @@ mod hkpmoppbvtreeshape {
                 u32,
             ) -> Ptr
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

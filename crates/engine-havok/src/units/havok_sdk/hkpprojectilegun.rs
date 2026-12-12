@@ -439,7 +439,7 @@ pub fn hkp_projectile_gun_on_update(
 /// `hkpProjectileGun::reset` (`this` in `ECX`, one unused word that the callee pops): clears
 /// the projectiles.
 pub fn hkp_projectile_gun_reset(e: &mut Engine, this: Ptr, _unused_0: u32) {
-    hkp_projectile_gun_clear_projectiles(e, this);
+    e.call(0x00e4_4eb0, &args![this]);
 }
 
 // Translated from 00e44fc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -486,7 +486,7 @@ pub fn fn_00e45010(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 pub fn hkp_projectile_gun_destructor(e: &mut Engine, this: Ptr) {
     let gun = this.addr();
     e.mem.set_u32(gun, GUN_VTABLE);
-    hkp_projectile_gun_clear_projectiles(e, this);
+    e.call(0x00e4_4eb0, &args![this]);
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let allocator = e.mem.u32(router + 0x10);
     let capacity = e.mem.u32(gun + 0x34);

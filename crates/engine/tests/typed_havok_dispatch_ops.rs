@@ -16195,7 +16195,7 @@ mod hkpaabbtreeworldmanager {
     #[test]
     fn removes_a_listed_collidable_by_moving_the_last_one_in() {
         Diff::new(entry!(0x00d0_8570, dispatch_ops::hkpaabbtreeworldmanager::removes_a_listed_collidable_by_moving_the_last_one_in(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -32895,7 +32895,7 @@ mod support_99_hk_debug_display_process_dtor {
 mod hkpworldviewerbase {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -32927,7 +32927,6 @@ mod hkpworldviewerbase {
             0x00dd_cc60,
             dispatch_ops::hkpworldviewerbase::destructor_detaches_from_the_context(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

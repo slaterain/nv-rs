@@ -3525,7 +3525,7 @@ args![mesh, a, b, c, out, 1u32].to_vec()
 
     #[test]
     fn mesh_check_triangle_overlap() {
-        Diff::new(entry!(0x00e1_2260, scene_ops::hkgpmesh::mesh_check_triangle_overlap(Ptr, Ptr, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e1_2260, scene_ops::hkgpmesh::mesh_check_triangle_overlap(Ptr, Ptr, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -4639,7 +4639,7 @@ args![policy, node].to_vec()
 
     #[test]
     fn hkgp_mesh_triangle_shape_get_bounding_box() {
-        Diff::new(entry!(0x00e2_1fc0, scene_ops::hkgpmesh::hkgp_mesh_triangle_shape_get_bounding_box(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e2_1fc0, scene_ops::hkgpmesh::hkgp_mesh_triangle_shape_get_bounding_box(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -4892,7 +4892,7 @@ args![policy, node_a, node_b].to_vec()
 
     #[test]
     fn hkgp_mesh_prism_shape_get_bounding_box() {
-        Diff::new(entry!(0x00e2_27f0, scene_ops::hkgpmesh::hkgp_mesh_prism_shape_get_bounding_box(Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e2_27f0, scene_ops::hkgpmesh::hkgp_mesh_prism_shape_get_bounding_box(Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
