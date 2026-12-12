@@ -1620,7 +1620,10 @@ fn integrate_rounds(
         store4(e, f + 0x100, up);
         let maximum_speed = e.mem.f32(me + 0x68);
         store4(e, f + 0xf0, [maximum_speed; 4]);
-        fn_00cad440(e, this, Ptr::new(me + 0x74), Ptr::new(f + 0xd0));
+        e.call(
+            0x00ca_d440,
+            &args![this, Ptr::<()>::new(me + 0x74), Ptr::<()>::new(f + 0xd0)],
+        );
         e.mem.set_u32(f + 0xb4, second_slab);
         e.call(SIMPLEX_SOLVE, &args![f + 0xd0, f + 0x90]);
         profile_record(e, LABEL_APPLY_SURFACE);
@@ -1763,7 +1766,7 @@ fn drop_known_hits(e: &mut Engine, this: Ptr<HkpCharacterProxy>, collector: u32,
 fn adopt_first_hit(e: &mut Engine, this: Ptr<HkpCharacterProxy>, collector: u32, has_out: bool) {
     let me = this.addr();
     let hit = e.mem.u32(collector + 0x10);
-    fn_00cad480(e, this, Ptr::new(hit));
+    e.call(0x00ca_d480, &args![this, hit]);
     reserve_more_if_full(e, me + 0x74, ROOT_CD_POINT_SIZE);
     let size = e.mem.u32(me + 0x78);
     let data = e.mem.u32(me + 0x74);
@@ -2104,7 +2107,10 @@ fn support_check_body(
     store4(e, f + 0x70, [maximum_speed; 4]);
     let flags_data = e.mem.u32(f + 0x40);
     e.mem.set_u32(f + 0xd4, flags_data);
-    fn_00cad440(e, this, Ptr::new(me + 0x74), Ptr::new(f + 0x50));
+    e.call(
+        0x00ca_d440,
+        &args![this, Ptr::<()>::new(me + 0x74), Ptr::<()>::new(f + 0x50)],
+    );
     let count = e.mem.i32(f + 0x9c);
     reserve_array(e, f + 0x30, count, 0x10);
     e.mem.set_i32(f + 0x34, count);
@@ -2232,7 +2238,10 @@ fn support_variant_body(e: &mut Engine, this: Ptr<HkpCharacterProxy>, v: u32, s:
     let maximum_speed = e.mem.f32(me + 0x68);
     store4(e, f + 0x60, [maximum_speed; 4]);
     e.mem.set_u32(f + 0xb4, flags_data);
-    fn_00cad440(e, this, Ptr::new(me + 0x74), Ptr::new(f + 0x40));
+    e.call(
+        0x00ca_d440,
+        &args![this, Ptr::<()>::new(me + 0x74), Ptr::<()>::new(f + 0x40)],
+    );
     e.call(SIMPLEX_SOLVE, &args![f + 0x40, f + 0x90]);
     let relative = sub4(load4(e, f + 0xa0), load4(e, me + 0x10));
     let direction = load4(e, v);

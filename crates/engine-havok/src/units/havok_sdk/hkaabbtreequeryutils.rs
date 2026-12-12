@@ -423,7 +423,10 @@ pub fn fn_00d1d490(
     collectors: Ptr,
     fractions: Ptr,
 ) {
-    fn_00d1bfa0(e, tree, start, stop, rays, collectors, fractions);
+    e.call(
+        0x00d1_bfa0,
+        &args![tree, start, stop, rays, collectors, fractions],
+    );
 }
 
 // Translated from 00d1d530 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -437,7 +440,10 @@ pub fn fn_00d1d530(
     collectors: Ptr,
     fractions: Ptr,
 ) {
-    fn_00d1ca00(e, tree, start, stop, rays, collectors, fractions);
+    e.call(
+        0x00d1_ca00,
+        &args![tree, start, stop, rays, collectors, fractions],
+    );
 }
 
 /// A ray widened by `padding` (plus a per-lane padding vector at ray +0x20) through a tree:

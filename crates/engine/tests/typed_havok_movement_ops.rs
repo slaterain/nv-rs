@@ -2230,6 +2230,304 @@ mod hkaabbtreequeryutils {
         e.mem.set_u32(object, vtable);
         object
     }
+    fn ray_setup(e: &mut Engine) -> Setup<'_> {
+        e.map(0x0100_0000, 0x0030_0000);
+        e.mem.set_f32(FLOAT_ZERO, 0.0);
+        e.mem.set_f32(FLOAT_ONE, 1.0);
+        for lane in 0..4u32 {
+            e.mem.set_f32(ZERO_VECTOR + 4 * lane, 0.0);
+            e.mem.set_f32(ONES_VECTOR + 4 * lane, 1.0);
+            e.mem.set_f32(BIG_VECTOR + 4 * lane, BIG);
+            e.mem.set_u32(RAY_BITS + 4 * lane, 1 << lane);
+        }
+        for set in 0..16u32 {
+            for lane in 0..4u32 {
+                let word = if (set >> lane) & 1 != 0 {
+                    0xffff_ffff
+                } else {
+                    0
+                };
+                e.mem.set_u32(ACTIVE_RAY_LANES + 16 * set + 4 * lane, word);
+            }
+        }
+        let log: Log = Rc::default();
+        let vtable = e.mem.alloc(0x20);
+        let alloc = e.mem.alloc(0x10);
+        let router = e.mem.alloc(0x20);
+        e.mem.set_u32(alloc, vtable);
+        e.mem.set_u32(vtable + 0x10, FREE_ARRAY);
+        e.mem.set_u32(router + 0x10, alloc);
+        e.register_double(MEMORY_ROUTER, move |_, _| Ret {
+            eax: router,
+            ..Ret::default()
+        });
+        let free_log = Rc::clone(&log);
+        e.register_double(FREE_ARRAY, move |_, a| {
+            free_log.borrow_mut().push((FREE_ARRAY, a.to_vec()));
+            Ret::default()
+        });
+        let reserve_log = Rc::clone(&log);
+        e.register_double(ARRAY_RESERVE, move |e, a| {
+            reserve_log.borrow_mut().push((ARRAY_RESERVE, a.to_vec()));
+            grow_array(e, a[1], a[2], a[3]);
+            Ret::default()
+        });
+        let more_log = Rc::clone(&log);
+        e.register_double(ARRAY_RESERVE_MORE, move |e, a| {
+            more_log.borrow_mut().push((ARRAY_RESERVE_MORE, a.to_vec()));
+            let capacity = ((e.mem.u32(a[1] + 8) & CAPACITY_MASK) * 2).max(4);
+            grow_array(e, a[1], capacity, a[2]);
+            Ret::default()
+        });
+        for (address, stride, narrow_index) in [
+            (NODE_AT_NARROW, 0x14, true),
+            (NODE_AT_FLOAT16, 0x30, true),
+            (NODE_AT_WIDE, 0x30, false),
+        ] {
+            let node_log = Rc::clone(&log);
+            e.register_double(address, move |e, a| {
+                node_log.borrow_mut().push((address, a.to_vec()));
+                let index = if narrow_index {
+                    u32::from(a[1] as u16)
+                } else {
+                    a[1]
+                };
+                Ret {
+                    eax: e.mem.u32(a[0]).wrapping_add(index.wrapping_mul(stride)),
+                    ..Ret::default()
+                }
+            });
+        }
+        let answers: Rc<RefCell<Vec<f64>>> = Rc::default();
+        let hit_log = Rc::clone(&log);
+        let hit_answers = Rc::clone(&answers);
+        e.register_double(HIT_FUNCTION, move |_, a| {
+            let call = hit_log
+                .borrow()
+                .iter()
+                .filter(|(at, _)| *at == HIT_FUNCTION)
+                .count();
+            hit_log.borrow_mut().push((HIT_FUNCTION, a.to_vec()));
+            let list = hit_answers.borrow();
+            let answer = list.get(call).or(list.last()).copied().unwrap_or(0.0);
+            Ret {
+                eax: u32::from(answer == 1.0),
+                st0: answer,
+                ..Ret::default()
+            }
+        });
+        Setup {
+            e,
+            log,
+            answers,
+            alloc,
+        }
+    }
+    fn vector(e: &mut Engine, lanes: [f32; 4]) -> u32 {
+        let at = e.mem.alloc(16);
+        for (lane, value) in lanes.iter().enumerate() {
+            e.mem.set_f32(at + 4 * lane as u32, *value);
+        }
+        at
+    }
+    fn ray_vectors(e: &mut Engine, y: f32) -> (u32, u32) {
+        (
+            vector(e, [-5.0, y, 1.0, 0.0]),
+            vector(e, [20.0, y, 1.0, 0.0]),
+        )
+    }
+    fn padded_ray_block(e: &mut Engine, y: f32, extra: [f32; 4]) -> u32 {
+        let at = e.mem.alloc(0x30);
+        for (lane, value) in [-5.0, y, 1.0, 0.0].iter().enumerate() {
+            e.mem.set_f32(at + 4 * lane as u32, *value);
+        }
+        for (lane, value) in [20.0, y, 1.0, 0.0].iter().enumerate() {
+            e.mem.set_f32(at + 0x10 + 4 * lane as u32, *value);
+        }
+        for (lane, value) in extra.iter().enumerate() {
+            e.mem.set_f32(at + 0x20 + 4 * lane as u32, *value);
+        }
+        at
+    }
+    fn four_rays(e: &mut Engine, y: [f32; 4], active: u32) -> u32 {
+        let at = e.mem.alloc(0x70);
+        let lanes = [([-5.0; 4], [0.04; 4]), (y, [BIG; 4]), ([1.0; 4], [BIG; 4])];
+        for (axis, (origin, inverse)) in lanes.iter().enumerate() {
+            for (lane, (o, inv)) in origin.iter().zip(inverse.iter()).enumerate() {
+                let slot = 16 * axis as u32 + 4 * lane as u32;
+                e.mem.set_f32(at + slot, *o);
+                e.mem.set_f32(at + 0x30 + slot, *inv);
+            }
+        }
+        e.mem.set_u32(at + 0x60, active);
+        at
+    }
+    const RAY_LEAVES: [Leaf; 2] = [
+        ([0.0; 3], [2.0; 3], 111),
+        ([10.0, 0.0, 0.0], [12.0, 2.0, 2.0], 222),
+    ];
+    #[test]
+    fn cast_ray_narrow() {
+        Diff::new(entry!(
+            0x00d1_bd00,
+            movement_ops::hkaabbtreequeryutils::cast_ray_narrow(Ptr, Ptr, Ptr, Ptr, f32)
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Narrow;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let (origin, target) = ray_vectors(s.e, 1.0);
+            let collector = new_collector(s.e);
+            s.answers.replace(vec![0.5]);
+            args![tree, origin, target, collector, 1.0f32].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn cast_four_rays_narrow() {
+        Diff::new(entry!(
+            0x00d1_bfa0,
+            movement_ops::hkaabbtreequeryutils::cast_four_rays_narrow(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Narrow;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let root = node_of(s.e, tree, kind, 0);
+            let rays = four_rays(s.e, [1.0, 1.0, 5.0, 1.0], 15);
+            let collectors = s.e.mem.alloc(16);
+            for lane in 0..4u32 {
+                let obj = new_collector(s.e);
+                s.e.mem.set_u32(collectors + 4 * lane, obj);
+            }
+            let fractions = vector(s.e, [1.0; 4]);
+            s.answers.replace(vec![2.0]);
+            args![tree, root, 0, rays, collectors, fractions].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn cast_padded_ray_narrow() {
+        Diff::new(entry!(0x00d1_c2b0, movement_ops::hkaabbtreequeryutils::cast_padded_ray_narrow(Ptr, u32, Ptr, Ptr, f32, Ptr, i32) -> u32)).allow_nan_payloads().setup(|e,_|{let s=ray_setup(e);let kind=Kind::Narrow;let tree=three_node_tree(s.e,kind,RAY_LEAVES);let ray=padded_ray_block(s.e,1.0,[0.0;4]);args![tree,0,ray,0,0.0f32,0,0].to_vec()}).run().assert_same();
+    }
+    #[test]
+    fn cast_four_rays_float16() {
+        Diff::new(entry!(
+            0x00d1_ca00,
+            movement_ops::hkaabbtreequeryutils::cast_four_rays_float16(
+                Ptr, Ptr, Ptr, Ptr, Ptr, Ptr
+            )
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Float16;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let root = node_of(s.e, tree, kind, 0);
+            let rays = four_rays(s.e, [1.0, 1.0, 5.0, 1.0], 15);
+            let collectors = s.e.mem.alloc(16);
+            for lane in 0..4u32 {
+                let obj = new_collector(s.e);
+                s.e.mem.set_u32(collectors + 4 * lane, obj);
+            }
+            let fractions = vector(s.e, [1.0; 4]);
+            s.answers.replace(vec![2.0]);
+            args![tree, root, 0, rays, collectors, fractions].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn cast_padded_ray_float16() {
+        Diff::new(entry!(0x00d1_cc50, movement_ops::hkaabbtreequeryutils::cast_padded_ray_float16(Ptr, u32, Ptr, Ptr, f32, Ptr, i32) -> u32)).allow_nan_payloads().setup(|e,_|{let s=ray_setup(e);let kind=Kind::Float16;let tree=three_node_tree(s.e,kind,RAY_LEAVES);let ray=padded_ray_block(s.e,1.0,[0.0;4]);args![tree,0,ray,0,0.0f32,0,0].to_vec()}).run().assert_same();
+    }
+    #[test]
+    fn query_aabb_float16() {
+        Diff::new(entry!(0x00d1_ce50, movement_ops::hkaabbtreequeryutils::query_aabb_float16(Ptr, Ptr, Ptr, Ptr, Ptr, i32) -> u32)).allow_nan_payloads().setup(|e,_|{let s=ray_setup(e);let kind=Kind::Float16;let tree=three_node_tree(s.e,kind,RAY_LEAVES);let query=query_box(s.e,[-1.0;3],[3.0;3]);let buf=s.e.mem.alloc(16);let cursor=s.e.mem.alloc(4);s.e.mem.set_u32(cursor,buf);args![tree,query,0,0,cursor,4].to_vec()}).run().assert_same();
+    }
+    #[test]
+    fn cast_ray_wide() {
+        Diff::new(entry!(
+            0x00d1_d0b0,
+            movement_ops::hkaabbtreequeryutils::cast_ray_wide(Ptr, Ptr, Ptr, Ptr, f32)
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Wide;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let (origin, target) = ray_vectors(s.e, 1.0);
+            let collector = new_collector(s.e);
+            s.answers.replace(vec![0.5]);
+            args![tree, origin, target, collector, 1.0f32].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn query_aabb_wide() {
+        Diff::new(entry!(0x00d1_d240, movement_ops::hkaabbtreequeryutils::query_aabb_wide(Ptr, Ptr, Ptr, Ptr, Ptr, i32) -> u32)).allow_nan_payloads().setup(|e,_|{let s=ray_setup(e);let kind=Kind::Wide;let tree=three_node_tree(s.e,kind,RAY_LEAVES);let query=query_box(s.e,[-1.0;3],[3.0;3]);let buf=s.e.mem.alloc(16);let cursor=s.e.mem.alloc(4);s.e.mem.set_u32(cursor,buf);args![tree,query,0,0,cursor,4].to_vec()}).run().assert_same();
+    }
+    #[test]
+    fn forward_four_rays_narrow() {
+        Diff::new(entry!(
+            0x00d1_d490,
+            movement_ops::hkaabbtreequeryutils::forward_four_rays_narrow(
+                Ptr, Ptr, Ptr, Ptr, Ptr, Ptr
+            )
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Narrow;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let root = node_of(s.e, tree, kind, 0);
+            let rays = four_rays(s.e, [1.0, 1.0, 5.0, 1.0], 15);
+            let collectors = s.e.mem.alloc(16);
+            for lane in 0..4u32 {
+                let obj = new_collector(s.e);
+                s.e.mem.set_u32(collectors + 4 * lane, obj);
+            }
+            let fractions = vector(s.e, [1.0; 4]);
+            s.answers.replace(vec![2.0]);
+            args![tree, root, 0, rays, collectors, fractions].to_vec()
+        })
+        .goes_by_address(&[0x00d1_bfa0])
+        .run()
+        .assert_same();
+    }
+    #[test]
+    fn forward_four_rays_float16() {
+        Diff::new(entry!(
+            0x00d1_d530,
+            movement_ops::hkaabbtreequeryutils::forward_four_rays_float16(
+                Ptr, Ptr, Ptr, Ptr, Ptr, Ptr
+            )
+        ))
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let s = ray_setup(e);
+            let kind = Kind::Float16;
+            let tree = three_node_tree(s.e, kind, RAY_LEAVES);
+            let root = node_of(s.e, tree, kind, 0);
+            let rays = four_rays(s.e, [1.0, 1.0, 5.0, 1.0], 15);
+            let collectors = s.e.mem.alloc(16);
+            for lane in 0..4u32 {
+                let obj = new_collector(s.e);
+                s.e.mem.set_u32(collectors + 4 * lane, obj);
+            }
+            let fractions = vector(s.e, [1.0; 4]);
+            s.answers.replace(vec![2.0]);
+            args![tree, root, 0, rays, collectors, fractions].to_vec()
+        })
+        .goes_by_address(&[0x00d1_ca00])
+        .run()
+        .assert_same();
+    }
     #[test]
     fn hk_aabb_tree_query_utils_pair_collector_add_hit() {
         Diff::new(entry!(0x00d1_bcb0, movement_ops::hkaabbtreequeryutils::hk_aabb_tree_query_utils_pair_collector_add_hit(Ptr, u32, u32) -> bool)).goes_by_address(&[0x00c8_5750]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{

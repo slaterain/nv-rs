@@ -21690,7 +21690,7 @@ mod hkmonitorstreamanalyzer {
 mod hkgpmesh {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn new_mesh(e: &mut Engine) -> u32 {
@@ -21707,7 +21707,7 @@ mod hkgpmesh {
     #[test]
     fn casts_a_ray_through_the_tree() {
         Diff::new(entry!(0x00e1_21c0, object_ops::hkgpmesh::casts_a_ray_through_the_tree(Ptr, Ptr, Ptr, u32) -> f32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

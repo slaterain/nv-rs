@@ -3731,7 +3731,7 @@ mod support_97_the_first_cast_records_the_query_and_hands_the_box {
     }
     #[test]
     fn the_first_cast_records_the_query_and_hands_the_box() {
-        Diff::new(entry!(0x00d9_84b0, utility_ops::support_97_the_first_cast_records_the_query_and_hands_the_box::the_first_cast_records_the_query_and_hands_the_box(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_84b0, utility_ops::support_97_the_first_cast_records_the_query_and_hands_the_box::the_first_cast_records_the_query_and_hands_the_box(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (this, node, ray, record, fraction) = cast_fixture(e);
@@ -3783,7 +3783,7 @@ args![second, other].to_vec()
 
     #[test]
     fn the_second_cast_shifts_the_fields_and_ends_in() {
-        Diff::new(entry!(0x00d9_a2a0, utility_ops::support_97_the_first_cast_records_the_query_and_hands_the_box::the_second_cast_shifts_the_fields_and_ends_in(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_a2a0, utility_ops::support_97_the_first_cast_records_the_query_and_hands_the_box::the_second_cast_shifts_the_fields_and_ends_in(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (this, node, ray, record, fraction) = cast_fixture(e);

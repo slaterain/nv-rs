@@ -3,7 +3,7 @@ use engine_core::prelude::*;
 use engine_core::typed_call;
 const LEAF_WIDE: u32 = 0x8000_0000;
 const NONE_WIDE: u32 = 0x7fff_ffff;
-fn add_ps(a: Vec4, b: Vec4) -> Vec4 {
+pub(in crate::havok) fn add_ps(a: Vec4, b: Vec4) -> Vec4 {
     std::array::from_fn(|lane| a[lane] + b[lane])
 }
 fn all_three_le(a: Vec4, b: Vec4) -> bool {
@@ -15,7 +15,7 @@ fn load_vec(e: &Engine, addr: u32) -> Vec4 {
             .f32(addr + 4 * u32::try_from(lane).expect("index fits in a game word"))
     })
 }
-fn max_ps(dst: Vec4, src: Vec4) -> Vec4 {
+pub(in crate::havok) fn max_ps(dst: Vec4, src: Vec4) -> Vec4 {
     std::array::from_fn(|lane| {
         if dst[lane] > src[lane] {
             dst[lane]
@@ -24,7 +24,7 @@ fn max_ps(dst: Vec4, src: Vec4) -> Vec4 {
         }
     })
 }
-fn min_ps(dst: Vec4, src: Vec4) -> Vec4 {
+pub(in crate::havok) fn min_ps(dst: Vec4, src: Vec4) -> Vec4 {
     std::array::from_fn(|lane| {
         if dst[lane] < src[lane] {
             dst[lane]

@@ -4,7 +4,6 @@ use engine_core::typed_call;
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Narrow,
-    #[allow(dead_code)] // Shared query layout for half-precision bounds.
     Float16,
     Wide,
 }
@@ -566,4 +565,430 @@ pub(crate) fn reserve_at_least(e: &mut Engine, array: u32, wanted: i32, element_
 }
 pub(crate) fn sub_ps(a: Vec4, b: Vec4) -> Vec4 {
     std::array::from_fn(|lane| a[lane] - b[lane])
+}
+
+use crate::havok::tree_ops::hkaabbtree::{add_ps, max_ps, min_ps};
+use engine_core::estimate::rcp as rcp_estimate;
+const ZERO_VECTOR: u32 = 0x0126_7e30;
+const ONES_VECTOR: u32 = 0x010c_7170;
+const FLOAT_ONE: u32 = 0x0101_2068;
+const BIG_VECTOR: u32 = 0x010c_d670;
+const RAY_BITS: u32 = 0x010c_92e0;
+const ACTIVE_RAY_LANES: u32 = 0x0126_8460;
+fn splat(value: f32) -> Vec4 {
+    [value; 4]
+}
+fn ray_inverse_direction(e: &Engine, origin: Vec4, target: Vec4) -> Vec4 {
+    let direction = sub_ps(target, origin);
+    let zero = load_vec(e, ZERO_VECTOR);
+    let ones = load_vec(e, ONES_VECTOR);
+    let big = load_vec(e, BIG_VECTOR);
+    let was_zero: [bool; 4] = std::array::from_fn(|lane| zero[lane] == direction[lane]);
+    let safe: Vec4 = std::array::from_fn(|lane| {
+        if was_zero[lane] {
+            ones[lane]
+        } else {
+            direction[lane]
+        }
+    });
+    let v = [safe[0], safe[1], safe[2], ones[3]];
+    let estimate: Vec4 = std::array::from_fn(|lane| rcp_estimate(v[lane]));
+    let refined = sub_ps(
+        add_ps(estimate, estimate),
+        mul_ps(mul_ps(estimate, v), estimate),
+    );
+    std::array::from_fn(|lane| {
+        if was_zero[lane] {
+            big[lane]
+        } else {
+            refined[lane]
+        }
+    })
+}
+fn ray_enters(e: &Engine, t_low: Vec4, t_high: Vec4, limit: Vec4) -> bool {
+    let zero = load_vec(e, ZERO_VECTOR);
+    let t_min = min_ps(t_low, t_high);
+    let t_max = max_ps(t_low, t_high);
+    let exit = min_ps(
+        min_ps(t_max, limit),
+        min_ps(splat(t_max[1]), splat(t_max[2])),
+    );
+    let entry = max_ps(
+        max_ps(t_min, zero),
+        max_ps(splat(t_min[1]), splat(t_min[2])),
+    );
+    entry[0] < exit[0]
+}
+fn cast_ray(
+    e: &mut Engine,
+    kind: Kind,
+    tree: u32,
+    origin: u32,
+    target: u32,
+    collector: u32,
+    max_fraction: f32,
+) {
+    if tree == 0 {
+        return;
+    }
+    let mut node = e.mem.u32(tree + 0x10);
+    if node == 0 {
+        return;
+    }
+    let origin_v = load_vec(e, origin);
+    let target_v = load_vec(e, target);
+    let inverse = ray_inverse_direction(e, origin_v, target_v);
+    let mut limit = splat(max_fraction);
+    while node != 0 {
+        let next = kind.next(e, tree, node);
+        let (lower, upper) = kind.bounds(e, tree, node);
+        let t_low = mul_ps(sub_ps(lower, origin_v), inverse);
+        let t_high = mul_ps(sub_ps(upper, origin_v), inverse);
+        if ray_enters(e, t_low, t_high, limit) {
+            if !kind.is_leaf(e, node) {
+                node = kind.first_child(e, tree, node);
+                continue;
+            }
+            limit = splat(e.vcall(collector, 4, &args![node]).f32());
+        }
+        node = next;
+    }
+}
+#[allow(clippy::too_many_arguments)] // The traversal also needs the tree layout.
+fn cast_four_rays(
+    e: &mut Engine,
+    kind: Kind,
+    tree: u32,
+    start: u32,
+    stop: u32,
+    rays: u32,
+    collectors: u32,
+    fractions: u32,
+) {
+    let mut limit = load_vec(e, fractions);
+    let mut node = start;
+    loop {
+        let next = kind.next(e, tree, node);
+        let (lower, upper) = kind.bounds(e, tree, node);
+        let slabs: [(Vec4, Vec4); 3] = std::array::from_fn(|axis| {
+            let origin = load_vec(
+                e,
+                rays + 16 * u32::try_from(axis).expect("axis fits in a game word"),
+            );
+            let inverse = load_vec(
+                e,
+                rays + 0x30 + 16 * u32::try_from(axis).expect("axis fits in a game word"),
+            );
+            let t0 = mul_ps(sub_ps(splat(lower[axis]), origin), inverse);
+            let t1 = mul_ps(sub_ps(splat(upper[axis]), origin), inverse);
+            (min_ps(t0, t1), max_ps(t0, t1))
+        });
+        let zero = load_vec(e, ZERO_VECTOR);
+        let entry = max_ps(max_ps(max_ps(slabs[0].0, slabs[1].0), slabs[2].0), zero);
+        let exit = min_ps(min_ps(min_ps(slabs[0].1, slabs[1].1), slabs[2].1), limit);
+        let active = e.mem.u32(rays + 0x60);
+        let lanes_at = ACTIVE_RAY_LANES.wrapping_add(active.wrapping_shl(4));
+        let mut hit = 0u32;
+        for lane in 0..4u32 {
+            let below = u32::from(entry[lane as usize] < exit[lane as usize]);
+            let allowed = e.mem.u32(lanes_at + 4 * lane) >> 31;
+            hit |= (below & allowed) << lane;
+        }
+        let mut descended = false;
+        if active & hit != 0 {
+            if !kind.is_leaf(e, node) {
+                node = kind.first_child(e, tree, node);
+                descended = true;
+            } else {
+                for (lane, fraction) in limit.iter_mut().enumerate() {
+                    if e.mem
+                        .u32(RAY_BITS + 4 * u32::try_from(lane).expect("lane fits in a game word"))
+                        & hit
+                        != 0
+                    {
+                        let collector = e.mem.u32(
+                            collectors + 4 * u32::try_from(lane).expect("lane fits in a game word"),
+                        );
+                        *fraction = e.vcall(collector, 4, &args![node]).f32();
+                    }
+                }
+            }
+        }
+        if descended {
+            continue;
+        }
+        node = next;
+        if node == stop {
+            return;
+        }
+    }
+}
+#[allow(clippy::too_many_arguments)] // The query accepts a collector or an output buffer.
+fn cast_padded_ray(
+    e: &mut Engine,
+    kind: Kind,
+    tree: u32,
+    ray: u32,
+    collector: u32,
+    padding: f32,
+    cursor: u32,
+    max_count: i32,
+) -> u32 {
+    if tree == 0 {
+        return 0;
+    }
+    let mut node = e.mem.u32(tree + 0x10);
+    if node == 0 {
+        return 0;
+    }
+    let origin = load_vec(e, ray);
+    let target = load_vec(e, ray + 0x10);
+    let inverse = ray_inverse_direction(e, origin, target);
+    let pad = add_ps(splat(padding), load_vec(e, ray + 0x20));
+    let mut limit = splat(e.mem.f32(FLOAT_ONE));
+    let mut cursor = cursor;
+    let mut count = 0i32;
+    while node != 0 {
+        let next = kind.next(e, tree, node);
+        let (lower, upper) = kind.bounds(e, tree, node);
+        let lower = sub_ps(lower, pad);
+        let upper = add_ps(upper, pad);
+        let t_low = mul_ps(sub_ps(lower, origin), inverse);
+        let t_high = mul_ps(sub_ps(upper, origin), inverse);
+        if ray_enters(e, t_low, t_high, limit) {
+            if !kind.is_leaf(e, node) {
+                node = kind.first_child(e, tree, node);
+                continue;
+            }
+            if collector != 0 {
+                limit = splat(e.vcall(collector, 4, &args![node]).f32());
+            } else if cursor != 0 {
+                let data = kind.leaf_data(e, node);
+                e.mem.set_u32(cursor, data);
+                cursor = cursor.wrapping_add(4);
+                if count >= max_count {
+                    return count as u32;
+                }
+            }
+            count += 1;
+        }
+        node = next;
+    }
+    count as u32
+}
+
+// Typed from 00d1bd00
+pub fn cast_ray_narrow(
+    e: &mut Engine,
+    tree: Ptr,
+    origin: Ptr,
+    target: Ptr,
+    collector: Ptr,
+    max_fraction: f32,
+) {
+    cast_ray(
+        e,
+        Kind::Narrow,
+        tree.addr(),
+        origin.addr(),
+        target.addr(),
+        collector.addr(),
+        max_fraction,
+    );
+}
+
+// Typed from 00d1bfa0
+pub fn cast_four_rays_narrow(
+    e: &mut Engine,
+    tree: Ptr,
+    start: Ptr,
+    stop: Ptr,
+    rays: Ptr,
+    collectors: Ptr,
+    fractions: Ptr,
+) {
+    cast_four_rays(
+        e,
+        Kind::Narrow,
+        tree.addr(),
+        start.addr(),
+        stop.addr(),
+        rays.addr(),
+        collectors.addr(),
+        fractions.addr(),
+    );
+}
+
+// The original entry includes an unused argument.
+#[allow(clippy::too_many_arguments)]
+// Typed from 00d1c2b0
+pub fn cast_padded_ray_narrow(
+    e: &mut Engine,
+    tree: Ptr,
+    _unused_1: u32,
+    ray: Ptr,
+    collector: Ptr,
+    padding: f32,
+    cursor: Ptr,
+    max_count: i32,
+) -> u32 {
+    cast_padded_ray(
+        e,
+        Kind::Narrow,
+        tree.addr(),
+        ray.addr(),
+        collector.addr(),
+        padding,
+        cursor.addr(),
+        max_count,
+    )
+}
+
+// Typed from 00d1ca00
+pub fn cast_four_rays_float16(
+    e: &mut Engine,
+    tree: Ptr,
+    start: Ptr,
+    stop: Ptr,
+    rays: Ptr,
+    collectors: Ptr,
+    fractions: Ptr,
+) {
+    cast_four_rays(
+        e,
+        Kind::Float16,
+        tree.addr(),
+        start.addr(),
+        stop.addr(),
+        rays.addr(),
+        collectors.addr(),
+        fractions.addr(),
+    );
+}
+
+// The original entry includes an unused argument.
+#[allow(clippy::too_many_arguments)]
+// Typed from 00d1cc50
+pub fn cast_padded_ray_float16(
+    e: &mut Engine,
+    tree: Ptr,
+    _unused_1: u32,
+    ray: Ptr,
+    collector: Ptr,
+    padding: f32,
+    cursor: Ptr,
+    max_count: i32,
+) -> u32 {
+    cast_padded_ray(
+        e,
+        Kind::Float16,
+        tree.addr(),
+        ray.addr(),
+        collector.addr(),
+        padding,
+        cursor.addr(),
+        max_count,
+    )
+}
+
+// Typed from 00d1ce50
+pub fn query_aabb_float16(
+    e: &mut Engine,
+    tree: Ptr,
+    query: Ptr,
+    collector: Ptr,
+    array: Ptr,
+    cursor: Ptr,
+    max_count: i32,
+) -> u32 {
+    query_aabb_internal(
+        e,
+        Kind::Float16,
+        tree.addr(),
+        query.addr(),
+        collector.addr(),
+        array.addr(),
+        cursor.addr(),
+        max_count,
+    )
+}
+
+// Typed from 00d1d0b0
+pub fn cast_ray_wide(
+    e: &mut Engine,
+    tree: Ptr,
+    origin: Ptr,
+    target: Ptr,
+    collector: Ptr,
+    max_fraction: f32,
+) {
+    cast_ray(
+        e,
+        Kind::Wide,
+        tree.addr(),
+        origin.addr(),
+        target.addr(),
+        collector.addr(),
+        max_fraction,
+    );
+}
+
+// Typed from 00d1d240
+pub fn query_aabb_wide(
+    e: &mut Engine,
+    tree: Ptr,
+    query: Ptr,
+    collector: Ptr,
+    array: Ptr,
+    cursor: Ptr,
+    max_count: i32,
+) -> u32 {
+    query_aabb_internal(
+        e,
+        Kind::Wide,
+        tree.addr(),
+        query.addr(),
+        collector.addr(),
+        array.addr(),
+        cursor.addr(),
+        max_count,
+    )
+}
+
+// Typed from 00d1d490
+pub fn forward_four_rays_narrow(
+    e: &mut Engine,
+    tree: Ptr,
+    start: Ptr,
+    stop: Ptr,
+    rays: Ptr,
+    collectors: Ptr,
+    fractions: Ptr,
+) {
+    typed_call!(
+        FAMILY,
+        0x00d1_bfa0,
+        crate::havok::movement_ops::hkaabbtreequeryutils::cast_four_rays_narrow(
+            e, tree, start, stop, rays, collectors, fractions
+        )
+    );
+}
+
+// Typed from 00d1d530
+pub fn forward_four_rays_float16(
+    e: &mut Engine,
+    tree: Ptr,
+    start: Ptr,
+    stop: Ptr,
+    rays: Ptr,
+    collectors: Ptr,
+    fractions: Ptr,
+) {
+    typed_call!(
+        FAMILY,
+        0x00d1_ca00,
+        crate::havok::movement_ops::hkaabbtreequeryutils::cast_four_rays_float16(
+            e, tree, start, stop, rays, collectors, fractions
+        )
+    );
 }

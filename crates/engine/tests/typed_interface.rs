@@ -5396,6 +5396,7 @@ fn havok_overrides_take_precedence_over_native_entries() {
         0x00c9_0510,
         0x00c9_05b0,
         0x00c9_0670,
+        0x00ca_d480,
         0x00ca_f4d0,
         0x00d1_f5a0,
         0x00d1_f690,
@@ -6611,7 +6612,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         // ITR replaces these two handle methods only while installed.
         ("bs_audio", 0x00ad_89e0),
         ("bs_audio", 0x00ad_8b60),
-        // ITR can replace the character proxy manifold update while installed.
+        // ITR can replace the character proxy listener notification and manifold update.
+        ("havok", 0x00ca_d480),
         ("havok", 0x00ca_f4d0),
         // ITR intercepts overlapping collidable changes on simple shape phantoms.
         ("havok", 0x00d1_f5a0),

@@ -38,14 +38,18 @@ pub fn vector_copy(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
 // Typed from 00e53260
 pub fn vector_sum_into_a_result(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
     vector_operator(e, this, result, |e, temporary| {
-        e.call(0x00e5_31a0, &args![temporary, other]).ptr::<()>()
+        typed_call!(FAMILY, 0x00e5_31a0, add_components(e, temporary, other))
     })
 }
 
 // Typed from 00e532b0
 pub fn vector_difference_into_a_result(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
     vector_operator(e, this, result, |e, temporary| {
-        e.call(0x00e5_31d0, &args![temporary, other]).ptr::<()>()
+        typed_call!(
+            FAMILY,
+            0x00e5_31d0,
+            subtract_components(e, temporary, other)
+        )
     })
 }
 
@@ -57,11 +61,11 @@ pub fn vector_times_scalar_into_a_result(
     scalar: f32,
 ) -> Ptr {
     vector_operator(e, this, result, |e, temporary| {
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00e5_3200,
-            &args![temporary, f32::from_bits(copied_word(scalar.to_bits()))],
+            scale_components(e, temporary, f32::from_bits(copied_word(scalar.to_bits())))
         )
-        .ptr::<()>()
     })
 }
 
@@ -73,11 +77,11 @@ pub fn vector_over_scalar_into_a_result(
     scalar: f32,
 ) -> Ptr {
     vector_operator(e, this, result, |e, temporary| {
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00e5_3230,
-            &args![temporary, f32::from_bits(copied_word(scalar.to_bits()))],
+            divide_components(e, temporary, f32::from_bits(copied_word(scalar.to_bits())))
         )
-        .ptr::<()>()
     })
 }
 
@@ -127,7 +131,7 @@ pub fn component_address(_e: &mut Engine, this: Ptr, index: i32) -> Ptr {
 
 // Typed from 00e54ad0
 pub fn squared_length(e: &mut Engine, this: Ptr) -> f32 {
-    e.call(0x00e5_35a0, &args![this, this]).f32()
+    typed_call!(FAMILY, 0x00e5_35a0, dot_product(e, this, this))
 }
 
 // Typed from 00e54ae0
@@ -242,4 +246,66 @@ pub fn remove_a_word_from_an_array(e: &mut Engine, index: i32, array: Ptr) {
 
 fn store_float(v: f64) -> u32 {
     crate::native::to_float(v).to_bits()
+}
+
+fn transform_lanes(e: &mut Engine, this: Ptr, op: impl Fn(&Engine, u32, u32) -> f64) -> Ptr {
+    for offset in [0, 4, 8, 12] {
+        let dst = this.addr().wrapping_add(offset);
+        let value = op(e, offset, e.mem.u32(dst));
+        e.mem.set_u32(dst, x87_store32(value));
+    }
+    this
+}
+// Typed from 00e531a0
+pub fn add_components(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    transform_lanes(e, this, |e, offset, current| {
+        x87_add(
+            x87_load32(e.mem.u32(source.addr().wrapping_add(offset))),
+            x87_m32(current),
+        )
+    })
+}
+// Typed from 00e531d0
+pub fn subtract_components(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
+    transform_lanes(e, this, |e, offset, current| {
+        x87_sub(
+            x87_load32(current),
+            x87_m32(e.mem.u32(source.addr().wrapping_add(offset))),
+        )
+    })
+}
+// Typed from 00e53200
+pub fn scale_components(e: &mut Engine, this: Ptr, scalar: f32) -> Ptr {
+    let factor = x87_load32(scalar.to_bits());
+    transform_lanes(e, this, |_, offset, current| {
+        if offset < 8 {
+            x87_mul(x87_load32(current), factor)
+        } else {
+            x87_mul(factor, x87_m32(current))
+        }
+    })
+}
+// Typed from 00e53230
+pub fn divide_components(e: &mut Engine, this: Ptr, scalar: f32) -> Ptr {
+    let divisor = x87_load32(scalar.to_bits());
+    transform_lanes(e, this, |_, offset, current| {
+        let value = if offset == 12 {
+            x87_m32(current)
+        } else {
+            x87_load32(current)
+        };
+        x87_div(value, divisor)
+    })
+}
+// Typed from 00e535a0
+pub fn dot_product(e: &mut Engine, first: Ptr, second: Ptr) -> f32 {
+    use engine_core::x87::{x87_fadd, x87_fmul};
+    let mut product = |i: i32| {
+        let a = typed_call!(FAMILY, 0x00e5_3580, component_value(e, first, i));
+        let b = typed_call!(FAMILY, 0x00e5_3580, component_value(e, second, i));
+        x87_fmul(X87Ext::load32(a.to_bits()), X87Ext::load32(b.to_bits()))
+    };
+    let xy = x87_fadd(product(1), product(0));
+    let xyz = x87_fadd(xy, product(2));
+    f32::from_bits(x87_fadd(xyz, product(3)).store32())
 }

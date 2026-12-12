@@ -3833,6 +3833,7 @@ args![Ptr::<()>::new(info), Ptr::<()>::new(cursor), 1.5f32, 7u8].to_vec()
 mod support_114_vector_copy {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::spatial_ops::support_114_vector_copy as vectors;
     use engine_typed::havok::{spatial_ops, HAVOK};
     pub(crate) fn vector(e: &mut Engine, lanes: [f32; 4]) -> Ptr {
         let p = e.mem.alloc(16);
@@ -3866,6 +3867,66 @@ mod support_114_vector_copy {
         e.mem.set_u32(rec + 4, words.len() as u32);
         e.mem.set_u32(rec + 8, words.len() as u32);
         Ptr::new(rec)
+    }
+    #[test]
+    fn add_components() {
+        Diff::new(entry!(0x00e5_31a0, vectors::add_components(Ptr, Ptr) -> Ptr))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = vector(e, [1.5, -2.0, 0.0, 8.0]);
+                let b = vector(e, [0.25, 0.5, -4.0, 0.75]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn subtract_components() {
+        Diff::new(entry!(0x00e5_31d0, vectors::subtract_components(Ptr, Ptr) -> Ptr))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = vector(e, [1.5, -2.0, 0.0, 8.0]);
+                let b = vector(e, [0.25, 0.5, -4.0, 0.75]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn scale_components() {
+        Diff::new(entry!(0x00e5_3200, vectors::scale_components(Ptr, f32) -> Ptr))
+            .family(&HAVOK)
+            .float_sweep(32)
+            .setup(|e, _| {
+                let a = vector(e, [1.5, -2.0, 0.0, 8.0]);
+                args![a, -2.0f32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn divide_components() {
+        Diff::new(entry!(0x00e5_3230, vectors::divide_components(Ptr, f32) -> Ptr))
+            .family(&HAVOK)
+            .float_sweep(32)
+            .setup(|e, _| {
+                let a = vector(e, [1.5, -2.0, 0.0, 8.0]);
+                args![a, -2.0f32].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn dot_product() {
+        Diff::new(entry!(0x00e5_35a0, vectors::dot_product(Ptr, Ptr) -> f32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let a = vector(e, [1.5, -2.0, 0.0, 8.0]);
+                let b = vector(e, [0.25, 0.5, -4.0, 0.75]);
+                args![a, b].to_vec()
+            })
+            .run()
+            .assert_same();
     }
     #[test]
     fn vector_copy() {

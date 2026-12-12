@@ -209,7 +209,7 @@
 00c905b0	0	nv-rs Havok reference counts without the global lock
 00c90670	0	nv-rs Havok reference counts without the global lock
 00c90740	0	nv-rs Havok reference counts without the global lock
-00cad480	1	ITR
+00cad480	0	ITR
 00caf4d0	0	ITR
 00d1f5a0	0	ITR
 00d1f690	0	ITR
