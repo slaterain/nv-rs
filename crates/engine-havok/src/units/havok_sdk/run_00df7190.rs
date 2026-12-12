@@ -47,7 +47,11 @@ pub fn deleting_destructor_00df71d0(e: &mut Engine, this: Ptr, flags: u8) -> Ptr
 /// (the same stack word `flags`); the caller gets its `EAX`, the moved `this`. The class is
 /// unconfirmed.
 pub fn deleting_destructor_00df71b0(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
-    deleting_destructor_00df71d0(e, Ptr::new(this.addr().wrapping_sub(0xc)), flags)
+    e.call(
+        0x00df_71d0,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(0xc)), flags],
+    )
+    .ptr::<()>()
 }
 
 // Translated from 00df71c0 (decompiled, FalloutNV.exe 1.4.0.525)

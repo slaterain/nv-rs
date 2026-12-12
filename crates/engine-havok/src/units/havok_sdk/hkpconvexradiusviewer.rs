@@ -172,7 +172,9 @@ pub fn fn_00d68aa0(e: &mut Engine, this: Ptr, entity: Ptr) {
         return;
     }
     let key = e.mem.u32(entity + 8);
-    let index = fn_00d68a70(e, Ptr::new(this - 0x28), key);
+    let index = e
+        .call(0x00d6_8a70, &args![Ptr::<()>::new(this - 0x28), key])
+        .i32();
     if index < 0 {
         return;
     }

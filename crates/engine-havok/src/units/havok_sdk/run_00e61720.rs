@@ -2443,13 +2443,17 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                             .set_u32(f + 0x34, x87_quiet_bits(e.mem.u32(INTERVAL_HIGH_FLOAT)));
                         e.mem.set_u32(f + 0x18, 0);
                         e.mem.set_u32(f + 0x1c, 0);
-                        let clipped = fn_00e63af0(
-                            e,
-                            Ptr::new(face),
-                            Ptr::new(entry),
-                            Ptr::new(f + 0x30),
-                            Ptr::new(f + 0x34),
-                        );
+                        let clipped = e
+                            .call(
+                                0x00e6_3af0,
+                                &args![
+                                    face,
+                                    entry,
+                                    Ptr::<()>::new(f + 0x30),
+                                    Ptr::<()>::new(f + 0x34),
+                                ],
+                            )
+                            .u32();
                         e.mem.set_u32(face + 0x44, clipped);
                         if clipped != 1 {
                             pc = 0x00e6_37af;

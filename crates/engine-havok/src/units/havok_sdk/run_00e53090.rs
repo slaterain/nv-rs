@@ -670,14 +670,11 @@ pub fn fn_00e534c0(e: &mut Engine, this: Ptr, destination: Ptr) -> Ptr {
         let answer = e.call(CRT_CEIL, &args![x87_load32(component)]).f64();
         rounded[index as usize] = f32::from_bits(copied_word(x87_store32(answer)));
     }
-    fn_00e53160(
-        e,
-        destination,
-        rounded[0],
-        rounded[1],
-        rounded[2],
-        rounded[3],
-    );
+    e.call(
+        0x00e5_3160,
+        &args![destination, rounded[0], rounded[1], rounded[2], rounded[3],],
+    )
+    .ptr::<()>();
     destination
 }
 
@@ -2877,14 +2874,18 @@ pub fn fn_00e544c0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e54513
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e54517
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e5451a
@@ -3011,14 +3012,18 @@ pub fn fn_00e544c0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e545b1
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e545b5
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e545b8
@@ -4630,14 +4635,18 @@ pub fn fn_00e54cb0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e54dcd
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e54dd1
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e54dd4
@@ -5922,14 +5931,18 @@ pub fn fn_00e552f0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e5530d
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55311
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55314
@@ -6869,14 +6882,18 @@ pub fn fn_00e556f0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e5575d
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55761
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55764
@@ -7929,14 +7946,18 @@ pub fn fn_00e556f0(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e55c91
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55c95
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55c98
@@ -8110,14 +8131,18 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e55d3d
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55d41
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55d44
@@ -8149,14 +8174,18 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e55d6d
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55d71
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55d74
@@ -8188,14 +8217,18 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e55d9d
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55da1
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55da4
@@ -8400,14 +8433,18 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e55eb1
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e55eb5
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e55eb8
@@ -9509,14 +9546,18 @@ pub fn fn_00e55cf0(e: &mut Engine, last: Ptr, degree: i32, knots: Ptr, controls:
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e56454
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e56458
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e5645b
@@ -13704,14 +13745,18 @@ pub fn fn_00e57620(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e57762
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e57766
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e57769
@@ -13750,14 +13795,18 @@ pub fn fn_00e57620(
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e57790
                     e.mem.set_u32(esp.wrapping_add(0x3c), edx); // 00e57793
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e57797
@@ -13977,14 +14026,18 @@ pub fn fn_00e57620(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e578e1
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e578e5
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e578e8
@@ -14605,14 +14658,18 @@ pub fn fn_00e57620(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e57bd1
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e57bd5
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e57bd8
@@ -15155,14 +15212,18 @@ pub fn fn_00e57d60(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e57df7
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e57dfb
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e57dfe
@@ -15530,14 +15591,18 @@ pub fn fn_00e57d60(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e57f93
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e57f97
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e57f9a
@@ -15755,14 +15820,18 @@ pub fn fn_00e57d60(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e58076
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e5807a
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e5807d
@@ -16881,14 +16950,18 @@ pub fn fn_00e58440(
                     e.mem.set_u32(esp.wrapping_add(0x4), fpu.fst_m32()); // 00e584c2
                     e.mem.set_u32(esp, fpu.fstp_m32()); // 00e584c6
                     {
-                        let r = fn_00e53160(
-                            e,
-                            Ptr::new(ecx),
-                            f32::from_bits(e.mem.u32(esp)),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
-                            f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
-                        );
+                        let r = e
+                            .call(
+                                0x00e5_3160,
+                                &args![
+                                    ecx,
+                                    f32::from_bits(e.mem.u32(esp)),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(4))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(8))),
+                                    f32::from_bits(e.mem.u32(esp.wrapping_add(12))),
+                                ],
+                            )
+                            .ptr::<()>();
                         eax = r.addr();
                     }
                     esp = esp.wrapping_add(16); // 00e584c9

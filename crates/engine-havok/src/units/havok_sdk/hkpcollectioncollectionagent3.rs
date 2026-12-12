@@ -815,7 +815,7 @@ pub fn fn_00d36270(e: &mut Engine, entry: Ptr) {
 pub fn fn_00d362c0(e: &mut Engine, dispatcher: Ptr) {
     e.with_stack(0x40, |e, entry| {
         let entry = entry.addr();
-        fn_00d36270(e, Ptr::new(entry));
+        e.call(0x00d3_6270, &args![entry]);
         e.call(REGISTER_AGENT3, &args![dispatcher, entry, 8u32, 8u32]);
         e.mem.set_u8(entry + 0x31, 1);
         e.mem.set_u8(entry + 0x32, 1);

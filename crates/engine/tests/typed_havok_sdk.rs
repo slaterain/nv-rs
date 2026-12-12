@@ -6521,7 +6521,7 @@ mod hkpphantom {
 mod hkpaabbtreeworldmanager {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const AABB_TREE_QUERY: u32 = 0x00d9_a2a0;
@@ -6540,7 +6540,6 @@ mod hkpaabbtreeworldmanager {
                 Ptr, u32, u32, u32, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

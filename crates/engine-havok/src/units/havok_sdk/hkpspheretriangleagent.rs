@@ -430,9 +430,9 @@ pub fn fn_00d3dc10(e: &mut Engine, entry: Ptr) -> u32 {
 /// are not set by the exe (the callee copies the word they are in); here they are zero.
 fn register_entries(e: &mut Engine, dispatcher: Ptr, register: u32) {
     e.with_stack(0x14, |e, entry| {
-        fn_00d3dc10(e, entry);
+        e.call(0x00d3_dc10, &args![entry]).u32();
         e.call(register, &args![dispatcher, entry, 3u32, 1u32]);
-        fn_00d3dbe0(e, entry);
+        e.call(0x00d3_dbe0, &args![entry]).u32();
         e.call(register, &args![dispatcher, entry, 1u32, 3u32]);
     });
 }

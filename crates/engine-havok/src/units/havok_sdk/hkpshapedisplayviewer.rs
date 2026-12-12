@@ -288,7 +288,7 @@ pub fn fn_00d65610(e: &mut Engine, this: Ptr, body: Ptr) {
     let handler = e.mem.u32(this.addr() - 0x14);
     let vtable = e.mem.u32(handler);
     let process_id: u32 = e.global(PROCESS_ID);
-    let id = fn_00d66180(e, body);
+    let id = e.call(0x00d6_6180, &args![body]).u32();
     let target = e.mem.u32(vtable + 0x10);
     e.call(target, &args![handler, body.addr() + 0xf0, id, process_id]);
 }
@@ -305,10 +305,13 @@ pub fn fn_00d65640(e: &mut Engine, this: Ptr, body: Ptr) {
     let body = body.addr();
     let use_first = e.mem.u32(this - 0x18) == 0 && e.mem.u32(this - 0x14) == 0;
     let mut shape = e.with_stack(4, |e, out| {
-        fn_00d652c0(e, Ptr::new(body), u8::from(use_first), out)
+        e.call(0x00d6_52c0, &args![body, u8::from(use_first), out])
+            .u32()
     });
     let key = e.mem.u32(body + 8);
-    let index = fn_00d655e0(e, Ptr::new(this - 0x28), key);
+    let index = e
+        .call(0x00d6_55e0, &args![Ptr::<()>::new(this - 0x28), key])
+        .i32();
     if index < 0 {
         return;
     }
@@ -317,7 +320,7 @@ pub fn fn_00d65640(e: &mut Engine, this: Ptr, body: Ptr) {
     if shape == 0 {
         shape = e.mem.u32(body + 0x10);
     }
-    let id = fn_00d66180(e, Ptr::new(body));
+    let id = e.call(0x00d6_6180, &args![body]).u32();
     let display = e.mem.u32(this - 0x10);
     let process_id: u32 = e.global(PROCESS_ID);
     e.vcall(display, 0x14, &args![id, process_id, shape]);

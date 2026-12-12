@@ -1495,7 +1495,8 @@ pub fn fn_00cee1c0(e: &mut Engine, entries: Ptr, count: i32, node: Ptr, factor: 
                 .set_u32(e.mem.u32(array).wrapping_add(4 * size), entry);
             e.mem.set_u32(array + 4, size + 1);
         }
-        fn_00cedec0(e, Ptr::new(array), node, x87_quiet(factor));
+        e.call(0x00ce_dec0, &args![array, node, x87_quiet(factor)])
+            .f32();
         if top == e.mem.u32(array) {
             e.mem.set_u32(array + 4, 0);
         }
@@ -2163,7 +2164,7 @@ fn merge_leaf(e: &mut Engine, leaf: u32, transform: u32, out: u32) {
         e.mem.set_u32(array, array + 0x10);
         e.mem.set_u32(array + 8, 0x8000_0002);
         let slot = push_element(e, array);
-        fn_00cf0820(e, Ptr::new(slot), Ptr::new(out));
+        e.call(0x00cf_0820, &args![slot, out]);
         for row in 0..3 {
             store_vec(
                 e,
@@ -2173,7 +2174,7 @@ fn merge_leaf(e: &mut Engine, leaf: u32, transform: u32, out: u32) {
         }
         store_vec(e, slot + 0x80, IDENTITY_TRANSFORM.1);
         let slot = push_element(e, array);
-        fn_00cf0820(e, Ptr::new(slot), Ptr::new(leaf));
+        e.call(0x00cf_0820, &args![slot, leaf]);
         for row in 0..4 {
             copy_vec(e, transform + 0x10 * row, slot + 0x50 + 0x10 * row);
         }
@@ -2443,7 +2444,7 @@ pub fn hkp_inertia_tensor_computer_compute_shape_volume_mass_properties(
         }
         let scale = (f64::from(mass) / f64::from(e.mem.f32(record + VOLUME))) as f32;
         fn_00cebfd0(e, Ptr::new(record), scale);
-        fn_00cf0820(e, Ptr::new(out), Ptr::new(record));
+        e.call(0x00cf_0820, &args![out, record]);
     });
 }
 
