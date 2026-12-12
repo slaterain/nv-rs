@@ -539,13 +539,9 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             let size = e.call(MEMBER_SIZE_IN_BYTES, &args![member]).i32();
             let count = e.call(0x00e0_49c0, &args![count_in, count_out]).i32();
             let element_size = size / count_out;
-            write_pod_array(
-                e,
-                u32::from(ty),
-                count,
-                element_size as u32,
-                archive,
-                Ptr::new(in_data),
+            e.call(
+                0x00e0_3170,
+                &args![u32::from(ty), count, element_size as u32, archive, in_data,],
             );
         }
         0x13 => {}
@@ -660,14 +656,17 @@ fn save_body_member(e: &mut Engine, pass: &BodyPass, member: u32, member_in: u32
             let mut i: i32 = 0;
             while i < count {
                 let size = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
-                save_body(
-                    e,
-                    this,
-                    Ptr::new(size.wrapping_mul(i as u32).wrapping_add(in_data)),
-                    Ptr::new(class_in_member),
-                    archive,
-                    Ptr::new(class_out_member),
-                );
+                e.call(
+                    0x00e0_36b0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size.wrapping_mul(i as u32).wrapping_add(in_data)),
+                        class_in_member,
+                        archive,
+                        class_out_member,
+                    ],
+                )
+                .u32();
                 i += 1;
             }
         }
@@ -862,7 +861,7 @@ fn save_body_one(
     if e.mem.u16(member + 0x10) & 0x400 != 0 {
         let flags = e.mem.u32(this.addr() + 0x10);
         if flags & 2 != 0 {
-            write_zero(e, this, pass.archive, Ptr::new(member));
+            e.call(0x00e0_3460, &args![this, pass.archive, member]);
             return;
         }
         if flags & 1 != 0 {
@@ -966,7 +965,7 @@ pub fn save_extras(
                 if compatible != 0 && !skipped {
                     save_extras_member(e, &pass, member, member_in, in_data);
                     let writer = e.call(ARCHIVE_STREAM_WRITER, &args![archive]).u32();
-                    pad_up(e, 0x10, Ptr::new(writer));
+                    e.call(0x00e0_3360, &args![0x10, writer]);
                 }
             }
             index += 1;
@@ -1026,19 +1025,21 @@ fn save_extras_member(
             while i < count {
                 let size_in = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
                 let size_out = e.call(CLASS_OBJECT_SIZE, &args![class_out_member]).u32();
-                save_extras(
-                    e,
-                    this,
-                    Ptr::new(size_in.wrapping_mul(i as u32).wrapping_add(in_data)),
-                    Ptr::new(class_in_member),
-                    archive,
-                    Ptr::new(class_out_member),
-                    size_out
-                        .wrapping_mul(i as u32)
-                        .wrapping_add(member_offset)
-                        .wrapping_add(base),
-                    reloc,
-                    depth,
+                e.call(
+                    0x00e0_3ea0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size_in.wrapping_mul(i as u32).wrapping_add(in_data)),
+                        class_in_member,
+                        archive,
+                        class_out_member,
+                        size_out
+                            .wrapping_mul(i as u32)
+                            .wrapping_add(member_offset)
+                            .wrapping_add(base),
+                        reloc,
+                        depth,
+                    ],
                 );
                 i += 1;
             }
@@ -1069,30 +1070,35 @@ fn save_extras_member(
             let mut i: i32 = 0;
             while i < e.mem.u32(in_data + 8) as i32 {
                 let size = e.call(CLASS_OBJECT_SIZE, &args![class]).u32();
-                save_body(
-                    e,
-                    this,
-                    Ptr::new(size.wrapping_mul(i as u32).wrapping_add(elements)),
-                    Ptr::new(class),
-                    archive,
-                    Ptr::new(class),
-                );
+                e.call(
+                    0x00e0_36b0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size.wrapping_mul(i as u32).wrapping_add(elements)),
+                        class,
+                        archive,
+                        class,
+                    ],
+                )
+                .u32();
                 i += 1;
             }
             i = 0;
             while i < e.mem.u32(in_data + 8) as i32 {
                 let size = e.call(CLASS_OBJECT_SIZE, &args![class]).u32();
                 let size_again = e.call(CLASS_OBJECT_SIZE, &args![class]).u32();
-                save_extras(
-                    e,
-                    this,
-                    Ptr::new(size_again.wrapping_mul(i as u32).wrapping_add(elements)),
-                    Ptr::new(class),
-                    archive,
-                    Ptr::new(class),
-                    size.wrapping_mul(i as u32).wrapping_add(position),
-                    reloc,
-                    depth,
+                e.call(
+                    0x00e0_3ea0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size_again.wrapping_mul(i as u32).wrapping_add(elements)),
+                        class,
+                        archive,
+                        class,
+                        size.wrapping_mul(i as u32).wrapping_add(position),
+                        reloc,
+                        depth,
+                    ],
                 );
                 i += 1;
             }
@@ -1305,30 +1311,35 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
             let mut i: i32 = 0;
             while i < e.mem.u32(in_data + 4) as i32 {
                 let size = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
-                save_body(
-                    e,
-                    this,
-                    Ptr::new(size.wrapping_mul(i as u32).wrapping_add(array_data)),
-                    Ptr::new(class_in_member),
-                    archive,
-                    Ptr::new(class_out_member),
-                );
+                e.call(
+                    0x00e0_36b0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size.wrapping_mul(i as u32).wrapping_add(array_data)),
+                        class_in_member,
+                        archive,
+                        class_out_member,
+                    ],
+                )
+                .u32();
                 i += 1;
             }
             i = 0;
             while i < e.mem.u32(in_data + 4) as i32 {
                 let size_out = e.call(CLASS_OBJECT_SIZE, &args![class_out_member]).u32();
                 let size_in = e.call(CLASS_OBJECT_SIZE, &args![class_in_member]).u32();
-                save_extras(
-                    e,
-                    this,
-                    Ptr::new(size_in.wrapping_mul(i as u32).wrapping_add(array_data)),
-                    Ptr::new(class_in_member),
-                    archive,
-                    Ptr::new(class_out_member),
-                    size_out.wrapping_mul(i as u32).wrapping_add(position),
-                    reloc,
-                    depth,
+                e.call(
+                    0x00e0_3ea0,
+                    &args![
+                        this,
+                        Ptr::<()>::new(size_in.wrapping_mul(i as u32).wrapping_add(array_data)),
+                        class_in_member,
+                        archive,
+                        class_out_member,
+                        size_out.wrapping_mul(i as u32).wrapping_add(position),
+                        reloc,
+                        depth,
+                    ],
                 );
                 i += 1;
             }
@@ -1387,13 +1398,9 @@ fn save_extras_array(e: &mut Engine, pass: &ExtrasPass, member: u32, member_in: 
                 );
             } else {
                 let element_size = e.call(MEMBER_ARRAY_MEMBER_SIZE, &args![member]).u32();
-                write_pod_array(
-                    e,
-                    u32::from(subtype),
-                    count,
-                    element_size,
-                    archive,
-                    Ptr::new(pointer),
+                e.call(
+                    0x00e0_3170,
+                    &args![u32::from(subtype), count, element_size, archive, pointer,],
                 );
             }
         }

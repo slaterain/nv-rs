@@ -682,7 +682,10 @@ pub fn hkp_packfile_writer_add_object(
             return;
         }
         let written_class = e.mem.u32(class_cell);
-        if hkp_packfile_writer_not_duplicate_meta_data(e, this, written, written_class) == 0 {
+        if e.call(0x00db_db70, &args![this, written, written_class])
+            .u32()
+            == 0
+        {
             return;
         }
         if object != written && !key_absent(e, objects, written) {
@@ -699,7 +702,10 @@ pub fn hkp_packfile_writer_add_object(
         }
         let written = e.mem.u32(object_cell);
         let written_class = e.mem.u32(class_cell);
-        hkp_packfile_writer_add_pending_write(e, this, written, written_class, object, class, tag);
+        e.call(
+            0x00db_de40,
+            &args![this, written, written_class, object, class, tag],
+        );
         e.with_stack(0x40, |e, info| {
             let info = info.addr();
             e.call(RELOCATION_INFO_CONSTRUCT, &args![info]);
@@ -718,8 +724,7 @@ pub fn hkp_packfile_writer_add_object(
                         if e.mem.u32(entry + 0xc) != 0 {
                             let sections = base + 0x9c;
                             if key_absent(e, sections, target) {
-                                let default =
-                                    hkp_packfile_writer_section_tag_to_index(e, this, tag);
+                                let default = e.call(0x00db_dd40, &args![this, tag]).u32();
                                 let written = e.mem.u32(object_cell);
                                 let section = e
                                     .call(MAP_GET_WITH_DEFAULT, &args![sections, written, default])

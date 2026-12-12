@@ -515,7 +515,7 @@ pub fn fn_00d43370(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            fn_00d42d60(e, body_b, body_a, Ptr::new(copy), first, second);
+            e.call(0x00d4_2d60, &args![body_b, body_a, copy, first, second]);
         },
     );
 }
@@ -569,7 +569,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_process_collision(
     output: Ptr,
 ) {
     symmetric_process_collision(e, output.addr(), |e| {
-        hkp_transform_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(0x00d4_2b50, &args![this, body_b, body_a, input, output]);
     });
 }
 
@@ -584,7 +584,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_update_shape_collection_f
     third: u32,
     fourth: u32,
 ) {
-    hkp_transform_agent_update_shape_collection_filter(e, this, body_b, body_a, third, fourth);
+    e.call(0x00d4_2fc0, &args![this, body_b, body_a, third, fourth]);
 }
 
 // Translated from 00d43620 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -143,7 +143,7 @@ fn push_triangle(e: &mut Engine, array: u32, triangle: [u32; 4]) {
 /// (`"Unsupported index buffer type - Ignoring"`) and leaves that buffer. The same index
 /// buffer's remaining indices are skipped after the error and the next buffer follows.
 pub fn hkx_mesh_section_append_geometry(e: &mut Engine, this: Ptr, geometry: Ptr, extra: u32) {
-    hkx_mesh_section_collect_vertex_positions(e, this, geometry);
+    e.call(0x00e6_1480, &args![this, geometry]);
     let triangles = geometry.addr() + 0xc;
     let mut buffer_index = 0u32;
     while (buffer_index as i32) < e.mem.i32(this.addr() + 0x10) {

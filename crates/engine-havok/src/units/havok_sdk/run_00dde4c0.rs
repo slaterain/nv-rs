@@ -376,7 +376,12 @@ pub fn fn_00dde930(e: &mut Engine, out: Ptr, key: u32, object: Ptr) -> Ptr {
         e.mem.set_u32(f + 0x18, 0);
         for vertex in 0..3 {
             let shape = e.mem.u32(f + 0x1c);
-            let found = fn_00dde4c0(e, object, shape, key, vertex, 0, Ptr::new(f + 0x18));
+            let found = e
+                .call(
+                    0x00dd_e4c0,
+                    &args![object, shape, key, vertex, 0, Ptr::<()>::new(f + 0x18)],
+                )
+                .bool();
             if found {
                 e.mem.set_u8(out.addr(), 0);
                 break;

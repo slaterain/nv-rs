@@ -3263,7 +3263,7 @@ args![pivot.transform, pivot.body].to_vec()
 
     #[test]
     fn pivots_above_the_threshold_are_moved_and_unsupported_constraints_counted() {
-        Diff::new(entry!(0x00ce_9db0, group_ops::hkaragdollutils::pivots_above_the_threshold_are_moved_and_unsupported_constraints_counted(Ptr) -> u32)).translation_calls_plainly(&[0x00ce_9ba0, 0x00ce_9c40]).goes_by_address(&[0x00ce_9880]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ce_9db0, group_ops::hkaragdollutils::pivots_above_the_threshold_are_moved_and_unsupported_constraints_counted(Ptr) -> u32)).goes_by_address(&[0x00ce_9880]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

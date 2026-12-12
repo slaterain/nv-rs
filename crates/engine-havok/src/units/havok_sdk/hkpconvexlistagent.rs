@@ -507,7 +507,7 @@ pub fn hkp_convex_list_agent_static_get_closest_points(
         e.call(GSK_STATIC_GET_PENETRATIONS, &args![a, b, c, flagged]);
         if e.mem.u8(flagged + 4) != 0 {
             monitor_record(e, LABEL_CHILDREN);
-            fn_00d347d0(e, body_a, body_b, input, collector);
+            e.call(0x00d3_47d0, &args![body_a, body_b, input, collector]);
             return;
         }
         let closest = frame + 0x44;
@@ -534,7 +534,7 @@ pub fn hkp_convex_list_agent_static_get_closest_points(
             e.vcall(collector, 4, &args![record]);
         } else {
             monitor_record(e, LABEL_CHILDREN);
-            fn_00d347d0(e, body_a, body_b, input, collector);
+            e.call(0x00d3_47d0, &args![body_a, body_b, input, collector]);
         }
     });
     monitor_record(e, LABEL_END);
@@ -551,7 +551,7 @@ pub fn hkp_convex_list_agent_get_closest_points(
     input: Ptr,
     collector: Ptr,
 ) {
-    hkp_convex_list_agent_static_get_closest_points(e, body_a, body_b, input, collector);
+    e.call(0x00d3_39d0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d33b90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -576,7 +576,7 @@ pub fn hkp_convex_list_agent_static_get_penetrations(
         );
         if e.mem.u8(flagged + 4) != 0 {
             monitor_record(e, LABEL_CHILDREN);
-            fn_00d34790(e, body_a, body_b, input, collector.addr());
+            e.call(0x00d3_4790, &args![body_a, body_b, input, collector.addr()]);
         }
     });
     monitor_record(e, LABEL_END);
@@ -593,7 +593,7 @@ pub fn hkp_convex_list_agent_get_penetrations(
     input: Ptr,
     collector: Ptr,
 ) {
-    hkp_convex_list_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d3_3b90, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d33dd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -616,7 +616,8 @@ pub fn fn_00d33dd0(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, fourth: 
     match e.vcall(owner, 0xc, &args![a1, a2, a3]).u32() {
         0 => {
             let block = allocate_block(e, 0x90);
-            hkp_convex_list_agent_ctor(e, Ptr::new(block), second, first, third, fourth);
+            e.call(0x00d3_3940, &args![block, second, first, third, fourth])
+                .ptr::<()>();
             e.mem.set_u32(block, CONVEX_LIST_FACTORY_VTABLE);
             Ptr::new(block)
         }
@@ -783,7 +784,7 @@ pub fn hkp_convex_list_agent_process_collision(
                         continue;
                     }
                     let key = e.mem.u32(result + 4);
-                    fn_00d33850(e, Ptr::new(this), key);
+                    e.call(0x00d3_3850, &args![this, key]);
                     let owner = e.mem.u32(this + 8);
                     e.call(LOCAL_OBJECT_ADD, &args![f + 0x114, a, b, result, owner]);
                     step = ProcessStep::Distance;
@@ -847,7 +848,7 @@ pub fn hkp_convex_list_agent_process_collision(
                     }
                     e.call(LOCAL_OBJECT_ADD, &args![f + 0x114, a, b, result, restored]);
                     let key = e.mem.u32(result + 4);
-                    fn_00d33ef0(e, Ptr::new(this), key);
+                    e.call(0x00d3_3ef0, &args![this, key]);
                     step = ProcessStep::Head;
                 }
                 ProcessStep::Machine => {
@@ -920,7 +921,8 @@ pub fn fn_00d343f0(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, fourth: 
     match e.vcall(owner, 0xc, &args![a2, a1, a3]).u32() {
         0 => {
             let block = allocate_block(e, 0x90);
-            hkp_convex_list_agent_ctor(e, Ptr::new(block), first, second, third, fourth)
+            e.call(0x00d3_3940, &args![block, first, second, third, fourth])
+                .ptr::<()>()
         }
         1 => {
             let block = allocate_block(e, 0x38);
@@ -958,7 +960,8 @@ pub fn fn_00d34510(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, fourth: 
     match e.vcall(owner, 0xc, &args![a1, a2, a3]).u32() {
         0 => {
             let block = allocate_block(e, 0x90);
-            hkp_convex_list_agent_ctor(e, Ptr::new(block), second, first, third, fourth);
+            e.call(0x00d3_3940, &args![block, second, first, third, fourth])
+                .ptr::<()>();
             e.mem.set_u32(block, CONVEX_LIST_FACTORY_VTABLE);
             Ptr::new(block)
         }
@@ -972,7 +975,8 @@ pub fn fn_00d34510(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, fourth: 
             match e.vcall(owner, 0xc, &args![a2, a1, a3]).u32() {
                 0 => {
                     let block = allocate_block(e, 0x90);
-                    hkp_convex_list_agent_ctor(e, Ptr::new(block), first, second, third, fourth)
+                    e.call(0x00d3_3940, &args![block, first, second, third, fourth])
+                        .ptr::<()>()
                 }
                 1 => {
                     let block = allocate_block(e, 0x38);
@@ -1110,7 +1114,7 @@ pub fn fn_00d34930(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, collecto
         e.mem.set_u32(wrapper + 8, collector);
         e.mem.set_u8(wrapper + 4, 0);
         e.mem.set_u32(wrapper, WRAPPED_PENETRATION_VTABLE);
-        hkp_convex_list_agent_static_get_penetrations(e, second, first, third, Ptr::new(wrapper));
+        e.call(0x00d3_3b90, &args![second, first, third, wrapper]);
     });
 }
 
@@ -1125,7 +1129,7 @@ pub fn fn_00d34970(e: &mut Engine, first: Ptr, second: Ptr, third: Ptr, collecto
         e.mem.set_u32(wrapper + 4, far);
         e.mem.set_u32(wrapper + 8, collector);
         e.mem.set_u32(wrapper, WRAPPED_CLOSEST_VTABLE);
-        hkp_convex_list_agent_static_get_closest_points(e, second, first, third, Ptr::new(wrapper));
+        e.call(0x00d3_39d0, &args![second, first, third, wrapper]);
     });
 }
 
@@ -1211,7 +1215,7 @@ pub fn hkp_symmetric_agent_linear_cast_convex_list_update_shape_collection_filte
     third: u32,
     fourth: u32,
 ) {
-    hkp_convex_list_agent_update_shape_collection_filter(e, this, second, first, third, fourth);
+    e.call(0x00d3_38e0, &args![this, second, first, third, fourth]);
 }
 
 // Translated from 00d34ac0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1232,13 +1236,9 @@ pub fn hkp_symmetric_agent_linear_cast_convex_list_get_penetrations(
         e.mem.set_u32(wrapper + 8, collector);
         e.mem.set_u8(wrapper + 4, 0);
         e.mem.set_u32(wrapper, WRAPPED_PENETRATION_VTABLE);
-        hkp_convex_list_agent_get_penetrations(
-            e,
-            _unused_this,
-            second,
-            first,
-            third,
-            Ptr::new(wrapper),
+        e.call(
+            0x00d3_3c80,
+            &args![_unused_this, second, first, third, wrapper,],
         );
     });
 }
@@ -1262,13 +1262,9 @@ pub fn hkp_symmetric_agent_linear_cast_convex_list_get_closest_points(
         e.mem.set_u32(wrapper + 8, collector);
         e.mem.set_u32(wrapper + 4, far);
         e.mem.set_u32(wrapper, WRAPPED_CLOSEST_VTABLE);
-        hkp_convex_list_agent_get_closest_points(
-            e,
-            _unused_this,
-            second,
-            first,
-            third,
-            Ptr::new(wrapper),
+        e.call(
+            0x00d3_3b70,
+            &args![_unused_this, second, first, third, wrapper,],
         );
     });
 }
