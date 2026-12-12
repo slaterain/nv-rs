@@ -126,7 +126,6 @@ const ALIGNED_FREE: u32 = 0x0055_3380;
 const PLACEMENT: u32 = 0x006e_6da0;
 const PICK_DATA_CONSTRUCT: u32 = 0x004a_3c20;
 const PICK_DATA_SET_FILTER: u32 = 0x004a_3f70;
-const PICK_DATA_SET_CACHE: u32 = 0x0050_0a20;
 const COLLECTOR_CONSTRUCT: u32 = 0x0062_a220;
 const PICK_DATA_GIVE_COLLECTOR: u32 = 0x0059_ceb0;
 const AABB_CONSTRUCT: u32 = 0x0043_7c10;
@@ -779,7 +778,11 @@ pub fn init_ray_casts(e: &mut Engine, this: Ptr<PathingSearchRayCast>) -> bool {
         e.call(PICK_DATA_SET_FILTER, &args![pick, word]);
         let pick = e.get(this, PathingSearchRayCast::pick_data);
         let cache = e.get(this, PathingSearchRayCast::cache);
-        e.call(PICK_DATA_SET_CACHE, &args![pick, cache]);
+        typed_call!(
+            crate::forms::FAMILY,
+            0x0050_0a20,
+            crate::forms::terminal::set_password(e, pick.addr(), cache.addr())
+        );
 
         let block = e.call(ALIGNED_ALLOCATE, &args![0x10u32, 0x70u32]).u32();
         let place = e.call(PLACEMENT, &args![0x70u32, block]).u32();

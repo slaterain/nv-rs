@@ -12,7 +12,7 @@
 //!
 //! **Which thread.** Main and the loaders' threads (`Load`, `InitItem`). No floats.
 
-use super::{conditions, object, tesform, unplaced_members, FAMILY};
+use super::{conditions, object, terminal, tesform, unplaced_members, FAMILY};
 use crate::{ai, crt, dispatch, draw_f, extra_data, interface, magic, multibound, scene, scripts};
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -160,14 +160,13 @@ const CONDITION_IS_TRUE: u32 = 0x0068_0c60;
 const SECOND_CONDITIONS: u32 = 0x005f_5760;
 const CONDITIONS_COPY: u32 = 0x0068_0a70;
 /// The scripts: constructor, `CopyResultScript`, destructor, `SetCompileData`, `InitItem`, a
-/// referenced object's and a variable's constructor, a variable's `Load`, the variables
-/// (`this + 0x4c`), the referenced objects (`this + 0x44`), `GetProcessScripts`, `Script::Run`.
+/// variable's constructor, a variable's `Load`, the variables (`this + 0x4c`), the referenced
+/// objects (`this + 0x44`), `GetProcessScripts`, `Script::Run`.
 const SCRIPT_CONSTRUCT: u32 = 0x005a_a0f0;
 const SCRIPT_COPY: u32 = 0x005a_a420;
 const SCRIPT_DESTRUCT: u32 = 0x005a_a1a0;
 const SET_COMPILE_DATA: u32 = 0x005a_ae70;
 const SCRIPT_INIT_ITEM: u32 = 0x005a_b400;
-const REFERENCED_OBJECT_CONSTRUCT: u32 = 0x0050_0910;
 const VARIABLE_CONSTRUCT: u32 = 0x005e_28b0;
 const VARIABLE_LOAD: u32 = 0x005e_2a20;
 const AT_0X4C: u32 = 0x005d_43e0;
@@ -1351,7 +1350,11 @@ pub fn kind(e: &mut Engine, this: u32) -> u32 {
 fn result_referenced_object(e: &mut Engine, script: u32, file: u32, offset: u32) {
     let block = operator_new(e, 0x10);
     let entry = if block != 0 {
-        e.call(REFERENCED_OBJECT_CONSTRUCT, &args![block]).u32()
+        typed_call!(
+            FAMILY,
+            0x0050_0910,
+            terminal::referenced_object_construct(e, block)
+        )
     } else {
         0
     };

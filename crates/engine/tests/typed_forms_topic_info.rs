@@ -528,10 +528,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x005a_a1a0, |_, _| ret(0));
     e.register(0x005a_ae70, |_, _| ret(0));
     e.register(0x005a_b400, |_, _| ret(0));
-    e.register(0x0050_0910, |e, a| {
-        e.mem.zero(a[0], 0x10);
-        ret(a[0])
-    });
     e.register(0x005e_28b0, |e, a| {
         e.mem.zero(a[0], 0x20);
         ret(a[0])

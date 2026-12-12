@@ -22073,7 +22073,6 @@ fn rc_ins(e: &mut Engine) {
         0x0059_ce80, // the filter's mark with 3
         0x0055_3380, // the aligned free
         0x004a_3f70, // the pick data's filter
-        0x0050_0a20, // the pick data's cache
         0x0059_ceb0, // the pick data's collector
         0x0062_a2b0, // the pick result's reset
         0x0062_a290, // the collector's reset
@@ -22309,12 +22308,14 @@ fn rc_build_path() {
         .common()
         .goes_by_address(&[0x00ec_7230])
         .by(base)
-        // The min/max, scale, Havok vector, filter store, array clear, holder, ftol: by address.
+        // The min/max, scale, Havok vector, filter and cache stores, array clear, holder, ftol: by
+        // address.
         .goes_by_address(&[
             0x0040_4010,
             0x0040_ebd0,
             0x0045_bb20,
             0x004a_3e00,
+            0x0050_0a20,
             0x008c_71b0,
             0x0084_54f0,
             0x0042_fb00,
@@ -22451,7 +22452,7 @@ fn rc_init_ray_casts() {
         raycast::init_ray_casts(Ptr<raycast::PathingSearchRayCast>) -> bool
     ))
     .common()
-    .goes_by_address(&[0x008c_71b0, 0x004a_3e00])
+    .goes_by_address(&[0x008c_71b0, 0x004a_3e00, 0x0050_0a20])
     .plain(0x006e_6c00)
     .inputs(&[
         Input::Word,
