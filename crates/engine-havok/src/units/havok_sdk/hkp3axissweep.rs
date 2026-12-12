@@ -974,7 +974,7 @@ pub fn fn_00d11960(e: &mut Engine, array: u32, first: u32, second: u32) {
 pub fn get_aabb(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, index: u32, out: u32) {
     let nodes = e.get(this, Hkp3AxisSweep::nodes);
     let node = nodes.wrapping_add(e.mem.u32(index) << 4);
-    get_aabb_from_node(e, this, Ptr::new(node), out);
+    e.call(0x00d1_1650, &args![this, node, out]);
 }
 
 // Translated from 00d119e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1577,7 +1577,7 @@ pub fn get_all_aabbs(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, out: u32) {
         let node = e.get(this, Hkp3AxisSweep::nodes).wrapping_add(offset);
         if e.mem.u8(node + 0xc) & 1 == 0 {
             let target = e.mem.u32(out).wrapping_add(written);
-            get_aabb_from_node(e, this, Ptr::new(node), target);
+            e.call(0x00d1_1650, &args![this, node, target]);
             written = written.wrapping_add(0x20);
         }
         index += 1;
@@ -2083,14 +2083,9 @@ pub fn re_query_single_object(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, object: 
     let node = e.get(this, Hkp3AxisSweep::nodes).wrapping_add(id << 4);
     let x_endpoints = e.get(this, Hkp3AxisSweep::x_endpoints);
     let min_x_value = e.mem.u16(x_endpoints + (e.mem.u16(node + 8) as u32) * 4);
-    set_bits_based_on_x_interval(
-        e,
-        this,
-        count,
-        min_x_value as i32,
-        Ptr::new(node),
-        id as u16,
-        block.data,
+    e.call(
+        0x00d1_12c0,
+        &args![this, count, min_x_value as i32, node, id as u16, block.data,],
     );
     for_each_marked_node(e, this, block.data, |e, other| {
         if !records_overlap(e, other, node) {
@@ -2183,14 +2178,16 @@ pub fn add_object_ov2(
     e.mem.set_u32(handle, node_id);
     let new_count = e.get(this, Hkp3AxisSweep::node_count);
     let block = alloc_node_bits(e, new_count, false);
-    set_bits_based_on_x_interval(
-        e,
-        this,
-        new_count,
-        min_x as i32,
-        Ptr::new(node),
-        node_id as u16,
-        block.data,
+    e.call(
+        0x00d1_12c0,
+        &args![
+            this,
+            new_count,
+            min_x as i32,
+            node,
+            node_id as u16,
+            block.data,
+        ],
     );
     for_each_marked_node(e, this, block.data, |e, other| {
         if !records_overlap(e, other, node) {
@@ -2227,14 +2224,9 @@ pub fn remove_object(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, handle: u32, pair
     let block = alloc_node_bits(e, count, true);
     let x_endpoints = e.get(this, Hkp3AxisSweep::x_endpoints);
     let min_x_value = e.mem.u16(x_endpoints + (e.mem.u16(node + 8) as u32) * 4);
-    set_bits_based_on_x_interval(
-        e,
-        this,
-        count,
-        min_x_value as i32,
-        Ptr::new(node),
-        id as u16,
-        block.data,
+    e.call(
+        0x00d1_12c0,
+        &args![this, count, min_x_value as i32, node, id as u16, block.data,],
     );
     for_each_marked_node(e, this, block.data, |e, other| {
         if !records_overlap(e, other, node) {
@@ -2549,7 +2541,7 @@ pub fn calc_aabb_cache(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, aabb: u32, cach
             e.mem.set_u32(array + 4, size.wrapping_add(1));
         });
         stack_free(e, &block, 2);
-        calc_aabb_cache_internal(e, this, array, cache);
+        e.call(0x00d1_3950, &args![this, array, cache]);
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0xc);
         let capacity = e.mem.u32(array + 8);
@@ -2597,7 +2589,7 @@ pub fn calc_aabb_cache_ov2(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, objects: u3
         e.mem.set_u32(array, top);
         e.mem.set_u32(array + 4, stored);
         e.mem.set_u32(array + 8, size | NOT_OWNED);
-        calc_aabb_cache_internal(e, this, array, cache);
+        e.call(0x00d1_3950, &args![this, array, cache]);
     });
     // The router is asked for twice more: its bump pointer is restored, then the heap
     // allocator is fetched for a free that the not-owned bit makes unreachable.
@@ -3015,7 +3007,7 @@ pub fn hkp_3_axis_sweep_scalar_deleting_destructor(
     this: Ptr<Hkp3AxisSweep>,
     flags: u32,
 ) -> Ptr<Hkp3AxisSweep> {
-    hkp_3_axis_sweep_destructor(e, this);
+    e.call(0x00d1_82e0, &args![this]);
     if flags & 1 != 0 {
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let size = e.mem.u16(this.addr() + 4) as u32;
@@ -3342,22 +3334,24 @@ pub fn remove_object_batch(e: &mut Engine, this: Ptr<Hkp3AxisSweep>, objects: u3
         stack_free(e, &neighbour_scratch, 2);
 
         e.call(0x00d1_38a0, &args![me, copies.data, removed_count, pairs]);
-        collide_1_axis(
-            e,
-            this,
-            copies.data,
-            removed_count,
-            neighbours.data,
-            survivors as i32,
-            1,
-            pairs,
+        e.call(
+            0x00d1_3620,
+            &args![
+                this,
+                copies.data,
+                removed_count,
+                neighbours.data,
+                survivors as i32,
+                1,
+                pairs,
+            ],
         );
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        fn_00d1a040(e, me + 0xac, nodes, mapping);
+        e.call(0x00d1_a040, &args![me + 0xac, nodes, mapping]);
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        fn_00d1a0e0(e, me + 0xb8, nodes, mapping);
+        e.call(0x00d1_a0e0, &args![me + 0xb8, nodes, mapping]);
         let nodes = e.get(this, Hkp3AxisSweep::nodes);
-        fn_00d1a180(e, me + 0xc4, nodes, mapping);
+        e.call(0x00d1_a180, &args![me + 0xc4, nodes, mapping]);
 
         // The markers' nodes lose the removed endpoints and their overlap lists are remapped.
         if e.get(this, Hkp3AxisSweep::marker_count) != 0 {
@@ -3662,9 +3656,18 @@ pub fn add_object_batch(
                 )
                 .i32();
         }
-        fn_00d19d90(e, me + 0xac, nodes, ends[0], new_x.data, doubled);
-        fn_00d19e40(e, me + 0xb8, nodes, ends[1], new_y.data, doubled);
-        fn_00d19ef0(e, me + 0xc4, nodes, ends[2], new_z.data, doubled);
+        e.call(
+            0x00d1_9d90,
+            &args![me + 0xac, nodes, ends[0], new_x.data, doubled],
+        );
+        e.call(
+            0x00d1_9e40,
+            &args![me + 0xb8, nodes, ends[1], new_y.data, doubled],
+        );
+        e.call(
+            0x00d1_9ef0,
+            &args![me + 0xc4, nodes, ends[2], new_z.data, doubled],
+        );
         if e.get(this, Hkp3AxisSweep::marker_count) != 0 {
             let mut marker_index = 0i32;
             while marker_index < e.get(this, Hkp3AxisSweep::marker_count) {
@@ -3769,15 +3772,9 @@ pub fn add_object_batch(
         stack_free(e, &old_keys, 2);
 
         e.call(0x00d1_38a0, &args![me, new_nodes.data, count, pairs]);
-        collide_1_axis(
-            e,
-            this,
-            new_nodes.data,
-            count,
-            old_nodes.data,
-            found,
-            0,
-            pairs,
+        e.call(
+            0x00d1_3620,
+            &args![this, new_nodes.data, count, old_nodes.data, found, 0, pairs,],
         );
         stack_free(e, &old_nodes, 4);
         stack_free(e, &new_nodes, 4);

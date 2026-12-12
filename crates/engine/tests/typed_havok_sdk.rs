@@ -3444,7 +3444,7 @@ args![block].to_vec()
 mod hkfreelistmemorysystem {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     const THREAD_MEMORY_CACHED_SIZE: u32 = 0x00d2_c350;
     fn zeroed_system(e: &mut Engine) -> u32 {
         e.mem.alloc(0x3400)
@@ -3455,7 +3455,6 @@ mod hkfreelistmemorysystem {
             0x00cd_06f0,
             sdk::hkfreelistmemorysystem::hk_free_list_memory_system_get_memory_statistics(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8827,7 +8826,7 @@ mod hkpconvexlistagent {
 mod hkplistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CLEANUP_ENTRIES: u32 = 0x00da_42b0;
@@ -8869,7 +8868,6 @@ mod hkplistagent {
             0x00d3_6820,
             sdk::hkplistagent::hkp_list_agent_cleanup(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8909,7 +8907,6 @@ mod hkplistagent {
             0x00d3_6870,
             sdk::hkplistagent::hkp_list_agent_warp_time(Ptr, f32, f32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -15941,7 +15938,7 @@ mod hkplistagent3 {
 mod support_98_hands_the_floats_through_the_x87_stack {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const UPDATE_SHAPE_COLLECTION_FILTER: u32 = 0x00da_48e0;
@@ -15959,7 +15956,7 @@ mod support_98_hands_the_floats_through_the_x87_stack {
     const VALUE_SLOT: u32 = 0x0900_0010;
     #[test]
     fn hands_the_floats_through_the_x87_stack() {
-        Diff::new(entry!(0x00da_6e30, sdk::support_98_hands_the_floats_through_the_x87_stack::hands_the_floats_through_the_x87_stack(u32, u32, f32, f32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_6e30, sdk::support_98_hands_the_floats_through_the_x87_stack::hands_the_floats_through_the_x87_stack(u32, u32, f32, f32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let calls: Calls = Rc::default();

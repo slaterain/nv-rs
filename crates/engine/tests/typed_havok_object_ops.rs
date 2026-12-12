@@ -13596,7 +13596,7 @@ mod hkpconvexlistagent3 {
     #[test]
     fn hands_the_track_to_the_invalidate_unless_the_entry_is_cleaned_up() {
         Diff::new(entry!(0x00d3_2b20, object_ops::hkpconvexlistagent3::hands_the_track_to_the_invalidate_unless_the_entry_is_cleaned_up(u32, Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -13753,12 +13753,12 @@ mod support_92_skips_the_copy_without_a_buffer {
 mod hkpcollectioncollectionagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn hands_the_floats_through_the_x87_stack() {
         Diff::new(entry!(0x00d3_4d80, object_ops::hkpcollectioncollectionagent3::hands_the_floats_through_the_x87_stack(u32, u32, f32, f32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18550,12 +18550,12 @@ mod support_97_the_first_table_is_filled_and_registered_as_job_type_two {
 mod support_97_the_agents_are_visited_with_the_callback {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const VISIT_ALL_AGENTS: u32 = 0x00da_44d0;
     #[test]
     fn the_agents_are_visited_with_the_callback() {
         Diff::new(entry!(0x00da_4900, object_ops::support_97_the_agents_are_visited_with_the_callback::the_agents_are_visited_with_the_callback(u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18571,12 +18571,12 @@ mod support_97_the_agents_are_visited_with_the_callback {
 mod support_98_the_track_is_cleared_and_given_its_first_sector {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const TRACK_FIRST_SECTOR: u32 = 0x00da_4430;
     #[test]
     fn the_track_is_cleared_and_given_its_first_sector() {
         Diff::new(entry!(0x00da_6fa0, object_ops::support_98_the_track_is_cleared_and_given_its_first_sector::the_track_is_cleared_and_given_its_first_sector(u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

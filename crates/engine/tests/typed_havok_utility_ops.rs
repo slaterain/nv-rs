@@ -1040,7 +1040,7 @@ mod hkpbvtreestreamagent {
     }
     #[test]
     fn constructor_builds_an_empty_agent() {
-        Diff::new(entry!(0x00d2_def0, utility_ops::hkpbvtreestreamagent::constructor_builds_an_empty_agent(Ptr, u32, u32, Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_def0, utility_ops::hkpbvtreestreamagent::constructor_builds_an_empty_agent(Ptr, u32, u32, Ptr, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -1472,7 +1472,7 @@ mod hkpcollectioncollectionagent3 {
     const REGISTER_AGENT3: u32 = 0x00cf_bd60;
     #[test]
     fn hands_its_last_two_words_to() {
-        Diff::new(entry!(0x00d3_4d60, utility_ops::hkpcollectioncollectionagent3::hands_its_last_two_words_to(u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_4d60, utility_ops::hkpcollectioncollectionagent3::hands_its_last_two_words_to(u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.register(0x00da_3510, |_, a| Ret {
@@ -3796,7 +3796,7 @@ args![this, 0x9000u32, node, ray, 0x33u32, record, fraction, 0x66u32, 0x77u32].t
 mod support_98_hands_its_last_two_words_to {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{utility_ops, HAVOK};
+    use engine_typed::havok::utility_ops;
     use std::rc::Rc;
     type Calls = crate::Observations<(u32, Vec<u32>)>;
     fn recording_double(e: &mut Engine, calls: &Calls, address: u32, eax: u32) {
@@ -3811,7 +3811,7 @@ mod support_98_hands_its_last_two_words_to {
     }
     #[test]
     fn hands_its_last_two_words_to() {
-        Diff::new(entry!(0x00da_6e10, utility_ops::support_98_hands_its_last_two_words_to::hands_its_last_two_words_to(u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_6e10, utility_ops::support_98_hands_its_last_two_words_to::hands_its_last_two_words_to(u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let calls: Calls = Rc::default();

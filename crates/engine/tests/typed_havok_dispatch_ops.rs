@@ -18833,7 +18833,7 @@ mod hkplistagent {
     #[test]
     fn the_constructor_empties_the_array_and_sets_it_up() {
         Diff::new(entry!(0x00d3_6b20, dispatch_ops::hkplistagent::the_constructor_empties_the_array_and_sets_it_up(Ptr, u32, u32, Ptr, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

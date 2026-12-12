@@ -6106,7 +6106,7 @@ mod hkpunaryaction {
 mod hkpbvtreestreamagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{scene_ops, HAVOK};
+    use engine_typed::havok::scene_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const STREAM_CLEANUP: u32 = 0x00da_42b0;
@@ -6176,7 +6176,6 @@ mod hkpbvtreestreamagent {
             0x00d2_dda0,
             scene_ops::hkpbvtreestreamagent::hkp_bv_tree_stream_agent_cleanup(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6198,7 +6197,6 @@ mod hkpbvtreestreamagent {
             0x00d2_ddd0,
             scene_ops::hkpbvtreestreamagent::hkp_bv_tree_stream_agent_invalidate_tim(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6219,7 +6217,6 @@ mod hkpbvtreestreamagent {
             0x00d2_ddf0,
             scene_ops::hkpbvtreestreamagent::hkp_bv_tree_stream_agent_warp_time(Ptr, f32, f32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7434,7 +7431,7 @@ args![this, 1u32].to_vec()
 mod hkpmultispheretriangleagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{scene_ops, HAVOK};
+    use engine_typed::havok::scene_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BUILD_TRIANGLE_CACHE: u32 = 0x00cd_7160;
@@ -7509,7 +7506,6 @@ mod hkpmultispheretriangleagent {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7613,7 +7609,7 @@ mod hkpmultispheretriangleagent {
 
     #[test]
     fn hkp_multi_sphere_triangle_agent_get_penetrations() {
-        Diff::new(entry!(0x00d3_7ed0, scene_ops::hkpmultispheretriangleagent::hkp_multi_sphere_triangle_agent_get_penetrations(Ptr, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_7ed0, scene_ops::hkpmultispheretriangleagent::hkp_multi_sphere_triangle_agent_get_penetrations(Ptr, u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
 
@@ -7726,7 +7722,6 @@ args![w.agent, w.body_a, w.body_b, w.input, COLLECTOR].to_vec()
                 u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -29645,7 +29640,6 @@ mod hkpvehiclelinearcastwheelcollide {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

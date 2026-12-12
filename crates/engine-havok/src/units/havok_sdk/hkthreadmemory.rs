@@ -508,7 +508,7 @@ fn release_cached_memory(e: &mut Engine, this: Ptr) {
     let mut class = 0x10i32;
     while class >= 0 {
         if e.mem.u32(row_field(this.addr(), class, ROW_COUNT)) != 0 {
-            fn_00d2c520(e, this, class);
+            e.call(0x00d2_c520, &args![this, class]);
         }
         class -= 1;
     }

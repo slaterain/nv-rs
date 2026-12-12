@@ -6606,11 +6606,11 @@ args![queue].to_vec()
 mod support_92_clears_the_record_and_runs_the_fill {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{group_ops, HAVOK};
+    use engine_typed::havok::group_ops;
     const FILL_FROM_SHAPE: u32 = 0x00cd_72a0;
     #[test]
     fn clears_the_record_and_runs_the_fill() {
-        Diff::new(entry!(0x00d3_90a0, group_ops::support_92_clears_the_record_and_runs_the_fill::clears_the_record_and_runs_the_fill(u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_90a0, group_ops::support_92_clears_the_record_and_runs_the_fill::clears_the_record_and_runs_the_fill(u32, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.register(FILL_FROM_SHAPE, |_, _| Ret::default());

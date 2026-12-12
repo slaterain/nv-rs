@@ -8780,12 +8780,12 @@ mod support_97_the_listener_functions_pass_this_plus_8_or_null {
 mod support_97_reorders_its_words {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
 
     #[test]
     fn reorders_its_words() {
         Diff::new(entry!(0x00da_6dc0, state_ops::support_97_reorders_its_words::reorders_its_words(u32, u32, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
