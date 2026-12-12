@@ -326,7 +326,7 @@ fn solve_in_frame(
             VECTOR_SET_MUL3,
             &args![frame + 0x60, frame + 0xf0, direction_at],
         );
-        fn_00ce01c0(e, Ptr::new(frame + 0x60));
+        e.call(0x00ce_01c0, &args![Ptr::<()>::new(frame + 0x60)]);
         let fill = e.mem.f32(LAST_LANE);
         let [first, second, third, fourth] =
             [0, 4, 8, 0xc].map(|offset| e.mem.f32(limits + offset));
@@ -335,7 +335,7 @@ fn solve_in_frame(
         let spherical = load_lanes(e, frame + 0x60);
         let clamped = lanes_max(lanes_min(spherical, upper), lower);
         store_lanes(e, frame + 0x50, clamped);
-        fn_00ce0110(e, Ptr::new(frame + 0x50));
+        e.call(0x00ce_0110, &args![Ptr::<()>::new(frame + 0x50)]);
         e.call(
             VECTOR_SET_MUL3,
             &args![direction_at, frame + 0xc0, frame + 0x50],

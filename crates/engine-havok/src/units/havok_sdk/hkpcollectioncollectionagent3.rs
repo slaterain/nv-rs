@@ -416,13 +416,7 @@ pub fn hk_collection_bv_tree_agent3_extract_cached_aabbs_or_recalculate(
 /// not read it). Answers `count`.
 fn sort_boxes(e: &mut Engine, out: u32, count: u32) -> u32 {
     if count as i32 > 1 {
-        hk_algorithm_quick_sort_recursive_hk1_axis_sweep_aabb_int_hk_algorithm_less_hk1_axis_sweep_aabb_int(
-            e,
-            Ptr::new(out),
-            0,
-            count as i32 - 1,
-            0,
-        );
+        e.call(0x00d3_6360, &args![out, 0, count as i32 - 1, 0,]);
     }
     count
 }
@@ -674,14 +668,9 @@ pub fn hkp_collection_collection_agent3_process(
             };
             let boxes = take_from_stack(e, box_buffer_size(found));
             profile_record(e, LABEL_ST_CONVERT_HITLIST);
-            fn_00d34e10(
-                e,
-                Ptr::new(agent),
-                Ptr::new(tree_source),
-                Ptr::new(tree),
-                Ptr::new(hits),
-                found,
-                Ptr::new(boxes),
+            e.call(
+                0x00d3_4e10,
+                &args![agent, tree_source, tree, hits, found, boxes,],
             );
             profile_record(e, LABEL_ST_SORT_HIT_LIST);
             sort_boxes(e, boxes, found as u32);
@@ -821,7 +810,7 @@ pub fn fn_00d36270(e: &mut Engine, entry: Ptr) {
 pub fn fn_00d362c0(e: &mut Engine, dispatcher: Ptr) {
     e.with_stack(0x40, |e, entry| {
         let entry = entry.addr();
-        fn_00d36270(e, Ptr::new(entry));
+        e.call(0x00d3_6270, &args![entry]);
         e.call(REGISTER_AGENT3, &args![dispatcher, entry, 8u32, 8u32]);
         e.mem.set_u8(entry + 0x31, 1);
         e.mem.set_u8(entry + 0x32, 1);

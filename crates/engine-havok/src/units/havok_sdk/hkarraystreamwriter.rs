@@ -162,7 +162,7 @@ pub fn memory_track_stream_reader_read(e: &mut Engine, this: Ptr, dest: u32, siz
         .wrapping_add(e.mem.u32(track + 4));
     let available = end.wrapping_sub(position) as i32;
     let count = if size < available { size } else { available };
-    memory_track_read(e, Ptr::new(track), dest, count, position as i32);
+    e.call(0x00d4_6660, &args![track, dest, count, position as i32]);
     e.mem.set_u32(r + 0xc, position.wrapping_add(size as u32));
     count
 }
@@ -262,7 +262,7 @@ pub fn memory_track_write(e: &mut Engine, this: Ptr, source: u32, size: i32) {
 /// `size` bytes from `source` to the track with `hkMemoryTrack::write` and returns `size`.
 pub fn memory_track_stream_writer_write(e: &mut Engine, this: Ptr, source: u32, size: i32) -> i32 {
     let track = e.mem.u32(this.addr() + 8);
-    memory_track_write(e, Ptr::new(track), source, size);
+    e.call(0x00d4_67c0, &args![track, source, size]);
     size
 }
 
@@ -349,7 +349,7 @@ pub fn memory_track_clear(e: &mut Engine, this: Ptr) {
 /// (`hkMemoryTrack::clear` on the pointer at `+8`).
 pub fn memory_track_stream_writer_clear(e: &mut Engine, this: Ptr) {
     let track = e.mem.u32(this.addr() + 8);
-    memory_track_clear(e, Ptr::new(track));
+    e.call(0x00d4_69e0, &args![track]);
 }
 
 // Translated from 00d46b30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -399,7 +399,7 @@ pub fn array_stream_writer_seek(e: &mut Engine, this: Ptr, offset: i32, whence: 
 /// word `0x80000000`.
 pub fn destructor_00d46be0(e: &mut Engine, this: Ptr) {
     let t = this.addr();
-    memory_track_clear(e, this);
+    e.call(0x00d4_69e0, &args![this]);
     release_block_array(e, t);
     e.mem.set_u32(t + 0x10, NOT_OWNED);
     e.mem.set_u32(t + 8, 0);
@@ -416,7 +416,7 @@ pub fn destructor_00d46c30(e: &mut Engine, this: Ptr) {
     if e.mem.u32(w + 0x10) == 1 {
         let track = e.mem.u32(w + 8);
         if track != 0 {
-            destructor_00d46be0(e, Ptr::new(track));
+            e.call(0x00d4_6be0, &args![track]);
             let allocator = router_allocator(e);
             e.vcall(allocator, 8, &args![track, 0x14u32]);
         }

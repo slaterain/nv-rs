@@ -104,13 +104,9 @@ pub fn hk_leak_detect_allocator_danger(
         let tracer = e.mem.u32(base + 4);
         let function = e.mem.u32(base + 0x38);
         let context = e.mem.u32(base + 0x3c);
-        fn_00da2990(
-            e,
-            Ptr::new(tracer),
-            Ptr::new(stack),
-            count as i32,
-            function,
-            context,
+        e.call(
+            0x00da_2990,
+            &args![tracer, stack, count as i32, function, context,],
         );
         print(e, base, DANGER_RULE);
     });
@@ -304,7 +300,7 @@ pub fn hk_leak_detect_allocator_checked_free(
         panic!("INT3 at 00d5f188 (hkLeakDetectAllocator::checkedFree)");
     }
     let map = e.mem.u32(base + 0x40);
-    let slot = fn_00d5f520(e, Ptr::new(map), block);
+    let slot = e.call(0x00d5_f520, &args![map, block]).u32();
     let map = e.mem.u32(base + 0x40);
     if (slot as i32) > e.mem.i32(map + 8) {
         print(e, base, MESSAGE_NOT_FROM_THIS_ALLOCATOR);
@@ -320,12 +316,15 @@ pub fn hk_leak_detect_allocator_checked_free(
             e.mem.set_u32(record.addr(), first);
             e.mem.set_u32(record.addr() + 4, recorded);
             e.mem.set_u32(record.addr() + 8, third);
-            hk_leak_detect_allocator_danger(e, this, MESSAGE_INCORRECT_SIZE, block, record);
+            e.call(
+                0x00d5_edc0,
+                &args![this, MESSAGE_INCORRECT_SIZE, block, record],
+            );
         });
         panic!("INT3 at 00d5f220 (hkLeakDetectAllocator::checkedFree)");
     }
     let map = e.mem.u32(base + 0x40);
-    fn_00d5f570(e, Ptr::new(map), slot);
+    e.call(0x00d5_f570, &args![map, slot]);
     let child = e.mem.u32(base + 0x30);
     let allocated = e.vcall(child, 0x2c, &args![block, size]).u32();
     let total = e.mem.u32(base + 0x44).wrapping_sub(allocated);
@@ -339,14 +338,14 @@ pub fn hk_leak_detect_allocator_checked_free(
 /// `hkLeakDetectAllocator::blockAlloc` (Xbox PDB, virtual slot 4), `RET 4`: `checkedAlloc` with
 /// the buffer flag 0.
 pub fn hk_leak_detect_allocator_block_alloc(e: &mut Engine, this: Ptr, size: u32) -> u32 {
-    hk_leak_detect_allocator_checked_alloc(e, this, 0, size)
+    e.call(0x00d5_f0a0, &args![this, 0, size]).u32()
 }
 
 // Translated from 00d5f270 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkLeakDetectAllocator::blockFree` (Xbox PDB, virtual slot 8), `RET 8`: `checkedFree` with the
 /// buffer flag 0.
 pub fn hk_leak_detect_allocator_block_free(e: &mut Engine, this: Ptr, block: u32, size: u32) {
-    hk_leak_detect_allocator_checked_free(e, this, 0, block, size);
+    e.call(0x00d5_f150, &args![this, 0, block, size]);
 }
 
 // Translated from 00d5f290 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -355,14 +354,14 @@ pub fn hk_leak_detect_allocator_block_free(e: &mut Engine, this: Ptr, block: u32
 /// is).
 pub fn hk_leak_detect_allocator_buf_alloc(e: &mut Engine, this: Ptr, size_cell: Ptr) -> u32 {
     let size = e.mem.u32(size_cell.addr());
-    hk_leak_detect_allocator_checked_alloc(e, this, 1, size)
+    e.call(0x00d5_f0a0, &args![this, 1, size]).u32()
 }
 
 // Translated from 00d5f2b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkLeakDetectAllocator::bufFree` (Xbox PDB, virtual slot `0x10`), `RET 8`: `checkedFree` with
 /// the buffer flag 1.
 pub fn hk_leak_detect_allocator_buf_free(e: &mut Engine, this: Ptr, block: u32, size: u32) {
-    hk_leak_detect_allocator_checked_free(e, this, 1, block, size);
+    e.call(0x00d5_f150, &args![this, 1, block, size]);
 }
 
 // Translated from 00d5f2d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -379,13 +378,13 @@ pub fn hk_leak_detect_allocator_buf_realloc(
     size_cell: Ptr,
 ) -> u32 {
     let wanted = e.mem.u32(size_cell.addr());
-    let new_block = hk_leak_detect_allocator_checked_alloc(e, this, 1, wanted);
+    let new_block = e.call(0x00d5_f0a0, &args![this, 1, wanted]).u32();
     let mut copied = e.mem.i32(size_cell.addr());
     if old_bytes < copied {
         copied = old_bytes;
     }
     e.call(MEM_COPY, &args![new_block, block, copied]);
-    hk_leak_detect_allocator_checked_free(e, this, 1, block, old_bytes as u32);
+    e.call(0x00d5_f150, &args![this, 1, block, old_bytes as u32]);
     new_block
 }
 

@@ -70,7 +70,7 @@ pub fn fn_00c3db60(e: &mut Engine, this: Ptr) {
     if queue != 0 {
         e.vcall(queue, 0, &args![1u32]);
     }
-    fn_00c3fa70(e, this);
+    e.call(0x00c3_fa70, &args![this]);
 }
 
 // Translated from 00c3df40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -81,7 +81,10 @@ pub fn io_manager_requeue_task(e: &mut Engine, this: Ptr, task: Ptr, priority: i
     let key = (((high as u64) << 32) | low as u64) & 0xffff_ffff_ff00_ffff;
     let shifted = ((priority as i64) << 16) as u64;
     let result = key.wrapping_add(shifted);
-    fn_00c3e690(e, this, task, result as u32, (result >> 32) as u32);
+    e.call(
+        0x00c3_e690,
+        &args![this, task, result as u32, (result >> 32) as u32],
+    );
 }
 
 // Translated from 00c3dfa0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -126,11 +129,11 @@ fn drain(e: &mut Engine, this: Ptr, priority: i32, wake_early: bool) {
         return;
     }
     set_word(e, this, 0x68, priority as u32);
-    fn_00c3e1b0(e, this, priority, 0);
+    e.call(0x00c3_e1b0, &args![this, priority, 0]);
     let bucket_limit = (priority as u32).wrapping_mul(4).wrapping_add(3);
     let total = count_queued(e, this)
         .wrapping_add(external_count(e, this))
-        .wrapping_add(fn_00c3e860(e, this, bucket_limit));
+        .wrapping_add(e.call(0x00c3_e860, &args![this, bucket_limit]).u32());
     let mut remaining = total;
     let mut processed = false;
     while remaining != 0 || !processed {
@@ -150,7 +153,7 @@ fn drain(e: &mut Engine, this: Ptr, priority: i32, wake_early: bool) {
         processed = e.call(0x00c3_dbf0, &args![this]).bool();
         remaining = count_queued(e, this)
             .wrapping_add(external_count(e, this))
-            .wrapping_add(fn_00c3e860(e, this, bucket_limit));
+            .wrapping_add(e.call(0x00c3_e860, &args![this, bucket_limit]).u32());
     }
     set_word(e, this, 0x68, 6);
     let progress_callback = word(e, this, 0x78);
@@ -168,7 +171,7 @@ pub fn fn_00c3e1b0(e: &mut Engine, this: Ptr, priority: i32, lower_bound: i32) {
     if priority <= lower_bound {
         return;
     }
-    fn_00c3e310(e, this);
+    e.call(0x00c3_e310, &args![this]);
     e.with_stack(0x50, |e, local| {
         set_word(e, local, 0, 0x010c_1664);
         set_word(e, local, 8, 0);
@@ -206,7 +209,7 @@ pub fn fn_00c3e1b0(e: &mut Engine, this: Ptr, priority: i32, lower_bound: i32) {
             }
         }
     });
-    fn_00c3e340(e, this);
+    e.call(0x00c3_e340, &args![this]);
 }
 
 // Translated from 00c3e420 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -215,8 +218,8 @@ pub fn fn_00c3e420(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
     let mut index = 0;
     while index < word(e, this, 8) {
         let queues = word(e, this, 4);
-        let queue = Ptr::new(e.mem.u32(queues.wrapping_add(index.wrapping_mul(4))));
-        if fn_00c3e490(e, queue, item) {
+        let queue: Ptr = Ptr::new(e.mem.u32(queues.wrapping_add(index.wrapping_mul(4))));
+        if e.call(0x00c3_e490, &args![queue, item]).bool() {
             e.vcall(this.addr(), 8, &[]);
             return true;
         }
@@ -229,8 +232,8 @@ pub fn fn_00c3e420(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
 /// Acquires a queue activity token, resolves the item, and attempts insertion.
 pub fn fn_00c3e490(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
     e.call(0x0040_fbf0, &args![this.addr().wrapping_add(0x20), 0u32]);
-    let target = e.call(0x0044_9f80, &args![this]).ptr();
-    let accepted = fn_00c3ea60(e, target, item);
+    let target: Ptr = e.call(0x0044_9f80, &args![this]).ptr();
+    let accepted = e.call(0x00c3_ea60, &args![target, item]).bool();
     let count = word(e, this, 0x24).wrapping_sub(1);
     set_word(e, this, 0x24, count);
     if count == 0 {
@@ -322,7 +325,7 @@ pub fn fn_00c3ea60(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
         assign_ref(e, next + 4, 0);
         e.mem.set_u32(word(e, this, 4), 0);
         e.mem.set_u32(word(e, this, 8), 0);
-        fn_00c3f090(e, this, Ptr::new(head));
+        e.call(0x00c3_f090, &args![this, Ptr::<()>::new(head)]);
         return true;
     }
 }
@@ -386,12 +389,9 @@ pub fn fn_00c3e4f0(
     thread_count: u32,
     capacity: u32,
 ) -> Ptr {
-    fn_00c3ec80(
-        e,
-        this,
-        bucket_count.wrapping_add(thread_count),
-        capacity,
-        12,
+    e.call(
+        0x00c3_ec80,
+        &args![this, bucket_count.wrapping_add(thread_count), capacity, 12],
     );
     set_word(e, this, 0, 0x010c_167c);
     e.mem.set_u8(this.addr() + 0x40, 0);
@@ -410,8 +410,12 @@ pub fn fn_00c3e4f0(
         let thread = if storage == 0 {
             0
         } else {
-            bs_task_manager_thread_construct(e, Ptr::new(storage), this, index.wrapping_add(2))
-                .addr()
+            e.call(
+                0x00c3_ee70,
+                &args![Ptr::<()>::new(storage), this, index.wrapping_add(2)],
+            )
+            .ptr::<()>()
+            .addr()
         };
         let current_threads = word(e, this, 0x50);
         e.mem
@@ -444,7 +448,12 @@ pub fn fn_00c3e8b0(e: &mut Engine, this: Ptr, count: u32, node_limit: u32, queue
         let interface = if storage == 0 {
             0
         } else {
-            fn_00c3eeb0(e, Ptr::new(storage), node_limit, queue).addr()
+            e.call(
+                0x00c3_eeb0,
+                &args![Ptr::<()>::new(storage), node_limit, queue],
+            )
+            .ptr::<()>()
+            .addr()
         };
         let current_slots = word(e, this, 4);
         e.mem
@@ -586,7 +595,7 @@ pub fn fn_00c3e7d0(e: &mut Engine, this: Ptr) -> bool {
 // Translated from 00c3e310 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Starts the task threads and fires the callback only when the pause count becomes one.
 pub fn fn_00c3e310(e: &mut Engine, this: Ptr) {
-    if fn_00c3e750(e, this) && word(e, this, 0x7c) != 0 {
+    if e.call(0x00c3_e750, &args![this]).bool() && word(e, this, 0x7c) != 0 {
         let target = word(e, this, 0x7c);
         e.call(target, &[]);
     }
@@ -595,7 +604,7 @@ pub fn fn_00c3e310(e: &mut Engine, this: Ptr) {
 // Translated from 00c3e340 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Resumes the task threads and fires the callback only when the pause count becomes zero.
 pub fn fn_00c3e340(e: &mut Engine, this: Ptr) {
-    if fn_00c3e7d0(e, this) && word(e, this, 0x80) != 0 {
+    if e.call(0x00c3_e7d0, &args![this]).bool() && word(e, this, 0x80) != 0 {
         let target = word(e, this, 0x80);
         e.call(target, &[]);
     }
@@ -604,9 +613,9 @@ pub fn fn_00c3e340(e: &mut Engine, this: Ptr) {
 // Translated from 00c3e380 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Destroys the task manager and clears its queue.
 pub fn fn_00c3e380(e: &mut Engine, this: Ptr) {
-    fn_00c3fce0(e, this);
-    let queue = Ptr::new(word(e, this, 0x64));
-    fn_00c3ea10(e, queue);
+    e.call(0x00c3_fce0, &args![this]);
+    let queue: Ptr = Ptr::new(word(e, this, 0x64));
+    e.call(0x00c3_ea10, &args![queue]);
 }
 
 // Translated from 00c3e3a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -620,7 +629,7 @@ pub fn fn_00c3e3a0(_e: &mut Engine, _this: Ptr, low: u32, high: u32) -> i32 {
 // Translated from 00c3e3f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor for the IO manager: destroy, optionally free, return this.
 pub fn fn_00c3e3f0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c3db60(e, this);
+    e.call(0x00c3_db60, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -800,7 +809,7 @@ pub fn fn_00c3fa70(e: &mut Engine, this: Ptr) {
     }
     e.call(DEALLOCATE, &args![0x011f_6238u32, word(e, this, 0x50)]);
     e.call(DEALLOCATE, &args![0x011f_6238u32, word(e, this, 0x54)]);
-    fn_00c3f8c0(e, this);
+    e.call(0x00c3_f8c0, &args![this]);
 }
 
 // Translated from 00c3fb50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -989,7 +998,7 @@ pub fn fn_00c3ffb0(
                 e.mem.set_u64(new_node, key);
                 e.mem.set_u32(new_node + 8, 0);
                 e.mem.set_u32(new_node + 0x0c, 0);
-                fn_00c41050(e, Ptr::new(new_node + 8), task);
+                e.call(0x00c4_1050, &args![Ptr::<()>::new(new_node + 8), task]);
             }
         }
         let head = e.with_stack(4, |e, p| {
@@ -1075,7 +1084,10 @@ pub fn fn_00c403d0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 pub fn fn_00c40680(e: &mut Engine, this: Ptr, first: u32, second: u32) -> bool {
     let mut result = false;
     loop {
-        if !fn_00c41ac0(e, this, first, Ptr::new(second)) {
+        if !e
+            .call(0x00c4_1ac0, &args![this, first, Ptr::<()>::new(second)])
+            .bool()
+        {
             break;
         }
         let successor = word(e, this, 0x18) & !1;
@@ -1108,7 +1120,7 @@ pub fn fn_00c40680(e: &mut Engine, this: Ptr, first: u32, second: u32) -> bool {
         if unlinked {
             e.call(0x00c4_1f40, &args![this, word(e, this, 0x14) & !1]);
         } else {
-            fn_00c41ac0(e, this, first, Ptr::new(second));
+            e.call(0x00c4_1ac0, &args![this, first, Ptr::<()>::new(second)]);
         }
         result = true;
         break;
@@ -1131,7 +1143,7 @@ pub fn fn_00c40910(e: &mut Engine, this: Ptr) {
 // Translated from 00c40930 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Destroys and optionally frees a lock-free task map.
 pub fn fn_00c40930(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c3f8c0(e, this);
+    e.call(0x00c3_f8c0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -1141,7 +1153,7 @@ pub fn fn_00c40930(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translated from 00c40960 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Destroys and optionally frees an IO task manager.
 pub fn fn_00c40960(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c3fa70(e, this);
+    e.call(0x00c3_fa70, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -1157,7 +1169,7 @@ pub fn fn_00c40990(e: &mut Engine, this: Ptr) {
 // Translated from 00c409b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LockFreePriorityQueue<NiPointer<IOTask>>` scalar deleting destructor (Xbox PDB).
 pub fn lock_free_priority_queue_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c409e0(e, this);
+    e.call(0x00c4_09e0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -1183,7 +1195,7 @@ pub fn fn_00c409e0(e: &mut Engine, this: Ptr) {
 // Translated from 00c40a70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LockFreeQueue<NiPointer<IOTask>>` scalar deleting destructor (Xbox PDB).
 pub fn lock_free_queue_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c40aa0(e, this);
+    e.call(0x00c4_0aa0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -1196,7 +1208,7 @@ pub fn lock_free_queue_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translation incomplete: 00c40aa0 - SEH unwinding is not modeled.
 pub fn fn_00c40aa0(e: &mut Engine, this: Ptr) {
     set_word(e, this, 0, 0x010c_1760);
-    fn_00c41330(e, this, true);
+    e.call(0x00c4_1330, &args![this, true]);
     e.call(DEALLOCATE, &args![0x011f_6238u32, word(e, this, 0x10)]);
     set_word(e, this, 0, 0x0101_7458);
 }
@@ -1211,7 +1223,7 @@ pub fn lock_free_map_iterator_clear_key(e: &mut Engine, this: Ptr) {
 // Translated from 00c40b40 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `LockFreeMapIterator` scalar deleting destructor (Xbox PDB).
 pub fn lock_free_map_iterator_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00c40990(e, this);
+    e.call(0x00c4_0990, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![0x011f_6238u32, this]);
     }
@@ -1232,7 +1244,7 @@ pub fn fn_00c40b70(e: &mut Engine, this: Ptr, replace_manager: bool) {
         let capacity = e.mem.u32(word(e, this, 0x14));
         let manager = word(e, this, 0x14);
         if manager != 0 {
-            fn_00c420d0(e, Ptr::new(manager));
+            e.call(0x00c4_20d0, &args![Ptr::<()>::new(manager)]);
             e.call(DEALLOCATE, &args![0x011f_6238u32, manager]);
         }
         set_word(e, this, 0x14, 0);
@@ -1289,26 +1301,33 @@ pub fn fn_00c40e70(
         loop {
             let first_in_bucket = e.mem.u8(iterator.addr() + 0x18) & 1 == 0;
             let bucket = word(e, iterator, 8);
-            let interface = fn_00c3f750(e, this);
+            let interface = e.call(0x00c3_f750, &args![this]).ptr::<()>();
             found = if first_in_bucket {
-                let found = fn_00c42380(
-                    e,
-                    interface,
-                    bucket,
-                    Ptr::new(iterator.addr() + 0x10),
-                    value_out,
-                );
+                let found = e
+                    .call(
+                        0x00c4_2380,
+                        &args![
+                            interface,
+                            bucket,
+                            Ptr::<()>::new(iterator.addr() + 0x10),
+                            value_out
+                        ],
+                    )
+                    .bool();
                 let flags = e.mem.u8(iterator.addr() + 0x18);
                 e.mem.set_u8(iterator.addr() + 0x18, flags | 1);
                 found
             } else {
-                fn_00c42560(
-                    e,
-                    interface,
-                    bucket,
-                    Ptr::new(iterator.addr() + 0x10),
-                    value_out,
+                e.call(
+                    0x00c4_2560,
+                    &args![
+                        interface,
+                        bucket,
+                        Ptr::<()>::new(iterator.addr() + 0x10),
+                        value_out
+                    ],
                 )
+                .bool()
             };
             if found {
                 set_word(e, key_out, 0, word(e, iterator, 0x10));
@@ -1355,8 +1374,8 @@ pub fn bs_task_manager_thread_update(e: &mut Engine, this: Ptr) {
         e.call(INTERLOCKED_DECREMENT, &args![this.addr() + 0x0c]);
         e.with_stack(0x30, |e, scratch| {
             let iterator = scratch;
-            let key = Ptr::new(scratch.addr() + 0x20);
-            let task_slot = Ptr::new(scratch.addr() + 0x28);
+            let key: Ptr = Ptr::new(scratch.addr() + 0x20);
+            let task_slot: Ptr = Ptr::new(scratch.addr() + 0x28);
             set_word(e, iterator, 0, 0x010c_1664);
             set_word(e, iterator, 8, 0);
             set_word(e, iterator, 0x10, 0);
@@ -1369,15 +1388,20 @@ pub fn bs_task_manager_thread_update(e: &mut Engine, this: Ptr) {
                 if waited == 0x102 {
                     e.call(0x00fd_f1c8, &args![word(e, this, 0x1c), u32::MAX]);
                     e.call(INTERLOCKED_DECREMENT, &args![this.addr() + 0x18]);
-                    fn_00c42060(e, iterator, 0);
+                    e.call(0x00c4_2060, &args![iterator, 0]);
                 }
                 set_word(e, task_slot, 0, 0);
-                let map = Ptr::new(word(e, this, 0x30));
-                let found = fn_00c40e70(e, map, iterator, key, task_slot, !accepted_task);
+                let map: Ptr = Ptr::new(word(e, this, 0x30));
+                let found = e
+                    .call(
+                        0x00c4_0e70,
+                        &args![map, iterator, key, task_slot, !accepted_task],
+                    )
+                    .bool();
                 let task = word(e, task_slot, 0);
                 if !found {
                     if e.mem.u8(iterator.addr() + 0x18) & 2 == 0 {
-                        fn_00c42060(e, iterator, 0);
+                        e.call(0x00c4_2060, &args![iterator, 0]);
                         accepted_task = false;
                     }
                 } else if word(e, Ptr::new(task), 0x0c) == 1

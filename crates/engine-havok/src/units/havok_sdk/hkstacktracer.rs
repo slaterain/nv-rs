@@ -94,7 +94,7 @@ pub fn hk_stack_tracer_constructor(e: &mut Engine, this: Ptr) -> Ptr {
 /// `hkStackTracer::create` (Xbox PDB), no arguments: runs the constructor on the static storage at
 /// `01269a90` (a tail jump) and answers its result, that address.
 pub fn hk_stack_tracer_create(e: &mut Engine) -> Ptr {
-    hk_stack_tracer_constructor(e, Ptr::new(STACK_TRACER_OBJECT))
+    e.call(0x00da_2b90, &args![STACK_TRACER_OBJECT]).ptr::<()>()
 }
 
 /// Fills the node at `node` with address 0 and no parent, child or sibling (-1), unless `node` is

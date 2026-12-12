@@ -210,7 +210,7 @@ fn search_entries(
                 .wrapping_mul(0x50)
                 .wrapping_add(e.mem.u32(this.wrapping_add(0x68)))
         };
-        let found = fn_00e3ca10(e, Ptr::new(source), low as i32, temp);
+        let found = e.call(0x00e3_ca10, &args![source, low as i32, temp]).u32();
         if found != u32::MAX && (found as i32) <= e.mem.i32(this.wrapping_add(0x14)) {
             let parity = (e.mem.u32(temp) & 1).wrapping_shl(e.mem.u32(this.wrapping_add(8)));
             let high = (index.wrapping_add(1) as u32).wrapping_shl(shift);
@@ -306,7 +306,10 @@ pub fn fn_00e3cc20(e: &mut Engine, table: u32, base: u32, scale: f32, out: u32, 
 /// and `scale` (a `float` passed through the x87 stack, so a signalling NaN is quieted).
 pub fn fn_00e3cd20(e: &mut Engine, this: Ptr, scale: f32, out: u32, factor: u32) {
     let table = this.addr().wrapping_add(0x10);
-    fn_00e3cc20(e, table, this.addr(), x87_quiet(scale), out, factor);
+    e.call(
+        0x00e3_cc20,
+        &args![table, this.addr(), x87_quiet(scale), out, factor],
+    );
 }
 
 /// One corner of `00e3cd50`: the three `u16` at `*(this + 0x10) + 2 * index` as
@@ -361,7 +364,10 @@ pub fn fn_00e3cf40(e: &mut Engine, this: Ptr, out: u32) {
         loop {
             let entry = e.mem.u32(this.wrapping_add(0x78)).wrapping_add(offset);
             let scale = x87_quiet(e.mem.f32(this.wrapping_add(0x90)));
-            fn_00e3cd20(e, Ptr::new(entry), scale, local, this.wrapping_add(0xe0));
+            e.call(
+                0x00e3_cd20,
+                &args![entry, scale, local, this.wrapping_add(0xe0)],
+            );
             let merged = minps(load_vec(e, out), load_vec(e, local));
             store_vec(e, out, merged);
             index += 1;
@@ -441,7 +447,10 @@ pub fn fn_00e3d250(e: &mut Engine, this: Ptr, record: u32, out: u32) {
             .wrapping_mul(0x50)
             .wrapping_add(e.mem.u32(this.wrapping_add(0x78)))
     };
-    fn_00e3cd20(e, Ptr::new(owner), scale, out, this.wrapping_add(0xe0));
+    e.call(
+        0x00e3_cd20,
+        &args![owner, scale, out, this.wrapping_add(0xe0)],
+    );
     let second_tag = e.mem.u16(record.wrapping_add(0x46));
     if second_tag == 0xffff {
         return;
@@ -679,16 +688,18 @@ fn build_triangle_from_entry(
             frame.wrapping_add(0x60),
         );
         store_rows(e, matrix, &transform);
-        fn_00e3cd50(
-            e,
-            Ptr::new(entry),
-            first,
-            second,
-            third,
-            scale,
-            first_corner,
-            second_corner,
-            third_corner,
+        e.call(
+            0x00e3_cd50,
+            &args![
+                entry,
+                first,
+                second,
+                third,
+                scale,
+                first_corner,
+                second_corner,
+                third_corner,
+            ],
         );
         for corner in [first_corner, second_corner, third_corner] {
             e.call(SET_TRANSFORMED_POS, &args![corner, matrix, corner]);

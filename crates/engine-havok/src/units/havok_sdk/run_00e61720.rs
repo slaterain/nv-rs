@@ -472,7 +472,7 @@ pub fn fn_00e61720(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     e.mem.set_u32(t + 0x24, 0x8000_0000);
     e.mem.set_u32(t + 0x1c, 0);
     e.mem.set_u32(t + 0x20, 0);
-    fn_00e61770(e, this, source)
+    e.call(0x00e6_1770, &args![this, source]).ptr::<()>()
 }
 
 // Translated from 00e61a10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -898,8 +898,11 @@ pub fn fn_00e62c60(e: &mut Engine, this: Ptr, best: Ptr, direction: Ptr, origin:
         let f = frame.addr();
         let negated = xor_mask(e, load_vec4(e, direction.addr()), SIGN_MASK);
         store_vec4(e, f + 4, negated);
-        fn_00e62b20(e, this, direction, Ptr::new(f + 0x14));
-        fn_00e62b20(e, this, Ptr::new(f + 4), vertex);
+        e.call(
+            0x00e6_2b20,
+            &args![this, direction, Ptr::<()>::new(f + 0x14)],
+        );
+        e.call(0x00e6_2b20, &args![this, Ptr::<()>::new(f + 4), vertex]);
         let origin_vec = load_vec4(e, origin.addr());
         let near = load_vec4(e, f + 0x14);
         let direction_vec = load_vec4(e, direction.addr());
@@ -1437,7 +1440,7 @@ pub fn fn_00e62740(
 ) {
     e.with_stack(0x100, |e, frame| {
         let f = frame.addr();
-        let record = Ptr::new(f + 0x40);
+        let record = Ptr::<()>::new(f + 0x40);
         let worst = x87_quiet_bits(e.mem.u32(WORST_DISTANCE));
         e.mem.set_u32(f + 0x7c, worst);
         for step in 0..3u32 {
@@ -1450,7 +1453,10 @@ pub fn fn_00e62740(
             let negated = xor_mask(e, direction, SIGN_MASK);
             store_vec4(e, f + 0x20, negated);
             for _ in 0..2 {
-                fn_00e625c0(e, first, transform, Ptr::new(f + 0x20), second, record);
+                e.call(
+                    0x00e6_25c0,
+                    &args![first, transform, Ptr::<()>::new(f + 0x20), second, record],
+                );
             }
         }
         let zero = e.mem.f32(ZERO_FLOAT);
@@ -1516,7 +1522,10 @@ pub fn fn_00e62740(
             store_vec4(e, f + 0xb0, mul4(add4(c, d), factor));
             store_vec4(e, f + 0xd0, mul4(sub4(d, c), factor));
             for offset in [0xc0u32, 0xa0, 0xb0, 0xd0] {
-                fn_00e625c0(e, first, transform, Ptr::new(f + offset), second, record);
+                e.call(
+                    0x00e6_25c0,
+                    &args![first, transform, Ptr::<()>::new(f + offset), second, record],
+                );
             }
             let halved = x87_store32(x87_mul(
                 x87_load32(e.mem.u32(f + 0x18)),
@@ -1805,8 +1814,11 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                         xmm[0] = load_vec4(e, FALLBACK_DIRECTION);
                         store_vec4(e, f + 0x50, xmm[0]);
                     }
-                    fn_00e62b20(e, Ptr::new(esi), Ptr::new(f + 0x50), Ptr::new(f + 0x90));
-                    fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x90));
+                    e.call(
+                        0x00e6_2b20,
+                        &args![esi, Ptr::<()>::new(f + 0x50), Ptr::<()>::new(f + 0x90)],
+                    );
+                    e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x90)]);
                     let eax = e.mem.u32(esi + 0x68);
                     xmm[0] = load_vec4(e, eax);
                     xmm[0] = mul4(xmm[0], xmm[0]);
@@ -1828,7 +1840,7 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                 0x00e6_2fda => {
                     edi = e.mem.u32(esi + 0x68);
                     visited = 1;
-                    fn_00e62b20(e, Ptr::new(esi), Ptr::new(edi), Ptr::new(f + 0x130));
+                    e.call(0x00e6_2b20, &args![esi, edi, Ptr::<()>::new(f + 0x130)]);
                     ecx = e.mem.u32(esi + 0x68);
                     xmm[1] = load_vec4(e, ecx);
                     xmm[0] = load_vec4(e, f + 0x130);
@@ -1842,7 +1854,10 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[0] = xorps(xmm[0], xmm[1]);
                     movss_store(e, f + 0x68, xmm[2]);
                     store_vec4(e, f + 0x100, xmm[0]);
-                    fn_00e62b20(e, Ptr::new(esi), Ptr::new(f + 0x100), Ptr::new(f + 0x90));
+                    e.call(
+                        0x00e6_2b20,
+                        &args![esi, Ptr::<()>::new(f + 0x100), Ptr::<()>::new(f + 0x90)],
+                    );
                     x.fld_m32(e.mem.u32(f + 0x68));
                     ecx = e.mem.u32(esi + 0x68);
                     xmm[1] = load_vec4(e, ecx);
@@ -1856,9 +1871,9 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     x.fld_m32(e.mem.u32(f + 0x1c));
                     let flags = x.fcompp();
                     if parity_even(flags, 0x41) {
-                        fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x90));
+                        e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x90)]);
                     } else {
-                        fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x130));
+                        e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x130)]);
                     }
                     pc = 0x00e6_2e8d;
                 }
@@ -1974,30 +1989,34 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[0] = shufps(xmm[0], xmm[2], 0);
                     xmm[0] = mul4(xmm[0], xmm[1]);
                     store_vec4(e, f + 0x120, xmm[0]);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xe0),
-                        Ptr::new(f + 0x20),
-                        Ptr::new(ecx),
-                        Ptr::new(f + 0x90),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xe0),
+                            Ptr::<()>::new(f + 0x20),
+                            ecx,
+                            Ptr::<()>::new(f + 0x90),
+                        ],
                     );
                     let eax = e.mem.u32(esi + 0x68);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xd0),
-                        Ptr::new(f + 0x120),
-                        Ptr::new(eax),
-                        Ptr::new(f + 0x130),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xd0),
+                            Ptr::<()>::new(f + 0x120),
+                            eax,
+                            Ptr::<()>::new(f + 0x130),
+                        ],
                     );
                     xmm[0] = load_vec4(e, f + 0xd0);
                     xmm[1] = load_vec4(e, f + 0xe0);
                     xmm[0] = subss(xmm[0], xmm[1]);
                     if xmm[0][0].to_bits() >> 31 != 0 {
-                        fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x90));
+                        e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x90)]);
                     } else {
-                        fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x130));
+                        e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x130)]);
                     }
                     pc = 0x00e6_2e0f;
                 }
@@ -2028,13 +2047,15 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[1] = mul4(xmm[1], xmm[0]);
                     visited = 3;
                     store_vec4(e, f + 0x80, xmm[1]);
-                    fn_00e62c60(
-                        e,
-                        Ptr::new(esi),
-                        Ptr::new(f + 0xf0),
-                        Ptr::new(f + 0x80),
-                        Ptr::new(ecx),
-                        Ptr::new(f + 0x90),
+                    e.call(
+                        0x00e6_2c60,
+                        &args![
+                            esi,
+                            Ptr::<()>::new(f + 0xf0),
+                            Ptr::<()>::new(f + 0x80),
+                            ecx,
+                            Ptr::<()>::new(f + 0x90),
+                        ],
                     );
                     xmm[0] = load_vec4(e, esi + 0x40);
                     xmm[1] = load_vec4(e, f + 0xf0);
@@ -2042,7 +2063,7 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     if xmm[1][0].to_bits() >> 31 != 0 {
                         pc = 0x00e6_365f;
                     } else {
-                        fn_00e62c10(e, Ptr::new(esi), Ptr::new(f + 0x90));
+                        e.call(0x00e6_2c10, &args![esi, Ptr::<()>::new(f + 0x90)]);
                         pc = 0x00e6_2d57;
                     }
                 }
@@ -2390,13 +2411,7 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                     let first = e.mem.u32(object + 0x60);
                     let second = e.mem.u32(object + 0x64);
                     let third = e.mem.u32(object + 0x68);
-                    fn_00e63ba0(
-                        e,
-                        Ptr::new(simplex),
-                        Ptr::new(first),
-                        Ptr::new(second),
-                        Ptr::new(third),
-                    );
+                    e.call(0x00e6_3ba0, &args![simplex, first, second, third,]);
                     pc = 0x00e6_37e0;
                 }
                 // One step: the current face, a support point along its normal.
@@ -2406,7 +2421,7 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                     entry = f.wrapping_add(0x50).wrapping_add(count << 6);
                     e.mem.set_u32(f + 0x38, count.wrapping_add(1));
                     e.mem.set_u32(entry + 0x30, 0);
-                    fn_00e62b20(e, Ptr::new(object), Ptr::new(face), Ptr::new(entry));
+                    e.call(0x00e6_2b20, &args![object, face, entry]);
                     let point = load_vec4(e, entry);
                     let vertices = [0x10u32, 0x20, 0x30].map(|offset| {
                         let vertex = e.mem.u32(face + offset);
@@ -2428,13 +2443,17 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                             .set_u32(f + 0x34, x87_quiet_bits(e.mem.u32(INTERVAL_HIGH_FLOAT)));
                         e.mem.set_u32(f + 0x18, 0);
                         e.mem.set_u32(f + 0x1c, 0);
-                        let clipped = fn_00e63af0(
-                            e,
-                            Ptr::new(face),
-                            Ptr::new(entry),
-                            Ptr::new(f + 0x30),
-                            Ptr::new(f + 0x34),
-                        );
+                        let clipped = e
+                            .call(
+                                0x00e6_3af0,
+                                &args![
+                                    face,
+                                    entry,
+                                    Ptr::<()>::new(f + 0x30),
+                                    Ptr::<()>::new(f + 0x34),
+                                ],
+                            )
+                            .u32();
                         e.mem.set_u32(face + 0x44, clipped);
                         if clipped != 1 {
                             pc = 0x00e6_37af;

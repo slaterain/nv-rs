@@ -278,7 +278,7 @@ pub fn hk_display_sphere_build_geometry(e: &mut Engine, this: Ptr) {
     for face in 0..20u32 {
         let block = e.mem.u32(me + 8);
         let depth: f32 = x87_quiet(e.global(START_DEPTH));
-        subdivide_recursive(e, block, face, radius, depth);
+        e.call(0x00e0_afe0, &args![block, face, radius, depth]);
     }
 }
 

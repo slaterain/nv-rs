@@ -1126,7 +1126,7 @@ pub fn fn_00cfbf60(
             index += 1;
         }
     }
-    fn_00cfb510(e, this, primary, alternate, 0);
+    e.call(0x00cf_b510, &args![this, primary, alternate, 0]);
     let router = e.call(MEMORY_ROUTER, &[]).u32();
     let capacity_and_flags = e.get(
         this,
@@ -1224,7 +1224,7 @@ pub fn fn_00cfc030(
             1 << index,
         );
     }
-    fn_00cfb080(e, this);
+    e.call(0x00cf_b080, &args![this]);
     e.set(this, HkpCollisionDispatcher::m_agent3Registered, false);
     this
 }
@@ -1237,7 +1237,7 @@ pub fn fn_00cfc030(
 /// class's vtable (`0102e388`).
 pub fn fn_00cfc140(e: &mut Engine, this: Ptr<HkpCollisionDispatcher>) {
     e.set(this, HkpCollisionDispatcher::vtable, DISPATCHER_VTABLE);
-    fn_00cfbb40(e, this);
+    e.call(0x00cf_bb40, &args![this]);
     for index in 0..CONTACT_MGR_FACTORY_COUNT {
         let factory = e.mem.u32(dispatcher_address(this, 0xc + 4 * index));
         if factory != 0 {
@@ -1282,7 +1282,7 @@ pub fn hkp_collision_dispatcher_scalar_deleting_destructor(
     this: Ptr<HkpCollisionDispatcher>,
     flags: u32,
 ) -> Ptr<HkpCollisionDispatcher> {
-    fn_00cfc140(e, this);
+    e.call(0x00cf_c140, &args![this]);
     if flags & 1 != 0 {
         let size = e.get(this, HkpCollisionDispatcher::m_memSizeAndFlags) as u32;
         let router = e.call(MEMORY_ROUTER, &[]).u32();

@@ -483,7 +483,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_penetrations(
         false,
         collector,
         |e, record| {
-            hkp_multi_sphere_triangle_agent_get_penetrations(e, this, body_b, body_a, input, record)
+            e.call(0x00d3_7ed0, &args![this, body_b, body_a, input, record]);
         },
     );
 }
@@ -498,7 +498,9 @@ pub fn fn_00d38ac0(e: &mut Engine, body_a: u32, body_b: u32, input: u32, collect
         FLIPPED_PENETRATIONS_VTABLE,
         false,
         collector,
-        |e, record| fn_00d38130(e, body_b, body_a, input, record),
+        |e, record| {
+            e.call(0x00d3_8130, &args![body_b, body_a, input, record]);
+        },
     );
 }
 
@@ -516,7 +518,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_closest_points(
     collector: u32,
 ) {
     with_flipped_record(e, FLIPPED_CLOSEST_VTABLE, true, collector, |e, record| {
-        hkp_multi_sphere_triangle_agent_get_closest_points(e, this, body_b, body_a, input, record)
+        e.call(0x00d3_8390, &args![this, body_b, body_a, input, record]);
     });
 }
 
@@ -526,7 +528,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_closest_points(
 /// 010ce7fc, float 0x7f7fffee, +8 = collector}` in place of the collector.
 pub fn fn_00d38ed0(e: &mut Engine, body_a: u32, body_b: u32, input: u32, collector: u32) {
     with_flipped_record(e, FLIPPED_CLOSEST_VTABLE, true, collector, |e, record| {
-        fn_00d386c0(e, body_b, body_a, input, record)
+        e.call(0x00d3_86c0, &args![body_b, body_a, input, record]);
     });
 }
 
@@ -547,7 +549,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_triangle_process_collision(
 ) {
     let saved = e.mem.f32(result + 0x3030);
     let first_point = e.mem.u32(result);
-    hkp_multi_sphere_triangle_agent_process_collision(e, this, body_b, body_a, input, result);
+    e.call(0x00d3_8b00, &args![this, body_b, body_a, input, result]);
     flip_contacts(e, result, first_point, saved);
 }
 

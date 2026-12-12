@@ -179,13 +179,15 @@ pub fn fn_00d62190(e: &mut Engine, this: u32, from: u32, to: u32, all: u32) -> u
                 loop {
                     found = 1;
                     let data = e.mem.u32(temp);
-                    fn_00d62080(
-                        e,
-                        this,
-                        data.wrapping_add(start as u32),
-                        index.wrapping_sub(start),
+                    e.call(
+                        0x00d6_2080,
+                        &args![
+                            this,
+                            data.wrapping_add(start as u32),
+                            index.wrapping_sub(start),
+                        ],
                     );
-                    fn_00d62080(e, this, to, to_length);
+                    e.call(0x00d6_2080, &args![this, to, to_length]);
                     start = index.wrapping_add(from_length);
                     if all == 0 {
                         break;
@@ -204,7 +206,10 @@ pub fn fn_00d62190(e: &mut Engine, this: u32, from: u32, to: u32, all: u32) -> u
             let size = e.mem.i32(temp + 4);
             let data = e.mem.u32(temp);
             let rest = size.wrapping_sub(start).wrapping_sub(1);
-            fn_00d62080(e, this, data.wrapping_add(start as u32), rest);
+            e.call(
+                0x00d6_2080,
+                &args![this, data.wrapping_add(start as u32), rest],
+            );
             let router = e.call(0x00c8_5750, &args![]).u32();
             let allocator = e.mem.u32(router + 0xc);
             let capacity = e.mem.u32(temp + 8);

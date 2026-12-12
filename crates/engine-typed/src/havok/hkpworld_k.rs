@@ -77,7 +77,6 @@ const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
 const REMOVE_PAIRS: u32 = 0x00cf_70f0;
 const ADD_PAIRS: u32 = 0x00cf_7080;
-const FIRE_WORLD_ENTITY_REMOVED: u32 = 0x00d0_05a0;
 const FIRE_ENTITY_REMOVED: u32 = 0x00cf_fab0;
 const REMOVE_ENTITY_BP: u32 = 0x00cb_4740;
 const ENTITY_RELEASE_BOUNDING_DATA: u32 = 0x00d0_1a80;
@@ -91,7 +90,6 @@ const DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const REMOVE_ALL: u32 = 0x00c9_3580;
 const REMOVE_ENTITY: u32 = 0x00c9_1620;
 const REMOVE_ISLAND_FROM_DIRTY_LIST: u32 = 0x00cb_3fd0;
-const FIRE_WORLD_DELETED: u32 = 0x00d0_0e80;
 const DISPATCH_RECORD_DESTRUCT: u32 = 0x00cf_7060;
 const OPERATION_QUEUE_DESTRUCT: u32 = 0x00cf_75f0;
 const GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -170,7 +168,7 @@ fn time_stamp_low() -> u32 {
 }
 
 /// Appends a profiling record (`label`, time stamp) to the thread's stream while it has room.
-fn profile_record(e: &mut Engine, label: u32) {
+pub(super) fn profile_record(e: &mut Engine, label: u32) {
     let slot = e.mem.u32(PROFILE_INDEX);
     let stream = e.call(TLS_GET_VALUE, &args![slot]).u32();
     let cursor = e.mem.u32(stream.wrapping_add(4));
@@ -334,7 +332,7 @@ fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32)
 
 /// Reserves room for `count` elements (`00c908c0` with the router's second allocator) when the
 /// array holds fewer.
-fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) {
+pub(super) fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) {
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
     if (capacity as i32) < count as i32 {
@@ -344,7 +342,7 @@ fn reserve_if_needed(e: &mut Engine, array: u32, count: u32, element_size: u32) 
 }
 
 /// `m_collisionFilter + 8`, or 0 without a filter: the argument the pair creation takes.
-fn filter_base(e: &Engine, world: u32) -> u32 {
+pub(super) fn filter_base(e: &Engine, world: u32) -> u32 {
     match e.mem.u32(world.wrapping_add(WORLD_COLLISION_FILTER)) {
         0 => 0,
         filter => filter.wrapping_add(8),
@@ -374,48 +372,6 @@ fn group_pair_enabled(e: &Engine, world: u32, first_group: i8, second_group: i8)
     e.mem
         .u8(table.wrapping_add(index as u32).wrapping_add(0x1bb0))
         != 0
-}
-
-/// The outlined piece of the phantom filter update (`00c90f40`): the pair is asked of the
-/// filter, the phantom's overlap callbacks follow, and when the other owner is a phantom its
-/// callbacks are called too so that both sides agree. It takes registers the uniform ABI has no
-/// form for, so its body is repeated here.
-fn filter_pair(e: &mut Engine, phantom: u32, other: u32, filter: u32) {
-    e.with_stack(8, |e, frame| {
-        let flag = frame.addr();
-        let scratch = frame.addr() + 4;
-        e.mem.set_u32(scratch, filter);
-        e.vcall(phantom, 0x20, &args![flag, other]);
-        let collidable = phantom.wrapping_add(0x10);
-        let answer = e
-            .vcall(
-                filter.wrapping_add(8),
-                4,
-                &args![scratch, collidable, other],
-            )
-            .u32();
-        let accepted = e.mem.u8(answer) != 0;
-        let was_overlapping = e.mem.u8(flag) != 0;
-        if accepted {
-            if !was_overlapping {
-                e.vcall(phantom, 0x1c, &args![other]);
-            }
-        } else if was_overlapping {
-            e.vcall(phantom, 0x24, &args![other]);
-        }
-        if e.mem.u8(other.wrapping_add(0x18)) == 2 {
-            let body = offset_by_byte(e, other, other.wrapping_add(0x10));
-            e.vcall(body, 0x20, &args![scratch, collidable]);
-            let overlapping = e.mem.u8(scratch) != 0;
-            if accepted {
-                if !overlapping {
-                    e.vcall(body, 0x1c, &args![collidable]);
-                }
-            } else if overlapping {
-                e.vcall(body, 0x24, &args![collidable]);
-            }
-        }
-    });
 }
 
 /// The agent entry walk of `updateCollisionFilterOnWorld` for one island: `collected` receives
@@ -597,7 +553,16 @@ pub fn update_collision_filter_on_entity(
                     let phantom = offset_by_byte(e, owner, owner.wrapping_add(0x10));
                     if phantom != 0 {
                         let filter = e.mem.u32(world.wrapping_add(WORLD_COLLISION_FILTER));
-                        filter_pair(e, phantom, entity.wrapping_add(ENTITY_SHAPE), filter);
+                        typed_call!(
+                            FAMILY,
+                            0x00c9_0f40,
+                            super::hkpworld_f::filter_pair(
+                                e,
+                                phantom,
+                                entity.wrapping_add(ENTITY_SHAPE),
+                                filter
+                            )
+                        );
                         if flag != 0 {
                             e.vcall(phantom, 0x30, &args![]);
                         }
@@ -769,7 +734,11 @@ pub fn remove_entity_batch(e: &mut Engine, this: Ptr, entities: u32, count: i32)
     let mut at = entities;
     while at != end {
         let entity = e.mem.u32(at);
-        e.call(FIRE_WORLD_ENTITY_REMOVED, &args![this, entity]);
+        typed_call!(
+            FAMILY,
+            0x00d0_05a0,
+            super::callbacks::fire_entity_removed(e, this, entity)
+        );
         let entity = e.mem.u32(at);
         e.call(FIRE_ENTITY_REMOVED, &args![entity]);
         let entity = e.mem.u32(at);
@@ -1124,7 +1093,11 @@ pub fn destructor(e: &mut Engine, this: Ptr) {
     e.call(REMOVE_ISLAND_FROM_DIRTY_LIST, &args![this, fixed_island]);
     delete_object_at(e, t.wrapping_add(WORLD_FIXED_ISLAND));
     e.mem.set_u32(t.wrapping_add(WORLD_FIXED_ISLAND), 0);
-    e.call(FIRE_WORLD_DELETED, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0e80,
+        super::callbacks::fire_world_deleted(e, this)
+    );
     drop_reference_at(e, t.wrapping_add(WORLD_BROAD_PHASE));
     let held = e.mem.u32(t.wrapping_add(WORLD_COLLISION_DISPATCHER));
     e.mem.set_u32(t.wrapping_add(WORLD_BROAD_PHASE), 0);

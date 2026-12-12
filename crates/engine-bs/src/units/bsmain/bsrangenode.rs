@@ -92,7 +92,7 @@ pub fn bs_range_node_copy_members(
     let high = e.get(this, BSRangeNode::cMax);
     e.set(destination, BSRangeNode::cMax, high);
     let current = e.get(this, BSRangeNode::cCurrent);
-    bs_range_node_set_current(e, destination, current);
+    e.call(0x00c4_55a0, &args![destination, current]);
 }
 
 // Translated from 00c45220 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -110,7 +110,7 @@ pub fn bs_range_node_load_binary(e: &mut Engine, this: Ptr<BSRangeNode>, stream:
         e.set(this, BSRangeNode::cMax, high);
         e.call(STREAM_LOAD_BYTE, &args![stream, local]);
         let current = e.mem.u8(local.addr());
-        bs_range_node_set_current(e, this, current);
+        e.call(0x00c4_55a0, &args![this, current]);
     });
 }
 
@@ -164,9 +164,9 @@ pub fn bs_range_node_create_clone(
     let node = if block == 0 {
         Ptr::new(0)
     } else {
-        bs_range_node_constructor(e, Ptr::new(block))
+        e.call(0x00c4_50d0, &args![block]).ptr()
     };
-    bs_range_node_copy_members(e, this, node, cloning);
+    e.call(0x00c4_51b0, &args![this, node, cloning]);
     node
 }
 
@@ -219,7 +219,7 @@ pub fn fn_00c45440(e: &mut Engine) -> Ptr<BSRangeNode> {
     if block == 0 {
         return Ptr::new(0);
     }
-    bs_range_node_constructor(e, Ptr::new(block))
+    e.call(0x00c4_50d0, &args![block]).ptr()
 }
 
 // Translated from 00c454c0 (decompiled, FalloutNV.exe 1.4.0.525)

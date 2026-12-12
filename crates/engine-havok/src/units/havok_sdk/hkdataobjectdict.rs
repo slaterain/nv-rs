@@ -1336,7 +1336,7 @@ pub fn hk_data_world_dict_find_objects_by_exact_class(
 ) {
     let tracker_address = world_tracker(e, this);
     e.mem.set_u32(out + 4, 0);
-    object_tracker_find_tracked_objects_by_base(e, tracker_address, class_name, 0, 1, out);
+    e.call(0x00dc_92d0, &args![tracker_address, class_name, 0, 1, out]);
 }
 
 // Translated from 00dc73c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1350,7 +1350,7 @@ pub fn hk_data_world_dict_find_objects_by_base_class(
 ) {
     let tracker_address = world_tracker(e, this);
     e.mem.set_u32(out + 4, 0);
-    object_tracker_find_tracked_objects_by_base(e, tracker_address, class_name, 1, 1, out);
+    e.call(0x00dc_92d0, &args![tracker_address, class_name, 1, 1, out]);
 }
 
 // Translated from 00dc73e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1386,7 +1386,7 @@ pub fn hk_data_world_dict_rename_class_member(
         array_init_empty(e, objects);
         let name = e.call(DATA_CLASS_GET_NAME, &args![class_handle]).u32();
         let tracker_address = world_tracker(e, this);
-        object_tracker_find_tracked_objects_by_base(e, tracker_address, name, 1, 0, objects);
+        e.call(0x00dc_92d0, &args![tracker_address, name, 1, 0, objects]);
         let mut i = 0;
         while i < e.mem.i32(objects + 4) {
             let object = e
@@ -1409,12 +1409,9 @@ pub fn hk_data_world_dict_rename_class_member(
         }
         array_init_empty(e, struct_arrays);
         let tracker_address = world_tracker(e, this);
-        object_tracker_get_tracked_struct_arrays(
-            e,
-            tracker_address,
-            class_address,
-            1,
-            struct_arrays,
+        e.call(
+            0x00dc_9180,
+            &args![tracker_address, class_address, 1, struct_arrays,],
         );
         let mut i = 0;
         while i < e.mem.i32(struct_arrays + 4) {
@@ -1484,23 +1481,20 @@ pub fn hk_data_world_dict_remove_class_member(
         array_init_empty(e, objects);
         let name = e.call(DATA_CLASS_GET_NAME, &args![class_handle]).u32();
         let tracker_address = world_tracker(e, this);
-        object_tracker_find_tracked_objects_by_base(e, tracker_address, name, 1, 0, objects);
+        e.call(0x00dc_92d0, &args![tracker_address, name, 1, 0, objects]);
         let mut i = 0;
         while i < e.mem.i32(objects + 4) {
             let object = e
                 .mem
                 .u32(e.mem.u32(objects).wrapping_add((i as u32).wrapping_mul(4)));
-            hk_data_object_dict_remove_member(e, Ptr::new(object), interned);
+            e.call(0x00dc_90f0, &args![object, interned]);
             i += 1;
         }
         array_init_empty(e, struct_arrays);
         let tracker_address = world_tracker(e, this);
-        object_tracker_get_tracked_struct_arrays(
-            e,
-            tracker_address,
-            class_address,
-            1,
-            struct_arrays,
+        e.call(
+            0x00dc_9180,
+            &args![tracker_address, class_address, 1, struct_arrays,],
         );
         let mut i = 0;
         while i < e.mem.i32(struct_arrays + 4) {
@@ -1509,10 +1503,10 @@ pub fn hk_data_world_dict_remove_class_member(
                     .u32(struct_arrays)
                     .wrapping_add((i as u32).wrapping_mul(4)),
             );
-            struct_array_implementation_remove_member(e, array, interned);
+            e.call(0x00dc_8ea0, &args![array, interned]);
             i += 1;
         }
-        hk_data_class_dict_remove_member(e, Ptr::new(class_address), interned);
+        e.call(0x00dc_9470, &args![class_address, interned]).bool();
         array_free(e, struct_arrays, 4);
         array_free(e, objects, 4);
     });
@@ -1624,7 +1618,7 @@ pub fn fn_00dc7750(e: &mut Engine, this: Ptr<ObjectTracker>) {
                         break;
                     }
                 }
-                hk_serialize_multi_map_remove_key(e, object_map, class);
+                e.call(0x00dc_9030, &args![object_map, class]);
             }
         });
         let mut i = 0;
@@ -1757,7 +1751,7 @@ pub fn hk_data_world_dict_set_class_parent(
     e.mem.set_u32(parent_field, parent);
     let tracker_address = world_tracker(e, this);
     let class_address = e.mem.u32(class_handle);
-    fn_00dcaaf0(e, tracker_address, answer, class_address);
+    e.call(0x00dc_aaf0, &args![tracker_address, answer, class_address]);
 }
 
 // Translated from 00dc7d20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1781,18 +1775,18 @@ pub fn hk_data_world_dict_add_class_member(
     let interned = intern_name(e, tracker_address, name);
     let existing = e.vcall(class_address, 0x20, &args![name]).i32();
     if existing != -1 {
-        hk_data_class_dict_remove_member(e, Ptr::new(class_address), interned);
+        e.call(0x00dc_9470, &args![class_address, interned]).bool();
     }
     let tracker_address = world_tracker(e, this);
     e.with_stack(4, |e, handle| {
-        object_tracker_intern_class_name_handle(e, tracker_address, handle.addr(), class_name);
-        hk_data_class_dict_add_member(
-            e,
-            Ptr::new(class_address),
-            interned,
-            member_type,
-            handle.addr(),
-            extra,
+        e.call(
+            0x00dc_8d70,
+            &args![tracker_address, handle.addr(), class_name],
+        )
+        .u32();
+        e.call(
+            0x00dc_9f20,
+            &args![class_address, interned, member_type, handle.addr(), extra,],
         );
         let held = e.mem.u32(handle.addr());
         if held != 0 {
@@ -1872,7 +1866,7 @@ pub fn hk_data_array_dict_create(
         5 => e.call(0x00dc_9a50, &args![object, 0xci32]).u32(),
         6 => e.call(0x00dc_9a50, &args![object, 0x10i32]).u32(),
         7 => e.call(0x00dc_a040, &args![object, class]).u32(),
-        8 => struct_array_implementation_construct(e, object, class),
+        8 => e.call(0x00dc_aeb0, &args![object, class]).u32(),
         _ => e.call(0x00dc_a650, &args![object]).u32(),
     }
 }
@@ -1916,7 +1910,7 @@ pub fn hk_data_world_dict_construct(
     let allocator = router_allocator(e);
     let block = e.vcall(allocator, 4, &args![0x88u32]).u32();
     let tracker_ptr = if block != 0 {
-        fn_00dc7fd0(e, Ptr::new(block))
+        e.call(0x00dc_7fd0, &args![block]).ptr::<ObjectTracker>()
     } else {
         Ptr::NULL
     };
@@ -1932,7 +1926,7 @@ pub fn hk_data_world_dict_destruct(e: &mut Engine, this: Ptr<HkDataWorldDict>) {
     let tracker_ptr = e.get(this, HkDataWorldDict::tracker);
     e.mem.set_u32(this.addr(), 0x010d_7510);
     if !tracker_ptr.is_null() {
-        fn_00dc7750(e, tracker_ptr);
+        e.call(0x00dc_7750, &args![tracker_ptr]);
         let allocator = router_allocator(e);
         e.vcall(allocator, 8, &args![tracker_ptr.addr(), 0x88u32]);
     }
@@ -1959,7 +1953,9 @@ pub fn hk_data_world_dict_new_class(
     e.mem.set_u16(block + 4, 0x40);
     let name = e.mem.u32(description);
     let version = e.mem.u32(description + 4);
-    let class = hk_data_class_dict_construct(e, block, world, name, version);
+    let class = e
+        .call(0x00dc_abb0, &args![block, world, name, version])
+        .u32();
     let parent_name = e.mem.u32(description + 8);
     if parent_name != 0 {
         let tracker_address = world_tracker(e, this);
@@ -1978,7 +1974,7 @@ pub fn hk_data_world_dict_new_class(
     }
     add_object_reference(e, class);
     let tracker_address = world_tracker(e, this);
-    object_tracker_track_class(e, tracker_address, class);
+    e.call(0x00dc_a820, &args![tracker_address, class]);
     let member_count = e.mem.i32(description + 0x10);
     if member_count > 0 {
         e.with_stack(4, |e, handle| {
@@ -1993,19 +1989,14 @@ pub fn hk_data_world_dict_new_class(
                 let extra = e.mem.u32(member + 8);
                 let class_name = e.mem.u32(member + 0xc);
                 let tracker_address = world_tracker(e, this);
-                object_tracker_intern_class_name_handle(
-                    e,
-                    tracker_address,
-                    handle.addr(),
-                    class_name,
-                );
-                hk_data_class_dict_add_member(
-                    e,
-                    Ptr::new(class),
-                    interned,
-                    member_type,
-                    handle.addr(),
-                    extra,
+                e.call(
+                    0x00dc_8d70,
+                    &args![tracker_address, handle.addr(), class_name,],
+                )
+                .u32();
+                e.call(
+                    0x00dc_9f20,
+                    &args![class, interned, member_type, handle.addr(), extra,],
                 );
                 let held = e.mem.u32(handle.addr());
                 if held != 0 {
@@ -2044,7 +2035,7 @@ pub fn hk_data_world_dict_new_array(
         (e.mem.u32(description + 0x10), 0, flags & 0xffff_ffdf)
     };
     let class = e.mem.u32(description + 0xc);
-    let array = hk_data_array_dict_create(e, flags, class, tuple_size);
+    let array = e.call(0x00dc_7de0, &args![flags, class, tuple_size]).u32();
     e.vcall(array, 0x10, &args![size]);
     let implementation = e.mem.u32(object_handle);
     let member_index = e.mem.u32(description);
@@ -2080,7 +2071,9 @@ pub fn hk_data_world_dict_wrap_class(
         .call(HK_CLASS_GET_DESCRIBED_VERSION, &args![hk_class])
         .u32();
     let name = e.call(HK_CLASS_GET_NAME, &args![hk_class]).u32();
-    let class = hk_data_class_dict_construct(e, block, world, name, version);
+    let class = e
+        .call(0x00dc_abb0, &args![block, world, name, version])
+        .u32();
     let parent_class = e.call(HK_CLASS_GET_PARENT, &args![hk_class]).u32();
     if parent_class != 0 {
         let parent_class = e.call(HK_CLASS_GET_PARENT, &args![hk_class]).u32();
@@ -2108,7 +2101,7 @@ pub fn hk_data_world_dict_wrap_class(
     }
     add_object_reference(e, class);
     let tracker_address = world_tracker(e, this);
-    object_tracker_track_class(e, tracker_address, class);
+    e.call(0x00dc_a820, &args![tracker_address, class]);
     let count = e
         .call(HK_CLASS_GET_NUM_DECLARED_MEMBERS, &args![hk_class])
         .i32();
@@ -2180,12 +2173,9 @@ pub fn hk_data_world_dict_wrap_class(
                             let class_name = e.call(HK_CLASS_GET_NAME, &args![member_class]).u32();
                             let tracker_address = world_tracker(e, this);
                             let out = handle_slot + 0x14;
-                            let result = object_tracker_intern_class_name_handle(
-                                e,
-                                tracker_address,
-                                out,
-                                class_name,
-                            );
+                            let result = e
+                                .call(0x00dc_8d70, &args![tracker_address, out, class_name,])
+                                .u32();
                             handle = adopt_class_handle(e, result, out, handle_slot);
                         }
                     }
@@ -2197,13 +2187,9 @@ pub fn hk_data_world_dict_wrap_class(
             let array_size = e
                 .call(HK_CLASS_MEMBER_GET_CSTYLE_ARRAY_SIZE, &args![member])
                 .u32();
-            hk_data_class_dict_add_member(
-                e,
-                Ptr::new(class),
-                interned,
-                member_type,
-                handle_slot,
-                array_size,
+            e.call(
+                0x00dc_9f20,
+                &args![class, interned, member_type, handle_slot, array_size,],
             );
             if handle != 0 {
                 e.call(REMOVE_REFERENCE, &args![handle]);
@@ -2260,7 +2246,9 @@ fn wrap_class_attribute_handle(
         .u32();
     let class_name = e.mem.u32(text);
     let tracker_address = world_tracker(e, this);
-    let result = object_tracker_intern_class_name_handle(e, tracker_address, out, class_name);
+    let result = e
+        .call(0x00dc_8d70, &args![tracker_address, out, class_name])
+        .u32();
     adopt_class_handle(e, result, out, handle_slot)
 }
 
@@ -2389,14 +2377,16 @@ pub fn hk_data_world_dict_copy_class_from_world(
                 let member_name = e.mem.u32(info);
                 let member_type = e.mem.u32(info + 8);
                 let extra = e.mem.u32(info + 0x10);
-                hk_data_world_dict_add_class_member(
-                    e,
-                    this,
-                    new_class_handle,
-                    member_name,
-                    member_type,
-                    member_class_name,
-                    extra,
+                e.call(
+                    0x00dc_7d20,
+                    &args![
+                        this,
+                        new_class_handle,
+                        member_name,
+                        member_type,
+                        member_class_name,
+                        extra,
+                    ],
                 );
                 index += 1;
                 offset = offset.wrapping_add(0x14);
@@ -2451,7 +2441,7 @@ pub fn hk_data_world_dict_remove_class(
         e.call(DATA_CLASS_DESTRUCT, &args![empty.addr()]);
     });
     let tracker_address = world_tracker(e, this);
-    object_tracker_untrack_class(e, tracker_address, class);
+    e.call(0x00dc_bdd0, &args![tracker_address, class]);
     release_object(e, class);
 }
 
@@ -2734,7 +2724,7 @@ pub fn fn_00dc8fe0(e: &mut Engine, this: u32, key: u32, value: u32) {
     loop {
         let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
         if e.mem.u32(entry) == wanted {
-            hk_serialize_multi_map_remove_by_index(e, this, key, index);
+            e.call(0x00dc_b4b0, &args![this, key, index]).i32();
             return;
         }
         index = e.mem.i32(entry + 4);
@@ -2793,7 +2783,7 @@ pub fn hk_data_object_dict_self_destruct(e: &mut Engine, this: Ptr<HkDataObjectD
         let info = e.call(0x00dc_8e50, &args![class, name]).u32();
         if info != 0 {
             let member_type = e.mem.u32(info + 0x10);
-            union_clear_array(e, member_type, record + 8, 1);
+            e.call(0x00dc_88c0, &args![member_type, record + 8, 1]);
         }
         index += 1;
     }
@@ -2826,7 +2816,10 @@ pub fn hk_data_object_dict_remove_member(e: &mut Engine, this: Ptr<HkDataObjectD
     let info = e.call(0x00dc_8e50, &args![class, record_name]).u32();
     if info != 0 {
         let member_type = e.mem.u32(info + 0x10);
-        union_clear_array(e, member_type, offset.wrapping_add(records) + 8, 1);
+        e.call(
+            0x00dc_88c0,
+            &args![member_type, offset.wrapping_add(records) + 8, 1],
+        );
     }
     let remaining = e.get(this, HkDataObjectDict::member_count).wrapping_sub(1);
     e.set(this, HkDataObjectDict::member_count, remaining);
@@ -3143,7 +3136,7 @@ pub fn hk_data_object_dict_write_access(
             if e.mem.u32(record) == name {
                 let member_type = e.mem.u32(info + 0x10);
                 let value = ((index as u32) << 4).wrapping_add(records) + 8;
-                union_clear_array(e, member_type, value, 1);
+                e.call(0x00dc_88c0, &args![member_type, value, 1]);
                 e.mem.set_i32(out + 4, index);
                 e.mem.set_u32(out, info);
                 return out;
@@ -3193,7 +3186,8 @@ pub fn hk_data_object_dict_assign(
         add_object_reference(e, object);
     }
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 8);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 8])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.set_u32(slot, object);
     });
@@ -3212,7 +3206,11 @@ pub fn hk_data_object_dict_assign_ov2(
     add_object_reference(e, array);
     let array_type = e.vcall(array, 4, &args![]).u32();
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, array_type | 0x10);
+        e.call(
+            0x00dc_9710,
+            &args![this, access.addr(), name, array_type | 0x10],
+        )
+        .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.set_u32(slot, array);
     });
@@ -3229,7 +3227,8 @@ pub fn hk_data_object_dict_assign_ov3(
     text: u32,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 10);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 10])
+            .u32();
         let copy = if text == 0 {
             0
         } else {
@@ -3250,7 +3249,8 @@ pub fn hk_data_object_dict_assign_ov4(
     value: f32,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 3);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 3])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.set_u32(slot, x87_quiet(value).to_bits());
     });
@@ -3267,7 +3267,8 @@ pub fn hk_data_object_dict_assign_ov5(
     value: i16,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 3);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 3])
+            .u32();
         let bits = (i32::from(value) as u32) << 16;
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.set_u32(slot, x87_quiet_bits(bits));
@@ -3287,7 +3288,8 @@ pub fn hk_data_object_dict_assign_ov6(
 ) {
     let member_type = e.call(0x00dc_73e0, &args![count as u32]).u32();
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, member_type);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, member_type])
+            .u32();
         let allocator = router_allocator(e);
         let bytes = (count as u32).wrapping_mul(4);
         let copy = e.vcall(allocator, 4, &args![bytes]).u32();
@@ -3309,7 +3311,8 @@ pub fn hk_data_object_dict_assign_ov7(
     value: u64,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 0);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 0])
+            .u32();
         let info = e.mem.u32(access.addr());
         let member_type = e.mem.i32(info + 0x10);
         let slot = object_dict_value_slot(e, this, access.addr());
@@ -3401,7 +3404,9 @@ pub fn struct_array_implementation_add_member_impl(
     };
     let member_type = e.mem.u32(description + 0x10);
     let extra = e.mem.u32(description + 0x14);
-    let new_array = hk_data_array_dict_create(e, member_type, class_impl, extra);
+    let new_array = e
+        .call(0x00dc_7de0, &args![member_type, class_impl, extra])
+        .u32();
     e.mem.set_u32(record + 4, new_array);
     add_object_reference(e, new_array);
     e.mem.i32(this + 0x10).wrapping_sub(1)
@@ -3806,7 +3811,7 @@ pub fn fn_00dca890(e: &mut Engine, this: u32, class: u32) {
             release_object(e, object);
             i += 1;
         }
-        hk_serialize_multi_map_remove_key(e, object_map, registered);
+        e.call(0x00dc_9030, &args![object_map, registered]);
         if base == e.mem.u32(objects) {
             e.mem.set_u32(objects + 4, 0);
         }
@@ -3838,7 +3843,8 @@ pub fn fn_00dcaaf0(e: &mut Engine, this: u32, old_parent: u32, class: u32) {
             loop {
                 let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
                 if e.mem.u32(entry) == class {
-                    hk_serialize_multi_map_remove_by_index(e, derived_map, old_parent, index);
+                    e.call(0x00dc_b4b0, &args![derived_map, old_parent, index])
+                        .i32();
                     break;
                 }
                 index = e.mem.i32(entry + 4);
@@ -3880,7 +3886,8 @@ pub fn object_tracker_retract_casted_object(
             .u32(entries.wrapping_add((index as u32).wrapping_mul(8)))
             == object
         {
-            hk_serialize_multi_map_remove_by_index(e, object_map, old_class, index);
+            e.call(0x00dc_b4b0, &args![object_map, old_class, index])
+                .i32();
             e.with_stack(4, |e, held| {
                 e.mem.set_u32(held.addr(), object);
                 e.call(MULTI_MAP_INSERT, &args![object_map, new_class, held.addr()]);
@@ -3915,7 +3922,8 @@ pub fn hk_data_class_dict_construct(
     e.mem.set_u32(this, 0x010d_73c8);
     e.mem.set_u32(this + 0xc, world);
     let tracker_address = e.mem.u32(world + 8);
-    object_tracker_intern_class_name_handle(e, tracker_address, this + 0x10, name);
+    e.call(0x00dc_8d70, &args![tracker_address, this + 0x10, name])
+        .u32();
     e.mem.set_u32(this + 0x14, version);
     e.mem.set_u32(this + 0x18, 0);
     for array in [0x1cu32, 0x28, 0x34] {
@@ -4181,7 +4189,7 @@ pub fn struct_array_implementation_construct(e: &mut Engine, this: u32, class: u
         loop {
             let class_now = e.mem.u32(this + 0x18);
             let record = class_member_record(e, class_now, index);
-            struct_array_implementation_add_member_impl(e, this, record);
+            e.call(0x00dc_9c20, &args![this, record]).i32();
             index += 1;
             let class_now = e.mem.u32(this + 0x18);
             let total = e.vcall(class_now, 0x24, &args![]).i32();
@@ -4373,7 +4381,7 @@ pub fn struct_array_implementation_set_object(e: &mut Engine, this: u32, index: 
             let value_first = e.mem.u32(answer);
             let value_second = e.mem.u32(answer + 4);
             let array = e.mem.u32(record + 4);
-            hk_data_array_impl_set(e, array, index, value_first, value_second);
+            e.call(0x00dc_af70, &args![array, index, value_first, value_second]);
             record_index += 1;
         }
     });
@@ -4638,7 +4646,7 @@ pub fn struct_array_implementation_add_member(e: &mut Engine, this: u32, name: u
     let member_index = e.vcall(class, 0x2c, &args![name]).i32();
     let class = e.mem.u32(this + 0x18);
     let record = class_member_record(e, class, member_index);
-    let added = struct_array_implementation_add_member_impl(e, this, record);
+    let added = e.call(0x00dc_9c20, &args![this, record]).i32();
     if added != -1 {
         let records = e.mem.u32(this + 0xc);
         let new_array = e
@@ -4671,7 +4679,7 @@ pub fn struct_array_implementation_find_or_add(e: &mut Engine, this: u32, name: 
             record = record.wrapping_add(8);
         }
     }
-    struct_array_implementation_add_member(e, this, interned)
+    e.call(0x00dc_b550, &args![this, interned]).i32()
 }
 
 /// The array implementation and index an assigning accessor of a
@@ -4679,7 +4687,7 @@ pub fn struct_array_implementation_find_or_add(e: &mut Engine, this: u32, name: 
 /// then that record's array and the object's index.
 fn struct_object_assign_target(e: &mut Engine, this: u32, name: u32) -> (u32, u32) {
     let array = e.mem.u32(this + 0xc);
-    let found = struct_array_implementation_find_or_add(e, array, name);
+    let found = e.call(0x00dc_b5d0, &args![array, name]).i32();
     let array = e.mem.u32(this + 0xc);
     let records = e.mem.u32(array + 0xc);
     let implementation = e
@@ -4697,12 +4705,14 @@ pub fn struct_array_object_assign(e: &mut Engine, this: u32, name: u32, value: u
     let (implementation, object_index) = struct_object_assign_target(e, this, name);
     let value_first = e.mem.u32(value);
     let value_second = e.mem.u32(value + 4);
-    hk_data_array_impl_set(
-        e,
-        implementation,
-        object_index as i32,
-        value_first,
-        value_second,
+    e.call(
+        0x00dc_af70,
+        &args![
+            implementation,
+            object_index as i32,
+            value_first,
+            value_second,
+        ],
     );
 }
 
@@ -4832,7 +4842,7 @@ pub fn fn_00dcb890(e: &mut Engine, this: u32) {
             .u32(entries.wrapping_add((entry as u32).wrapping_mul(8)))
             == this
         {
-            hk_serialize_multi_map_remove_by_index(e, array_map, key, entry);
+            e.call(0x00dc_b4b0, &args![array_map, key, entry]).i32();
             break;
         }
         entry = e
@@ -5000,7 +5010,8 @@ fn read_access_make_array(
     let handle = e.mem.u32(info + 4);
     let class_name = e.mem.u32(handle + 8);
     let member_class = e.vcall(world, 0x24, &args![class_name]).u32();
-    hk_data_array_dict_create(e, array_type, member_class, tuple_size)
+    e.call(0x00dc_7de0, &args![array_type, member_class, tuple_size])
+        .u32()
 }
 
 // Translated from 00dcbbf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5008,7 +5019,8 @@ fn read_access_make_array(
 /// `0x10`), then the word at the value slot of the record it names.
 pub fn hk_data_object_dict_as_array(e: &mut Engine, this: Ptr<HkDataObjectDict>, name: u32) -> u32 {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, 0x10);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, 0x10])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.u32(slot)
     })
@@ -5023,7 +5035,8 @@ pub fn hk_data_object_dict_as_string(
     name: u32,
 ) -> u32 {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, 0xa);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, 0xa])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.u32(slot)
     })
@@ -5035,7 +5048,8 @@ pub fn hk_data_object_dict_as_string(
 /// value at the value slot of the record it names; any other type gives 0.
 pub fn hk_data_object_dict_as_int(e: &mut Engine, this: Ptr<HkDataObjectDict>, name: u32) -> u64 {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, 0);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, 0])
+            .u32();
         let info = e.mem.u32(access.addr());
         let member_type = e.mem.u32(info + 0x10);
         if member_type.wrapping_sub(1) <= 1 {
@@ -5058,7 +5072,8 @@ pub fn hk_data_object_dict_as_object(
     name: u32,
 ) -> u32 {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, 8);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, 8])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.u32(slot)
     })
@@ -5075,7 +5090,8 @@ pub fn hk_data_object_dict_as_vec(
 ) -> u32 {
     let member_type = e.call(0x00dc_73e0, &args![count]).u32();
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, member_type);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, member_type])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         e.mem.u32(slot)
     })
@@ -5087,7 +5103,8 @@ pub fn hk_data_object_dict_as_vec(
 /// `ST0` (hence the `f64` result).
 pub fn hk_data_object_dict_as_real(e: &mut Engine, this: Ptr<HkDataObjectDict>, name: u32) -> f64 {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, this, access.addr(), name, 3);
+        e.call(0x00dc_ba40, &args![this, access.addr(), name, 3])
+            .u32();
         let slot = object_dict_value_slot(e, this, access.addr());
         let bits = e.mem.u32(slot);
         f64::from(x87_quiet(f32::from_bits(bits)))
@@ -5111,7 +5128,11 @@ pub fn hk_data_object_dict_assign_ov8(
     let source_object: Ptr<HkDataObjectDict> = Ptr::new(e.mem.u32(source));
     let source_name = e.mem.u32(source + 4);
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_read_access(e, source_object, access.addr(), source_name, 0);
+        e.call(
+            0x00dc_ba40,
+            &args![source_object, access.addr(), source_name, 0],
+        )
+        .u32();
         let source_index = e.mem.u32(access.addr() + 4);
         let source_records = e.get(source_object, HkDataObjectDict::members).addr();
         let source_offset = source_index << 4;
@@ -5121,7 +5142,8 @@ pub fn hk_data_object_dict_assign_ov8(
             add_object_reference(e, value_low);
         }
         let member_type = e.mem.u32(info + 0x10);
-        hk_data_object_dict_write_access(e, this, access.addr(), name, member_type);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, member_type])
+            .u32();
         let source_records = e.get(source_object, HkDataObjectDict::members).addr();
         let value_low = e.mem.u32(source_records.wrapping_add(source_offset) + 8);
         let destination_index = e.mem.u32(access.addr() + 4);
@@ -5152,7 +5174,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
     } else {
         0
     };
-    fn_00dca890(e, this, class);
+    e.call(0x00dc_a890, &args![this, class]);
     let registered_parent = e.vcall(registered, 0x10, &args![]).u32();
     if registered_parent != 0 {
         e.with_stack(4, |e, held| {
@@ -5163,7 +5185,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
             );
         });
     }
-    fn_00dcb990(e, class);
+    e.call(0x00dc_b990, &args![class]);
     let derived_map = this + tracker::DERIVED_MAP;
     e.with_stack(0x10, |e, block| {
         let children = block.addr();
@@ -5202,7 +5224,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
             i += 1;
         }
         if has_chain {
-            hk_serialize_multi_map_remove_key(e, derived_map, class);
+            e.call(0x00dc_9030, &args![derived_map, class]);
         }
         if base == e.mem.u32(children) {
             e.mem.set_u32(children + 4, 0);
@@ -5237,7 +5259,7 @@ pub fn object_tracker_untrack_class(e: &mut Engine, this: u32, class: u32) {
 /// cleared, and the base vtable `0x010d_62f4` is put in.
 pub fn fn_00dcbfc0(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, 0x010d_73c8);
-    fn_00dcb990(e, this);
+    e.call(0x00dc_b990, &args![this]);
     for (array, element_size) in [(0x34u32, 0x18u32), (0x28, 0x18)] {
         let count = e.mem.i32(this + array + 4);
         let records = e.mem.u32(this + array);

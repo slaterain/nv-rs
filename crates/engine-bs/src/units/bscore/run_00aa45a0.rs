@@ -108,7 +108,7 @@ pub fn fn_00aa46a0(e: &mut Engine, this: Ptr, index: u32) -> Ptr {
 /// Calls vtable slot +0x18 of the heap at `index` (`00aa46a0`) with
 /// (`stats`, `flag`); true when that heap exists.
 pub fn fn_00aa4710(e: &mut Engine, this: Ptr, index: u32, flag: u8, stats: u32) -> bool {
-    let heap = fn_00aa46a0(e, this, index);
+    let heap: Ptr = e.call(0x00aa_46a0, &args![this, index]).ptr();
     if heap.is_null() {
         return false;
     }
@@ -122,13 +122,17 @@ pub fn fn_00aa4710(e: &mut Engine, this: Ptr, index: u32, flag: u8, stats: u32) 
 /// `AL` and is returned.
 pub fn fn_00aa4760(e: &mut Engine, this: Ptr, index: u32, flag: u8, stats: u32) -> bool {
     let first = count(e, this, HEAP_COUNT);
-    fn_00aa4710(e, this, first.wrapping_add(index), flag, stats)
+    e.call(
+        0x00aa_4710,
+        &args![this, first.wrapping_add(index), flag, stats],
+    )
+    .bool()
 }
 
 // Translated from 00aa4790 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `00aa4710` with the same arguments (its result is returned in `AL`).
 pub fn fn_00aa4790(e: &mut Engine, this: Ptr, index: u32, flag: u8, stats: u32) -> bool {
-    fn_00aa4710(e, this, index, flag, stats)
+    e.call(0x00aa_4710, &args![this, index, flag, stats]).bool()
 }
 
 // Translated from 00aa47c0 (decompiled, FalloutNV.exe 1.4.0.525)

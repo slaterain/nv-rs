@@ -193,7 +193,7 @@ pub fn hka_animation_destructor(e: &mut Engine, this: Ptr) {
     let mut track = e.mem.u32(this + 0x1c);
     if count > 0 {
         for _ in 0..count {
-            hka_annotation_track_destructor(e, Ptr::new(track));
+            e.call(0x00df_b5a0, &args![track]).u32();
             track = track.wrapping_add(0x10);
         }
     }
@@ -236,7 +236,7 @@ pub fn hka_wavelet_compressed_animation_scalar_deleting_destructor(
     }
     e.mem.set_u32(object + 0x64, 0);
     e.mem.set_u32(object + 0x6c, NOT_OWNED);
-    hka_animation_destructor(e, this);
+    e.call(0x00df_b720, &args![this]);
     if flags & 1 != 0 {
         let allocator = router_allocator(e);
         let size = u32::from(e.mem.u16(object + 4));

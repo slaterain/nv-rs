@@ -648,7 +648,7 @@ pub(crate) fn with_flip_collector(e: &mut Engine, output: u32, f: impl FnOnce(&m
 /// word at `+8`) built on the stack.
 pub fn fn_00d46010(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_body_collector(e, output, |e, flip| {
-        fn_00d45dd0(e, body_b, body_a, input, flip);
+        e.call(0x00d4_5dd0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -658,7 +658,7 @@ pub fn fn_00d46010(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output:
 /// `010ce7fc`, the large float through `FLD`/`FSTP` at `+4`, the caller's word at `+8`).
 pub fn fn_00d46050(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_collector(e, output, |e, flip| {
-        fn_00d45af0(e, body_b, body_a, input, flip);
+        e.call(0x00d4_5af0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -735,7 +735,7 @@ pub fn fn_00d46090(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            fn_00d45800(e, body_b, body_a, Ptr::new(copy), first, second);
+            e.call(0x00d4_5800, &args![body_b, body_a, copy, first, second]);
         },
     );
 }
@@ -751,7 +751,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_update_shape_collection_filter(
     third: u32,
     fourth: u32,
 ) {
-    hkp_bv_agent_update_shape_collection_filter(e, this, body_b, body_a, third, fourth);
+    e.call(0x00d4_5350, &args![this, body_b, body_a, third, fourth]);
 }
 
 // Translated from 00d461a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -767,7 +767,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_bv_agent_get_penetrations(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_5c50, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -784,7 +784,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_bv_agent_get_closest_points(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_5970, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -810,7 +810,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_process_collision(
 ) {
     let output = output.addr();
     symmetric_process_collision(e, output, |e| {
-        hkp_bv_agent_process_collision(e, this, body_b, body_a, input, Ptr::new(output));
+        e.call(0x00d4_54c0, &args![this, body_b, body_a, input, output]);
     });
 }
 
@@ -903,7 +903,10 @@ pub fn hkp_symmetric_agent_bv_agent_linear_cast(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_bv_agent_linear_cast(e, this, body_b, body_a, Ptr::new(copy), first, second);
+            e.call(
+                0x00d4_5660,
+                &args![this, body_b, body_a, copy, first, second],
+            );
         },
     );
 }
@@ -927,7 +930,12 @@ fn allocate_agent_block(e: &mut Engine, size: u32) -> u32 {
 /// the constructor answers, the agent.
 pub fn fn_00d45480(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x14);
-    fn_00d453d0(e, Ptr::new(agent), body_a, body_b, input, contact_mgr).addr()
+    e.call(
+        0x00d4_53d0,
+        &args![agent, body_a, body_b, input, contact_mgr],
+    )
+    .ptr::<()>()
+    .addr()
 }
 
 // Translated from 00d45f30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -938,7 +946,11 @@ pub fn fn_00d45480(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact
 /// `contact_mgr`) and stores the vtable `010cf428`. Answers the agent.
 pub fn fn_00d45f30(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x14);
-    fn_00d453d0(e, Ptr::new(agent), body_b, body_a, input, contact_mgr);
+    e.call(
+        0x00d4_53d0,
+        &args![agent, body_b, body_a, input, contact_mgr],
+    )
+    .ptr::<()>();
     e.mem.set_u32(agent, 0x010c_f428);
     agent
 }

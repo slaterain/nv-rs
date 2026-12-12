@@ -81,29 +81,29 @@ pub fn hk_class_member_get_size_in_bytes(e: &mut Engine, this: Ptr) -> i32 {
     let kind = u32::from(e.mem.u8(t + 0xc));
     match kind {
         1..=0x12 | 0x14..=0x16 | 0x1a..=0x1e | 0x20 | 0x21 => {
-            if hk_class_member_get_cstyle_array_size(e, this) == 0 {
+            if e.call(0x00d8_6940, &args![this]).i32() == 0 {
                 type_property(e, kind, 8)
             } else {
-                let count = hk_class_member_get_cstyle_array_size(e, this);
+                let count = e.call(0x00d8_6940, &args![this]).i32();
                 type_property(e, kind, 8).wrapping_mul(count)
             }
         }
         0x18 | 0x1f => {
-            let count = if hk_class_member_get_cstyle_array_size(e, this) == 0 {
+            let count = if e.call(0x00d8_6940, &args![this]).i32() == 0 {
                 1
             } else {
-                hk_class_member_get_cstyle_array_size(e, this)
+                e.call(0x00d8_6940, &args![this]).i32()
             };
             let subtype = u32::from(e.mem.u8(t + 0xd));
             type_property(e, subtype, 8).wrapping_mul(count)
         }
         0x19 => {
-            if hk_class_member_get_cstyle_array_size(e, this) == 0 {
-                let class = hk_class_member_get_struct_class(e, this);
+            if e.call(0x00d8_6940, &args![this]).i32() == 0 {
+                let class = e.call(0x00d8_6910, &args![this]).u32();
                 e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32()
             } else {
-                let count = hk_class_member_get_cstyle_array_size(e, this);
-                let class = hk_class_member_get_struct_class(e, this);
+                let count = e.call(0x00d8_6940, &args![this]).i32();
+                let class = e.call(0x00d8_6910, &args![this]).u32();
                 let size = e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32();
                 size.wrapping_mul(count)
             }
@@ -170,17 +170,17 @@ pub fn fn_00d86b30(e: &mut Engine, this: Ptr) -> u32 {
 /// (`hkClass::getObjectSize`, `00d470d0`) when it is 0x19; otherwise the subtype's size in the
 /// properties table.
 pub fn hk_class_member_get_array_member_size(e: &mut Engine, this: Ptr) -> i32 {
-    if fn_00d86b30(e, this) == 0x18 {
+    if e.call(0x00d8_6b30, &args![this]).u32() == 0x18 {
         return -1;
     }
-    if fn_00d86b30(e, this) == 0x1f {
+    if e.call(0x00d8_6b30, &args![this]).u32() == 0x1f {
         return -1;
     }
-    if fn_00d86b30(e, this) == 0x19 {
-        let class = hk_class_member_get_struct_class(e, this);
+    if e.call(0x00d8_6b30, &args![this]).u32() == 0x19 {
+        let class = e.call(0x00d8_6910, &args![this]).u32();
         return e.call(CLASS_GET_OBJECT_SIZE, &args![class]).i32();
     }
-    let subtype = fn_00d86b30(e, this);
+    let subtype = e.call(0x00d8_6b30, &args![this]).u32();
     type_property(e, subtype, 8)
 }
 
@@ -190,7 +190,7 @@ pub fn hk_class_member_get_array_member_size(e: &mut Engine, this: Ptr) -> i32 {
 /// ([`hk_class_member_get_size_in_bytes`]): a signed byte for 1, a signed 16-bit word for 2,
 /// a 32-bit word for 4, and 0 for any other size.
 pub fn hk_class_member_get_enum_value(e: &mut Engine, this: Ptr, value: Ptr) -> i32 {
-    match hk_class_member_get_size_in_bytes(e, this) {
+    match e.call(0x00d8_6980, &args![this]).i32() {
         1 => i32::from(e.mem.i8(value.addr())),
         2 => i32::from(e.mem.i16(value.addr())),
         4 => e.mem.i32(value.addr()),

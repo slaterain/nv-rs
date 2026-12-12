@@ -517,7 +517,15 @@ fn fix_direction(e: &mut Engine, frame: u32, setup: u32, pose: u32) {
     let to_target = sub4(load_vec(e, frame + 0x120), load_vec(e, first));
     let scale = normalising_scale(sum3(mul4(to_target, to_target)), zero, half, three);
     store_vec(e, frame + 0x90, mul4(splat(scale), to_target));
-    fn_00cdb910(e, Ptr::new(frame + 0xb0), gain, frame + 0xa0, frame + 0x90);
+    e.call(
+        0x00cd_b910,
+        &args![
+            Ptr::<()>::new(frame + 0xb0),
+            gain,
+            frame + 0xa0,
+            frame + 0x90
+        ],
+    );
     let first_model = e
         .call(ACCESS_BONE_MODEL_SPACE, &args![pose, first_bone, 1u32])
         .u32();

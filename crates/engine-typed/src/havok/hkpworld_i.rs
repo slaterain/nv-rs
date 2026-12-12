@@ -37,7 +37,6 @@ const ENQUEUE_OPERATION: u32 = 0x00c9_1160;
 const ADD_REFERENCE: u32 = 0x00c9_0510;
 const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
 const REMOVE_ENTITY_SI: u32 = 0x00cb_5c10;
-const FIRE_WORLD_ENTITY_REMOVED: u32 = 0x00d0_05a0;
 const FIRE_ENTITY_REMOVED: u32 = 0x00cf_fab0;
 const REMOVE_ENTITY_BP: u32 = 0x00cb_4740;
 const ENTITY_RELEASE_BOUNDING_DATA: u32 = 0x00d0_1a80;
@@ -45,8 +44,6 @@ const ACTION_LIST_GROW: u32 = 0x00d0_6cb0;
 const ISLAND_ADD_ACTION: u32 = 0x00d0_7470;
 const ISLAND_REMOVE_ACTION: u32 = 0x00d0_7130;
 const MERGE_ISLANDS: u32 = 0x00cb_5570;
-const FIRE_ACTION_ADDED: u32 = 0x00d0_03c0;
-const FIRE_ACTION_REMOVED: u32 = 0x00d0_0460;
 
 /// The plain ray cast's stacked caster object and its cast.
 const SIMPLE_RAY_CASTER_VTABLE: u32 = 0x010c_647c;
@@ -159,7 +156,11 @@ pub fn remove_entity(e: &mut Engine, this: Ptr, result: Ptr, entity: Ptr) -> Ptr
     e.mem
         .set_i32(world.wrapping_add(WORLD_CRITICAL_OPERATIONS_LOCK_COUNT), 1);
     e.call(REMOVE_ENTITY_SI, &args![this, entity]);
-    e.call(FIRE_WORLD_ENTITY_REMOVED, &args![this, entity]);
+    typed_call!(
+        FAMILY,
+        0x00d0_05a0,
+        super::callbacks::fire_entity_removed(e, this, entity.addr())
+    );
     e.call(FIRE_ENTITY_REMOVED, &args![entity]);
     e.mem
         .set_u8(world.wrapping_add(WORLD_CRITICAL_OPERATIONS_ALLOWED), 0);
@@ -296,7 +297,11 @@ pub fn add_action(e: &mut Engine, this: Ptr, action: u32) -> u32 {
             e.call(ISLAND_ADD_ACTION, &args![island, action]);
         }
         end_critical_section(e, this);
-        e.call(FIRE_ACTION_ADDED, &args![this, action]);
+        typed_call!(
+            FAMILY,
+            0x00d0_03c0,
+            super::callbacks::fire_action_added(e, this, action)
+        );
         array_release(e, entities, 4, 0x10);
     });
     action
@@ -314,7 +319,11 @@ pub fn add_action(e: &mut Engine, this: Ptr, action: u32) -> u32 {
 pub fn remove_action_immediately(e: &mut Engine, this: Ptr, action: u32) {
     e.call(ADD_REFERENCE, &args![action]);
     begin_critical_section(e, this);
-    e.call(FIRE_ACTION_REMOVED, &args![this, action]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0460,
+        super::callbacks::fire_action_removed(e, this, action)
+    );
     e.with_stack(0x20, |e, frame| {
         let entities = frame.addr();
         e.mem.set_u32(entities, entities.wrapping_add(0x10));

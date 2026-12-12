@@ -71,7 +71,10 @@ pub fn fn_00cde880(
 /// with nothing removed (`00cde880(allocator, index, 0, source, count)`). Stack words:
 /// `(allocator, index, source, count)`.
 pub fn fn_00cde920(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    fn_00cde880(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00cd_e880,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 /// This unit's translated functions, by exe address.

@@ -204,9 +204,9 @@ pub fn hkp_shape_display_builder_build_display_geometries(
         e.mem.set_u32(m, 1.0f32.to_bits());
         e.mem.set_u32(m + 0x14, 1.0f32.to_bits());
         e.mem.set_u32(m + 0x28, 1.0f32.to_bits());
-        fn_00ddfbb0(e, this);
+        e.call(0x00dd_fbb0, &args![this]);
         e.mem.set_u32(array.addr() + 4, 0);
-        hkp_shape_display_builder_build_shape_display(e, this, shape, matrix, array);
+        e.call(0x00dd_fd10, &args![this, shape, matrix, array]);
     });
 }
 
@@ -293,8 +293,12 @@ fn build_cylinder(e: &mut Engine, b: Build) {
 /// a length above 0, the three offset vertices, two faces on top and four on the sides.
 fn build_triangle(e: &mut Engine, b: Build) {
     let s = b.frame;
-    let current =
-        hkp_shape_display_builder_get_current_raw_geometry(e, Ptr::new(b.this), Ptr::new(b.array));
+    let current = e
+        .call(
+            0x00dd_fc30,
+            &args![Ptr::<()>::new(b.this), Ptr::<()>::new(b.array)],
+        )
+        .u32();
     let raw = e.mem.u32(current + 8);
     let base = e.mem.u32(raw + 4);
     e.mem.set_u32(s + 0x2c, base);
@@ -530,8 +534,12 @@ fn build_transformed_child(e: &mut Engine, b: Build, offset: u32, child_offset: 
 /// the byte slot `0x38` answers.
 fn build_height_field(e: &mut Engine, b: Build) {
     let s = b.frame;
-    let current =
-        hkp_shape_display_builder_get_current_raw_geometry(e, Ptr::new(b.this), Ptr::new(b.array));
+    let current = e
+        .call(
+            0x00dd_fc30,
+            &args![Ptr::<()>::new(b.this), Ptr::<()>::new(b.array)],
+        )
+        .u32();
     let raw = e.mem.u32(current + 8);
     e.mem.set_u32(s + 0x10, raw);
     let scale = load_bits(e, b.shape + 0x20);
@@ -702,8 +710,12 @@ fn build_positioned_spheres(e: &mut Engine, b: Build) {
 /// of points; each adds the transformed first point, the first point moved by `(0.01, 0, 0)`
 /// (not transformed) and the transformed second point to the raw geometry, and one face.
 fn build_segments(e: &mut Engine, b: Build) {
-    let current =
-        hkp_shape_display_builder_get_current_raw_geometry(e, Ptr::new(b.this), Ptr::new(b.array));
+    let current = e
+        .call(
+            0x00dd_fc30,
+            &args![Ptr::<()>::new(b.this), Ptr::<()>::new(b.array)],
+        )
+        .u32();
     let raw = e.mem.u32(current + 8);
     if e.mem.i32(b.shape + 0x14) <= 0 {
         return;

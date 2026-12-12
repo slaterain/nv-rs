@@ -455,7 +455,10 @@ fn scheme_step(code: u32) -> Option<SchemeStep> {
 pub fn build_jacobian(e: &mut Engine, this: Ptr, info: Ptr, extra: u32) {
     let table = e.mem.u32(info.addr() + 0x64);
     e.call(PREPARE_ROWS, &args![info, extra, table, 8u32]);
-    hatch_scheme(e, this, Ptr::new(this.addr() + 0x18), info, extra);
+    e.call(
+        0x00d5_0640,
+        &args![this, Ptr::<()>::new(this.addr() + 0x18), info, extra],
+    );
 }
 
 // Translated from 00d50c00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -493,7 +496,7 @@ pub fn fn_00d50c50(e: &mut Engine, this: Ptr) {
         e.call(RELEASE_OBJECT, &args![object]);
         index += 1;
     }
-    fn_00d51620(e, Ptr::new(t + 0x18));
+    e.call(0x00d5_1620, &args![Ptr::<()>::new(t + 0x18)]);
     e.mem.set_u32(t, BASE_VTABLE);
 }
 
@@ -759,7 +762,7 @@ pub fn fn_00d51170(
         let block = frame.addr();
         copy_float(e, HALF, block + 0x1c);
         copy_words(e, slot(data_address, index, 5), block, 4);
-        let angle = fn_00d50450(e, data, index);
+        let angle = e.call(0x00d5_0450, &args![data, index]).f64();
         e.mem.set_f32(block + 0x18, angle as f32);
         let first = e.mem.u32(floats.addr());
         copy_float(e, first, block + 0x10);

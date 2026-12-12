@@ -234,7 +234,7 @@ pub fn hkp_sphere_box_agent_get_penetrations(
     c: u32,
     d: u32,
 ) {
-    hkp_sphere_box_agent_static_get_penetrations(e, a, b, c, d);
+    e.call(0x00d3_c440, &args![a, b, c, d]);
 }
 
 // Translated from 00d3c5b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -389,7 +389,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_box_agent_get_penetrations(
         e.mem.set_u32(wrapper.addr(), PENETRATION_COLLECTOR_VTABLE);
         e.mem.set_u8(wrapper.addr() + 4, 0);
         e.mem.set_u32(wrapper.addr() + 8, collector);
-        hkp_sphere_box_agent_get_penetrations(e, this, b, a, c, wrapper.addr());
+        e.call(0x00d3_c590, &args![this, b, a, c, wrapper.addr()]);
     });
 }
 
@@ -402,7 +402,7 @@ pub fn fn_00d3cfc0(e: &mut Engine, a: u32, b: u32, c: u32, collector: u32) {
         e.mem.set_u32(wrapper.addr(), PENETRATION_COLLECTOR_VTABLE);
         e.mem.set_u8(wrapper.addr() + 4, 0);
         e.mem.set_u32(wrapper.addr() + 8, collector);
-        hkp_sphere_box_agent_static_get_penetrations(e, b, a, c, wrapper.addr());
+        e.call(0x00d3_c440, &args![b, a, c, wrapper.addr()]);
     });
 }
 
@@ -426,7 +426,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_box_agent_get_closest_points(
         e.mem.set_f32(wrapper.addr() + 4, value);
         e.mem
             .set_u32(wrapper.addr(), CLOSEST_POINTS_COLLECTOR_VTABLE);
-        hkp_sphere_box_agent_get_closest_points(e, this, b, a, c, wrapper.addr());
+        e.call(0x00d3_c910, &args![this, b, a, c, wrapper.addr()]);
     });
 }
 
@@ -440,7 +440,7 @@ pub fn fn_00d3d040(e: &mut Engine, a: u32, b: u32, c: u32, collector: u32) {
         e.mem.set_u32(wrapper.addr() + 8, collector);
         e.mem
             .set_u32(wrapper.addr(), CLOSEST_POINTS_COLLECTOR_VTABLE);
-        fn_00d3cc00(e, b, a, c, wrapper.addr());
+        e.call(0x00d3_cc00, &args![b, a, c, wrapper.addr()]);
     });
 }
 
@@ -466,7 +466,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_box_agent_process_collision(
 ) {
     let saved = x87_quiet(e.mem.f32(out + 0x3030));
     let start = e.mem.u32(out);
-    hkp_sphere_box_agent_process_collision(e, this, b, a, c, out);
+    e.call(0x00d3_c5b0, &args![this, b, a, c, out]);
     let negate = load_bits(e, NEGATE_XYZ_MASK);
     let mut contact = start;
     while contact < e.mem.u32(out) {

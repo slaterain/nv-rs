@@ -269,7 +269,8 @@ pub fn hkp_limited_hinge_constraint_data_construct(e: &mut Engine, this: Ptr) ->
     e.mem.set_u16(me + 6, 1);
     e.mem.set_u32(me + 8, 0);
     e.mem.set_u32(me, VTABLE);
-    hkp_limited_hinge_constraint_data_atoms_construct(e, Ptr::new(me + 0x10));
+    e.call(0x00cb_9170, &args![Ptr::<()>::new(me + 0x10)])
+        .ptr::<()>();
     for row in [0x20, 0x60] {
         for offset in [0, 0x10, 0x20, 0x30] {
             store_vec(e, me + row + offset, [0.0; 4]);

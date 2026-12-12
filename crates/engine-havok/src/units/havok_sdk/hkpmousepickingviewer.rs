@@ -95,7 +95,10 @@ pub fn hkp_mouse_picking_viewer_register_viewer(e: &mut Engine) {
 /// releases the object of the viewer (`this - 0x20`, `releaseObject`).
 pub fn fn_00d66cb0(e: &mut Engine, this: Ptr, world: u32) {
     if world == e.mem.u32(this.addr() + 8) {
-        hkp_mouse_picking_viewer_release_object(e, Ptr::new(this.addr().wrapping_sub(0x20)));
+        e.call(
+            0x00d6_6c10,
+            &args![Ptr::<()>::new(this.addr().wrapping_sub(0x20))],
+        );
     }
 }
 
@@ -108,7 +111,7 @@ pub fn fn_00d66cd0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(viewer, VIEWER_VTABLE);
     e.mem.set_u32(viewer + 8, SECOND_VTABLE);
     e.mem.set_u32(viewer + 0x20, THIRD_VTABLE);
-    hkp_mouse_picking_viewer_release_object(e, this);
+    e.call(0x00d6_6c10, &args![this]);
     e.call(BASE_DESTRUCT, &args![this]);
 }
 
@@ -207,14 +210,17 @@ pub fn hkp_mouse_picking_viewer_consume_command(e: &mut Engine, this: Ptr, comma
                 if e.mem.u8(ok) != 0 {
                     let first = e.mem.u32(f + 0x10);
                     let second = e.mem.u32(f + 0x14);
-                    hkp_mouse_picking_viewer_pick_object(
-                        e,
-                        Ptr::new(viewer),
-                        Ptr::new(f + 0xf),
-                        first,
-                        second,
-                        Ptr::new(f + 0x20),
-                    );
+                    e.call(
+                        0x00d6_6d00,
+                        &args![
+                            viewer,
+                            Ptr::<()>::new(f + 0xf),
+                            first,
+                            second,
+                            Ptr::<()>::new(f + 0x20),
+                        ],
+                    )
+                    .ptr::<()>();
                 }
             });
         }
@@ -230,7 +236,9 @@ pub fn hkp_mouse_picking_viewer_consume_command(e: &mut Engine, this: Ptr, comma
                 }
             });
         }
-        0xb2 => hkp_mouse_picking_viewer_release_object(e, Ptr::new(viewer)),
+        0xb2 => {
+            e.call(0x00d6_6c10, &args![viewer]);
+        }
         _ => {}
     }
 }

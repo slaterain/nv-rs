@@ -7,9 +7,10 @@
 //! `FLD`/`FSTP` quiets them; the square root goes through the C runtime's helper.
 
 use super::world::router_alloc;
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The reference-counted base's add / remove (`00c90510`, `00c905b0`).
 const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -24,7 +25,6 @@ const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
 const ENQUEUE_OPERATION: u32 = 0x00c9_1160;
 /// The phantom remove's steps (`00d00820`, `00d07b50`, `00cb5d00`).
-const FIRE_PHANTOM_REMOVED: u32 = 0x00d0_0820;
 const PHANTOM_BEFORE_REMOVE: u32 = 0x00d0_7b50;
 const REMOVE_PHANTOM_BP: u32 = 0x00cb_5d00;
 /// The step's beginning (`00d022b0`) and the heap watch (`00d01d20`).
@@ -65,24 +65,24 @@ const BROAD_PHASE_BORDER: u32 = 0x1bc;
 const COLLISION_CALLBACK_UTIL: u32 = 0x1c0;
 
 /// `MOVAPS` copy of a 16-byte vector.
-fn copy_vector(e: &mut Engine, from: u32, to: u32) {
+pub(super) fn copy_vector(e: &mut Engine, from: u32, to: u32) {
     let mut bytes = [0; 16];
     e.mem.read(from, &mut bytes);
     e.mem.write(to, &bytes);
 }
 
 /// `FLD float` / `FSTP float` copy of a `float`.
-fn copy_float(e: &mut Engine, from: u32, to: u32) {
+pub(super) fn copy_float(e: &mut Engine, from: u32, to: u32) {
     let value = x87_quiet(e.mem.f32(from));
     e.mem.set_f32(to, value);
 }
 
-fn copy_word(e: &mut Engine, from: u32, to: u32) {
+pub(super) fn copy_word(e: &mut Engine, from: u32, to: u32) {
     let value = e.mem.u32(from);
     e.mem.set_u32(to, value);
 }
 
-fn copy_byte(e: &mut Engine, from: u32, to: u32) {
+pub(super) fn copy_byte(e: &mut Engine, from: u32, to: u32) {
     let value = e.mem.u8(from);
     e.mem.set_u8(to, value);
 }
@@ -171,7 +171,7 @@ fn end_critical_section(e: &mut Engine, this: Ptr) {
 
 /// Takes `phantom` out of `m_phantoms`: its slot (-1 when absent, as the exe indexes) gets the
 /// last entry, then the size is one less. Clears the phantom's world pointer first.
-fn remove_phantom_from_list(e: &mut Engine, world: u32, phantom: u32) {
+pub(super) fn remove_phantom_from_list(e: &mut Engine, world: u32, phantom: u32) {
     e.mem.set_u32(phantom.wrapping_add(8), 0);
     let size = e.mem.i32(world.wrapping_add(PHANTOMS_SIZE));
     let data = e.mem.u32(world.wrapping_add(PHANTOMS));
@@ -312,7 +312,11 @@ pub fn remove_phantom(e: &mut Engine, this: Ptr, phantom: u32) {
         return;
     }
     begin_critical_section(e, world);
-    e.call(FIRE_PHANTOM_REMOVED, &args![this, phantom]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0820,
+        super::callbacks::fire_phantom_removed(e, this, phantom)
+    );
     e.call(PHANTOM_BEFORE_REMOVE, &args![phantom]);
     e.call(REMOVE_PHANTOM_BP, &args![this, phantom]);
     remove_phantom_from_list(e, world, phantom);

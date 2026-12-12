@@ -599,8 +599,12 @@ pub fn hkp_aabb_phantom_clone(e: &mut Engine, this: Ptr) -> Ptr {
     let block = e.vcall(allocator, 4, &args![0xe0u32]).u32();
     e.mem.set_u16(block + 4, 0xe0);
     let user_data = e.mem.u32(this.addr() + 0x2c);
-    let copy =
-        hkp_aabb_phantom_construct(e, Ptr::new(block), Ptr::new(this.addr() + 0xb0), user_data);
+    let copy = e
+        .call(
+            0x00cf_2cb0,
+            &args![block, Ptr::<()>::new(this.addr() + 0xb0), user_data],
+        )
+        .ptr::<()>();
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let allocator = e.mem.u32(router + 0x10);
     clone_word_array(e, allocator, copy.addr() + 0x8c, this.addr() + 0x8c);

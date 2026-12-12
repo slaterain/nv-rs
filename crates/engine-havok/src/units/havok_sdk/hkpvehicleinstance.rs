@@ -495,13 +495,7 @@ pub fn hkp_vehicle_instance_per_wheel_behavior(
         let info = e.mem.u32(t + 0x48).wrapping_add(wheel.wrapping_mul(0xe0));
         let forces = e.mem.u32(forces_ref);
         let force = x87_quiet(e.mem.f32(forces + 4 * wheel));
-        hkp_vehicle_instance_apply_suspension_forces_at_wheel(
-            e,
-            this,
-            x87_quiet(step),
-            wheel,
-            force,
-        );
+        e.call(0x00e3_71d0, &args![this, x87_quiet(step), wheel, force,]);
         let ground = e.mem.u32(info + 0x24);
         if ground != 0 {
             let slot = ground_by_axle.wrapping_add(axle.wrapping_mul(4));
@@ -521,14 +515,16 @@ pub fn hkp_vehicle_instance_per_wheel_behavior(
         let forces = e.mem.u32(forces_ref);
         let input = x87_quiet(e.mem.f32(inputs + 4 * wheel));
         let force = x87_quiet(e.mem.f32(forces + 4 * wheel));
-        hkp_vehicle_instance_get_axle_params_from_wheel(
-            e,
-            this,
-            wheel,
-            input,
-            force,
-            x87_quiet(speed),
-            axle_output.wrapping_add(axle.wrapping_mul(0x60)),
+        e.call(
+            0x00e3_7350,
+            &args![
+                this,
+                wheel,
+                input,
+                force,
+                x87_quiet(speed),
+                axle_output.wrapping_add(axle.wrapping_mul(0x60)),
+            ],
         );
         wheel += 1;
         let count = i32::from(e.mem.i8(e.mem.u32(t + 0x1c) + 0x20));
@@ -1178,27 +1174,23 @@ pub fn hkp_vehicle_instance_simulate_vehicle(
         let grounds = f + 0x18;
         e.mem.set_u32(grounds, 0);
         e.mem.set_u32(grounds + 4, 0);
-        hkp_vehicle_instance_per_wheel_behavior(
-            e, this, dt, forces_ref, inputs_ref, grounds, records,
+        e.call(
+            0x00e3_75a0,
+            &args![this, dt, forces_ref, inputs_ref, grounds, records,],
         );
         let data = e.mem.u32(t + 0x1c);
         let bits = x87_quiet_bits(e.mem.u32(data + 0x70));
         e.mem.set_u32(f + 0xe0, bits);
-        hkp_vehicle_instance_get_axle_params(
-            e,
-            this,
-            step_info,
-            grounds,
-            f + 0x1f0,
-            f + 0x2f0,
-            records,
+        e.call(
+            0x00e3_7d60,
+            &args![this, step_info, grounds, f + 0x1f0, f + 0x2f0, records,],
         );
-        hkp_vehicle_instance_prepare_friction_solver_params(e, this, step_info, records);
-        fn_00e376e0(e, this, dt, f + 0xf0);
-        fn_00e38080(e, this, step_info, records);
-        fn_00e380c0(e, this, f + 0xf0);
-        fn_00e38140(e, this, dt, records, grounds);
-        hkp_vehicle_instance_apply_results_to_wheel_info(e, this, dt, grounds, records);
+        e.call(0x00e3_7740, &args![this, step_info, records]);
+        e.call(0x00e3_76e0, &args![this, dt, f + 0xf0]);
+        e.call(0x00e3_8080, &args![this, step_info, records]);
+        e.call(0x00e3_80c0, &args![this, f + 0xf0]);
+        e.call(0x00e3_8140, &args![this, dt, records, grounds]);
+        e.call(0x00e3_8310, &args![this, dt, grounds, records]);
     });
     profile_record(e, PROFILE_END);
 }
@@ -1257,7 +1249,7 @@ pub fn hkp_vehicle_instance_init(e: &mut Engine, this: Ptr) {
     let mut index = 0u32;
     while (index as i32) < e.mem.i32(t + 0x4c) {
         let record = e.mem.u32(t + 0x48).wrapping_add(index.wrapping_mul(0xe0));
-        fn_00e370b0(e, Ptr::new(record));
+        e.call(0x00e3_70b0, &args![record]);
         index += 1;
     }
     let data = e.mem.u32(t + 0x1c);
@@ -1499,14 +1491,14 @@ pub fn hkp_vehicle_instance_update_components(
         e.mem.set_u32(router, reserved);
         let dt = x87_quiet(e.mem.f32(step_info + 8));
         e.mem.set_u32(saved_block, top);
-        hkp_vehicle_instance_update_wheels(e, this, dt.to_bits(), wheel_source);
-        fn_00e36f60(e, this, dt, block_a);
-        fn_00e38d50(e, this, dt, block_a);
-        fn_00e36fa0(e, this, dt, block_b);
-        fn_00e37020(e, this, dt, block_a, block_b);
-        fn_00e38a30(e, this, dt, block_a, result);
-        fn_00e371a0(e, this, dt, wheel_source, inputs_ref);
-        fn_00e37080(e, this, dt, vectors);
+        e.call(0x00e3_7aa0, &args![this, dt.to_bits(), wheel_source]);
+        e.call(0x00e3_6f60, &args![this, dt, block_a]);
+        e.call(0x00e3_8d50, &args![this, dt, block_a]);
+        e.call(0x00e3_6fa0, &args![this, dt, block_b]);
+        e.call(0x00e3_7020, &args![this, dt, block_a, block_b]);
+        e.call(0x00e3_8a30, &args![this, dt, block_a, result]);
+        e.call(0x00e3_71a0, &args![this, dt, wheel_source, inputs_ref]);
+        e.call(0x00e3_7080, &args![this, dt, vectors]);
         let data = e.mem.u32(t + 0x1c);
         if e.mem.i8(data + 0x20) > 0 {
             let outputs = e.mem.u32(outputs_ref);
@@ -1532,7 +1524,7 @@ pub fn hkp_vehicle_instance_update_components(
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         e.mem.set_u32(router, block);
         profile_record(e, PROFILE_END);
-        fn_00e39400(e, Ptr::new(result));
+        e.call(0x00e3_9400, &args![result]);
     });
 }
 
@@ -1567,16 +1559,14 @@ pub fn hkp_vehicle_instance_step_vehicle_using_wheel_collide_output(
         e.mem.set_u32(outputs + 4, wheels as u32);
         e.mem.set_u32(outputs + 8, 0x8000_0010);
         e.mem.set_u32(outputs, f + 0x10);
-        hkp_vehicle_instance_update_components(
-            e,
-            this,
-            step_info,
-            collision_output,
-            vectors,
-            inputs,
-            outputs,
+        e.call(
+            0x00e3_8e60,
+            &args![this, step_info, collision_output, vectors, inputs, outputs,],
         );
-        hkp_vehicle_instance_simulate_vehicle(e, this, step_info, vectors, inputs, outputs);
+        e.call(
+            0x00e3_85e0,
+            &args![this, step_info, vectors, inputs, outputs],
+        );
         profile_record(e, PROFILE_END);
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0x10);
@@ -1617,7 +1607,7 @@ pub fn hkp_vehicle_instance_step_vehicle_using_wheel_collide_output(
 /// (`wheels | 0x80000000`) is not negative, which it always is (kept as in the exe).
 pub fn hkp_vehicle_instance_step_vehicle(e: &mut Engine, this: Ptr, step_info: u32) {
     let t = this.addr();
-    hkp_vehicle_instance_update_before_collision_detection(e, this);
+    e.call(0x00e3_7940, &args![this]);
     let data = e.mem.u32(t + 0x1c);
     let wheels = i32::from(e.mem.i8(data + 0x20)) as u32;
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
@@ -1628,7 +1618,7 @@ pub fn hkp_vehicle_instance_step_vehicle(e: &mut Engine, this: Ptr, step_info: u
     let wheel_collide = e.mem.u32(t + 0x3c);
     let flags = wheels | 0x8000_0000;
     e.vcall(wheel_collide, 0x10, &args![dt, t, top]);
-    hkp_vehicle_instance_step_vehicle_using_wheel_collide_output(e, this, step_info, top);
+    e.call(0x00e3_9030, &args![this, step_info, top]);
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     e.mem.set_u32(router, top);
     let router = e.call(MEMORY_ROUTER, &args![]).u32();

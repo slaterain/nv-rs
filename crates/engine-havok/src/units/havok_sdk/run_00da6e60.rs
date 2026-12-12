@@ -93,7 +93,7 @@ pub fn fn_00da7020(e: &mut Engine, dispatcher: u32) {
         for offset in [0x18, 0x1c, 0x20, 0x24, 0x28] {
             e.mem.set_u32(table + offset, 0);
         }
-        fn_00da6fd0(e, table);
+        e.call(0x00da_6fd0, &args![table]);
         e.call(REGISTER_AGENT, &args![dispatcher, table, u32::MAX, 9u32]);
     });
 }

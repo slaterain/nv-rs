@@ -60,20 +60,17 @@ const ADD_REFERENCE: u32 = 0x00c9_0510;
 const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
 const ADD_ENTITY_SI: u32 = 0x00cb_4640;
 const ADD_ENTITY_BP: u32 = 0x00cb_59f0;
-const FIRE_WORLD_ENTITY_ADDED: u32 = 0x00d0_0500;
 const FIRE_ENTITY_ADDED: u32 = 0x00cf_fa00;
 const ENQUEUE_OPERATION: u32 = 0x00c9_1160;
 const UPDATE_MOTION_FILTER: u32 = 0x00c9_0ed0;
 const FLUSH_PENDING: u32 = 0x00c9_1120;
 const FLUSH_BODY_PENDING: u32 = 0x00c9_1140;
 const PHANTOM_SET_AABB: u32 = 0x00d0_7950;
-const FIRE_PHANTOM_ADDED: u32 = 0x00d0_0780;
 const PHANTOM_AFTER_ADD: u32 = 0x00d0_7b90;
 const ADD_PAIRS: u32 = 0x00cf_7080;
 const REMOVE_PHANTOM: u32 = 0x00c9_2c70;
 const REMOVE_ENTITY: u32 = 0x00c9_1620;
 const REMOVE_ISLAND_FROM_DIRTY_LIST: u32 = 0x00cb_3fd0;
-const FIRE_WORLD_REMOVE_ALL: u32 = 0x00d0_0f30;
 const AABB_TREE_QUERY: u32 = 0x00d1_d4a0;
 const KD_TREE_QUERY: u32 = 0x00d1_b850;
 const DELETING_DESTRUCTOR: u32 = 0x00c9_82e0;
@@ -256,7 +253,11 @@ pub fn add_entity(e: &mut Engine, this: Ptr, entity: Ptr, second: u32) -> Ptr {
     );
     e.mem.set_u8(world.wrapping_add(WORLD_CRITICAL_ALLOWED), 1);
     e.call(ADD_ENTITY_BP, &args![world, at]);
-    e.call(FIRE_WORLD_ENTITY_ADDED, &args![world, at]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0500,
+        super::callbacks::fire_entity_added(e, this, at)
+    );
     e.call(FIRE_ENTITY_ADDED, &args![at]);
     let lock = e
         .mem
@@ -324,7 +325,11 @@ pub fn add_phantom_batch(e: &mut Engine, this: Ptr, phantoms: u32, count: i32) {
             e.call(PHANTOM_SET_AABB, &args![phantom, slot]);
             e.call(ADD_REFERENCE, &args![phantom]);
             array_push_word(e, world.wrapping_add(WORLD_PHANTOMS), phantom);
-            e.call(FIRE_PHANTOM_ADDED, &args![world, phantom]);
+            typed_call!(
+                FAMILY,
+                0x00d0_0780,
+                super::callbacks::fire_phantom_added(e, this, phantom)
+            );
             e.call(PHANTOM_AFTER_ADD, &args![phantom]);
             index += 1;
         }
@@ -415,7 +420,11 @@ pub fn remove_all(e: &mut Engine, this: Ptr) {
         let count = e.mem.i32(t.wrapping_add(WORLD_ACTIVE_SIZE)).wrapping_sub(1);
         e.mem.set_i32(t.wrapping_add(WORLD_ACTIVE_SIZE), count);
     }
-    e.call(FIRE_WORLD_REMOVE_ALL, &args![t]);
+    typed_call!(
+        FAMILY,
+        0x00d0_0f30,
+        super::callbacks::fire_world_remove_all(e, this)
+    );
 }
 
 /// The shape query tolerance: `query+8`'s float less half the collision input's float at +8,

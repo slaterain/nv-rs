@@ -154,21 +154,21 @@
 00aa4150	0	HeapReplacer
 00aa4200	0	HeapReplacer
 00aa42e0	0	HeapReplacer
-00aa44c0	2	HeapReplacer
+00aa44c0	0	HeapReplacer
 00aa4e40	1	nv-rs high-frame-rate slow motion
 00aa4ee0	1	nv-rs uncap
 00aa53f0	0	HeapReplacer
 00aa5410	0	HeapReplacer
 00aa5460	0	HeapReplacer
-00aa54a0	1	HeapReplacer
+00aa54a0	0	HeapReplacer
 00aa5610	0	HeapReplacer
 00aa58d0	0	HeapReplacer
-00aa5c80	1	HeapReplacer
+00aa5c80	0	HeapReplacer
 00aa6840	0	HeapReplacer
 00aa6f90	0	HeapReplacer
 00aa7030	0	HeapReplacer
 00aa7290	0	HeapReplacer
-00aa7300	1	HeapReplacer
+00aa7300	0	HeapReplacer
 00aa7eb0	0	ModLimitFix,CellOffsetGenerator,nv-rs direct file access
 00aa81d0	1	nv-rs direct file access
 00aa85c0	0	CellOffsetGenerator,ModLimitFix,nv-rs direct file access
@@ -176,7 +176,7 @@
 00aa8660	0	CellOffsetGenerator,ModLimitFix,nv-rs direct file access
 00ad89e0	0	ITR
 00ad8b60	0	ITR
-00ae5a50	2	ITR
+00ae5a50	0	ITR
 00aea4d0	1	nv-rs audio thread stopped at quit
 00afa550	0	JG,nv-rs direct file access
 00afa750	0	JG,nv-rs direct file access
@@ -203,13 +203,13 @@
 00c44280	0	nv-rs full screen taken as the borderless window
 00c65a80	1	nv-rs smooth physics drawing
 00c73170	1	nv-rs high-frame-rate landing
-00c903a0	1	nv-rs Havok reference counts without the global lock
+00c903a0	0	nv-rs Havok reference counts without the global lock
 00c903b0	0	nv-rs Havok reference counts without the global lock
 00c90510	0	nv-rs Havok reference counts without the global lock
 00c905b0	0	nv-rs Havok reference counts without the global lock
 00c90670	0	nv-rs Havok reference counts without the global lock
 00c90740	0	nv-rs Havok reference counts without the global lock
-00cad480	5	ITR
+00cad480	0	ITR
 00caf4d0	0	ITR
 00d1f5a0	0	ITR
 00d1f690	0	ITR

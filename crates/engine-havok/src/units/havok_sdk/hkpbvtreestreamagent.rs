@@ -310,7 +310,11 @@ pub fn fn_00d2def0(
 pub fn fn_00d2e5a0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     if contact_mgr == 0 {
         let agent = allocate_agent(e, 0x40);
-        fn_00d2def0(e, Ptr::new(agent), body_b.addr(), body_a.addr(), input, 0);
+        e.call(
+            0x00d2_def0,
+            &args![agent, body_b.addr(), body_a.addr(), input, 0],
+        )
+        .ptr::<()>();
         e.mem.set_u32(agent, SYMMETRIC_VTABLE);
         return agent;
     }
@@ -327,14 +331,11 @@ pub fn fn_00d2e5a0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact
         }
         0 | 2 => {
             let agent = allocate_agent(e, 0x40);
-            fn_00d2def0(
-                e,
-                Ptr::new(agent),
-                body_a.addr(),
-                body_b.addr(),
-                input,
-                contact_mgr,
+            e.call(
+                0x00d2_def0,
+                &args![agent, body_a.addr(), body_b.addr(), input, contact_mgr,],
             )
+            .ptr::<()>()
             .addr()
         }
         _ => 0,
@@ -516,13 +517,9 @@ pub fn fn_00d2ebb0(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_bv_tree_stream_agent_get_penetrations(
-            e,
-            _unused_this,
-            body_b,
-            body_a,
-            input,
-            Ptr::new(flip),
+        e.call(
+            0x00d2_dd30,
+            &args![_unused_this, body_b, body_a, input, flip,],
         );
     });
 }
@@ -541,13 +538,9 @@ pub fn fn_00d2ebf0(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_bv_tree_stream_agent_get_closest_points(
-            e,
-            _unused_this,
-            body_b,
-            body_a,
-            input,
-            Ptr::new(flip),
+        e.call(
+            0x00d2_dd50,
+            &args![_unused_this, body_b, body_a, input, flip,],
         );
     });
 }
@@ -564,7 +557,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_tree_stream_agent_update_shape_collect
     third: u32,
     fourth: u32,
 ) {
-    hkp_bv_tree_stream_agent_update_shape_collection_filter(e, this, body_b, body_a, third, fourth);
+    e.call(0x00d2_de20, &args![this, body_b, body_a, third, fourth]);
 }
 
 // Translated from 00d2ec50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -687,14 +680,9 @@ pub fn fn_00d2ef30(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_bv_tree_stream_agent_linear_cast(
-                e,
-                this,
-                body_b,
-                body_a,
-                Ptr::new(copy),
-                first,
-                second,
+            e.call(
+                0x00d2_dd70,
+                &args![this, body_b, body_a, copy, first, second,],
             );
         },
     );
@@ -958,14 +946,11 @@ pub fn hkp_bv_tree_stream_agent_process_collision(
 /// four words in this order. Answers the agent.
 pub fn fn_00d2df50(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent(e, 0x40);
-    fn_00d2def0(
-        e,
-        Ptr::new(agent),
-        body_a.addr(),
-        body_b.addr(),
-        input,
-        contact_mgr,
+    e.call(
+        0x00d2_def0,
+        &args![agent, body_a.addr(), body_b.addr(), input, contact_mgr,],
     )
+    .ptr::<()>()
     .addr()
 }
 
@@ -978,14 +963,11 @@ pub fn fn_00d2df50(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact
 /// `010ce874`. Answers the agent.
 pub fn fn_00d2e680(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent(e, 0x40);
-    fn_00d2def0(
-        e,
-        Ptr::new(agent),
-        body_b.addr(),
-        body_a.addr(),
-        input,
-        contact_mgr,
-    );
+    e.call(
+        0x00d2_def0,
+        &args![agent, body_b.addr(), body_a.addr(), input, contact_mgr,],
+    )
+    .ptr::<()>();
     e.mem.set_u32(agent, SYMMETRIC_VTABLE);
     agent
 }
@@ -1003,7 +985,11 @@ pub fn fn_00d2e680(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact
 pub fn fn_00d2e7f0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact_mgr: u32) -> u32 {
     if contact_mgr == 0 {
         let agent = allocate_agent(e, 0x40);
-        fn_00d2def0(e, Ptr::new(agent), body_b.addr(), body_a.addr(), input, 0);
+        e.call(
+            0x00d2_def0,
+            &args![agent, body_b.addr(), body_a.addr(), input, 0],
+        )
+        .ptr::<()>();
         e.mem.set_u32(agent, SYMMETRIC_VTABLE);
         return agent;
     }
@@ -1021,14 +1007,11 @@ pub fn fn_00d2e7f0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, contact
         }
         0 | 2 => {
             let agent = allocate_agent(e, 0x40);
-            fn_00d2def0(
-                e,
-                Ptr::new(agent),
-                body_b.addr(),
-                body_a.addr(),
-                input,
-                contact_mgr,
-            );
+            e.call(
+                0x00d2_def0,
+                &args![agent, body_b.addr(), body_a.addr(), input, contact_mgr,],
+            )
+            .ptr::<()>();
             e.mem.set_u32(agent, SYMMETRIC_VTABLE);
             agent
         }

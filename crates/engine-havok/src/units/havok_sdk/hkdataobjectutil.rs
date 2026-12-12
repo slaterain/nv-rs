@@ -364,7 +364,7 @@ pub fn fn_00dc3600(
     let hash_mod = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > hash_mod {
         let slots = hash_mod.wrapping_add(hash_mod).wrapping_add(2);
-        fn_00dc3bf0(e, this, allocator, slots);
+        e.call(0x00dc_3bf0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let table = e.get(this, HkMapBase::m_elem);
@@ -439,7 +439,7 @@ pub fn fn_00dc38f0(e: &mut Engine, this: Ptr<HkMapBase>) {
 /// Not named by the engine map. Empties a 12-byte-slot map (`00dc38f0`) and, unless its slots are
 /// not owned, returns them to `allocator` (vtable slot 8, the slots and their size in bytes).
 pub fn fn_00dc3b60(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr) {
-    fn_00dc38f0(e, this);
+    e.call(0x00dc_38f0, &args![this]);
     if e.get(this, HkMapBase::m_numElems) & NOT_OWNED == 0 {
         let slots = e.get(this, HkMapBase::m_hashMod).wrapping_add(1) as u32;
         let table = e.get(this, HkMapBase::m_elem);
@@ -478,7 +478,7 @@ pub fn fn_00dc3bf0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
         let slot = old_table.wrapping_add(index.wrapping_mul(SMALL_SLOT_SIZE));
         if e.mem.u32(slot) != 0xffff_ffff {
             let (low, high, value) = (e.mem.u32(slot), e.mem.u32(slot + 4), e.mem.u32(slot + 8));
-            fn_00dc3600(e, this, allocator, low, high, value);
+            e.call(0x00dc_3600, &args![this, allocator, low, high, value]);
         }
     }
     if flags == 0 {
@@ -504,7 +504,7 @@ pub fn fn_00dc3cc0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: 
             }
         }
     }
-    fn_00dc3bf0(e, this, allocator, slots);
+    e.call(0x00dc_3bf0, &args![this, allocator, slots]);
 }
 
 // ---- The maps with 16-byte slots (handle to handle) ----
@@ -528,7 +528,7 @@ pub fn fn_00dc3740(
     let hash_mod = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > hash_mod {
         let slots = hash_mod.wrapping_add(hash_mod).wrapping_add(2);
-        fn_00dc39b0(e, this, allocator, slots);
+        e.call(0x00dc_39b0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let table = e.get(this, HkMapBase::m_elem);
@@ -633,7 +633,10 @@ pub fn fn_00dc39b0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
                 e.mem.u32(slot + 8),
                 e.mem.u32(slot + 0xc),
             );
-            fn_00dc3740(e, this, allocator, words.0, words.1, words.2, words.3);
+            e.call(
+                0x00dc_3740,
+                &args![this, allocator, words.0, words.1, words.2, words.3],
+            );
         }
     }
     if flags == 0 {
@@ -656,7 +659,7 @@ pub fn hk_map_base_get(
     key_high: u32,
     out: Ptr,
 ) -> u32 {
-    let index = hk_map_base_find_key(e, this, key_low, key_high);
+    let index = e.call(0x00dc_3920, &args![this, key_low, key_high]).u32();
     if index as i32 <= e.get(this, HkMapBase::m_hashMod) {
         let table = e.get(this, HkMapBase::m_elem);
         let slot = table.wrapping_add(index.wrapping_mul(LARGE_SLOT_SIZE));
@@ -682,7 +685,7 @@ pub fn fn_00dc3bd0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: 
             }
         }
     }
-    fn_00dc39b0(e, this, allocator, slots);
+    e.call(0x00dc_39b0, &args![this, allocator, slots]);
 }
 
 // Translated from 00dc3710 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -904,7 +907,7 @@ pub fn copier_constructor(
     e.set(objects, HkMapBase::m_numElems, 0);
     e.set(objects, HkMapBase::m_hashMod, -1);
     let allocator = router_allocator(e, 0x10);
-    fn_00dc3cc0(e, objects, Ptr::new(allocator), 0);
+    e.call(0x00dc_3cc0, &args![objects, allocator, 0]);
     let in_progress = this.at(Copier::in_progress);
     e.set(in_progress, HkArrayBase::m_data, Ptr::NULL);
     e.set(in_progress, HkArrayBase::m_size, 0);
@@ -933,7 +936,7 @@ pub fn copier_destructor(e: &mut Engine, this: Ptr<Copier>) {
     e.set(in_progress, HkArrayBase::m_data, Ptr::NULL);
     e.set(in_progress, HkArrayBase::m_capacityAndFlags, NOT_OWNED);
     let allocator = router_allocator(e, 0x10);
-    fn_00dc3b60(e, this.at(Copier::objects), Ptr::new(allocator));
+    e.call(0x00dc_3b60, &args![this.at(Copier::objects), allocator]);
     let allocator = router_allocator(e, 0x10);
     e.call(
         POINTER_MAP_CLEAR_AND_DEALLOCATE,
@@ -1024,7 +1027,7 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
         let found = e.call(DATA_OBJECT_GET_HANDLE, &args![object, handle]).u32();
         let (low, high) = (e.mem.u32(found), e.mem.u32(found + 4));
         let objects = this.at(Copier::objects);
-        let mut native = hk_map_base_get_with_default(e, objects, low, high, 0);
+        let mut native = e.call(0x00dc_36b0, &args![objects, low, high, 0]).u32();
         // Whether the block (found or new) goes on to the reference counting.
         let mut counted = true;
         if native == 0 {
@@ -1036,7 +1039,7 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
             let allocator = router_allocator(e, 0x10);
             native = e.vcall(allocator, 4, &args![size]).u32();
             let packfile = e.get(this, Copier::packfile);
-            hk_packfile_data_add_chunk(e, packfile, native, size, 6);
+            e.call(0x00dc_3ce0, &args![packfile, native, size, 6]);
             let object_size = e.call(CLASS_GET_OBJECT_SIZE, &args![class]).u32();
             e.call(MEM_SET, &args![native, 0u32, object_size]);
             let found = e
@@ -1044,8 +1047,8 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
                 .u32();
             let (low, high) = (e.mem.u32(found), e.mem.u32(found + 4));
             let allocator = router_allocator(e, 0x10);
-            fn_00dc3600(e, objects, Ptr::new(allocator), low, high, native);
-            if copier_fill_native_members(e, this, native, object) == 1 {
+            e.call(0x00dc_3600, &args![objects, allocator, low, high, native]);
+            if e.call(0x00dc_2d60, &args![this, native, object]).u32() == 1 {
                 native = 0;
                 class = 0;
                 counted = false;
@@ -1203,7 +1206,7 @@ fn fill_native_simple_member(
         }
         0x11 => {
             let vector = e.call(accessors.as_vec, &args![value, 0x10u32]).u32();
-            fn_00dc3710(e, Ptr::new(target), Ptr::new(vector));
+            e.call(0x00dc_3710, &args![target, vector]);
             0
         }
         0x12 => {
@@ -1223,7 +1226,7 @@ fn fill_native_simple_member(
                     e.call(DATA_OBJECT_DESTRUCT, &args![object]);
                     return 0;
                 }
-                copier_find_or_copy(e, this, Ptr::new(pair), Ptr::new(object), flag);
+                e.call(0x00dc_4430, &args![this, pair, object, flag]);
                 let native = e.mem.u32(pair);
                 if native == 0 {
                     e.call(DATA_OBJECT_DESTRUCT, &args![object]);
@@ -1240,7 +1243,10 @@ fn fill_native_simple_member(
             }
             e.with_stack(4, |e, object| {
                 let converted = e.call(accessors.as_object, &args![value, object]);
-                let failed = copier_fill_native_members(e, this, target, converted.ptr()) == 1;
+                let failed = e
+                    .call(0x00dc_2d60, &args![this, target, converted.ptr::<()>()])
+                    .u32()
+                    == 1;
                 e.call(DATA_OBJECT_DESTRUCT, &args![object]);
                 u32::from(failed)
             })
@@ -1254,7 +1260,7 @@ fn fill_native_simple_member(
                 let pair = frame.addr() + 4;
                 e.call(accessors.as_object, &args![value, object]);
                 if e.call(DATA_OBJECT_IS_NULL, &args![object]).u32() == 0 {
-                    copier_find_or_copy(e, this, Ptr::new(pair), Ptr::new(object), flag);
+                    e.call(0x00dc_4430, &args![this, pair, object, flag]);
                     let native = e.mem.u32(pair);
                     if native == 0 {
                         e.call(DATA_OBJECT_DESTRUCT, &args![object]);
@@ -1554,12 +1560,12 @@ pub fn copier_fill_native_members(
                                                 &args![value, f + OBJECT_TEMP],
                                             )
                                             .u32();
-                                        let member_class = copier_get_member_class_and_check(
-                                            e,
-                                            this,
-                                            member_ptr,
-                                            Ptr::new(object_ptr),
-                                        );
+                                        let member_class = e
+                                            .call(
+                                                0x00dc_3a80,
+                                                &args![this, member_ptr, object_ptr,],
+                                            )
+                                            .u32();
                                         result = fill_native_simple_member(
                                             e,
                                             this,
@@ -1602,13 +1608,12 @@ pub fn copier_fill_native_members(
                                                         &args![first, f + OBJECT_TEMP],
                                                     )
                                                     .u32();
-                                                let member_class =
-                                                    copier_get_member_class_and_check(
-                                                        e,
-                                                        this,
-                                                        member_ptr,
-                                                        Ptr::new(object_ptr),
-                                                    );
+                                                let member_class = e
+                                                    .call(
+                                                        0x00dc_3a80,
+                                                        &args![this, member_ptr, object_ptr,],
+                                                    )
+                                                    .u32();
                                                 let second = e
                                                     .call(
                                                         DATA_ARRAY_ELEMENT,
@@ -1662,17 +1667,15 @@ pub fn copier_fill_native_members(
                                 let array = e
                                     .call(OBJECT_VALUE_AS_ARRAY, &args![value, f + ARRAY_TEMP])
                                     .u32();
-                                result = copier_copy_into_native_array(
-                                    e,
-                                    this,
-                                    Ptr::new(field),
-                                    member_ptr,
-                                    Ptr::new(array),
-                                );
+                                result = e
+                                    .call(0x00dc_1d30, &args![this, field, member_ptr, array,])
+                                    .u32();
                                 e.call(DATA_ARRAY_DESTRUCT, &args![f + ARRAY_TEMP]);
                             }
                             0x18 | 0x1f => {
-                                result = fn_00dc1bf0(e, field, member_ptr, Ptr::new(value), class);
+                                result = e
+                                    .call(0x00dc_1bf0, &args![field, member_ptr, value, class])
+                                    .u32();
                             }
                             0x1b => {
                                 if e.get(this, Copier::flag) != 0 {
@@ -1688,12 +1691,9 @@ pub fn copier_fill_native_members(
                                 let object_ptr = e
                                     .call(ARRAY_VALUE_AS_OBJECT, &args![first, f + OBJECT_TEMP])
                                     .u32();
-                                let member_class = copier_get_member_class_and_check(
-                                    e,
-                                    this,
-                                    member_ptr,
-                                    Ptr::new(object_ptr),
-                                );
+                                let member_class = e
+                                    .call(0x00dc_3a80, &args![this, member_ptr, object_ptr,])
+                                    .u32();
                                 e.mem.set_u32(field, member_class);
                                 e.call(DATA_OBJECT_DESTRUCT, &args![f + OBJECT_TEMP]);
                                 let count =
@@ -1714,13 +1714,7 @@ pub fn copier_fill_native_members(
                                 e.call(MEM_SET, &args![block, 0u32, granted]);
                                 let packfile = e.get(this, Copier::packfile);
                                 let chunk_size = e.mem.i32(field + 8).wrapping_mul(object_size);
-                                hk_packfile_data_add_chunk(
-                                    e,
-                                    packfile,
-                                    block,
-                                    chunk_size as u32,
-                                    6,
-                                );
+                                e.call(0x00dc_3ce0, &args![packfile, block, chunk_size as u32, 6,]);
                                 let mut index = 0i32;
                                 let mut offset = 0u32;
                                 if e.mem.i32(field + 8) > 0 {
@@ -1910,7 +1904,10 @@ fn store_native_element(
         NativeStore::Matrix4 => {
             let vector = e.call(ARRAY_VALUE_AS_VEC, &args![element, 0x10u32]).u32();
             let data = e.get(dest, HkArrayBase::m_data).addr();
-            fn_00dc3710(e, Ptr::new(data.wrapping_add(offset)), Ptr::new(vector));
+            e.call(
+                0x00dc_3710,
+                &args![Ptr::<()>::new(data.wrapping_add(offset)), vector],
+            );
         }
     }
 }
@@ -2013,12 +2010,14 @@ pub fn copier_copy_into_native_array(
                             .u32();
                         e.call(ARRAY_VALUE_AS_OBJECT, &args![element, f + OBJECT_TEMP]);
                         if e.call(DATA_OBJECT_IS_NULL, &args![f + OBJECT_TEMP]).u32() == 0 {
-                            copier_find_or_copy(
-                                e,
-                                this,
-                                Ptr::new(f + PAIR),
-                                Ptr::new(f + OBJECT_TEMP),
-                                flag,
+                            e.call(
+                                0x00dc_4430,
+                                &args![
+                                    this,
+                                    Ptr::<()>::new(f + PAIR),
+                                    Ptr::<()>::new(f + OBJECT_TEMP),
+                                    flag,
+                                ],
                             );
                             let native = e.mem.u32(f + PAIR);
                             if native == 0 {
@@ -2049,7 +2048,7 @@ pub fn copier_copy_into_native_array(
                 let object = e
                     .call(ARRAY_VALUE_AS_OBJECT, &args![first, f + OBJECT_TEMP])
                     .u32();
-                let class = copier_get_member_class_and_check(e, this, member, Ptr::new(object));
+                let class = e.call(0x00dc_3a80, &args![this, member, object]).u32();
                 e.call(DATA_OBJECT_DESTRUCT, &args![f + OBJECT_TEMP]);
                 if class == 0 {
                     false
@@ -2083,7 +2082,9 @@ pub fn copier_copy_into_native_array(
                                 .u32();
                             let object =
                                 e.call(ARRAY_VALUE_AS_OBJECT, &args![element, f + OBJECT_TEMP]);
-                            result = copier_fill_native_members(e, this, target, object.ptr());
+                            result = e
+                                .call(0x00dc_2d60, &args![this, target, object.ptr::<()>()])
+                                .u32();
                             e.call(DATA_OBJECT_DESTRUCT, &args![f + OBJECT_TEMP]);
                             index += 1;
                             if index >= e.call(DATA_ARRAY_GET_SIZE, &args![array]).i32() {
@@ -2162,12 +2163,9 @@ pub fn copier_copy_into_native_array(
             let size = e.get(dest, HkArrayBase::m_size);
             let data = e.get(dest, HkArrayBase::m_data).addr();
             let packfile = e.get(this, Copier::packfile);
-            hk_packfile_data_add_chunk(
-                e,
-                packfile,
-                data,
-                size.wrapping_mul(element_size) as u32,
-                0x18,
+            e.call(
+                0x00dc_3ce0,
+                &args![packfile, data, size.wrapping_mul(element_size) as u32, 0x18,],
             );
         }
         if e.get(member, HkClassMember::m_type) == 0x16 {
@@ -2243,7 +2241,10 @@ pub fn copier_to_object(
     e.set(this, Copier::packfile, Ptr::new(package));
     e.with_stack(0x250, |e, frame| {
         let f = frame.addr();
-        copier_find_or_copy(e, this, Ptr::new(f + PAIR), object, 1);
+        e.call(
+            0x00dc_4430,
+            &args![this, Ptr::<()>::new(f + PAIR), object, 1],
+        );
         let class_ret = e
             .call(DATA_OBJECT_GET_CLASS, &args![object, f + CLASS])
             .u32();
@@ -2383,9 +2384,12 @@ pub fn hk_data_object_util_to_object_with_registry(
 ) -> u32 {
     e.with_stack(0x30, |e, block| {
         let copier: Ptr<Copier> = block.cast();
-        copier_constructor(e, copier, registry, 1);
-        let result = copier_to_object(e, copier, object, registry_argument);
-        copier_destructor(e, copier);
+        e.call(0x00dc_4f20, &args![copier, registry, 1])
+            .ptr::<Copier>();
+        let result = e
+            .call(0x00dc_4710, &args![copier, object, registry_argument])
+            .u32();
+        e.call(0x00dc_43a0, &args![copier]);
         result
     })
 }
@@ -2412,9 +2416,10 @@ pub fn hk_data_object_util_to_resource_with_registry(
         let f = frame.addr();
         let copier_block = f + 0x40;
         let copier: Ptr<Copier> = Ptr::new(copier_block);
-        copier_constructor(e, copier, registry, 0);
+        e.call(0x00dc_4f20, &args![copier, registry, 0])
+            .ptr::<Copier>();
         if e.call(DATA_OBJECT_IS_NULL, &args![object]).u32() != 0 {
-            copier_destructor(e, copier);
+            e.call(0x00dc_43a0, &args![copier]);
             return 0;
         }
         let allocator = router_allocator(e, 0x10);
@@ -2426,7 +2431,10 @@ pub fn hk_data_object_util_to_resource_with_registry(
             e.call(REMOVE_REFERENCE, &args![old]);
         }
         e.set(copier, Copier::packfile, Ptr::new(package));
-        copier_find_or_copy(e, copier, Ptr::new(f + PAIR), object, 0);
+        e.call(
+            0x00dc_4430,
+            &args![copier, Ptr::<()>::new(f + PAIR), object, 0],
+        );
         let (native, class) = (e.mem.u32(f + PAIR), e.mem.u32(f + PAIR + 4));
         if native == 0 || class == 0 {
             let old = e.get(copier, Copier::packfile).addr();
@@ -2434,7 +2442,7 @@ pub fn hk_data_object_util_to_resource_with_registry(
                 e.call(REMOVE_REFERENCE, &args![old]);
             }
             e.set(copier, Copier::packfile, Ptr::NULL);
-            copier_destructor(e, copier);
+            e.call(0x00dc_43a0, &args![copier]);
             return 0;
         }
         let class_ret = e
@@ -2443,7 +2451,7 @@ pub fn hk_data_object_util_to_resource_with_registry(
         let world = e.call(DATA_CLASS_GET_WORLD, &args![class_ret]).u32();
         e.call(DATA_CLASS_DESTRUCT, &args![f + CLASS]);
         let objects = copier.at(Copier::objects);
-        let mut index = fn_00dc35e0(e, objects);
+        let mut index = e.call(0x00dc_35e0, &args![objects]).i32();
         while index <= e.get(objects, HkMapBase::m_hashMod) {
             let table = e.get(objects, HkMapBase::m_elem);
             let slot = table.wrapping_add((index as u32).wrapping_mul(SMALL_SLOT_SIZE));
@@ -2490,7 +2498,7 @@ pub fn hk_data_object_util_to_resource_with_registry(
             e.call(REMOVE_REFERENCE, &args![old]);
         }
         e.set(copier, Copier::packfile, Ptr::NULL);
-        copier_destructor(e, copier);
+        e.call(0x00dc_43a0, &args![copier]);
         package
     })
 }
@@ -2580,7 +2588,9 @@ fn copy_simple_value(
             }
             8 | 9 => {
                 let object = e.call(accessors.as_object, &args![source, object_a]).u32();
-                let copy = cloner_copy_object(e, this, Ptr::new(object_b), Ptr::new(object));
+                let copy = e
+                    .call(0x00dc_5970, &args![this, object_b, object])
+                    .ptr::<()>();
                 e.call(accessors.set_object, &args![destination, copy]);
                 e.call(DATA_OBJECT_DESTRUCT, &args![object_b]);
                 e.call(DATA_OBJECT_DESTRUCT, &args![object_a]);
@@ -2743,8 +2753,12 @@ pub fn cloner_copy_array(
                     let object = e
                         .call(ARRAY_VALUE_AS_OBJECT, &args![element, f + OBJECT_TEMP])
                         .u32();
-                    let copy =
-                        cloner_copy_object(e, this, Ptr::new(f + OBJECT_COPY), Ptr::new(object));
+                    let copy = e
+                        .call(
+                            0x00dc_5970,
+                            &args![this, Ptr::<()>::new(f + OBJECT_COPY), object],
+                        )
+                        .ptr::<()>();
                     let target = e
                         .call(
                             DATA_ARRAY_ELEMENT,
@@ -2850,12 +2864,9 @@ pub fn cloner_copy_array(
                                         .u32();
                                     let (implementation, element_index) =
                                         (e.mem.u32(target), e.mem.u32(target + 4));
-                                    cloner_copy_simple_value_array_value(
-                                        e,
-                                        this,
-                                        implementation,
-                                        element_index,
-                                        Ptr::new(element),
+                                    e.call(
+                                        0x00dc_37f0,
+                                        &args![this, implementation, element_index, element,],
                                     );
                                 }
                             }
@@ -2934,18 +2945,28 @@ pub fn cloner_copy_value(
             if type_word & 0x20 != 0 {
                 let tuple_size = e.get(member, MemberInfo::tuple_size);
                 e.call(DATA_ARRAY_SET_SIZE, &args![f + ARRAY_D, tuple_size]);
-                cloner_copy_array(
-                    e,
-                    this,
-                    Ptr::new(f + ARRAY_D),
-                    Ptr::new(f + ARRAY_T),
-                    tuple_size as i32,
+                e.call(
+                    0x00dc_3d40,
+                    &args![
+                        this,
+                        Ptr::<()>::new(f + ARRAY_D),
+                        Ptr::<()>::new(f + ARRAY_T),
+                        tuple_size as i32,
+                    ],
                 );
             } else {
                 let size = e.call(DATA_ARRAY_GET_SIZE, &args![f + ARRAY_T]).i32();
                 e.call(DATA_ARRAY_SET_SIZE, &args![f + ARRAY_D, size]);
                 let size = e.call(DATA_ARRAY_GET_SIZE, &args![f + ARRAY_T]).i32();
-                cloner_copy_array(e, this, Ptr::new(f + ARRAY_D), Ptr::new(f + ARRAY_T), size);
+                e.call(
+                    0x00dc_3d40,
+                    &args![
+                        this,
+                        Ptr::<()>::new(f + ARRAY_D),
+                        Ptr::<()>::new(f + ARRAY_T),
+                        size
+                    ],
+                );
             }
             e.call(DATA_ARRAY_DESTRUCT, &args![f + ARRAY_D]);
             e.call(DATA_ARRAY_DESTRUCT, &args![f + ARRAY_T]);
@@ -2962,12 +2983,9 @@ pub fn cloner_copy_value(
             )
             .u32();
         let (implementation, index) = (e.mem.u32(f + VALUE), e.mem.u32(f + VALUE + 4));
-        cloner_copy_simple_value_object_value(
-            e,
-            this,
-            implementation,
-            index,
-            Ptr::new(source_value),
+        e.call(
+            0x00dc_5ab0,
+            &args![this, implementation, index, source_value,],
         );
     });
 }
@@ -3172,7 +3190,7 @@ pub fn cloner_get_class_member_infos(
                     let record = data.wrapping_add(offset);
                     if e.mem.u32(record + 0xc) == 0 {
                         let class_name = e.vcall(source_member_class, 8, &args![]).u32();
-                        let found = cloner_find_dest_class(e, this, class_name);
+                        let found = e.call(0x00dc_5440, &args![this, class_name]).u32();
                         e.mem.set_u32(record + 0xc, found);
                     }
                 }
@@ -3214,12 +3232,9 @@ pub fn cloner_copy_object_members(
         let source_ret = e
             .call(DATA_OBJECT_GET_CLASS, &args![source, source_class])
             .u32();
-        cloner_get_class_member_infos(
-            e,
-            this,
-            records,
-            Ptr::new(destination_class),
-            Ptr::new(source_ret),
+        e.call(
+            0x00dc_56f0,
+            &args![this, records, destination_class, source_ret,],
         );
         e.call(DATA_CLASS_DESTRUCT, &args![source_class]);
         let mut index = 0i32;
@@ -3227,12 +3242,14 @@ pub fn cloner_copy_object_members(
         if e.get(records, HkArrayBase::m_size) > 0 {
             loop {
                 let data = e.get(records, HkArrayBase::m_data).addr();
-                cloner_copy_value(
-                    e,
-                    this,
-                    destination,
-                    source,
-                    Ptr::new(data.wrapping_add(offset)),
+                e.call(
+                    0x00dc_4210,
+                    &args![
+                        this,
+                        destination,
+                        source,
+                        Ptr::<()>::new(data.wrapping_add(offset)),
+                    ],
                 );
                 index += 1;
                 offset = offset.wrapping_add(MEMBER_INFO_SIZE);
@@ -3276,7 +3293,13 @@ pub fn cloner_copy_object(e: &mut Engine, this: Ptr<Cloner>, out: Ptr, source: P
         let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
         let objects = this.at(Cloner::objects);
         let destination = e.get(this, Cloner::destination).addr();
-        if hk_map_base_get(e, objects, low, high, Ptr::new(f + STORED)) == 0 {
+        if e.call(
+            0x00dc_3b90,
+            &args![objects, low, high, Ptr::<()>::new(f + STORED)],
+        )
+        .u32()
+            == 0
+        {
             e.vcall(destination, 0x28, &args![out, f + STORED]);
             return out;
         }
@@ -3284,7 +3307,7 @@ pub fn cloner_copy_object(e: &mut Engine, this: Ptr<Cloner>, out: Ptr, source: P
             .call(DATA_OBJECT_GET_CLASS, &args![source, f + CLASS])
             .u32();
         let class_name = e.call(DATA_CLASS_GET_NAME, &args![class_ret]).u32();
-        let destination_class = cloner_find_dest_class(e, this, class_name);
+        let destination_class = e.call(0x00dc_5440, &args![this, class_name]).u32();
         e.call(
             DATA_CLASS_CONSTRUCT,
             &args![f + NEW_CLASS, destination_class],
@@ -3307,16 +3330,14 @@ pub fn cloner_copy_object(e: &mut Engine, this: Ptr<Cloner>, out: Ptr, source: P
             .u32();
         let (key_low, key_high) = (e.mem.u32(source_handle), e.mem.u32(source_handle + 4));
         let allocator = router_allocator(e, 0x10);
-        fn_00dc3740(
-            e,
-            objects,
-            Ptr::new(allocator),
-            key_low,
-            key_high,
-            new_low,
-            new_high,
+        e.call(
+            0x00dc_3740,
+            &args![objects, allocator, key_low, key_high, new_low, new_high,],
         );
-        cloner_copy_object_members(e, this, Ptr::new(f + NEW_OBJECT), source);
+        e.call(
+            0x00dc_58a0,
+            &args![this, Ptr::<()>::new(f + NEW_OBJECT), source],
+        );
         e.call(DATA_OBJECT_CONSTRUCT_COPY, &args![out, f + NEW_OBJECT]);
         e.call(DATA_OBJECT_DESTRUCT, &args![f + NEW_OBJECT]);
         e.call(DATA_CLASS_DESTRUCT, &args![f + NEW_CLASS]);
@@ -3341,9 +3362,13 @@ pub fn hk_data_object_util_deep_copy_world(e: &mut Engine, destination: Ptr, sou
         e.set(objects, HkMapBase::m_numElems, 0);
         e.set(objects, HkMapBase::m_hashMod, -1);
         let allocator = router_allocator(e, 0x10);
-        fn_00dc3bd0(e, objects, Ptr::new(allocator), 0);
+        e.call(0x00dc_3bd0, &args![objects, allocator, 0]);
         let contents = e.vcall(source.addr(), 0x1c, &args![f + 0x14]).u32();
-        cloner_copy_object(e, cloner, Ptr::new(f + 0x18), Ptr::new(contents));
+        e.call(
+            0x00dc_5970,
+            &args![cloner, Ptr::<()>::new(f + 0x18), contents],
+        )
+        .ptr::<()>();
         e.call(DATA_OBJECT_DESTRUCT, &args![f + 0x18]);
         e.call(DATA_OBJECT_DESTRUCT, &args![f + 0x14]);
         let allocator = router_allocator(e, 0x10);

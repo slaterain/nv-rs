@@ -1210,7 +1210,11 @@ fn add_additional_edge_helper_frame(
     store_vec(e, f + 0x20, [0.0; 4]);
     store_vec(e, f + 0x30, [0.0; 4]);
     e.mem.set_u32(f + 0x5c, code);
-    is_valid_edge_edge(e, Ptr::new(t), Ptr::new(f + 0x17), Ptr::new(f + 0x20));
+    e.call(
+        0x00db_15a0,
+        &args![t, Ptr::<()>::new(f + 0x17), Ptr::<()>::new(f + 0x20)],
+    )
+    .ptr::<()>();
     if e.mem.u8(f + 0x17) == 0 {
         return;
     }
@@ -1401,16 +1405,16 @@ pub fn fn_00db1d90(
         e.mem.set_u32(entry, 0);
         e.mem.set_u8(entry, first);
         e.mem.set_u8(entry + 1, second);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry) ^ flip_a;
         e.mem.set_u8(entry, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry + 1) ^ flip_b;
         e.mem.set_u8(entry + 1, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
         let flipped = e.mem.u8(entry) ^ flip_a;
         e.mem.set_u8(entry, flipped);
-        add_additional_edge_helper(e, this, manifold, Ptr::new(entry), threshold);
+        e.call(0x00db_1990, &args![this, manifold, entry, threshold]);
     });
 }
 
@@ -1641,7 +1645,7 @@ fn closest_between_edges(
         return Some(1);
     }
     let valid = e.with_stack(4, |e, slot| {
-        is_valid_edge_edge(e, Ptr::new(t), slot, Ptr::new(out));
+        e.call(0x00db_15a0, &args![t, slot, out]).ptr::<()>();
         e.mem.u8(slot.addr()) != 0
     });
     if valid {
@@ -1668,16 +1672,23 @@ pub fn calculate_closest_point(e: &mut Engine, this: Ptr, result: Ptr, out: Ptr)
         e.call(CLEAR_MANIFOLD, &args![f + 0x80]);
         e.mem.set_u16(f + 0xe, 0);
         e.call(PREPARE_QUERY, &args![t]);
-        if check_intersection(e, this, Ptr::new(t + 0x80)) != 0 {
+        if e.call(0x00db_0ec0, &args![this, Ptr::<()>::new(t + 0x80)])
+            .u32()
+            != 0
+        {
             return;
         }
-        let found = find_closest_point(
-            e,
-            this,
-            Ptr::new(f + 0x80),
-            Ptr::new(f + 0xc),
-            Ptr::new(f + 0x10),
-        );
+        let found = e
+            .call(
+                0x00db_1ed0,
+                &args![
+                    this,
+                    Ptr::<()>::new(f + 0x80),
+                    Ptr::<()>::new(f + 0xc),
+                    Ptr::<()>::new(f + 0x10),
+                ],
+            )
+            .u32();
         if found != 2 {
             e.mem.set_u8(result, 0);
             return;
@@ -2094,7 +2105,11 @@ fn recheck_entry(e: &mut Engine, x: &mut X87, c: Calc, entry: u32, code: u32) ->
     } else {
         x.pop();
         e.mem.set_u32(f + 0x9c, code);
-        is_valid_edge_edge(e, Ptr::new(t), Ptr::new(f + 0x33), Ptr::new(f + 0x60));
+        e.call(
+            0x00db_15a0,
+            &args![t, Ptr::<()>::new(f + 0x33), Ptr::<()>::new(f + 0x60)],
+        )
+        .ptr::<()>();
         if e.mem.u8(f + 0x33) == 0 {
             return false;
         }
@@ -2189,7 +2204,7 @@ fn separate(e: &mut Engine, x: &mut X87, c: Calc) -> bool {
         store_vec(e, f + 0xc0, splat(lowered, 0));
         f + 0xc0
     };
-    check_intersection(e, Ptr::new(t), Ptr::new(tolerance)) == 0
+    e.call(0x00db_0ec0, &args![t, tolerance]).u32() == 0
 }
 
 /// Step 4 of `calc_manifold` (`002fa1`-`0031dc`): returns the result of `findClosestPoint`
@@ -2199,13 +2214,12 @@ fn find_closest(e: &mut Engine, x: &mut X87, c: Calc) -> u32 {
     e.mem.set_u16(f + 0x2e, 0);
     store_vec(e, f + 0xc0, [0.0; 4]);
     store_vec(e, f + 0x80, [0.0; 4]);
-    let result = find_closest_point(
-        e,
-        Ptr::new(t),
-        Ptr::new(m),
-        Ptr::new(f + 0x2c),
-        Ptr::new(f + 0x60),
-    );
+    let result = e
+        .call(
+            0x00db_1ed0,
+            &args![t, m, Ptr::<()>::new(f + 0x2c), Ptr::<()>::new(f + 0x60),],
+        )
+        .u32();
     x.fld(e, f + 0x90);
     let kind = e.mem.u32(f + 0x98) as i32;
     e.mem.set_u32(f + 0x24, result);
@@ -2466,7 +2480,7 @@ fn add_neighbours(e: &mut Engine, x: &mut X87, c: Calc) {
         return;
     }
     let (first, second) = (e.mem.u32(f + 0x24), e.mem.u32(f + 0x48));
-    check_completeness(e, Ptr::new(m), first, second);
+    e.call(0x00db_0b00, &args![m, first, second]);
 }
 
 /// One word of the first neighbour loop of step 6 (`003818`-`003c83`): the first feature

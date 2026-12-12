@@ -199,7 +199,7 @@ pub fn fn_00d608a0(e: &mut Engine, this: Ptr, first: u32, second: u32, swap: u8)
 fn write_one(e: &mut Engine, this: Ptr, value: u64, size: i32) {
     e.with_stack(8, |e, slot| {
         e.mem.set_u64(slot.addr(), value);
-        hk_oarchive_write_array_generic(e, this, slot, size, 1);
+        e.call(0x00d6_0600, &args![this, slot, size, 1]);
     });
 }
 
@@ -244,13 +244,13 @@ pub fn hk_oarchive_write_float32(e: &mut Engine, this: Ptr, value: u32) {
 // Translated from 00d60aa0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkOArchive::writeArray32u` (Xbox PDB): `writeArrayGeneric(data, 4, count)`.
 pub fn hk_oarchive_write_array32u(e: &mut Engine, this: Ptr, data: Ptr, count: i32) {
-    hk_oarchive_write_array_generic(e, this, data, 4, count);
+    e.call(0x00d6_0600, &args![this, data, 4, count]);
 }
 
 // Translated from 00d60b00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkOArchive::writeArrayFloat32` (Xbox PDB): `writeArrayGeneric(data, 4, count)`.
 pub fn hk_oarchive_write_array_float32(e: &mut Engine, this: Ptr, data: Ptr, count: i32) {
-    hk_oarchive_write_array_generic(e, this, data, 4, count);
+    e.call(0x00d6_0600, &args![this, data, 4, count]);
 }
 
 /// This unit's translated functions, by exe address.

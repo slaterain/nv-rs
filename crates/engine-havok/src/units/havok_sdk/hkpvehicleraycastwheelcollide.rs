@@ -557,7 +557,7 @@ pub fn hkp_vehicle_ray_cast_wheel_collide_clone(
     let allocator = e.mem.u32(router + 0x10);
     let block = e.vcall(allocator, 4, &args![0x24u32]).u32();
     e.mem.set_u16(block + 4, 0x24);
-    let copy = fn_00e42550(e, Ptr::new(block)).addr();
+    let copy = e.call(0x00e4_2550, &args![block]).ptr::<()>().addr();
     let phantom = e.mem.u32(e.mem.u32(source));
     e.mem.set_u32(copy + 0x10, phantom);
     e.call(ADD_REFERENCE, &args![phantom]);

@@ -234,7 +234,7 @@ pub fn fill_section_tags(e: &mut Engine, this: Ptr, context: u32) {
         }
     }
     e.mem.set_u32(array + 4, wanted as u32);
-    let bytes = section_array_bytes_00dbd720(e, array);
+    let bytes = e.call(0x00db_d720, &args![array]).u32();
     let data = e.mem.u32(array);
     e.call(MEM_SET, &args![data, 0xffff_ffffu32, bytes]);
     let mut i = 0i32;
@@ -595,7 +595,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
             let name = e.call(CLASS_GET_NAME, &args![class]).u32();
             e.call(STRING_MAP_INSERT, &args![names, name, 1u32]);
             let base = e.mem.u32(section0 + 0x14);
-            write_class_name(e, t, context, class, base);
+            e.call(0x00db_c6f0, &args![t, context, class, base]);
         }
         if e.mem.i32(t + 0xc) > 0 {
             let mut j = 0i32;
@@ -614,7 +614,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                     let pending = e.mem.u32(t + 8);
                     let base = e.mem.u32(section0 + 0x14);
                     let class = e.mem.u32(pending.wrapping_add(offset) + 4);
-                    write_class_name(e, t, context, class, base);
+                    e.call(0x00db_c6f0, &args![t, context, class, base]);
                 }
                 j += 1;
                 offset = offset.wrapping_add(0x18);
@@ -624,7 +624,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
             }
         }
         let stream = e.mem.u32(context + 0x1c);
-        pad_up(e, 0x10, stream);
+        e.call(0x00db_cdd0, &args![0x10, stream]);
         let stream = e.mem.u32(context + 0x1c);
         let tell = e.vcall(stream, 0x20, &args![]).u32();
         let relative = tell.wrapping_sub(e.mem.u32(section0 + 0x14));
@@ -810,7 +810,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                 let count = e.mem.u32(info + 4).wrapping_add(e.mem.u32(info + 4));
                 e.call(ARCHIVE_WRITE_ARRAY, &args![archive, data, 4u32, count]);
                 let stream = e.mem.u32(context + 0x1c);
-                pad_up(e, 0x10, stream);
+                e.call(0x00db_cdd0, &args![0x10, stream]);
                 let stream = e.mem.u32(context + 0x1c);
                 let tell = e.vcall(stream, 0x20, &args![]).u32();
                 let relative = tell.wrapping_sub(e.mem.u32(section + 0x14));
@@ -823,7 +823,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                     &args![infos.wrapping_add(info_offset) + 0xc, info + 0xc],
                 );
                 let stream = e.mem.u32(context + 0x1c);
-                pad_up(e, 0x10, stream);
+                e.call(0x00db_cdd0, &args![0x10, stream]);
                 let stream = e.mem.u32(context + 0x1c);
                 let tell = e.vcall(stream, 0x20, &args![]).u32();
                 let relative = tell.wrapping_sub(e.mem.u32(section + 0x14));
@@ -836,7 +836,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                     &args![infos.wrapping_add(info_offset) + 0x18, info + 0x18],
                 );
                 let stream = e.mem.u32(context + 0x1c);
-                pad_up(e, 0x10, stream);
+                e.call(0x00db_cdd0, &args![0x10, stream]);
                 let stream = e.mem.u32(context + 0x1c);
                 let tell = e.vcall(stream, 0x20, &args![]).u32();
                 let relative = tell.wrapping_sub(e.mem.u32(section + 0x14));
@@ -883,7 +883,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                                     &args![archive, name, length.wrapping_add(1)],
                                 );
                                 let stream = e.mem.u32(context + 0x1c);
-                                pad_up(e, 4, stream);
+                                e.call(0x00db_cdd0, &args![4, stream]);
                             }
                         }
                         let mask = e.mem.i32(t + 0x34);
@@ -909,7 +909,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                     if exported {
                         e.call(ARCHIVE_WRITE_32, &args![archive, 0xffff_ffffu32]);
                         let stream = e.mem.u32(context + 0x1c);
-                        pad_up(e, 0x10, stream);
+                        e.call(0x00db_cdd0, &args![0x10, stream]);
                     }
                 }
                 let stream = e.mem.u32(context + 0x1c);
@@ -932,7 +932,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                             &args![archive, name, length.wrapping_add(1)],
                         );
                         let stream = e.mem.u32(context + 0x1c);
-                        pad_up(e, 4, stream);
+                        e.call(0x00db_cdd0, &args![4, stream]);
                         count = e.mem.i32(info + 0x28);
                         b += 1;
                         if b as i32 >= count {
@@ -948,7 +948,7 @@ pub fn write_all_objects(e: &mut Engine, this: Ptr, context: u32) {
                         &args![infos.wrapping_add(info_offset) + 0x24, info + 0x24],
                     );
                     let stream = e.mem.u32(context + 0x1c);
-                    pad_up(e, 0x10, stream);
+                    e.call(0x00db_cdd0, &args![0x10, stream]);
                 }
                 let stream = e.mem.u32(context + 0x1c);
                 let tell = e.vcall(stream, 0x20, &args![]).u32();
@@ -981,26 +981,29 @@ pub fn save(e: &mut Engine, this: Ptr, stream: u32, options: u32) -> u32 {
         let f = frame.addr();
         let sub = f + 0xc;
         let context = f + 0x1c;
-        save_context_save_context(e, Ptr::new(context), options);
+        e.call(0x00db_d8a0, &args![context, options]).ptr::<()>();
         e.mem.set_u16(sub + 6, 1);
         e.mem.set_u32(sub, SUB_STREAM_VTABLE);
         e.mem.set_u32(sub + 8, stream);
         let start = e.vcall(stream, 0x20, &args![]).u32();
         e.mem.set_u32(context + 0x1c, sub);
         e.mem.set_u32(sub + 0xc, start);
-        fill_section_tags(e, this, context);
+        e.call(0x00db_c7a0, &args![this, context]);
         let section_count = e.mem.u32(context + 8);
-        save_file_header(e, options, context + 0x20, sub, section_count);
+        e.call(
+            0x00db_c860,
+            &args![options, context + 0x20, sub, section_count],
+        );
         let after_header = e.vcall(sub, 0x20, &args![]).u32();
-        let bytes = section_array_bytes_00dbd720(e, context + 4);
+        let bytes = e.call(0x00db_d720, &args![context + 4]).u32();
         e.vcall(sub, 0x1c, &args![bytes, 1u32]);
-        write_all_objects(e, this, context);
+        e.call(0x00db_cea0, &args![this, context]);
         let end = e.vcall(sub, 0x20, &args![]).u32();
-        do_deferred_writes(e, this, context, after_header);
+        e.call(0x00db_c960, &args![this, context, after_header]);
         e.vcall(sub, 0x1c, &args![end, 0u32]);
         e.vcall(sub, 0x14, &args![]);
         e.mem.set_u32(sub, BASE_VTABLE);
-        save_context_destructor(e, Ptr::new(context));
+        e.call(0x00db_d910, &args![context]);
         0
     })
 }

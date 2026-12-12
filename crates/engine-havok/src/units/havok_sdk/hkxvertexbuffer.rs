@@ -140,7 +140,7 @@ pub fn hkx_vertex_buffer_get_vertex_data_ptr(e: &mut Engine, this: Ptr, element:
 /// A `JMP` to `00e3dfb0` (the linker's identical-code copy of `getVertexDataPtr`, here the
 /// version for a const buffer): the same function.
 pub fn fn_00e3e020(e: &mut Engine, this: Ptr, element: Ptr) -> u32 {
-    hkx_vertex_buffer_get_vertex_data_ptr(e, this, element)
+    e.call(0x00e3_dfb0, &args![this, element]).u32()
 }
 
 // Translated from 00e3e030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -187,18 +187,17 @@ pub fn hkx_vertex_buffer_copy_vertex(
                     let usage = e.mem.u16(element + 6);
                     let slot = counts.wrapping_add(u32::from(usage) * 4);
                     let seen = e.mem.u32(slot);
-                    let found = hkx_vertex_description_get_element_decl(
-                        e,
-                        Ptr::new(other_base + 0x5c),
-                        usage,
-                        seen as i32,
-                    );
+                    let found = e
+                        .call(
+                            0x00e3_df60,
+                            &args![Ptr::<()>::new(other_base + 0x5c), usage, seen as i32,],
+                        )
+                        .u32();
                     if found != 0 && e.mem.u16(element + 4) == e.mem.u16(found + 4) {
                         let seen = e.mem.u32(slot);
                         e.mem.set_u32(slot, seen.wrapping_add(1));
-                        let mine =
-                            hkx_vertex_buffer_get_vertex_data_ptr(e, this, Ptr::new(element));
-                        let theirs = fn_00e3e020(e, other, Ptr::new(found));
+                        let mine = e.call(0x00e3_dfb0, &args![this, element]).u32();
+                        let theirs = e.call(0x00e3_e020, &args![other, found]).u32();
                         let size = match e.mem.u16(element + 4) {
                             1..=4 => 4,
                             5 => 8,
@@ -247,7 +246,11 @@ pub fn fn_00e3e220(e: &mut Engine, this: Ptr) {
 /// unconfirmed).
 pub fn fn_00e3e380(e: &mut Engine, this: Ptr, argument: u32) -> Ptr {
     e.mem.set_u32(this.addr(), VERTEX_BUFFER_VTABLE);
-    fn_00e3df50(e, Ptr::new(this.addr() + 0x5c), argument);
+    e.call(
+        0x00e3_df50,
+        &args![Ptr::<()>::new(this.addr() + 0x5c), argument],
+    )
+    .ptr::<()>();
     this
 }
 
@@ -274,7 +277,7 @@ pub fn hkx_vertex_buffer_set_num_vertices(e: &mut Engine, this: Ptr, count: i32,
     }
     let own = base + 0x5c;
     e.mem.set_u32(own + 4, 0);
-    fn_00e3e220(e, Ptr::new(base + 8));
+    e.call(0x00e3_e220, &args![Ptr::<()>::new(base + 8)]);
     if e.mem.i32(wanted + 4) > 0 {
         let mut offset = 0u32;
         let mut index = 0;
@@ -375,7 +378,10 @@ pub fn hkx_vertex_buffer_copy(e: &mut Engine, this: Ptr, other: Ptr, resize: u8)
         .bool();
     if resize != 0 {
         let count = e.mem.i32(other_base + 0x44);
-        hkx_vertex_buffer_set_num_vertices(e, this, count, Ptr::new(base + 0x5c));
+        e.call(
+            0x00e3_e3a0,
+            &args![this, count, Ptr::<()>::new(base + 0x5c)],
+        );
     }
     if same {
         let mut count = e.mem.u32(other_base + 0x44);
@@ -395,7 +401,7 @@ pub fn hkx_vertex_buffer_copy(e: &mut Engine, this: Ptr, other: Ptr, resize: u8)
         let mut index = 0u32;
         if e.mem.u32(other_base + 0x44) > 0 {
             loop {
-                hkx_vertex_buffer_copy_vertex(e, this, other, index as i32, index as i32);
+                e.call(0x00e3_e030, &args![this, other, index as i32, index as i32]);
                 index = index.wrapping_add(1);
                 if index >= e.mem.u32(other_base + 0x44) {
                     break;

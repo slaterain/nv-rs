@@ -139,7 +139,7 @@ fn update_best(e: &mut Engine, me: u32, query: u32, ray: u32) {
 /// Makes `query` the local record at `local` (copying it) unless it is already.
 fn own_query(e: &mut Engine, query: u32, local: u32) -> u32 {
     if query != local {
-        fn_00da7180(e, Ptr::new(local), Ptr::new(query));
+        e.call(0x00da_7180, &args![local, query]);
     }
     local
 }

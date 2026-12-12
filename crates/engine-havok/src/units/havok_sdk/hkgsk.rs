@@ -389,7 +389,7 @@ pub fn hk_gsk_process_edge_triangle(
                 swap_vec4(e, a, a + 0x10);
                 swap_vec4(e, a + 0x40, a + 0x50);
             }
-            let result = hk_gsk_check_triangle_boundaries_1(e, this, a, b, this + 0x120);
+            let result = e.call(0x00e4_da90, &args![this, a, b, this + 0x120]).u32();
             if result == 7 {
                 e.mem.set_u32(out_a, 1);
                 return 0;
@@ -450,7 +450,9 @@ pub fn hk_gsk_process_edge_triangle(
             return 1;
         }
     }
-    let result = hk_gsk_check_triangle_boundaries_0(e, this, a + 0x10, b, this + 0x120);
+    let result = e
+        .call(0x00e4_dc70, &args![this, a + 0x10, b, this + 0x120])
+        .u32();
     if result == 7 {
         e.mem.set_u32(out_a, 1);
         copy_vec4(e, a + 0x10, a);
@@ -2635,7 +2637,7 @@ pub fn hk_gsk_get_closest_point(
                     {
                         let mut w = vec![ecx];
                         w.extend(stk.iter().rev().take(3));
-                        let r = hk_gsk_check_triangle_boundaries_1(e, w[0], w[1], w[2], w[3]);
+                        let r = e.call(0x00e4_da90, &args![w[0], w[1], w[2], w[3]]).u32();
                         eax = r;
                     }
                     stk.truncate(stk.len() - 3);
@@ -3187,7 +3189,7 @@ pub fn hk_gsk_get_closest_point(
                     {
                         let mut w = vec![ecx];
                         w.extend(stk.iter().rev().take(3));
-                        let r = hk_gsk_check_triangle_boundaries_1(e, w[0], w[1], w[2], w[3]);
+                        let r = e.call(0x00e4_da90, &args![w[0], w[1], w[2], w[3]]).u32();
                         eax = r;
                     }
                     stk.truncate(stk.len() - 3);

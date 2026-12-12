@@ -221,9 +221,9 @@ pub fn bs_psys_simple_color_modifier_create_clone(e: &mut Engine, this: Ptr, clo
     let object = if block == 0 {
         Ptr::new(0)
     } else {
-        fn_00c60240(e, Ptr::new(block))
+        e.call(0x00c6_0240, &args![block]).ptr()
     };
-    fn_00c60700(e, this, object, cloning);
+    e.call(0x00c6_0700, &args![this, object, cloning]);
     object
 }
 
@@ -261,7 +261,7 @@ pub fn fn_00c607d0(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_00c60240(e, Ptr::new(block))
+    e.call(0x00c6_0240, &args![block]).ptr()
 }
 
 // Translated from 00c60850 (decompiled, FalloutNV.exe 1.4.0.525)

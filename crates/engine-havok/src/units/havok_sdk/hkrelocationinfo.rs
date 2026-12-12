@@ -77,7 +77,7 @@ fn release_array(e: &mut Engine, this: Ptr, base: u32, element_size: u32) {
 pub fn hk_relocation_info_destructor(e: &mut Engine, this: Ptr) {
     let map = e.mem.u32(this.addr() + 0x30);
     if map != 0 {
-        hk_storage_string_map_clear(e, Ptr::new(map));
+        e.call(0x00e0_29d0, &args![map]);
         e.call(MAP_DESTRUCTOR, &args![map]);
         let heap = allocator(e);
         e.vcall(heap, 8, &args![map, 0x10u32]);

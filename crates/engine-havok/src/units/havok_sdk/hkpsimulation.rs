@@ -269,7 +269,7 @@ pub fn hkp_simulation_snap_simulate_time_and_get_time_to_advance_to(
 /// the stage word and answers `0`.
 pub fn hkp_simulation_advance_time(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
-    let advanced = hkp_simulation_snap_simulate_time_and_get_time_to_advance_to(e, this);
+    let advanced = e.call(0x00cf_89c0, &args![this]).f32();
     let advanced = x87_quiet(advanced);
     e.mem.set_f32(base + 0x14, advanced);
     let limit = x87_quiet(e.mem.f32(base + 0x20));
@@ -448,7 +448,10 @@ pub fn hkp_simulation_reintegrate_and_recollide_entities(
     }
     if flags & 4 != 0 {
         let collision_input = e.mem.u32(world + 0x78);
-        fn_00cfa400(e, this, entities, count, collision_input, 0);
+        e.call(
+            0x00cf_a400,
+            &args![this, entities, count, collision_input, 0],
+        );
     } else if integrate {
         e.vcall(this.addr(), 0x20, &args![entities, count, world, 2u32]);
     }
@@ -491,7 +494,7 @@ pub fn hkp_simulation_collide_entities_discrete(
             COLLIDE_ENTITIES_BROAD_PHASE_DISCRETE,
             &args![entities, count, world],
         );
-        fn_00cfa400(e, this, entities, count, copy, word);
+        e.call(0x00cf_a400, &args![this, entities, count, copy, word]);
         release_world_lock(e, world);
         let block = e.mem.u32(copy + 0x64);
         if block != 0 {
@@ -910,7 +913,7 @@ pub fn hkp_simulation_collide(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     profile_record(e, PROFILE_INTEGRATE);
     if e.mem.u32(base + 0x28) != 0 {
-        let result = hkp_simulation_re_collide_after_step_failure(e, this);
+        let result = e.call(0x00cf_8820, &args![this]).u32();
         profile_record(e, PROFILE_END);
         return result;
     }
@@ -1332,7 +1335,7 @@ pub fn hkp_simulation_integrate_internal(e: &mut Engine, this: Ptr, step_info: P
         add_to_word(e, world_of(e) + 0x94, 1);
         add_to_word(e, world_of(e) + 0x98, -1);
         profile_record(e, PROFILE_ACTIONS);
-        fn_00cf8b00(e, this);
+        e.call(0x00cf_8b00, &args![this]);
         add_to_word(e, world_of(e) + 0x98, 1);
         release_world_lock(e, world_of(e));
         add_to_word(e, world_of(e) + 0x94, 1);
@@ -1354,7 +1357,10 @@ pub fn hkp_simulation_integrate_internal(e: &mut Engine, this: Ptr, step_info: P
         }
         let world = world_of(e);
         let word = e.mem.u32(world + 0x1b8);
-        hkp_constraint_query_in_set(e, Ptr::new(query), Ptr::new(world + 0x1e0), step_info, word);
+        e.call(
+            0x00cf_a6e0,
+            &args![query, Ptr::<()>::new(world + 0x1e0), step_info, word],
+        );
         profile_record(e, PROFILE_INTEGRATE_ISLANDS);
         let islands = world_of(e) + 0x28;
         let mut index = e.mem.i32(islands + 4).wrapping_sub(1);

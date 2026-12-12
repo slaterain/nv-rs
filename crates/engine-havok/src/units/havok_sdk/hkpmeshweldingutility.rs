@@ -724,27 +724,34 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                                 continue;
                             }
                             let test = f + FRAME_RESULT;
-                            fn_00ddced0(e, Ptr::new(test), Ptr::new(triangle), Ptr::new(other));
+                            e.call(0x00dd_ced0, &args![test, triangle, other])
+                                .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
-                            fn_00ddcf60(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_B),
-                                Ptr::new(f + FRAME_C),
-                                Ptr::new(other),
-                            );
+                            e.call(
+                                0x00dd_cf60,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_B),
+                                    Ptr::<()>::new(f + FRAME_C),
+                                    other,
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
-                            fn_00ddcf60(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_C),
-                                Ptr::new(f + FRAME_A),
-                                Ptr::new(other),
-                            );
+                            e.call(
+                                0x00dd_cf60,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_C),
+                                    Ptr::<()>::new(f + FRAME_A),
+                                    other,
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
@@ -757,12 +764,15 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                                     f + FRAME_OTHER_NORMAL
                                 ],
                             );
-                            fn_00ddd040(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_DIRECTION),
-                                Ptr::new(f + FRAME_OTHER_NORMAL),
-                            );
+                            e.call(
+                                0x00dd_d040,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_DIRECTION),
+                                    Ptr::<()>::new(f + FRAME_OTHER_NORMAL),
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) == 0 {
                                 continue;
                             }
@@ -770,28 +780,42 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                             let scale =
                                 normalizing_scale(e, sum3(mul(perpendicular, perpendicular)));
                             store(e, f + FRAME_SIDE, mul(splat(scale), perpendicular));
-                            let angle = fn_00ddd5a0(
-                                e,
-                                Ptr::new(f + FRAME_ROTATED_NORMAL),
-                                Ptr::new(f + FRAME_SIDE),
-                                Ptr::new(f + FRAME_OTHER_NORMAL),
-                            );
+                            let angle = e
+                                .call(
+                                    0x00dd_d5a0,
+                                    &args![
+                                        Ptr::<()>::new(f + FRAME_ROTATED_NORMAL),
+                                        Ptr::<()>::new(f + FRAME_SIDE),
+                                        Ptr::<()>::new(f + FRAME_OTHER_NORMAL),
+                                    ],
+                                )
+                                .f32();
                             let margin = x87_quiet(e.global::<f32>(PRISM_MARGIN));
-                            fn_00ddd940(e, Ptr::new(f + FRAME_PLANES), Ptr::new(other), margin);
-                            fn_00ddd0b0(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_A),
-                                Ptr::new(f + FRAME_B),
-                                5,
-                                Ptr::new(f + FRAME_PLANES),
-                                Ptr::new(f + FRAME_OUT_A),
-                                Ptr::new(f + FRAME_OUT_B),
-                            );
+                            e.call(
+                                0x00dd_d940,
+                                &args![Ptr::<()>::new(f + FRAME_PLANES), other, margin],
+                            )
+                            .ptr::<()>();
+                            e.call(
+                                0x00dd_d0b0,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_A),
+                                    Ptr::<()>::new(f + FRAME_B),
+                                    5,
+                                    Ptr::<()>::new(f + FRAME_PLANES),
+                                    Ptr::<()>::new(f + FRAME_OUT_A),
+                                    Ptr::<()>::new(f + FRAME_OUT_B),
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 let from = e.mem.f32(f + FRAME_OUT_A);
                                 let to = e.mem.f32(f + FRAME_OUT_B);
-                                fn_00ddecf0(e, Ptr::new(f + FRAME_RECORDS), from, to, angle);
+                                e.call(
+                                    0x00dd_ecf0,
+                                    &args![Ptr::<()>::new(f + FRAME_RECORDS), from, to, angle],
+                                );
                             }
                         }
                         let router = e.call(MEMORY_ROUTER, &args![]).u32();
@@ -810,7 +834,7 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                         instance_count = e.mem.u32(instances.addr() + 4) as i32;
                     }
                     let angle = fn_00dded60(e, Ptr::new(f + FRAME_RECORDS));
-                    let bucket = fn_00ddce10(e, angle);
+                    let bucket = e.call(0x00dd_ce10, &args![angle]).u32();
                     welding = e.call(SET_FIELD, &args![welding, edge, bucket]).u32() & 0xffff;
                     let router = e.call(MEMORY_ROUTER, &args![]).u32();
                     let allocator = e.mem.u32(router + 0x10);

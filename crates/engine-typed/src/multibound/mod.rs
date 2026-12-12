@@ -26,6 +26,9 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod bsmultibound;
+pub mod bsmultiboundaabb;
+pub mod bsmultiboundcapsule;
 pub mod getters;
 pub mod occlusion;
 pub mod pass;
@@ -83,7 +86,7 @@ image! {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut functions = vec![
         entry!(0x0045_b070, pass::add(Ptr<TES>, u32)),
         entry!(0x0045_bc80, pass::remove(Ptr<TES>, u8, u8)),
         entry!(0x00b5_bbe0, occlusion::add_object(Ptr<ShadowSceneNode>, u32, u32, u32, u32, u32)),
@@ -104,5 +107,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0063_17a0, getters::item_address(Ptr, Ptr) -> u32),
         entry!(0x0045_bad0, getters::is_exactly(u32, Ptr) -> bool),
         entry!(0x0045_baf0, getters::rtti_is(Ptr, u32) -> bool),
-    ]
+    ];
+    functions.extend(bsmultibound::registrations());
+    functions.extend(bsmultiboundaabb::registrations());
+    functions.extend(bsmultiboundcapsule::registrations());
+    functions
 }

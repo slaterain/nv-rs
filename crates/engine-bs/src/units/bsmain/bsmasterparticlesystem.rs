@@ -632,7 +632,7 @@ pub fn bs_master_particle_system_create_clone(
     } else {
         e.call(CONSTRUCTOR_00C5DA70, &args![block]).u32()
     };
-    fn_00c5e560(e, this, Ptr::new(clone), cloning);
+    e.call(0x00c5_e560, &args![this, clone, cloning]);
     Ptr::new(clone)
 }
 

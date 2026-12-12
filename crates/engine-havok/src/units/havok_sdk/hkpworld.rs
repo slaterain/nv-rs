@@ -15,12 +15,8 @@
 //! - `hkpWorld` methods are `__thiscall` (`this` in ECX); the uniform form passes it first.
 //! - A float passed through the x87 stack (`FLD`/`FSTP`) goes through [`x87_quiet`], which
 //!   quiets a signalling NaN as the hardware does.
-//! - Pieces the compiler outlined from a bigger function take registers the calling
-//!   convention does not have (`ESI`, `EDI`, `EAX` set by the caller). They cannot be called
-//!   by address in the uniform form: they are translated as plain Rust functions with the
-//!   registers as leading parameters, are not registered, and carry a `Translation
-//!   incomplete` marker saying so. `00c90f40` is such a piece (EDI, ESI and one stack
-//!   argument).
+//! - For outlined helpers the dispatcher passes register inputs as leading words.
+//!   The phantom pair filter takes EDI and ESI before its single stack argument.
 //! - `RDTSC` (the profiling records of the ray and linear casts) has no model in the engine:
 //!   the host clock stands in for the time stamp, which nothing but the profiler reads.
 
@@ -568,7 +564,7 @@ pub fn fn_00c91270(e: &mut Engine, this: Ptr<HkpWorld>, first: u32, second: u32)
 }
 
 // Translated from 00c912e0 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00c912e0 - takes EAX (the world) and EDI (a registry object) as register inputs, which have no uniform-ABI form; translated as a Rust function with them as parameters and not registered.
+// The adapter passes EAX (the world) and EDI (a registry object) as leading arguments.
 /// Unnamed fragment the compiler outlined from the `hkpWorld` constructor (`EAX` = the
 /// world, `EDI` = an object whose `00cfb240` takes `(object, kind)`). Makes three small
 /// helper objects: two of 0xC bytes built by `00cfd450(world)` and `00cfca20(world)`, and one
@@ -1514,7 +1510,7 @@ pub fn fn_00c92760(e: &mut Engine, out: Ptr, world: Ptr<HkpWorld>, system: Ptr) 
 }
 
 // Translated from 00c927c0 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00c927c0 - takes ESI (the physics system) and EDI (the world) as register inputs, which have no uniform-ABI form; translated as a Rust function with them as parameters and not registered.
+// The adapter passes ESI (the physics system) and EDI (the world) as leading arguments.
 /// Unnamed fragment outlined from `00c929e0`: runs `00c926a0` and `00c92760` on the world
 /// into a local flag, then stores the second flag (active islands present) in the byte at
 /// +0x40 of the physics system.
@@ -1559,7 +1555,7 @@ pub fn fn_00c927f0(e: &mut Engine, island: Ptr, system: Ptr) {
 }
 
 // Translated from 00c92860 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00c92860 - takes ESI (the world) as a register input, which has no uniform-ABI form; translated as a Rust function with it as the first parameter and not registered.
+// The adapter passes ESI (the world) as leading arguments.
 /// Unnamed fragment outlined from `00c929e0` (`ESI` = the world, the physics system on the
 /// stack): runs `00c927f0` for every active island (+0x28) and then every inactive island
 /// (+0x34).
@@ -1629,7 +1625,7 @@ pub fn fn_00c928c0(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
 }
 
 // Translated from 00c92950 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00c92950 - takes EDI (the world) as a register input, which has no uniform-ABI form; translated as a Rust function with it as the first parameter and not registered.
+// The adapter passes EDI (the world) as leading arguments.
 /// Unnamed fragment outlined from `00c929e0` (`EDI` = the world, the physics system on the
 /// stack): adds the world's phantoms (array at +0x110, size +0x114) to the physics system
 /// (`00d064f0`), skipping those equal to one of the six words at +0x18..+0x2c of the broad
@@ -1658,9 +1654,9 @@ pub fn fn_00c929e0(e: &mut Engine, this: Ptr<HkpWorld>) -> Ptr {
     let block = router_alloc(e, 0x44);
     e.mem.set_u16(block + 4, 0x44);
     let system = e.call(PHYSICS_SYSTEM_CONSTRUCT, &args![block]).ptr::<()>();
-    fn_00c927c0(e, system, this);
-    fn_00c92950(e, this, system);
-    fn_00c92860(e, this, system);
+    e.call(0x00c9_27c0, &args![system, this]);
+    e.call(0x00c9_2950, &args![this, system]);
+    e.call(0x00c9_2860, &args![this, system]);
     e.call(0x00c9_28c0, &args![this, system]);
     system
 }
@@ -1906,7 +1902,7 @@ fn group_pair_enabled(e: &Engine, world: u32, first_group: i8, second_group: i8)
 }
 
 // Translated from 00c90f40 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00c90f40 - takes EDI (the phantom) and ESI (the other collidable) as register inputs, which have no uniform-ABI form; translated as a Rust function with them as the leading parameters and not registered.
+// The adapter passes EDI (the phantom) and ESI (the other collidable) as leading arguments.
 /// Piece of `hkpWorld::updateCollisionFilterOnPhantom` (Xbox PDB) that the compiler
 /// outlined: `phantom` is in EDI, `other` (the other body's collidable owner, or the entity's
 /// collidable) in ESI and the collision filter is the one stack argument. The pair is asked
@@ -2120,7 +2116,7 @@ pub fn hkp_world_update_collision_filter_on_phantom(
             if collidable != phantom + 0x24 {
                 let owner = offset_by_byte(e, collidable, collidable + 5);
                 let filter = e.mem.u32(world + 0x7c);
-                fn_00c90f40(e, phantom, owner, filter);
+                e.call(0x00c9_0f40, &args![phantom, owner, filter]);
             }
             index += 1;
         }
@@ -2193,7 +2189,7 @@ pub fn hkp_world_update_collision_filter_on_entity(
                     let phantom = offset_by_byte(e, owner, owner + 0x10);
                     if phantom != 0 {
                         let filter = e.mem.u32(world + 0x7c);
-                        fn_00c90f40(e, phantom, entity + 0x10, filter);
+                        e.call(0x00c9_0f40, &args![phantom, entity + 0x10, filter]);
                         if flag != 0 {
                             e.vcall(phantom, 0x30, &args![]);
                         }
@@ -3363,7 +3359,7 @@ pub fn hkp_world_hkp_world(
             &args![input + 0x20, input + 0x30, input + 0x40],
         );
         let collision_dispatcher = e.mem.u32(w + 0x80);
-        fn_00c912e0(e, Ptr::new(w), Ptr::new(collision_dispatcher));
+        e.call(0x00c9_12e0, &args![w, collision_dispatcher]);
         if e.global::<u8>(CTOR_FORCE_MULTITHREADED) != 0 {
             e.mem.set_u8(c + 0xd1, 3);
         }
@@ -4641,8 +4637,8 @@ pub fn fn_00c93b30(e: &mut Engine, this: Ptr<HkpWorld>, systems: u32) {
     e.with_stack(4, |e, flag| {
         e.call(0x00c9_2760, &args![flag, this, Ptr::<()>::new(system)]);
     });
-    fn_00c92950(e, this, Ptr::new(system));
-    fn_00c92860(e, this, Ptr::new(system));
+    e.call(0x00c9_2950, &args![this, system]);
+    e.call(0x00c9_2860, &args![this, system]);
     e.call(0x00c9_28c0, &args![this, Ptr::<()>::new(system)]);
 }
 
@@ -5556,6 +5552,11 @@ pub fn hkp_world_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u3
 /// This unit's translated functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00c9_0f40, fn_00c90f40(u32, u32, u32)),
+        entry!(0x00c9_12e0, fn_00c912e0(Ptr, Ptr)),
+        entry!(0x00c9_27c0, fn_00c927c0(Ptr, Ptr<HkpWorld>)),
+        entry!(0x00c9_2860, fn_00c92860(Ptr<HkpWorld>, Ptr)),
+        entry!(0x00c9_2950, fn_00c92950(Ptr<HkpWorld>, Ptr)),
         entry!(
             0x00c9_0e40,
             hkp_contact_mgr_factory_calc_content_statistics(Ptr, Ptr, u32)

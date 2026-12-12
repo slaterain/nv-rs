@@ -406,7 +406,7 @@ pub fn internal_inertia_tensor_computer_comp_face_integrals(
     vertices: Ptr,
     normal: Ptr,
 ) {
-    internal_inertia_tensor_computer_comp_projection_integrals(e, this, vertices);
+    e.call(0x00ce_c000, &args![this, vertices]);
     let (t, v, n) = (this.addr(), vertices.addr(), normal.addr());
     let [n0, n1, n2] = [0, 4, 8].map(|offset| load(e, n + offset));
     let [v0, v1, v2] = [0, 4, 8].map(|offset| load(e, v + offset));
@@ -792,21 +792,13 @@ pub fn hkp_inertia_tensor_computer_compute_sphere_surface_mass_properties(
     let inner_volume = (((factor * t) * t) * t) as f32;
     e.with_stack(0xa0, |e, frame| {
         let (outer, hollow) = (frame.addr(), frame.addr() + 0x50);
-        hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-            e,
-            radius,
-            outer_volume,
-            Ptr::new(outer),
-        );
-        hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-            e,
-            inner,
-            inner_volume,
-            Ptr::new(hollow),
-        );
+        e.call(0x00ce_ba60, &args![radius, outer_volume, outer,])
+            .u32();
+        e.call(0x00ce_ba60, &args![inner, inner_volume, hollow,])
+            .u32();
         subtract_record(e, outer, hollow, out);
         let scale = (f64::from(mass) / (f64::from(outer_volume) - f64::from(inner_volume))) as f32;
-        fn_00cebfd0(e, Ptr::new(out), scale);
+        e.call(0x00ce_bfd0, &args![out, scale]);
     });
     0
 }
@@ -862,21 +854,13 @@ pub fn hkp_inertia_tensor_computer_compute_box_surface_mass_properties(
         let (inner_extents, outer, hollow) =
             (frame.addr(), frame.addr() + 0x10, frame.addr() + 0x60);
         store_vec(e, inner_extents, [inner[0], inner[1], inner[2], 0.0]);
-        hkp_inertia_tensor_computer_compute_box_volume_mass_properties(
-            e,
-            half_extents,
-            outer_volume,
-            Ptr::new(outer),
-        );
-        hkp_inertia_tensor_computer_compute_box_volume_mass_properties(
-            e,
-            Ptr::new(inner_extents),
-            inner_volume,
-            Ptr::new(hollow),
-        );
+        e.call(0x00ce_baf0, &args![half_extents, outer_volume, outer,])
+            .u32();
+        e.call(0x00ce_baf0, &args![inner_extents, inner_volume, hollow,])
+            .u32();
         subtract_record(e, outer, hollow, out);
         let scale = (f64::from(mass) / (f64::from(outer_volume) - f64::from(inner_volume))) as f32;
-        fn_00cebfd0(e, Ptr::new(out), scale);
+        e.call(0x00ce_bfd0, &args![out, scale]);
     });
     0
 }
@@ -939,11 +923,9 @@ pub fn hkp_inertia_tensor_computer_combine_mass_properties(
                 offset,
                 std::array::from_fn(|lane| moved[lane] - centre[lane]),
             );
-            fn_00cebf30(
-                e,
-                Ptr::new(offset),
-                x87_quiet(e.mem.f32(item + MASS)),
-                Ptr::new(rows),
+            e.call(
+                0x00ce_bf30,
+                &args![offset, x87_quiet(e.mem.f32(item + MASS)), rows,],
             );
             e.call(MATRIX_ADD, &args![out + INERTIA, rows]);
         }
@@ -1032,12 +1014,7 @@ pub fn internal_inertia_tensor_computer_comp_volume_integrals(
                     e.mem.set_u32(t + 8, axis_c);
                     e.mem.set_u32(t, axis_a);
                     e.mem.set_u32(t + 4, axis_b);
-                    internal_inertia_tensor_computer_comp_face_integrals(
-                        e,
-                        this,
-                        Ptr::new(corners),
-                        Ptr::new(normal),
-                    );
+                    e.call(0x00ce_c3d0, &args![this, corners, normal,]);
                     let selected = if axis_a == 0 {
                         load(e, t + 0x34)
                     } else if axis_b == 0 {
@@ -1098,19 +1075,8 @@ fn geometry_volume_mass_properties(
             (base + 0x20, base + 0x30, base + 0x40, base + 0x90);
         let vertices = e.mem.u32(geometry);
         let count = e.mem.i32(geometry + 4);
-        internal_inertia_tensor_computer_comp_geometry_aabb(
-            e,
-            Ptr::new(vertices),
-            count,
-            Ptr::new(centre),
-            Ptr::new(extent),
-        );
-        hkp_inertia_tensor_computer_compute_box_volume_mass_properties(
-            e,
-            Ptr::new(extent),
-            mass,
-            Ptr::new(boxed),
-        );
+        e.call(0x00ce_c7f0, &args![vertices, count, centre, extent,]);
+        e.call(0x00ce_baf0, &args![extent, mass, boxed,]).u32();
         let middle = load_vec(e, centre);
         store_vec(e, boxed + CENTRE, middle);
         let sign = load_bits(e, SIGN_MASK);
@@ -1119,12 +1085,7 @@ fn geometry_volume_mass_properties(
             extent,
             std::array::from_fn(|lane| sign[lane] ^ middle[lane].to_bits()),
         );
-        internal_inertia_tensor_computer_comp_volume_integrals(
-            e,
-            Ptr::new(integrals),
-            Ptr::new(geometry),
-            Ptr::new(extent),
-        );
+        e.call(0x00ce_d390, &args![integrals, geometry, extent,]);
         let volume = e.mem.f32(integrals + 0x64);
         if volume <= 0.0 {
             if fallback {
@@ -1143,13 +1104,15 @@ fn geometry_volume_mass_properties(
         e.mem.set_f32(out + VOLUME, x87_quiet(volume));
         e.mem.set_f32(out + MASS, mass);
         let density = (f64::from(mass) / f64::from(volume)) as f32;
-        internal_inertia_tensor_computer_compute_inertial_tensor_internal(
-            e,
-            Ptr::new(integrals),
-            mass,
-            density,
-            Ptr::new(out + CENTRE),
-            Ptr::new(out + INERTIA),
+        e.call(
+            0x00ce_c6b0,
+            &args![
+                integrals,
+                mass,
+                density,
+                Ptr::<()>::new(out + CENTRE),
+                Ptr::<()>::new(out + INERTIA),
+            ],
         );
         let moved = load_vec(e, out + CENTRE);
         store_vec(
@@ -1522,7 +1485,8 @@ pub fn fn_00cee1c0(e: &mut Engine, entries: Ptr, count: i32, node: Ptr, factor: 
                 .set_u32(e.mem.u32(array).wrapping_add(4 * size), entry);
             e.mem.set_u32(array + 4, size + 1);
         }
-        fn_00cedec0(e, Ptr::new(array), node, x87_quiet(factor));
+        e.call(0x00ce_dec0, &args![array, node, x87_quiet(factor)])
+            .f32();
         if top == e.mem.u32(array) {
             e.mem.set_u32(array + 4, 0);
         }
@@ -1649,12 +1613,7 @@ pub fn hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
             let yy = izz + ixx;
             let zz = ixx + iyy;
             write_symmetric(e, rows, [xx, yy, zz], [xy, xz, yz]);
-            hkp_inertia_tensor_computer_shift_inertia_to_com(
-                e,
-                Ptr::new(g),
-                x87_quiet(mass),
-                Ptr::new(rows),
-            );
+            e.call(0x00ce_be80, &args![g, x87_quiet(mass), rows,]);
             finish_surface(e, out, mass, thickness, length, g, rows);
         } else if limit > length {
             let g64 = [0, 1, 2].map(|lane| f64::from(centre[lane]));
@@ -1712,12 +1671,7 @@ pub fn hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
             for corners in SLAB_TRIANGLES {
                 push_triangle(e, geometry + 0xc, corners);
             }
-            hkp_inertia_tensor_computer_compute_geometry_volume_mass_properties(
-                e,
-                Ptr::new(geometry),
-                x87_quiet(mass),
-                Ptr::new(record),
-            );
+            e.call(0x00ce_d6b0, &args![geometry, x87_quiet(mass), record,]);
             e.call(GEOMETRY_DESTRUCT, &args![geometry]);
             copy_vec(e, record + CENTRE, g);
             for row in 0..3 {
@@ -1960,24 +1914,15 @@ pub fn hkp_inertia_tensor_computer_compute_capsule_volume_mass_properties(
             for row in 0..3 {
                 zero_vector(e, record + INERTIA + 0x10 * row);
             }
-            hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-                e,
-                radius,
-                sphere_mass,
-                Ptr::new(record),
-            );
+            e.call(0x00ce_ba60, &args![radius, sphere_mass, record,])
+                .u32();
             for row in 0..3 {
                 copy_vec(e, record + INERTIA + 0x10 * row, temp + 0x10 * row);
             }
             scale_rows(e, temp, 0.5);
             let centre: Vec4 = [0.0, 0.0, centre_z, 0.0];
             store_vec(e, scratch, centre);
-            hkp_inertia_tensor_computer_shift_inertia_to_com(
-                e,
-                Ptr::new(scratch),
-                half_mass,
-                Ptr::new(temp),
-            );
+            e.call(0x00ce_be80, &args![scratch, half_mass, temp,]);
             let slot = push_element(e, array);
             fill_element(
                 e,
@@ -1988,7 +1933,7 @@ pub fn hkp_inertia_tensor_computer_compute_capsule_volume_mass_properties(
                 (rotation, translation),
             );
         }
-        hkp_inertia_tensor_computer_combine_mass_properties(e, Ptr::new(array), Ptr::new(out));
+        e.call(0x00ce_d090, &args![array, out]).u32();
         release_array(e, array, 0);
     });
     0
@@ -2043,7 +1988,7 @@ pub fn hkp_inertia_tensor_computer_compute_cylinder_volume_mass_properties(
         store(e, rows + 0x28, ip_z);
         scale_rows(e, rows, mass_q);
         fill_element(e, slot, (volume, mass_q), [0.0; 4], rows, (rotation, mid));
-        hkp_inertia_tensor_computer_combine_mass_properties(e, Ptr::new(array), Ptr::new(out));
+        e.call(0x00ce_d090, &args![array, out]).u32();
         release_array(e, array, 0);
     });
     0
@@ -2129,15 +2074,18 @@ pub fn fn_00cefb90(
             for step in 0..5 {
                 zero_vector(e, record + 0x10 * step);
             }
-            hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
-                e,
-                Ptr::new(corners),
-                Ptr::new(corners + 0x10),
-                Ptr::new(corners + 0x20),
-                part,
-                thickness,
-                Ptr::new(record),
-            );
+            e.call(
+                0x00ce_e290,
+                &args![
+                    corners,
+                    Ptr::<()>::new(corners + 0x10),
+                    Ptr::<()>::new(corners + 0x20),
+                    part,
+                    thickness,
+                    record,
+                ],
+            )
+            .u32();
             for row in 0..3 {
                 copy_vec(e, record + INERTIA + 0x10 * row, rows + 0x10 * row);
             }
@@ -2149,18 +2097,20 @@ pub fn fn_00cefb90(
                 std::array::from_fn(|lane| part * centre[lane] + accumulated[lane]),
             );
             copy_vec(e, record + CENTRE, offset);
-            fn_00cebf30(e, Ptr::new(offset), part, Ptr::new(rows));
+            e.call(0x00ce_bf30, &args![offset, part, rows]);
             e.call(MATRIX_ADD, &args![out + INERTIA, rows]);
         }
         e.mem.set_f32(out + MASS, mass_q);
         let inverse = (1.0 / f64::from(mass_q)) as f32;
         let centre = load_vec(e, out + CENTRE);
         store_vec(e, out + CENTRE, scaled(centre, inverse));
-        hkp_inertia_tensor_computer_shift_inertia_to_com(
-            e,
-            Ptr::new(out + CENTRE),
-            mass_q,
-            Ptr::new(out + INERTIA),
+        e.call(
+            0x00ce_be80,
+            &args![
+                Ptr::<()>::new(out + CENTRE),
+                mass_q,
+                Ptr::<()>::new(out + INERTIA),
+            ],
         );
         release_array(e, areas, 2);
     });
@@ -2195,13 +2145,13 @@ fn merge_leaf(e: &mut Engine, leaf: u32, transform: u32, out: u32) {
     if volume == 0.0 {
         return;
     }
-    fn_00cebfd0(e, Ptr::new(leaf), x87_quiet(volume));
+    e.call(0x00ce_bfd0, &args![leaf, x87_quiet(volume)]);
     e.with_stack(0x130, |e, frame| {
         let array = frame.addr();
         e.mem.set_u32(array, array + 0x10);
         e.mem.set_u32(array + 8, 0x8000_0002);
         let slot = push_element(e, array);
-        fn_00cf0820(e, Ptr::new(slot), Ptr::new(out));
+        e.call(0x00cf_0820, &args![slot, out]);
         for row in 0..3 {
             store_vec(
                 e,
@@ -2211,11 +2161,11 @@ fn merge_leaf(e: &mut Engine, leaf: u32, transform: u32, out: u32) {
         }
         store_vec(e, slot + 0x80, IDENTITY_TRANSFORM.1);
         let slot = push_element(e, array);
-        fn_00cf0820(e, Ptr::new(slot), Ptr::new(leaf));
+        e.call(0x00cf_0820, &args![slot, leaf]);
         for row in 0..4 {
             copy_vec(e, transform + 0x10 * row, slot + 0x50 + 0x10 * row);
         }
-        hkp_inertia_tensor_computer_combine_mass_properties(e, Ptr::new(array), Ptr::new(out));
+        e.call(0x00ce_d090, &args![array, out]).u32();
         release_array(e, array, 0);
     });
 }
@@ -2278,12 +2228,7 @@ pub fn compute_recursive_shape_volume_mass_properties(
         let rho = e.mem.f32(shape + 0x10);
         match case {
             0 => {
-                hkp_inertia_tensor_computer_compute_sphere_volume_mass_properties(
-                    e,
-                    rho,
-                    1.0,
-                    Ptr::new(leaf),
-                );
+                e.call(0x00ce_ba60, &args![rho, 1.0f32, leaf,]).u32();
             }
             1 => {
                 let radius = x87_quiet(rho);
@@ -2299,7 +2244,7 @@ pub fn compute_recursive_shape_volume_mass_properties(
                     Ptr::new(first),
                     Ptr::new(second),
                     grown,
-                    1.0,
+                    1.0f32,
                     Ptr::new(leaf),
                 );
             }
@@ -2313,25 +2258,16 @@ pub fn compute_recursive_shape_volume_mass_properties(
                         &args![x87_quiet(rho), x87_quiet(param3)],
                     )
                     .f64() as f32;
-                hkp_inertia_tensor_computer_compute_triangle_surface_mass_properties(
-                    e,
-                    Ptr::new(first),
-                    Ptr::new(second),
-                    Ptr::new(third),
-                    1.0,
-                    thickness,
-                    Ptr::new(leaf),
-                );
+                e.call(
+                    0x00ce_e290,
+                    &args![first, second, third, 1.0f32, thickness, leaf,],
+                )
+                .u32();
             }
             3 => {
                 let half = load_vec(e, shape + 0x20);
                 store_vec(e, first, std::array::from_fn(|lane| rho + half[lane]));
-                hkp_inertia_tensor_computer_compute_box_volume_mass_properties(
-                    e,
-                    Ptr::new(first),
-                    1.0,
-                    Ptr::new(leaf),
-                );
+                e.call(0x00ce_baf0, &args![first, 1.0f32, leaf]).u32();
             }
             4 => {
                 hkp_inertia_tensor_computer_compute_capsule_volume_mass_properties(
@@ -2349,12 +2285,7 @@ pub fn compute_recursive_shape_volume_mass_properties(
                 e.mem.set_u32(source, e.mem.u32(array));
                 e.mem.set_u32(source + 4, e.mem.u32(array + 4));
                 e.mem.set_u32(source + 8, 0x10);
-                hkp_inertia_tensor_computer_compute_convex_hull_mass_properties(
-                    e,
-                    Ptr::new(source),
-                    rho,
-                    Ptr::new(leaf),
-                );
+                e.call(0x00ce_bbb0, &args![source, rho, leaf,]).u32();
                 release_array(e, array, 4);
             }
             6 => {
@@ -2489,8 +2420,8 @@ pub fn hkp_inertia_tensor_computer_compute_shape_volume_mass_properties(
             }
         }
         let scale = (f64::from(mass) / f64::from(e.mem.f32(record + VOLUME))) as f32;
-        fn_00cebfd0(e, Ptr::new(record), scale);
-        fn_00cf0820(e, Ptr::new(out), Ptr::new(record));
+        e.call(0x00ce_bfd0, &args![record, scale]);
+        e.call(0x00cf_0820, &args![out, record]);
     });
 }
 

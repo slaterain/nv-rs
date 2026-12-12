@@ -430,9 +430,9 @@ pub fn fn_00d3dc10(e: &mut Engine, entry: Ptr) -> u32 {
 /// are not set by the exe (the callee copies the word they are in); here they are zero.
 fn register_entries(e: &mut Engine, dispatcher: Ptr, register: u32) {
     e.with_stack(0x14, |e, entry| {
-        fn_00d3dc10(e, entry);
+        e.call(0x00d3_dc10, &args![entry]).u32();
         e.call(register, &args![dispatcher, entry, 3u32, 1u32]);
-        fn_00d3dbe0(e, entry);
+        e.call(0x00d3_dbe0, &args![entry]).u32();
         e.call(register, &args![dispatcher, entry, 1u32, 3u32]);
     });
 }
@@ -470,13 +470,9 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_triangle_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_sphere_triangle_agent_get_penetrations(
-            e,
-            this,
-            body_b,
-            body_a,
-            input.addr(),
-            Ptr::new(flip),
+        e.call(
+            0x00d3_d2a0,
+            &args![this, body_b, body_a, input.addr(), flip,],
         );
     });
 }
@@ -487,7 +483,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_triangle_agent_get_penetrations(
 /// caller's word `output`.
 pub fn fn_00d3dd50(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_body_collector(e, output, |e, flip| {
-        fn_00d3d3e0(e, body_b, body_a, input.addr(), Ptr::new(flip));
+        e.call(0x00d3_d3e0, &args![body_b, body_a, input.addr(), flip]);
     });
 }
 
@@ -592,14 +588,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_triangle_agent_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_sphere_triangle_agent_get_closest_points(
-            e,
-            this,
-            body_b,
-            body_a,
-            input,
-            Ptr::new(flip),
-        );
+        e.call(0x00d3_d6b0, &args![this, body_b, body_a, input, flip,]);
     });
 }
 
@@ -609,7 +598,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_triangle_agent_get_closest_points(
 /// caller's word `output`.
 pub fn fn_00d3e110(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_collector(e, output, |e, flip| {
-        fn_00d3d8c0(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_d8c0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -626,7 +615,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_triangle_agent_process_collision(
     output: Ptr,
 ) {
     symmetric_process_collision(e, output.addr(), |e| {
-        hkp_sphere_triangle_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(0x00d3_dd90, &args![this, body_b, body_a, input, output]);
     });
 }
 

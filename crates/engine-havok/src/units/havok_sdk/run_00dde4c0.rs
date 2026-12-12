@@ -264,7 +264,8 @@ pub fn fn_00dde760(e: &mut Engine, arg_1: u32, arg_2: u32, arg_3: u32, arg_4: u3
             .wrapping_mul(0x50)
             .wrapping_add(e.mem.u32(f + 0x10));
         if slot != 0 {
-            fn_00ddea00(e, Ptr::new(slot), Ptr::new(f + 0x20));
+            e.call(0x00dd_ea00, &args![slot, Ptr::<()>::new(f + 0x20)])
+                .ptr::<()>();
         }
         let size = e.mem.u32(f + 0x14);
         e.mem.set_u32(f + 0x14, size.wrapping_add(1));
@@ -327,7 +328,12 @@ pub fn fn_00dde880(e: &mut Engine, key: u32, object: Ptr, arg_3: u32, flags: Ptr
         e.mem.set_u32(f + 0x18, 0);
         e.mem.set_u32(f + 0x1c, 0);
         for vertex in 0..3 {
-            let welded = fn_00dde4c0(e, object, shape, key, vertex, arg_3, Ptr::new(f + 0x18));
+            let welded = e
+                .call(
+                    0x00dd_e4c0,
+                    &args![object, shape, key, vertex, arg_3, Ptr::<()>::new(f + 0x18)],
+                )
+                .bool();
             if welded {
                 e.mem.set_u32(f + 0x1c, 1);
             }
@@ -370,7 +376,12 @@ pub fn fn_00dde930(e: &mut Engine, out: Ptr, key: u32, object: Ptr) -> Ptr {
         e.mem.set_u32(f + 0x18, 0);
         for vertex in 0..3 {
             let shape = e.mem.u32(f + 0x1c);
-            let found = fn_00dde4c0(e, object, shape, key, vertex, 0, Ptr::new(f + 0x18));
+            let found = e
+                .call(
+                    0x00dd_e4c0,
+                    &args![object, shape, key, vertex, 0, Ptr::<()>::new(f + 0x18)],
+                )
+                .bool();
             if found {
                 e.mem.set_u8(out.addr(), 0);
                 break;
@@ -540,7 +551,10 @@ pub fn fn_00ddeb70(e: &mut Engine, data: u32, low: i32, high: i32, _unused_4: u3
 /// `hkArrayBase<T>::_insertAt`), thiscall with four words `(allocator, index, source,
 /// count)`: `00ddeab0` with nothing deleted.
 pub fn fn_00ddecb0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    fn_00ddeab0(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00dd_eab0,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 // Translated from 00ddecd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -548,7 +562,7 @@ pub fn fn_00ddecb0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source
 /// `hkArrayBase<T>::_insertAt` for one element), thiscall with three words `(allocator, index,
 /// source)`: `00ddecb0` with a count of 1.
 pub fn fn_00ddecd0(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32) {
-    fn_00ddecb0(e, this, allocator, index, source, 1);
+    e.call(0x00dd_ecb0, &args![this, allocator, index, source, 1]);
 }
 
 /// This unit's translated functions, by exe address.

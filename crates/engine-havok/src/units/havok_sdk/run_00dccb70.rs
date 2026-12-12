@@ -312,7 +312,7 @@ pub fn fn_00dccdd0(e: &mut Engine, this: u32, transform: u32, margin: f32, out: 
                 loop {
                     let vertices = triangle_vertices(e, subpart, triangle as u32);
                     for vertex in vertices {
-                        fn_00dccd50(e, vertex, this + 0x20, out, transform);
+                        e.call(0x00dc_cd50, &args![vertex, this + 0x20, out, transform]);
                     }
                     triangle += 1;
                     if triangle >= e.mem.i32(subpart + 0x1c) {

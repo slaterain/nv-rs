@@ -81,14 +81,11 @@ fn query_at(
     code: u32,
     jump_offset: i32,
 ) -> u8 {
-    hkp_mopp_modify_virtual_machine_query_modication_points_recursive(
-        e,
-        Ptr::new(this),
-        Ptr::new(scratch),
-        Ptr::new(state),
-        Ptr::new(code),
-        jump_offset,
-    );
+    e.call(
+        0x00e6_6950,
+        &args![this, scratch, state, code, jump_offset,],
+    )
+    .ptr::<()>();
     e.mem.u8(scratch)
 }
 

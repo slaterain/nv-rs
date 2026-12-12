@@ -272,13 +272,16 @@ pub fn fn_00e49120(e: &mut Engine, this: Ptr, index: u32, buffer: u32) -> u32 {
                 let object = e.vcall(sub_object, 0x14, &args![id, scratch]).u32();
                 for vertex in 0..3u32 {
                     let kept = e.with_stack(4, |e, flag| {
-                        fn_00e49040(
-                            e,
-                            Ptr::new(cursor.wrapping_sub(0x10)),
-                            flag.addr(),
-                            record,
-                            bit_base.wrapping_add(vertex),
-                        );
+                        e.call(
+                            0x00e4_9040,
+                            &args![
+                                Ptr::<()>::new(cursor.wrapping_sub(0x10)),
+                                flag.addr(),
+                                record,
+                                bit_base.wrapping_add(vertex),
+                            ],
+                        )
+                        .u32();
                         e.mem.u8(flag.addr()) != 0
                     });
                     if kept {

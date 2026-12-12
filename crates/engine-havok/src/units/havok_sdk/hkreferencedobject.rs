@@ -217,7 +217,7 @@ pub fn add_references(e: &mut Engine, objects: Ptr, count: i32, stride: u32) {
     if remaining > 0 {
         loop {
             let object = e.mem.u32(cursor);
-            add_reference_lock_unchecked(e, Ptr::new(object));
+            e.call(0x00c9_03a0, &args![object]);
             cursor = cursor.wrapping_add(stride);
             remaining -= 1;
             if remaining == 0 {

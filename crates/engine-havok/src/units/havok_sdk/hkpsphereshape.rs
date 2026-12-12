@@ -376,7 +376,8 @@ pub fn hkp_sphere_shape_cast_ray_impl(
 ) -> Ptr {
     profile_record(e, PROFILE_BEGIN_CAST_RAY);
     let radius = x87_quiet(e.get(this, HkpSphereShape::m_radius));
-    hkp_sphere_util_cast_ray_util(e, result, radius, input, output);
+    e.call(0x00cd_85c0, &args![result, radius, input, output])
+        .ptr::<()>();
     profile_record(e, PROFILE_END);
     result
 }

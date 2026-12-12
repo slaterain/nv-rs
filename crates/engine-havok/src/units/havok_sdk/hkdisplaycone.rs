@@ -141,7 +141,7 @@ pub fn hk_display_cone_build_geometry(e: &mut Engine, this: Ptr) {
     let me = this.addr();
     let block = allocate_geometry_block(e);
     e.mem.set_u32(me + 8, block);
-    hk_display_cone_generate_cone_vertices(e, this, Ptr::new(block));
+    e.call(0x00de_54b0, &args![this, block]);
     let vertices = e.mem.u32(me + 8);
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     if e.mem.u32(vertices + 4) == e.mem.u32(vertices + 8) & 0x3fff_ffff {
@@ -219,7 +219,7 @@ pub fn hk_display_cone_get_wireframe_geometry(e: &mut Engine, this: Ptr, out: Pt
         e.mem.set_u32(header, frame.addr() + INLINE);
         e.mem.set_u32(header + 4, 0);
         e.mem.set_u32(header + 8, 0x8000_0100);
-        hk_display_cone_generate_cone_vertices(e, this, Ptr::new(header));
+        e.call(0x00de_54b0, &args![this, header]);
         let sides = e.mem.i32(me + 0x80);
         let wanted = sides
             .wrapping_add(sides)

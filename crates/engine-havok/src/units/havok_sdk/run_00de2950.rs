@@ -128,7 +128,7 @@ pub fn fn_00de2a40(e: &mut Engine, this: Ptr) {
             let world = e
                 .mem
                 .u32(worlds.wrapping_add((index as u32).wrapping_mul(4)));
-            fn_00de2980(e, Ptr::new(listener), world);
+            e.call(0x00de_2980, &args![listener, world]);
             index = index.wrapping_add(1);
             if e.mem.u32(me.wrapping_add(0x24)) == 0 {
                 break;

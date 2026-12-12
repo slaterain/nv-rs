@@ -285,7 +285,7 @@ pub fn hkp_entity_sort_constraints_slaves_deterministically(e: &mut Engine, this
     let count = e.mem.i32(me + ENTITY_SLAVES_SIZE);
     if count > 1 {
         let data = e.mem.u32(me + ENTITY_SLAVES_DATA);
-        hk_algorithm_quick_sort_recursive_cmp_less_constraint(e, data, 0, count - 1, me);
+        e.call(0x00c9_d250, &args![data, 0, count - 1, me]);
     }
     let mut position = 0i32;
     while position < e.mem.i32(me + ENTITY_SLAVES_SIZE) {
@@ -341,7 +341,7 @@ pub fn hkp_entity_set_cached_shape_data(e: &mut Engine, this: Ptr, world: Ptr, s
     e.mem.set_u32(me + ENTITY_BOUNDING_DATA, 1);
     e.mem.set_u32(me + 0x40, 0);
     if e.mem.u8(me + ENTITY_MOTION_TYPE) == 5 {
-        hkp_entity_update_cached_aabb(e, this);
+        e.call(0x00c9_bfa0, &args![this]);
     }
 }
 
@@ -739,7 +739,7 @@ pub fn fn_00c9c700(e: &mut Engine, this: Ptr, listener: u32) {
 /// count, whichever is larger) when it is too small.
 pub fn fn_00c9c7c0(e: &mut Engine, this: Ptr, array: u32) {
     let me = this.addr();
-    let count = fn_00c9c380(e, this);
+    let count = e.call(0x00c9_c380, &args![this]).i32();
     let allocator = router_allocator(e);
     let capacity = (e.mem.u32(array + 8) & 0x3fff_ffff) as i32;
     if capacity < count {
@@ -799,7 +799,7 @@ pub fn hkp_entity_deallocate_internal_arrays(e: &mut Engine, this: Ptr) {
     let me = this.addr();
     let listener_object = e.mem.u32(me + 0x98);
     if listener_object != 0 {
-        fn_00c9c140(e, this, listener_object + 8);
+        e.call(0x00c9_c140, &args![this, listener_object + 8]);
         e.vcall(listener_object, 0, &args![1u32]);
         e.mem.set_u32(me + 0x98, 0);
     }
@@ -935,12 +935,24 @@ pub fn fn_00c9ce00(e: &mut Engine, this: Ptr, other: u32) -> Ptr {
     e.mem.set_u16(me + 0x20e, 0x8000);
     if other != 0 && motion != 0 {
         match e.mem.u8(me + ENTITY_MOTION_TYPE) {
-            2 => fn_00c9d190(e, Ptr::new(motion), other),
-            3 => fn_00c9d1c0(e, Ptr::new(motion), other),
-            4 => fn_00c9d100(e, Ptr::new(motion), other),
-            5 => fn_00c9d130(e, Ptr::new(motion), other),
-            6 => fn_00c9d1f0(e, Ptr::new(motion), other),
-            7 => fn_00c9d220(e, Ptr::new(motion), other),
+            2 => {
+                e.call(0x00c9_d190, &args![motion, other]);
+            }
+            3 => {
+                e.call(0x00c9_d1c0, &args![motion, other]);
+            }
+            4 => {
+                e.call(0x00c9_d100, &args![motion, other]);
+            }
+            5 => {
+                e.call(0x00c9_d130, &args![motion, other]);
+            }
+            6 => {
+                e.call(0x00c9_d1f0, &args![motion, other]);
+            }
+            7 => {
+                e.call(0x00c9_d220, &args![motion, other]);
+            }
             _ => {}
         }
     }
@@ -960,14 +972,14 @@ pub fn fn_00c9cf60(e: &mut Engine, this: Ptr) {
     let listener_object = e.mem.u32(me + 0x98);
     e.mem.set_u32(me, ENTITY_VTABLE);
     if listener_object != 0 {
-        fn_00c9c140(e, this, listener_object + 8);
+        e.call(0x00c9_c140, &args![this, listener_object + 8]);
         e.vcall(listener_object, 0, &args![1u32]);
         e.mem.set_u32(me + 0x98, 0);
     }
     e.call(FIRE_ENTITY_DELETED, &args![me]);
     let block = e.mem.u32(me + ENTITY_EXTENDED_LISTENERS);
     if block != 0 {
-        fn_00c9d340(e, Ptr::new(block));
+        e.call(0x00c9_d340, &args![block]);
         let allocator = router_allocator(e);
         e.vcall(allocator, 8, &args![block, 0x10u32]);
     }
@@ -982,7 +994,7 @@ pub fn fn_00c9cf60(e: &mut Engine, this: Ptr) {
     big_array_release(e, me + 0xc0, 0);
     big_array_release(e, me + ENTITY_SLAVES_DATA, 2);
     small_array_free_block(e, me + 0xac, 0x30);
-    hkp_world_object_destruct(e, this);
+    e.call(0x00c9_d3b0, &args![this]);
 }
 
 /// The common head of the six motion constructor tails: the `hkpMotion` vtable, the 16-bit

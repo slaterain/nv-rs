@@ -1,12 +1,11 @@
 //! The Havok data-object dictionary and struct-array accessors: the tuple implementation's type,
 //! class and clear, a multi-map's clear, the dictionary's vector read and short assign, and the
-//! struct array object's assigns of a value, a float, a byte and a short. The dictionary's callees
-//! (its access helpers and the array setter) stay by address; the records are read at the offsets
-//! the translation reads them.
+//! struct array object's assigns of a value, a float, a byte and a short. The array setter is a native Havok call.
 
+use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `ArrayOfTuplesImplementation::elements` (`+0x20`).
 const TUPLES_ELEMENTS: u32 = 0x20;
@@ -25,8 +24,6 @@ const READ_ACCESS: u32 = 0x00dc_ba40;
 const MEMBER_TYPE: u32 = 0x00dc_73e0;
 /// `StructArrayImplementation::_findOrAdd` (`00dcb5d0`).
 const FIND_OR_ADD: u32 = 0x00dc_b5d0;
-/// `hkDataArrayImpl::set` (`00dcaf70`).
-const ARRAY_SET: u32 = 0x00dc_af70;
 /// The pointer map reset (`00cb1a60`).
 const MAP_RESET: u32 = 0x00cb_1a60;
 
@@ -121,14 +118,16 @@ pub fn struct_array_object_assign(e: &mut Engine, this: u32, name: u32, value: u
     let (implementation, object_index) = assign_target(e, this, name);
     let value_first = e.mem.u32(value);
     let value_second = e.mem.u32(value.wrapping_add(4));
-    e.call(
-        ARRAY_SET,
-        &args![
+    typed_call!(
+        FAMILY,
+        0x00dc_af70,
+        super::dispatch_ops::hkdataobjectdict::hk_data_array_impl_set(
+            e,
             implementation,
             object_index as i32,
             value_first,
             value_second
-        ],
+        )
     );
 }
 

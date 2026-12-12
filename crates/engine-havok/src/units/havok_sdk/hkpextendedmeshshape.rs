@@ -705,7 +705,7 @@ pub fn recalc_aabb_extents(e: &mut Engine, this: Ptr) {
         loop {
             let subpart = e.mem.u32(me + 0xb4).wrapping_add(offset);
             let (corner_low, corner_high) = e.with_stack(0x20, |e, out| {
-                fn_00d55680(e, subpart, me + 0x80, out.addr());
+                e.call(0x00d5_5680, &args![subpart, me + 0x80, out.addr()]);
                 (load_vec(e, out.addr()), load_vec(e, out.addr() + 0x10))
             });
             let new_low = zip_with(corner_low, radius, |c, r| c - r);
@@ -725,7 +725,7 @@ pub fn recalc_aabb_extents(e: &mut Engine, this: Ptr) {
         loop {
             let subpart = e.mem.u32(me + 0xc0).wrapping_add(offset);
             let (box_low, box_high) = e.with_stack(0x20, |e, out| {
-                fn_00d558b0(e, out.addr(), subpart);
+                e.call(0x00d5_58b0, &args![out.addr(), subpart]);
                 (load_vec(e, out.addr()), load_vec(e, out.addr() + 0x10))
             });
             low = zip_with(low, box_low, minps);
@@ -879,7 +879,9 @@ pub fn get_num_child_shapes_in_triangles_subpart(
         e.with_stack(0x210, |e, buffer| loop {
             let shift = 32u32.wrapping_sub(e.mem.u32(me + 0xb0));
             let key = (index << (shift & 31)) | child as u32;
-            let shape = get_child_shape(e, Ptr::new(me + 0x10), key, buffer);
+            let shape = e
+                .call(0x00d5_5ce0, &args![Ptr::<()>::new(me + 0x10), key, buffer])
+                .ptr::<()>();
             if !is_degenerate(e, shape.addr(), buffer.addr() + 0x200) {
                 count += 1;
             }
@@ -994,14 +996,14 @@ pub fn expand_one_triangle_subparts(e: &mut Engine, this: Ptr) -> u32 {
 /// the child count at `+0xe0`.
 pub fn add_triangles_subpart(e: &mut Engine, this: Ptr, subpart: u32) {
     let me = this.addr();
-    let added = expand_one_triangle_subparts(e, this);
+    let added = e.call(0x00d5_62f0, &args![this]).u32();
     e.call(TRIANGLES_SUBPART_COPY, &args![added, subpart]);
     let center = load_vec(e, me + 0xa0);
     let extents = load_vec(e, me + 0x90);
     let old_low = zip_with(center, extents, |c, h| c - h);
     let old_high = zip_with(extents, center, |h, c| h + c);
     let (corner_low, corner_high) = e.with_stack(0x20, |e, out| {
-        fn_00d55680(e, added, me + 0x80, out.addr());
+        e.call(0x00d5_5680, &args![added, me + 0x80, out.addr()]);
         (load_vec(e, out.addr()), load_vec(e, out.addr() + 0x10))
     });
     let radius = [e.mem.f32(me + 0xe4); 4];
@@ -1011,7 +1013,7 @@ pub fn add_triangles_subpart(e: &mut Engine, this: Ptr, subpart: u32) {
     let high = zip_with(old_high, new_high, maxps);
     store_center_and_extents(e, me, low, high);
     let last = e.mem.u32(me + 0xb8).wrapping_sub(1);
-    let children = get_num_child_shapes_in_triangles_subpart(e, this, subpart, last);
+    let children = e.call(0x00d5_6160, &args![this, subpart, last]).i32();
     let total = e.mem.u32(me + 0xe0);
     e.mem
         .set_u32(me + 0xe0, total.wrapping_add(children as u32));
@@ -1211,20 +1213,20 @@ pub fn fn_00d56880(e: &mut Engine, this: Ptr) -> u32 {
 /// new subpart (`+0xc4` minus 1).
 pub fn fn_00d56900(e: &mut Engine, this: Ptr, subpart: u32) -> i32 {
     let me = this.addr();
-    let added = fn_00d56880(e, this);
+    let added = e.call(0x00d5_6880, &args![this]).u32();
     e.call(SHAPES_SUBPART_COPY, &args![added, subpart]);
     let center = load_vec(e, me + 0xa0);
     let extents = load_vec(e, me + 0x90);
     let old_low = zip_with(center, extents, |c, h| c - h);
     let old_high = zip_with(extents, center, |h, c| h + c);
     let (box_low, box_high) = e.with_stack(0x20, |e, out| {
-        fn_00d558b0(e, out.addr(), added);
+        e.call(0x00d5_58b0, &args![out.addr(), added]);
         (load_vec(e, out.addr()), load_vec(e, out.addr() + 0x10))
     });
     let low = zip_with(old_low, box_low, minps);
     let high = zip_with(old_high, box_high, maxps);
     store_center_and_extents(e, me, low, high);
-    let children = get_num_child_shapes_in_shapes_subpart(e, subpart);
+    let children = e.call(0x00d5_5520, &args![subpart]).u32();
     let total = e.mem.u32(me + 0xe0);
     e.mem.set_u32(me + 0xe0, total.wrapping_add(children));
     e.mem.i32(me + 0xc4).wrapping_sub(1)
@@ -1411,7 +1413,7 @@ pub fn hkp_extended_mesh_shape_construct_ov2(e: &mut Engine, this: Ptr, source: 
         let target = e.mem.u32(triangles).wrapping_add(index * 0x60);
         copy_source_subpart(e, origin, target);
     }
-    recalc_aabb_extents(e, this);
+    e.call(0x00d5_5950, &args![this]);
     let children = e
         .call(CONTAINER_GET_NUM_CHILD_SHAPES, &args![me + 0x10])
         .u32();

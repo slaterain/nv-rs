@@ -120,7 +120,7 @@ pub fn fn_00c9ec00(e: &mut Engine, this: Ptr, out: Ptr) {
 /// `out`) and the translation from its fourth vector (`00458620`, into `out + 0x24`).
 pub fn bhk_shape_phantom_get_transform(e: &mut Engine, this: Ptr, out: Ptr) {
     e.with_stack(TRANSFORM_SIZE, |e, transform| {
-        fn_00c9ec00(e, this, transform);
+        e.call(0x00c9_ec00, &args![this, transform]);
         e.call(MATRIX_FROM_TRANSFORM, &args![out, transform]);
         e.call(
             COPY_VECTOR3,
@@ -138,7 +138,7 @@ pub fn bhk_shape_phantom_get_transform(e: &mut Engine, this: Ptr, out: Ptr) {
 pub fn fn_00c9ecb0(e: &mut Engine, this: Ptr, cinfo: Ptr) {
     e.call(WORLD_OBJECT_COPY_CINFO, &args![this, cinfo]);
     e.with_stack(TRANSFORM_SIZE, |e, transform| {
-        fn_00c9ec00(e, this, transform);
+        e.call(0x00c9_ec00, &args![this, transform]);
         for vector in 0..4 {
             e.call(
                 COPY_VECTOR,
@@ -167,7 +167,7 @@ pub fn bhk_shape_phantom_get_viewer_strings(e: &mut Engine, this: Ptr, strings: 
     store_text(e, strings.addr(), text);
     e.with_stack(TRANSFORM_SIZE, |e, transform| {
         e.with_stack(GAME_TRANSFORM_SIZE, |e, game| {
-            fn_00c9ec00(e, this, transform);
+            e.call(0x00c9_ec00, &args![this, transform]);
             e.call(MATRIX_FROM_TRANSFORM, &args![game, transform]);
             e.call(
                 COPY_VECTOR3,

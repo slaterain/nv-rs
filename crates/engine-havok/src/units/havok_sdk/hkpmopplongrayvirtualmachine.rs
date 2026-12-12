@@ -212,7 +212,7 @@ fn blend(e: &Engine, t: f32, a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 fn own_state(e: &mut Engine, state: u32, frame: u32) -> u32 {
     let local = frame + FRAME_STATE;
     if state != local {
-        fn_00dd1f00(e, Ptr::new(local), Ptr::new(state));
+        e.call(0x00dd_1f00, &args![local, state]);
     }
     local
 }

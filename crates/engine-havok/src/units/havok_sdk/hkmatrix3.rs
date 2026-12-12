@@ -109,7 +109,7 @@ pub fn hk_matrix3_set_mul_ov2(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
 /// (`setMul_ov2(temp, this, other)`, then the three columns copied back).
 pub fn hk_matrix3_mul(e: &mut Engine, this: Ptr, other: Ptr) {
     e.with_stack(0x30, |e, temp| {
-        hk_matrix3_set_mul_ov2(e, temp, this, other);
+        e.call(0x00cd_55b0, &args![temp, this, other]);
         for offset in (0..0x30).step_by(4) {
             let word = e.mem.u32(temp.addr() + offset);
             e.mem.set_u32(this.addr() + offset, word);
@@ -389,7 +389,7 @@ pub fn hk_matrix3_invert(e: &mut Engine, this: Ptr, epsilon: f32) -> u32 {
     store_lanes(e, base, mulps(inverse, cofactor0));
     store_lanes(e, base + 0x10, mulps(cofactor1, inverse));
     store_lanes(e, base + 0x20, mulps(cofactor2, inverse));
-    hk_matrix3_transpose(e, this);
+    e.call(0x00cd_4b60, &args![this]);
     0
 }
 
@@ -651,7 +651,7 @@ pub fn fn_00cd54d0(e: &mut Engine, record: Ptr, out: Ptr) {
 /// words, no `this`. The same instruction sequence as `setMul` second overload (`00cd55b0`),
 /// which takes the destination in `ECX`: `destination = a * b`.
 pub fn hk_matrix3_set_mul_mat3_mat3(e: &mut Engine, destination: Ptr, a: Ptr, b: Ptr) {
-    hk_matrix3_set_mul_ov2(e, destination, a, b);
+    e.call(0x00cd_55b0, &args![destination, a, b]);
 }
 
 // Translated from 00cd55a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -659,7 +659,7 @@ pub fn hk_matrix3_set_mul_mat3_mat3(e: &mut Engine, destination: Ptr, a: Ptr, b:
 /// `hkMatrix3::invertSymmetric`; loads the one stack word into `ECX` and jumps to `00cd5050`
 /// (which ends in a plain `RET`: the caller removes the word).
 pub fn fn_00cd55a0(e: &mut Engine, matrix: Ptr) {
-    hk_matrix3_invert_symmetric(e, matrix);
+    e.call(0x00cd_5050, &args![matrix]);
 }
 
 // Translated from 00cd5610 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -669,7 +669,7 @@ pub fn fn_00cd55a0(e: &mut Engine, matrix: Ptr) {
 pub fn hk_matrix3_set_mul_inverse(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
     e.with_stack(0x30, |e, transposed| {
         e.call(0x00cd_4ba0, &args![transposed, b]);
-        hk_matrix3_set_mul_ov2(e, this, a, transposed);
+        e.call(0x00cd_55b0, &args![this, a, transposed]);
     });
 }
 
@@ -693,7 +693,7 @@ pub fn fn_00cd56c0(
     max_iterations: i32,
     epsilon: f32,
 ) -> u32 {
-    if !fn_00cd4e90(e, this, epsilon) {
+    if !e.call(0x00cd_4e90, &args![this, epsilon]).bool() {
         return 1;
     }
     e.with_stack(0xd0, |e, frame| {
@@ -718,9 +718,9 @@ pub fn fn_00cd56c0(
             e.mem
                 .set_u32(eigenvectors.addr() + offset, 1.0f32.to_bits());
         }
-        let norm = fn_00cd5340(e, this);
+        let norm = e.call(0x00cd_5340, &args![this]).f64();
         let threshold_bits = x87_store32(x87_mul(norm, x87_m32(epsilon.to_bits())));
-        let off_diagonal = fn_00cd53a0(e, Ptr::new(work));
+        let off_diagonal = e.call(0x00cd_53a0, &args![work]).f64();
         let mut off = x87_load32(x87_store32(off_diagonal));
         let threshold = x87_load32(threshold_bits);
         e.mem.set_f64(threshold_double, threshold);
@@ -732,26 +732,21 @@ pub fn fn_00cd56c0(
             }
             e.mem.set_u32(cells_row, 0);
             e.mem.set_u32(cells_column, 0);
-            fn_00cd5400(
-                e,
-                Ptr::new(work),
-                Ptr::new(cells_column),
-                Ptr::new(cells_row),
-            );
+            e.call(0x00cd_5400, &args![work, cells_column, cells_row,]);
             let row = e.mem.u32(cells_row);
             let column = e.mem.u32(cells_column);
-            fn_00cd5270(e, column, row, Ptr::new(work), Ptr::new(record));
-            fn_00cd54d0(e, Ptr::new(record), Ptr::new(rotation));
+            e.call(0x00cd_5270, &args![column, row, work, record]);
+            e.call(0x00cd_54d0, &args![record, rotation]);
             for offset in (0..0x30).step_by(0x10) {
                 let columns = load_lanes(e, rotation + offset);
                 store_lanes(e, transposed + offset, columns);
             }
-            hk_matrix3_transpose(e, Ptr::new(transposed));
-            hk_matrix3_mul(e, Ptr::new(work), Ptr::new(rotation));
-            hk_matrix3_set_mul_ov2(e, Ptr::new(work), Ptr::new(transposed), Ptr::new(work));
-            hk_matrix3_mul(e, eigenvectors, Ptr::new(rotation));
+            e.call(0x00cd_4b60, &args![transposed]);
+            e.call(0x00cd_5680, &args![work, rotation]);
+            e.call(0x00cd_55b0, &args![work, transposed, work]);
+            e.call(0x00cd_5680, &args![eigenvectors, rotation]);
             iterations += 1;
-            off = x87_load32(x87_store32(fn_00cd53a0(e, Ptr::new(work))));
+            off = x87_load32(x87_store32(e.call(0x00cd_53a0, &args![work]).f64()));
             converged = off < e.mem.f64(threshold_double);
         }
         let diagonal = |e: &Engine, offset: u32| e.mem.u32(work + offset);
@@ -769,8 +764,8 @@ pub fn fn_00cd56c0(
 /// `setMul(basis, local)` (`00cd55b0`).
 pub fn hk_matrix3_change_basis(e: &mut Engine, this: Ptr, basis: Ptr) {
     e.with_stack(0x30, |e, local| {
-        hk_matrix3_set_mul_inverse(e, local, this, basis);
-        hk_matrix3_set_mul_ov2(e, this, basis, local);
+        e.call(0x00cd_5610, &args![local, this, basis]);
+        e.call(0x00cd_55b0, &args![this, basis, local]);
     });
 }
 

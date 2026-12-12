@@ -107,14 +107,14 @@ pub fn fn_00ce5290(e: &mut Engine, this: Ptr, out: Ptr, input: Ptr) -> Ptr {
 pub fn fn_00ce52e0(e: &mut Engine, this: Ptr, input: Ptr) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), input.addr());
-        fn_00ce5290(e, this, slot, input);
+        e.call(0x00ce_5290, &args![this, slot, input]).ptr::<()>();
     });
 }
 
 // Translated from 00ce5300 (decompiled, FalloutNV.exe 1.4.0.525)
 /// A `JMP` to `00ce51f0` (the linker's identical-code copy): the same function.
 pub fn fn_00ce5300(e: &mut Engine, this: Ptr, out: Ptr) {
-    fn_00ce51f0(e, this, out);
+    e.call(0x00ce_51f0, &args![this, out]);
 }
 
 // Translated from 00ce5310 (decompiled, FalloutNV.exe 1.4.0.525)

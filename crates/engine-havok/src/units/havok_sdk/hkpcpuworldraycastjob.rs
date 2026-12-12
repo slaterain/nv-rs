@@ -333,7 +333,7 @@ pub fn fn_00df8d60(e: &mut Engine, this: Ptr, entry: Ptr, _unused_1: u32) -> f32
     let offset = i32::from(e.mem.u8(entry.addr() + 5) as i8);
     let hit = entry.addr().wrapping_add(offset as u32);
     e.with_stack(4, |e, cell| {
-        fn_00df8aa0(e, this, cell, Ptr::new(hit));
+        e.call(0x00df_8aa0, &args![this, cell, hit]).ptr::<()>();
     });
     x87_quiet(e.mem.f32(this.addr() + 0x14))
 }
@@ -343,7 +343,11 @@ pub fn fn_00df8d60(e: &mut Engine, this: Ptr, entry: Ptr, _unused_1: u32) -> f32
 /// words: the output byte `out` and the `hit` entry. Runs `00df8aa0` on the state and returns
 /// `out`.
 pub fn fn_00df8d90(e: &mut Engine, this: Ptr, out: Ptr, hit: Ptr) -> Ptr {
-    fn_00df8aa0(e, Ptr::new(this.addr().wrapping_sub(4)), out, hit);
+    e.call(
+        0x00df_8aa0,
+        &args![Ptr::<()>::new(this.addr().wrapping_sub(4)), out, hit],
+    )
+    .ptr::<()>();
     out
 }
 
@@ -354,9 +358,9 @@ pub fn fn_00df8d90(e: &mut Engine, this: Ptr, out: Ptr, hit: Ptr) -> Ptr {
 /// `state + 0x14`, which is `this + 0xC`.
 pub fn fn_00df8db0(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
     let hit = e.mem.u32(object.addr() + 0x20);
-    let state = Ptr::new(this.addr().wrapping_sub(8));
+    let state = Ptr::<()>::new(this.addr().wrapping_sub(8));
     e.with_stack(4, |e, cell| {
-        fn_00df8aa0(e, state, cell, Ptr::new(hit));
+        e.call(0x00df_8aa0, &args![state, cell, hit]).ptr::<()>();
     });
     x87_quiet(e.mem.f32(this.addr() + 0xc))
 }
@@ -368,9 +372,9 @@ pub fn fn_00df8db0(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
 /// `state + 0x14`, which is `this + 8`.
 pub fn fn_00df8dd0(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
     let hit = e.mem.u32(object.addr() + 0xc);
-    let state = Ptr::new(this.addr().wrapping_sub(0xc));
+    let state = Ptr::<()>::new(this.addr().wrapping_sub(0xc));
     e.with_stack(4, |e, cell| {
-        fn_00df8aa0(e, state, cell, Ptr::new(hit));
+        e.call(0x00df_8aa0, &args![state, cell, hit]).ptr::<()>();
     });
     x87_quiet(e.mem.f32(this.addr() + 8))
 }
@@ -634,13 +638,8 @@ fn cast_one_by_one(e: &mut Engine, job: u32, b: u32) {
             e.mem.set_u32(state + 0x14, ONE);
             e.mem.set_u8(state + 0x18, 0);
             let owner = e.mem.u32(job + 0x34);
-            fn_00df89b0(
-                e,
-                owner,
-                Ptr::new(ray),
-                Ptr::new(state),
-                Ptr::new(collector),
-            );
+            e.call(0x00df_89b0, &args![owner, ray, state, collector,])
+                .u32();
             index += 1;
             ray += 0x40;
             if index >= e.mem.i32(job + 0x28) {
@@ -681,13 +680,8 @@ fn cast_one_by_one(e: &mut Engine, job: u32, b: u32) {
             e.mem.set_u32(state + 0x14, ONE);
             e.mem.set_u8(state + 0x18, 0);
             let owner = e.mem.u32(job + 0x34);
-            fn_00df89b0(
-                e,
-                owner,
-                Ptr::new(request),
-                Ptr::new(state),
-                Ptr::new(collector),
-            );
+            e.call(0x00df_89b0, &args![owner, request, state, collector,])
+                .u32();
             let result = e.mem.u32(request + 0x38);
             e.mem.set_u32(results, result);
             results += 4;

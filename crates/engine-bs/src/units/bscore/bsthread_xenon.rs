@@ -86,7 +86,7 @@ pub fn bs_thread_bs_thread(e: &mut Engine, this: Ptr<BSThread>) -> Ptr<BSThread>
 /// (`00aa64f0`) and deletes the critical section.
 pub fn fn_00aa63c0(e: &mut Engine, this: Ptr<BSThread>) {
     e.set(this, BSThread::vtable, BS_THREAD_VTABLE);
-    fn_00aa64f0(e, this);
+    e.call(0x00aa_64f0, &args![this]);
     e.call(DELETE_CRITICAL_SECTION, &args![critical_section(this)]);
 }
 
@@ -124,7 +124,7 @@ pub fn bs_thread_initialize(
         .u32();
     e.set(this, BSThread::m_ThreadHandle, handle);
     e.call(ENTER_CRITICAL_SECTION, &args![critical_section(this)]);
-    bs_thread_set_thread_priority(e, this, -1);
+    e.call(0x00aa_6560, &args![this, -1]);
     e.set(this, BSThread::bThreadIsActive, true);
     let handle = e.get(this, BSThread::m_ThreadHandle);
     e.call(RESUME_THREAD, &args![handle]);

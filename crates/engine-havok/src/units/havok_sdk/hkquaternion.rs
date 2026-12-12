@@ -209,7 +209,7 @@ pub fn quaternion_from_rotation(e: &mut Engine, rotation: Ptr, dest: Ptr) {
 /// `hkQuaternion::set` (Xbox PDB), `(rotation)`: the quaternion of the rotation matrix
 /// ([`quaternion_from_rotation`]).
 pub fn hk_quaternion_set(e: &mut Engine, this: Ptr, rotation: Ptr) {
-    quaternion_from_rotation(e, rotation, this);
+    e.call(0x00cb_2550, &args![rotation, this]);
 }
 
 /// The perpendicular of `vector` that `00cb2700` and `removeAxisComponent` build: with `a0`,
@@ -246,7 +246,7 @@ pub fn fn_00cb2700(e: &mut Engine, this: Ptr, vector: Ptr) {
 /// `hkQuaternion::setAndNormalize` (Xbox PDB), `(rotation)`: [`quaternion_from_rotation`] and
 /// then the normalizer `005611c0` on `this`.
 pub fn hk_quaternion_set_and_normalize(e: &mut Engine, this: Ptr, rotation: Ptr) {
-    quaternion_from_rotation(e, rotation, this);
+    e.call(0x00cb_2550, &args![rotation, this]);
     e.call(NORMALIZE, &args![this]);
 }
 
@@ -372,7 +372,7 @@ pub fn hk_quaternion_decompose_rest_axis(
 ) {
     let q = load_vec(e, this.addr());
     store_vec(e, rest.addr(), q);
-    hk_quaternion_remove_axis_component(e, rest, axis);
+    e.call(0x00cb_2a50, &args![rest, axis]);
     let signs = load_vec(e, VECTOR_SIGN_BITS);
     let rest_value = load_vec(e, rest.addr());
     let conjugate: Vec4 = std::array::from_fn(|lane| {

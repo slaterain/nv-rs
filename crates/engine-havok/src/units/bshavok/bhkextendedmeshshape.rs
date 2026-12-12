@@ -851,7 +851,7 @@ pub fn fn_00ccc980(e: &mut Engine, this: Ptr, source: u32) {
 /// The data object construction `fn_00ccc980` inlines from `00ccb9a0`: 0x10 heap bytes, the
 /// base constructor, the data vtable and zeros at `+8` and `+0xC`; 0 when the allocation failed.
 fn fn_00ccb9a0_inline(e: &mut Engine) -> u32 {
-    fn_00ccb9a0(e)
+    e.call(0x00cc_b9a0, &args![]).u32()
 }
 
 // Translated from 00cccf00 (decompiled, FalloutNV.exe 1.4.0.525)

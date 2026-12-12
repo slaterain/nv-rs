@@ -20,8 +20,8 @@ use engine_typed::havok::{
     hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e, hkdataobjectdict_f,
     hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i, hkdataobjectdict_j,
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
-    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
-    maths, mopp, motion, objects, shapes, solver, world,
+    hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, hkpworld_l,
+    keyframe, maths, mopp, motion, objects, shapes, solver, world,
 };
 use std::cell::Cell;
 
@@ -213,9 +213,17 @@ impl With for Diff {
 
 trait Hk {
     fn hk(self) -> Diff;
+    fn isolated_hk(self) -> Diff;
 }
 
 impl Hk for Diff {
+    // When the fixture replaces another Havok entry, both sides must use that double.
+    fn isolated_hk(self) -> Diff {
+        self.allow_nan_payloads()
+            .max_calls(MAX_CALLS)
+            .float_sweep(FLOAT_SWEEP)
+    }
+
     fn hk(self) -> Diff {
         self.family(&havok::HAVOK)
             .allow_nan_payloads()
@@ -1550,7 +1558,7 @@ fn activate_island(e: &mut Engine, a: &[u32]) -> Ret {
 fn havok_entity_activate() {
     // The island (none, inactive, active in either bit); the motion type; the world.
     Diff::new(entry!(0x00c9_c1d0, bodies::activate(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 5, 4]),
@@ -1988,7 +1996,7 @@ fn havok_pred_gsk_process() {
             0x00d4_1a30,
             agents::pred_gsk_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32
         ))
-        .hk()
+        .isolated_hk()
         .control_words(&[word])
         .inputs(&inputs(&[
             &[
@@ -2049,6 +2057,7 @@ fn havok_pred_gsk_process() {
             e.mem.set_u32(collector + 0x3080, list);
             vec![pair, entry, data, input, collector]
         })
+        .goes_by_address(&[0x00cd_8080, 0x00d2_0370, 0x00d5_9060])
         .run()
         .assert_same();
     });
@@ -2346,7 +2355,7 @@ fn havok_within() {
 /// other floats or a NaN; the island already active or activated (its world operation and the
 /// motion's flags by address); the motion's setters real or stand-ins; the floats.
 fn rigid_setter(diff: Diff) -> Diff {
-    diff.hk()
+    diff.isolated_hk()
         .goes_by_address(&KEYFRAME_FOREIGN)
         .ignore_calls(&VECTOR_OPS)
         .inputs(&inputs(&[
@@ -2378,6 +2387,7 @@ fn havok_rigid_set_linear_velocity() {
         keyframe::rigid_set_linear_velocity(Ptr, Ptr)
     ))
     .with(rigid_setter)
+    .goes_by_address(&[0x0056_1730, 0x00c9_c1d0, 0x00c8_64b0])
     .run()
     .assert_same();
 }
@@ -2389,6 +2399,7 @@ fn havok_rigid_set_angular_velocity() {
         keyframe::rigid_set_angular_velocity(Ptr, Ptr)
     ))
     .with(rigid_setter)
+    .goes_by_address(&[0x0056_1730, 0x00c9_c1d0, 0x00c8_64d0])
     .run()
     .assert_same();
 }
@@ -2973,7 +2984,7 @@ fn havok_process_agent() {
     // predictive agent, REVIEW-1291 N2); the floats.
     on_both(|word| {
         Diff::new(entry!(0x00cf_edd0, agents::process_agent(Ptr, Ptr, Ptr)))
-            .hk()
+            .isolated_hk()
             .control_words(&[word])
             .inputs(&inputs(&[
                 &[
@@ -3043,6 +3054,7 @@ fn havok_process_agent() {
                 let output = block(e, 0x10, &[0x0300_3f00, 0x0bad_0005]);
                 vec![entry, ctx, output]
             })
+            .goes_by_address(&[0x00cb_22f0, 0x00d2_d890, 0x00d4_1a30])
             .run()
             .assert_same();
     });
@@ -4079,7 +4091,7 @@ fn havok_closest_point() {
             0x00da_bca0,
             gsk::closest_point(Ptr, Ptr, Ptr, Ptr) -> u32
         ))
-        .hk()
+        .isolated_hk()
         .control_words(&[word])
         .inputs(&inputs(&[
             &[
@@ -4127,6 +4139,7 @@ fn havok_closest_point() {
             let point = block(e, 0x10, &[0x7777_7777; 4]);
             vec![record, cache, normal, point]
         })
+        .goes_by_address(&[0x00cd_8080, 0x00da_9790])
         .run()
         .assert_same();
     });
@@ -4137,7 +4150,7 @@ fn havok_init_triangle() {
     // The triangle as a general shape or not; shape A a real triangle (its vertices and supporting
     // vertex) or stand-ins; A's dimension count; the floats.
     Diff::new(entry!(0x00da_fe70, gsk::init_triangle(Ptr, Ptr, Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&inputs(&[
             &[
                 Input::Of(&[0, 1]),
@@ -4177,6 +4190,7 @@ fn havok_init_triangle() {
             let cache = block(e, 0x10, &[0x7777_7777; 4]);
             vec![cache, a, triangle, transform]
         })
+        .goes_by_address(&[0x00d2_0370, 0x00d2_0270])
         .run()
         .assert_same();
 }
@@ -4217,7 +4231,7 @@ fn havok_force_update() {
     // Active or not; a target or none; a delay or none; the end time the controller's answer (0)
     // or not; the floats.
     Diff::new(entry!(0x00cb_9770, world::force_update(Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&inputs(&[
             &[
                 Input::Of(&[0x0008, 0x0000, 0xfff8]),
@@ -4388,7 +4402,7 @@ fn havok_set_axis_angle() {
 fn havok_qs_from_transform() {
     // The floats.
     Diff::new(entry!(0x00ce_5070, world::qs_from_transform(Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&SWEPT8)
         .max_cases(30)
         .setup(|e, c| {
@@ -4466,7 +4480,7 @@ fn havok_listener_body() {
 fn havok_entity_added() {
     // The listener's slot real or a stand-in; the entity's owner.
     Diff::new(entry!(0x00c9_a600, world::entity_added(Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[1, 0]), Input::Of(&[1, 0, 2])])
         .setup(|e, c| {
             world(e);
@@ -4481,6 +4495,7 @@ fn havok_entity_added() {
             let entity = listener_entity(e, c.word(1), 0x10);
             vec![this, entity]
         })
+        .goes_by_address(&[0x00c9_a430])
         .run()
         .assert_same();
 }
@@ -4511,7 +4526,7 @@ fn havok_motion_set_position_and_rotation() {
         0x00c8_63e0,
         world::motion_set_position_and_rotation(Ptr, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .setup(|e, _| {
         world(e);
         e.register(0x00cf_1f80, words_slot);
@@ -4539,7 +4554,7 @@ fn havok_body_set_position_and_rotation() {
         0x00ca_8860,
         world::body_set_position_and_rotation(Ptr, Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[1, 0])])
     .setup(|e, c| {
         world(e);
@@ -4549,6 +4564,7 @@ fn havok_body_set_position_and_rotation() {
         let body = warp_body(e, c.word(0) == 1);
         vec![body, 0x0bad_000b, 0x0bad_000c]
     })
+    .goes_by_address(&[0x00c8_63e0])
     .run()
     .assert_same();
 }
@@ -4557,7 +4573,7 @@ fn havok_body_set_position_and_rotation() {
 fn havok_set_pos_rot() {
     // A body or none; its Havok body or none; the motion's slot real or a stand-in.
     Diff::new(entry!(0x00c8_d1d0, world::set_pos_rot(Ptr, Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[2, 1, 0]), Input::Of(&[1, 0])])
         .setup(|e, c| {
             world(e);
@@ -4573,6 +4589,7 @@ fn havok_set_pos_rot() {
             };
             vec![this, 0x0bad_000e, 0x0bad_000f]
         })
+        .goes_by_address(&[0x00c8_7a50, 0x00ca_8860])
         .run()
         .assert_same();
 }
@@ -5368,7 +5385,7 @@ fn solver_inputs(patterns: &'static [u32], ties: &'static [u32]) -> Vec<Input> {
 /// What the solver's comparisons share: the family, the C runtime's root by address, the vector
 /// callees done in place, the chain solvers the translation calls as functions, the set-up.
 fn solver_steps(d: Diff) -> Diff {
-    d.hk()
+    d.isolated_hk()
         .goes_by_address(&SOLVER_ROOT)
         .ignore_calls(&SOLVER_IN_PLACE)
         .local_at(SOLVER_CHAINS[0], 1, 8)
@@ -6978,7 +6995,7 @@ fn havok_hk_data_world_dict_find_all_classes() {
         0x00dc_7390,
         hkdataobjectdict_b::hk_data_world_dict_find_all_classes(Ptr, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 2]), Input::Of(&[1, 0])])
     .setup(|e, c| {
         batch_world(e);
@@ -6988,6 +7005,7 @@ fn havok_hk_data_world_dict_find_all_classes() {
         let out = word_array(e, c.word(1));
         vec![world, out]
     })
+    .goes_by_address(&[0x00dc_9240])
     .run()
     .assert_same();
 }
@@ -7075,7 +7093,7 @@ fn havok_object_tracker_find_tracked_classes() {
         0x00dc_9240,
         hkdataobjectdict_b::object_tracker_find_tracked_classes(u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[1, 0])])
     .setup(|e, c| {
         batch_world(e);
@@ -7084,6 +7102,7 @@ fn havok_object_tracker_find_tracked_classes() {
         let out = word_array(e, c.word(1));
         vec![map, out]
     })
+    .goes_by_address(&[0x00c8_5750, 0x00c9_0940])
     .run()
     .assert_same();
 }
@@ -7428,7 +7447,6 @@ fn havok_data_object_dict_as_array() {
         ) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_ba40])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         world(e);
@@ -8488,7 +8506,7 @@ fn hkpworld_c_set_simulation_time_diff() {
         0x00c9_1040,
         hkpworld_c::set_simulation_time(Ptr, f32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::F32])
     .setup(|e, c| {
         world(e);
@@ -8504,7 +8522,7 @@ fn hkpworld_c_set_simulation_time_diff() {
 #[test]
 fn hkpworld_c_simulation_test_diff() {
     Diff::new(entry!(0x00c9_1060, hkpworld_c::simulation_test(Ptr) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Word])
         .setup(|e, c| {
             world(e);
@@ -8523,7 +8541,7 @@ fn hkpworld_c_flush_pending_operations_diff() {
         0x00c9_1120,
         hkpworld_c::flush_pending_operations(Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -8541,7 +8559,7 @@ fn hkpworld_c_flush_pending_operations_diff() {
 #[test]
 fn hkpworld_c_flush_body_operations_diff() {
     Diff::new(entry!(0x00c9_1140, hkpworld_c::flush_body_operations(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 7, 0xffff_ffff])])
         .setup(|e, c| {
             world(e);
@@ -8559,7 +8577,7 @@ fn hkpworld_c_flush_body_operations_diff() {
 #[test]
 fn hkpworld_c_enqueue_operation_diff() {
     Diff::new(entry!(0x00c9_1160, hkpworld_c::enqueue_operation(Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Word])
         .setup(|e, c| {
             world(e);
@@ -8577,7 +8595,7 @@ fn hkpworld_c_enqueue_operation_diff() {
 #[test]
 fn hkpworld_c_lock_world_diff() {
     Diff::new(entry!(0x00c9_1180, hkpworld_c::lock_world(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
         .setup(|e, c| {
             world(e);
@@ -8593,7 +8611,7 @@ fn hkpworld_c_lock_world_diff() {
 #[test]
 fn hkpworld_c_unlock_world_diff() {
     Diff::new(entry!(0x00c9_1190, hkpworld_c::unlock_world(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff])])
         .setup(|e, c| {
             world(e);
@@ -8631,7 +8649,7 @@ fn hkpworld_c_step_simulation_time_diff() {
         0x00c9_1b70,
         hkpworld_c::step_simulation_time(Ptr, f32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::F32Swept(HALF), Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -8643,6 +8661,7 @@ fn hkpworld_c_step_simulation_time_diff() {
         e.mem.set_i32(this + 0xbc, c.word(1) as i32);
         vec![this, bits(c, 0)]
     })
+    .goes_by_address(&[0x00c9_1180, 0x00c9_1190])
     .run()
     .assert_same();
 }
@@ -8650,7 +8669,7 @@ fn hkpworld_c_step_simulation_time_diff() {
 #[test]
 fn hkpworld_c_remove_action_diff() {
     Diff::new(entry!(0x00c9_7f50, hkpworld_c::remove_action(Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             world(e);
@@ -8663,7 +8682,6 @@ fn hkpworld_c_remove_action_diff() {
                 vec![this, 0x1234]
             } else {
                 e.register(0x00c9_0510, answer_zero);
-                e.register(0x00d0_0460, answer_zero);
                 e.register(0x00d0_7130, answer_zero);
                 e.register(0x00c9_05b0, answer_zero);
                 router_world(e);
@@ -8672,6 +8690,7 @@ fn hkpworld_c_remove_action_diff() {
                 vec![this, action]
             }
         })
+        .goes_by_address(&[0x00c9_1160])
         .run()
         .assert_same();
 }
@@ -8718,7 +8737,7 @@ fn hkpworld_c_ray_caster_deleting_destructor_14_diff() {
         0x00c9_8310,
         hkpworld_c::ray_caster_deleting_destructor_14(Ptr, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
@@ -8736,7 +8755,7 @@ fn hkpworld_c_ray_caster_deleting_destructor_8_diff() {
         0x00c9_8320,
         hkpworld_c::ray_caster_deleting_destructor_8(Ptr, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
@@ -8754,7 +8773,7 @@ fn hkpworld_c_ray_caster_deleting_destructor_c_diff() {
         0x00c9_8330,
         hkpworld_c::ray_caster_deleting_destructor_c(Ptr, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word])
     .max_cases(100)
     .setup(|e, c| {
@@ -8879,7 +8898,7 @@ fn locked_world(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn havok_simulation_slot_14() {
     // The lock count; the stand-in's answer.
     Diff::new(entry!(0x00c9_1ba0, hkpworld_d::simulation_slot_14(Ptr) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1, 0xffff_ffff]), Input::Word])
         .setup(locked_world)
         .run()
@@ -8889,7 +8908,7 @@ fn havok_simulation_slot_14() {
 #[test]
 fn havok_simulation_slot_18() {
     Diff::new(entry!(0x00c9_1bd0, hkpworld_d::simulation_slot_18(Ptr) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0, 1, 0xffff_ffff]), Input::Word])
         .setup(locked_world)
         .run()
@@ -8903,7 +8922,7 @@ fn havok_active_island_bodies() {
         0x00c9_2760,
         hkpworld_d::active_island_bodies(Ptr, Ptr, Ptr) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2])])
     .max_cases(20)
     .setup(|e, c| {
@@ -8938,7 +8957,7 @@ fn havok_all_island_actions() {
         0x00c9_28c0,
         hkpworld_d::all_island_actions(Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),
@@ -8978,7 +8997,7 @@ fn havok_object_call_or_queue() {
         0x00c9_2a30,
         hkpworld_d::object_call_or_queue(Ptr, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0x4444, 0x7777]),
@@ -9091,7 +9110,7 @@ fn havok_ray_caster_deleting_destructor() {
         0x00c9_82e0,
         hkpworld_d::ray_caster_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 0xffff])])
     .setup(|e, c| {
         world(e);
@@ -9105,6 +9124,7 @@ fn havok_ray_caster_deleting_destructor() {
         e.mem.set_u16(object + 4, c.word(1) as u16);
         vec![object, c.word(0)]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -9219,7 +9239,7 @@ fn havok_set_broad_phase_border() {
         0x00c9_10d0,
         hkpworld_e::set_broad_phase_border(Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, c| {
         batch_world(e);
@@ -9250,7 +9270,7 @@ fn havok_queue_simulation_operation() {
         0x00c9_1470,
         hkpworld_e::queue_simulation_operation(Ptr, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 0xffff_ffff]),
         Input::Of(&[0x1234_5678, 0xffff_abcd]),
@@ -9279,7 +9299,7 @@ fn havok_step_delta_time() {
         0x00c9_1b10,
         hkpworld_e::step_delta_time(Ptr, f32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 3]),
@@ -9351,7 +9371,7 @@ fn havok_dispatch_batched_jobs() {
         0x00c9_2110,
         hkpworld_e::dispatch_batched_jobs(Ptr, u32, i32, u32, u32, u32, i32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 5, 64, 65, 0xffff_ffff]),
         Input::Of(&[1, 5, 64]),
@@ -9386,6 +9406,7 @@ fn havok_dispatch_batched_jobs() {
             c.word(1),
         ]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -9398,7 +9419,7 @@ fn havok_add_inactive_island_bodies() {
         0x00c9_26a0,
         hkpworld_e::add_inactive_island_bodies(Ptr, Ptr, Ptr) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2]),
@@ -9445,7 +9466,7 @@ fn havok_add_island_constraints() {
         0x00c9_27f0,
         hkpworld_e::add_island_constraints(Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 3]),
@@ -9552,7 +9573,7 @@ fn havok_add_entity_action() {
         0x00c9_2bd0,
         hkpworld_e::add_entity_action(Ptr, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0xffff, 0x1234]),
@@ -9604,7 +9625,7 @@ fn havok_step_multithreaded() {
         0x00c9_3ae0,
         hkpworld_e::step_multithreaded(Ptr, u32, u32, f32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 0x55]),
         Input::Of(&[0, 1, 2]),
@@ -9633,6 +9654,7 @@ fn havok_step_multithreaded() {
         let listener = object(e, 0x40, &[], &[0x88]);
         vec![world, 0x0bad_0006, listener, eight(c, 3, 0)]
     })
+    .goes_by_address(&[0x00c9_1c00])
     .run()
     .assert_same();
 }
@@ -9644,8 +9666,7 @@ fn havok_build_physics_systems() {
         0x00c9_3b30,
         hkpworld_e::build_physics_systems(Ptr, u32)
     ))
-    .hk()
-    .translation_calls_plainly(&[0x00c9_2950, 0x00c9_2860])
+    .isolated_hk()
     .inputs(&[Input::Of(&[0, 0x1234]), Input::Of(&[0, 1])])
     .max_cases(20)
     .setup(|e, c| {
@@ -9688,6 +9709,7 @@ fn havok_build_physics_systems() {
         let systems = block(e, 0xc, &[systems_data, 0, 4]);
         vec![world, systems]
     })
+    .goes_by_address(&[0x00c8_5750, 0x00c9_26a0, 0x00c9_2950, 0x00c9_2860])
     .run()
     .assert_same();
 }
@@ -9697,7 +9719,7 @@ fn havok_activate_region() {
     // The lock count; the overlapping owner's kind; the overlap count; the owner's body offset
     // zero or not.
     Diff::new(entry!(0x00c9_3c30, hkpworld_e::activate_region(Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[0, 1]),
             Input::Of(&[1, 2]),
@@ -9748,6 +9770,7 @@ fn havok_activate_region() {
             let aabb = block(e, 0x20, &[0x4444_4444; 8]);
             vec![world, aabb]
         })
+        .goes_by_address(&[0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -9759,7 +9782,7 @@ fn havok_create_and_add_constraint_instance() {
         0x00c9_7e30,
         hkpworld_e::create_and_add_constraint_instance(Ptr, u32, u32, u32) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word, Input::Word, Input::Word])
     .setup(|e, c| {
         batch_world(e);
@@ -9780,6 +9803,7 @@ fn havok_create_and_add_constraint_instance() {
         e.mem.set_u32(instance + 0xc, constraint_data);
         vec![0x0bad_0008, c.word(0), c.word(1), data]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -9871,7 +9895,7 @@ fn havok_reenable_collision_between_entity_pair() {
         0x00c9_13b0,
         hkpworld_f::reenable_collision_between_entity_pair(Ptr, Ptr, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 0x100, 0x101]),
@@ -9919,7 +9943,7 @@ fn havok_add_phantom() {
     // phantom array full or not (never full: the grow is another function's test); pending
     // operations to flush; blocked or not.
     Diff::new(entry!(0x00c9_36a0, hkpworld_f::add_phantom(Ptr, u32) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1]),
@@ -9933,12 +9957,12 @@ fn havok_add_phantom() {
             e.register(HP_MADE, words_slot);
             e.register(0x00c9_0510, words_slot);
             e.register(0x00cb_5b10, words_slot);
-            e.register(0x00d0_0780, words_slot);
             e.register(0x00d0_7b90, words_slot);
             e.register(0x00cf_7690, words_slot);
             e.register(0x00cf_7c10, words_slot);
             e.register(0x00cf_7ae0, words_slot);
             let world = block(e, 0x350, &[0x5555_5555; 0xd4]);
+            e.mem.set_i32(world + 0x138, 0); // No phantom listeners.
             e.mem.set_i32(world + 0x94, 0);
             e.mem.set_i32(world + 0x98, 0);
             match c.word(0) {
@@ -9963,6 +9987,7 @@ fn havok_add_phantom() {
             e.mem.set_u8(world + 0x9c, c.word(4) as u8);
             vec![world, phantom]
         })
+        .goes_by_address(&[0x00c8_5750, 0x00d0_0780])
         .run()
         .assert_same();
 }
@@ -9976,7 +10001,7 @@ fn havok_update_collision_filter_on_phantom() {
         0x00c9_44a0,
         hkpworld_f::update_collision_filter_on_phantom(Ptr, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2, 3]),
@@ -10031,6 +10056,7 @@ fn havok_update_collision_filter_on_phantom() {
         e.mem.set_u8(world + 0x9c, c.word(7) as u8);
         vec![world, phantom, c.word(5)]
     })
+    .goes_by_address(&[0x00c8_5750, 0x00c9_0f40])
     .run()
     .assert_same();
 }
@@ -10044,7 +10070,7 @@ fn havok_move_action_to_island() {
         0x00c9_76a0,
         hkpworld_f::move_action_to_island(u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -10112,6 +10138,7 @@ fn havok_move_action_to_island() {
         }
         vec![action, entity]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -10122,7 +10149,6 @@ const JOB_QUEUE_ADD_JOB: u32 = 0x00d0_4b90;
 const SEMAPHORE_ACQUIRE: u32 = 0x00d0_4380;
 const LINEAR_CASTER_LINEAR_CAST: u32 = 0x00cf_aed0;
 const QUEUE_ENQUEUE: u32 = 0x00cf_7690;
-const FIRE_ACTION_REMOVED: u32 = 0x00d0_0460;
 const ISLAND_REMOVE_ACTION: u32 = 0x00d0_7130;
 const FLUSH_PENDING: u32 = 0x00cf_7c10;
 const FLUSH_BODY_PENDING: u32 = 0x00cf_7ae0;
@@ -10182,7 +10208,7 @@ fn havok_hkp_world_dispatch_40() {
         0x00c9_2290,
         hkpworld_g::fn_00c92290(Ptr, u32, i32, u32, u32, u32, i32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0xffff_ffff, 0, 1, 2, 6, 7]),
         Input::Of(&[1, 2, 3, 0x40]),
@@ -10203,6 +10229,7 @@ fn havok_hkp_world_dispatch_40() {
             c.word(1),
         ]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -10214,7 +10241,7 @@ fn havok_hkp_world_dispatch_linear_cast_jobs() {
         0x00c9_2540,
         hkpworld_g::fn_00c92540(Ptr, u32, i32, u32, u32, u32, i32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0xffff_ffff, 0, 1, 2, 6, 7]),
         Input::Of(&[1, 2, 3, 0x40]),
@@ -10235,6 +10262,7 @@ fn havok_hkp_world_dispatch_linear_cast_jobs() {
             c.word(1),
         ]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -10257,7 +10285,7 @@ fn havok_hkp_world_linear_cast() {
         0x00c9_2430,
         hkpworld_g::linear_cast(Ptr, u32, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0x1111_1111, 0x2222_2222]),
         Input::Of(&[0x3333_3333, 0x4444_4444]),
@@ -10433,7 +10461,7 @@ fn havok_hkp_world_remove_constraint() {
         0x00c9_7e80,
         hkpworld_g::remove_constraint(Ptr, Ptr, u32) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -10448,7 +10476,6 @@ fn havok_hkp_world_remove_constraint() {
         world(e);
         agent_bits(e);
         e.register(QUEUE_ENQUEUE, enqueue);
-        e.register(FIRE_ACTION_REMOVED, |_, _| ret(0));
         e.register(ISLAND_REMOVE_ACTION, |_, _| ret(0));
         e.register(REMOVE_CONSTRAINT_SI, |_, _| ret(0));
         e.register(CONSTRAINT_DETACH, |_, _| ret(0));
@@ -10749,7 +10776,7 @@ fn havok_hkpworld_remove_phantom() {
 fn havok_hkpworld_init_mt_step() {
     // A memory watch dog or none; the queue; the step's time.
     Diff::new(entry!(0x00c9_2d70, hkpworld_h::init_mt_step(Ptr, u32, f32) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&inputs(&[
             &[Input::Of(&[0, 1]), Input::Of(&[0x1234])],
             &SWEPT8,
@@ -10802,7 +10829,7 @@ fn havok_hkpworld_add_constraint() {
     // constraint's kind; its action already in the world or not (then `addAction` runs, with one
     // entity in a real island).
     Diff::new(entry!(0x00c9_7d30, hkpworld_h::add_constraint(Ptr, u32) -> u32))
-        .hk()
+        .isolated_hk()
         .local_at(HW_ENTITIES_SLOT, 1, 0x20)
         .inputs(&[
             Input::Of(&[0, 1]),
@@ -10839,13 +10866,7 @@ fn havok_hkpworld_add_constraint() {
             let entity = hw_entity(e, island, &[0x1111_1111], 1, 4);
             e.mem.set_u32(HW_ENTITIES, entity);
             e.mem.set_i32(HW_ENTITY_COUNT, 1);
-            for addr in [
-                0x00c9_0510,
-                0x00d0_6cb0,
-                0x00d0_7470,
-                0x00cb_5570,
-                0x00d0_03c0,
-            ] {
+            for addr in [0x00c9_0510, 0x00d0_6cb0, 0x00d0_7470, 0x00cb_5570] {
                 e.register(addr, hw_slot);
             }
 
@@ -10985,7 +11006,7 @@ fn havok_hkp_world_remove_entity() {
         0x00c9_1620,
         hkpworld_i::remove_entity(Ptr, Ptr, Ptr) -> Ptr
     ))
-    .hk()
+    .isolated_hk()
     .local_at(0x00cf_7690, 1, 0x10)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -11015,7 +11036,6 @@ fn havok_hkp_world_remove_entity() {
         let result = block(e, 4, &[0x5555_5555]);
         for addr in [
             0x00cb_5c10,
-            0x00d0_05a0,
             0x00cf_fab0,
             0x00cb_4740,
             0x00d0_1a80,
@@ -11028,6 +11048,7 @@ fn havok_hkp_world_remove_entity() {
         }
         vec![world, result, entity]
     })
+    .goes_by_address(&[0x00d0_05a0])
     .run()
     .assert_same();
 }
@@ -11036,7 +11057,7 @@ fn havok_hkp_world_remove_entity() {
 fn havok_hkp_world_cast_ray_ov2() {
     // The kd-tree manager (none, not in use, in use); the input and output.
     Diff::new(entry!(0x00c9_2040, hkpworld_i::cast_ray_ov2(Ptr, u32, u32)))
-        .hk()
+        .isolated_hk()
         .local_at(0x00cf_ab30, 0, 4)
         .inputs(&[
             Input::Of(&[0, 1, 2]),
@@ -11070,7 +11091,7 @@ fn havok_hkp_world_add_action() {
     // The critical lock; the first entity's list full; whether each island is a real one; whether
     // the two entities share it; whether the pending counts flush on the way out.
     Diff::new(entry!(0x00c9_7370, hkpworld_i::add_action(Ptr, u32) -> u32))
-        .hk()
+        .isolated_hk()
         .local_at(HW_ENTITIES_SLOT, 1, 0x20)
         .local_at(0x00cf_7690, 1, 0x10)
         .inputs(&[
@@ -11114,7 +11135,6 @@ fn havok_hkp_world_add_action() {
                 0x00d0_6cb0,
                 0x00d0_7470,
                 0x00cb_5570,
-                0x00d0_03c0,
                 0x00cf_7690,
                 0x00cf_7c10,
                 0x00cf_7ae0,
@@ -11123,6 +11143,7 @@ fn havok_hkp_world_add_action() {
             }
             vec![world, action]
         })
+        .goes_by_address(&[0x00d0_03c0, 0x00c8_5750])
         .run()
         .assert_same();
 }
@@ -11135,7 +11156,7 @@ fn havok_hkp_world_remove_action_immediately() {
         0x00c9_7510,
         hkpworld_i::remove_action_immediately(Ptr, u32)
     ))
-    .hk()
+    .isolated_hk()
     .local_at(HW_ENTITIES_SLOT, 1, 0x20)
     .local_at(0x00ff_3014, 3, 4)
     .inputs(&[
@@ -11179,7 +11200,6 @@ fn havok_hkp_world_remove_action_immediately() {
         for addr in [
             0x00c9_0510,
             0x00c9_05b0,
-            0x00d0_0460,
             0x00d0_7130,
             0x00cf_7c10,
             0x00cf_7ae0,
@@ -11188,6 +11208,7 @@ fn havok_hkp_world_remove_action_immediately() {
         }
         vec![world, action]
     })
+    .goes_by_address(&[0x00d0_0460, 0x00c8_5750, 0x00c9_0940])
     .run()
     .assert_same();
 }
@@ -11200,7 +11221,10 @@ fn havok_hkp_world_add_physics_system() {
         0x00c9_7f80,
         hkpworld_i::add_physics_system(Ptr, u32)
     ))
-    .hk()
+    .allow_nan_payloads()
+    .max_calls(MAX_CALLS)
+    .float_sweep(24)
+    .goes_by_address(&[0x00c9_7370])
     .local_at(HW_ENTITIES_SLOT, 1, 0x20)
     .local_at(0x00cf_7690, 1, 0x10)
     .inputs(&[
@@ -11327,19 +11351,16 @@ fn havok_hkp_world_add_physics_system() {
             0x00c9_4bd0,
             0x00c9_0510,
             0x00cb_5b10,
-            0x00d0_0780,
             0x00d0_7b90,
             0x00cf_3e60,
             0x00cb_3ca0,
             0x00d0_6cb0,
             0x00d0_7470,
-            0x00d0_03c0,
             0x00cf_7690,
             0x00c9_c040,
             0x00cf_1480,
             0x00cb_4640,
             0x00cb_59f0,
-            0x00d0_0500,
             0x00cf_fa00,
             0x00cf_7c10,
             0x00cf_7ae0,
@@ -11359,6 +11380,10 @@ fn havok_hkp_world_add_physics_system() {
 /// A 0x350-byte world with its two critical-section lock counts (the rest zero).
 fn book_world(e: &mut Engine, lock: i32, phantom_lock: i32) -> u32 {
     let w = block(e, 0x350, &[0x2222_2222; 0xd4]);
+    // Empty entity, phantom and world listener arrays in this sentinel-filled world.
+    for offset in [0x12c, 0x138, 0x150] {
+        e.mem.set_i32(w + offset, 0);
+    }
     e.mem.set_i32(w + 0x94, lock);
     e.mem.set_i32(w + 0x98, phantom_lock);
     w
@@ -11370,7 +11395,7 @@ fn havok_world_add_entity() {
     // its motion; what ending the critical section finds (nothing, pending operations, body
     // operations, or execution blocked).
     Diff::new(entry!(0x00c9_14d0, hkpworld_j::add_entity(Ptr, Ptr, u32) -> Ptr))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[1, 0]),
             Input::Of(&[7, 0]),
@@ -11404,7 +11429,6 @@ fn havok_world_add_entity() {
                 0x00c9_0510,
                 0x00cb_4640,
                 0x00cb_59f0,
-                0x00d0_0500,
                 0x00cf_fa00,
                 0x00cf_7690,
                 0x00cf_7c10,
@@ -11414,6 +11438,7 @@ fn havok_world_add_entity() {
             }
             vec![w, entity, c.word(1)]
         })
+        .goes_by_address(&[0x00d0_0500])
         .run()
         .assert_same();
 }
@@ -11426,7 +11451,7 @@ fn havok_world_add_phantom_batch() {
         0x00c9_54e0,
         hkpworld_j::add_phantom_batch(Ptr, u32, i32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[1, 2, 0]),
@@ -11462,7 +11487,6 @@ fn havok_world_add_phantom_batch() {
         for at in [
             0x00d0_7950,
             0x00c9_0510,
-            0x00d0_0780,
             0x00d0_7b90,
             0x00cf_7080,
             0x00cf_7690,
@@ -11471,6 +11495,7 @@ fn havok_world_add_phantom_batch() {
         }
         vec![w, data, count]
     })
+    .goes_by_address(&[0x00c8_5750, 0x00d0_0780])
     .run()
     .assert_same();
 }
@@ -11509,7 +11534,7 @@ fn havok_world_remove_all() {
     // Whether the active islands stay; the active count; the inactive count; the fixed
     // island's body count; phantoms present.
     Diff::new(entry!(0x00c9_3580, hkpworld_j::remove_all(Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&[
             Input::Of(&[0, 1]),
             Input::Of(&[1, 2]),
@@ -11574,17 +11599,13 @@ fn havok_world_remove_all() {
                 0x00c9_0510,
                 0x00c9_05b0,
                 0x00cb_3fd0,
-                0x00d0_0f30,
                 0x00c9_c040,
                 0x00cf_1480,
                 0x00cb_4640,
                 0x00cb_59f0,
-                0x00d0_0500,
                 0x00cf_fa00,
-                0x00d0_0820,
                 0x00d0_7b50,
                 0x00cb_5d00,
-                0x00d0_05a0,
                 0x00cf_fab0,
                 0x00cb_4740,
             ] {
@@ -11592,6 +11613,7 @@ fn havok_world_remove_all() {
             }
             vec![w]
         })
+        .goes_by_address(&[0x00c9_14d0, 0x00d0_0f30])
         .run()
         .assert_same();
 }
@@ -11679,7 +11701,7 @@ fn havok_world_get_closest_points() {
         0x00c9_7850,
         hkpworld_j::get_closest_points(Ptr, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 1, 2, 3]),
@@ -11743,6 +11765,7 @@ fn havok_world_get_closest_points() {
         }
         vec![w, collidable, query, 0x3333]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -11751,7 +11774,7 @@ fn havok_world_get_closest_points() {
 fn havok_deleting_destructor_thunk() {
     // The object and the flags.
     Diff::new(entry!(0x00c9_8340, hkpworld_j::deleting_destructor_thunk(Ptr, u32) -> u32))
-        .hk()
+        .isolated_hk()
         .inputs(&[Input::Of(&[0x10, 0x20]), Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             world(e);
@@ -11773,7 +11796,6 @@ const WORLD_K_ARRAY_RESERVE: u32 = 0x00c9_08c0;
 const WORLD_K_QUEUE_ENQUEUE: u32 = 0x00cf_7690;
 const WORLD_K_REMOVE_PAIRS: u32 = 0x00cf_70f0;
 const WORLD_K_ADD_PAIRS: u32 = 0x00cf_7080;
-const WORLD_K_FIRE_WORLD_ENTITY_REMOVED: u32 = 0x00d0_05a0;
 const WORLD_K_FIRE_ENTITY_REMOVED: u32 = 0x00cf_fab0;
 const WORLD_K_REMOVE_ENTITY_BP: u32 = 0x00cb_4740;
 const WORLD_K_ENTITY_RELEASE_BOUNDING_DATA: u32 = 0x00d0_1a80;
@@ -11786,7 +11808,6 @@ const WORLD_K_DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const WORLD_K_REMOVE_ALL: u32 = 0x00c9_3580;
 const WORLD_K_REMOVE_ENTITY: u32 = 0x00c9_1620;
 const WORLD_K_REMOVE_ISLAND_FROM_DIRTY_LIST: u32 = 0x00cb_3fd0;
-const WORLD_K_FIRE_WORLD_DELETED: u32 = 0x00d0_0e80;
 const WORLD_K_DISPATCH_RECORD_DESTRUCT: u32 = 0x00cf_7060;
 const WORLD_K_OPERATION_QUEUE_DESTRUCT: u32 = 0x00cf_75f0;
 const WORLD_K_GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
@@ -11937,6 +11958,7 @@ fn havok_world_update_collision_filter_on_entity() {
         hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)
     ))
     .allow_nan_payloads()
+    .goes_by_address(&[0x00c9_0f40])
     .max_calls(MAX_CALLS)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -11967,6 +11989,8 @@ fn havok_world_remove_entity_batch() {
     ))
     .allow_nan_payloads()
     .max_calls(MAX_CALLS)
+    // This isolated world fixture uses doubles for other Havok members.
+    .goes_by_address(&[0x00d0_05a0])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
@@ -12010,7 +12034,6 @@ fn havok_world_remove_entity_batch() {
         e.register(WORLD_K_QUEUE_ENQUEUE, words_slot);
         for at in [
             WORLD_K_REMOVE_PAIRS,
-            WORLD_K_FIRE_WORLD_ENTITY_REMOVED,
             WORLD_K_FIRE_ENTITY_REMOVED,
             WORLD_K_REMOVE_ENTITY_BP,
             WORLD_K_ENTITY_RELEASE_BOUNDING_DATA,
@@ -12078,7 +12101,7 @@ fn havok_world_update_collision_filter_on_world() {
         0x00c9_6ff0,
         hkpworld_k::update_collision_filter_on_world(Ptr, i32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -12118,6 +12141,7 @@ fn havok_world_update_collision_filter_on_world() {
         }
         vec![w, mode, c.word(2)]
     })
+    .goes_by_address(&[0x00c9_46e0])
     .run()
     .assert_same();
 }
@@ -12230,6 +12254,8 @@ fn havok_world_destructor() {
     Diff::new(entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)))
         .allow_nan_payloads()
         .max_calls(MAX_CALLS)
+        // This isolated world fixture uses doubles for other Havok members.
+        .goes_by_address(&[0x00d0_0e80])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1]),
@@ -12316,7 +12342,6 @@ fn havok_world_destructor() {
                 WORLD_K_REMOVE_ALL,
                 WORLD_K_REMOVE_ENTITY,
                 WORLD_K_REMOVE_ISLAND_FROM_DIRTY_LIST,
-                WORLD_K_FIRE_WORLD_DELETED,
                 WORLD_K_REMOVE_REFERENCE,
                 WORLD_K_DISPATCH_RECORD_DESTRUCT,
                 WORLD_K_OPERATION_QUEUE_DESTRUCT,
@@ -12512,7 +12537,6 @@ fn havok_hkdataobjectdict_assign_ov2() {
         hkdataobjectdict_f::assign_ov2(u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -12531,7 +12555,6 @@ fn havok_hkdataobjectdict_assign_ov3() {
         hkdataobjectdict_f::assign_ov3(u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -12550,7 +12573,6 @@ fn havok_hkdataobjectdict_assign_ov4() {
         hkdataobjectdict_f::assign_ov4(u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -12569,7 +12591,6 @@ fn havok_hkdataobjectdict_assign_ov6() {
         hkdataobjectdict_f::assign_ov6(u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -12588,7 +12609,6 @@ fn havok_hkdataobjectdict_assign_ov10() {
         hkdataobjectdict_f::assign_ov10(u32, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -12709,7 +12729,6 @@ fn havok_data_object_dict_assign_ov5() {
         let this = object_dict(e, c.word(1), 5, [0x1111_2222, 0x3333_4444]);
         vec![this, c.word(1), c.word(0)]
     })
-    .translation_calls_plainly(&[0x00dc_9710])
     .run()
     .assert_same();
 }
@@ -12731,7 +12750,6 @@ fn havok_data_object_dict_as_vec() {
         let this = object_dict(e, c.word(1), 5, [0x1111_2222, 0x3333_4444]);
         vec![this, c.word(1), c.word(0)]
     })
-    .translation_calls_plainly(&[0x00dc_ba40])
     .run()
     .assert_same();
 }
@@ -12771,7 +12789,6 @@ fn havok_struct_array_object_assign() {
         let value = block(e, 8, &[c.word(2), c.word(3)]);
         vec![this, 0, value]
     })
-    .translation_calls_plainly(&[0x00dc_b5d0, 0x00dc_af70])
     .run()
     .assert_same();
 }
@@ -12790,7 +12807,6 @@ fn havok_struct_array_object_assign_ov5() {
         let (this, _) = struct_object(e, c.word(0), 0);
         vec![this, 0, bits(c, 2)]
     })
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }
@@ -12813,7 +12829,6 @@ fn havok_struct_array_object_assign_ov8() {
         let (this, _) = struct_object(e, c.word(0), 0);
         vec![this, 0, c.word(2)]
     })
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }
@@ -12836,7 +12851,6 @@ fn havok_struct_array_object_assign_ov9() {
         let (this, _) = struct_object(e, c.word(0), 0);
         vec![this, 0, c.word(2)]
     })
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }
@@ -13010,7 +13024,6 @@ fn havok_data_object_dict_assign_ov4() {
         hkdataobjectdict_e::hk_data_object_dict_assign_ov4(Ptr, u32, f32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_9710])
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, c| {
         batch_world(e);
@@ -13194,7 +13207,6 @@ fn havok_data_object_dict_as_string() {
         hkdataobjectdict_e::hk_data_object_dict_as_string(Ptr, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_ba40])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         let present = c.word(0) != 0;
@@ -13214,7 +13226,6 @@ fn havok_data_object_dict_as_object() {
         hkdataobjectdict_e::hk_data_object_dict_as_object(Ptr, u32) -> u32
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_ba40])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         let present = c.word(0) != 0;
@@ -13379,7 +13390,6 @@ fn havok_find_objects_by_exact_class() {
         hkdataobjectdict_d::find_objects_by_exact_class(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_92d0])
     .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1])])
     .setup(|e, c| {
         batch_world(e);
@@ -13403,7 +13413,6 @@ fn havok_find_objects_by_base_class() {
         hkdataobjectdict_d::find_objects_by_base_class(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_92d0])
     .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1])])
     .setup(|e, c| {
         batch_world(e);
@@ -13479,7 +13488,6 @@ fn havok_data_object_dict_as_real() {
     // The this; the name; the stored float's bits; a class that has the member or none.
     Diff::new(entry!(0x00dc_bd10, hkdataobjectdict_d::as_real(Ptr, u32) -> f64))
         .hk()
-        .translation_calls_plainly(&[0x00dc_ba40])
         .inputs(&[
             Input::Word,
             Input::Word,
@@ -13691,7 +13699,7 @@ fn havok_fn_00dc8e30() {
         0x00dc_8e30,
         hkdataobjectdict_h::fn_00dc8e30(u32, u32) -> i32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Word])
     .setup(|e, c| {
         let this = block(e, 0x40, &[0x1111_2222; 16]);
@@ -13724,7 +13732,7 @@ fn havok_hk_data_object_dict_access_by_name() {
         0x00dc_9640,
         hkdataobjectdict_h::hk_data_object_dict_access_by_name(Ptr, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(ACCESS_NAMES)])
     .setup(|e, c| {
         let world_object = e.mem.alloc(0xc);
@@ -13785,7 +13793,6 @@ fn havok_hk_data_object_dict_assign() {
         hkdataobjectdict_h::hk_data_object_dict_assign(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_9710])
     .inputs(&[Input::Of(ASSIGN_NAMES), Input::Of(ASSIGN_OBJECTS)])
     .setup(|e, c| {
         batch_world(e);
@@ -13919,7 +13926,6 @@ fn havok_hk_data_object_dict_as_int() {
         hkdataobjectdict_h::hk_data_object_dict_as_int(Ptr, u32) -> u64
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_ba40])
     .inputs(&[Input::Of(AS_INT_TYPES), Input::Of(&[0, 1])])
     .setup(|e, c| {
         batch_world(e);
@@ -14056,7 +14062,7 @@ fn havok_fn_00dc8fe0() {
         0x00dc_8fe0,
         hkdataobjectdict_l::fn_00dc8fe0(u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(DICT_L_KEYS),
         Input::Of(DICT_L_VALUES),
@@ -14077,6 +14083,7 @@ fn havok_fn_00dc8fe0() {
         e.register(0x00cb_18f0, dict_l_find_key);
         vec![this, c.word(0), value]
     })
+    .goes_by_address(&[0x00dc_8e30, 0x00dc_b4b0])
     .run()
     .assert_same();
 }
@@ -14105,7 +14112,7 @@ fn havok_hk_data_object_dict_has_member() {
         0x00dc_95d0,
         hkdataobjectdict_l::hk_data_object_dict_has_member(Ptr, u32) -> bool
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_L_NAMES), Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         let tracker = e.mem.alloc(0x88);
@@ -14141,7 +14148,6 @@ fn havok_hk_data_object_dict_assign_ov2() {
         hkdataobjectdict_l::hk_data_object_dict_assign_ov2(Ptr, u32, u32)
     ))
     .hk()
-    .translation_calls_plainly(&[0x00dc_9710])
     .inputs(&[Input::Of(DICT_L_ASSIGN_NAMES), Input::Of(&[1, 2])])
     .setup(|e, c| {
         batch_world(e);
@@ -14161,7 +14167,7 @@ fn havok_hk_data_class_dict_get_declared_member_index_by_name() {
         0x00dc_ad10,
         hkdataobjectdict_l::hk_data_class_dict_get_declared_member_index_by_name(Ptr, u32) -> i32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_L_NAMES)])
     .setup(|e, c| {
         let tracker = e.mem.alloc(0x88);
@@ -14181,7 +14187,7 @@ fn havok_struct_array_object_intern() {
         0x00dc_b320,
         hkdataobjectdict_l::struct_array_object_intern(u32, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_L_NAMES)])
     .setup(|e, c| {
         let tracker = e.mem.alloc(0x88);
@@ -14197,6 +14203,7 @@ fn havok_struct_array_object_intern() {
         e.register(0x00d8_74d0, string_insert);
         vec![this, out, c.word(0)]
     })
+    .goes_by_address(&[0x00dc_9570])
     .run()
     .assert_same();
 }
@@ -14507,7 +14514,6 @@ fn havok_struct_array_object_assign_ov11() {
         let (this, _) = struct_object(e, c.word(0), 0);
         vec![this, 0, c.word(2), c.word(3)]
     })
-    .translation_calls_plainly(&[0x00dc_b5d0])
     .run()
     .assert_same();
 }
@@ -14914,7 +14920,7 @@ fn havok_dict_k_hk_data_world_dict_find_class() {
         0x00dc_7300,
         hkdataobjectdict_k::hk_data_world_dict_find_class(Ptr, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_K_NAMES)])
     .setup(|e, c| {
         let tracker = block(e, 0x88, &[0; 0x22]);
@@ -14937,7 +14943,7 @@ fn havok_dict_k_hk_data_world_dict_rename_class() {
         0x00dc_7320,
         hkdataobjectdict_k::hk_data_world_dict_rename_class(Ptr, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .translation_calls_plainly(&[0x00dc_8f20])
     .inputs(&[
         Input::Of(DICT_K_OLD_NAMES),
@@ -14971,7 +14977,7 @@ fn havok_dict_k_hk_data_world_dict_destruct() {
         0x00dc_8080,
         hkdataobjectdict_k::hk_data_world_dict_destruct(Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .translation_calls_plainly(&[0x00dc_7750])
     .inputs(&[Input::Of(&[0])])
     .setup(|e, c| {
@@ -15085,7 +15091,7 @@ fn havok_dict_k_struct_array_find() {
         0x00dc_b2b0,
         hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_K_FIND_NAMES), Input::Flag])
     .setup(|e, c| {
         let tracker = block(e, 0x88, &[0; 0x22]);
@@ -15107,8 +15113,7 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
         0x00dc_b790,
         hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)
     ))
-    .hk()
-    .translation_calls_plainly(&[0x00dc_b5d0])
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0x1234]),
         Input::Of(&[0xaaaa, 0xbbbb]),
@@ -15130,4 +15135,552 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
     })
     .run()
     .assert_same();
+}
+
+fn system_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
+    batch_world(e);
+    let allocator = e.mem.u32(LOG + 0x3f10);
+    let table = e.mem.u32(allocator);
+    let alloc = e.mem.u32(table + 4);
+    e.register(alloc, |e, a| ret(e.mem.alloc(a[1])));
+    for addr in [0x00d0_65e0, 0x00cf_d450, 0x00cf_ca20] {
+        e.register(addr, |_, a| ret(a[0]));
+    }
+    for addr in [
+        0x00d0_64a0,
+        0x00d0_6540,
+        0x00d0_64f0,
+        0x00d0_6590,
+        0x00cf_b240,
+        0x00c9_05b0,
+    ] {
+        e.register(addr, words_slot);
+    }
+    let w = e.mem.alloc(0x350);
+    for (off, count) in [(0x28, c.word(0)), (0x34, c.word(1))] {
+        let island = hk_island(e, 2);
+        let islands = block(e, 4, &[island]);
+        e.mem.set_u32(w + off, islands);
+        e.mem.set_u32(w + off + 4, count);
+    }
+    let phantoms = block(e, 8, &[0x1234, 0x5678]);
+    e.mem.set_u32(w + 0x110, phantoms);
+    e.mem.set_u32(w + 0x114, c.word(0) * 2);
+    if c.word(1) != 0 {
+        let border = e.mem.alloc(0x40);
+        e.mem.set_u32(border + 0x18, 0x1234);
+        e.mem.set_u32(w + W_BORDER, border);
+    }
+    (w, e.mem.alloc(0x44))
+}
+
+#[test]
+fn filter_phantom_pair() {
+    Diff::new(entry!(0x00c9_0f40, hkpworld_f::filter_pair(u32, u32, u32)))
+        .hk()
+        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+        .setup(|e, c| {
+            agent_world(e);
+            e.register(VT_FN + 0x1c, words_slot);
+            e.register(VT_FN + 0x24, words_slot);
+            e.register(HP_FILTER_ANSWER, hp_filter_answer);
+            e.register(HP_OVERLAP, hp_overlap);
+            let phantom = object(e, 0x60, &[(0x20, HP_OVERLAP)], &[]);
+            let other = object(e, 0x40, &[(0x20, HP_OVERLAP)], &[]);
+            let filter = e.mem.alloc(0x20);
+            let vt = vtable(e, &[(4, HP_FILTER_ANSWER)]);
+            e.mem.set_u32(filter + 8, vt);
+            e.mem.set_u8(filter + 0x18, c.word(0) as u8);
+            e.mem.set_u8(other + 0x10, 0);
+            e.mem.set_u8(other + 0x18, 2 * c.word(1) as u8);
+            e.mem.set_u8(HP_OVERLAP_VALUE, c.word(2) as u8);
+            vec![phantom, other, filter]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn world_register_collision_helpers() {
+    Diff::new(entry!(
+        0x00c9_12e0,
+        hkpworld_e::register_collision_helpers(Ptr, Ptr)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        let (world, system) = system_fixture(e, c);
+        vec![world, system]
+    })
+    .goes_by_address(&[0x00c8_5750])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn world_collect_world_bodies() {
+    Diff::new(entry!(
+        0x00c9_27c0,
+        hkpworld_e::collect_world_bodies(Ptr, Ptr)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        let (world, system) = system_fixture(e, c);
+        vec![system, world]
+    })
+    .goes_by_address(&[0x00c9_26a0, 0x00c9_2760])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn world_add_all_island_constraints() {
+    Diff::new(entry!(
+        0x00c9_2860,
+        hkpworld_e::add_all_island_constraints(u32, u32)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        let (world, system) = system_fixture(e, c);
+        vec![world, system]
+    })
+    .goes_by_address(&[0x00c9_27f0])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn world_add_island_phantoms() {
+    Diff::new(entry!(
+        0x00c9_2950,
+        hkpworld_e::add_island_phantoms(u32, u32)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        let (world, system) = system_fixture(e, c);
+        vec![world, system]
+    })
+    .goes_by_address(&[0x00c9_1110])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn world_create_physics_system() {
+    Diff::new(entry!(0x00c9_29e0, hkpworld_e::create_physics_system(Ptr) -> Ptr))
+        .isolated_hk()
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, c| {
+            let (world, _) = system_fixture(e, c);
+            vec![world]
+        })
+        .goes_by_address(&[
+            0x00c8_5750,
+            0x00c9_27c0,
+            0x00c9_2950,
+            0x00c9_2860,
+            0x00c9_28c0,
+        ])
+        .run()
+        .assert_same();
+}
+// World construction fixtures.
+#[test]
+fn havok_world_construct() {
+    const CTOR_LEVEL_LOW_FACTOR: u32 = 0x0104_da4c;
+    const CTOR_STEP_DOUBLE: u32 = 0x010c_6838;
+    const CTOR_EIGHT: u32 = 0x0102_40b0;
+    const CTOR_FOUR: u32 = 0x0101_db80;
+    const CTOR_FRAME_FACTOR: u32 = 0x010c_6858;
+    const CTOR_TENTH: u32 = 0x0101_ffa0;
+    const CTOR_SIGN_MASK: u32 = 0x010c_44d0;
+    const CTOR_EXTENT_INVERSE_SCALE: u32 = 0x010c_6840;
+    const CTOR_EXTENT_SCALE: u32 = 0x010c_6844;
+    const CTOR_LANE_FILLER: u32 = 0x0101_1d78;
+    const CTOR_STEP_TIME: u32 = 0x010c_42e8;
+    const CTOR_NO_THRESHOLD: u32 = 0x010c_6848;
+    const CTOR_DEFAULT_GRAVITY: u32 = 0x010c_6860;
+    const CTOR_MULTI_THREAD_CHECK_DISABLE: u32 = 0x00cf_6d20;
+    const CTOR_AABB_TREE_MANAGER: u32 = 0x00d0_8cf0;
+    const CTOR_KD_TREE_MANAGER: u32 = 0x00d0_a2d0;
+    const CTOR_COLLISION_CALLBACKS: u32 = 0x00d0_b040;
+    const CTOR_MAINTENANCE_MGR: u32 = 0x00d0_b250;
+    const CTOR_BROAD_PHASE_BORDER: u32 = 0x00d0_b710;
+    const CTOR_RIGID_BODY: u32 = 0x00ca_8c90;
+    const CTOR_RIGID_BODY_CINFO: u32 = 0x00cf_5ea0;
+    const CTOR_ARRAY_GROW: u32 = 0x00c9_0940;
+    const CTOR_SIMULATION_ISLAND: u32 = 0x00d0_7830;
+    const CTOR_COLLISION_QUALITY: u32 = 0x00cf_b570;
+    const CTOR_CRITICAL_SECTION: u32 = 0x00cf_6da0;
+    const CTOR_MULTI_THREADED_SIMULATION: u32 = 0x00d0_2c80;
+    const CTOR_CONTINUOUS_SIMULATION: u32 = 0x00d0_d020;
+    const CTOR_SIMULATION: u32 = 0x00cf_87c0;
+    const CTOR_DEFAULT_COLLISION_FILTER: u32 = 0x00cb_fba0;
+    const CTOR_COLLISION_DISPATCHER: u32 = 0x00cf_c030;
+    const CTOR_CONTACT_MGR_FACTORY: u32 = 0x00cf_d450;
+    const CTOR_ENTITY_ENTITY_LISTENER: u32 = 0x00d1_07d0;
+    const CTOR_BROAD_PHASE_DISPATCHER: u32 = 0x00cf_6f90;
+    const CTOR_SOLVER_TABLES: u32 = 0x00d1_0890;
+    const CTOR_OPERATION_QUEUE: u32 = 0x00cf_75c0;
+    const CTOR_ERROR_STREAM_DESTRUCT: u32 = 0x00cc_00e0;
+    const CTOR_STREAM_APPEND_SECOND_INT: u32 = 0x00cc_02d0;
+    const CTOR_STREAM_APPEND_FIRST_INT: u32 = 0x00cc_0280;
+    const CTOR_STREAM_APPEND_TEXT: u32 = 0x00cc_01c0;
+    const CTOR_ERROR_STREAM_CONSTRUCT: u32 = 0x00cb_1600;
+    const CTOR_ERROR_REPORTER: u32 = 0x0126_8360;
+    const CTOR_CREATE_BROAD_PHASE: u32 = 0x011b_37a0;
+    const HALF: u32 = 0x0101_1588;
+    const REGISTER_HELPER: u32 = 0x00cf_b240;
+    const MAKE_HELPER_SECOND: u32 = 0x00cf_ca20;
+    const FIRE_ENTITY_ADDED: u32 = 0x00cf_fa00;
+    const FIRE_WORLD_ENTITY_ADDED: u32 = 0x00d0_0500;
+    const ADD_ENTITY_BP: u32 = 0x00cb_59f0;
+    const ADD_ENTITY_SI: u32 = 0x00cb_4640;
+    const SET_TIME_INFORMATION: u32 = 0x00cf_1480;
+    const SET_CACHED_SHAPE_DATA: u32 = 0x00c9_c040;
+    const MEMORY_ROUTER: u32 = 0x00c8_5750;
+    const REMOVE_REFERENCE: u32 = 0x00c9_05b0;
+    const ADD_REFERENCE: u32 = 0x00c9_0510;
+    const ALLOCATE: u32 = 0x0900_0201;
+    const CREATE_BROAD_PHASE_DOUBLE: u32 = 0x0900_0202;
+    const BROAD_PHASE_SET_EXTENTS: u32 = 0x0900_0203;
+    const MANAGER_INIT: u32 = 0x0900_0204;
+    const REPORT: u32 = 0x0900_0205;
+
+    const FLOATS: [(u32, u32); 15] = [
+        (CTOR_LEVEL_LOW_FACTOR, 0x3400_0000),
+        (0x0101_3ea4, 0x3c23_d70a),
+        (0x010c_6850, 0x3da3_d70a),
+        (0x010c_684c, 0x3c8b_4396),
+        (0x0101_df44, 0x3e4c_cccd),
+        (0x0102_d934, 0x3ca3_d70a),
+        (0x0101_7870, 0x3e99_999a),
+        (0x0103_13d4, 0x3ccc_cccd),
+        (0x0102_31a8, 0x3ecc_cccd),
+        (CTOR_NO_THRESHOLD, 0x7d7f_ffee),
+        (CTOR_LANE_FILLER, 0),
+        (CTOR_EXTENT_SCALE, 0x4eff_fc00),
+        (CTOR_EXTENT_INVERSE_SCALE, 0x3000_0200),
+        (CTOR_STEP_TIME, 0x3c88_8889),
+        (CTOR_DEFAULT_GRAVITY, 0x411c_f5c3),
+    ];
+    const DOUBLES: [(u32, u64); 6] = [
+        (CTOR_TENTH, 0x3fb9_9999_a000_0000),
+        (CTOR_FRAME_FACTOR, 0x3f90_624d_e000_0000),
+        (CTOR_FOUR, 0x4010_0000_0000_0000),
+        (CTOR_EIGHT, 0x4020_0000_0000_0000),
+        (CTOR_STEP_DOUBLE, 0x3f91_1111_2000_0000),
+        (HALF, 0x3fe0_0000_0000_0000),
+    ];
+
+    /// The callees that only return their `this` (constructors).
+    const CONSTRUCTORS: [u32; 14] = [
+        CTOR_OPERATION_QUEUE,
+        CTOR_BROAD_PHASE_DISPATCHER,
+        CTOR_ENTITY_ENTITY_LISTENER,
+        CTOR_CONTACT_MGR_FACTORY,
+        CTOR_COLLISION_DISPATCHER,
+        CTOR_DEFAULT_COLLISION_FILTER,
+        CTOR_SIMULATION,
+        CTOR_CONTINUOUS_SIMULATION,
+        CTOR_MULTI_THREADED_SIMULATION,
+        CTOR_CRITICAL_SECTION,
+        CTOR_RIGID_BODY_CINFO,
+        CTOR_BROAD_PHASE_BORDER,
+        CTOR_KD_TREE_MANAGER,
+        CTOR_AABB_TREE_MANAGER,
+    ];
+    /// The callees that do nothing here.
+    const SILENT: [u32; 21] = [
+        CTOR_SOLVER_TABLES,
+        ADD_REFERENCE,
+        REMOVE_REFERENCE,
+        CTOR_COLLISION_QUALITY,
+        CTOR_COLLISION_CALLBACKS,
+        CTOR_MULTI_THREAD_CHECK_DISABLE,
+        MAKE_HELPER_SECOND,
+        REGISTER_HELPER,
+        SET_CACHED_SHAPE_DATA,
+        SET_TIME_INFORMATION,
+        ADD_ENTITY_SI,
+        ADD_ENTITY_BP,
+        FIRE_WORLD_ENTITY_ADDED,
+        FIRE_ENTITY_ADDED,
+        BROAD_PHASE_SET_EXTENTS,
+        MANAGER_INIT,
+        CTOR_ERROR_STREAM_CONSTRUCT,
+        CTOR_STREAM_APPEND_TEXT,
+        CTOR_STREAM_APPEND_FIRST_INT,
+        CTOR_STREAM_APPEND_SECOND_INT,
+        CTOR_ERROR_STREAM_DESTRUCT,
+    ];
+
+    Diff::new(entry!(0x00c9_5a80,hkpworld_l::construct(Ptr,Ptr,u32)->Ptr))
+        .allow_nan_payloads()
+        .max_calls(MAX_CALLS)
+        .float_sweep(24)
+        .goes_by_address(&[0x00c9_12e0, 0x00c8_5750])
+        .inputs(&[
+            Input::Of(&[0x111d4, 0]),
+            Input::Of(&[0, 0x204]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, c| {
+            let fail = c.word(1);
+
+            for page in [
+                0x0101_1000u32,
+                0x0101_3000,
+                0x0101_7000,
+                0x0101_d000,
+                0x0101_f000,
+                0x0102_3000,
+                0x0102_4000,
+                0x0102_d000,
+                0x0103_1000,
+                0x0104_d000,
+                0x010c_4000,
+                0x010c_6000,
+                0x011b_3000,
+                0x0126_8000,
+            ] {
+                e.map(page, 0x1000);
+            }
+            for (address, bits) in FLOATS {
+                e.set_global(address, bits);
+            }
+            for (address, bits) in DOUBLES {
+                e.set_global(address, bits);
+            }
+            for lane in 0..4 {
+                e.set_global(CTOR_SIGN_MASK + 4 * lane, 0x8000_0000u32);
+            }
+            // The memory router and its allocator (slot 4 allocates; sizes in `failing` fail).
+            e.register_double(ALLOCATE, move |e, a| Ret {
+                eax: if fail == a[1] { 0 } else { e.mem.alloc(a[1]) },
+                ..Ret::default()
+            });
+            let table = e.mem.alloc(0x10);
+            e.mem.set_u32(table + 4, ALLOCATE);
+            let allocator = e.mem.alloc(8);
+            e.mem.set_u32(allocator, table);
+            let router = e.mem.alloc(0x20);
+            e.mem.set_u32(router + 0x10, allocator);
+            e.register_double(MEMORY_ROUTER, move |_, _| Ret {
+                eax: router,
+                ..Ret::default()
+            });
+            for address in CONSTRUCTORS {
+                e.register(address, |_, a| Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                });
+            }
+            for address in SILENT {
+                e.register(address, |_, a| Ret {
+                    eax: a.first().copied().unwrap_or(0),
+                    ..Ret::default()
+                });
+            }
+            // The fixed islands come with all flags of byte +0x26 set.
+            e.register(CTOR_SIMULATION_ISLAND, |e, a| {
+                e.mem.set_u8(a[0] + 0x26, 0xff);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The rigid body keeps the mass and motion type it was given and has a motion.
+            e.register(CTOR_RIGID_BODY, |e, a| {
+                let mass = e.mem.u32(a[1] + 0x90);
+                let motion_type = e.mem.u8(a[1] + 0xb4);
+                e.mem.set_u32(a[0] + 0x200, mass);
+                e.mem.set_u8(a[0] + 0x204, motion_type);
+                e.mem.set_u32(a[0] + 0x18, 1);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The maintenance manager gets a vtable whose slot +0xc is `MANAGER_INIT`.
+            let manager_table = e.mem.alloc(0x10);
+            e.mem.set_u32(manager_table + 0xc, MANAGER_INIT);
+            e.register_double(CTOR_MAINTENANCE_MGR, move |e, a| {
+                e.mem.set_u32(a[0], manager_table);
+                Ret {
+                    eax: a[0],
+                    ..Ret::default()
+                }
+            });
+            // The array growth gives the island array room for four entries.
+            e.register(CTOR_ARRAY_GROW, |e, a| {
+                let data = e.mem.alloc(0x10);
+                e.mem.set_u32(a[1], data);
+                e.mem.set_u32(a[1] + 8, 4);
+                Ret::default()
+            });
+            // The broad phase made by the creator: slot +0x70 is `BROAD_PHASE_SET_EXTENTS`.
+            let broad_phase_table = e.mem.alloc(0x80);
+            e.mem
+                .set_u32(broad_phase_table + 0x70, BROAD_PHASE_SET_EXTENTS);
+            let broad_phase = e.mem.alloc(0x10);
+            e.mem.set_u32(broad_phase, broad_phase_table);
+            e.register_double(CREATE_BROAD_PHASE_DOUBLE, move |_, _| Ret {
+                eax: broad_phase,
+                ..Ret::default()
+            });
+            e.set_global(CTOR_CREATE_BROAD_PHASE, CREATE_BROAD_PHASE_DOUBLE);
+            // The error reporter answers the word in `answer`.
+            e.register(REPORT, |_, _| Ret::default());
+            let reporter_table = e.mem.alloc(0x10);
+            e.mem.set_u32(reporter_table + 0xc, REPORT);
+            let reporter = e.mem.alloc(8);
+            e.mem.set_u32(reporter, reporter_table);
+            e.set_global(CTOR_ERROR_REPORTER, reporter);
+            let world = e.mem.alloc(0x350);
+            // A cinfo: gravity (0, -10, 0), world AABB (-100, -50, -200) to (100, 50, 200),
+            // 4 solver iterations, 1 micro step, single-threaded with simulation islands.
+            let cinfo = e.mem.alloc(0xf0);
+            e.mem.set_f32(cinfo + 0x14, -10.0);
+            for (lane, (low, high)) in [(-100.0f32, 100.0f32), (-50.0, 50.0), (-200.0, 200.0)]
+                .into_iter()
+                .enumerate()
+            {
+                e.mem
+                    .set_f32(cinfo + 0x30 + 4 * u32::try_from(lane).unwrap(), low);
+                e.mem
+                    .set_f32(cinfo + 0x40 + 4 * u32::try_from(lane).unwrap(), high);
+            }
+            e.mem.set_u32(cinfo + 0x20, (-7i32) as u32);
+            e.mem.set_f32(cinfo + 0x24, 1.5);
+            e.mem.set_f32(cinfo + 0x54, 0.25);
+            e.mem.set_f32(cinfo + 0x60, 200.0);
+            e.mem.set_u32(cinfo + 0x64, 0x30);
+            e.mem.set_f32(cinfo + 0x68, 0.125);
+            e.mem.set_u32(cinfo + 0x70, 0x40);
+            e.mem.set_u8(cinfo + 0x74, 1);
+            e.mem.set_f32(cinfo + 0x78, 0.5);
+            e.mem.set_f32(cinfo + 0x7c, 1.0);
+            e.mem.set_u32(cinfo + 0x80, 4);
+            e.mem.set_u32(cinfo + 0x84, 1);
+            e.mem.set_f32(cinfo + 0x88, 3.0);
+            e.mem.set_f32(cinfo + 0x90, 0.75);
+            e.mem.set_f32(cinfo + 0x94, 0.625);
+            e.mem.set_f32(cinfo + 0x9c, 0.0625);
+            e.mem.set_u32(cinfo + 0xa0, 9);
+            e.mem.set_f32(cinfo + 0xa8, 0.5);
+            e.mem.set_u8(cinfo + 0xd0, 1);
+            e.mem.set_u8(cinfo + 0xd1, 1);
+            e.mem.set_u8(cinfo + 0xd2, 1);
+            e.mem.set_u32(cinfo + 0xd4, 77);
+            e.call_log = Some(vec![]);
+
+            e.mem.set_u8(cinfo + 0xd0, c.word(2).to_le_bytes()[0]);
+            vec![world, cinfo, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+#[test]
+fn havok_world_add_entity_batch() {
+    Diff::new(entry!(
+        0x00c9_4bd0,
+        hkpworld_l::add_entity_batch(Ptr, u32, i32, i32)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Of(&[0, 3, 65537]), Input::Of(&[0, 1, 257])])
+    .setup(|e, c| {
+        batch_world(e);
+        e.register(0x00cf_7690, words_slot);
+        let w = book_world(e, 1, 0);
+        vec![w, 0x4000, c.word(0), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_remove_phantom_batch() {
+    Diff::new(entry!(
+        0x00c9_5800,
+        hkpworld_l::remove_phantom_batch(Ptr, u32, i32)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[1, 2])])
+    .setup(|e, c| {
+        batch_world(e);
+        let w = book_world(e, c.word(0) as i32, 0);
+        e.mem.set_u32(LOG + 0x3f00, KNOBS + 0x400);
+        e.mem.set_u32(w + 0x338, 4);
+        let bp = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(w + 0x58, bp);
+        let a = object(e, 0x40, &[], &[0; 15]);
+        let b = object(e, 0x40, &[], &[0; 15]);
+        let list = block(e, 16, &[a, b, 0x21]);
+        words(e, w + 0x110, &[list, 3, 0x8000_0004]);
+        for at in [0x00cf_7690, 0x00d0_7b50, 0x00cf_70f0, 0x00c9_05b0] {
+            e.register(at, words_slot);
+        }
+        vec![w, block(e, 8, &[a, b]), c.word(1)]
+    })
+    .goes_by_address(&[0x00c8_5750])
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_shift_broad_phase() {
+    Diff::new(entry!(
+        0x00c9_6a20,
+        hkpworld_l::shift_broad_phase(Ptr, u32, u32, u32)
+    ))
+    .isolated_hk()
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        batch_world(e);
+        let w = book_world(e, 0, 0);
+        let bp = object(e, 0x10, &[], &[0]);
+        e.mem.set_u32(w + 0x58, bp);
+        let input = e.mem.alloc(0x100);
+        e.mem.set_u32(w + 0x78, input);
+        let fixed = e.mem.alloc(0x100);
+        e.mem.set_u32(w + 0x20, fixed);
+        for off in [0x2c, 0x38, 0x7c, 0x1bc] {
+            e.mem.set_u32(w + off, 0);
+        }
+        if c.word(0) != 0 {
+            let border = e.mem.alloc(0x60);
+            e.mem.set_u32(w + 0x1bc, border);
+            for i in 0..6 {
+                let item = object(e, 0xf0, &[], &[ONE; 59]);
+                e.mem.set_u32(border + 0x18 + 4 * i, item);
+            }
+        }
+        e.register(0x00cf_7080, words_slot);
+        vec![
+            w,
+            e.mem.alloc(0x20),
+            block(e, 16, &[ONE, HALF, 0, 0xbf80_0000]),
+            c.word(1),
+        ]
+    })
+    .goes_by_address(&[0x00c8_5750])
+    .run()
+    .assert_same();
+}
+#[test]
+fn havok_world_scalar_deleting_destructor() {
+    Diff::new(entry!(0x00c9_83b0,hkpworld_l::scalar_deleting_destructor(Ptr,u32)->Ptr))
+        .goes_by_address(&[0x00c9_3e50, 0x00c8_5750])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            batch_world(e);
+            e.register(0x00c9_3e50, words_slot);
+            let w = e.mem.alloc(0x350);
+            e.mem.set_u16(w + 4, 0x350);
+            vec![w, c.word(0)]
+        })
+        .run()
+        .assert_same();
 }

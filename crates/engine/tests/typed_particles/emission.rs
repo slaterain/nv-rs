@@ -246,19 +246,15 @@ fn emission_stand_ins(e: &mut Engine, rands: &[u32]) {
         e.mem.set_u32(a[4], found);
         ret(u32::from(e.mem.u8(keys + found * size + 4)))
     });
-    // The age set's growth: a new buffer of the capacity asked for, the old ages copied.
-    e.register(0x00c1_beb0, |e, a| {
-        log(e, 0xbeb0, a[1]);
-        let set = a[0];
-        let size = e.mem.u32(set + 8);
-        let old = e.mem.u32(set);
-        let new = e.mem.alloc(4 * a[1].max(1));
-        for k in 0..size {
-            let w = e.mem.u32(old + 4 * k);
-            e.mem.set_u32(new + 4 * k, w);
+    // Exercise the real age-set resize. Only the backing allocator and release are doubled.
+    e.register(0x00aa_1070, |e, a| {
+        log(e, 0xbeb0, a[0] / 4);
+        ret(e.mem.alloc(a[0]))
+    });
+    e.register(0x00aa_10f0, |e, a| {
+        if a[0] != 0 {
+            e.mem.free(a[0]);
         }
-        e.mem.set_u32(set, new);
-        e.mem.set_u32(set + 4, a[1]);
         ret(0)
     });
     // `NiNew` (`00aa13e0`: a block, logged) and the interlocked count changes the `NiPointer`
@@ -1874,7 +1870,7 @@ const DIRECT_BODIES: [(u32, u32); 28] = [
 
 /// Every member of the family with its size in bytes (Ghidra): a wrap or a site inside any of them
 /// shows.
-const MEMBER_BODIES: [(u32, u32); 42] = [
+const MEMBER_BODIES: [(u32, u32); 131] = [
     (0x00c2_71c0, 0xcf),
     (0x00c1_ae40, 0x9b),
     (0x00c1_b260, 0x13d),
@@ -1917,6 +1913,96 @@ const MEMBER_BODIES: [(u32, u32); 42] = [
     (0x00a6_7090, 0x29),
     (0x00a7_5e40, 0x7a),
     (0x00ee_8990, 0x3),
+    // BS particle bodies, using byte lengths from research/engine-map/engine_map.tsv.
+    (0x00c1_beb0, 0x56),
+    (0x00c5_c400, 0x32),
+    (0x00c5_c440, 0x28),
+    (0x00c5_c470, 0x307),
+    (0x00c5_c790, 0x2fa),
+    (0x00c5_ca90, 0x8d),
+    (0x00c5_cb20, 0x2b),
+    (0x00c5_cb50, 0x5e),
+    (0x00c5_cbb0, 0x78),
+    (0x00c5_cc30, 0x52),
+    (0x00c5_cc90, 0x19),
+    (0x00c5_ccb0, 0x26),
+    (0x00c5_cce0, 0x40),
+    (0x00c5_cd20, 0x52),
+    (0x00c5_cd80, 0x86),
+    (0x00c5_ce10, 0x2e),
+    (0x00c5_ce40, 0x5e),
+    (0x00c5_cea0, 0x10),
+    (0x00c5_e4d0, 0x90),
+    (0x00c5_e560, 0x31),
+    (0x00c5_e5a0, 0x7b),
+    (0x00c5_e620, 0x40),
+    (0x00c5_e660, 0x84),
+    (0x00c5_e6f0, 0x2a),
+    (0x00c5_e720, 0x74),
+    (0x00c5_e7a0, 0x8d),
+    (0x00c5_e830, 0x1be),
+    (0x00c5_e9f0, 0x121),
+    (0x00c5_ec90, 0x10),
+    (0x00c5_fd30, 0x1f),
+    (0x00c5_fd50, 0x1c),
+    (0x00c5_fd70, 0x22),
+    (0x00c5_fda0, 0x8d),
+    (0x00c5_fe30, 0x8d),
+    (0x00c5_fec0, 0x1d),
+    (0x00c5_fee0, 0x78),
+    (0x00c5_ff60, 0x2c),
+    (0x00c5_ff90, 0x19),
+    (0x00c5_ffb0, 0x19),
+    (0x00c5_ffd0, 0x2c),
+    (0x00c6_0000, 0x47),
+    (0x00c6_0050, 0x65),
+    (0x00c6_00c0, 0x2e),
+    (0x00c6_00f0, 0x10),
+    (0x00c6_0240, 0x99),
+    (0x00c6_0670, 0x8d),
+    (0x00c6_0700, 0xcb),
+    (0x00c6_07d0, 0x78),
+    (0x00c6_0850, 0xb8),
+    (0x00c6_0910, 0x19),
+    (0x00c6_0930, 0x19),
+    (0x00c6_0950, 0xb8),
+    (0x00c6_0a10, 0x10a),
+    (0x00c6_0b20, 0x1e9),
+    (0x00c6_0d10, 0x2e),
+    (0x00c6_0d40, 0x10),
+    (0x00c6_1b10, 0x81),
+    (0x00c6_1ba0, 0x1d),
+    (0x00c6_1bc0, 0x8d),
+    (0x00c6_1c50, 0x6c),
+    (0x00c6_1cc0, 0x1a5),
+    (0x00c6_1e70, 0x72),
+    (0x00c6_1ef0, 0x19),
+    (0x00c6_1f10, 0x19),
+    (0x00c6_1f30, 0x21),
+    (0x00c6_1f60, 0x19),
+    (0x00c6_1f80, 0x19),
+    (0x00c6_1fa0, 0x19),
+    (0x00c6_1fc0, 0xca),
+    (0x00c6_2090, 0xa4),
+    (0x00c6_2140, 0xb6),
+    (0x00c6_2200, 0x182),
+    (0x00c6_2390, 0xdc),
+    (0x00c6_2470, 0x180),
+    (0x00c6_25f0, 0x1e8),
+    (0x00c6_27e0, 0x1e),
+    (0x00c6_2800, 0x8f),
+    (0x00c6_2890, 0x2b),
+    (0x00c6_28c0, 0x2c7),
+    (0x00c6_2b90, 0x130),
+    (0x00c6_2cc0, 0x4b),
+    (0x00c6_2d10, 0x22b),
+    (0x00c6_2f40, 0xe5),
+    (0x00c6_3030, 0x1d6),
+    (0x00c6_3210, 0x46),
+    (0x00c6_3260, 0x79),
+    (0x00c6_32e0, 0x10),
+    (0x00c6_32f0, 0x2e),
+    (0x00c6_3320, 0x10),
 ];
 
 /// None of those bodies, nor any function this family has, is one an extender wraps or patches

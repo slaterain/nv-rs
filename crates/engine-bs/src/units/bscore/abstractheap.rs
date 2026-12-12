@@ -266,7 +266,7 @@ pub fn abstract_heap_base_allocate(e: &mut Engine, this: Ptr<AbstractHeap>, size
                 let rest_size = block_size.wrapping_sub(size.wrapping_add(8));
                 e.mem.set_u32(rest + 8, 0);
                 e.mem.set_u32(rest + 0xc, 0);
-                fn_00aaa6e0(e, Ptr::new(rest), rest_size, 0);
+                e.call(0x00aa_a6e0, &args![rest, rest_size, 0]);
                 e.mem.set_u32(rest, block);
                 if block == e.get(this, AbstractHeap::pBlockTail) {
                     e.set(this, AbstractHeap::pBlockTail, rest);
@@ -333,8 +333,8 @@ pub fn abstract_heap_base_allocate(e: &mut Engine, this: Ptr<AbstractHeap>, size
                 }
                 report_commit(e, COMMIT_END_OF_HEAP, block, length);
             }
-            fn_00aaa6e0(e, Ptr::new(block), size, 0);
-            fn_00aa9ca0(e, this, Ptr::new(block));
+            e.call(0x00aa_a6e0, &args![block, size, 0]);
+            e.call(0x00aa_9ca0, &args![this, block]);
             let allocated = e
                 .get(this, AbstractHeap::iMemAllocated)
                 .wrapping_add(needed);

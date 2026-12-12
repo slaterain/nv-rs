@@ -247,7 +247,7 @@ pub fn bhk_rigid_body_t_load_binary(e: &mut Engine, this: Ptr, stream: u32) {
 /// deallocation (`00aa4060` on `011f6238`) of the block that starts as many bytes before
 /// `this` as the byte at `this - 1` says (the alignment shift). Answers `this`.
 pub fn bhk_rigid_body_t_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    bhk_rigid_body_t_destructor(e, this);
+    e.call(0x00cb_2ff0, &args![this]);
     if flags & 1 != 0 && !this.is_null() {
         let shift = u32::from(e.mem.u8(this.addr().wrapping_sub(1)));
         e.call(
@@ -613,7 +613,7 @@ pub fn bhk_rigid_body_t_constructor(e: &mut Engine, this: Ptr, body: Ptr) -> Ptr
 /// `00cb3860`. Answers the object (the allocation result is not checked).
 pub fn fn_00cb39d0(e: &mut Engine) -> Ptr {
     let object = allocate_aligned(e);
-    fn_00cb3860(e, Ptr::new(object))
+    e.call(0x00cb_3860, &args![object]).ptr::<()>()
 }
 
 // Translated from 00cb3a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -627,8 +627,8 @@ pub fn bhk_rigid_body_t_create_clone(e: &mut Engine, this: Ptr, process: u32) ->
     let (word, saved) = enter_scope(e);
     e.call(CLONE_LOCK, &args![]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![0u32]);
-    let clone = fn_00cb39d0(e);
-    bhk_rigid_body_t_copy_members(e, this, clone.addr(), process);
+    let clone = e.call(0x00cb_39d0, &args![]).ptr::<()>();
+    e.call(0x00cb_30d0, &args![this, clone.addr(), process]);
     e.vcall(this.addr(), VSLOT_SET_HAVOK_ASSERT_STATE, &args![1u32]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);

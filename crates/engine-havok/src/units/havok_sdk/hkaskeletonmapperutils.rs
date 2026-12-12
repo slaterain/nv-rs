@@ -355,14 +355,16 @@ pub fn hka_skeleton_mapper_utils_compute_chain_mapping(
 ) {
     let slot_a = i32::from(index_a).wrapping_mul(0x30) as u32;
     let slot_b = i32::from(index_b).wrapping_mul(0x30) as u32;
-    hka_skeleton_mapper_utils_compute_mapping_transform(
-        e,
-        mode,
-        Ptr::new(bones_a.addr().wrapping_add(slot_a)),
-        Ptr::new(bones_b.addr().wrapping_add(slot_b)),
-        out,
-        x87_quiet(tolerance),
-        x87_quiet(fallback_scale),
+    e.call(
+        0x00ce_5a70,
+        &args![
+            mode,
+            Ptr::<()>::new(bones_a.addr().wrapping_add(slot_a)),
+            Ptr::<()>::new(bones_b.addr().wrapping_add(slot_b)),
+            out,
+            x87_quiet(tolerance),
+            x87_quiet(fallback_scale),
+        ],
     );
 }
 
@@ -394,38 +396,44 @@ pub fn fn_00ce5fe0(
     e.mem.set_u16(at, start_a as u16);
     e.mem.set_u16(at + 2, end_a as u16);
     let tolerance = f32::from_bits(x87_quiet_bits(e.mem.u32(CHAIN_TOLERANCE)));
-    hka_skeleton_mapper_utils_compute_chain_mapping(
-        e,
-        mode,
-        bones_a,
-        start_a as i16,
-        bones_b,
-        start_b as i16,
-        Ptr::new(at + 0x10),
-        tolerance,
-        1.0,
+    e.call(
+        0x00ce_5f90,
+        &args![
+            mode,
+            bones_a,
+            start_a as i16,
+            bones_b,
+            start_b as i16,
+            Ptr::<()>::new(at + 0x10),
+            tolerance,
+            1.0f32,
+        ],
     );
     e.with_stack(0x50, |e, block| {
         let base = block.addr();
         let (length_a, length_b) = (base, base + 4);
         let (vector_a, vector_b, rotation) = (base + 0x10, base + 0x20, base + 0x30);
-        fn_00ce5e60(
-            e,
-            skeleton_a,
-            bones_a,
-            start_a as i16,
-            end_a as i16,
-            Ptr::new(length_a),
-            Ptr::new(vector_a),
+        e.call(
+            0x00ce_5e60,
+            &args![
+                skeleton_a,
+                bones_a,
+                start_a as i16,
+                end_a as i16,
+                length_a,
+                vector_a,
+            ],
         );
-        fn_00ce5e60(
-            e,
-            skeleton_b,
-            bones_b,
-            start_b as i16,
-            end_b as i16,
-            Ptr::new(length_b),
-            Ptr::new(vector_b),
+        e.call(
+            0x00ce_5e60,
+            &args![
+                skeleton_b,
+                bones_b,
+                start_b as i16,
+                end_b as i16,
+                length_b,
+                vector_b,
+            ],
         );
         let zero = e.mem.f32(ZERO_F32);
         let half = e.mem.f32(HALF_F32);
@@ -913,16 +921,18 @@ fn simple_mapping(
     store_bits(e, frame + 0x130, start.1);
     e.mem.set_u16(frame + 0x100, bone_a);
     e.mem.set_u16(frame + 0x102, bone_b);
-    hka_skeleton_mapper_utils_compute_chain_mapping(
-        e,
-        mode,
-        Ptr::new(pose_a),
-        bone_a as i16,
-        Ptr::new(pose_b),
-        bone_b as i16,
-        Ptr::new(frame + 0x110),
-        tolerance,
-        scale,
+    e.call(
+        0x00ce_5f90,
+        &args![
+            mode,
+            pose_a,
+            bone_a as i16,
+            pose_b,
+            bone_b as i16,
+            Ptr::<()>::new(frame + 0x110),
+            tolerance,
+            scale,
+        ],
     );
 }
 
@@ -1332,37 +1342,43 @@ fn quad_chain(e: &mut Engine, c: &MappingContext, quad: u32) {
     ]
     .map(ReportPiece::Text);
     mapping_report(e, frame, frame + 0x1cc, &pieces, 0, u32::MAX, 0x18d);
-    fn_00ce5430(e, Ptr::new(frame + 0x100));
-    fn_00ce5430(e, Ptr::new(frame + 0x1f0));
-    let (skeleton_a, skeleton_b) = (Ptr::new(c.skeleton_a), Ptr::new(c.skeleton_b));
-    let (pose_a, pose_b) = (Ptr::new(c.pose_a), Ptr::new(c.pose_b));
+    e.call(0x00ce_5430, &args![Ptr::<()>::new(frame + 0x100)])
+        .ptr::<()>();
+    e.call(0x00ce_5430, &args![Ptr::<()>::new(frame + 0x1f0)])
+        .ptr::<()>();
+    let (skeleton_a, skeleton_b) = (Ptr::<()>::new(c.skeleton_a), Ptr::<()>::new(c.skeleton_b));
+    let (pose_a, pose_b) = (Ptr::<()>::new(c.pose_a), Ptr::<()>::new(c.pose_b));
     let (start_a, end_a) = (u32::from(start_a), u32::from(end_a));
     let (start_b, end_b) = (u32::from(start_b), u32::from(end_b));
-    fn_00ce5fe0(
-        e,
-        c.mode,
-        skeleton_a,
-        pose_a,
-        start_a,
-        end_a,
-        skeleton_b,
-        pose_b,
-        start_b,
-        end_b,
-        Ptr::new(frame + 0x100),
+    e.call(
+        0x00ce_5fe0,
+        &args![
+            c.mode,
+            skeleton_a,
+            pose_a,
+            start_a,
+            end_a,
+            skeleton_b,
+            pose_b,
+            start_b,
+            end_b,
+            Ptr::<()>::new(frame + 0x100),
+        ],
     );
-    fn_00ce5fe0(
-        e,
-        c.mode,
-        skeleton_b,
-        pose_b,
-        start_b,
-        end_b,
-        skeleton_a,
-        pose_a,
-        start_a,
-        end_a,
-        Ptr::new(frame + 0x1f0),
+    e.call(
+        0x00ce_5fe0,
+        &args![
+            c.mode,
+            skeleton_b,
+            pose_b,
+            start_b,
+            end_b,
+            skeleton_a,
+            pose_a,
+            start_a,
+            end_a,
+            Ptr::<()>::new(frame + 0x1f0),
+        ],
     );
     push_chain_mapping(e, c.second + 0x14, frame + 0x1f0);
     push_chain_mapping(e, c.first + 0x14, frame + 0x100);
@@ -1621,7 +1637,7 @@ fn hierarchy_chain(e: &mut Engine, c: &MappingContext, bone: i32) {
     let parent_model = transform_of(c.model_a, parent);
     let own_model = transform_of(c.model_a, own);
     let entry = frame + 0x1f0;
-    fn_00ce5430(e, Ptr::new(entry));
+    e.call(0x00ce_5430, &args![entry]).ptr::<()>();
     e.mem.set_u16(entry, parent);
     e.mem.set_u16(entry + 2, own);
     e.mem.set_u16(entry + 4, mapped_parent);
@@ -1629,7 +1645,7 @@ fn hierarchy_chain(e: &mut Engine, c: &MappingContext, bone: i32) {
     inverse_compose(e, own_model, mapped_model, entry + 0x40);
     inverse_compose(e, parent_model, mapped_parent_model, entry + 0x10);
     push_chain_mapping(e, c.first + 0x14, entry);
-    fn_00ce5430(e, Ptr::new(entry));
+    e.call(0x00ce_5430, &args![entry]).ptr::<()>();
     e.mem.set_u16(entry, mapped_parent);
     e.mem.set_u16(entry + 6, own);
     e.mem.set_u16(entry + 2, mapped);
@@ -1691,7 +1707,7 @@ fn create_mapping_in_frame(e: &mut Engine, frame: u32, source: u32, out_a: u32, 
     let sink = e.global::<u32>(REPORT_SINK);
     e.vcall(sink, 0x1c, &args![SCOPE_ID, SCOPE_NAME]);
     let local = frame + 0xa8;
-    hka_skeleton_mapper_utils_params_params(e, Ptr::new(local), Ptr::new(source));
+    e.call(0x00ce_9580, &args![local, source]).ptr::<()>();
     let swap = e.mem.u32(local + 0x3c) == 0 && {
         let (skeleton_a, skeleton_b) = (e.mem.u32(source), e.mem.u32(source + 4));
         e.mem.i32(skeleton_a + 0x1c) > e.mem.i32(skeleton_b + 0x1c)

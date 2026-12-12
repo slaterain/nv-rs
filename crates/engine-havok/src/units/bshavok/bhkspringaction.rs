@@ -249,11 +249,11 @@ pub fn bhk_spring_action_create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) -
         let pad = 0x10 - (block & 0xf) as u8;
         let aligned = block.wrapping_add(u32::from(pad));
         e.mem.set_u8(aligned.wrapping_sub(1), pad);
-        let info = fn_00cc2f40(e, Ptr::new(aligned)).addr();
+        let info = e.call(0x00cc_2f40, &args![aligned]).ptr::<()>().addr();
         let has_action = e.mem.u32(me + 8) != 0;
         e.mem.set_u32(me + 0xc, info);
         if has_action {
-            fn_00cc2b60(e, this, info);
+            e.call(0x00cc_2b60, &args![this, info]);
         }
     }
     let info = e.mem.u32(me + 0xc);

@@ -215,7 +215,7 @@ fn create_transform_agent(
         let body = frame.addr();
         let state = body + 0x10;
         let motion = e.mem.u32(shape_body.addr() + 8);
-        hkp_motion_state_copy_constructor(e, Ptr::new(state), Ptr::new(motion));
+        e.call(0x00d4_31b0, &args![state, motion]).ptr::<()>();
         let motion = e.mem.u32(shape_body.addr() + 8);
         e.call(TRANSFORM_SET_MUL, &args![state, motion, shape + 0x30]);
         set_cd_body(e, body, child, 0, state, shape_body.addr());
@@ -482,7 +482,7 @@ pub fn fn_00d43120(e: &mut Engine, dispatcher: Ptr) {
 /// the stack.
 pub fn fn_00d432f0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_body_collector(e, output, |e, flip| {
-        fn_00d42f40(e, body_b, body_a, input, flip);
+        e.call(0x00d4_2f40, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -492,7 +492,7 @@ pub fn fn_00d432f0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output:
 /// large float through `FLD`/`FSTP` at `+4`, the caller's word at `+8`).
 pub fn fn_00d43330(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_collector(e, output, |e, flip| {
-        fn_00d42e50(e, body_b, body_a, input, flip);
+        e.call(0x00d4_2e50, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -515,7 +515,7 @@ pub fn fn_00d43370(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            fn_00d42d60(e, body_b, body_a, Ptr::new(copy), first, second);
+            e.call(0x00d4_2d60, &args![body_b, body_a, copy, first, second]);
         },
     );
 }
@@ -533,7 +533,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_transform_agent_get_penetrations(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_2ed0, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -550,7 +550,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_transform_agent_get_closest_points(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_2de0, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -569,7 +569,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_process_collision(
     output: Ptr,
 ) {
     symmetric_process_collision(e, output.addr(), |e| {
-        hkp_transform_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(0x00d4_2b50, &args![this, body_b, body_a, input, output]);
     });
 }
 
@@ -584,7 +584,7 @@ pub fn hkp_symmetric_agent_linear_cast_transform_agent_update_shape_collection_f
     third: u32,
     fourth: u32,
 ) {
-    hkp_transform_agent_update_shape_collection_filter(e, this, body_b, body_a, third, fourth);
+    e.call(0x00d4_2fc0, &args![this, body_b, body_a, third, fourth]);
 }
 
 // Translated from 00d43620 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -607,7 +607,10 @@ pub fn hkp_symmetric_agent_transform_agent_linear_cast(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_transform_agent_linear_cast(e, this, body_b, body_a.addr(), copy, first, second);
+            e.call(
+                0x00d4_2cf0,
+                &args![this, body_b, body_a.addr(), copy, first, second],
+            );
         },
     );
 }

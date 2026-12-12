@@ -156,9 +156,9 @@ pub fn bs_scissor_tri_shape_create_clone(e: &mut Engine, this: Shape, clone_proc
     let clone = if block == 0 {
         Ptr::NULL
     } else {
-        fn_00c5ceb0(e, Ptr::new(block))
+        e.call(0x00c5_ceb0, &args![block]).ptr()
     };
-    fn_00c5d0a0(e, this, clone, clone_process);
+    e.call(0x00c5_d0a0, &args![this, clone, clone_process]);
     clone
 }
 
@@ -242,7 +242,7 @@ pub fn bs_scissor_tri_shape_scalar_deleting_destructor(
     this: Shape,
     flags: u32,
 ) -> Shape {
-    fn_00c5cfb0(e, this);
+    e.call(0x00c5_cfb0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_SIZED, &args![this, BS_SCISSOR_TRI_SHAPE_SIZE]);
     }

@@ -445,7 +445,7 @@ pub fn fn_00c6ba30(
         e.with_stack(4, |e, held| {
             e.call(NI_POINTER_ASSIGN, &args![held, clone]);
             let held_object = e.mem.u32(held.addr());
-            bhk_ni_collision_object_set_world_object(e, destination, Ptr::new(held_object));
+            e.call(0x00c6_b980, &args![destination, held_object]);
             release_reference(e, held_object);
         });
         release_reference(e, body);
@@ -468,8 +468,8 @@ pub fn bhk_ni_collision_object_link_object(
         e.mem
             .set_u32(scene.addr() + 0x30, (flags & 0xffff_ffef) | 6);
     }
-    let body = e.call(STREAM_GET_OBJECT_FROM_LINK_ID, &args![stream]).ptr();
-    bhk_ni_collision_object_set_world_object(e, this, body);
+    let body: Ptr = e.call(STREAM_GET_OBJECT_FROM_LINK_ID, &args![stream]).ptr();
+    e.call(0x00c6_b980, &args![this, body]);
 }
 
 // Translated from 00c6bbb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -866,7 +866,7 @@ pub fn fn_00c6c290(e: &mut Engine, this: Ptr<BhkNiCollisionObject>) {
     if !body.is_null() {
         e.vcall(body.addr(), 0xa0, &args![]);
     }
-    bhk_ni_collision_object_set_world_object(e, this, Ptr::NULL);
+    e.call(0x00c6_b980, &args![this, Ptr::<()>::NULL]);
     let remaining = e.get(this, BhkNiCollisionObject::spWorldObject).addr();
     release_reference(e, remaining);
     e.call(BASE_DESTRUCTOR_BODY, &args![this]);
@@ -936,7 +936,7 @@ pub fn bhk_ni_collision_object_synchronize(e: &mut Engine, node: Ptr, argument: 
     let word = e.tls() + THREAD_SYNCHRONIZE_ARGUMENT;
     let previous = e.mem.u32(word);
     e.mem.set_u32(word, argument);
-    bhk_ni_collision_object_synchronize_rec(e, node, 0);
+    e.call(0x00c6_c110, &args![node, 0]);
     e.mem.set_u32(word, previous);
 }
 
@@ -949,7 +949,7 @@ pub fn bhk_ni_collision_object_scalar_deleting_destructor(
     this: Ptr<BhkNiCollisionObject>,
     flags: u32,
 ) -> Ptr<BhkNiCollisionObject> {
-    fn_00c6c290(e, this);
+    e.call(0x00c6_c290, &args![this]);
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, 0x14u32]);
     }

@@ -97,7 +97,9 @@ pub fn hkp_angular_dashpot_action_clone(e: &mut Engine, this: Ptr, bodies: u32, 
     let array = e.mem.u32(bodies);
     let (body_a, body_b) = (e.mem.u32(array), e.mem.u32(array + 4));
     let user_data = e.mem.u32(base + 0x10);
-    let copy = hkp_angular_dashpot_action_construct(e, Ptr::new(block), body_a, body_b, user_data);
+    let copy = e
+        .call(0x00d4_dbe0, &args![block, body_a, body_b, user_data])
+        .ptr::<()>();
     copy_vec(e, base + 0x20, block + 0x20);
     let strength = x87_quiet(e.mem.f32(base + 0x30));
     e.mem.set_f32(block + 0x30, strength);

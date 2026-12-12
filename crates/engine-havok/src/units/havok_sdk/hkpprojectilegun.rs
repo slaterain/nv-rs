@@ -289,7 +289,7 @@ pub fn fn_00e44cf0(e: &mut Engine, this: Ptr) {
         return;
     }
     if e.mem.u32(entity + 8) != 0 {
-        fn_00e44cc0(e, this);
+        e.call(0x00e4_4cc0, &args![this]);
     }
     let entity = e.mem.u32(projectile + 0x10);
     e.call(REMOVE_REFERENCE, &args![entity]);
@@ -328,7 +328,7 @@ pub fn fn_00e44da0(e: &mut Engine, this: Ptr, limit: f32) {
         let projectile = projectile_at(e, gun, index as u32);
         let age = f64::from(x87_quiet(e.mem.f32(projectile + 0x14)));
         if f64::from(x87_quiet(limit)) < age {
-            fn_00e44c70(e, Ptr::new(projectile));
+            e.call(0x00e4_4c70, &args![projectile]);
         }
     }
 }
@@ -341,7 +341,7 @@ pub fn fn_00e44de0(e: &mut Engine, this: Ptr, step: f32) {
     let count = e.mem.i32(gun + 0x30);
     for index in 0..count {
         let projectile = projectile_at(e, gun, index as u32);
-        fn_00e44d20(e, Ptr::new(projectile), x87_quiet(step));
+        e.call(0x00e4_4d20, &args![projectile, x87_quiet(step)]);
     }
 }
 
@@ -365,7 +365,7 @@ pub fn fn_00e44e70(e: &mut Engine, this: Ptr) {
     let object = this.addr();
     e.mem.set_u32(object, GUN_PARTS_VTABLE);
     e.mem.set_u32(object + 8, GUN_SECOND_BASE_VTABLE);
-    fn_00e44cf0(e, this);
+    e.call(0x00e4_4cf0, &args![this]);
     e.mem.set_u32(object + 8, SECOND_BASE_FINAL_VTABLE);
     e.mem.set_u32(object, BASE_OBJECT_VTABLE);
 }
@@ -373,7 +373,7 @@ pub fn fn_00e44e70(e: &mut Engine, this: Ptr) {
 // Translated from 00e44ea0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: a thunk, a jump to `00e44cf0` with the same `this`.
 pub fn fn_00e44ea0(e: &mut Engine, this: Ptr) {
-    fn_00e44cf0(e, this);
+    e.call(0x00e4_4cf0, &args![this]);
 }
 
 // Translated from 00e44eb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -384,7 +384,7 @@ pub fn hkp_projectile_gun_clear_projectiles(e: &mut Engine, this: Ptr) {
     let count = e.mem.i32(gun + 0x30);
     for index in 0..count {
         let projectile = projectile_at(e, gun, index as u32);
-        fn_00e44c70(e, Ptr::new(projectile));
+        e.call(0x00e4_4c70, &args![projectile]);
         e.call(REMOVE_REFERENCE, &args![projectile]);
     }
     e.mem.set_u32(gun + 0x30, 0);
@@ -430,16 +430,16 @@ pub fn hkp_projectile_gun_on_update(
     _unused_3: u32,
     _unused_4: u32,
 ) {
-    fn_00e44de0(e, this, x87_quiet(step));
-    fn_00e44e10(e, this);
-    fn_00e44ef0(e, this);
+    e.call(0x00e4_4de0, &args![this, x87_quiet(step)]);
+    e.call(0x00e4_4e10, &args![this]);
+    e.call(0x00e4_4ef0, &args![this]);
 }
 
 // Translated from 00e44f50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkpProjectileGun::reset` (`this` in `ECX`, one unused word that the callee pops): clears
 /// the projectiles.
 pub fn hkp_projectile_gun_reset(e: &mut Engine, this: Ptr, _unused_0: u32) {
-    hkp_projectile_gun_clear_projectiles(e, this);
+    e.call(0x00e4_4eb0, &args![this]);
 }
 
 // Translated from 00e44fc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -486,7 +486,7 @@ pub fn fn_00e45010(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 pub fn hkp_projectile_gun_destructor(e: &mut Engine, this: Ptr) {
     let gun = this.addr();
     e.mem.set_u32(gun, GUN_VTABLE);
-    hkp_projectile_gun_clear_projectiles(e, this);
+    e.call(0x00e4_4eb0, &args![this]);
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
     let allocator = e.mem.u32(router + 0x10);
     let capacity = e.mem.u32(gun + 0x34);

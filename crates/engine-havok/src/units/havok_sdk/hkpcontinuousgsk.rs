@@ -333,7 +333,7 @@ pub fn collide_point_with_plane_final(
 
         let distance = e.with_stack(0x130, |e, work| {
             let work = work.addr();
-            collide_init_matrices(e, state, x87_quiet_bits(fraction), Ptr::new(work));
+            e.call(0x00db_4b50, &args![state, x87_quiet_bits(fraction), work]);
             let position = load_lanes(e, work + 0xd0);
             let normal = load_lanes(e, work + 0xc0);
             let difference = lanes_op(load_lanes(e, point.addr()), position, sub);
@@ -397,7 +397,7 @@ pub fn collide_points_with_plane(e: &mut Engine, state: Ptr, plane: Ptr, out: Pt
             return;
         }
         loop {
-            collide_init_matrices(e, state_ptr, x87_quiet_bits(start), Ptr::new(work));
+            e.call(0x00db_4b50, &args![state_ptr, x87_quiet_bits(start), work]);
             let best_value = x87_load32(best);
             let start_value = x87_load32(start);
             let span = x87_store32(x87_sub(best_value, start_value));
@@ -452,18 +452,22 @@ pub fn collide_points_with_plane(e: &mut Engine, state: Ptr, plane: Ptr, out: Pt
                             copy_vector(e, read, out + 0x10);
                         } else {
                             let point_w = x87_quiet_bits(e.mem.u32(read + 0xc));
-                            let answer = collide_point_with_plane_final(
-                                e,
-                                state_ptr,
-                                Ptr::new(plane),
-                                Ptr::new(read),
-                                x87_quiet_bits(previous),
-                                x87_store32(lower),
-                                point_w,
-                                x87_store32(distance_value),
-                                x87_quiet_bits(turning),
-                                Ptr::new(out),
-                            );
+                            let answer = e
+                                .call(
+                                    0x00db_4ca0,
+                                    &args![
+                                        state_ptr,
+                                        plane,
+                                        read,
+                                        x87_quiet_bits(previous),
+                                        x87_store32(lower),
+                                        point_w,
+                                        x87_store32(distance_value),
+                                        x87_quiet_bits(turning),
+                                        out,
+                                    ],
+                                )
+                                .f32();
                             best = answer.to_bits();
                         }
                         break 'point;
@@ -1211,16 +1215,20 @@ pub fn hk4d_gsk_calc_toi_final(
                 let time_word = quiet_word(e, s + 0x2c);
                 let body_a = e.mem.u32(e.mem.u32(this) + 8);
                 let body_b = e.mem.u32(e.mem.u32(this + 4) + 8);
-                let error = calc_point_velocity_assuming_angular_velocity_error(
-                    e,
-                    Ptr::new(rates),
-                    Ptr::new(body_b),
-                    Ptr::new(body_a),
-                    Ptr::new(s + 0x30),
-                    Ptr::new(s + 0x40),
-                    Ptr::new(this + 0x70),
-                    time_word,
-                );
+                let error = e
+                    .call(
+                        0x00db_49b0,
+                        &args![
+                            rates,
+                            body_b,
+                            body_a,
+                            Ptr::<()>::new(s + 0x30),
+                            Ptr::<()>::new(s + 0x40),
+                            Ptr::<()>::new(this + 0x70),
+                            time_word,
+                        ],
+                    )
+                    .f32();
                 e.mem.set_u32(s + 0x24, error.to_bits());
                 if f64::from(error) > e.mem.f64(ZERO) {
                     e.mem.set_u32(s + 0x24, 0);
@@ -1891,16 +1899,20 @@ pub fn hk4d_gsk_collide_calc_toi(
                 if slower {
                     speed_word = x87_store32(slope_value);
                 } else {
-                    let error = calc_point_velocity_assuming_angular_velocity_error(
-                        e,
-                        Ptr::new(s + 0x1e0),
-                        Ptr::new(body_b),
-                        Ptr::new(body_a),
-                        Ptr::new(s + 0x60),
-                        Ptr::new(s + 0x70),
-                        Ptr::new(this + 0x70),
-                        x87_quiet_bits(time),
-                    );
+                    let error = e
+                        .call(
+                            0x00db_49b0,
+                            &args![
+                                Ptr::<()>::new(s + 0x1e0),
+                                body_b,
+                                body_a,
+                                Ptr::<()>::new(s + 0x60),
+                                Ptr::<()>::new(s + 0x70),
+                                Ptr::<()>::new(this + 0x70),
+                                x87_quiet_bits(time),
+                            ],
+                        )
+                        .f32();
                     speed_word = error.to_bits();
                     if f64::from(error) > e.mem.f64(ZERO) {
                         speed_word = 0;

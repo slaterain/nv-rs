@@ -137,9 +137,9 @@ pub fn bs_multi_bound_create_clone(
     let clone = if block.is_null() {
         Ptr::NULL
     } else {
-        bs_multi_bound_bs_multi_bound(e, block)
+        e.call(0x00c3_5e00, &args![block]).ptr()
     };
-    bs_multi_bound_copy_members(e, this, clone, clone_process);
+    e.call(0x00c3_5fe0, &args![this, clone, clone_process]);
     clone
 }
 
@@ -237,7 +237,7 @@ pub fn fn_00c361a0(e: &mut Engine) -> Ptr<BSMultiBound> {
     if block.is_null() {
         Ptr::NULL
     } else {
-        bs_multi_bound_bs_multi_bound(e, block)
+        e.call(0x00c3_5e00, &args![block]).ptr()
     }
 }
 
@@ -269,7 +269,7 @@ pub fn bs_multi_bound_scalar_deleting_destructor(
     this: Ptr<BSMultiBound>,
     flags: u32,
 ) -> Ptr<BSMultiBound> {
-    fn_00c35eb0(e, this);
+    e.call(0x00c3_5eb0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, BS_MULTI_BOUND_SIZE]);
     }

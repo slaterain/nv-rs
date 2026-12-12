@@ -240,7 +240,7 @@ pub fn fn_00cbbb10(
     error_report_object: u32,
 ) -> u32 {
     if e.mem.u8(INITIALISED) == 0 {
-        hk_base_system_init_thread(e, router);
+        e.call(0x00cb_b930, &args![router]).u32();
         let small = allocate_sized(e, 8);
         e.mem.set_u16(small + 6, 1);
         e.mem.set_u32(small, SMALL_OBJECT_VTABLE);
@@ -261,7 +261,7 @@ pub fn fn_00cbbb10(
             e.call(REMOVE_REFERENCE_UNCHECKED, &args![previous]);
         }
         e.mem.set_u32(OBJECT_01268360, object);
-        fn_00cbb9f0(e);
+        e.call(0x00cb_b9f0, &args![]);
         let startup = e.mem.u32(STARTUP_OBJECT);
         e.vcall(startup, 0xc, &args![]);
         e.mem.set_u8(INITIALISED, 1);
@@ -331,7 +331,7 @@ pub fn fn_00cbbbd0(e: &mut Engine) {
 pub fn fn_00cbbcb0(e: &mut Engine) -> u32 {
     if e.mem.u8(INITIALISED) != 0 {
         e.call(SET_LOCK_MODE, &args![0u32]);
-        fn_00cbbbd0(e);
+        e.call(0x00cb_bbd0, &args![]);
         if e.mem.u8(QUIT_CALLBACK_PENDING) != 0 {
             let callback = e.mem.u32(QUIT_CALLBACK);
             if callback != 0 {
@@ -349,7 +349,7 @@ pub fn fn_00cbbcb0(e: &mut Engine) -> u32 {
             e.call(REMOVE_REFERENCE_UNCHECKED, &args![small]);
         }
         e.mem.set_u32(OBJECT_01268364, 0);
-        hk_base_system_quit_thread(e);
+        e.call(0x00cb_b990, &args![]).u32();
         e.mem.set_u8(INITIALISED, 0);
     }
     0
@@ -434,7 +434,7 @@ pub fn hk_native_file_system_open_reader(e: &mut Engine, _this: u32, path: u32) 
     e.with_stack(0x94, |e, frame| {
         let buffer = frame.addr() + 8;
         let temporary = frame.addr() + 7;
-        fn_00cbbd80(e, buffer);
+        e.call(0x00cb_bd80, &args![buffer]).u32();
         let block = allocate_sized(e, 0x14);
         let function = e.mem.u32(OPEN_FILE_POINTER);
         let stream = e.call(function, &args![path, buffer]).u32();
@@ -467,7 +467,7 @@ pub fn hk_native_file_system_open_writer(e: &mut Engine, _this: u32, path: u32) 
     // (00cbbee8).
     e.with_stack(0x94, |e, frame| {
         let buffer = frame.addr() + 8;
-        fn_00cbbd80(e, buffer);
+        e.call(0x00cb_bd80, &args![buffer]).u32();
         let block = allocate_sized(e, 0x10);
         let function = e.mem.u32(OPEN_FILE_POINTER);
         let stream = e.call(function, &args![path, buffer]).u32();

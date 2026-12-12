@@ -335,9 +335,11 @@ pub fn hkp_packfile_data_get_contents_pointer(
             return 0;
         }
     }
-    if !fn_00e05240(e, this) && source != 0 {
+    if !e.call(0x00e0_5240, &args![this]).bool() && source != 0 {
         let mut failed = false;
-        let mut index = fn_00e05950(e, Ptr::new(base + 0x10));
+        let mut index = e
+            .call(0x00e0_5950, &args![Ptr::<()>::new(base + 0x10)])
+            .i32();
         if index <= e.mem.i32(base + 0x18) {
             loop {
                 let entries = e.mem.u32(base + 0x10);
@@ -443,7 +445,7 @@ pub fn hkp_packfile_data_construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn hkp_packfile_data_destruct(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, PACKFILE_DATA_VTABLE);
-    hkp_packfile_data_call_destructors(e, this);
+    e.call(0x00e0_5370, &args![this]);
     let mut index = 0u32;
     if e.mem.i32(base + 0x38) > 0 {
         loop {

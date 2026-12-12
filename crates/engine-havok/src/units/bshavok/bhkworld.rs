@@ -388,7 +388,7 @@ pub fn bhk_world_shutdown(e: &mut Engine) {
     let tls = e.tls();
     let saved_tls = e.mem.u32(tls + 0x2b4);
     e.mem.set_u32(tls + 0x2b4, 0x10);
-    bhk_on_startup_callback_invoke(e);
+    e.call(0x00c6_6570, &args![]);
     e.call(0x00c6_d340, &[]);
     e.call(0x00c6_d3c0, &[]);
     let collision_filter = e.global::<Ptr>(0x0126_77a8);
@@ -944,7 +944,7 @@ pub fn bhk_collision_agent_update(e: &mut Engine, agent: Ptr, filter: Ptr) {
             e.mem.set_u16(agent.addr() + 0xc, flags & 0xfffb);
         }
         if e.global::<u8>(0x011a_fe58) != 0 {
-            bhk_world_assign_collision_group(e, Ptr::new(collidable), filter);
+            e.call(0x00c6_6f10, &args![collidable, filter]).bool();
         }
         let filter_world = e.vcall(e.mem.u32(filter.addr()), 0x94, &[]).u32();
         let object_world = e.vcall(collidable, 0x94, &[]).u32();
@@ -1540,7 +1540,7 @@ pub fn fn_00c67f20(e: &mut Engine, this: Ptr) {
             e.mem.set_u32(node + 4, 0);
             let node = e.mem.u32(this.addr() + 4);
             if node != 0 {
-                fn_00c68ae0(e, Ptr::new(node));
+                e.call(0x00c6_8ae0, &args![node]);
                 e.call(HEAP_FREE, &args![HEAP_SINGLETON, node]);
             }
             e.mem.set_u32(this.addr() + 4, next);
@@ -1651,7 +1651,7 @@ pub fn fn_00c68150(e: &mut Engine, this: Ptr) {
 /// `bhkOnStartupCallback::operator()` (Xbox PDB): runs `CreateThreadMemory`
 /// on the global thread-state table at `01267830`.
 pub fn bhk_on_startup_callback_operator(e: &mut Engine) {
-    bhk_tasklet_manager_callback_bhk_thread_state_create_thread_memory(e, Ptr::new(0x0126_7830));
+    e.call(0x00c6_8050, &args![0x0126_7830]);
 }
 
 // Translated from 00c681c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1822,7 +1822,7 @@ pub fn fn_00c68750(e: &mut Engine, this: Ptr<BhkWorld>, input: Ptr) {
         e.mem.set_f32(vector.addr() + 4, y);
         e.mem.set_f32(vector.addr() + 8, z);
         e.mem.set_f32(vector.addr() + 12, 0.0);
-        bhk_world_shift_broad_phase(e, this, vector);
+        e.call(0x00c6_6c00, &args![this, vector]);
     });
 }
 
@@ -1842,7 +1842,7 @@ pub fn bhk_world_create_cinfo(e: &mut Engine, this: Ptr<BhkWorld>, created: Ptr)
         let allocator = e.mem.u32(memory + 0x10);
         let object = e.vcall(allocator, 4, &args![0xf0u32]).u32();
         e.mem.set_u16(object + 4, 0xf0);
-        let built = fn_00c681c0(e, Ptr::new(object)).addr();
+        let built = e.call(0x00c6_81c0, &args![object]).ptr::<()>().addr();
         let info = if built != 0 { built + 0xf0 } else { 0 };
         let has_object = e.mem.u32(this.addr() + 8) != 0;
         e.set(this, BhkWorld::pInfo, Ptr::new(info));
@@ -1927,19 +1927,19 @@ pub fn fn_00c68900(e: &mut Engine, object: Ptr, request: Ptr, callback: u32) {
 /// phantoms, then entities (the partial flush when `partial` is non-zero,
 /// the full one otherwise).
 pub fn fn_00c68a00(e: &mut Engine, this: Ptr<BhkWorld>, partial: u8) {
-    fn_00c67df0(e, this);
-    fn_00c67cd0(e, this);
-    fn_00c67bc0(e, this);
+    e.call(0x00c6_7df0, &args![this]);
+    e.call(0x00c6_7cd0, &args![this]);
+    e.call(0x00c6_7bc0, &args![this]);
     if partial != 0 {
-        bhk_world_remove_batched_entities_partial(e, this);
+        e.call(0x00c6_7aa0, &args![this]);
     } else {
-        fn_00c679a0(e, this);
+        e.call(0x00c6_79a0, &args![this]);
     }
 }
 
 /// The four flushes callers run when a removal batch is full.
 fn flush_full_removal_batches(e: &mut Engine, this: Ptr<BhkWorld>) {
-    fn_00c68a00(e, this, 1);
+    e.call(0x00c6_8a00, &args![this, 1]);
 }
 
 // Translated from 00c68a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1955,7 +1955,7 @@ pub fn fn_00c68a40(e: &mut Engine, this: Ptr<BhkWorld>) {
         }
         let array = e.get(this, BhkWorld::pEntityBatch);
         let count = e.get(this, BhkWorld::iEntityBatchCount);
-        fn_00c674d0(e, this.cast(), array, count);
+        e.call(0x00c6_74d0, &args![this.cast::<()>(), array, count]);
         e.set(this, BhkWorld::iEntityBatchCount, 0);
     }
     leave_scope(e, scope);
@@ -1966,7 +1966,7 @@ pub fn fn_00c68a40(e: &mut Engine, this: Ptr<BhkWorld>) {
 /// releases the head item if the list still holds one.
 // Translation incomplete: 00c68ae0 - SEH exception unwinding is unsupported.
 pub fn fn_00c68ae0(e: &mut Engine, this: Ptr) {
-    fn_00c67f20(e, this);
+    e.call(0x00c6_7f20, &args![this]);
     let head = e.mem.u32(this.addr());
     if head != 0 {
         let count = e.call(INTERLOCKED_DECREMENT, &args![head + 4]).i32();
@@ -2154,7 +2154,7 @@ pub fn bhk_world_update_debugger(e: &mut Engine, this: Ptr<BhkWorld>) {
             e.vcall(monitor, 0x24, &[]);
         }
     }
-    bhk_world_update_debug_color(e, this);
+    e.call(0x00c6_88b0, &args![this]);
 }
 
 // Translated from 00c68e30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2194,7 +2194,7 @@ pub fn fn_00c68e90(e: &mut Engine, object: Ptr, request: Ptr) {
     let kind = e.mem.u32(request.addr() + 8);
     let callback = e.mem.u32(kind.wrapping_mul(4).wrapping_add(0x011a_fe88));
     if callback != 0 {
-        fn_00c68900(e, object, request, callback);
+        e.call(0x00c6_8900, &args![object, request, callback]);
     }
 }
 
@@ -2210,7 +2210,7 @@ pub fn fn_00c68ec0(e: &mut Engine, object: Ptr, request: Ptr, callback: u32) -> 
     if record == 0 || e.mem.u32(record + 0xc) & 2 == 0 {
         return false;
     }
-    fn_00c68900(e, object, request, callback);
+    e.call(0x00c6_8900, &args![object, request, callback]);
     true
 }
 
@@ -2225,10 +2225,10 @@ pub fn fn_00c68f00(e: &mut Engine, this: Ptr<BhkWorld>, partial: u8) {
     if level != 0 {
         e.set(this, BhkWorld::iBatchRemove, level - 1);
         if level - 1 == 0 {
-            fn_00c68a00(e, this, partial);
+            e.call(0x00c6_8a00, &args![this, partial]);
         }
     } else if e.get(this, BhkWorld::iEntityRemoveBatchCount) != 0 && partial == 0 {
-        fn_00c679a0(e, this);
+        e.call(0x00c6_79a0, &args![this]);
     }
 }
 
@@ -2258,7 +2258,7 @@ pub fn bs_simple_list_ni_pointer_bhk_action_remove(e: &mut Engine, this: Ptr, it
                     e.mem.set_u32(this.addr() + 4, after);
                     e.call(0x00c6_63d0, &args![this, second]);
                     e.mem.set_u32(second + 4, 0);
-                    fn_00c68ae0(e, Ptr::new(second));
+                    e.call(0x00c6_8ae0, &args![second]);
                     e.call(HEAP_FREE, &args![HEAP_SINGLETON, second]);
                 } else {
                     let head = e.mem.u32(this.addr());
@@ -2274,7 +2274,7 @@ pub fn bs_simple_list_ni_pointer_bhk_action_remove(e: &mut Engine, this: Ptr, it
                 let after = e.mem.u32(node + 4);
                 e.mem.set_u32(previous + 4, after);
                 e.mem.set_u32(node + 4, 0);
-                fn_00c68ae0(e, Ptr::new(node));
+                e.call(0x00c6_8ae0, &args![node]);
                 e.call(HEAP_FREE, &args![HEAP_SINGLETON, node]);
             }
             return;
@@ -2334,13 +2334,13 @@ pub fn fn_00c69010(e: &mut Engine, this: Ptr<BhkWorld>, cinfo: Ptr) -> Ptr<BhkWo
     }
     let tau_ratio = e.global::<f32>(0x0126_7b38);
     e.set_global(0x0126_7b38, if tau_ratio < 1.0 { tau_ratio } else { 1.0 });
-    fn_00c67f20(e, Ptr::new(base + 0x90));
-    let cinfo_base = if cinfo.is_null() {
+    e.call(0x00c6_7f20, &args![Ptr::<()>::new(base + 0x90)]);
+    let cinfo_base: Ptr = if cinfo.is_null() {
         Ptr::NULL
     } else {
         Ptr::new(cinfo.addr() + 0xf0)
     };
-    bhk_world_init(e, this, cinfo_base);
+    e.call(0x00c6_6c90, &args![this, cinfo_base]);
     let world = hk_world(e, this.cast());
     let tau = e.mem.f32(world + 0x1e4);
     e.set(this, BhkWorld::fOriginalTau, tau);
@@ -2448,7 +2448,10 @@ pub fn fn_00c69580(e: &mut Engine, this: Ptr<BhkWorld>, action: Ptr) -> bool {
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), reference);
             e.call(INTERLOCKED_INCREMENT, &args![reference + 4]);
-            bs_simple_list_ni_pointer_bhk_action_remove(e, Ptr::new(this.addr() + 0x90), slot);
+            e.call(
+                0x00c6_8f50,
+                &args![Ptr::<()>::new(this.addr() + 0x90), slot],
+            );
             let count = e.call(INTERLOCKED_DECREMENT, &args![reference + 4]).i32();
             if count == 0 {
                 e.vcall(reference, 4, &[]);
@@ -2722,7 +2725,7 @@ fn send_object_request(
         e.mem.set_u32(base + 0x10, word_10);
         let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + kind * 4);
         if callback != 0 {
-            fn_00c68900(e, object, request, callback);
+            e.call(0x00c6_8900, &args![object, request, callback]);
         }
         e.mem.u32(base + 0xc)
     }))
@@ -2732,9 +2735,9 @@ fn send_object_request(
 /// (`fn_00c676e0`), the actions (`fn_00c6aac0`) and the constraints
 /// (`fn_00c67850`).
 fn flush_pending_batches(e: &mut Engine, this: Ptr<BhkWorld>) {
-    fn_00c676e0(e, this);
-    fn_00c6aac0(e, this);
-    fn_00c67850(e, this);
+    e.call(0x00c6_76e0, &args![this]);
+    e.call(0x00c6_aac0, &args![this]);
+    e.call(0x00c6_7850, &args![this]);
 }
 
 /// Flushes the tail of the entity batch (`pEntityBatch`): the count is
@@ -2750,7 +2753,7 @@ fn flush_entity_batch_partially(e: &mut Engine, this: Ptr<BhkWorld>) {
     let take = count.min(limit);
     let remaining = count - take;
     let entities = e.get(this, BhkWorld::pEntityBatch).addr() + remaining * 4;
-    fn_00c674d0(e, this.cast(), Ptr::new(entities), take);
+    e.call(0x00c6_74d0, &args![this.cast::<()>(), entities, take]);
     e.set(this, BhkWorld::iEntityBatchCount, remaining);
     e.set_global(GLOBAL_PARTIAL_FLUSH_DONE, 1u8);
 }
@@ -2938,7 +2941,7 @@ pub fn bhk_world_add_objects_and_move_controller(
             e.mem.set_u8(base + 4, 1);
             if e.global::<u8>(GLOBAL_ADD_PRELUDE_FLAG) != 0 {
                 e.mem.set_u32(base + 8, 0xa);
-                fn_00c68e90(e, other, request);
+                e.call(0x00c6_8e90, &args![other, request]);
             }
             e.mem.set_u32(base + 8, 0);
             e.mem.set_u32(base + 0xc, found);
@@ -2947,7 +2950,7 @@ pub fn bhk_world_add_objects_and_move_controller(
             e.mem.set_u32(base + 0x18, 1);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE);
             if callback != 0 {
-                fn_00c68900(e, other, request, callback);
+                e.call(0x00c6_8900, &args![other, request, callback]);
             }
         });
     }
@@ -2985,7 +2988,7 @@ pub fn bhk_world_add_objects(
             e.mem.set_u32(base + 8, 0xa);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + 0xa * 4);
             if callback != 0 {
-                fn_00c68900(e, object, request, callback);
+                e.call(0x00c6_8900, &args![object, request, callback]);
             }
         }
         let attach = flag_b != 0 && e.mem.u32(object.addr() + 0x1c) != 0;
@@ -2996,7 +2999,7 @@ pub fn bhk_world_add_objects(
         e.mem.set_u32(base + 0x18, 1);
         let callback = e.mem.u32(REQUEST_CALLBACK_TABLE);
         if callback != 0 {
-            fn_00c68900(e, object, request, callback);
+            e.call(0x00c6_8900, &args![object, request, callback]);
         }
     });
     true
@@ -3175,7 +3178,7 @@ pub fn bhk_world_update_actions(e: &mut Engine, this: Ptr<BhkWorld>, delta: f32)
                 e.with_stack(4, |e, slot| {
                     e.mem.set_u32(slot.addr(), item);
                     e.call(INTERLOCKED_INCREMENT, &args![item + 4]);
-                    bs_simple_list_ni_pointer_bhk_action_remove(e, Ptr::new(head), slot);
+                    e.call(0x00c6_8f50, &args![head, slot]);
                     let count = e.call(INTERLOCKED_DECREMENT, &args![item + 4]).i32();
                     if count == 0 {
                         e.vcall(item, 4, &[]);
@@ -3291,7 +3294,7 @@ pub fn bhk_world_set_debug_display(e: &mut Engine, this: Ptr<BhkWorld>, object: 
             e.mem.set_u32(base + 0xc, flag as u32);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + 6 * 4);
             if callback != 0 {
-                fn_00c68900(e, object, request, callback);
+                e.call(0x00c6_8900, &args![object, request, callback]);
             }
         });
     }
@@ -3484,9 +3487,9 @@ pub fn fn_00c6aca0(e: &mut Engine, this: Ptr<BhkWorld>) {
         index += 1;
     }
     e.set(this, BhkWorld::entityListenerCount, 0);
-    fn_00c67f20(e, Ptr::new(base + 0x90));
+    e.call(0x00c6_7f20, &args![Ptr::<()>::new(base + 0x90)]);
     leave_scope(e, scope);
-    fn_00c68ae0(e, Ptr::new(base + 0x90));
+    e.call(0x00c6_8ae0, &args![Ptr::<()>::new(base + 0x90)]);
     let router = e.call(MEMORY_ROUTER, &[]).u32();
     let allocator = e.mem.u32(router + 0x10);
     e.set(this, BhkWorld::debugColorCount, 0);
@@ -3540,8 +3543,8 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
         if e.global::<u8>(GLOBAL_PARTIAL_FLUSH_DONE) == 0 {
             flush_entity_batch_partially(e, this);
         }
-        fn_00c67850(e, this);
-        fn_00c6aac0(e, this);
+        e.call(0x00c6_7850, &args![this]);
+        e.call(0x00c6_aac0, &args![this]);
     }
     if e.get(this, BhkWorld::bEnabled) && 0.0 < e.global::<f32>(GLOBAL_STEP_LENGTH) {
         let world = hk_world(e, this.cast());
@@ -3555,8 +3558,8 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
         let factor = e.global::<f32>(GLOBAL_STEP_FACTOR) as f64;
         e.set_global(GLOBAL_STEP_DELTA, (scale * factor) as f32);
         let step_time = e.global::<f32>(GLOBAL_STEP_TIME);
-        bhk_world_update_actions(e, this, step_time);
-        bhk_world_scale_solver_info(e, this.cast());
+        e.call(0x00c6_a540, &args![this, step_time]);
+        e.call(0x00c6_6a00, &args![this.cast::<()>()]);
         hk_world(e, this.cast());
         if e.mem.u32(world + 0x94) == 0 && e.mem.u8(world + 0x9c) == 0 {
             if e.mem.u32(world + 0x8c) != 0 {
@@ -3587,15 +3590,15 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
             }
         }
         let length = e.global::<f32>(GLOBAL_STEP_LENGTH);
-        bhk_world_set_solver_value(e, this, length);
-        bhk_world_update_debugger(e, this);
+        e.call(0x00c6_6e20, &args![this, length]);
+        e.call(0x00c6_8de0, &args![this]);
         stepped = true;
     }
     if e.get(this, BhkWorld::iEntityRemoveBatchCount) != 0 {
-        bhk_world_remove_batched_entities_partial(e, this);
+        e.call(0x00c6_7aa0, &args![this]);
     }
     if e.global::<u8>(GLOBAL_SCHEDULED_DEBUGGER) != 0 {
-        bhk_world_set_visual_debugger(e, this, 1);
+        e.call(0x00c6_a640, &args![this, 1]);
         e.set_global(GLOBAL_SCHEDULED_DEBUGGER, 0u8);
     }
     e.set_global(GLOBAL_UPDATING, 0u8);
@@ -3611,7 +3614,7 @@ pub fn bhk_world_scalar_deleting_destructor(
     this: Ptr<BhkWorld>,
     flags: u8,
 ) -> Ptr<BhkWorld> {
-    fn_00c6aca0(e, this);
+    e.call(0x00c6_aca0, &args![this]);
     if flags & 1 != 0 && !this.is_null() {
         let padding = e.mem.u8(this.addr() - 1) as u32;
         e.call(
@@ -3769,7 +3772,7 @@ pub fn bhk_world_add_ov2(e: &mut Engine, this: Ptr<BhkWorld>, constraint: Ptr) {
         e.call(WORLD_ADD_CONSTRAINT, &args![world, constraint]);
     } else {
         if e.get(this, BhkWorld::iConstraintInstanceBatchCount) >= 200 {
-            fn_00c68a40(e, this);
+            e.call(0x00c6_8a40, &args![this]);
             flush_pending_batches(e, this);
         }
         e.call(HAVOK_ADD_REFERENCE, &args![constraint]);
@@ -3824,7 +3827,10 @@ pub fn bhk_world_add_ov3(e: &mut Engine, this: Ptr<BhkWorld>, action: Ptr) {
                 e.with_stack(4, |e, slot| {
                     e.mem.set_u32(slot.addr(), inner);
                     e.call(INTERLOCKED_INCREMENT, &args![inner + 4]);
-                    fn_00c68b50(e, Ptr::new(this.addr() + 0x90), slot);
+                    e.call(
+                        0x00c6_8b50,
+                        &args![Ptr::<()>::new(this.addr() + 0x90), slot],
+                    );
                     let count = e.call(INTERLOCKED_DECREMENT, &args![inner + 4]).i32();
                     if count == 0 {
                         e.vcall(inner, 4, &[]);
@@ -4842,6 +4848,7 @@ mod tests {
             .collect();
         let expected = [
             0x00c6_6670,
+            0x00c6_6570,
             0x0400_0108,
             0x00c6_d340,
             0x00c6_d3c0,
@@ -6971,11 +6978,12 @@ mod tests {
                 0x0400_900c,
                 TLS_GET_VALUE,
                 0x00cb_0da0,
-                0x0400_9124
+                0x0400_9124,
+                0x00c6_88b0
             ]
         );
         assert_eq!(calls_to(&seen, 0x00cb_0da0), [[0x0abc_0000]]);
-        // Without the system's monitor object the last call is skipped.
+        // Without the system's monitor object the monitor call is skipped.
         e.mem.set_u32(system + 0x18, 0);
         log(&mut e);
         e.call(0x00c6_8de0, &args![this]);

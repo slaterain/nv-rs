@@ -434,16 +434,18 @@ pub fn hkp_primitive_drawer_display_plane(
         let last = load_vec(e, f + SCALED);
         let direction = normalised(e, last);
         store_vec(e, f + SCALED, direction);
-        hkp_primitive_drawer_display_arrow(
-            e,
-            this,
-            origin,
-            axis,
-            Ptr::new(f + SCALED),
-            line_word_0,
-            x87_quiet(size),
-            line_word_1,
-            line_word_2,
+        e.call(
+            0x00e1_0d50,
+            &args![
+                this,
+                origin,
+                axis,
+                Ptr::<()>::new(f + SCALED),
+                line_word_0,
+                x87_quiet(size),
+                line_word_1,
+                line_word_2,
+            ],
         );
     });
 }

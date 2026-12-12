@@ -198,7 +198,7 @@ pub fn fn_00aa7be0(e: &mut Engine, _this: Ptr, block: u32, _unused_2: u32) -> u3
 /// destructor, then, with bit 0 of `flags`, the block goes back to the
 /// `MemoryManager` singleton (`00aa4060`). Returns `this`.
 pub fn fn_00aa7e20(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    memory_heap_destruct(e, this);
+    e.call(0x00aa_7930, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }

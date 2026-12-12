@@ -51,6 +51,11 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod array_emitter;
+pub mod bsmasterparticlesystem;
+pub mod bspsysmultitargetemitterctlr;
+pub mod bspsyssimplecolormodifier;
+pub mod bspsysstripupdatemodifier;
 pub mod data;
 pub mod emitter_ctlr;
 pub mod emitters;
@@ -278,7 +283,8 @@ image! {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    use engine_core::types::NiTArray;
+    let mut functions = vec![
         entry!(0x00c2_71c0, system::update_ctlr(Ptr<NiTimeController>, Ptr)),
         entry!(0x00c1_ae40, system::update_system(Ptr<NiParticleSystem>, f32)),
         entry!(0x00c1_b260, system::do_update_system(Ptr<NiParticleSystem>, f32)),
@@ -321,5 +327,43 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_7090, data::mark_as_changed(Ptr, u32)),
         entry!(0x00a7_5e40, data::strips_triangle_indices(Ptr, u32, Ptr, Ptr, Ptr)),
         entry!(0x00ee_8990, data::answer_false(Ptr) -> bool),
-    ]
+        entry!(0x00c6_1b10, array_emitter::construct(Ptr) -> Ptr),
+        entry!(0x00c6_1ba0, array_emitter::compute_volume_initial_position_and_velocity(Ptr, u32, u32, u32)),
+        entry!(0x00c6_1bc0, array_emitter::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00c6_1c50, array_emitter::copy_members(Ptr, Ptr, u32)),
+        entry!(0x00c6_1cc0, array_emitter::process_clone(Ptr, u32)),
+        entry!(0x00c6_1e70, array_emitter::create() -> Ptr),
+        entry!(0x00c6_1ef0, array_emitter::load_binary(Ptr, Ptr)),
+        entry!(0x00c6_1f30, array_emitter::post_link_object(Ptr, Ptr)),
+        entry!(0x00c6_1fc0, array_emitter::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c6_2090, array_emitter::get_viewer_string(Ptr, u32, u32) -> u32),
+        entry!(0x00c6_2140, array_emitter::setup_array(Ptr)),
+        entry!(0x00c6_2200, array_emitter::set_object_pointers(Ptr, u32)),
+        entry!(0x00c6_2390, array_emitter::get_a_point(Ptr, u32, u32)),
+        entry!(0x00c6_2470, array_emitter::object_point(Ptr, u32, u32, u32)),
+        entry!(0x00c6_25f0, array_emitter::vertex_point(Ptr, u32, u32, u32)),
+        entry!(0x00c6_27e0, array_emitter::set_emitter_obj(Ptr, u32)),
+        entry!(0x00c6_2800, array_emitter::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00c6_2890, array_emitter::destroy_array(Ptr<NiTArray>)),
+        entry!(0x00c6_28c0, array_emitter::resize_objects(Ptr<NiTArray>, u32)),
+        entry!(0x00c6_2b90, array_emitter::set_at(Ptr<NiTArray>, u32, u32)),
+        entry!(0x00c6_2cc0, array_emitter::append(Ptr<NiTArray>, u32) -> u32),
+        entry!(0x00c6_2d10, array_emitter::remove_at(Ptr<NiTArray>, u32, u32) -> u32),
+        entry!(0x00c6_2f40, array_emitter::ni_t_array_remove_all(Ptr<NiTArray>)),
+        entry!(0x00c6_3030, array_emitter::compact(Ptr<NiTArray>)),
+        entry!(0x00c6_3210, array_emitter::ni_t_primitive_array_scalar_deleting_destructor(Ptr<NiTArray>, u32) -> Ptr<NiTArray>),
+        entry!(0x00c6_3260, array_emitter::init_array(Ptr<NiTArray>, u16, u16) -> Ptr<NiTArray>),
+        entry!(0x00c6_32f0, array_emitter::delete_extra(Ptr, u32) -> Ptr),
+        entry!(0x00c6_32e0, array_emitter::extra_rtti(Ptr) -> u32),
+        entry!(0x00c6_3320, array_emitter::emitter_rtti(Ptr) -> u32),
+        entry!(0x00c6_1f10, array_emitter::link_object(Ptr, Ptr)),
+        entry!(0x00c6_1f60, array_emitter::register_streamables(Ptr, Ptr) -> u8),
+        entry!(0x00c6_1f80, array_emitter::save_binary(Ptr, Ptr)),
+        entry!(0x00c6_1fa0, array_emitter::is_equal(Ptr, Ptr) -> u8),
+    ];
+    functions.extend(bsmasterparticlesystem::registrations());
+    functions.extend(bspsysmultitargetemitterctlr::registrations());
+    functions.extend(bspsyssimplecolormodifier::registrations());
+    functions.extend(bspsysstripupdatemodifier::registrations());
+    functions
 }

@@ -266,7 +266,7 @@ pub fn fn_00e29620(e: &mut Engine, this: Ptr, source: Ptr) {
 /// 6x6 inverse: `this` = `p1`, source = `p2`). The function pops none (`RET`); the result in
 /// `EAX` is the callee's leftover and not meaningful.
 pub fn fn_00e298f0(e: &mut Engine, this: Ptr, source: Ptr) {
-    fn_00e29620(e, this, source);
+    e.call(0x00e2_9620, &args![this, source]);
 }
 
 /// This unit's translated functions, by exe address.

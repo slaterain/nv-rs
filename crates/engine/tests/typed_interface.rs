@@ -5386,6 +5386,34 @@ fn the_engine_starts_with_its_families_on() {
     }
 }
 
+/// Each optional Havok override must keep control of its address after registration.
+#[test]
+fn havok_overrides_take_precedence_over_native_entries() {
+    let family = &engine_typed::havok::HAVOK;
+    for address in [
+        0x00c9_03a0,
+        0x00c9_03b0,
+        0x00c9_0510,
+        0x00c9_05b0,
+        0x00c9_0670,
+        0x00c9_0740,
+        0x00ca_d480,
+        0x00ca_f4d0,
+        0x00d1_f5a0,
+        0x00d1_f690,
+    ] {
+        let mut engine = Engine::new_untyped_for_test();
+        engine.typed_apply_for_test(&[family], family.name);
+        assert!(engine.typed_direct(family.id, address));
+        engine.register(address, |_, _| Ret {
+            eax: 0x1234,
+            ..Ret::default()
+        });
+        assert!(!engine.typed_direct(family.id, address));
+        assert_eq!(engine.call(address, &[0, 0]).u32(), 0x1234);
+    }
+}
+
 /// The families built around xNVSE's wraps (`script_lines`: the script runner's functions xNVSE
 /// wraps, also rows of `overridable.tsv`), whose doc says the family goes by address once they are
 /// wrapped: its value is the typed bodies the wraps call into.
@@ -5396,7 +5424,28 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// lane; a new one fails the checks below. `topic_search`'s `0061a310` (`TESTopic::GetOwnerTopic`):
 /// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
-const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[("topic_search", 0x0061_a310)];
+const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
+    ("topic_search", 0x0061_a310),
+    // NV_HAVOK_REFS installs the lock-free reference operations only when enabled.
+    ("havok", 0x00c9_03a0),
+    ("havok", 0x00c9_03b0),
+    ("havok", 0x00c9_0510),
+    ("havok", 0x00c9_05b0),
+    ("havok", 0x00c9_0670),
+    ("havok", 0x00c9_0740),
+    // The IO wait fix installs the early-wake implementation by address.
+    ("io_tasks", 0x00c3_dfa0),
+    // The host stops the audio thread at shutdown.
+    ("bs_audio", 0x00ae_a4d0),
+    // Frame timing fixes and direct file access override the original entries.
+    ("bs_core", 0x00aa_4e40),
+    ("bs_core", 0x00aa_4ee0),
+    ("bs_core", 0x00aa_7eb0),
+    ("bs_core", 0x00aa_81d0),
+    ("bs_core", 0x00aa_85c0),
+    ("bs_core", 0x00aa_8610),
+    ("bs_core", 0x00aa_8660),
+];
 
 /// A wrap an extender registers over a member of a family (its WRAPS rows, the game patches'
 /// rows) clears the whole family's direct bit for the run, so every `typed_call!` of the family
@@ -5720,6 +5769,35 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
     ("culling/probe.rs", "target,"),
 ];
 
+/// Passing a slot as the entire target of Engine::call dispatches it unconditionally.
+/// A comparison or another use of the same word is still scanned separately.
+fn dispatches_slot(before: &str, after: &str) -> bool {
+    let Some(receiver) = before.trim_end().strip_suffix(".call(") else {
+        return false;
+    };
+    let receiver = receiver.trim_end();
+    let (name, start) = scan_ident_before(receiver, receiver.len());
+    name == "e"
+        && !receiver[..start].trim_end().ends_with('.')
+        && after.trim_start().starts_with(',')
+}
+
+#[test]
+fn slot_dispatch_requires_the_engine_and_the_complete_target_argument() {
+    assert!(dispatches_slot("e.call(", ", &args![])"));
+    assert!(dispatches_slot("let value = e\n .call(  ", " , &words)"));
+    for (before, after) in [
+        ("other.call(", ", &words)"),
+        ("state.e.call(", ", &words)"),
+        ("e.call(other, ", ", &words)"),
+        ("e.call(", " == TARGET, &words)"),
+        ("e.call(", ".wrapping_add(4), &words)"),
+        ("if ", " != TARGET {"),
+    ] {
+        assert!(!dispatches_slot(before, after));
+    }
+}
+
 /// The scan of the typed sources for [`bodies_answered_in_place`].
 struct SlotScan<'a> {
     files: &'a [(String, String)],
@@ -6006,6 +6084,9 @@ impl SlotScan<'_> {
             }
         }
         let before = text[..at].trim_end();
+        if dispatches_slot(before, after) {
+            return;
+        }
         if before.ends_with("==") || before.ends_with("!=") {
             let left = before[..before.len() - 2].trim_end();
             let (token, _) = scan_ident_before(left, left.len());
@@ -6141,7 +6222,7 @@ impl SlotScan<'_> {
 /// guards), `matches!`, a list's `contains`, a `let` and a function's parameter. A compared token
 /// is a literal, a constant of the file or of any typed source (imported or a path), a list's
 /// elements, a local's initializer or the arguments a parameter is given; anything it can't resolve
-/// fails the test, as does a use of a slot's word it can't follow (except the logging uses listed).
+/// fails the test, as does an unresolved use. A direct Engine::call target ends that use of the word.
 ///
 /// Tests: every address of every `ignore_calls(..)` of the `typed_*.rs` files (inline lists, list
 /// constants, path-qualified ones, locals and parameters followed to the constants they are built
@@ -6507,12 +6588,40 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
 /// A plain registration over a member (a fix row, an nv-rs built-in, a plugin's override: the
 /// addresses of `overridable.tsv`) clears the family's direct bit too, for the run, once it is
 /// registered. So no family on by default, in any crate, holds one, except the rows below, each
-/// overridden only by a plugin that is not built in (kNVSE, ITR) or by a script or frame function,
+/// overridden only by a plugin that is not built in (kNVSE, ITR, HeapReplacer) or by a script or frame function,
 /// so the family goes by address only while that one runs; the families built around the wraps; and
 /// the known ones above.
 #[test]
 fn no_family_past_its_gate_holds_an_overridable_address() {
     const ONLY_WHILE_A_PLUGIN_RUNS: &[(&str, u32)] = &[
+        // HeapReplacer takes over heap, pool and scrap buffer operations.
+        ("bs_core", 0x00aa_4150),
+        ("bs_core", 0x00aa_4200),
+        ("bs_core", 0x00aa_42e0),
+        ("bs_core", 0x00aa_44c0),
+        ("bs_core", 0x00aa_53f0),
+        ("bs_core", 0x00aa_5410),
+        ("bs_core", 0x00aa_5460),
+        ("bs_core", 0x00aa_54a0),
+        ("bs_core", 0x00aa_5610),
+        ("bs_core", 0x00aa_58d0),
+        ("bs_core", 0x00aa_5c80),
+        ("bs_core", 0x00aa_6840),
+        ("bs_core", 0x00aa_6f90),
+        ("bs_core", 0x00aa_7030),
+        ("bs_core", 0x00aa_7290),
+        ("bs_core", 0x00aa_7300),
+        // ITR replaces these two handle methods only while installed.
+        ("bs_audio", 0x00ad_89e0),
+        ("bs_audio", 0x00ad_8b60),
+        // ITR can replace the character proxy listener notification and manifold update.
+        ("havok", 0x00ca_d480),
+        ("havok", 0x00ca_f4d0),
+        // ITR intercepts overlapping collidable changes on simple shape phantoms.
+        ("havok", 0x00d1_f5a0),
+        ("havok", 0x00d1_f690),
+        // ITR can also intercept filename-based handle requests.
+        ("bs_audio", 0x00ae_5a50),
         ("pathing", 0x0068_f320),
         ("dispatch", 0x00a0_9330),
         ("dispatch", 0x00a0_9410),
@@ -6550,7 +6659,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
                 allowed_seen.push((family.name, addr));
             } else if ONLY_WHILE_A_PLUGIN_RUNS.contains(&(family.name, addr)) {
                 assert!(
-                    by.contains("kNVSE") || by.contains("ITR") || by.contains("script or frame"),
+                    (family.name == "bs_core" && *by == "HeapReplacer") || by.contains("kNVSE") || by.contains("ITR") || by.contains("script or frame"),
                     "{addr:08x} is allowed in `{}` as a plugin's, but overridable.tsv now says {by}",
                     family.name
                 );
@@ -6696,6 +6805,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
     // Each checked in its typed body (2026-11-25): the `e.site` call at the seam, behind the
     // same extender test as the translation's.
     const KEPT: &[(u32, &str)] = &[
+        // Message 54 keeps JIP’s source-sound hook behind the FIXES bit.
+        (0x00ae_5648, "bs_audio"),
         (0x006b_10a3, "pathing"),
         (0x0040_f9d7, "cell_refs"),
         (0x0045_234e, "cell_refs"),
@@ -6713,6 +6824,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0094_3748, "game_update"),
         (0x0094_38f6, "game_update"),
         (0x0096_4675, "game_update"),
+        // DisableRagdollAnim keeps JIP's site behind the OnRagdoll user count.
+        (0x00c7_c151, "havok"),
         (0x0041_1978, "extra_data"),
         (0x0041_2675, "extra_data"),
         (0x0041_271e, "extra_data"),

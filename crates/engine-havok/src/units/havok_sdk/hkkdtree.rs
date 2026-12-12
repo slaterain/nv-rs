@@ -186,7 +186,10 @@ pub fn hk_kd_tree_reset(e: &mut Engine, this: Ptr, cinfo: Ptr) {
         (n as i32).wrapping_div(divisor)
     };
     e.mem.set_u32(at + 0x18, share as u32);
-    hk_kd_tree_init_node_array(e, this, doubled.wrapping_add(share as u32) as i32);
+    e.call(
+        0x00d9_7770,
+        &args![this, doubled.wrapping_add(share as u32) as i32],
+    );
     let n = e.mem.u32(info);
     e.mem.set_u32(at + 0x10, n);
     let nodes = at + 0x1c;
@@ -215,7 +218,7 @@ pub fn hk_kd_tree_hk_kd_tree(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
     e.mem.set_u32(at + 0x1c, 0);
     e.mem.set_u32(at + 0x20, 0);
     e.mem.set_u32(at + 0x24, NOT_OWNED);
-    hk_kd_tree_reset(e, this, cinfo);
+    e.call(0x00d9_78d0, &args![this, cinfo]);
     this
 }
 

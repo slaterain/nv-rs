@@ -82,7 +82,7 @@ pub fn hk_version_util_recompute_class_member_offsets(e: &mut Engine, this: Ptr)
     if e.mem.u32(base + 0x14) == 0 {
         let classes = e.mem.u32(base + 0xc);
         let second = e.mem.u32(base + 0x10);
-        fn_00dc1230(e, Ptr::new(classes), second);
+        e.call(0x00dc_1230, &args![classes, second]);
         e.mem.set_u32(base + 0x14, 1);
     }
 }
@@ -300,7 +300,8 @@ pub fn copy_some_objects(
                 LAYOUT_CONSTRUCT_FROM_RULES,
                 &args![layout_two, LAYOUT_RULES],
             );
-            fn_00dc1040(e, Ptr::new(copier), layout_two, layout_one);
+            e.call(0x00dc_1040, &args![copier, layout_two, layout_one])
+                .ptr::<()>();
             let written = e.mem.u32(offsets.addr()).wrapping_add(offset);
             let previous = e.mem.u32(written + 4);
             let size = e.mem.u32(bytes + 4);
@@ -414,7 +415,9 @@ pub fn hk_version_util_copy_objects(e: &mut Engine, records: Ptr, offsets: Ptr, 
             );
             index += 1;
         }
-        let answer = copy_some_objects(e, Ptr::new(array), records, offsets, sink);
+        let answer = e
+            .call(0x00dc_12c0, &args![array, records, offsets, sink])
+            .u32();
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0xc);
         let capacity = e.mem.u32(array + 8);

@@ -133,7 +133,7 @@ pub fn hkx_sparsely_animated_enum_scalar_deleting_destructor(
 ) -> Ptr {
     let base = this.addr();
     release_field(e, base + 0x20);
-    hkx_sparsely_animated_int_destructor(e, this);
+    e.call(0x00df_db90, &args![this]);
     if flags & 1 != 0 {
         let allocator = router_allocator(e);
         let size = u32::from(e.mem.u16(base + 4));
