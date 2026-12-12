@@ -156,15 +156,22 @@ const FLOATS: [u32; 10] = [
 
 /// The tags of the stand-ins that answer pointers of the world (set per seed).
 const BASE: u32 = 0x01;
-const COMBAT_OBJECT: u32 = 0x05;
 const PARENT_CELL: u32 = 0x0b;
-const SET_AS_CURRENT: u32 = 0x10;
+/// The block sequence `00491040` answers: `Actor`'s block update (`00894940`, this family's) asks
+/// its generic location (+0x44, 0) and so only tells the combat controller.
+const SEQUENCE: u32 = 0x07;
 
 /// The stand-ins (tags answer their word; slots log 0x8000 | slot) and the exe's pages.
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x8000);
     e.map(0, 0x1000);
-    for page in [0x0101_2000, 0x0101_e000, 0x011d_e000, 0x011f_3000] {
+    for page in [
+        0x0101_2000,
+        0x0101_e000,
+        0x011a_3000,
+        0x011d_e000,
+        0x011f_3000,
+    ] {
         e.map(page, 0x1000);
     }
     e.mem.set_u64(0x0101_2060, 0);
@@ -175,23 +182,21 @@ fn stand_ins(e: &mut Engine) {
     macro_rules! slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
-    slots!(0x4 0x8 0x1c 0x20 0x128 0x1d8 0x1dc 0x1e4 0x218 0x22c 0x234 0x27c 0x3b8 0x3c8 0x3e4
-        0x428 0x49c 0x614 0x75c 0x764 0x76c);
+    slots!(0x4 0x8 0x1c 0x20 0x128 0x1d8 0x1dc 0x1e4 0x218 0x22c 0x234 0x27c 0x280 0x3b8 0x3c8
+        0x3e4 0x428 0x49c 0x614 0x75c 0x764 0x76c);
     macro_rules! logged_at {
         ($($a:literal => $t:literal),* $(,)?) => { $( e.register($a, logged::<$t>); )* };
     }
     logged_at!(
-        0x0041_81e0 => 0x01, 0x005f_0bf0 => 0x02, 0x005f_0b50 => 0x03, 0x0087_f390 => 0x04,
-        0x008a_0330 => 0x05, 0x0098_18e0 => 0x06, 0x0089_4940 => 0x07, 0x008b_39f0 => 0x08,
-        0x0067_a480 => 0x09, 0x008d_6f30 => 0x0b, 0x0077_38c0 => 0x0e, 0x0043_7bf0 => 0x0f,
-        0x0088_1510 => 0x10, 0x008a_6210 => 0x11,
+        0x0041_81e0 => 0x01, 0x005f_0bf0 => 0x02, 0x005f_0b50 => 0x03, 0x005f_0c40 => 0x04,
+        0x0098_18e0 => 0x06, 0x0049_1040 => 0x07, 0x0067_a480 => 0x09, 0x008d_6f30 => 0x0b,
+        0x0077_38c0 => 0x0e, 0x0043_7bf0 => 0x0f, 0x0067_8610 => 0x16,
     );
     macro_rules! logged_float_at {
         ($($a:literal => $t:literal),* $(,)?) => { $( e.register($a, logged_float::<$t>); )* };
     }
     logged_float_at!(
-        0x0054_71e0 => 0x0c, 0x0057_b0a0 => 0x0d, 0x0056_7400 => 0x12, 0x008b_e5a0 => 0x13,
-        0x0094_c3d0 => 0x14,
+        0x0054_71e0 => 0x0c, 0x0057_b0a0 => 0x0d, 0x0056_7400 => 0x12, 0x0094_c3d0 => 0x14,
     );
     // The package's type (`MOVSX` of its byte +0x20), as the exe's body answers it.
     e.register(0x0041_ca90, |e, a| {
@@ -305,7 +310,6 @@ fn world(e: &mut Engine, seed: u32) -> World {
     set_answer(e, 0x02, r.pick(&[0, 1]));
     set_answer(e, 0x03, r.pick(&[0, 1, 1]));
     set_answer(e, 0x04, r.pick(&[0, 0, 1]));
-    set_answer(e, COMBAT_OBJECT, 0x0800_0000);
     set_answer(e, 0x09, r.pick(&[0, 1]));
     set_answer(e, PARENT_CELL, r.pick(&[cell, 0]));
     for tag in [0x0c, 0x0d, 0x12, 0x13, 0x14] {
@@ -313,8 +317,13 @@ fn world(e: &mut Engine, seed: u32) -> World {
         set_answer(e, tag, value);
     }
     set_answer(e, 0x0f, r.pick(&[0, 0, 1]));
-    set_answer(e, SET_AS_CURRENT, r.pick(&[package, package, 0]));
-    set_answer(e, 0x11, r.pick(&[0, 0, 1]));
+    // The process's package (slot 0x22c), which `Actor::GetPackageSetAsPcurrent` (`00881510`, this
+    // family's) answers when it is no interrupt package (`00678610` answers 0), and the package's
+    // flag 0x10000, which makes `008a6210` (this family's) answer that the actor waits.
+    answer(e, process, 0x22c, r.pick(&[package, package, 0]));
+    e.mem.set_u32(package + 0x1c, r.pick(&[0, 0, 0x10000]));
+    let sequence = e.mem.alloc(0x50);
+    set_answer(e, SEQUENCE, sequence);
     World {
         actor,
         process,
@@ -327,10 +336,14 @@ fn world(e: &mut Engine, seed: u32) -> World {
     }
 }
 
-/// The other families' typed callees, by address in these tests (stand-ins).
+/// The other families' typed callees, by address in these tests (stand-ins, but the AI queries'
+/// current package, `009344a0`, which runs as its translation).
 const BY_ADDRESS: &[u32] = &[
     0x0056_7400,
     0x0041_81e0,
+    0x005f_0c40,
+    0x0067_8610,
+    0x0093_44a0,
     0x005f_0bf0,
     0x005f_0b50,
     0x0041_ca90,
@@ -683,21 +696,21 @@ fn steps_branches_are_reached() {
             0x8000 | 0x614,
         ),
         ("008da950: the package's flag", 0x008d_a950, 1, 0x09),
-        ("008da950: the mover's slot 4", 0x008d_a950, 1, 0x08),
+        ("008da950: the mover's slot 4", 0x008d_a950, 1, 0x8000 | 0x4),
         ("0087f570: the flag 0x20 asked", 0x0087_f570, 2, 0x04),
         ("0087f5c0: the owner's slot 8", 0x0087_f5c0, 2, 0x8000 | 0x8),
         ("0087f620: the flag 0x20 asked", 0x0087_f620, 2, 0x04),
         ("00885560: the cell's water", 0x0088_5560, 3, 0x0c),
         ("00885560: the actor's water", 0x0088_5560, 3, 0x0d),
         ("00885560: the height worked out", 0x0088_5560, 3, 0x12),
-        ("009549a0: the package set as current", 0x0095_49a0, 4, 0x10),
+        ("009549a0: the package set as current", 0x0095_49a0, 4, 0x16),
         (
             "009549a0: the process's target",
             0x0095_49a0,
             4,
             0x8000 | 0x128,
         ),
-        ("009549a0: the last test", 0x0095_49a0, 4, 0x11),
+        ("009549a0: the last test", 0x0095_49a0, 4, 0x8000 | 0x280),
         ("008be4f0: the process's value", 0x008b_e4f0, 2, 0x13),
         (
             "008be4f0: the owner's slot 0x1c",
@@ -724,6 +737,8 @@ fn steps_branches_are_reached() {
             for variant in 0..2u32 {
                 let mut e = Engine::new_untyped_for_test();
                 let w = world(&mut e, seed);
+                // The process's paralysis (this family's, so no Diff may double it) logs here.
+                e.register(0x008b_e5a0, logged_float::<0x13>);
                 // The bodies that call the process's slots untested need it (as the exe's do).
                 e.mem.set_u32(w.actor + 0x68, w.process);
                 let words = match kind {

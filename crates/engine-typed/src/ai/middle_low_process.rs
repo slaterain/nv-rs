@@ -32,7 +32,9 @@ use super::base_process::{
     self, buffer_position, current_version, form_name, loading_record, low_half, record_words,
     runtime_cast, save_load_game, save_log_enabled, saving_record, use_save_game_blocks,
 };
-use super::{low_process, movement, FAMILY};
+use super::{
+    actor_core_packages, actor_pathing, actor_save_load, low_process, movement, word_as, FAMILY,
+};
 use crate::native::{float_precision, to_float, Real};
 use crate::{ai_queries, crt, forms, interface, slot_target};
 use engine_core::ptr::Ptr;
@@ -439,7 +441,11 @@ pub fn process_combat(e: &mut Engine, this: Ptr, actor: u32) {
         || actor_slot_22c(e, target);
     if stops {
         e.vcall(actor, 0x434, &args![0u32]);
-        e.call(0x0088_1680, &args![actor, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x0088_1680,
+            actor_core_packages::end_interrupt_package(e, Ptr::new(actor), false)
+        );
         return;
     }
     let engaged = target != 0 && {
@@ -864,14 +870,7 @@ pub(super) fn process_flag(e: &mut Engine, process: u32, slot: u32, body: u32, f
 
 /// A process slot holding one of `LowProcess`'s flag setters (`body`, of `flag`): the store in
 /// place, or the call through the slot.
-pub(super) fn set_process_flag(
-    e: &mut Engine,
-    process: u32,
-    slot: u32,
-    body: u32,
-    flag: u8,
-    on: u8,
-) {
+pub(super) fn set_slot_flag(e: &mut Engine, process: u32, slot: u32, body: u32, flag: u8, on: u8) {
     if slot_target(e, process, slot) == body {
         let at = process.wrapping_add(PROCESS_FLAGS);
         let flags = e.mem.u8(at);
@@ -986,7 +985,14 @@ fn update_travel(e: &mut Engine, process: u32, actor: u32, location: u32) {
             target = low_process::process_slot_514(e, own);
         }
     }
-    if !package_test_13c(e, process, actor) && e.call(0x008b_3bb0, &args![actor]).bool() {
+    if !package_test_13c(e, process, actor)
+        && (typed_call!(
+            FAMILY,
+            0x008b_3bb0,
+            actor_pathing::is_pathing_complete(e, Ptr::new(actor))
+        ) & 0xff
+            != 0)
+    {
         // The exe works out how many seconds the hours since the process's hour take, and never
         // reads them: left out.
         let package = current_package(e, process);
@@ -1003,7 +1009,19 @@ fn update_travel(e: &mut Engine, process: u32, actor: u32, location: u32) {
         e.with_stack(0xc, |e, point| {
             let package = current_package(e, process);
             let coord = e.call(0x0067_5de0, &args![package, point, actor]).u32();
-            e.call(0x008b_3690, &args![actor, coord, cell, world, radius, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x008b_3690,
+                actor_pathing::set_pathfinding_goal_ov2(
+                    e,
+                    Ptr::new(actor),
+                    coord,
+                    cell,
+                    world,
+                    word_as(radius),
+                    0u32
+                )
+            );
         });
     }
     if process_level(e, actor_process(e, actor)) != 2 {
@@ -1017,7 +1035,7 @@ fn update_travel(e: &mut Engine, process: u32, actor: u32, location: u32) {
         if package_flag(e, package, 0x20) {
             enum_close_references(e, actor, 0x0090_d480);
         }
-        set_process_flag(e, process, 0x1c0, 0x008d_8080, 0x80, 1);
+        set_slot_flag(e, process, 0x1c0, 0x008d_8080, 0x80, 1);
     }
     let package = current_package(e, process);
     if package_flag(e, package, 0x100) {
@@ -1208,7 +1226,11 @@ fn update_action(
         8 => one(e, 0x7c4),
         0xa => one(e, 0x2a0),
         0xc => {
-            e.call(0x0088_1680, &args![actor, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x0088_1680,
+                actor_core_packages::end_interrupt_package(e, Ptr::new(actor), false)
+            );
         }
         0xd => update_reach_object(e, process, actor, package),
         0xe => {
@@ -1246,9 +1268,9 @@ fn update_finish_package(e: &mut Engine, process: u32, actor: u32, package: &mut
         e.call(0x005a_c750, &args![current, extra, 0x400u32]);
         let current = current_package(e, process);
         low_process::package_done_slot(e, process, actor, current);
-        set_process_flag(e, process, 0x5a8, 0x008d_8020, 0x20, 1);
+        set_slot_flag(e, process, 0x5a8, 0x008d_8020, 0x20, 1);
     }
-    set_process_flag(e, process, 0x1c8, 0x008d_7ee0, 0x04, 0);
+    set_slot_flag(e, process, 0x1c8, 0x008d_7ee0, 0x04, 0);
     if current_package(e, process) != 0 {
         let current = current_package(e, process);
         if package_kind(e, current) == 0 && !package_test_13c(e, process, actor) {
@@ -1267,7 +1289,11 @@ fn update_finish_package(e: &mut Engine, process: u32, actor: u32, package: &mut
     if current_package(e, process) != 0 {
         let current = current_package(e, process);
         if package_flag(e, current, 0x800) {
-            e.call(0x0088_1680, &args![actor, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x0088_1680,
+                actor_core_packages::end_interrupt_package(e, Ptr::new(actor), false)
+            );
         }
     }
     show_procedure_text(e, process, actor, 0x0108_8f00);
@@ -1321,7 +1347,11 @@ pub fn update(e: &mut Engine, this: Ptr, actor: u32) {
     }
     if check_for_new_package(e, process, actor, 0) {
         e.vcall(process, 0x524, &args![actor]);
-        e.call(0x008a_8f60, &args![actor]);
+        typed_call!(
+            FAMILY,
+            0x008a_8f60,
+            actor_save_load::reset_followers_procedure(e, Ptr::new(actor))
+        );
         e.vcall(process, 0x90, &args![actor, 0u32]);
     }
     let mut package = current_package(e, process);
@@ -1357,7 +1387,12 @@ pub fn update(e: &mut Engine, this: Ptr, actor: u32) {
             return;
         }
     }
-    if !e.call(0x008b_3bf0, &args![actor]).bool() {
+    if !(typed_call!(
+        FAMILY,
+        0x008b_3bf0,
+        actor_pathing::is_waiting_on_path(e, Ptr::new(actor))
+    ) != 0)
+    {
         update_actor_process(e, actor);
     }
 }

@@ -17,7 +17,8 @@
 //! time's limit) are seeded too; the page at 0 is mapped, so a read through a null pointer reads
 //! zeros on both sides.
 //!
-//! What stands in: every callee the code calls by address but `__RTDynamicCast`. Each counts its
+//! What stands in: every callee outside the family the code calls by address but `__RTDynamicCast`
+//! (the family's own functions only in the reach tests, where no family is on). Each counts its
 //! calls, keeps its last two words and answers the next of eight seeded words. What runs as itself:
 //! the family's own functions, those of the families its typed calls reach (the leaves, the AI
 //! queries, the CRT's `memset`, `operator new` and `__RTDynamicCast`) and the translations of the
@@ -163,7 +164,7 @@ const UNREAD: &[u32] = &[0, 1];
 /// Bytes answers (a `bool` in `AL`, with high bits that must not count).
 const BOOLS: &[u32] = &[0, 1, 0x100, 0xff];
 
-/// The callees that stand in, with the words each may answer.
+/// The callees that stand in (see [`stands_in`]), with the words each may answer.
 const DOUBLES: &[(u32, &[u32])] = &[
     (0x0043_8af0, UNREAD),                    // NiTMapBase::RemoveAll
     (0x00aa_1070, &[BUFFER, BUFFER + 0x100]), // NiAlloc
@@ -183,7 +184,7 @@ const DOUBLES: &[(u32, &[u32])] = &[
     (0x0088_4f80, UNREAD),                    // the actor's new package step
     (0x0091_2340, UNREAD),                    // LowProcess::ProcessPatrolStartTravelToNextRef
     (0x0057_23b0, FLOATS),                    // TESObjectREFR::GetDistanceFromReference
-    (0x008b_3ab0, UNREAD),                    // Actor::StopMoving
+    (0x009d_d0a0, UNREAD),                    // ActorMover::StopMoving (`Actor::StopMoving`'s)
     (0x0067_4d70, UNREAD),                    // TESPackage::SetIsCreated
     (0x0056_8e50, &[0, FORM]),                // the teleport data
     (0x0057_85e0, BOOLS),                     // IsAnOwner
@@ -198,17 +199,29 @@ const DOUBLES: &[(u32, &[u32])] = &[
 
 /// The family's functions whose doubles the first part's world had: their answers are still drawn
 /// (so the rest of that world stays as it was) but they run as themselves.
-const TYPED_NOW: &[u32] = &[0x0091_2340];
-
-/// The family's functions the second part's world doubles in the reach tests only (`REACHING`): a
-/// Diff may not double a member, so there they run as themselves (`0094df60` reads the player's
-/// sleep time at +0x654).
-const REACH_ONLY: &[u32] = &[0x0094_df60];
+const TYPED_NOW: &[u32] = &[0x0091_2340, 0x0088_4f80];
 
 thread_local! {
-    /// Set by the reach tests around their worlds' making: those worlds keep the doubles of
-    /// `REACH_ONLY` (a test that also runs Diffs makes theirs with it clear).
+    /// Set by the reach tests around their worlds' making: those worlds make every double, the
+    /// family's functions' too (see [`stands_in`]); a test that also runs Diffs makes theirs with it
+    /// clear.
     static REACHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the world makes its double at `addr`. A double over one of the family's functions is
+/// made in the reach tests only (`REACHING`), where no family is on and it shows the branch; a Diff
+/// may not double a member, so there the function runs as itself on the world the double's answers
+/// were drawn for (the movers, [`MOVERS`]; the requests, [`REQUEST_CONSTRUCT`] and
+/// [`UNDER_MEMBERS`]; the alarm's world, [`World::seed_alarm_list`]), its answers still drawn so the
+/// streams stay.
+fn stands_in(addr: u32) -> bool {
+    static MEMBERS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    let members = MEMBERS.get_or_init(|| {
+        let mut members: Vec<u32> = (AI.funcs)().iter().map(|&(addr, _)| addr).collect();
+        members.sort_unstable();
+        members
+    });
+    REACHING.with(std::cell::Cell::get) || members.binary_search(&addr).is_err()
 }
 
 /// The callees the second part's functions call by address, with the words each may answer (drawn
@@ -220,8 +233,8 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0057_ace0, UNREAD),           // its SetSayToTopicInfo
     (0x0093_6a20, UNREAD),           // MobileObject::SayToCallBack
     (0x005a_c750, UNREAD),           // Script::SetActionFlag
-    (0x0088_1450, &[0, PACKAGE, PACKAGE_B]), // Actor::GetPackage
-    (0x008b_3d30, UNREAD),           // Actor::ClearLookAtTarget
+    (0x0047_f520, &[0, PACKAGE, PACKAGE_B]), // the AI form's package (`Actor::GetPackage`'s)
+    (0x009d_e230, UNREAD),           // the mover's (`Actor::ClearLookAtTarget`'s)
     (0x0057_5d70, &[0, FORM]),       // TESObjectREFR::GetWorldSpace
     (0x0041_ad00, UNREAD),           // the extra data list's SetPackageStartLocation
     (0x0098_0ae0, UNREAD),           // CombatController::UpdatePackageData
@@ -241,15 +254,19 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0067_6280, &[0, 1, 6, 0x8000_0001]), // the package's count for the actor (bit 31: unsigned)
     (0x006e_2420, UNREAD),           // PathingRequest's constructor
     (0x006e_2620, UNREAD),           // its destructor
-    (0x008b_3880, UNREAD),           // Actor::BuildRequest
+    (0x009d_bc90, UNREAD),           // the request's build (`Actor::BuildRequest`'s)
     (0x008e_7c50, UNREAD),           // the request's flag (in place: not doubled)
     (0x008e_7c20, UNREAD),           // its angle (in place: not doubled)
-    (0x008b_3630, UNREAD),           // Actor::SetPathfindingGoal
+    (0x009d_ba30, UNREAD),           // the mover's goal (`Actor::SetPathfindingGoal`'s)
     (0x00ec_43fb, &[0, ACTOR, TARGET]), // __RTDynamicCast (drawn; counted in the reach tests)
     (0x0093_7160, UNREAD),           // ModifierList's copy
 ];
 /// The object list's remove.
 const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
+/// `PathingRequest`'s constructor, and its destination's flags byte (the location at +0x34, its
+/// flags at +0x26).
+const REQUEST_CONSTRUCT: u32 = 0x006e_2420;
+const REQUEST_DESTINATION_FLAGS: u32 = 0x34 + 0x26;
 
 /// The slots the second part's functions call, stand-ins unless the seed gives the exe's body.
 const SLOTS_2: &[u32] = &[
@@ -268,6 +285,10 @@ const REAL_SLOTS_2: &[(u32, u32)] = &[
     (0x240, 0x008d_0400),
     (0xb0, 0x0090_7840),
 ];
+/// The slots of [`REAL_SLOTS_2`] whose body is the process's only: an actor's slot 0x288 is
+/// `Actor`'s own (`Actor::EndInterruptPackage` calls it with no words), so there it stays a
+/// stand-in (the draw still made, so the stream stays).
+const PROCESS_ONLY_SLOTS: &[u32] = &[0x288];
 /// The callees the exe's `BaseProcess::SetCurrentPackage` (slot 0x230's body, `008d08b0`) reaches
 /// through the typed `ActorPackage::InitFromPackage` and `Clear`, with the words each may answer
 /// (drawn from the third stream).
@@ -296,7 +317,7 @@ const DOUBLES_4: &[(u32, &[u32])] = &[
     (0x009f_3af0, UNREAD),  // the sandbox's start
     (0x009f_3c10, &[0, TARGET, ACTOR]), // its move to the next location (stores it at +0x10)
     (0x0057_3800, UNREAD),  // MoveRefToNewSpace
-    (0x008b_36f0, UNREAD),  // Actor::SetPathfindingGoalToReference
+    (0x009d_bb10, UNREAD),  // the mover's (`Actor::SetPathfindingGoalToReference`'s)
     (0x0067_5a50, &[0, FORM]), // TESPackage::GetLocationWorld
     (0x0067_5c20, &[0, LOCATION]), // TESPackage::GetLocationCell
     (0x0042_11d0, UNREAD),  // ExtraDataList::SetActorPackageData
@@ -338,10 +359,11 @@ const ACQUIRE_STATE: u32 = 0x18;
 const CELL_NOT_LOADED: u8 = 0;
 /// The patrol travel step's (`009125b0`, typed since) callees that no earlier part's world doubled,
 /// now that the step runs as itself under `ProcessPatrol`: fixed answers (none drawn, so every
-/// stream stays), each counting its calls at `STEP_COUNTS + 4 * k`.
+/// stream stays), each counting its calls at `STEP_COUNTS + 4 * k` (the family's, the speed and the
+/// move, in the reach tests only: see [`stands_in`]).
 const STEP_COUNTS: u32 = CONTROL + 0x4f00;
 const STEP_DOUBLES: &[(u32, u32)] = &[
-    (0x008b_3b90, 0),           // the actor's mover test: no
+    (0x0097_f2f0, 0),           // the actor's mover test: no
     (0x0067_a480, 0),           // the package's flag 0x2000: off
     (0x0067_8670, 0),           // its radius to its location
     (0x008a_0b10, 0x3f80_0000), // the actor's speed: 1.0
@@ -350,6 +372,7 @@ const STEP_DOUBLES: &[(u32, u32)] = &[
     (0x006d_4eb0, 0x4120_0000), // the door path's length: 10.0
     (0x004f_f7e0, 0),           // the pathing location's destructor
     (0x008a_d910, 0),           // the actor's move to a reference
+    (0x006d_61e0, 0),           // the pathing goal's avoid nodes (`Actor::SetPathfindingGoal`'s)
 ];
 /// The slots the fourth part's functions call, stand-ins unless the seed gives the exe's body.
 const SLOTS_4: &[u32] = &[
@@ -362,6 +385,84 @@ const REAL_SLOTS_4: &[(u32, u32)] = &[
     (0x128, 0x008d_6f30),
     (0x234, 0x008d_03a0),
     (0x524, 0x0091_0b30),
+];
+
+/// The actor's and the target's movers (an actor's word +0x190), and a mover's state.
+const MOVERS: [u32; 2] = [BUFFER + 0xc000, BUFFER + 0xc080];
+/// The null object's mover, for the functions run without an actor.
+const NULL_MOVER: u32 = BUFFER + 0xc100;
+const ACTOR_MOVER: u32 = 0x190;
+const MOVER_STATE: u32 = 0x6c;
+/// A reference's actor value owner (its vtable word).
+const ACTOR_VALUE_OWNER: u32 = 0xa8;
+
+/// The slots no part's world had a stand-in for, each answering a fixed word on every vtable (none
+/// drawn, so every stream stays; a later part's world may make its own): the step's process
+/// animation (0x350), the pathing goals' default last word (0x254), and those the family's
+/// functions running as themselves call (see [`stands_in`]): `EndInterruptPackage`'s running
+/// package (0x20c, none) and `EndMovement`'s process slot (0x294), `SayToCallBack`'s actor test
+/// (0xfc, yes), a request's first slot (0xc), the mover's move flags (0x20, none), the request's
+/// can't-open-doors test (0x21c, no), the actor value owner's aggression (0x30, 1) and walk and run
+/// speeds (0x38 and 0x3c, 1.0), the actor's (0x458 and 0x45c, 1.0), the escorted item's target
+/// object test (0xe4, no), `EndInterruptPackage`'s actor slot 0x4c and process slot 0x714, and
+/// the door procedure's process test (0x1bc, no).
+const QUIET_SLOTS: &[(u32, u32)] = &[
+    (0x350, 0),
+    (0x254, 0),
+    (0x20c, 0),
+    (0x294, 0),
+    (0xfc, 1),
+    (0xc, 0),
+    (0x20, 0),
+    (0x21c, 0),
+    (0x30, 1),
+    (0x38, 0x3f80_0000),
+    (0x3c, 0x3f80_0000),
+    (0x458, 0x3f80_0000),
+    (0x45c, 0x3f80_0000),
+    (0xe4, 0),
+    (0x4c, 0),
+    (0x714, 0),
+    (0x1bc, 0),
+];
+
+/// `MemoryManager::Allocate` (`00aa13e0`, the CRT family's) runs as itself in the Diffs, so the
+/// allocator it asks (named through the global `011f6080`, its slot 4 the allocate) answers null
+/// instead, as the stand-in at `00aa13e0` once did.
+const ALLOCATOR_REFERENCE: u32 = 0x011f_6080;
+const NULL_ALLOCATE: u32 = 0x00ff_3000;
+
+fn null_allocator(e: &mut Engine) {
+    e.map(ALLOCATOR_REFERENCE & !0xfff, 0x1000);
+    let block = e.mem.alloc(0x10);
+    e.mem.set_u32(ALLOCATOR_REFERENCE, block);
+    e.mem.set_u32(block, block + 4);
+    e.mem.set_u32(block + 4, block + 8);
+    e.mem.set_u32(block + 0xc, NULL_ALLOCATE);
+    e.register_double(NULL_ALLOCATE, |_, _| ret(0));
+}
+
+/// The callees outside the family of its functions that run as themselves in the Diffs (see
+/// [`stands_in`]) that no part's world doubled, with the word each answers (none drawn, so every
+/// stream stays). Under the actor's pathing calls the requests ask nothing of the path finding: a
+/// request built from the actor (`ActorMover::FillRequest`) keeps its words, and one started
+/// (`ActorMover::StartPathing`) gets no copy, no message queue and a path queued. The group's move
+/// (`Actor::MoveGroup`, under the actor's move to a reference) turns along 0.0 and finds no
+/// followers.
+const UNDER_MEMBERS: &[(u32, u32)] = &[
+    (0x004b_c4a0, 0), // the conversation's stop (`MobileObject::SayToCallBack`'s)
+    (0x008d_8270, 0), // the heavy armour test (`Actor::GetCurrentSpeed`'s)
+    (0x006d_cee0, 0), // PathingLocation at a point
+    (0x006e_29f0, 0), // PathingRequest from the actor
+    (0x006d_1bc0, 0), // its destination's set
+    (0x006d_dbe0, 0), // PathingLocation's triangle clear
+    (0x006e_2b20, 0), // the request's lock data from the actor
+    (0x0090_57d0, 0), // the message queue's pointer set
+    (0x0047_d0b0, 0), // the path manager
+    (0x006e_b9d0, 1), // BuildPath: queued
+    (0x004e_4470, 0), // the group's angle's sine and cosine
+    (0x004e_44b0, 0),
+    (0x0042_2700, 0), // the followers extra
 ];
 
 /// The fifth part's doubles' blocks: double `k` at `CONTROL_5 + 0x40 * k` (a page the fifth part's
@@ -381,7 +482,7 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x004b_ddd0, BOOLS),               // the item's worn test
     (0x0044_59e0, UNREAD),              // its deleting destructor
     (0x0090_5820, UNREAD),              // the lists' add
-    (0x0089_1db0, BOOLS),               // Actor::HasObjects
+    (0x004c_ffe0, BOOLS),               // the changes' HasObjects (`Actor::HasObjects`'s)
     (0x0088_1620, UNREAD),              // Actor::SetCurrentTarget
     (0x0088_4350, &[0, FORM]),          // Actor::GetClass
     (0x005f_6e60, BOOLS),               // TESClass::IsGuard (in place since)
@@ -390,7 +491,7 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0096_2720, BOOLS),               // the player's follower test
     (0x0096_2620, &[0, 1, 5, 0xffff_ffff]), // the player's follower count
     (0x0067_4f30, UNREAD),              // the package's follow flag
-    (0x008b_3690, UNREAD),              // Actor::SetPathfindingGoal_ov2
+    (0x009d_ba50, UNREAD),              // ActorMover::SetGoal (`SetPathfindingGoal_ov2`'s)
     (0x0067_0b90, &[PACKAGE_B]),        // TESPackage::CreatePackage
     (0x0067_0fc0, UNREAD),              // SetPackType
     (0x0067_1d30, UNREAD),              // SetLocation
@@ -399,19 +500,19 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0067_2fc0, UNREAD),              // SetTarget
     (0x0068_00b0, UNREAD),              // the package target's SetTargType
     (0x0067_a1b0, UNREAD),
-    (0x008b_c790, UNREAD),                // Actor::AddFollower
-    (0x0067_2930, &[0, 1, 3]),            // GetInitialTargetCount
-    (0x0067_4e70, UNREAD),                // SetNeverRun
-    (0x008b_3b90, BOOLS),                 // the actor's test
+    (0x0042_2480, UNREAD), // ExtraDataList::AddFollower (Actor::AddFollower's)
+    (0x0067_2930, &[0, 1, 3]), // GetInitialTargetCount
+    (0x0067_4e70, UNREAD), // SetNeverRun
+    (0x0097_f2f0, BOOLS),  // the actor's mover's test
     (0x0041_8660, &[0, 0, FORM, RECORD]), // the extra data list's owner (GetOwner runs as itself)
-    (0x0048_e8a0, &[0, 5, 0x8000_0000]),  // a form's value
-    (0x0089_1d70, &[0, 10, 0xffff_ffff]), // Actor::GetGoldAmount
-    (0x0097_0a20, &[0, OTHER]),           // ProcessLists::GetActorRefInHigh
-    (0x0041_81e0, &[FORM, RECORD]),       // the base object (in place since)
-    (0x0047_f600, BOOLS),                 // the AI form's sells-buys test
-    (0x0041_c8d0, &[0, 0, TARGET]),       // ExtraDataList::GetReferencePointer
-    (0x0042_1310, UNREAD),                // ExtraDataList::AddGuard
-    (0x0090_7650, UNREAD),                // ComputeLastTimeProcessed (the dispatch family's)
+    (0x0048_e8a0, &[0, 5, 0x8000_0000]), // a form's value
+    (0x004c_b320, &[0, 10, 0xffff_ffff]), // the changes' gold (`Actor::GetGoldAmount`'s)
+    (0x0097_0a20, &[0, OTHER]), // ProcessLists::GetActorRefInHigh
+    (0x0041_81e0, &[FORM, RECORD]), // the base object (in place since)
+    (0x0047_f600, BOOLS),  // the AI form's sells-buys test
+    (0x0041_c8d0, &[0, 0, TARGET]), // ExtraDataList::GetReferencePointer
+    (0x0042_1310, UNREAD), // ExtraDataList::AddGuard
+    (0x0090_7650, UNREAD), // ComputeLastTimeProcessed (the dispatch family's)
 ];
 /// What `TESObjectREFR::GetOwner` (run as itself) calls past the extra data list's owner, with the
 /// words each may answer: drawn last from the fifth stream, their blocks after [`DOUBLES_5`]'.
@@ -423,15 +524,37 @@ const OWNER_DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0054_6a40, &[0, FORM, RECORD]), // the cell's owner
 ];
 /// The fifth part's typed callees of families its tests do not run (`00418b70`, the extra data
-/// list's package start location, under the start location's point).
+/// list's package start location, under the start location's point; `0042e800`, the faction
+/// changes, under `GetFactionFightReaction`; `00418520`, the extra data list's changes, under the
+/// changes' tests; and [`SHOULD_ATTACK_DOUBLES`]' outside callees).
 const BY_ADDRESS_5: &[u32] = &[
     0x0041_8660,
     0x0042_1c30,
     0x0041_c8d0,
+    0x0042_2480,
     0x0042_1310,
     0x0090_7650,
     0x0067_2930,
     0x0041_8b70,
+    0x0042_e800,
+    0x0041_8520,
+    0x0041_cf00,
+    0x0071_9b20,
+    0x0041_8830,
+];
+/// The callees outside the family under `Actor::GetShouldAttackActor` (its own callees run as
+/// themselves), doubled in the alarm's world with an answer drawn from the sixth stream: the player
+/// crime list (`IsAngryWithPlayer`'s), the combat targets' search (`IsInCombatWithActor`'s: found
+/// or not), the extra data list's script locals under the script's variables (`005673e0`, the
+/// cell references family's, runs as itself; none: the follower setting is -1.0),
+/// `IsTargetPerceivedAndHostile`, `HandleEntryPoint` and the faction changes (none).
+const SHOULD_ATTACK_DOUBLES: &[(u32, &[u32])] = &[
+    (0x0041_cf00, &[0, NODE_5]),
+    (0x0071_9b20, &[0xffff_ffff, 0]),
+    (0x0041_8830, &[0]),
+    (0x0093_dee0, BOOLS),
+    (0x005e_58f0, UNREAD),
+    (0x0042_e800, &[0]),
 ];
 /// The slots the fifth part's functions call that the world had none of, stand-ins unless the seed
 /// gives the exe's body.
@@ -479,6 +602,8 @@ const IN_PLACE_5: &[u32] = &[
     0x005f_6e60, // TESClass::IsGuard: the class's byte at +0x54
     0x0061_30e0, // the alarm package's list: its node at +0x80
     0x0041_81e0, // the base object: the base form
+    0x005d_8a70, // the base form's faction list (`GetFactionFightReaction`'s)
+    NI_POINTER_GET,
 ];
 /// An inventory item (its object at +8), the alarm list's nodes and items, and an acquire entry.
 const ITEM_5: u32 = BUFFER + 0xa100;
@@ -488,6 +613,8 @@ const ALARM_ITEM: u32 = BUFFER + 0xa220;
 const ENTRY_5: u32 = BUFFER + 0xa300;
 const ENTRY_5_B: u32 = BUFFER + 0xa340;
 const TEMP_NODE: u32 = BUFFER + 0xa380;
+/// The reference's container changes in the fifth part's worlds.
+const CHANGES_5: u32 = BUFFER + 0xa400;
 /// The fifth part's globals: `FLT_MAX` and 3500.0 (`double`s), the combat rounds' factor 4.0
 /// (`double`) and setting, the followers' setting, 128.0, 30.0 and 3600.0 (`float`s) and the key
 /// form.
@@ -500,6 +627,8 @@ const DESTINATION_RADIUS: u32 = 0x0101_e704;
 const TARGET_RADIUS: u32 = 0x0101_8f5c;
 const ONE_HOUR: u32 = 0x0108_4838;
 const KEY_FORM: u32 = 0x011c_a268;
+/// The exe's -1.0 (a `double`): a script variable's without the variable.
+const DOUBLE_MINUS_ONE: u32 = 0x0101_a6b0;
 
 /// The sixth part's doubles' blocks: double `k` at `CONTROL_6 + 0x40 * k` (a page the sixth part's
 /// worlds map).
@@ -546,17 +675,17 @@ const DOUBLES_6: &[(u32, &[u32])] = &[
     (0x004b_f220, &[0, CHANGES_6]),                     // GetInventoryChanges
     (0x004c_8f30, &[0, 4]),                             // GetObjectCount
     (0x0067_4dd0, BOOLS),                               // TESPackage::IsScriptPackage
-    (0x0088_1470, UNREAD),                              // Actor::GetMissedPacks
-    (0x0087_eaa0, &[0, FORM]),                          // TESPackage::GetConditions
-    (0x0068_0c30, BOOLS),                               // TESCondition::IsTrue
-    (0x008a_6a40, UNREAD),                              // the actor's doors step
-    (0x0057_5830, UNREAD),                              // SetLocationOnReference
-    (0x0067_0f90, BOOLS),                               // the package's once a day
-    (0x0067_0ef0, BOOLS),                               // its lock flag
-    (0x0067_0f10, BOOLS),                               // its unlock flag
-    (0x0057_5770, UNREAD),                              // SetAngleOnReference
-    (0x005a_e3d0, UNREAD),                              // the list's add
-    (0x0067_2dd0, &[0, LOCATION_2, LOCATION_2]),        // TESPackage::GetSecondLocation
+    (0x0047_f590, UNREAD), // the AI form's missed packages (`Actor::GetMissedPacks`'s)
+    (0x0087_eaa0, &[0, FORM]), // TESPackage::GetConditions
+    (0x0068_0c30, BOOLS),  // TESCondition::IsTrue
+    (0x008a_6a40, UNREAD), // the actor's doors step
+    (0x0057_5830, UNREAD), // SetLocationOnReference
+    (0x0067_0f90, BOOLS),  // the package's once a day
+    (0x0067_0ef0, BOOLS),  // its lock flag
+    (0x0067_0f10, BOOLS),  // its unlock flag
+    (0x0057_5770, UNREAD), // SetAngleOnReference
+    (0x005a_e3d0, UNREAD), // the list's add
+    (0x0067_2dd0, &[0, LOCATION_2, LOCATION_2]), // TESPackage::GetSecondLocation
 ];
 /// The sixth part's typed callees of families its tests do not run.
 const BY_ADDRESS_6: &[u32] = &[
@@ -568,16 +697,22 @@ const BY_ADDRESS_6: &[u32] = &[
     0x0067_a480,
     0x0045_7990,
     0x0067_2930,
-    0x006d_cee0,
     0x0042_16f0,
     0x0041_8770,
-    0x0041_8520,
     0x004b_ffb0,
     0x0067_4dd0,
     0x0067_0f90,
     0x0067_0ef0,
     0x0067_0f10,
     0x004c_8f30,
+    0x0047_f590,
+    0x0051_9b00, // the escorted item's package target (forms, `008a2d40`'s)
+    0x0068_0050,
+    0x0068_0080,
+    0x0042_ce10, // the reference's flag (extra data, `0090c3e0`'s)
+    0x0067_0ed0, // the package's flags 0x40, 0x20 and 0x100 (forms, `0090c3e0`'s)
+    0x0067_0f40,
+    0x0067_0f60,
 ];
 /// The slots the sixth part's functions call that the worlds had none of, stand-ins unless the
 /// seed gives the exe's body.
@@ -668,6 +803,8 @@ const PATROL_NEAR: u32 = 0x0101_6978;
 const ANGLED_FORM: u32 = 0x011c_a248;
 const TES: u32 = 0x011d_ea10;
 const PLAYER: u32 = 0x011d_ea3c;
+/// An actor's player-teammate byte (`00566950`'s).
+const TEAMMATE: u32 = 0x18d;
 
 /// The typed callees of families this test does not run, so they stand in on both sides.
 const BY_ADDRESS: &[u32] = &[
@@ -695,7 +832,27 @@ const BY_ADDRESS: &[u32] = &[
     0x0042_12e0,
     0x0067_a480, // the travel step's flag test and length (forms, pathing)
     0x0045_7990,
+    0x0042_2700, // the group's move's followers (dispatch) and spacing (settings)
+    0x0040_3e20,
     0x0041_ad00, // ExtraDataList::SetPackageStartLocation (extra data)
+    0x0047_f520, // the AI form's package and the pathing under the family's functions (forms,
+    // pathing, movers, nodes)
+    0x0067_8610,
+    0x006d_cee0,
+    0x006e_29f0,
+    0x006d_1bc0,
+    0x006e_25d0,
+    0x006d_61e0,
+    0x005f_0b50,
+    0x005f_0c40,
+    0x006e_2420,
+    0x006e_2620,
+    0x006e_2b20,
+    0x0066_b0d0,
+    0x006e_bf30,
+    0x0055_9a40,
+    0x0047_d0b0,
+    0x0043_0830,
 ];
 
 /// The callees the translations call and the typed code does in place (one load, store or test
@@ -775,7 +932,39 @@ const IN_PLACE: &[u32] = &[
     0x008d_8520, // the actor's process
     0x008d_7e40, // the process flag tests
     0x008d_7fc0,
+    0x006d_2c00, // under the family's `ActorMover` functions: the failed destination's reset
+    0x006a_9520, // the location's flag 2, the request's origin, destination and fields
+    0x0048_d150,
+    0x006a_9540,
+    0x006a_9560,
+    0x0050_5c00,
+    0x0050_7e10,
+    0x0051_b860,
+    0x009b_0bd0,
+    0x006d_3b00, // its target radius, the can't-open-doors, swim and fly bytes and floats
+    0x006d_3ae0,
+    0x006e_2b50,
+    0x006e_2b70,
+    0x006e_2b90,
+    0x008d_f1c0,
+    0x006c_a830,
+    0x005a_4320, // the path's counts, flag and nodes
+    0x008b_6800,
+    0x0076_b610,
+    0x006b_05d0,
+    0x006e_2330,
+    0x005c_3420, // the location's position
+    0x0098_4230,
+    0x0082_5c00,
+    0x0042_ce10, // the global flags' test
+    0x0045_0ff0, // the cell's state 6 test
+    0x0050_d4a0, // the actor's form flag 0x10
+    0x0041_81e0, // the base form
 ];
+/// `NiPointer::get` (the leaf `00559450`): the family's `ActorMover` functions under the actor's
+/// pathing calls read the request in place, their translations through it. The first part's
+/// functions call it themselves, so it is ignored only in the Diffs that reach the pathing.
+const NI_POINTER_GET: u32 = 0x0055_9450;
 
 /// The globals the code reads.
 const AV_INFOS: u32 = 0x011d_61c8;
@@ -799,6 +988,28 @@ static WIDE: [u32; 512] = seeds();
 static MANY_TURNS: [u32; 3 * 64] = turns();
 static MOST_TURNS: [u32; 3 * 192] = turns();
 static WIDE_TURNS: [u32; 3 * 512] = turns();
+
+/// `MOST`'s seeds but those whose world the escorted item's lookup (`008a2d40`, this family's, run
+/// as itself) reads through random bytes: the process's item entry (its slot 0x278's answer, the
+/// form at +8) or the actor's container changes are none of the world's objects there.
+static ESCORT: [u32; 189] = seeds_but(&[0x7a, 0x82, 0x9f]);
+
+const fn seeds_but<const N: usize>(but: &[u32]) -> [u32; N] {
+    let mut out = [0; N];
+    let (mut seed, mut i) = (1, 0);
+    while i < N {
+        let mut k = 0;
+        while k < but.len() && but[k] != seed {
+            k += 1;
+        }
+        if k == but.len() {
+            out[i] = seed;
+            i += 1;
+        }
+        seed += 1;
+    }
+    out
+}
 
 const fn seeds<const N: usize>() -> [u32; N] {
     let mut out = [0; N];
@@ -947,7 +1158,7 @@ impl World {
                 let answer = w.pick(answers);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
-            if TYPED_NOW.contains(addr) {
+            if TYPED_NOW.contains(addr) || !stands_in(*addr) {
                 continue;
             }
             e.register_double(*addr, move |e, a| {
@@ -1014,6 +1225,9 @@ impl World {
         w.seed_part_3(e);
         w.seed_part_4(e);
         for (k, &(addr, answer)) in STEP_DOUBLES.iter().enumerate() {
+            if !stands_in(addr) {
+                continue;
+            }
             let count = STEP_COUNTS + 4 * k as u32;
             e.register_double(addr, move |e, _| {
                 let n = e.mem.u32(count);
@@ -1021,18 +1235,47 @@ impl World {
                 ret(answer)
             });
         }
-        // The step's process slot 0x350 (the actor's animation): a stand-in answering 0 on every
-        // vtable (the sixth part's worlds make their own).
-        e.register_double(VT_FN + 0x350, |e, _| {
-            let n = e.mem.u32(SLOT_COUNTS + 0x350);
-            e.mem.set_u32(SLOT_COUNTS + 0x350, n + 1);
-            ret(0)
-        });
+        for &(slot, answer) in QUIET_SLOTS {
+            e.register_double(VT_FN + slot, move |e, _| {
+                let n = e.mem.u32(SLOT_COUNTS + slot);
+                e.mem.set_u32(SLOT_COUNTS + slot, n + 1);
+                ret(answer)
+            });
+        }
         for i in (0..WITH_VTABLE).chain([COUNT]) {
             let o = if i < COUNT { w.objects[i] } else { 0 };
             let vt = e.mem.u32(o);
-            e.mem.set_u32(vt + 0x350, VT_FN + 0x350);
+            for &(slot, _) in QUIET_SLOTS {
+                e.mem.set_u32(vt + slot, VT_FN + slot);
+            }
         }
+        // `Actor::IsPathingComplete` runs as itself outside the reach tests: the actor's and the
+        // target's movers (+0x190), not waiting for a path and without one, done (state 6) or
+        // pathing (state 4) by the low byte of its double's first two drawn answers. The movers
+        // have the null object's vtable (their slots 0x10 and 0x20 stand-ins) and no actor, as
+        // the family's `ActorMover` functions under the actor's pathing calls read them.
+        let done = block(double_index(0x008b_3bb0)) + 4;
+        let null_vtable = e.mem.u32(0);
+        for (n, mover) in MOVERS.into_iter().enumerate() {
+            let state = if e.mem.u8(done + 4 * n as u32) != 0 {
+                6
+            } else {
+                4
+            };
+            e.mem.set_u32(mover, null_vtable);
+            e.mem.set_u32(mover + MOVER_STATE, state);
+            e.mem.set_u32(w.objects[1 + n] + ACTOR_MOVER, mover);
+        }
+        // The references' actor value owners (+0xa8), which the family's aggression and speed
+        // getters ask when the process has no cached values: the null object's vtable (slots 0x30,
+        // 0x38 and 0x3c, see `QUIET_SLOTS`).
+        for o in [w.objects[1], w.objects[2], w.objects[6]] {
+            e.mem.set_u32(o + ACTOR_VALUE_OWNER, null_vtable);
+        }
+        for &(addr, answer) in UNDER_MEMBERS {
+            e.register_double(addr, move |_, _| ret(answer));
+        }
+        null_allocator(e);
         w
     }
 
@@ -1233,11 +1476,12 @@ impl World {
             if IN_PLACE.contains(addr)
                 || TYPED_NOW_2.contains(addr)
                 || CELL_REFS_NOW.contains(addr)
-                || (REACH_ONLY.contains(addr) && !REACHING.with(std::cell::Cell::get))
+                || !stands_in(*addr)
             {
                 continue;
             }
             let empties = *addr == LIST_REMOVE_ITEM;
+            let constructs = *addr == REQUEST_CONSTRUCT;
             e.register_double(*addr, move |e, a| {
                 let n = e.mem.u32(block);
                 e.mem.set_u32(block, n + 1);
@@ -1247,6 +1491,14 @@ impl World {
                 if empties && n > 0 {
                     e.mem.set_u32(a[0], 0);
                     e.mem.set_u32(a[0] + 4, 0);
+                }
+                // A request has the null object's vtable (its slots 0xc and 0x10 stand-ins) and
+                // its destination's flag 2, so `ActorMover::StartPathing` (the family's) goes to
+                // the path finding without its shortcut.
+                if constructs {
+                    let vtable = e.mem.u32(0);
+                    e.mem.set_u32(a[0], vtable);
+                    e.mem.set_u8(a[0] + REQUEST_DESTINATION_FLAGS, 2);
                 }
                 ret(e.mem.u32(block + 4 + 4 * (n % 8)))
             });
@@ -1297,15 +1549,17 @@ impl World {
                 e.mem.set_u32(vt + ANSWERS + slot, answer);
             }
             for &(slot, body) in REAL_SLOTS_2 {
-                if self.flag2() {
+                if self.flag2() && (i == 0 || !PROCESS_ONLY_SLOTS.contains(&slot)) {
                     e.mem.set_u32(vt + slot, body);
                 }
             }
         }
         // The globals: the procedure counts (up to the lists' row of type -1), an hour's seconds,
-        // the patrol's near limit, the angled form, `TES` and the player.
+        // the patrol's near limit, the angled form, `TES` and the player; the followers' spacing
+        // (0.0) the group's move reads.
         e.map(0x0101_6000, 0x1000);
         e.map(0x011c_a000, 0x1000);
+        e.map(0x011c_d000, 0x1000);
         for code in 0..0x30 {
             let count = self.pick2(&[0, 1, 2, 3, 5, 0xff]);
             e.mem.set_u8(PROCEDURE_COUNTS + code, count as u8);
@@ -1421,6 +1675,9 @@ impl World {
                         ret(e.mem.u32(block + 4))
                     }
                 });
+                continue;
+            }
+            if !stands_in(*addr) {
                 continue;
             }
             let addr = *addr;
@@ -1544,6 +1801,15 @@ impl World {
         e.mem.set_u32(p + 0x84, record);
         let cached = self.pick4(&[0, CACHED_VALUES]);
         e.mem.set_u32(p + 0x2c, cached);
+        // The other process's cached values, which an actor's speed reads: its drawn word's low bit
+        // tells whether it has them.
+        let other = self.objects[5];
+        let cached = if e.mem.u32(other + 0x2c) & 1 != 0 {
+            CACHED_VALUES
+        } else {
+            0
+        };
+        e.mem.set_u32(other + 0x2c, cached);
         // The references: their processes, and sometimes the form ids the acquire lists' clear of
         // a form looks for.
         for (n, id) in [(1, 0x1002), (2, 0x1001), (6, 0x1003)] {
@@ -1625,7 +1891,7 @@ impl World {
             }
             // A callee done in place since runs as itself (its answers still drawn, so the stream
             // stays).
-            if IN_PLACE_5.contains(addr) {
+            if IN_PLACE_5.contains(addr) || !stands_in(*addr) {
                 continue;
             }
             e.register_double(*addr, move |e, a| {
@@ -1636,6 +1902,9 @@ impl World {
                 ret(e.mem.u32(block + 4 + 4 * (n % 8)))
             });
         }
+        // The reference's container changes, which the changes' tests (`Actor::HasObjects`,
+        // `Actor::GetGoldAmount`, this family's) pass to their doubles; drawn from no stream.
+        e.register_double(0x0041_8520, |_, _| ret(CHANGES_5));
         // The distance may be exactly `FLT_MAX` (the ambush's test) or past 3500 (the alarm's).
         let distance = block(double_index(0x0057_23b0));
         for i in 0..8 {
@@ -1696,6 +1965,23 @@ impl World {
                     }
                 }
             }
+        }
+        // The actors and the movers' actor (none: the null object) may open doors, so a request
+        // filled for them asks their base nothing: the world's base forms hold no AI form at +0x30.
+        for o in [0, self.objects[1], self.objects[2]] {
+            let vt = e.mem.u32(o);
+            e.mem.set_u32(vt + ANSWERS + 0x21c, 0);
+        }
+        // `Actor::AddFollower` (`008bc790`, this family's) tells the leader's slot 0x48; it answers
+        // nothing and draws no answer, so the stream stays.
+        e.register_double(VT_FN + 0x48, |_, _| ret(0));
+        for i in 0..=COUNT {
+            if (WITH_VTABLE..COUNT).contains(&i) {
+                continue;
+            }
+            let o = if i < COUNT { self.objects[i] } else { 0 };
+            let vt = e.mem.u32(o);
+            e.mem.set_u32(vt + 0x48, VT_FN + 0x48);
         }
         // The globals.
         e.mem.set_f64(FLOAT_MAX, f64::from(f32::MAX));
@@ -1843,13 +2129,48 @@ impl World {
 
     /// The alarm package's list in place (`006130e0`: its first node at +0x80 of the package): the
     /// cast's answers (the actor and the target) get the alarm list's first node, for the alarm's tests
-    /// only (elsewhere their +0x84 is a location search's field).
+    /// only (elsewhere their +0x84 is a location search's field). `Actor::GetClass` and
+    /// `Actor::GetShouldAttackActor` run as themselves outside the reach tests: the base forms'
+    /// classes (+0x130) are the class double's first two answers, the outside callees under the
+    /// attack test are doubled ([`SHOULD_ATTACK_DOUBLES`], from the sixth stream, which the alarm's
+    /// worlds do not use otherwise), the base forms' faction lists (+0x5c, the next node at +0x60)
+    /// are empty, the other process as the player has no process of its own and the null object's
+    /// vtable for an actor value owner, and as the actor's process no package data (+8: the
+    /// package's clear under `Actor::EndInterruptPackage` deletes it), the player is no teammate of
+    /// its own (+0x18d clear: the attack test of a teammate target asks again with the player as
+    /// the target), and the exe's -1.0 is in place.
     fn seed_alarm_list(&mut self, e: &mut Engine) {
         let (item, next) = (e.mem.u32(NODE_5), e.mem.u32(NODE_5 + 4));
         for o in [self.objects[1], self.objects[2]] {
             e.mem.set_u32(o + 0x80, item);
             e.mem.set_u32(o + 0x84, next);
         }
+        let class = block_of_5(0x0088_4350) + 4;
+        for (k, o) in [self.objects[6], self.objects[7]].into_iter().enumerate() {
+            let answer = e.mem.u32(class + 4 * k as u32);
+            e.mem.set_u32(o + 0x130, answer);
+        }
+        for &(addr, answers) in SHOULD_ATTACK_DOUBLES {
+            let answer = self.pick6(answers);
+            e.register_double(addr, move |_, _| ret(answer));
+        }
+        for o in [self.objects[6], self.objects[7]] {
+            e.mem.set_u32(o + 0x5c, 0);
+            e.mem.set_u32(o + 0x60, 0);
+        }
+        let other = self.objects[5];
+        e.mem.set_u32(other + 0x68, 0);
+        e.mem.set_u32(other + 8, 0);
+        let null_vtable = e.mem.u32(0);
+        e.mem.set_u32(other + ACTOR_VALUE_OWNER, null_vtable);
+        let player = e.mem.u32(PLAYER);
+        if player != 0 {
+            e.mem.set_u8(player + TEAMMATE, 0);
+        }
+        if !e.mem.is_mapped(DOUBLE_MINUS_ONE) {
+            e.map(DOUBLE_MINUS_ONE & !0xfff, 0x1000);
+        }
+        e.mem.set_f64(DOUBLE_MINUS_ONE, -1.0);
     }
 
     /// The guard's run-once branch, made for about a third of the seeds (from the sixth stream, so
@@ -2008,6 +2329,11 @@ impl World {
                 e.map(page, 0x1000);
             }
         }
+        // The null object as an actor (the activate's, with none) has a mover of its own, so the
+        // pathing calls made on it (`Actor::SetPathfindingGoal`'s) write there and not into the
+        // null object's fields (the process at +0x68 the activate's level test reads after them).
+        e.mem.set_u32(NULL_MOVER, e.mem.u32(0));
+        e.mem.set_u32(ACTOR_MOVER, NULL_MOVER);
         // `Actor::IsInFaction` (`008b8e90`, this family's) runs as itself: its base form's list test
         // (`0047ebf0`) takes its double, the answer the whole test had (no faction changes here).
         // `operator new` (`00401000`, the CRT's) runs as itself too: `MemoryManager::Allocate`
@@ -2024,7 +2350,7 @@ impl World {
                 let answer = self.resolve(answer);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
-            if CELL_REFS_NOW.contains(addr) {
+            if CELL_REFS_NOW.contains(addr) || !stands_in(*addr) {
                 continue;
             }
             e.register_double(*addr, move |e, a| {
@@ -2528,6 +2854,7 @@ fn procedure_steps() {
             words.push(w.objects[7]);
             words
         })
+        .ignore_calls(&[NI_POINTER_GET])
         .run()
         .assert_same();
 }
@@ -2753,6 +3080,7 @@ fn patrols_copies_and_clears() {
     // The waits' differences of two floats: SSE keeps the first NaN's payload, x87 the larger one's.
     Diff::new(entry!(0x0091_21e0, low_process::process_patrol(Ptr, Ptr)))
         .in_world(&MOST, |w| w.process_actor())
+        .ignore_calls(&[NI_POINTER_GET])
         .allow_nan_payloads()
         .stack_bytes(REQUEST_BYTES)
         .run()
@@ -2768,6 +3096,7 @@ fn patrols_copies_and_clears() {
         words.push(time);
         words
     })
+    .ignore_calls(&[NI_POINTER_GET])
     .allow_nan_payloads()
     .stack_bytes(REQUEST_BYTES)
     .run()
@@ -2781,6 +3110,7 @@ fn patrols_copies_and_clears() {
         words.push(w.objects[7]);
         words
     })
+    .ignore_calls(&[NI_POINTER_GET])
     .stack_bytes(REQUEST_BYTES)
     .run()
     .assert_same();
@@ -2864,6 +3194,7 @@ fn acquire_lists_procedures_and_loads() {
     .assert_same();
     Diff::new(entry!(0x0091_1f00, low_process::process_sandbox(Ptr, Ptr)))
         .in_world(&MOST, |w| w.process_actor())
+        .ignore_calls(&[NI_POINTER_GET])
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -3006,7 +3337,7 @@ fn the_seeds_reach_every_branch() {
             let at_limit = elapsed == e.mem.f64(BLOCKED_TIME_LIMIT);
             vec![
                 calls(e, 0x0067_4d70) > 0,
-                calls(e, 0x008b_3ab0) > 0,
+                calls(e, 0x009d_d0a0) > 0,
                 at_limit && calls(e, 0x0067_4d70) > 0,
             ]
         },
@@ -3280,9 +3611,9 @@ fn the_seeds_reach_every_branch() {
         &["skipped", "the request built", "with an angle"],
         |e, _| {
             vec![
-                calls(e, 0x0094_df60) > 0 && calls(e, 0x008b_3880) == 0,
-                calls(e, 0x008b_3880) > 0,
-                calls(e, 0x008b_3880) > 0 && {
+                calls(e, 0x0094_df60) > 0 && calls(e, 0x009d_bc90) == 0,
+                calls(e, 0x009d_bc90) > 0,
+                calls(e, 0x009d_bc90) > 0 && {
                     let reference = last_answer(e, 0x009f_3390);
                     let base = e.mem.u32(reference + 0x20);
                     e.mem.u8(base + 4) == 0x30 || base == e.mem.u32(ANGLED_FORM)
@@ -3422,7 +3753,7 @@ fn the_seeds_reach_every_branch() {
                 slot_calls(e, 0x2a8) > 0,
                 slot_calls(e, 0x2a8) > 0 && calls(e, 0x0057_3800) == 0,
                 calls(e, 0x0057_3800) > 0,
-                calls(e, 0x008b_36f0) > 0,
+                calls(e, 0x009d_bb10) > 0,
             ]
         },
     );
@@ -3659,6 +3990,7 @@ fn location_callback_and_object_test() {
         vec![w.process(), w.objects[1], count]
     })
     .local_at(0x0089_1db0, 5, 4)
+    .local_at(0x004c_ffe0, 4, 4)
     .run()
     .assert_same();
 }
@@ -3767,9 +4099,9 @@ fn reaches_5_in(
         let mut e = Engine::new_untyped_for_test();
         REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, seed);
-        REACHING.with(|r| r.set(false));
         w.seed_part_5(&mut e);
         more(&mut w, &mut e);
+        REACHING.with(|r| r.set(false));
         let args = words(&mut w);
         let answer = e.call(addr, &args).eax;
         let mut seen = vec![answer];
@@ -3883,7 +4215,7 @@ fn the_fifth_part_reaches_every_branch() {
             vec![w.process(), w.objects[1], count]
         },
         &["asked", "no target"],
-        |e, _| vec![calls_5(e, 0x0089_1db0) > 0, calls_5(e, 0x0089_1db0) == 0],
+        |e, _| vec![calls_5(e, 0x004c_ffe0) > 0, calls_5(e, 0x004c_ffe0) == 0],
     );
     reaches_5(
         0x0090_d000,
@@ -3943,7 +4275,7 @@ fn the_fifth_part_reaches_every_branch() {
                 calls_5(e, 0x0096_2720) > 0,
                 slot_calls(e, 0x288) > 0,
                 slot_calls(e, 0x24) > 0,
-                calls_5(e, 0x008b_3690) > 0,
+                calls_5(e, 0x009d_ba50) > 0,
             ]
         },
     );
@@ -3953,7 +4285,7 @@ fn the_fifth_part_reaches_every_branch() {
         World::seed_escort_save,
         escort_follow_words,
         &["a follow package"],
-        |e, _| vec![calls_5(e, 0x008b_c790) > 0],
+        |e, _| vec![calls_5(e, 0x0042_2480) > 0],
     );
     reaches_5(
         0x0090_7d90,
@@ -3965,7 +4297,7 @@ fn the_fifth_part_reaches_every_branch() {
                 calls_5(e, 0x0090_5820) > 0,
                 calls(e, 0x007b_3fa0) > 0,
                 calls_5(e, 0x0047_f600) > 0,
-                calls_5(e, 0x0089_1db0) > 0,
+                calls_5(e, 0x004c_ffe0) > 0,
                 [ENTRY_5, ENTRY_5_B]
                     .iter()
                     .any(|&entry| e.mem.u8(entry + 9) == 1),
@@ -3987,7 +4319,7 @@ fn the_fifth_part_reaches_every_branch() {
             vec![
                 slot_calls(e, 0x288) > 0 && slot_calls(e, 0x80c) == 0,
                 calls(e, 0x00ec_43fb) > 0,
-                slot_calls(e, 0x80c) == 0 && calls_5(e, 0x0089_1db0) == 0,
+                slot_calls(e, 0x80c) == 0 && calls_5(e, 0x004c_ffe0) == 0,
                 slot_calls(e, 0x13c) > 0,
                 slot_calls(e, 0x74) > 0 || slot_calls(e, 0x7c8) > 0,
             ]
@@ -4071,7 +4403,7 @@ fn the_fifth_part_reaches_the_exe_bodies() {
             vec![
                 holds(e, seen[1], 0x80c, 0x0090_ac40)
                     && slot_calls(e, 0x80c) == 0
-                    && calls_5(e, 0x0089_1db0) > 0,
+                    && calls_5(e, 0x004c_ffe0) > 0,
             ]
         },
     );
@@ -4135,10 +4467,10 @@ fn the_fifth_part_reaches_the_exe_bodies() {
         escort_follow_words,
         &["slot 0x710's body"],
         |e, _| {
-            let target = last_second_5(e, 0x008b_c790);
+            let target = last_second_5(e, 0x0042_2480);
             let other = e.mem.u32(target + 0x68);
             vec![
-                calls_5(e, 0x008b_c790) > 0
+                calls_5(e, 0x0042_2480) > 0
                     && holds(e, other, 0x710, 0x0091_30f0)
                     && slot_calls(e, 0x710) == 0,
             ]
@@ -4156,8 +4488,8 @@ fn procedure_30_takes_the_target_radius_and_31_the_default() {
             let mut e = Engine::new_untyped_for_test();
             REACHING.with(|r| r.set(true));
             let mut w = World::new(&mut e, seed);
-            REACHING.with(|r| r.set(false));
             w.seed_part_5(&mut e);
+            REACHING.with(|r| r.set(false));
             for kind in 0..6 {
                 let row = LISTS + 0x10 + 0x20 * kind;
                 for index in 0..5 {
@@ -4294,7 +4626,7 @@ fn followers_locations_and_travels() {
 #[test]
 fn escort_activate_acquire_and_missed_packages() {
     Diff::new(entry!(0x0090_9430, low_process::process_escort(Ptr, u32)))
-        .in_world_6(&MOST, process_actor_6)
+        .in_world_6(&ESCORT, process_actor_6)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -4447,10 +4779,10 @@ fn reaches_6_in(
         let mut e = Engine::new_untyped_for_test();
         REACHING.with(|r| r.set(true));
         let mut w = World::new(&mut e, one);
-        REACHING.with(|r| r.set(false));
         w.seed_part_5(&mut e);
         w.seed_part_6(&mut e);
         seed(&mut w, &mut e);
+        REACHING.with(|r| r.set(false));
         let args = words(&mut w);
         let answer = e.call(addr, &args).eax;
         let mut seen = vec![answer];
@@ -4592,7 +4924,7 @@ fn the_sixth_part_reaches_every_branch() {
                 calls_6(e, 0x0089_2e90) > 0,
                 slot_calls(e, 0x3cc) > 0,
                 calls_6(e, 0x006d_6200) > 0,
-                calls_5(e, 0x008b_3690) > 0,
+                calls_5(e, 0x009d_ba50) > 0,
                 slot_calls(e, 0x288) > 0 && slot_calls(e, 0x13c) == 0,
             ]
         },
@@ -4617,7 +4949,7 @@ fn the_sixth_part_reaches_every_branch() {
             let byte_8 = e.mem.u32(ACQUIRE_6 + 0x3c) == 1
                 && answers_true(e, last_first_6(e, 0x0057_3170), 0x100);
             vec![
-                calls(e, 0x008b_36f0) > 0,
+                calls(e, 0x009d_bb10) > 0,
                 activated && seen[3] & 0xff != 0,
                 activated && seen[3] & 0xff == 0,
                 // The slot itself, or the exe's body in it (the actor's slot 0x424).
@@ -4682,7 +5014,7 @@ fn the_sixth_part_reaches_every_branch() {
         ],
         |e, _| {
             vec![
-                calls_6(e, 0x0088_1470) == 0,
+                calls_6(e, 0x0047_f590) == 0,
                 calls_6(e, 0x008a_6a40) > 0,
                 // GetWorldSpace of the reference: only the target placements ask it.
                 calls(e, 0x0057_5d70) > 0 && calls_6(e, 0x0057_5830) > 0,
@@ -4752,7 +5084,7 @@ fn the_sixth_part_reaches_the_exe_bodies() {
         |e, seen| {
             vec![
                 holds(e, seen[1], 0x1c0, 0x008d_8080)
-                    && calls_6(e, 0x0088_1470) > 0
+                    && calls_6(e, 0x0047_f590) > 0
                     && slot_calls(e, 0x1c0) == 0,
             ]
         },

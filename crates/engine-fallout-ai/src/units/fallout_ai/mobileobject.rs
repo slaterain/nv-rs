@@ -484,7 +484,7 @@ pub fn mobile_object_clean_up_other_mobile_objects(
             }
         }
         let dialogue = e.global::<Ptr>(0x011d_ea3c);
-        if !dialogue.is_null() && fn_0092f140(e, dialogue) == this.cast() {
+        if !dialogue.is_null() && e.call(0x0092_f140, &args![dialogue]).u32() == this.addr() {
             e.call(0x0052_4d70, &args![dialogue]);
         }
     }
@@ -2219,7 +2219,7 @@ pub fn mobile_object_load_game_ov2(e: &mut Engine, this: Ptr<MobileObject>, buff
         e.call(0x0086_4980, &args![buffer, byte, 1u32]);
         e.mem.u8(byte.addr()) as i8
     });
-    fn_009319c0(e, this, saved_type as i32);
+    e.call(0x0093_19c0, &args![this, saved_type as i32]);
     e.call(0x0056_23d0, &args![this, buffer]);
     for (offset, count) in [
         (0x84, 1u32),
@@ -2288,7 +2288,7 @@ pub fn fn_00932b70(e: &mut Engine, this: Ptr<MobileObject>, buffer: Ptr) {
         };
         e.set(this, MobileObject::pCurrentProcess, process);
         let desired = mobile_object_get_desired_process_level(e, this);
-        fn_009319c0(e, this, desired);
+        e.call(0x0093_19c0, &args![this, desired]);
     }
     if e.call(0x0043_fcd0, &args![this]).u32() != 0 {
         let process = e.get(this, MobileObject::pCurrentProcess);
@@ -2340,7 +2340,7 @@ pub fn fn_00932d60(e: &mut Engine, this: Ptr<MobileObject>, buffer: Ptr) {
                 typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 1
             };
             if can_demote {
-                let desired = mobile_object_get_desired_process_level(e, this);
+                let desired = e.call(0x0093_34b0, &args![this]).i32();
                 if desired == 2 || desired == 3 {
                     let manager = e.global::<u32>(0x011d_df38);
                     if e.call(0x0042_ce10, &args![manager]).bool() {
@@ -2370,8 +2370,8 @@ pub fn fn_00932d60(e: &mut Engine, this: Ptr<MobileObject>, buffer: Ptr) {
     }
     let manager = e.global::<u32>(0x011d_df38);
     if e.call(0x0042_ce10, &args![manager]).bool() && !e.call(0x0043_7b90, &args![this]).bool() {
-        let desired = mobile_object_get_desired_process_level(e, this);
-        fn_009319c0(e, this, desired);
+        let desired = e.call(0x0093_34b0, &args![this]).i32();
+        e.call(0x0093_19c0, &args![this, desired]);
     }
 }
 
@@ -2384,7 +2384,7 @@ pub fn fn_00932f60(e: &mut Engine, this: Ptr<MobileObject>, buffer: Ptr) {
     if !process.is_null() {
         e.vcall(process.addr(), 0x568, &args![buffer]);
     }
-    mobile_object_set_chase_bip(e, this, 0);
+    e.call(0x0093_1fb0, &args![this, 0u32]);
     e.set(this, MobileObject::cSoundCallBackSet, 0xff);
     e.set(this, MobileObject::bSoundCallBackSuccess, false);
     e.set(this, MobileObject::bSpeakingDone, true);
@@ -2575,8 +2575,8 @@ pub fn mobile_object_set_delete(e: &mut Engine, this: Ptr<MobileObject>, delete:
                 &args![this, 0u32, 0x0118_4920u32, 0x011a_1224u32, 0u32],
             )
             .u32();
-        let flag = actor != 0 || fn_00933480(e, this.cast());
-        mobile_object_clean_up_other_mobile_objects(e, this, flag as u8);
+        let flag = actor != 0 || e.call(0x0093_3480, &args![this]).bool();
+        e.call(0x0092_ed60, &args![this, flag as u32]);
         e.vcall(this.addr(), 0x2fc, &args![]);
     }
 }
@@ -2667,10 +2667,10 @@ pub fn fn_00933790(_e: &mut Engine, _this: Ptr<MobileObject>, _unused_1: u32) ->
 /// Tests whether the controller's current state object reports state two.
 pub fn fn_009337b0(e: &mut Engine, this: Ptr<MobileObject>) -> bool {
     let controller = e.call(0x0093_06d0, &args![this]).ptr::<()>();
-    if controller.is_null() || fn_00933810(e, controller).is_null() {
+    if controller.is_null() || e.call(0x0093_3810, &args![controller]).u32() == 0 {
         return false;
     }
-    let state = fn_00933810(e, controller);
+    let state = e.call(0x0093_3810, &args![controller]).ptr::<()>();
     e.vcall(state.addr(), 0xc, &args![]).u32() == 2
 }
 
@@ -2785,7 +2785,10 @@ pub fn fn_009339a0(
                         e.call(0x00ad_8830, &args![sound_handle, 0u32]);
                     } else {
                         e.with_stack(12, |e, created| {
-                            fn_00933150(e, this, created, sound_id, 0, 0x4000_0102, 1);
+                            e.call(
+                                0x0093_3150,
+                                &args![this, created, sound_id, 0u32, 0x4000_0102u32, 1u32],
+                            );
                             e.call(0x0041_8900, &args![sound_handle, created]);
                             e.call(0x0048_3710, &args![created]);
                         });
@@ -2965,8 +2968,8 @@ pub fn fn_00933d20(e: &mut Engine, this: Ptr<MobileObject>) {
                     e.vcall(actor_process.addr(), 0x2ec, &args![0u32]);
                 }
             }
-            let starter_package = mobile_object_get_current_package(e, starter.cast()).addr();
-            let target_package = mobile_object_get_current_package(e, target.cast()).addr();
+            let starter_package = e.call(0x0093_44a0, &args![starter]).u32();
+            let target_package = e.call(0x0093_44a0, &args![target]).u32();
             let _same_package = starter_package == target_package;
             let starter_process =
                 typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, starter))
@@ -2992,7 +2995,7 @@ pub fn fn_00933d20(e: &mut Engine, this: Ptr<MobileObject>) {
                     }
                 }
             }
-            if !target.is_null() && mobile_object_is_in_dialogue(e, target.cast()) {
+            if !target.is_null() && e.call(0x0093_36c0, &args![target]).bool() {
                 let target_process =
                     typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, target))
                         .into_ret()
@@ -3069,7 +3072,7 @@ pub fn mobile_object_stop_current_dialogue(e: &mut Engine, this: Ptr<MobileObjec
         });
     }
     if valid {
-        let topic = fn_00934430(e, this);
+        let topic = e.call(0x0093_4430, &args![this]).ptr::<u8>();
         let script = e.call(0x0057_bd40, &args![this]).ptr::<u8>();
         e.call(0x0057_ad20, &args![this, 0u32]);
         let extras = e.call(0x005d_43c0, &args![this]).ptr::<u8>();
@@ -3180,7 +3183,7 @@ pub fn fn_009344d0(
                 e.vcall(this.addr(), 0x2d4, &args![first_process_value]);
                 e.vcall(this.addr(), 0x2dc, &args![second_process_value]);
                 e.call(0x0040_6d30, &args![path, 0x200u32, filename]);
-                mobile_object_stop_current_dialogue(e, this);
+                e.call(0x0093_4250, &args![this]);
                 let player = e.global::<u32>(0x011d_ea3c);
                 let is_player = this.addr() == player;
                 let play_directly = is_player || voice_mode != 0;
@@ -3547,7 +3550,7 @@ pub fn fn_00934fd0(
                     .ptr();
             }
         }
-        mobile_object_stop_current_dialogue(e, this);
+        e.call(0x0093_4250, &args![this]);
         let process = e.get(this, MobileObject::pCurrentProcess);
         e.vcall(process.addr(), 0x214, &args![]);
         let player = e.global::<u32>(0x011d_ea3c);
@@ -3668,7 +3671,7 @@ pub fn fn_00935480(e: &mut Engine, this: Ptr<MobileObject>, source: Ptr) -> bool
                 .ptr();
         }
     }
-    mobile_object_stop_current_dialogue(e, this);
+    e.call(0x0093_4250, &args![this]);
     let process = e.get(this, MobileObject::pCurrentProcess);
     e.vcall(process.addr(), 0x214, &args![]);
     let player = e.global::<u32>(0x011d_ea3c);
@@ -3754,7 +3757,7 @@ pub fn fn_00935480(e: &mut Engine, this: Ptr<MobileObject>, source: Ptr) -> bool
             .into_ret()
             .ptr::<u8>();
         e.vcall(target_process.addr(), 0x710, &args![target]);
-        let current_package = mobile_object_get_current_package(e, this);
+        let current_package = e.call(0x0093_44a0, &args![this]).ptr::<u8>();
         e.vcall(target.addr(), 0x2f4, &args![current_package, 0u32, 1u32]);
         let target_process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, target))
             .into_ret()
@@ -3827,7 +3830,11 @@ pub fn fn_00935920(e: &mut Engine, this: Ptr<MobileObject>, value: u32) {
         Ptr::NULL
     } else {
         let fraction = e.global::<f32>(0x011e_0358);
-        fn_00935a10(e, storage.cast(), value, bits, fraction)
+        e.call(
+            0x0093_5a10,
+            &args![storage, value, bits, quiet_f32(fraction)],
+        )
+        .ptr::<()>()
     };
     let reference = if e.call(0x0057_4900, &args![this]).bool() {
         e.call(0x005e_3fa0, &args![this]).ptr::<u8>()
@@ -3959,7 +3966,7 @@ pub fn fn_00935cc0(e: &mut Engine, value: u32) {
     if e.mem.u8(actor.addr() + 0x7d) != 0 {
         e.mem.set_u8(actor.addr() + 0x7c, 1);
     }
-    let package = mobile_object_get_current_package(e, actor);
+    let package = e.call(0x0093_44a0, &args![actor]).ptr::<u8>();
     if !package.is_null() && e.call(0x0041_ca90, &args![package]).u32() == 0x1c {
         let value = if e.mem.u8(actor.addr() + 0x7f) != 0 {
             e.global::<f32>(0x0101_7870)
@@ -3988,7 +3995,7 @@ pub fn fn_00935d90(e: &mut Engine, value: u32, suppress_setting: u8) {
                 let object = e.vcall(reference.addr(), 0x1d0, &args![]).u32();
                 let controller = e.call(0x00a5_c570, &args![object, 0x011f_36acu32]).u32();
                 if controller != 0 {
-                    let current = fn_00935ef0(e);
+                    let current = e.call(0x0093_5ef0, &args![]).u32();
                     let acquired = e.call(0x0047_a520, &args![controller, current]).u32();
                     if acquired != 0 {
                         e.call(0x0049_bf10, &args![0.0f32, controller, acquired]);
@@ -4123,8 +4130,8 @@ fn dialogue_response_text(e: &mut Engine, item: u32) -> u32 {
 // Translation incomplete: 00935f60 - compiler SEH exception cleanup.
 pub fn fn_00935f60(e: &mut Engine, this: Ptr<MobileObject>) {
     let mode = e.get(this, MobileObject::cSoundCallBackSet) as i8;
-    if mode == 0 && !fn_00934430(e, this).is_null() {
-        let topic = fn_00934430(e, this);
+    if mode == 0 && !e.call(0x0093_4430, &args![this]).ptr::<u8>().is_null() {
+        let topic = e.call(0x0093_4430, &args![this]).ptr::<u8>();
         let flags = e.call(0x0057_bd40, &args![this]).u32();
         let current = e.call(0x008d_d860, &args![this]).u32();
         let mut same_response = true;
@@ -4132,7 +4139,7 @@ pub fn fn_00935f60(e: &mut Engine, this: Ptr<MobileObject>) {
             e.with_stack(4, |e, list| {
                 e.call(0x0044_dee0, &args![list]);
                 e.call(0x0061_e760, &args![topic, list]);
-                if current != fn_009369a0(e, list) {
+                if current != e.call(0x0093_69a0, &args![list]).u32() {
                     same_response = false;
                 }
                 e.call(0x0061_f440, &args![list]);
@@ -4164,7 +4171,7 @@ pub fn fn_00935f60(e: &mut Engine, this: Ptr<MobileObject>) {
             e.call(0x0095_3ce0, &args![player]);
         }
     } else if e.get(this, MobileObject::cSoundCallBackSet) as i8 == 1 {
-        let package = mobile_object_get_current_package(e, this);
+        let package = e.call(0x0093_44a0, &args![this]).ptr::<u8>();
         if !package.is_null() && e.call(0x0041_ca90, &args![package]).u32() == 0x1c {
             let target = e.mem.u32(package.addr() + 0x94);
             if target != 0 {
@@ -4243,7 +4250,7 @@ pub fn fn_00935f60(e: &mut Engine, this: Ptr<MobileObject>) {
                 e.vcall(process, 0x24c, &args![0u32]);
             }
         } else {
-            let current_package = mobile_object_get_current_package(e, this);
+            let current_package = e.call(0x0093_44a0, &args![this]).ptr::<u8>();
             let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
             let saved_package = e.vcall(process, 0x22c, &args![]).u32();
             let package = if !current_package.is_null()
@@ -4304,7 +4311,7 @@ pub fn fn_009369a0(e: &mut Engine, list: Ptr) -> u32 {
     if first == 0 {
         0
     } else {
-        fn_009369d0(e, Ptr::new(first))
+        e.call(0x0093_69d0, &args![first]).u32()
     }
 }
 
@@ -4340,7 +4347,7 @@ pub fn mobile_object_say_to_call_back(e: &mut Engine, value: u32, success: u8) {
         e.set(actor, MobileObject::bDoNotRunSayToCallBack, false);
     } else {
         e.call(0x004b_c4a0, &args![actor, 0u32]);
-        fn_00936aa0(e, actor, success);
+        e.call(0x0093_6aa0, &args![actor, success]);
     }
 }
 
@@ -4356,7 +4363,7 @@ pub fn fn_00936ac0(e: &mut Engine, value: u32, success: u8) {
     let actor = e.call(0x0048_39c0, &args![value]).ptr::<MobileObject>();
     if !actor.is_null() && e.vcall(actor.addr(), 0xfc, &args![]).bool() {
         e.call(0x004b_c4a0, &args![actor, 1u32]);
-        fn_00936aa0(e, actor, success);
+        e.call(0x0093_6aa0, &args![actor, success]);
     }
 }
 
@@ -4375,7 +4382,7 @@ pub fn fn_00936b20(e: &mut Engine, this: Ptr<MobileObject>, _unused_1: u32) {
     let object = e.vcall(activator.addr(), 0x1d0, &args![]).u32();
     let controller = e.call(0x00a5_c570, &args![object, 0x011f_36acu32]).u32();
     if controller != 0 {
-        let current = fn_00935ef0(e);
+        let current = e.call(0x0093_5ef0, &args![]).u32();
         let acquired = e.call(0x0047_a520, &args![controller, current]).u32();
         if acquired != 0 {
             let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
@@ -8289,6 +8296,28 @@ mod tests {
         assert_eq!(e.mem.u32(0x3000), 0x1234);
         assert_eq!(e.mem.u32(0x3004), 0xffff_ffff);
         assert_eq!(e.mem.f32(0x3008), 0.75);
+    }
+
+    #[test]
+    fn extra_record_hands_its_constructor_the_fraction_quiet() {
+        let mut e = Engine::new();
+        let this = mapped(&mut e);
+        e.map(0x3000, 0x1000);
+        e.map(0x011a_3000, 0x1000);
+        e.map(0x011e_0000, 0x1000);
+        e.mem.set_u32(0x011e_0358, 0x7f80_0001);
+        stub(&mut e, 0x0040_1000, 0x3000);
+        e.register_double(0x0093_5a10, |e, args| {
+            e.mem.set_u32(0x3100, args[3]);
+            args[0].into_ret()
+        });
+        stub(&mut e, 0x0057_4900, 0);
+        stub(&mut e, 0x005d_43c0, 0x4000);
+        stub(&mut e, 0x0042_ef20, 0);
+        virtual_slot(&mut e, this.addr(), 0x5000, 0x48, 0x7000);
+        stub(&mut e, 0x7000, 0);
+        fn_00935920(&mut e, this, 0x1234);
+        assert_eq!(e.mem.u32(0x3100), 0x7fc0_0001);
     }
 
     #[test]

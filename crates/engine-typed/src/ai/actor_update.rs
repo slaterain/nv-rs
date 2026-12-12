@@ -15,7 +15,7 @@
 //!   sound.
 //! - `HighProcess::RandomlyPlaySpecialIdles` (`008dafd0`) with `Actor::IsEating` (`008a7870`), and
 //!   `HighProcess::CheckforNewPackage` (`008da670`) with `MiddleHighProcess::ClearShootingAction`
-//!   (`0092bf20`); `Actor::GetPackageSetAsPcurrent` (`00881510`) stays a call by address.
+//!   (`0092bf20`).
 //! - `Actor::CanUseIdle` (`008b2010`) with the form array's getter (`004d6170`), `Actor::IsAtPoint`
 //!   (`008b2f90`) with `Actor::GetHeight` (`008853a0`) and the process's cached height, and
 //!   `HighProcess::RemoveDetectionActor` (`008f66e0`); the list's removal by value (`00905330`)
@@ -39,7 +39,10 @@
 //! a moved float is loaded as `FLD` loads it (a signalling NaN quieted) and compared as the exe's
 //! `FCOMP` and flag tests compare it.
 
-use super::{actor_frame, mobile_object, movement, FAMILY};
+use super::{
+    actor_core_packages, actor_frame, actor_magic, actor_p2_sight, actor_p3, actor_p6b,
+    actor_pathing, mobile_object, movement, FAMILY,
+};
 use crate::magic::{self, magic_target};
 use crate::process;
 use crate::{
@@ -284,7 +287,11 @@ pub fn process_byte_3d8(e: &mut Engine, this: Ptr) -> u8 {
 /// actor's look-at target cleared (`008b3d30`), the process's slot 0x434 with 0 and its byte +0xe1
 /// cleared.
 pub fn clear_shooting_action(e: &mut Engine, this: Ptr, actor: u32) {
-    e.call(0x008b_3d30, &args![actor]);
+    typed_call!(
+        FAMILY,
+        0x008b_3d30,
+        actor_pathing::clear_look_at_target(e, Ptr::new(actor))
+    );
     e.vcall(this.addr(), 0x434, &args![0u32]);
     e.mem.set_u8(this.addr().wrapping_add(0xe1), 0);
 }
@@ -805,7 +812,11 @@ pub fn check_for_new_package(e: &mut Engine, this: Ptr, actor: Ptr, force: u8) -
         ai_queries::queries::current_package(e, a)
     );
     let hour = x87_store32(e.call(CALENDAR_HOUR, &args![CALENDAR]).f64());
-    let current = e.call(0x0088_1510, &args![a]).u32();
+    let current = typed_call!(
+        FAMILY,
+        0x0088_1510,
+        actor_core_packages::package_set_as_current(e, Ptr::new(a))
+    );
     if current != 0
         && typed_call!(
             forms::FAMILY,
@@ -869,7 +880,12 @@ fn group_skips_caster(offset: u32) -> bool {
 /// `Actor::RestoreActorValue` (`0088b740`, `thiscall(actor, value, amount)`): the amount pushed as
 /// `FLD`/`FSTP` push it.
 fn restore_actor_value(e: &mut Engine, actor: u32, value: u32, amount: u32) {
-    e.call(0x0088_b740, &args![actor, value, pushed(amount)]);
+    let amount = f32::from_bits(pushed(amount));
+    typed_call!(
+        FAMILY,
+        0x0088_b740,
+        actor_p2_sight::restore_actor_value(e, Ptr::new(actor), value, amount)
+    );
 }
 
 /// The entry point handler (`005e58f0`, `cdecl`).
@@ -884,7 +900,11 @@ pub fn restore_health(e: &mut Engine, this: Ptr, amount: f32) {
     let actor = this.addr();
     let amount = amount.to_bits();
     let flag = e.call(0x0057_9670, &args![actor]).u8();
-    let base = e.call(0x008b_e6d0, &args![actor]).f64();
+    let base = f64::from(typed_call!(
+        FAMILY,
+        0x008b_e6d0,
+        actor_p6b::healing_rate(e, Ptr::new(actor))
+    ));
     let rate = e
         .call(0x0064_8b00, &args![x87_store32(base), u32::from(flag)])
         .f64();
@@ -910,7 +930,11 @@ pub fn restore_health(e: &mut Engine, this: Ptr, amount: f32) {
 /// too.
 pub fn restore_fatigue(e: &mut Engine, this: Ptr, amount: f32) {
     let actor = this.addr();
-    let endurance = e.call(0x008b_e7a0, &args![actor]).f64();
+    let endurance = f64::from(typed_call!(
+        FAMILY,
+        0x008b_e7a0,
+        actor_p6b::endurance(e, Ptr::new(actor))
+    ));
     let rate = e.call(0x0064_8050, &args![x87_store32(endurance)]).f64();
     let restored = x87_store32(x87_mul(rate, x87_m32(amount.to_bits())));
     let fatigue = x87_store32(typed_call!(FAMILY, 0x0089_3500, fatigue(e, this)));
@@ -1036,7 +1060,11 @@ pub fn update_magic(e: &mut Engine, this: Ptr, use_game_time: bool, use_fixed_st
             }
         }
         if typed_call!(FAMILY, 0x008c_4560, process_byte_3d8(e, this)) != 0 {
-            e.call(0x008c_3790, &args![actor]);
+            typed_call!(
+                FAMILY,
+                0x008c_3790,
+                actor_magic::caster_step(e, Ptr::new(actor))
+            );
         }
         if e.mem.u32(actor.wrapping_add(0x8c)) != 0 {
             e.call(0x0081_8b10, &args![caster, step]);
@@ -1163,7 +1191,11 @@ fn timed_update_body(e: &mut Engine, frame: u32, this: Ptr, time: f32) {
         game_update::FAMILY,
         0x0049_38e0,
         game_update::readers::is_moving(e, actor)
-    ) || e.call(0x008a_3b30, &args![actor]).u8() != 0;
+    ) || typed_call!(
+        FAMILY,
+        0x008a_3b30,
+        actor_p3::fn_008a3b30(e, Ptr::new(actor))
+    ) != 0;
     let play = moving && e.vcall(actor, 0x22c, &args![0u32]).u8() == 0;
     let handle = frame.wrapping_add(0x54);
     let sound_data = frame.wrapping_add(0x30);

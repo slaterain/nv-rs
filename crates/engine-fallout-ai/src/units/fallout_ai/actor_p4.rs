@@ -190,7 +190,8 @@ fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
 /// search radius (twice), two results of the actor's virtual method `+0x1f4`
 /// and a callback that is given the actor.
 fn enum_references_around(e: &mut Engine, this: Ptr<Actor>, callback: u32) {
-    let radius: f32 = e.global(SEARCH_RADIUS);
+    // Pushed through `FLD`/`FSTP` (a signalling NaN quieted).
+    let radius = x87_quiet(e.global::<f32>(SEARCH_RADIUS));
     let handler: u32 = e.global(DATA_HANDLER);
     let first = e.vcall(this.addr(), 0x1f4, &args![]).u32();
     let second = e.vcall(this.addr(), 0x1f4, &args![]).u32();
@@ -203,16 +204,16 @@ fn enum_references_around(e: &mut Engine, this: Ptr<Actor>, callback: u32) {
 
 // Translated from 008a50d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Stores a `float` in word 3 of `this` (`00560d30` is the address of word
-/// `n` of the object).
+/// `n` of the object), through `FLD`/`FSTP` (a signalling NaN quieted).
 pub fn fn_008a50d0(e: &mut Engine, this: Ptr, value: f32) {
     let word: Ptr = e.call(0x0056_0d30, &args![this, 3u32]).ptr();
-    e.mem.set_f32(word.addr(), value);
+    e.mem.set_f32(word.addr(), x87_quiet(value));
 }
 
 // Translated from 008a50f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Forwards to `008a5110`.
 pub fn fn_008a50f0(e: &mut Engine, this: Ptr, source: Ptr) {
-    fn_008a5110(e, this, source)
+    e.call(0x008a_5110, &args![this, source]);
 }
 
 // Translated from 008a5110 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -489,7 +490,7 @@ pub fn fn_008a5580(e: &mut Engine, this: Ptr<Actor>, delta: f32, speaker: Ptr, n
             e.call(SOUND_HANDLE_DESTRUCT, &args![queued]);
         }
         let flag = e.call(0x0054_3c30, &args![speaker]).u8();
-        fn_008a5cf0(e, this, flag);
+        e.call(0x008a_5cf0, &args![this, flag]);
         if speaking && e.get(this, Actor::bSoundFileDone) != 0 {
             let player: u32 = e.global(PLAYER_CHARACTER);
             let worldspace = e.call(0x0044_1110, &args![speaker]).u32();
@@ -522,7 +523,7 @@ pub fn fn_008a5580(e: &mut Engine, this: Ptr<Actor>, delta: f32, speaker: Ptr, n
             }
             e.set(this, Actor::bVoiceFileDone, 0);
             let proc = acquire_object(e, this);
-            e.vcall(proc.addr(), 0x318, &args![length]);
+            e.vcall(proc.addr(), 0x318, &args![x87_quiet(length)]);
         }
         e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
     }
@@ -546,14 +547,18 @@ pub fn fn_008a5580(e: &mut Engine, this: Ptr<Actor>, delta: f32, speaker: Ptr, n
             e.call(0x0043_9ef0, &args![player_position, offset, own_position]);
             let direction = e.call(0x004b_13c0, &args![offset]).f32();
             let rotation = e.call(0x0043_0830, &args![this]).u32();
-            let angle = (direction as f64 - e.mem.f32(rotation + 8) as f64) as f32;
+            // `FSUB` at the thread's precision, stored as a float.
+            let angle = x87_store32(x87_sub(
+                x87_load32(direction.to_bits()),
+                x87_m32(e.mem.u32(rotation + 8)),
+            ));
             // The wrapped angle is kept in the last word of the scratch block.
             let wrapped = scratch + 0x3c;
-            e.mem.set_f32(wrapped, angle);
-            let low: f32 = e.global(MINUS_PI);
-            let high: f32 = e.global(PI);
+            e.mem.set_u32(wrapped, angle);
+            let low = x87_quiet(e.global::<f32>(MINUS_PI));
+            let high = x87_quiet(e.global::<f32>(PI));
             e.call(0x004e_44f0, &args![wrapped, low, high]);
-            let wrapped_angle = e.mem.f32(wrapped);
+            let wrapped_angle = x87_quiet(e.mem.f32(wrapped));
             let size = e.call(0x0040_8840, &args![wrapped_angle]).f64();
             let one_degree: f64 = e.global(ONE_DEGREE);
             if size > one_degree {
@@ -565,7 +570,7 @@ pub fn fn_008a5580(e: &mut Engine, this: Ptr<Actor>, delta: f32, speaker: Ptr, n
             }
         }
         e.call(0x009c_9900, &args![mover, 1u32]);
-        e.vcall(this.addr(), 0x348, &args![delta, 0u32]);
+        e.vcall(this.addr(), 0x348, &args![x87_quiet(delta), 0u32]);
         e.call(0x009c_9900, &args![mover, 0u32]);
     }
 
@@ -660,7 +665,7 @@ pub fn fn_008a5d10(e: &mut Engine, this: Ptr<Actor>, delta: f32) {
             e.call(0x00c5_2960, &args![bone, 0u32]);
         }
     }
-    e.vcall(this.addr(), 0x268, &args![delta]);
+    e.vcall(this.addr(), 0x268, &args![x87_quiet(delta)]);
     e.vcall(this.addr(), 0x350, &args![]);
     if !e.get(this, Actor::pRagdollController).is_null() {
         e.call(0x0088_8970, &args![this, 0u32]);
@@ -668,7 +673,7 @@ pub fn fn_008a5d10(e: &mut Engine, this: Ptr<Actor>, delta: f32) {
     if animation != 0 {
         e.call(0x0049_3930, &args![animation]);
     }
-    e.vcall(this.addr(), 0x2f8, &args![delta]);
+    e.vcall(this.addr(), 0x2f8, &args![x87_quiet(delta)]);
     let cell = e.call(GET_PARENT_CELL, &args![this]).u32();
     if cell != 0 {
         e.call(0x0054_baf0, &args![cell]);
@@ -713,7 +718,7 @@ pub fn actor_set_havok_weapon(e: &mut Engine, this: Ptr<Actor>) -> u32 {
     } else {
         1
     };
-    actor_set_havok_weapon_ov2(e, this, flag)
+    e.call(0x008a_5f20, &args![this, flag]).u32()
 }
 
 // Translated from 008a5f20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -827,7 +832,7 @@ pub fn fn_008a6210(e: &mut Engine, this: Ptr<Actor>) -> bool {
     let table_index = e.call(0x0096_11e0, &args![package]).u32();
     let proc = acquire_object(e, this);
     let key = e.vcall(proc.addr(), 0x280, &args![]).u32();
-    if fn_008a6290(e, Ptr::new(package)) {
+    if e.call(0x008a_6290, &args![package]).bool() {
         return true;
     }
     let table = e.mem.u32(PACKAGE_TYPE_TABLE + table_index.wrapping_mul(4));
@@ -932,7 +937,7 @@ pub fn actor_move(e: &mut Engine, this: Ptr<Actor>, delta: f32, arg_b: u32, flag
         e.call(SOUND_HANDLE_ASSIGN, &args![sound, found]);
         e.call(SOUND_HANDLE_DESTRUCT, &args![named]);
         e.call(0x00ad_8830, &args![sound, 0u32]);
-        fn_008a6630(e, moved);
+        e.call(0x008a_6630, &args![moved]);
         let limb_damage =
             // `FMUL dword` (`008a6576`).
             x87_mul(
@@ -1009,16 +1014,16 @@ pub fn actor_is_fleeing(e: &mut Engine, this: Ptr<Actor>, skip_checks: u8) -> bo
 /// stops: its virtual method `+0x434` when `00493bb0` holds, else
 /// `Actor::EndInterruptPackage(0)`.
 pub fn actor_remove_flee_target(e: &mut Engine, this: Ptr<Actor>, target: u32) {
-    let mut flee = Ptr::NULL;
+    let mut flee: Ptr = Ptr::NULL;
     let package = e.call(GET_CURRENT_PACKAGE, &args![this]).u32();
     if package != 0 && e.call(FORM_TYPE, &args![package]).i32() == 0x16 {
         flee = e.call(GET_CURRENT_PACKAGE, &args![this]).ptr();
     }
-    if flee.is_null() || fn_008a67d0(e, flee) {
+    if flee.is_null() || e.call(0x008a_67d0, &args![flee]).bool() {
         return;
     }
     e.call(0x009f_1350, &args![flee, target]);
-    if !fn_008a67d0(e, flee) {
+    if !e.call(0x008a_67d0, &args![flee]).bool() {
         return;
     }
     if e.call(IS_ALIVE_BODY, &args![this]).bool() {
@@ -1077,7 +1082,7 @@ pub fn fn_008a6840(e: &mut Engine, this: Ptr<Actor>, drawn: u8) {
     if proc.is_null() {
         return;
     }
-    let current = fn_008a6970(e, this);
+    let current = e.call(0x008a_6970, &args![this]).u8();
     if drawn == current {
         return;
     }
@@ -1143,14 +1148,15 @@ pub fn actor_is_continuing_package_for_pc(e: &mut Engine, this: Ptr<Actor>) -> u
 }
 
 // Translated from 008a6a00 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Turns the actor to `heading` (`MobileObject::SetHeading`) when `004f8960`
-/// of the actor is 0 or 4.
+/// Turns the actor to `heading` (`MobileObject::SetHeading`, the heading
+/// pushed through `FLD`/`FSTP`: a signalling NaN quieted) when `004f8960` of
+/// the actor is 0 or 4.
 pub fn fn_008a6a00(e: &mut Engine, this: Ptr<Actor>, heading: f32) {
     if e.call(0x004f_8960, &args![this]).u32() != 0 && e.call(0x004f_8960, &args![this]).u32() != 4
     {
         return;
     }
-    e.call(0x0093_1b60, &args![this, heading]);
+    e.call(0x0093_1b60, &args![this, x87_quiet(heading)]);
 }
 
 // Translated from 008a6a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1162,6 +1168,8 @@ pub fn fn_008a6a00(e: &mut Engine, this: Ptr<Actor>, heading: f32) {
 /// actor, 0, `-1.0` and 0) and, when that succeeds and the process method
 /// `+0x1bc` is false, searches again (`0090d480` when `00670f40` holds, and
 /// the process method `+0x1c0` with 1; else `0090d570` when `00670f60`).
+/// The search radius and the `-1.0` are pushed through `FLD`/`FSTP` (a
+/// signalling NaN quieted).
 pub fn actor_unlock_lock_doors_procedure(e: &mut Engine, this: Ptr<Actor>) {
     if process(e, this).is_null() || e.vcall(this.addr(), 0x22c, &args![0u32]).u8() != 0 {
         return;
@@ -1183,7 +1191,7 @@ pub fn actor_unlock_lock_doors_procedure(e: &mut Engine, this: Ptr<Actor>) {
     } else if e.call(0x0067_0ed0, &args![package]).bool() {
         enum_references_around(e, this, PACKAGE_CALLBACK_A);
     }
-    let minus_one: f32 = e.global(MINUS_ONE);
+    let minus_one = x87_quiet(e.global::<f32>(MINUS_ONE));
     let accepted = e
         .vcall(package, 0x13c, &args![this, 0u32, minus_one, 0u32])
         .bool();
@@ -1343,7 +1351,7 @@ pub fn actor_evaluate_package(e: &mut Engine, this: Ptr<Actor>, now: u8, reset_a
                 e.call(0x0093_1fb0, &args![this, 0u32]);
                 let proc = process(e, this);
                 e.vcall(proc.addr(), 0x4c0, &args![this, 0u32, 0u32, 0x7fu32]);
-                actor_set_anim_action(e, this, -1, 0);
+                e.call(0x008a_73e0, &args![this, -1i32, 0u32]);
                 let animation = e.call(GET_ANIMATION, &args![this]).u32();
                 if animation != 0 {
                     e.call(0x0049_6080, &args![animation, 0x14u32, 0.0f32]);
@@ -1742,7 +1750,7 @@ pub fn fn_008a7a90(e: &mut Engine, this: Ptr<Actor>) {
         restart_base_group(e, this, anim);
     }
     if cleared_current {
-        actor_set_anim_action(e, this, -1, 0);
+        e.call(0x008a_73e0, &args![this, -1i32, 0u32]);
     }
     let player = e.global::<u32>(PLAYER_CHARACTER);
     if this.addr() == player {
@@ -1803,19 +1811,26 @@ pub fn actor_trigger_pain(e: &mut Engine, this: Ptr<Actor>, start_dialogue: u8, 
     }
     let timer_owner = acquire_object(e, this);
     let field = e.mem.f32(this.addr() + 0x114);
-    let timer = fn_008a7f60(e, timer_owner);
+    let timer = e.call(0x008a_7f60, &args![timer_owner]).f32();
     let mut proceed = !(field < timer);
     if !proceed {
-        let timer = fn_008a7f60(e, timer_owner);
+        let timer = e.call(0x008a_7f60, &args![timer_owner]).f64();
         let delay = setting_float(e, SETTING_PAIN_DELAY);
-        proceed = !(f64::from(field) > f64::from(timer) - f64::from(delay));
+        // `FSUBR` at the thread's precision.
+        let limit = x87_sub(timer, x87_load32(delay.to_bits()));
+        proceed = !(x87_load32(field.to_bits()) > limit);
     }
     if !proceed {
         return;
     }
     let delay = setting_float(e, SETTING_PAIN_DELAY);
-    let next = (f64::from(field) + f64::from(delay)) as f32;
-    fn_008a7f40(e, timer_owner, next);
+    // `FADD` at the thread's precision, stored as a float and pushed (`FLD`/`FSTP`).
+    let next = x87_store32(x87_add(
+        x87_load32(field.to_bits()),
+        x87_m32(delay.to_bits()),
+    ));
+    let next = f32::from_bits(x87_quiet_bits(next));
+    e.call(0x008a_7f40, &args![timer_owner, next]);
     if this.addr() == e.global::<u32>(PLAYER_CHARACTER) {
         if show_effect != 0
             && typed_call!(
@@ -1824,7 +1839,7 @@ pub fn actor_trigger_pain(e: &mut Engine, this: Ptr<Actor>, start_dialogue: u8, 
                 leaf::word_at_8(e, 0x011f_2250u32)
             ) == 0
         {
-            let strength = setting_float(e, 0x011c_f834);
+            let strength = x87_quiet(setting_float(e, 0x011c_f834));
             let modifier = e.call(0x005d_2860, &args![]).u32();
             e.call(0x0052_99a0, &args![modifier, strength, 0u32]);
         }
@@ -1833,9 +1848,14 @@ pub fn actor_trigger_pain(e: &mut Engine, this: Ptr<Actor>, start_dialogue: u8, 
             let controls = e.call(0x0087_7720, &args![devices]).u32();
             let scale = setting_float(e, 0x011d_0508);
             let one_scale: f64 = e.global(0x0101_7b70);
-            let duration = e.call(FTOL, &args![f64::from(scale) * one_scale]).i32();
-            let high = setting_float(e, 0x011d_0f48);
-            let low = setting_float(e, 0x011d_0f48);
+            let duration = e
+                .call(
+                    FTOL,
+                    &args![x87_mul(x87_load32(scale.to_bits()), one_scale)],
+                )
+                .i32();
+            let high = x87_quiet(setting_float(e, 0x011d_0f48));
+            let low = x87_quiet(setting_float(e, 0x011d_0f48));
             e.call(
                 0x00a2_55b0,
                 &args![controls, low, high, duration, 0u32, 0u32, 0u32, 0u32],
@@ -2072,7 +2092,7 @@ pub fn fn_008a8420(e: &mut Engine, this: Ptr<Actor>, weapon: u32, mode: i32, fla
                     &args![act, group as u32, 1u32, u32::MAX, u32::MAX],
                 );
                 let slot = e.call(ANIMATION_SLOT_VALUE, &args![act, 4u32]).u32();
-                actor_set_anim_action(e, this, 9, slot);
+                e.call(0x008a_73e0, &args![this, 9i32, slot]);
             }
         }
     }
@@ -2087,7 +2107,7 @@ pub fn fn_008a8420(e: &mut Engine, this: Ptr<Actor>, weapon: u32, mode: i32, fla
         // weapon events for the call made here (its hook reads the return address `0x8A86B5`),
         // so the call is marked (a guard). While the hook has no user: one load.
         let mark = e.mark_caller(engine_core::extend::Hook::RemoveAmmo, 0x008a_86b0);
-        let should = actor_should_use_ammo(e, this, weapon);
+        let should = e.call(0x008a_8dd0, &args![this, weapon]).bool();
         drop(mark);
         let uses_ammo = should || e.call(0x004c_0bf0, &args![weapon]).bool();
         let mut take_rounds = !uses_ammo;
@@ -2122,9 +2142,9 @@ pub fn fn_008a8420(e: &mut Engine, this: Ptr<Actor>, weapon: u32, mode: i32, fla
                         &args![act, group as u32, 1u32, u32::MAX, u32::MAX],
                     );
                     let slot = e.call(ANIMATION_SLOT_VALUE, &args![act, 4u32]).u32();
-                    actor_set_anim_action(e, this, 9, slot);
+                    e.call(0x008a_73e0, &args![this, 9i32, slot]);
                 } else {
-                    fn_008a8820(e, Ptr::new(act), group);
+                    e.call(0x008a_8820, &args![act, group]);
                 }
             }
         }
@@ -2225,7 +2245,7 @@ pub fn actor_should_use_ammo(e: &mut Engine, this: Ptr<Actor>, weapon: u32) -> b
         return true;
     }
     if weapon != 0 {
-        if fn_008a8e30(e, Ptr::new(weapon)) {
+        if e.call(0x008a_8e30, &args![weapon]).bool() {
             return true;
         }
         if !e.call(0x0047_bcf0, &args![weapon]).bool() {
@@ -3079,8 +3099,9 @@ pub fn fn_008aa4c0(e: &mut Engine, this: Ptr<Actor>, flags: u32, arg: u32) {
             let world = e.call(0x0057_5d70, &args![this]).u32();
             if world != 0 {
                 let position = e.vcall(this.addr(), 0x1f4, &args![]).u32();
-                let x = e.mem.f32(position);
-                let y = e.mem.f32(position + 4);
+                // Each pushed through `FLD`/`FSTP` (a signalling NaN quieted).
+                let x = x87_quiet(e.mem.f32(position));
+                let y = x87_quiet(e.mem.f32(position + 4));
                 let cell_x = e.call(0x0040_6d90, &args![x]).i32() >> 12;
                 let cell_y = e.call(0x0040_6d90, &args![y]).i32() >> 12;
                 let handler: u32 = e.global(DATA_HANDLER);
@@ -3600,7 +3621,7 @@ pub fn fn_008abc40(e: &mut Engine, this: Ptr<Actor>, buffer: u32) {
     e.vcall(mover, 0x30, &args![buffer]);
     if e.mem.u8(this.addr() + 0x18d) != 0 {
         let player = e.global::<u32>(PLAYER_CHARACTER);
-        fn_008abfa0(e, Ptr::new(player), this.addr());
+        e.call(0x008a_bfa0, &args![player, this]);
     }
     if e.call(0x0042_ce90, &args![buffer]).bool()
         && !buffer_flag_a(e, buffer, 0x800_0020)
@@ -3932,7 +3953,7 @@ pub fn fn_008a89a0(e: &mut Engine, this: Ptr<Actor>, amount: u32) -> u32 {
     left = left.wrapping_sub(used);
     let change = process_vcall(e, this, 0x14c, &[]).u32();
     e.call(0x006e_cd40, &args![change, left]);
-    if actor_should_use_ammo(e, this, weapon) {
+    if e.call(0x008a_8dd0, &args![this, weapon]).bool() {
         let change = process_vcall(e, this, 0x14c, &[]).u32();
         let form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, change));
         e.vcall(
@@ -3952,9 +3973,10 @@ pub fn fn_008a89a0(e: &mut Engine, this: Ptr<Actor>, amount: u32) -> u32 {
             let modifier = e.call(ITEM_CHANGE_HAS_MOD, &args![held, 6u32]).u8();
             let held = process_vcall(e, this, 0x148, &[]).u32();
             let form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, held));
-            let rate = e.call(0x0070_9430, &args![form, modifier as u32]).f32();
+            // `FCOMP` of the `ST0` answered, not rounded to a float.
+            let rate = e.call(0x0070_9430, &args![form, modifier as u32]).f64();
             let zero: f64 = e.global(ZERO_DOUBLE);
-            if f64::from(rate) <= zero {
+            if rate <= zero {
                 let held = process_vcall(e, this, 0x148, &[]).u32();
                 let second_modifier = e.call(ITEM_CHANGE_HAS_MOD, &args![held, 2u32]).u8();
                 let drawn = e.call(0x008a_16d0, &args![this]).u8();
@@ -3993,7 +4015,7 @@ pub fn fn_008a89a0(e: &mut Engine, this: Ptr<Actor>, amount: u32) -> u32 {
                     e.call(0x004a_b5b0, &args![biped]);
                 }
                 process_vcall(e, this, 0x160, &args![0u32, 0u32, 0u32]);
-                fn_008a6840(e, this, 0);
+                e.call(0x008a_6840, &args![this, 0u8]);
             }
         }
     }
@@ -4041,7 +4063,7 @@ pub fn fn_008ac810(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 pub fn fn_008ac850(e: &mut Engine, this: Ptr<Actor>, value: u32) {
     let object = e.vcall(this.addr(), 0x428, &args![]).u32();
     if object != 0 {
-        fn_008ac890(e, Ptr::new(object), value);
+        e.call(0x008a_c890, &args![object, value]);
     }
 }
 
@@ -4057,38 +4079,45 @@ pub fn fn_008ac890(e: &mut Engine, this: Ptr, value: u32) {
 /// (virtual `+0x390` is zero) it is `0.75` of the difference of the `z`
 /// of the points returned by virtual methods `+0x1dc` and `+0x1d8`;
 /// otherwise the player's `0070c3b0` times the actor's scale (`00567400`).
-/// The result is also stored in the actor's process (`008ac990`) when the
-/// process passes `00884920`.
+/// Each step is the x87 one at the thread's precision (`FSUB`, `FMUL`),
+/// stored as a float. The result is also stored in the actor's process
+/// (`008ac990`) when the process passes `00884920`; it is pushed and
+/// returned through `FLD` (a signalling NaN quieted).
 pub fn fn_008ac8b0(e: &mut Engine, this: Ptr) -> f32 {
     let actor = this.addr() - 0xa8;
-    let value: f32 = if e.vcall(actor, 0x390, &args![]).u32() == 0 {
-        let (upper, lower) = e.with_stack(0x20, |e, buffer| {
+    let value = if e.vcall(actor, 0x390, &args![]).u32() == 0 {
+        let difference = e.with_stack(0x20, |e, buffer| {
             let upper = e.vcall(actor, 0x1dc, &args![buffer.addr()]).u32();
             let lower = e.vcall(actor, 0x1d8, &args![buffer.addr() + 0x10]).u32();
-            (e.mem.f32(upper + 8), e.mem.f32(lower + 8))
+            x87_sub(
+                x87_load32(e.mem.u32(upper + 8)),
+                x87_m32(e.mem.u32(lower + 8)),
+            )
         });
         let factor: f64 = e.global(HEIGHT_FACTOR);
-        ((f64::from(upper) - f64::from(lower)) * factor) as f32
+        x87_store32(x87_mul(difference, factor))
     } else {
         let player = e.global::<u32>(PLAYER_CHARACTER);
         let player_value = e.call(0x0070_c3b0, &args![player]).f64();
         let scale = e.call(0x0056_7400, &args![actor]).f64();
-        (scale * player_value) as f32
+        x87_store32(x87_mul(scale, player_value))
     };
+    let value = f32::from_bits(x87_quiet_bits(value));
     let process = e.mem.u32(actor + 0x68);
     if process != 0 && e.call(0x0088_4920, &args![process]).bool() {
-        fn_008ac990(e, Ptr::new(process), value);
+        e.call(0x008a_c990, &args![process, value]);
     }
     value
 }
 
 // Translated from 008ac990 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Stores `value` in the float at `+0x2c` of the object at `this + 0x2c` and
-/// marks it changed (`008848c0` with `0x200`), when that object exists.
+/// Stores `value` in the float at `+0x2c` of the object at `this + 0x2c`
+/// (`FLD`/`FSTP`: a signalling NaN quieted) and marks it changed (`008848c0`
+/// with `0x200`), when that object exists.
 pub fn fn_008ac990(e: &mut Engine, this: Ptr, value: f32) {
     let object = e.mem.u32(this.addr() + 0x2c);
     if object != 0 {
-        e.mem.set_f32(object + 0x2c, value);
+        e.mem.set_f32(object + 0x2c, x87_quiet(value));
         e.call(0x0088_48c0, &args![object, 0x200u32]);
     }
 }
@@ -4160,18 +4189,19 @@ pub fn fn_008ac9d0(e: &mut Engine, this: Ptr) -> f32 {
         .f32();
     let process = e.mem.u32(actor + 0x68);
     if process != 0 && e.call(0x0088_4920, &args![process]).bool() {
-        fn_008acb70(e, Ptr::new(process), value);
+        e.call(0x008a_cb70, &args![process, value]);
     }
     value
 }
 
 // Translated from 008acb70 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Stores `value` in the float at `+0x10` of the object at `this + 0x2c` and
-/// marks it changed (`008848c0` with `8`), when that object exists.
+/// Stores `value` in the float at `+0x10` of the object at `this + 0x2c`
+/// (`FLD`/`FSTP`: a signalling NaN quieted) and marks it changed (`008848c0`
+/// with `8`), when that object exists.
 pub fn fn_008acb70(e: &mut Engine, this: Ptr, value: f32) {
     let object = e.mem.u32(this.addr() + 0x2c);
     if object != 0 {
-        e.mem.set_f32(object + 0x10, value);
+        e.mem.set_f32(object + 0x10, x87_quiet(value));
         e.call(0x0088_48c0, &args![object, 8u32]);
     }
 }
@@ -4190,21 +4220,34 @@ pub fn fn_008acba0(e: &mut Engine, this: Ptr<Actor>) {
 /// `Actor::CalculateCombatStrength` (Xbox PDB): `damage` (the actor's
 /// `Actor::GetWeaponDamagePerSecond`, `008be600`, when it is negative) times
 /// the actor value `0x10` (through the vtable at `this + 0xa4`, slot `+8`)
-/// divided by `1 - pow(virtual(+0x440) / 30, 0.99)`; `0040ebd0` is that
-/// power function.
+/// divided by `1 - min(virtual(+0x440) / 30, 0.99)`; `0040ebd0` is that
+/// minimum. Each step is the x87 one at the thread's precision (`FDIV`,
+/// `FSUBR`, `FDIVR`, `FMUL`), stored as a float; the floats go through `FLD`
+/// (a signalling NaN quieted).
 pub fn actor_calculate_combat_strength(e: &mut Engine, this: Ptr<Actor>, damage: f32) -> f32 {
-    let mut damage = damage;
+    let mut damage = damage.to_bits();
     let zero: f64 = e.global(ZERO_DOUBLE);
-    if f64::from(damage) < zero {
-        damage = e.call(0x008b_e600, &args![this]).f32();
+    if x87_load32(damage) < zero {
+        damage = x87_store32(e.call(0x008b_e600, &args![this]).f64());
     }
-    let value = e.vcall(this.addr() + 0xa4, 8, &args![0x10u32]).i32() as f32;
+    let value = x87_store32(f64::from(
+        e.vcall(this.addr() + 0xa4, 8, &args![0x10u32]).i32(),
+    ));
     let thirty: f64 = e.global(THIRTY);
-    let ratio = (e.vcall(this.addr(), 0x440, &args![]).f64() / thirty) as f32;
-    let exponent: f32 = e.global(COMBAT_STRENGTH_EXPONENT);
-    let power = e.call(0x0040_ebd0, &args![ratio, exponent]).f32();
-    let factor = (f64::from(value) / (1.0 - f64::from(power))) as f32;
-    (f64::from(damage) * f64::from(factor)) as f32
+    let ratio = x87_store32(x87_div(e.vcall(this.addr(), 0x440, &args![]).f64(), thirty));
+    let exponent = x87_quiet(e.global::<f32>(COMBAT_STRENGTH_EXPONENT));
+    let smaller = x87_store32(
+        e.call(
+            0x0040_ebd0,
+            &args![x87_quiet(f32::from_bits(ratio)), exponent],
+        )
+        .f64(),
+    );
+    let factor = x87_store32(x87_div(x87_m32(value), x87_sub(1.0, x87_load32(smaller))));
+    f32::from_bits(x87_quiet_bits(x87_store32(x87_mul(
+        x87_load32(damage),
+        x87_m32(factor),
+    ))))
 }
 
 // Translated from 008acc80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4225,7 +4268,7 @@ pub fn fn_008acc80(e: &mut Engine, this: Ptr<Actor>) {
         return;
     }
     e.call(0x00c9_bdf0, &args![object, 1.0f32]);
-    let face = actor_get_face_animation_data(e, this);
+    let face = e.call(GET_FACE_ANIMATION_DATA, &args![this]).u32();
     if face != 0 {
         e.vcall(face, 0xd8, &args![0u32, 0u32]);
     }
@@ -4324,7 +4367,7 @@ pub fn actor_set_ghost(e: &mut Engine, this: Ptr<Actor>, ghost: u8) {
     e.call(0x0041_a960, &args![list, u32::from(ghost)]);
     let process = process(e, this);
     if process.addr() != 0 {
-        fn_008acf70(e, process, 0x1000_0000, ghost);
+        e.call(0x008a_cf70, &args![process, 0x1000_0000u32, ghost]);
     }
     e.vcall(this.addr(), 0x48, &args![0x8000_0000u32]);
 }
@@ -4334,7 +4377,7 @@ pub fn actor_set_ghost(e: &mut Engine, this: Ptr<Actor>, ghost: u8) {
 pub fn fn_008acf70(e: &mut Engine, this: Ptr, mask: u32, set: u8) {
     let object = e.mem.u32(this.addr() + 0x2c);
     if object != 0 {
-        fn_008acfa0(e, Ptr::new(object), mask, set);
+        e.call(0x008a_cfa0, &args![object, mask, set]);
     }
 }
 
@@ -4531,6 +4574,8 @@ pub fn fn_008ad1c0(
             let word = e.mem.u32(position.addr() + 4 * i);
             e.mem.set_u32(pos + 4 * i, word);
         }
+        // `angle` is pushed through `FLD`/`FSTP` (a signalling NaN quieted).
+        let angle = x87_quiet(angle);
         let sine = e.call(0x004e_4470, &args![angle]).f64();
         let first = (-sine) as f32;
         let cosine = e.call(0x004e_44b0, &args![angle]).f64();
@@ -4570,7 +4615,7 @@ pub fn fn_008ad1c0(
         let player = e.global::<u32>(PLAYER_CHARACTER);
         let sleeping = forced || e.call(0x0094_df60, &args![player]).bool();
         let spacing = if spaced {
-            setting_float(e, SETTING_FOLLOWER_SPACING)
+            x87_quiet(setting_float(e, SETTING_FOLLOWER_SPACING))
         } else {
             0.0
         };
@@ -4583,7 +4628,7 @@ pub fn fn_008ad1c0(
             let actor_ptr: Ptr<Actor> = Ptr::new(actor);
             if e.vcall(actor, 0x22c, &args![0u32]).bool()
                 || typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, actor))
-                || fn_008a6210(e, actor_ptr)
+                || e.call(0x008a_6210, &args![actor_ptr]).bool()
             {
                 node = next(e, node);
                 continue;
@@ -4647,7 +4692,9 @@ pub fn fn_008ad1c0(
                 e.call(0x0093_1d30, &args![actor, (-heading) as f32]);
                 let turned = e.vcall(actor, 0x2bc, &args![0u32]).f64();
                 let pi: f64 = e.global(PI_AS_FLOAT);
-                e.vcall(actor, 0x2c4, &args![(turned + pi) as f32]);
+                // `FADD` at the thread's precision, stored as a float.
+                let turned = f32::from_bits(x87_store32(x87_add(turned, pi)));
+                e.vcall(actor, 0x2c4, &args![turned]);
                 let marker = e.vcall(process, 0x4d4, &args![]).u32();
                 e.call(0x00c5_4550, &args![marker, 0.0f32]);
                 let marker = e.vcall(process, 0x4d4, &args![]).u32();
@@ -4660,8 +4707,11 @@ pub fn fn_008ad1c0(
             }
             let radius = e.call(0x008b_e1b0, &args![actor]).f32();
             if actor != leader {
-                travelled =
-                    ((f64::from(spacing) + f64::from(radius)) + f64::from(travelled)) as f32;
+                // Two `FADD`s at the thread's precision, stored as a float.
+                travelled = f32::from_bits(x87_store32(x87_add(
+                    x87_add(x87_load32(spacing.to_bits()), x87_m32(radius.to_bits())),
+                    x87_m32(travelled.to_bits()),
+                )));
                 if cell != 0 && {
                     let tes = e.global::<u32>(TES_SINGLETON);
                     e.call(0x0045_11e0, &args![tes, cell, 0u32]).bool()
@@ -4682,7 +4732,7 @@ pub fn fn_008ad1c0(
                     let made = e.call(0x006d_ce10, &args![location, target, leader]).u32();
                     e.call(0x006d_1bc0, &args![request, made]);
                     e.call(0x004f_f7e0, &args![location]);
-                    fn_008ad8f0(e, Ptr::new(request), 1);
+                    e.call(0x008a_d8f0, &args![request, 1u8]);
                     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, found_b));
                     if e.call(0x006d_0900, &args![request, solution]).bool()
                         && e.call(
@@ -4709,7 +4759,10 @@ pub fn fn_008ad1c0(
                 e.vcall(actor, 0x2a8, &args![pos]);
             }
             e.call(0x0057_5830, &args![actor, pos]);
-            travelled = (f64::from(travelled) + f64::from(radius)) as f32;
+            travelled = f32::from_bits(x87_store32(x87_add(
+                x87_load32(travelled.to_bits()),
+                x87_m32(radius.to_bits()),
+            )));
             let loaded = cell != 0 && {
                 let tes = e.global::<u32>(TES_SINGLETON);
                 e.call(0x0045_11e0, &args![tes, cell, 0u32]).bool()
@@ -4718,7 +4771,7 @@ pub fn fn_008ad1c0(
                 e.call(0x0057_57d0, &args![actor, angle]);
                 e.call(0x0057_5770, &args![actor, 0.0f32]);
             } else {
-                let largest: f32 = e.global(FLOAT_MAX);
+                let largest = x87_quiet(e.global::<f32>(FLOAT_MAX));
                 e.call(0x0057_5770, &args![actor, largest]);
             }
             e.call(0x0057_3800, &args![actor, cell, world_space]);
@@ -4753,17 +4806,11 @@ pub fn fn_008ad910(e: &mut Engine, this: Ptr<Actor>, reference: Ptr, spaced: boo
     let world_space = e.call(0x0057_5d70, &args![reference]).u32();
     let cell = e.call(GET_PARENT_CELL, &args![reference]).u32();
     let place = e.call(0x0043_0830, &args![reference]).u32();
-    let angle = e.mem.f32(place + 8);
+    let angle = x87_quiet(e.mem.f32(place + 8));
     let position = e.vcall(reference.addr(), 0x1f4, &args![]).u32();
-    fn_008ad1c0(
-        e,
-        this,
-        Ptr::new(position),
-        angle,
-        cell,
-        world_space,
-        spaced,
-        forced,
+    e.call(
+        0x008a_d1c0,
+        &args![this, position, angle, cell, world_space, spaced, forced],
     );
 }
 
@@ -4850,7 +4897,7 @@ pub fn fn_008ad970(
         e.call(0x0043_9090, &args![place, ZERO_POINT]).bool()
     });
     if different {
-        fn_008adc20(e, Ptr::new(package), place_x, place_y, place_z);
+        e.call(0x008a_dc20, &args![package, place_x, place_y, place_z]);
     }
     if flag {
         let process = acquire_object(e, this);
@@ -5038,7 +5085,7 @@ pub fn fn_008aded0(e: &mut Engine, this: Ptr<Actor>, item: Ptr, up: u8, flag: u8
     }
     e.with_stack(0x10, |e, handle| {
         e.call(SOUND_HANDLE_INIT, &args![handle]);
-        let name = actor_get_pick_up_sound_name(e, this, item, up, flag);
+        let name = e.call(0x008a_dcf0, &args![this, item, up, flag]).u32();
         if this.addr() == e.global::<u32>(PLAYER_CHARACTER) {
             let audio = e.call(0x0045_3a70, &args![]).u32();
             e.with_stack(0x10, |e, found| {
@@ -5129,7 +5176,9 @@ pub fn fn_008ae000(e: &mut Engine, this: Ptr<Actor>, data: Ptr) {
             e.call(0x0063_c8a0, &args![direction, record + 0x38]);
         } else {
             if node != 0 {
-                let weapon = actor_get_weapon_position(e, this, Ptr::new(base + 0x50), 0);
+                let weapon = e
+                    .call(0x008a_5340, &args![this, base + 0x50, 0u8])
+                    .ptr::<()>();
                 let object = e.call(0x0046_1130, &args![node]).u32();
                 let found = e
                     .call(0x0052_4c40, &args![object, base + 0x80, weapon])
@@ -5156,12 +5205,12 @@ pub fn fn_008ae000(e: &mut Engine, this: Ptr<Actor>, data: Ptr) {
             .f32();
         let radii = e.mem.u32(record + 0x30);
         if radii != 0 {
-            let radius = fn_008ae480(e, Ptr::new(radii));
+            let radius = e.call(0x008a_e480, &args![radii]).f32();
             let factor: f64 = e.global(IMPULSE_FACTOR);
-            strength = (f64::from(radius) * factor) as f32;
+            strength = f32::from_bits(x87_store32(x87_mul(f64::from(radius), factor)));
             if from_hit {
                 let zero_double: f64 = e.global(ZERO_DOUBLE);
-                if f64::from(fn_008ae4a0(e, Ptr::new(radii))) > zero_double {
+                if f64::from(e.call(0x008a_e4a0, &args![radii]).f32()) > zero_double {
                     let body_point = e.call(0x0045_bb80, &args![body]).u32();
                     let body_point = point_at(e, body_point);
                     let from_body = base + 0xa0;
@@ -5170,26 +5219,34 @@ pub fn fn_008ae000(e: &mut Engine, this: Ptr<Actor>, data: Ptr) {
                     e.call(0x0043_9ef0, &args![from_body, offset, point_a]);
                     let x = e.mem.f32(offset);
                     let y = e.mem.f32(offset + 4);
-                    let distance_squared =
-                        (f64::from(x) * f64::from(x) + f64::from(y) * f64::from(y)) as f32;
-                    let inner = fn_008ae4a0(e, Ptr::new(radii));
-                    let inner_squared = (f64::from(inner) * f64::from(inner)) as f32;
+                    let distance_squared = f32::from_bits(x87_store32(x87_add(
+                        x87_mul(f64::from(x), f64::from(x)),
+                        x87_mul(f64::from(y), f64::from(y)),
+                    )));
+                    let inner = e.call(0x008a_e4a0, &args![radii]).f32();
+                    let inner_squared =
+                        f32::from_bits(x87_store32(x87_mul(f64::from(inner), f64::from(inner))));
                     if inner_squared < distance_squared {
                         let two: f64 = e.global(TWO);
                         let floor: f64 = e.global(IMPULSE_FLOOR_DOUBLE);
-                        let doubled = f64::from(fn_008ae4a0(e, Ptr::new(radii))) * two;
+                        let doubled =
+                            x87_mul(f64::from(e.call(0x008a_e4a0, &args![radii]).f32()), two);
                         if !(f64::from(distance_squared) > doubled) {
                             let slope: f64 = e.global(IMPULSE_SLOPE);
-                            let falloff = ((f64::from(inner_squared) * two
-                                - f64::from(distance_squared))
-                                / f64::from(inner_squared)
-                                * slope
-                                + floor) as f32;
+                            let falloff = x87_mul(f64::from(inner_squared), two);
+                            let falloff = x87_sub(falloff, f64::from(distance_squared));
+                            let falloff = x87_div(falloff, f64::from(inner_squared));
+                            let falloff = x87_mul(falloff, slope);
+                            let falloff = f32::from_bits(x87_store32(x87_add(falloff, floor)));
                             let least: f32 = e.global(IMPULSE_FLOOR_FLOAT);
                             let falloff = e.call(0x0040_4010, &args![falloff, least]).f32();
-                            strength = (f64::from(strength) * f64::from(falloff)) as f32;
+                            strength = f32::from_bits(x87_store32(x87_mul(
+                                f64::from(strength),
+                                f64::from(falloff),
+                            )));
                         } else {
-                            strength = (f64::from(strength) * floor) as f32;
+                            strength =
+                                f32::from_bits(x87_store32(x87_mul(f64::from(strength), floor)));
                         }
                     }
                 }
@@ -5208,15 +5265,15 @@ pub fn fn_008ae000(e: &mut Engine, this: Ptr<Actor>, data: Ptr) {
 }
 
 // Translated from 008ae480 (decompiled, FalloutNV.exe 1.4.0.525)
-/// The float at `this + 0x1a8`.
+/// The float at `this + 0x1a8`, through `FLD` (a signalling NaN quieted).
 pub fn fn_008ae480(e: &mut Engine, this: Ptr) -> f32 {
-    e.mem.f32(this.addr() + 0x1a8)
+    x87_quiet(e.mem.f32(this.addr() + 0x1a8))
 }
 
 // Translated from 008ae4a0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// The float at `this + 0x1b8`.
+/// The float at `this + 0x1b8`, through `FLD` (a signalling NaN quieted).
 pub fn fn_008ae4a0(e: &mut Engine, this: Ptr) -> f32 {
-    e.mem.f32(this.addr() + 0x1b8)
+    x87_quiet(e.mem.f32(this.addr() + 0x1b8))
 }
 
 // Translated from 008ae4c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5293,9 +5350,10 @@ pub fn fn_008afef0(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 // Translated from 008aff10 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `00621b00` of the member at `this + 0x54`: a `float` (in `ST0`).
-pub fn fn_008aff10(e: &mut Engine, this: Ptr) -> f32 {
-    e.call(0x0062_1b00, &args![this.addr() + 0x54]).f32()
+/// `00621b00` of the member at `this + 0x54`: its `ST0` as it is, not
+/// rounded to a float.
+pub fn fn_008aff10(e: &mut Engine, this: Ptr) -> f64 {
+    e.call(0x0062_1b00, &args![this.addr() + 0x54]).f64()
 }
 
 // Translated from 008aff30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5547,17 +5605,14 @@ pub fn fn_008ae660(e: &mut Engine, this: Ptr<Actor>, power_attack: u8) -> bool {
         let decal_info = base + 0x340;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, eye_position));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, eye_direction));
-        actor_get_eye_vector(
-            e,
-            this,
-            Ptr::new(eye_position),
-            Ptr::new(eye_direction),
-            false,
+        e.call(
+            0x008a_ff80,
+            &args![this, eye_position, eye_direction, false],
         );
         e.call(0x0062_6d20, &args![hit_caster, physics_cell]);
         let controller = e.call(0x0093_1ed0, &args![this, scratch]).u32();
         let wanted = e.call(0x004a_3a20, &args![controller]).u32();
-        if fn_008afef0(e, Ptr::new(hit_caster)) != wanted {
+        if e.call(0x008a_fef0, &args![hit_caster]).u32() != wanted {
             e.call(0x0062_6c50, &args![hit_caster, wanted]);
         }
         if !e
@@ -5654,7 +5709,9 @@ pub fn fn_008ae660(e: &mut Engine, this: Ptr<Actor>, power_attack: u8) -> bool {
                 let at = e.call(0x0052_4c40, &args![found, out_a, part]).u32();
                 let point = point_at(e, at);
                 set_point(e, point_a, point);
-                let weapon = actor_get_weapon_position(e, this, Ptr::new(out_weapon), 0);
+                let weapon = e
+                    .call(0x008a_5340, &args![this, out_weapon, 0u8])
+                    .ptr::<()>();
                 let found = e.call(0x0046_1130, &args![node]).u32();
                 let at = e.call(0x0052_4c40, &args![found, out_b, weapon]).u32();
                 let point = point_at(e, at);
@@ -5749,19 +5806,21 @@ pub fn fn_008ae660(e: &mut Engine, this: Ptr<Actor>, power_attack: u8) -> bool {
             e.call(0x0081_f1e0, &args![body_object, impulse, entry]);
             e.call(0x0055_33c0, &args![physics_cell]);
             let contact_words = point_at(e, contact);
-            fn_008acff0(
-                e,
-                this,
-                contact_words[0],
-                contact_words[1],
-                contact_words[2],
-                Ptr::new(hit_ref),
-                body_ref,
-                material,
+            e.call(
+                0x008a_cff0,
+                &args![
+                    this,
+                    contact_words[0],
+                    contact_words[1],
+                    contact_words[2],
+                    hit_ref,
+                    body_ref,
+                    material
+                ],
             );
             if hit_ref != 0 {
                 if hit_actor != 0 {
-                    fn_008a5300(e, Ptr::new(hit_actor));
+                    e.call(0x008a_5300, &args![hit_actor]);
                 }
                 let list = e.call(GET_EXTRA_LIST, &args![hit_ref]).u32();
                 e.call(SET_ACTION_FLAG, &args![this, list, 0x80u32]);
@@ -5802,7 +5861,7 @@ pub fn fn_008ae660(e: &mut Engine, this: Ptr<Actor>, power_attack: u8) -> bool {
                 };
                 if decal_tes != 0 {
                     e.call(0x0062_31a0, &args![decal, decal_tes]);
-                    fn_008aff30(e, Ptr::new(collector));
+                    e.call(0x008a_ff30, &args![collector]);
                     e.call(0x0062_3090, &args![decal, contact, collector]);
                     let list = e.call(0x0041_3f40, &args![collector]).u32();
                     let count = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, list))
@@ -5874,7 +5933,7 @@ pub fn fn_008ae660(e: &mut Engine, this: Ptr<Actor>, power_attack: u8) -> bool {
                         set_point(e, decal_info + 0xc, flat);
                         e.mem.set_f32(decal_info + 0x38, size);
                         e.mem.set_f32(decal_info + 0x3c, size);
-                        let spread = fn_008aff10(e, Ptr::new(impact));
+                        let spread = e.call(0x008a_ff10, &args![impact]).f32();
                         e.mem.set_f32(decal_info + 0x40, spread);
                         e.mem.set_u32(decal_info + 0x28, target);
                         e.mem.set_u32(decal_info + 0x30, effect);
@@ -6270,7 +6329,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008ae620, fn_008ae620(Ptr<Actor>, u32)),
         entry!(0x008ae640, actor_set_force_update_quest(Ptr<Actor>, u8)),
         entry!(0x008afef0, fn_008afef0(Ptr) -> u32),
-        entry!(0x008aff10, fn_008aff10(Ptr) -> f32),
+        entry!(0x008aff10, fn_008aff10(Ptr) -> f64),
         entry!(0x008aff30, fn_008aff30(Ptr) -> Ptr),
         entry!(0x008aff50, fn_008aff50(Ptr, u32) -> Ptr),
         entry!(0x008aff80, actor_get_eye_vector(Ptr<Actor>, Ptr, Ptr, bool)),
@@ -6432,6 +6491,9 @@ mod tests {
         e.call(0x008a_50d0, &args![object, 2.5f32]);
         assert_eq!(e.mem.f32(object.addr() + 12), 2.5);
         assert_eq!(e.mem.f32(object.addr() + 8), 0.0);
+        // `FLD`/`FSTP` quiets a signalling NaN.
+        e.call(0x008a_50d0, &args![object, f32::from_bits(0x7f80_0001)]);
+        assert_eq!(e.mem.u32(object.addr() + 12), 0x7fc0_0001);
     }
 
     #[test]
@@ -6820,6 +6882,17 @@ mod tests {
         );
         let slots = [0x268, 0x350, 0x2f8, 0x178].map(|s| target(ACTOR_VT, s));
         assert_eq!(order(&log, &slots), slots.to_vec());
+        // The frame time is pushed through `FLD`/`FSTP`: a signalling NaN quieted.
+        e.call_log = Some(vec![]);
+        e.call(0x008a_5d10, &args![actor, f32::from_bits(0x7f80_0001)]);
+        let log = calls(&mut e);
+        for slot in [0x268, 0x2f8] {
+            assert_eq!(
+                called(&log, target(ACTOR_VT, slot)),
+                vec![vec![actor.addr(), 0x7fc0_0001]],
+                "{slot:x}"
+            );
+        }
         let _ = proc;
     }
 
@@ -7412,6 +7485,17 @@ mod tests {
                 assert!(seen.is_empty(), "{mode}");
             }
         }
+        // The heading is pushed through `FLD`/`FSTP`: a signalling NaN quieted.
+        let mut e = engine();
+        let actor = new_actor(&mut e);
+        e.register(0x004f_8960, |_, _| Ret::default());
+        stub(&mut e, &[0x0093_1b60]);
+        e.call_log = Some(vec![]);
+        e.call(0x008a_6a00, &args![actor, f32::from_bits(0x7f80_0001)]);
+        assert_eq!(
+            called(&calls(&mut e), 0x0093_1b60),
+            vec![vec![actor.addr(), 0x7fc0_0001]]
+        );
     }
 
     /// The flags word `008846e0` answers for an actor in these tests.
@@ -7615,6 +7699,15 @@ mod tests {
                 0
             ]]
         );
+        // The radius and the -1.0 are pushed through `FLD`/`FSTP`: signalling NaNs quieted.
+        e.set_global(SEARCH_RADIUS, 0x7f80_0001u32);
+        e.set_global(MINUS_ONE, 0x7f80_0002u32);
+        e.call_log = Some(vec![]);
+        e.call(0x008a_6a40, &args![actor]);
+        let log = calls(&mut e);
+        let search = &called(&log, ENUM_REFERENCES_CLOSE_TO_POINT)[0];
+        assert_eq!([search[3], search[5]], [0x7fc0_0001, 0x7fc0_0001]);
+        assert_eq!(called(&log, target(OBJECT_VT, 0x13c))[0][3], 0x7fc0_0002);
     }
 
     #[test]
@@ -8619,6 +8712,28 @@ mod tests {
     }
 
     #[test]
+    fn update_angle_and_move_step_go_through_the_x87() {
+        // Two NaNs: the angle's `FSUB` keeps the larger payload, where a double difference keeps
+        // the first; the frame time pushed to the move step is quieted.
+        let nan = |bits: u32| f32::from_bits(bits);
+        let (mut w, _, _) = mover_world(nan(0x7fc0_0001), nan(0x7fc0_0002));
+        w.e.register_double(0x004e_44f0, |e, a| {
+            let angle = e.mem.u32(a[0]);
+            e.set_global(KNOB + 24, angle);
+            Ret::default()
+        });
+        w.e.call_log = Some(vec![]);
+        let delta = nan(0x7f80_0001);
+        w.e.call(0x008a_5580, &args![w.actor, delta, NO_SPEAKER, 0u8]);
+        let log = calls(&mut w.e);
+        assert_eq!(w.e.global::<u32>(KNOB + 24), 0x7fc0_0002);
+        assert_eq!(
+            called(&log, target(ACTOR_VT, 0x348)),
+            vec![vec![w.actor.addr(), 0x7fc0_0001, 0]]
+        );
+    }
+
+    #[test]
     fn update_does_not_turn_for_a_small_angle_or_a_rotating_mover() {
         // 1 degree = 0.01745: 0.01 is below it.
         let (mut w, _, _) = mover_world(0.26, 0.25);
@@ -9125,6 +9240,24 @@ mod tests {
         assert_eq!(
             called(&log, 0x0098_39b0),
             vec![vec![0x7777, actor.addr(), 0, 2, 2, 0, 0]]
+        );
+        // NaNs: the timer's `FADD` of two keeps the larger payload (the exe's, where a double
+        // sum would keep the first); the settings pushed are quieted.
+        e.mem.set_u32(actor.addr() + 0x114, 0x7fc0_0001);
+        e.mem.set_u32(0x011d_0694 + 4, 0x7fc0_0002);
+        e.mem.set_u32(0x011c_f834 + 4, 0x7f80_0001);
+        e.mem.set_u32(0x011d_0f48 + 4, 0x7f80_0001);
+        e.call_log = Some(vec![]);
+        e.call(0x008a_7d50, &args![actor, 1u8, 1u8]);
+        let log = calls(&mut e);
+        assert_eq!(e.mem.u32(proc.addr() + 0x344), 0x7fc0_0002);
+        assert_eq!(
+            called(&log, 0x0052_99a0),
+            vec![vec![0x4444, 0x7fc0_0001, 0]]
+        );
+        assert_eq!(
+            called(&log, 0x00a2_55b0)[0][1..3],
+            [0x7fc0_0001, 0x7fc0_0001]
         );
     }
 
@@ -10057,6 +10190,12 @@ mod tests {
         w.e.call_log = Some(vec![]);
         assert_eq!(w.e.call(0x008a_89a0, &args![w.actor, 2u32]).u32(), 0);
         assert!(called(&calls(&mut w.e), target(ACTOR2_VT, 0x3ec)).is_empty());
+        // Nor does one too small for a float: `FCOMP` takes the `ST0` answered unrounded.
+        let mut w = ammo_world(2, 1);
+        w.e.register(0x0070_9430, |_, _| 1e-50f64.into_ret());
+        w.e.call_log = Some(vec![]);
+        w.e.call(0x008a_89a0, &args![w.actor, 2u32]);
+        assert!(called(&calls(&mut w.e), target(ACTOR2_VT, 0x3ec)).is_empty());
     }
 
     use std::cell::{Cell, RefCell};
@@ -10770,6 +10909,15 @@ mod tests {
         );
         let toggles: Vec<u32> = called(&log, 0x0045_34f0).iter().map(|c| c[1]).collect();
         assert_eq!(toggles, vec![0, 1]);
+        // The position's floats are pushed through `FLD`/`FSTP`: signalling NaNs quieted.
+        e.mem.set_u32(position, 0x7f80_0001);
+        e.mem.set_u32(position + 4, 0x7f80_0002);
+        e.call_log = Some(vec![]);
+        e.call(0x008a_a4c0, &args![actor, 0u32, 0u32]);
+        assert_eq!(
+            called(&calls(&mut e), 0x0040_6d90),
+            vec![vec![0x7fc0_0001], vec![0x7fc0_0002]]
+        );
     }
 
     #[test]
@@ -11924,6 +12072,12 @@ mod tests {
         assert_eq!(e.mem.f32(stored.addr() + 0x2c), 6.0);
         let log = calls(&mut e);
         assert_eq!(called(&log, 0x0088_48c0), vec![vec![stored.addr(), 0x200]]);
+        // Two NaNs: the `FSUB` keeps the larger payload (a double difference keeps the first).
+        e.mem.set_u32(upper.addr() + 8, 0x7fc0_0001);
+        e.mem.set_u32(lower.addr() + 8, 0x7fc0_0002);
+        let height = e.call(0x008a_c8b0, &args![this]).f32();
+        assert_eq!(height.to_bits(), 0x7fc0_0002);
+        assert_eq!(e.mem.u32(stored.addr() + 0x2c), 0x7fc0_0002);
     }
 
     #[test]
@@ -11961,6 +12115,11 @@ mod tests {
             called(&log, 0x0088_48c0),
             vec![vec![object.addr(), 0x200], vec![object.addr(), 8]]
         );
+        // `FLD`/`FSTP` quiets a signalling NaN.
+        e.call(0x008a_c990, &args![holder, f32::from_bits(0x7f80_0001)]);
+        e.call(0x008a_cb70, &args![holder, f32::from_bits(0x7f80_0002)]);
+        assert_eq!(e.mem.u32(object.addr() + 0x2c), 0x7fc0_0001);
+        assert_eq!(e.mem.u32(object.addr() + 0x10), 0x7fc0_0002);
     }
 
     #[test]
@@ -12096,6 +12255,11 @@ mod tests {
         let result = e.call(0x008a_cbe0, &args![actor, 2.0f32]).f32();
         assert_eq!(result, 80.0);
         assert_eq!(called(&calls(&mut e), 0x008b_e600).len(), 0);
+        // Two NaNs, the damage's and the factor's (through the minimum): the `FMUL` keeps the
+        // larger payload, where a double product keeps the first.
+        e.register(0x0040_ebd0, |_, _| f32::from_bits(0x7fc0_0002).into_ret());
+        let result = e.call(0x008a_cbe0, &args![actor, f32::from_bits(0x7fc0_0001)]);
+        assert_eq!(result.f32().to_bits(), 0x7fc0_0002);
     }
 
     /// Doubles for every callee of `008acc80` outside this file.
@@ -12589,6 +12753,30 @@ mod tests {
     }
 
     #[test]
+    fn group_move_pushes_the_angle_and_the_range_quieted() {
+        let mut e = engine();
+        list_doubles(&mut e);
+        let player = e.mem.alloc(0x300);
+        e.set_global(PLAYER_CHARACTER, player);
+        e.set_global(ONE, 1.0f64);
+        e.set_global(FLOAT_MAX, 0x7f80_0002u32);
+        let leader = group_member(&mut e);
+        let position: Ptr = Ptr::new(e.mem.alloc(0x10));
+        e.call_log = Some(vec![]);
+        let angle = f32::from_bits(0x7f80_0001);
+        e.call(
+            0x008a_d1c0,
+            &args![leader, position, angle, 0u32, 0x99u32, 0u32, 0u32],
+        );
+        let log = calls(&mut e);
+        assert_eq!(called(&log, 0x004e_4470), vec![vec![0x7fc0_0001]]);
+        assert_eq!(
+            called(&log, 0x0057_5770),
+            vec![vec![leader.addr(), 0x7fc0_0002]]
+        );
+    }
+
+    #[test]
     fn group_move_skips_unavailable_and_visible_actors() {
         let mut e = engine();
         list_doubles(&mut e);
@@ -12934,6 +13122,11 @@ mod tests {
         e.call(0x008a_d910, &args![leader, reference, 1u32, 0u32]);
         let log = calls(&mut e);
         assert_eq!(called(&log, 0x004e_4470), vec![vec![0.75f32.to_bits()]]);
+        // The angle is pushed through `FLD`/`FSTP`: a signalling NaN quieted.
+        e.mem.set_u32(place + 8, 0x7f80_0001);
+        e.call_log = Some(vec![]);
+        e.call(0x008a_d910, &args![leader, reference, 1u32, 0u32]);
+        assert_eq!(called(&calls(&mut e), 0x008a_d1c0)[0][2], 0x7fc0_0001);
     }
 
     #[test]
@@ -13309,6 +13502,16 @@ mod tests {
         e.call(0x008a_e000, &args![actor, record]);
         let impulse = called(&calls(&mut e), 0x0062_b660);
         assert_eq!(f32::from_bits(impulse[0][2]), 10.0);
+        // Two NaNs, the strength's and the falloff's: the `FMUL` keeps the larger payload, where
+        // a double product keeps the first.
+        e.mem.set_u32(radii.addr() + 0x1a8, 0x7fc0_0001);
+        e.mem.set_f32(radii.addr() + 0x1b8, 1.5);
+        e.register_double(0x0045_bb80, move |_, _| body_point.addr().into_ret());
+        e.register_double(0x0040_4010, |_, _| f32::from_bits(0x7fc0_0002).into_ret());
+        e.call_log = Some(vec![]);
+        e.call(0x008a_e000, &args![actor, record]);
+        let impulse = called(&calls(&mut e), 0x0062_b660);
+        assert_eq!(impulse[0][2], 0x7fc0_0002);
     }
 
     #[test]
@@ -13437,6 +13640,20 @@ mod tests {
         assert_eq!(
             called(&calls(&mut e), 0x0062_1b00),
             vec![vec![object.addr() + 0x54]]
+        );
+        // The `ST0` answered is handed on as it is, not rounded to a float.
+        e.register(0x0062_1b00, |_, _| 0.1f64.into_ret());
+        assert_eq!(e.call(0x008a_ff10, &args![object]).f64(), 0.1);
+        // The radii go through `FLD`: signalling NaNs quieted.
+        e.mem.set_u32(object.addr() + 0x1a8, 0x7f80_0001);
+        e.mem.set_u32(object.addr() + 0x1b8, 0x7f80_0002);
+        assert_eq!(
+            e.call(0x008a_e480, &args![object]).f64().to_bits(),
+            0x7ff8_0000_2000_0000
+        );
+        assert_eq!(
+            e.call(0x008a_e4a0, &args![object]).f64().to_bits(),
+            0x7ff8_0000_4000_0000
         );
     }
 

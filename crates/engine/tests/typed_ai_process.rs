@@ -18,10 +18,11 @@
 //! running package, the save/load game, the procedure counts and the package type names) are
 //! seeded too.
 //!
-//! What stands in: every callee the code calls by address but `__RTDynamicCast`. Each counts its
-//! calls, keeps its last two words and answers the next of eight seeded words; the readers also
-//! write a word into the bytes they read, and the save/load game's readers and writers move its
-//! position on as the exe's do. What runs as itself: the family's own functions and those of the
+//! What stands in: every callee the code calls by address but `__RTDynamicCast` and
+//! `Actor::EvaluatePackage` (this family's, which [`finish_init`] ends at its first question). Each
+//! counts its calls, keeps its last two words and answers the next of eight seeded words; the
+//! readers also write a word into the bytes they read, and the save/load game's readers and writers
+//! move its position on as the exe's do. What runs as itself: the family's own functions and those of the
 //! families its typed calls reach (the leaves, the AI queries, the dispatch family's counts,
 //! counted pointers and map lookup, the multibound family's world space getter, the save family's
 //! form id writer, over a form id map whose lookup finds every plugin id, and the C runtime's
@@ -266,7 +267,7 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     ), // its byte reader
     (0x0048_39c0, &[FORM_A, FORM_B], Kind::Plain), // the form for an id
     (0x005b_5e40, UNREAD, Kind::Plain), // the SAVELOAD warnings and the AI log
-    (0x008a_6ce0, UNREAD, Kind::Plain), // Actor::EvaluatePackage
+    (0x008a_6ce0, UNREAD, Kind::Typed), // Actor::EvaluatePackage (see `finish_init`)
     (0x0086_5e50, UNREAD, Kind::Plain), // the save buffer's byte writer
     (
         0x0086_4980,
@@ -1261,6 +1262,34 @@ fn finish_init_words(w: &mut World) -> Vec<u32> {
     words
 }
 
+/// The slot the actor of [`finish_init`] holds at 0x22c: `VT_FN + EVALUATE_SLOT`, its calls on
+/// another object than the process counted at `SLOT_COUNTS + EVALUATE_SLOT`.
+const EVALUATE_SLOT: u32 = 0x7f0;
+
+/// The world of `seed` and [`finish_init_words`], with the object the casts find as an `Actor`
+/// (the cast's first word) holding at 0x22c a slot of its own that answers 1: so
+/// `Actor::EvaluatePackage` (`008a6ce0`, this family's, which asks that slot with 1 first) ends
+/// there on both sides. When that object is the process, the process's own question of the slot
+/// ends `FinishInitLoadGame` first.
+fn finish_init(e: &mut Engine, seed: u32) -> Vec<u32> {
+    let mut w = World::new(e, seed);
+    let words = finish_init_words(&mut w);
+    let process = words[0];
+    e.register_double(VT_FN + EVALUATE_SLOT, move |e, a| {
+        if a[0] != process {
+            let n = e.mem.u32(SLOT_COUNTS + EVALUATE_SLOT);
+            e.mem.set_u32(SLOT_COUNTS + EVALUATE_SLOT, n + 1);
+        }
+        ret(1)
+    });
+    let actor = e.mem.u32(block(double(DYNAMIC_CAST)) + 4);
+    if actor != 0 {
+        let vt = e.mem.u32(actor);
+        e.mem.set_u32(vt + 0x22c, VT_FN + EVALUATE_SLOT);
+    }
+    words
+}
+
 fn other_process(w: &mut World) -> Vec<u32> {
     let other = w.one_of(&[0, OTHER, OTHER, PROCESS]);
     vec![w.process(), other]
@@ -1304,6 +1333,7 @@ fn save_and_load() {
         base_process::finish_init_load_game(Ptr, u32, u32, u32)
     ))
     .in_world(&MOST, finish_init_words)
+    .setup(|e, case| finish_init(e, case.word(0)))
     // `0091ec20` (slot 0x280 of odd seeds) answers slot 0x23c in place when it holds `008d03e0`.
     .ignore_calls(&[0x008d_03e0])
     .run()
@@ -1882,13 +1912,17 @@ fn the_seeds_reach_every_branch() {
             ]
         },
     );
-    reaches(
-        0x008d_0e80,
-        &MOST,
-        finish_init_words,
-        &["evaluated"],
-        |e, _, _| vec![calls(e, 0x008a_6ce0) > 0],
-    );
+    // `FinishInitLoadGame`'s actor evaluated: `Actor::EvaluatePackage`'s first question asked.
+    let evaluated = MOST
+        .iter()
+        .filter(|&&seed| {
+            let mut e = Engine::new_untyped_for_test();
+            let words = finish_init(&mut e, seed);
+            e.call(0x008d_0e80, &words);
+            slot_calls(&e, EVALUATE_SLOT) > 0
+        })
+        .count();
+    assert!(evaluated > 0, "008d0e80: no seed reaches \"evaluated\"");
     reaches(
         0x008c_5ef0,
         &MOST,

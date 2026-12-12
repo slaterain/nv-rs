@@ -251,8 +251,8 @@ const PLAYER_POINTER: u32 = 0x011d_ea3c;
 const SHUTDOWN_CHECK_OBJECT_POINTER: u32 = 0x011c_3f2c;
 /// `ModelLoader *`.
 const MODEL_LOADER_POINTER: u32 = 0x011c_3b3c;
-/// The global word `0087e9a0` returns.
-const GLOBAL_VALUE_011C625C: u32 = 0x011c_625c;
+/// `pBip01Yaw`: the name `Bip01 Yaw` (`01020394`), which `0087e9a0` returns.
+const BIP01_YAW_NAME: u32 = 0x011c_625c;
 /// The identity matrix the ragdoll set-up copies (9 floats).
 const IDENTITY_MATRIX: u32 = 0x011a_9448;
 /// `0.01745329238474369` (`double`), degrees to radians.
@@ -343,7 +343,7 @@ pub fn actor_constructor(e: &mut Engine, this: Ptr<Actor>, add_to_process_lists:
     e.call(0x0081_5300, &args![this.byte_add(0x88)]);
     e.call(0x0082_2a40, &args![this.byte_add(0x94)]);
     e.call(0x005f_78e0, &args![this.byte_add(0xa4)]);
-    fn_0087d860(e, this.byte_add(0xa8));
+    e.call(0x0087_d860, &args![this.byte_add(0xa8)]);
     e.mem.set_u32(this.addr(), 0x0108_4254);
     e.mem.set_u32(this.addr() + 0x18, 0x0108_4248);
     e.mem.set_u32(this.addr() + 0x88, 0x0108_41f4);
@@ -359,7 +359,7 @@ pub fn actor_constructor(e: &mut Engine, this: Ptr<Actor>, add_to_process_lists:
         0x0068_15c0,
         leaf::same_word(e, this.byte_add(0x160))
     );
-    fn_0087d890(e, this, add_to_process_lists);
+    e.call(0x0087_d890, &args![this, add_to_process_lists]);
     this.cast()
 }
 
@@ -612,7 +612,7 @@ pub fn fn_0087e060(e: &mut Engine, this: Ptr<Actor>, flag: u8) -> Ptr {
         }
         let setting = e.call(SETTING_VALUE_POINTER, &args![0x011c_7664u32]).u32();
         if e.mem.u8(setting) == 0 {
-            fn_0087e100(e, node, false);
+            e.call(0x0087_e100, &args![node, false]);
         }
         if e.call(0x008b_7b70, &args![this]).bool() {
             e.call(0x008b_7360, &args![this, 1u32, 0u32]);
@@ -661,12 +661,12 @@ pub fn actor_create_ragdoll_instance(
     if !existing.is_null() && replace_existing {
         e.vcall(existing.addr(), 0, &args![1u32]);
     }
-    let global_word = fn_0087e9a0(e);
+    let global_word = e.call(0x0087_e9a0, &args![]).u32();
     let found = e.call(0x004a_de00, &args![biped, global_word]).u32();
     if found != 0 {
         let base_again = base_form(e, this);
         if e.call(0x005f_0c80, &args![base_again]).bool() && world_space.is_null() {
-            fn_0087e960(e, this, 1);
+            e.call(0x0087_e960, &args![this, 1]);
             return;
         }
     }
@@ -724,7 +724,7 @@ pub fn actor_create_ragdoll_instance(
         Ptr::NULL
     };
     e.set(this, Actor::pRagdollController, controller);
-    if fn_0087ea20(e, controller) == 0 {
+    if e.call(0x0087_ea20, &args![controller]).u8() == 0 {
         let name = ragdoll_error_name(e, this);
         e.call(0x005b_5e40, &args![RAGDOLL_ERROR_CONTROLLER, name]);
         e.mem.free(frame.addr());
@@ -746,14 +746,14 @@ pub fn actor_create_ragdoll_instance(
         let mut look_ik_done = false;
         while !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, bit_set)) {
             let current_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bit_set));
-            let current = Ptr::new(e.mem.u32(current_slot));
+            let current: Ptr = Ptr::new(e.mem.u32(current_slot));
             e.call(0x0063_f7b0, &args![bit_set]);
-            if fn_0087e920(e, current) {
+            if e.call(0x0087_e920, &args![current]).bool() {
                 let part = e.call(0x0063_d040, &args![current]).u32();
                 e.mem.set_u32(slot_word.addr(), part);
                 e.call(0x007c_b2e0, &args![array, slot_word]);
             }
-            if !look_ik_done && fn_0087e940(e, current) {
+            if !look_ik_done && e.call(0x0087_e940, &args![current]).bool() {
                 if !e.vcall(this.addr(), 0x21c, &args![]).bool() {
                     let controller = e.get(this, Actor::pRagdollController);
                     e.call(0x004e_4660, &args![controller, 1u32]);
@@ -781,7 +781,7 @@ pub fn actor_create_ragdoll_instance(
             let controller = e.get(this, Actor::pRagdollController);
             e.call(0x005c_6b40, &args![controller, 1u32]);
             let controller = e.get(this, Actor::pRagdollController);
-            fn_0087ea60(e, controller, 0);
+            e.call(0x0087_ea60, &args![controller, 0]);
         }
         let controller = e.get(this, Actor::pRagdollController);
         e.call(0x00c7_c3a0, &args![controller, array]);
@@ -806,7 +806,7 @@ pub fn actor_create_ragdoll_instance(
     e.call(0x0093_1ed0, &args![this, biped_out]);
     let group = e.call(0x004a_3a20, &args![biped_out]).u32();
     let controller = e.get(this, Actor::pRagdollController);
-    fn_0087ea40(e, controller, group);
+    e.call(0x0087_ea40, &args![controller, group]);
     // The model's file path, cut after its last backslash, plus "Death.psa".
     let model_path = e.vcall(node.addr() + 0x18, 0x14, &args![]).u32();
     e.call(0x0040_6d30, &args![path_buffer, 0x104u32, model_path]);
@@ -832,17 +832,17 @@ pub fn actor_create_ragdoll_instance(
         e.call(0x0043_81b0, &args![pose_file]);
     }
     if !world_space.is_null() && this.addr() != e.global::<u32>(PLAYER_POINTER) {
-        let area = fn_0087eaa0(e, world_space);
+        let area = e.call(0x0087_eaa0, &args![world_space]).u32();
         let controller = e.get(this, Actor::pRagdollController);
         e.call(0x00c7_5ad0, &args![controller, area]);
     }
     let controller = e.get(this, Actor::pRagdollController);
-    fn_0087e9d0(e, controller, true);
+    e.call(0x0087_e9d0, &args![controller, true]);
     let character_controller = e.call(0x0093_06d0, &args![this]).u32();
     if character_controller != 0 {
-        let proxy = fn_0087e980(e, Ptr::new(character_controller));
+        let proxy = e.call(0x0087_e980, &args![character_controller]).u32();
         let controller = e.get(this, Actor::pRagdollController);
-        fn_0087ea80(e, controller, Ptr::new(proxy));
+        e.call(0x0087_ea80, &args![controller, proxy]);
     }
     e.mem.free(frame.addr());
 }
@@ -887,9 +887,9 @@ pub fn fn_0087e980(e: &mut Engine, character_controller: Ptr) -> u32 {
 }
 
 // Translated from 0087e9a0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// The global word at `011c625c`.
+/// The `Bip01 Yaw` name (`pBip01Yaw` at `011c625c`).
 pub fn fn_0087e9a0(e: &mut Engine) -> u32 {
-    e.global(GLOBAL_VALUE_011C625C)
+    e.global(BIP01_YAW_NAME)
 }
 
 // Translated from 0087e9b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1041,7 +1041,7 @@ pub fn fn_0087eac0(e: &mut Engine, this: Ptr<Actor>, package: Ptr, flag_a: bool,
         e.vcall(process_address, 0x210, &args![package, this]);
         e.vcall(process_address, 0x284, &args![0u32]);
         let mut notify = true;
-        if package_kind(e, package) == 0x1c && fn_0087eed0(e, package) != 0 {
+        if package_kind(e, package) == 0x1c && e.call(0x0087_eed0, &args![package]).u8() != 0 {
             notify = false;
         }
         if notify {
@@ -1282,7 +1282,8 @@ pub fn actor_get_essential(e: &mut Engine, this: Ptr<Actor>) -> bool {
             return true;
         }
     }
-    fn_0087f480(e, base.byte_add(0x30)) || e.call(0x008c_1b30, &args![this]).bool()
+    e.call(0x0087_f480, &args![base.byte_add(0x30)]).bool()
+        || e.call(0x008c_1b30, &args![this]).bool()
 }
 
 // Translated from 0087f480 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2189,7 +2190,9 @@ pub fn fn_00880700(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32) {
 /// `00880890` on (`index`, `value` as a `float`, `source`), passed through
 /// `00404040` and truncated.
 pub fn fn_00880850(e: &mut Engine, this: Ptr, index: u32, value: i32, source: u32) -> i32 {
-    let adjusted = fn_00880890(e, this, index, value as f32, source);
+    let adjusted = e
+        .call(0x0088_0890, &args![this, index, value as f32, source])
+        .f32();
     let rounded = e.call(0x0040_4040, &args![adjusted]).f64();
     float_to_int(e, rounded)
 }
@@ -2252,7 +2255,9 @@ pub fn fn_00880950(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let value = fn_00880850(e, this.cast(), index, value, source.addr());
+    let value = e
+        .call(0x0088_0850, &args![this, index, value, source.addr()])
+        .i32();
     let base = base_actor_value(e, this, index);
     if !e.get(this, Actor::pCurrentProcess).is_null() {
         let process = actor_process(e, this);
@@ -2262,7 +2267,7 @@ pub fn fn_00880950(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
         e.vcall(this.addr(), 0x4b8, &args![source, value as f32]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0010_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     report_actor_value_change(e, this, index, base, value as f32, source.addr());
 }
 
@@ -2277,7 +2282,9 @@ pub fn fn_00880ad0(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let amount = fn_00880890(e, this.cast(), index, amount, source.addr());
+    let amount = e
+        .call(0x0088_0890, &args![this, index, amount, source.addr()])
+        .f32();
     let base = base_actor_value(e, this, index);
     if !e.get(this, Actor::pCurrentProcess).is_null() {
         let process = actor_process(e, this);
@@ -2287,7 +2294,7 @@ pub fn fn_00880ad0(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
         e.vcall(this.addr(), 0x4b8, &args![source, amount]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0010_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     report_actor_value_change(e, this, index, base, amount, source.addr());
 }
 
@@ -2303,7 +2310,9 @@ pub fn fn_00880c70(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let value = fn_00880850(e, this.cast(), index, value, source.addr());
+    let value = e
+        .call(0x0088_0850, &args![this, index, value, source.addr()])
+        .i32();
     let base = base_actor_value(e, this, index);
     e.call(
         0x0093_7480,
@@ -2313,7 +2322,7 @@ pub fn fn_00880c70(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
         e.vcall(this.addr(), 0x4b8, &args![source, value as f32]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0080_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     if !e.get(this, Actor::pCurrentProcess).is_null() {
         let process = actor_process(e, this);
         e.vcall(process.addr(), 0x3b0, &args![index]);
@@ -2331,7 +2340,9 @@ pub fn fn_00880e00(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let amount = fn_00880890(e, this.cast(), index, amount, source.addr());
+    let amount = e
+        .call(0x0088_0890, &args![this, index, amount, source.addr()])
+        .f32();
     let base = base_actor_value(e, this, index);
     e.call(
         0x0093_7480,
@@ -2341,7 +2352,7 @@ pub fn fn_00880e00(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
         e.vcall(this.addr(), 0x4b8, &args![source, amount]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0080_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     if !e.get(this, Actor::pCurrentProcess).is_null() {
         let process = actor_process(e, this);
         e.vcall(process.addr(), 0x3b0, &args![index]);
@@ -2358,7 +2369,9 @@ pub fn fn_00880fb0(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let value = fn_00880850(e, this.cast(), index, value, source.addr());
+    let value = e
+        .call(0x0088_0850, &args![this, index, value, source.addr()])
+        .i32();
     let base = base_actor_value(e, this, index);
     if !e.get(this, Actor::pCurrentProcess).is_null() {
         let process = actor_process(e, this);
@@ -2368,7 +2381,7 @@ pub fn fn_00880fb0(e: &mut Engine, this: Ptr<Actor>, index: u32, value: i32, sou
         e.vcall(this.addr(), 0x4b8, &args![source, value as f32]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0020_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     report_actor_value_change(e, this, index, base, value as f32, source.addr());
 }
 
@@ -2387,7 +2400,9 @@ pub fn fn_00881130(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
     if e.call(ACTOR_VALUE_HAS_FLAG, &args![index, 0x100u32]).bool() {
         return;
     }
-    let mut amount = fn_00880890(e, this.cast(), index, amount, source.addr());
+    let mut amount = e
+        .call(0x0088_0890, &args![this, index, amount, source.addr()])
+        .f32();
     let base = base_actor_value(e, this, index);
     if index == 0x16 && (amount as f64) < zero {
         let limit_slot = e.call(0x0040_3e20, &args![0x011d_2664u32]).u32();
@@ -2412,7 +2427,7 @@ pub fn fn_00881130(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32, so
         e.vcall(this.addr(), 0x4b8, &args![source, amount]);
     }
     e.vcall(this.addr(), 0x48, &args![0x0020_0000u32]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     report_actor_value_change(e, this, index, base, amount, source.addr());
 }
 
@@ -2437,7 +2452,7 @@ pub fn fn_00881360(e: &mut Engine, this: Ptr<Actor>, index: u32, amount: f32) {
         .f32();
     let new_value = (current as f64 + amount as f64) as f32;
     e.vcall(this.addr(), 0x394, &args![index, new_value]);
-    fn_008808f0(e, this.cast(), index, 0);
+    e.call(0x0088_08f0, &args![this, index, 0]);
     e.call(
         ACTOR_VALUE_CHANGED,
         &args![owner_of(this.addr()), index, base, amount, 0u32],
@@ -2835,7 +2850,7 @@ fn end_interrupt_if_requested(e: &mut Engine, this: Ptr<Actor>) {
     if package != 0 && package_type(e, package) == 0x1c {
         let process = actor_process(e, this).addr();
         if e.vcall(process, 0x2d8, &args![]).bool() {
-            actor_end_interrupt_package(e, this, false);
+            e.call(0x0088_1680, &args![this, false]);
         }
     }
 }
@@ -2978,7 +2993,7 @@ pub fn actor_end_interrupt_package(e: &mut Engine, this: Ptr<Actor>, keep_idle: 
     }
     if package != 0 && e.call(IS_INTERRUPT_PACKAGE, &args![package]).bool() {
         if package_type(e, package) == 0x17 {
-            fn_00881830(e, Ptr::new(package), -1);
+            e.call(0x0088_1830, &args![package, -1]);
         }
         e.call(CLEAR_IN_COMBAT, &args![this, 1u32]);
         e.vcall(this.addr(), 0x4c, &args![0u32]);
@@ -2995,7 +3010,7 @@ pub fn actor_end_interrupt_package(e: &mut Engine, this: Ptr<Actor>, keep_idle: 
         ended = true;
     }
     if ended {
-        actor_end_movement(e, this);
+        e.call(0x0087_faa0, &args![this]);
     }
 }
 
@@ -3016,7 +3031,7 @@ pub fn fn_00881830(e: &mut Engine, this: Ptr, delta: i32) {
 /// sum of their radii (with a close-point request for the player), and the
 /// move is ordered through the pathing singleton or the actor's virtual `+0x2a8`.
 pub fn fn_00881860(e: &mut Engine, this: Ptr<Actor>, force: bool) -> bool {
-    let blocked = !actor_can_move(e, this)
+    let blocked = !e.call(0x0088_43a0, &args![this]).bool()
         || e.call(0x0087_f570, &args![this]).bool()
         || e.vcall(this.addr(), 0x4b4, &args![]).bool();
     if blocked && !force {
@@ -3338,7 +3353,7 @@ pub fn fn_00881d30(e: &mut Engine, this: Ptr<Actor>) -> bool {
         }
     }
     let mut failed = true;
-    if wants_move && fn_00881860(e, this, flag_12) {
+    if wants_move && e.call(0x0088_1860, &args![this, flag_12]).bool() {
         failed = false;
     }
     if failed {
@@ -3569,7 +3584,7 @@ fn leave_high_process(e: &mut Engine, this: Ptr<Actor>, reset_process: bool) {
     if process_of(e, this) != 0 {
         let process = process_of(e, this);
         if process_level(e, process) == 0 {
-            fn_00881d10(e, this);
+            e.call(0x0088_1d10, &args![this]);
             if reset_process {
                 let process = process_of(e, this);
                 e.call(PROCESS_RESET, &args![process]);
@@ -3636,7 +3651,7 @@ fn end_interrupt_unless_flagged(e: &mut Engine, this: Ptr<Actor>, animation_flag
         && !animation_flag
         && !e.call(IS_ALARMED, &args![this]).bool()
     {
-        actor_end_interrupt_package(e, this, false);
+        e.call(0x0088_1680, &args![this, false]);
     }
 }
 
@@ -3661,7 +3676,9 @@ fn schedule_in_process_lists(
         let mut due = false;
         if e.vcall(this.addr(), 0x160, &args![]).bool() && e.mem.u8(this.addr() + 0x126) != 0 {
             due = true;
-        } else if actor_is_following(e, this) || actor_is_escorter_behind(e, this) {
+        } else if e.call(0x0088_42c0, &args![this]).bool()
+            || e.call(0x0088_4110, &args![this]).bool()
+        {
             let process = actor_process(e, this).addr();
             let player = e.global::<u32>(PLAYER_POINTER);
             if e.vcall(process, 0x128, &args![]).u32() == player {
@@ -3721,7 +3738,7 @@ pub fn fn_00882b90(e: &mut Engine, this: Ptr<Actor>) -> bool {
         if package_type(e, package) == 0x1c {
             let target = e.vcall(process, 0x128, &args![]).u32();
             if target != e.global::<u32>(PLAYER_POINTER) {
-                actor_end_interrupt_package(e, this, false);
+                e.call(0x0088_1680, &args![this, false]);
             }
         }
     }
@@ -3733,7 +3750,7 @@ pub fn fn_00882b90(e: &mut Engine, this: Ptr<Actor>) -> bool {
             e.call(FLAG_BIT_0_AT_0X24, &args![cell]).bool()
         };
         if !in_cell {
-            actor_end_interrupt_package(e, this, false);
+            e.call(0x0088_1680, &args![this, false]);
         }
     }
     let process = process_of(e, this);
@@ -3889,13 +3906,13 @@ pub fn fn_00883800(e: &mut Engine, this: Ptr<Actor>) -> bool {
         let package = e.vcall(process, 0x22c, &args![]).u32();
         if package != 0 {
             if !e.call(IS_ALARMED, &args![this]).bool()
-                && fn_008840f0(e, Ptr::new(package))
-                && fn_008840d0(e, Ptr::new(package))
+                && e.call(0x0088_40f0, &args![package]).bool()
+                && e.call(0x0088_40d0, &args![package]).bool()
                 && e.call(PARENT_CELL, &args![this]).u32() != 0
             {
                 let cell = e.call(PARENT_CELL, &args![this]).u32();
                 if e.call(CELL_TEST_ACTOR, &args![cell, this]).bool() {
-                    actor_end_interrupt_package(e, this, false);
+                    e.call(0x0088_1680, &args![this, false]);
                 }
             }
         } else if e.call(IS_ALARMED, &args![this]).bool()
@@ -3904,7 +3921,7 @@ pub fn fn_00883800(e: &mut Engine, this: Ptr<Actor>) -> bool {
             let player = e.global::<u32>(PLAYER_POINTER);
             let cell = e.call(PARENT_CELL, &args![player]).u32();
             if !e.call(FLAG_BIT_0_AT_0X24, &args![cell]).bool() {
-                actor_end_interrupt_package(e, this, false);
+                e.call(0x0088_1680, &args![this, false]);
             }
         }
     }
@@ -4022,7 +4039,9 @@ pub fn fn_00883800(e: &mut Engine, this: Ptr<Actor>) -> bool {
             let mut due = false;
             if e.vcall(this.addr(), 0x160, &args![]).bool() && e.mem.u8(this.addr() + 0x126) != 0 {
                 due = true;
-            } else if actor_is_following(e, this) || actor_is_escorter_behind(e, this) {
+            } else if e.call(0x0088_42c0, &args![this]).bool()
+                || e.call(0x0088_4110, &args![this]).bool()
+            {
                 let process = actor_process(e, this).addr();
                 if e.vcall(process, 0x128, &args![]).u32() == e.global::<u32>(PLAYER_POINTER) {
                     due = true;
@@ -4052,7 +4071,7 @@ pub fn fn_00883800(e: &mut Engine, this: Ptr<Actor>) -> bool {
                 follower = target;
             }
             if follower != 0 && !e.vcall(follower, 0x448, &args![]).bool() {
-                actor_end_interrupt_package(e, this, false);
+                e.call(0x0088_1680, &args![this, false]);
                 let radius = e.global::<f32>(ENUM_RADIUS_FLOAT);
                 let first = e.vcall(this.addr(), 0x1f4, &args![]).u32();
                 let second = e.vcall(this.addr(), 0x1f4, &args![]).u32();
@@ -4388,7 +4407,7 @@ pub fn fn_008847c0(e: &mut Engine, this: Ptr) -> bool {
     }
     let process = e.mem.u32(this.addr() - 0x40);
     if process != 0 {
-        fn_00884880(e, Ptr::new(process), result as u8);
+        e.call(0x0088_4880, &args![process, result as u8]);
     }
     result
 }
@@ -4400,7 +4419,7 @@ pub fn fn_00884880(e: &mut Engine, this: Ptr, value: u8) {
     let block = e.mem.u32(this.addr() + 0x2c);
     if block != 0 {
         e.mem.set_u8(block + 0x40, value);
-        fn_008848c0(e, Ptr::new(block), 0x4000);
+        e.call(0x0088_48c0, &args![block, 0x4000]);
     }
 }
 
@@ -5636,7 +5655,7 @@ mod tests_accessors {
     fn fn_0087e9a0_reads_its_global() {
         let mut e = Engine::new();
         e.map(0x011c_6000, 0x1000);
-        e.set_global(GLOBAL_VALUE_011C625C, 0x1234u32);
+        e.set_global(BIP01_YAW_NAME, 0x1234u32);
         assert_eq!(e.call(0x0087_e9a0, &args![]).u32(), 0x1234);
     }
 

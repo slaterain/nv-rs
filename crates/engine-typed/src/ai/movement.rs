@@ -23,7 +23,7 @@
 //! widened (`01023128`, `0101ff40/48/58`), so their double steps stored as floats are the exe's at
 //! either precision too.
 
-use super::{actor_frame, mobile_object, FAMILY};
+use super::{actor_ammo, actor_frame, actor_mover, actor_packages, mobile_object, FAMILY};
 use crate::{dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_m32, x87_quiet_bits, x87_store32};
@@ -67,7 +67,7 @@ fn quiet(value: f32) -> f32 {
 /// node (the loaded data's +0x14) when there is one.
 pub fn set_location(e: &mut Engine, this: Ptr, location: u32) {
     e.call(0x0057_5830, &args![this, location]);
-    let controller = e.call(0x0093_06d0, &args![this]).u32();
+    let controller = typed_call!(FAMILY, 0x0093_06d0, mobile_object::char_controller(e, this));
     if controller != 0 {
         e.call(0x0056_20e0, &args![controller, location]);
         let status = e.call(0x0045_8b20, &[]).u32();
@@ -126,7 +126,7 @@ pub fn set_looking(e: &mut Engine, this: Ptr, angle: f32) {
 /// of a temporary made with 0 (`008c71b0`, the dispatch family's) without a controller, stored
 /// through `output`; returns `output`.
 pub fn controller_word(e: &mut Engine, this: Ptr, output: u32) -> u32 {
-    let controller = e.call(0x0093_06d0, &args![this]).u32();
+    let controller = typed_call!(FAMILY, 0x0093_06d0, mobile_object::char_controller(e, this));
     e.with_stack(16, |e, temporary| {
         let source = if controller == 0 {
             typed_call!(
@@ -311,13 +311,17 @@ pub fn actor_move(e: &mut Engine, this: Ptr, delta: f32, movement: u32, flags: u
     if e.vcall(actor, 0x360, &[]).bool() {
         landing(e, actor, moved, damage);
     }
-    e.call(0x008a_7d50, &args![this, 1u32, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x008a_7d50,
+        actor_ammo::trigger_pain(e, this, 1u8, 1u8)
+    );
     moved
 }
 
 /// `Actor::Move`'s landing (the actor's slot 0x360 answered): the sound handle (`0041a250`), the
 /// heavy or light landing sound by name (`00ad7550` through the audio's `00453a70`, copied with
-/// `00418900`) played (`00ad8830`), the controller's flag 0x80 (`006296b0` on its +0x410), and
+/// `00418900`) played (`00ad8830`), the controller's flag 0x80 (`008a6630`), and
 /// for each leg value (0x1d, 0x1e) by chance (`00487f50` % 100 below the setting) the actor's
 /// slot 0x3ac with the damage's share, negated.
 fn landing(e: &mut Engine, actor: u32, moved: u32, damage: f32) {
@@ -343,7 +347,11 @@ fn landing(e: &mut Engine, actor: u32, moved: u32, damage: f32) {
         extra_data::access::sound_handle_copy(e, sound, found)
     );
     e.call(0x00ad_8830, &args![sound, 0u32]);
-    e.call(0x0062_96b0, &args![moved.wrapping_add(0x410), 0x80u32]);
+    typed_call!(
+        FAMILY,
+        0x008a_6630,
+        actor_packages::controller_flag_80(e, Ptr::new(moved))
+    );
     let share = damage * e.mem.f32(setting(LEG_DAMAGE_SHARE));
     for value in [0x1du32, 0x1e] {
         let roll = e.call(0x0048_7f50, &[]).u32() % 100;
@@ -562,10 +570,10 @@ const PATHING_FAILED: u32 = 0x70;
 const FORCE_MOVE_MODE: u32 = 0x71;
 const WAITING_FOR_PATH: u32 = 0x74;
 
-/// Whether the mover's path is there and `009dc530` (asked by address) accepts it.
+/// Whether the mover's path is there and `009dc530` accepts it.
 fn path_accepted(e: &mut Engine, mover: u32) -> bool {
     let path = e.mem.u32(mover.wrapping_add(MOVER_PATH));
-    path != 0 && e.call(0x009d_c530, &args![path]).bool()
+    path != 0 && typed_call!(FAMILY, 0x009d_c530, actor_mover::path_is_usable(e, path))
 }
 
 // Typed from 009dcd40

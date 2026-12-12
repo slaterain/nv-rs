@@ -26,7 +26,9 @@
 //! (`engine_core::x87`), stored as floats; the rest is moved (a load that quiets a signalling NaN
 //! where the exe loads with `FLD`) or compared.
 
-use super::{actor_frame, mobile_object, movement, FAMILY};
+use super::{
+    actor_core, actor_frame, actor_p3, actor_p6b, actor_reactions, mobile_object, movement, FAMILY,
+};
 use crate::{ai_queries, dispatch, distant_terrain, game_update, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -193,7 +195,11 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
     }
     // `00493bb0`: the combat byte (+0x104), in place.
     if e.mem.u8(actor.wrapping_add(IN_COMBAT)) != 0 {
-        e.call(0x008b_00c0, &args![actor]);
+        typed_call!(
+            FAMILY,
+            0x008b_00c0,
+            actor_reactions::sync_controller_flag(e, Ptr::new(actor))
+        );
     }
     let process = e.mem.u32(actor.wrapping_add(PROCESS));
     let controller = match process {
@@ -232,7 +238,7 @@ pub fn step(e: &mut Engine, this: Ptr, delta: f32, _unused: u32) {
         && !e.call(0x0043_7bd0, &args![actor]).bool()
     {
         let skeleton = actor_frame::reference_3d(e, actor);
-        let key = e.call(0x0087_e9a0, &[]).u32();
+        let key = typed_call!(FAMILY, 0x0087_e9a0, actor_core::bip01_yaw_name(e));
         let mut added = resync_collision(e, actor, skeleton, key, false);
         let key = typed_call!(FAMILY, 0x0088_7a00, actor_frame::second_collision_key(e));
         added |= resync_collision(e, actor, skeleton, key, true);
@@ -331,7 +337,11 @@ fn level_of_detail(e: &mut Engine, actor: u32, player: u32, skeleton: u32, contr
         } else if e.mem.u32(HEAD_TARGET_B) != 0 {
             e.mem.u32(HEAD_TARGET_B).wrapping_add(0x8c)
         } else {
-            let eye = e.call(0x008b_e940, &args![player]).f32();
+            let eye = typed_call!(
+                FAMILY,
+                0x008b_e940,
+                actor_p6b::eye_level(e, Ptr::new(player))
+            );
             let eye_vector = typed_call!(
                 pathing::FAMILY,
                 0x004a_3760,
@@ -479,7 +489,11 @@ fn dead_ragdoll(e: &mut Engine, actor: u32, collision: u32) {
                 e.call(0x0049_1180, &args![animation, actor, 0.0f32, value]);
                 e.call(0x0049_3900, &args![animation, actor]);
             }
-            e.call(0x0089_f580, &args![actor]);
+            typed_call!(
+                FAMILY,
+                0x0089_f580,
+                actor_p3::fn_0089f580(e, Ptr::new(actor))
+            );
         }
     }
     e.mem.set_u8(actor.wrapping_add(DEAD_FLAG), 0);

@@ -35,7 +35,10 @@
 //! rounding (`x87_add`, `x87_mul`).
 
 use super::middle_low_process::{calendar_day, current_package, procedure};
-use super::{movement, FAMILY};
+use super::{
+    actor_core_values, actor_dialogue, actor_mover, actor_p3, actor_packages, movement, word_as,
+    FAMILY,
+};
 use crate::{cell_refs, dispatch, extra_data, forms, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -405,7 +408,11 @@ pub fn mover_flags(e: &mut Engine, this: Ptr) -> u32 {
 /// cached last valid mode (+0x3c).
 pub fn move_mode(e: &mut Engine, this: Ptr) -> u32 {
     if e.mem.u8(this.addr().wrapping_add(0x70)) != 0 {
-        e.call(0x009d_d130, &args![this]).u32()
+        typed_call!(
+            FAMILY,
+            0x009d_d130,
+            actor_mover::preferred_high_mode(e, this)
+        )
     } else {
         e.mem.u32(this.addr().wrapping_add(0x3c))
     }
@@ -754,7 +761,11 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32) {
     }
     let player = e.mem.u32(PLAYER);
     e.vcall(actor, 0x140, &[]);
-    let rotate = e.call(0x008a_40e0, &args![actor, 0u32]).u8();
+    let rotate = typed_call!(
+        FAMILY,
+        0x008a_40e0,
+        actor_p3::fn_008a40e0(e, Ptr::new(actor), 0u32)
+    );
     e.mem.set_u8(actor.wrapping_add(ROTATE_TO_TRACK), rotate);
     let step = frame_time(e);
     let step = vats_scaled(e, actor, step);
@@ -900,7 +911,13 @@ fn dead_body_step(e: &mut Engine, actor: u32, player: u32, step: f32) {
             e.vcall(process, 0x10, &args![actor]);
         }
     }
-    if e.call(0x0087_f3d0, &args![actor]).bool() || !e.call(0x0087_f4a0, &args![actor]).bool() {
+    if e.call(0x0087_f3d0, &args![actor]).bool()
+        || !typed_call!(
+            FAMILY,
+            0x0087_f4a0,
+            actor_core_values::base_respawns(e, Ptr::new(actor))
+        )
+    {
         return;
     }
     let cell = e.mem.u32(actor.wrapping_add(0x40));
@@ -959,8 +976,18 @@ fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
         };
         if !running {
             let mover = e.mem.u32(actor.wrapping_add(MOVER));
-            if mover != 0 && e.call(0x009d_cb90, &args![mover]).bool() {
-                e.call(0x0089_85d0, &args![actor]);
+            if mover != 0
+                && typed_call!(
+                    FAMILY,
+                    0x009d_cb90,
+                    actor_mover::handler_slot_40(e, Ptr::new(mover))
+                )
+            {
+                typed_call!(
+                    FAMILY,
+                    0x0089_85d0,
+                    actor_p3::fn_008985d0(e, Ptr::new(actor))
+                );
             }
         }
     }
@@ -980,7 +1007,11 @@ fn package_step(e: &mut Engine, actor: u32, player: u32, time: f32) {
     };
     if evaluate {
         let reset = e.mem.u8(actor.wrapping_add(0x146));
-        e.call(0x008a_6ce0, &args![actor, 1u32, u32::from(reset)]);
+        typed_call!(
+            FAMILY,
+            0x008a_6ce0,
+            actor_packages::evaluate_package(e, Ptr::new(actor), 1u8, word_as(u32::from(reset)))
+        );
     }
     let knocked = if slot_target(e, actor, 0x230) == KNOCKED {
         typed_call!(FAMILY, 0x0088_4560, knocked(e, Ptr::new(actor)))
@@ -1097,7 +1128,11 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
             && animation != 0
             && e.call(0x0049_1040, &args![animation, 4u32]).u32() == 0
         {
-            e.call(0x008b_28c0, &args![actor, 0x11u32, animation]);
+            typed_call!(
+                FAMILY,
+                0x008b_28c0,
+                actor_dialogue::play_anim_group(e, Ptr::new(actor), 0x11u32, Ptr::new(animation))
+            );
         }
     }
     let time = x87_quiet_bits(time.to_bits());
@@ -1111,7 +1146,11 @@ fn animation_body(e: &mut Engine, actor: u32, time: f32) {
         (true, false) => 0x011f_2c10,
     };
     let speed = x87_quiet_bits(e.mem.u32(setting(speed_setting)));
-    e.call(0x0089_5110, &args![actor, 1.0f32, speed]);
+    typed_call!(
+        FAMILY,
+        0x0089_5110,
+        actor_p3::actor_pick_animations(e, Ptr::new(actor), 1.0f32, word_as(speed))
+    );
 }
 
 /// The process's flash (its slot 0x6b8): in place (0) when it holds `MiddleHighProcess`' `00acbb70`,
@@ -1240,6 +1279,10 @@ fn death_section(e: &mut Engine, actor: u32, animation: u32) {
         e.call(0x0049_1180, &args![animation, actor, 0.0f32, value]);
         e.call(0x0049_3900, &args![animation, actor]);
     }
-    e.call(0x0089_f580, &args![actor]);
+    typed_call!(
+        FAMILY,
+        0x0089_f580,
+        actor_p3::fn_0089f580(e, Ptr::new(actor))
+    );
     e.mem.set_u8(actor.wrapping_add(DEAD_FLAG), 0);
 }

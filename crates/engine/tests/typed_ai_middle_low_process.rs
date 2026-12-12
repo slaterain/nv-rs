@@ -19,7 +19,8 @@
 //! flag `_ftol2` reads) are seeded too; the page at 0 is mapped, so a read through a null pointer
 //! reads zeros on both sides.
 //!
-//! What stands in: every callee the code calls by address but the CRT's. Each counts its calls,
+//! What stands in: every callee outside the family the code calls by address but the CRT's (the
+//! family's own functions only in the reach tests, where no family is on). Each counts its calls,
 //! keeps its last two words and answers the next of eight seeded words; the readers also write a
 //! word into the bytes they read, the save/load game's readers and writers move its position on as
 //! the exe's do, and the list's remove empties the list. What runs as itself: the family's own
@@ -74,10 +75,28 @@ const SLOTS: &[u32] = &[
     0x434, 0x438, 0x514, 0x524, 0x5a0, 0x5a4, 0x5a8, 0x7b4, 0x7c4, 0x7c8, 0x7cc, 0x7d0, 0x7d4,
     0x7d8, 0x7dc, 0x7e0, 0x7e4, 0x7e8, 0x7ec, 0x7f0, 0x7f4, 0x7fc, 0x800, 0x808,
 ];
-/// Slots `LowProcess`'s typed functions call (`ResetTarget`'s 0x12c, `Update_ov2`'s 0x14 and the
-/// actor's 0x25c; `0091ec20`'s run-once slots 0x20c and 0x21c): stand-ins that count and answer 0,
-/// drawing nothing from the seed.
-const QUIET_SLOTS: &[u32] = &[0x14, 0x12c, 0x25c, 0x20c, 0x21c];
+/// Slots the family's functions call (`ResetTarget`'s 0x12c, `Update_ov2`'s 0x14 and the actor's
+/// 0x25c; `0091ec20`'s run-once slots 0x20c and 0x21c; the process's 0x254 that
+/// `Actor::SetPathfindingGoal_ov2` asks; `Actor::EndInterruptPackage`'s actor slot 0x4c and process
+/// slots 0x234 and 0x714, `Actor::EndMovement`'s 0x294 and `Actor::ClearInCombat`'s test 0x360,
+/// yes, so it stops before the essential's restore; a pathing request's 0xc and 0x10 and the
+/// mover's 0x20): stand-ins that count and answer a fixed word, drawing nothing from the seed.
+const QUIET_SLOTS: &[(u32, u32)] = &[
+    (0x14, 0),
+    (0x12c, 0),
+    (0x25c, 0),
+    (0x20c, 0),
+    (0x21c, 0),
+    (0x254, 0),
+    (0x4c, 0),
+    (0x234, 0),
+    (0x714, 0),
+    (0x294, 0),
+    (0x360, 1),
+    (0xc, 0),
+    (0x10, 0),
+    (0x20, 0),
+];
 /// The exe's bodies a slot may hold instead.
 const REAL_SLOTS: &[(u32, u32)] = &[
     (0x24, 0x0092_cfd0),
@@ -165,7 +184,7 @@ enum Kind {
     Plain,
     /// A function typed now (the family's, or the CRT's): its answers are still drawn (so the rest
     /// of the world stays as it was; the cast's choose the classes, see [`World::classes`]), but it
-    /// runs as itself.
+    /// runs as itself (the reach tests double some of the family's, see [`REACH_DOUBLES`]).
     Typed,
     /// `thiscall(save_load, address, size)`: moves the position (+0x14) on by the size.
     Write,
@@ -196,7 +215,7 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     (0x0040_1030, UNREAD, Kind::Plain), // the free
     (0x0066_eea0, FLOATS, Kind::Plain), // ActorValue::CheckClampDamageModifier
     (0x00ec_43fb, &[0, TARGET, ACTOR, TARGET], Kind::Typed), // __RTDynamicCast
-    (0x0088_1680, UNREAD, Kind::Plain), // Actor::EndInterruptPackage
+    (0x0088_1680, UNREAD, Kind::Typed), // Actor::EndInterruptPackage
     (0x0090_f8b0, &[0, 6, 0xfff0, 0xffff], Kind::Typed), // LowProcess::GetSaveSize
     (0x0090_fa70, UNREAD, Kind::Typed), // LowProcess::SaveGame
     (0x0090_fd80, UNREAD, Kind::Typed), // LowProcess::LoadGame
@@ -218,15 +237,15 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     ), // its reader
     (0x0048_39c0, &[FORM, PACKAGE], Kind::Plain), // the form for an id
     (0x005b_5e40, UNREAD, Kind::Plain), // the SAVELOAD warnings
-    (0x008a_8f60, UNREAD, Kind::Plain), // the actor's package re-evaluation
+    (0x008a_8f60, UNREAD, Kind::Typed), // the actor's package re-evaluation
     (0x0090_a070, UNREAD, Kind::Typed), // LowProcess::ResetTarget
-    (0x008b_3bb0, DONE, Kind::Plain),   // Actor::IsPathingComplete
-    (0x008b_3bf0, BOOLS, Kind::Plain),  // Actor::IsWaitingOnPath
+    (0x008b_3bb0, DONE, Kind::Typed),   // Actor::IsPathingComplete
+    (0x008b_3bf0, BOOLS, Kind::Typed),  // Actor::IsWaitingOnPath
     (0x0067_8670, FLOATS, Kind::Plain), // TESPackage::GetPackageRadiusActorToLocation
     (0x0067_5a50, &[0, FORM], Kind::Plain), // TESPackage::GetLocationWorld
     (0x0067_5c20, &[0, FORM], Kind::Plain), // TESPackage::GetLocationCell
     (0x0067_5de0, &[0, FORM], Kind::Plain), // TESPackage::GetLocationCoord
-    (0x008b_3690, UNREAD, Kind::Plain), // Actor::SetPathfindingGoal_ov2
+    (0x009d_ba50, UNREAD, Kind::Typed), // ActorMover::SetGoal
     (0x0046_f280, UNREAD, Kind::Plain), // TESDataHandler::EnumReferencesCloseToPoint
     (0x0067_2dd0, &[0, FORM], Kind::Plain), // the package's use object
     (0x0096_2720, BOOLS, Kind::Plain),  // the player's follower test
@@ -242,15 +261,74 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     (0x0070_3c00, UNREAD, Kind::Plain), // the console print
 ];
 
-/// The callees `LowProcess::ProcessPursue` (slot 0x29c's body, `0090dc60`, which the second stream
-/// may give a process) calls by address, with the words each may answer (drawn from the second
-/// stream).
+/// The family's functions `LowProcess::ProcessPursue` (slot 0x29c's body, `0090dc60`, which the
+/// second stream may give a process) calls by address, with the words each may answer (drawn from
+/// the second stream): doubles in the reach tests only ([`REACH_DOUBLES`]), they run as themselves
+/// in the Diffs.
 const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x008a_61b0, BOOLS),  // Actor::IsAlarmed
     (0x008a_6730, UNREAD), // Actor::RemoveFleeTarget
 ];
 /// The actor's slot the pursue asks (a stand-in on every object, from the second stream).
 const SLOTS_2: &[u32] = &[0x304];
+
+/// The family's functions outside this module the reach tests double, where no family is on, each
+/// counting its calls and answering its drawn words (`Actor::IsWaitingOnPath` is doubled there too,
+/// reading the mover); in the Diffs they run as themselves.
+const REACH_DOUBLES: &[u32] = &[
+    0x0088_1680,
+    0x008a_8f60,
+    0x009d_ba50,
+    0x008b_3bb0,
+    0x008a_61b0,
+    0x008a_6730,
+];
+
+/// `MemoryManager::Allocate` (`00aa13e0`, the CRT family's) runs as itself in the Diffs, so the
+/// allocator it asks (named through the global `011f6080`, its slot 4 the allocate) answers null
+/// instead, as the stand-in at `00aa13e0` once did.
+const ALLOCATOR_REFERENCE: u32 = 0x011f_6080;
+const NULL_ALLOCATE: u32 = 0x00ff_3000;
+
+fn null_allocator(e: &mut Engine) {
+    e.map(ALLOCATOR_REFERENCE & !0xfff, 0x1000);
+    let block = e.mem.alloc(0x10);
+    e.mem.set_u32(ALLOCATOR_REFERENCE, block);
+    e.mem.set_u32(block, block + 4);
+    e.mem.set_u32(block + 4, block + 8);
+    e.mem.set_u32(block + 0xc, NULL_ALLOCATE);
+    e.register_double(NULL_ALLOCATE, |_, _| ret(0));
+}
+
+/// The actor's and the target's movers (an actor's word +0x190), and a mover's state and its
+/// waiting-for-a-path byte.
+const MOVERS: [u32; 2] = [BUFFER + 0x1_f000, BUFFER + 0x1_f080];
+const ACTOR_MOVER: u32 = 0x190;
+const MOVER_STATE: u32 = 0x6c;
+const MOVER_WAITING: u32 = 0x74;
+/// `PathingRequest`'s constructor, and its destination's flags byte (the location at +0x34, its
+/// flags at +0x26).
+const REQUEST_CONSTRUCT: u32 = 0x006e_2420;
+const REQUEST_DESTINATION_FLAGS: u32 = 0x34 + 0x26;
+/// The callees outside the family under its functions that run as themselves in the Diffs, with
+/// the word each answers (none drawn, so every stream stays). Under `ActorMover::SetGoal` a request
+/// built from the actor keeps its words, and one started gets no copy, no message queue and a path
+/// queued; the actor has no followers and the flee package's remove keeps its targets.
+const UNDER_MEMBERS: &[(u32, u32)] = &[
+    (0x006e_2620, 0), // PathingRequest's destructor
+    (0x006d_cee0, 0), // PathingLocation at a point
+    (0x006e_29f0, 0), // PathingRequest from the actor
+    (0x006d_1bc0, 0), // its destination's set
+    (0x006e_25d0, 0), // its default target radius
+    (0x006d_61e0, 0), // its avoid nodes
+    (0x006d_dbe0, 0), // PathingLocation's triangle clear
+    (0x006e_2b20, 0), // the request's lock data from the actor
+    (0x0090_57d0, 0), // the message queue's pointer set
+    (0x0047_d0b0, 0), // the path manager
+    (0x006e_b9d0, 1), // BuildPath: queued
+    (0x0042_2700, 0), // the followers extra (`Actor`'s package re-evaluation's)
+    (0x009f_1350, 0), // the flee package's target remove (`Actor::RemoveFleeTarget`'s)
+];
 
 /// The callees the translations call and the typed code does in place (one load, store or test
 /// each), or leaves out (a pure call whose answer the exe never reads).
@@ -302,6 +380,34 @@ const IN_PLACE: &[u32] = &[
     0x008d_7ee0,
     0x008d_8000,
     0x008d_8020,
+    0x006d_2c00, // the mover's, under `ActorMover::SetGoal`
+    0x006a_9520,
+    0x0048_d150,
+    0x006a_9540,
+    0x006a_9560,
+    0x0050_5c00,
+    0x0050_7e10,
+    0x0051_b860,
+    0x009b_0bd0,
+    0x006d_3b00,
+    0x006d_3ae0,
+    0x006e_2b50,
+    0x006e_2b70,
+    0x006e_2b90,
+    0x008d_f1c0,
+    0x006c_a830,
+    0x005a_4320,
+    0x008b_6800,
+    0x0076_b610,
+    0x006b_05d0,
+    0x006e_2330,
+    0x005c_3420,
+    0x0098_4230,
+    0x0042_ce10,
+    0x0045_0ff0,
+    0x0050_d4a0,
+    0x0041_81e0,
+    0x0055_9450, // the request's `NiPointer` (`ActorMover`'s, under the actor's pathing calls)
 ];
 
 /// The globals the code reads.
@@ -437,11 +543,11 @@ impl World {
                 ret(e.mem.u32(vt + ANSWERS + slot))
             });
         }
-        for &slot in QUIET_SLOTS {
+        for &(slot, answer) in QUIET_SLOTS {
             e.register_double(VT_FN + slot, move |e, _| {
                 let n = e.mem.u32(SLOT_COUNTS + slot);
                 e.mem.set_u32(SLOT_COUNTS + slot, n + 1);
-                ret(0)
+                ret(answer)
             });
         }
         for (k, (addr, answers, kind)) in DOUBLES.iter().enumerate() {
@@ -517,7 +623,7 @@ impl World {
             }
             let vt = e.mem.alloc(2 * ANSWERS);
             e.mem.set_u32(o, vt);
-            for &slot in QUIET_SLOTS {
+            for &(slot, _) in QUIET_SLOTS {
                 e.mem.set_u32(vt + slot, VT_FN + slot);
             }
             for &slot in SLOTS {
@@ -554,7 +660,40 @@ impl World {
         w.seed_globals(e);
         w.seed_part_2(e);
         World::crt(e);
+        w.movers(e);
+        for &(addr, answer) in UNDER_MEMBERS {
+            e.register_double(addr, move |_, _| ret(answer));
+        }
+        null_allocator(e);
+        // A request has the null object's vtable (its slots 0xc and 0x10 stand-ins) and its
+        // destination's flag 2, so `ActorMover::StartPathing` (the family's) goes to the path
+        // finding without its shortcut.
+        e.register_double(REQUEST_CONSTRUCT, |e, a| {
+            let vtable = e.mem.u32(0);
+            e.mem.set_u32(a[0], vtable);
+            e.mem.set_u8(a[0] + REQUEST_DESTINATION_FLAGS, 2);
+            ret(0)
+        });
         w
+    }
+
+    /// The actor's and the target's movers (+0x190), which `Actor::IsWaitingOnPath`,
+    /// `Actor::IsPathingComplete` and `Actor::SetPathfindingGoal_ov2` (the family's) read: waiting
+    /// for a path by the low byte of the waiting test's first two drawn answers, done (state 6) or
+    /// pathing (state 4) by the low byte of the complete test's, no path. The movers have the null
+    /// object's vtable and no actor. Nothing is drawn, so the streams stay.
+    fn movers(&self, e: &mut Engine) {
+        let waiting = block(double(0x008b_3bf0)) + 4;
+        let done = block(double(0x008b_3bb0)) + 4;
+        let null_vtable = e.mem.u32(0);
+        for (n, mover) in MOVERS.into_iter().enumerate() {
+            let at = 4 * n as u32;
+            let state = if e.mem.u8(done + at) != 0 { 6 } else { 4 };
+            e.mem.set_u32(mover, null_vtable);
+            e.mem.set_u32(mover + MOVER_STATE, state);
+            e.mem.set_u8(mover + MOVER_WAITING, e.mem.u8(waiting + at));
+            e.mem.set_u32(self.objects[1 + n] + ACTOR_MOVER, mover);
+        }
     }
 
     /// The classes of the objects a cast may be given: object `i`'s answers the cast's drawn word
@@ -607,19 +746,12 @@ impl World {
     /// pursue's doubles, the actors' slot 0x304, and the pursue (`0090dc60`) in the process classes'
     /// slot 0x29c of some processes, so `Update`'s pursue takes its typed branch.
     fn seed_part_2(&mut self, e: &mut Engine) {
-        for (k, (addr, answers)) in DOUBLES_2.iter().enumerate() {
+        for (k, (_, answers)) in DOUBLES_2.iter().enumerate() {
             let block = block(DOUBLES.len() + k);
             for i in 0..8 {
                 let answer = self.pick2(answers);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
-            e.register_double(*addr, move |e, a| {
-                let n = e.mem.u32(block);
-                e.mem.set_u32(block, n + 1);
-                e.mem.set_u32(block + 0x24, a.first().copied().unwrap_or(0));
-                e.mem.set_u32(block + 0x28, a.get(1).copied().unwrap_or(0));
-                ret(e.mem.u32(block + 4 + 4 * (n % 8)))
-            });
         }
         for &slot in SLOTS_2 {
             e.register_double(VT_FN + slot, move |e, a| {
@@ -915,13 +1047,32 @@ impl InWorld for Diff {
             .family(&CRT)
             .family(&MULTIBOUND)
             .ignore_calls(IN_PLACE)
-            // The form for an id (`004839c0`, the forms family's) stands in on both sides.
+            // The form for an id (`004839c0`, the forms family's) stands in on both sides, and so
+            // do the pathing, extra data and forms functions under the family's (`UNDER_MEMBERS`).
             .goes_by_address(&[
                 0x0070_3180,
                 0x0048_39c0,
                 0x0067_4d70,
                 0x0067_0b90,
                 0x0067_2dd0,
+                0x0067_8610,
+                0x0042_26e0,
+                0x0042_2700,
+                0x006e_2420,
+                0x006e_2620,
+                0x006d_cee0,
+                0x006e_29f0,
+                0x006d_1bc0,
+                0x006e_25d0,
+                0x006d_61e0,
+                0x006e_2b20,
+                0x0047_d0b0,
+                0x0055_9a40,
+                0x005f_0b50,
+                0x005f_0c40,
+                0x0066_b0d0,
+                0x006e_bf30,
+                0x0043_0830,
             ])
             .inputs(&[Input::Of(seeds)])
             .setup(move |e, case| {
@@ -1089,6 +1240,25 @@ fn reaches(
     for &seed in seeds {
         let mut e = Engine::new_untyped_for_test();
         let mut w = World::new(&mut e, seed);
+        for &addr in REACH_DOUBLES {
+            let block = block(double(addr));
+            e.register_double(addr, move |e, a| {
+                let n = e.mem.u32(block);
+                e.mem.set_u32(block, n + 1);
+                e.mem.set_u32(block + 0x24, a.first().copied().unwrap_or(0));
+                e.mem.set_u32(block + 0x28, a.get(1).copied().unwrap_or(0));
+                ret(e.mem.u32(block + 4 + 4 * (n % 8)))
+            });
+        }
+        // `Actor::IsWaitingOnPath` (the AI family's, running as itself in the Diffs) counted here,
+        // where no family is on: its answer the mover's (+0x190) byte +0x74, as the exe reads it.
+        let waiting = block(double(0x008b_3bf0));
+        e.register_double(0x008b_3bf0, move |e, a| {
+            let n = e.mem.u32(waiting);
+            e.mem.set_u32(waiting, n + 1);
+            let mover = e.mem.u32(a[0].wrapping_add(ACTOR_MOVER));
+            ret(u32::from(e.mem.u8(mover.wrapping_add(MOVER_WAITING))))
+        });
         let args = words(&mut w);
         // Before the call: the receiver's words up to +0xc0, then the save/load game's position.
         let mut before: Vec<u32> = (0..0x30).map(|i| e.mem.u32(args[0] + 4 * i)).collect();
@@ -1198,7 +1368,7 @@ fn the_seeds_reach_every_branch() {
                 actor != 0 && !is_actor,
                 slot_calls(e, 0x524) > 0,
                 false,
-                calls(e, 0x008b_3690) > 0,
+                calls(e, 0x009d_ba50) > 0,
                 calls(e, 0x0046_f280) > 0,
                 slot_calls(e, 0x2c4) > 0,
                 slot_calls(e, 0x7c8) > 0 && calls(e, 0x0067_2dd0) > 0,

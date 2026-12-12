@@ -273,11 +273,11 @@ fn forward_cached_flags(e: &mut Engine, actor: u32, mask: u32) {
 /// Body shared by the `CachedValuesOwner` virtuals: the cached value was
 /// just computed; when the process (at `this - 0x40`, the `Actor + 0x68`
 /// of an owner at `Actor + 0xa8`) has a cached-values block, hand the value
-/// to `store`.
-fn store_cached_value(e: &mut Engine, this: u32, value: f32, store: fn(&mut Engine, Ptr, f32)) {
+/// to the setter at `store`.
+fn store_cached_value(e: &mut Engine, this: u32, value: f32, store: u32) {
     let process = e.mem.u32(this.wrapping_sub(0x40));
     if process != 0 && e.call(HAS_CACHED_VALUES, &args![process]).bool() {
-        store(e, Ptr::new(process), value);
+        e.call(store, &args![process, value]);
     }
 }
 
@@ -352,7 +352,7 @@ pub fn fn_008b8f90(e: &mut Engine, this: Ptr<Actor>) {
         return;
     }
     let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).u32();
-    let mut node = fn_008b9220(e, Ptr::new(controller)).addr();
+    let mut node = e.call(0x008b_9220, &args![controller]).u32();
     while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
         let data_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let contact = e.mem.u32(data_address);
@@ -516,17 +516,17 @@ pub fn actor_condition_modified_callback(
             .f32();
         if crippled {
             if left <= 0.0 {
-                actor_queue_replacement_locomotion(e, Ptr::new(actor), 1.0, 0.0, 1.0);
+                e.call(0x008b_a090, &args![actor, 1.0f32, 0.0f32, 1.0f32]);
             }
             if right <= 0.0 {
-                actor_queue_replacement_locomotion(e, Ptr::new(actor), 1.0, 0.0, 1.0);
+                e.call(0x008b_a090, &args![actor, 1.0f32, 0.0f32, 1.0f32]);
             }
         } else if previous == 0.0 && change != 0.0 {
             if left <= 0.0 {
-                actor_queue_replacement_locomotion(e, Ptr::new(actor), 0.0, 1.0, 1.0);
+                e.call(0x008b_a090, &args![actor, 0.0f32, 1.0f32, 1.0f32]);
             }
             if right <= 0.0 {
-                actor_queue_replacement_locomotion(e, Ptr::new(actor), 0.0, 1.0, 1.0);
+                e.call(0x008b_a090, &args![actor, 0.0f32, 1.0f32, 1.0f32]);
             }
         }
     }
@@ -585,7 +585,7 @@ fn show_limb_message(e: &mut Engine, actor: u32, index: i32) {
 pub fn fn_008b9790(e: &mut Engine, this: Ptr) -> f32 {
     let owner = this.addr().wrapping_sub(4);
     let value = e.vcall(owner, OWNER_VSLOT_VALUE, &args![0x19u32]).f32();
-    store_cached_value(e, this.addr(), value, fn_008b97f0);
+    store_cached_value(e, this.addr(), value, 0x008b_97f0);
     value
 }
 
@@ -613,7 +613,7 @@ pub fn actor_mobility_condition_modified_callback(
     if owner.addr() == 0 {
         return;
     }
-    actor_condition_modified_callback(e, owner, index, previous, change, source);
+    e.call(0x008b_9240, &args![owner, index, previous, change, source]);
     if index != 0x1d && index != 0x1e {
         return;
     }
@@ -643,7 +643,7 @@ pub fn actor_mobility_condition_modified_callback(
             &args![owner_of_actor(actor), index, 0u32],
         )
         .f32();
-    actor_queue_replacement_locomotion(e, Ptr::new(actor), flag, current, other);
+    e.call(0x008b_a090, &args![actor, flag, current, other]);
 }
 
 // Translated from 008b9960 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -712,7 +712,7 @@ pub fn fn_008b9b70(e: &mut Engine, this: Ptr) -> f32 {
         this.addr().wrapping_sub(4)
     };
     let value = e.call(CACHED_VALUE_MEDICINE, &args![owner]).f32();
-    store_cached_value(e, this.addr(), value, fn_008b9be0);
+    store_cached_value(e, this.addr(), value, 0x008b_9be0);
     value
 }
 
@@ -735,7 +735,7 @@ pub fn fn_008b9c10(e: &mut Engine, this: Ptr) -> f32 {
         this.addr().wrapping_sub(4)
     };
     let value = e.call(CACHED_VALUE_SURVIVAL, &args![owner]).f32();
-    store_cached_value(e, this.addr(), value, fn_008b9c80);
+    store_cached_value(e, this.addr(), value, 0x008b_9c80);
     value
 }
 
@@ -762,7 +762,7 @@ pub fn fn_008b9cc0(e: &mut Engine, owner: Ptr) {
 pub fn fn_008b9d20(e: &mut Engine, this: Ptr) -> f32 {
     let owner = this.addr().wrapping_sub(4);
     let value = e.vcall(owner, OWNER_VSLOT_VALUE, &args![0x2fu32]).f32();
-    store_cached_value(e, this.addr(), value, fn_008b9d80);
+    store_cached_value(e, this.addr(), value, 0x008b_9d80);
     value
 }
 
@@ -790,7 +790,7 @@ pub fn fn_008b9db0(e: &mut Engine, owner: Ptr) {
 pub fn fn_008b9e10(e: &mut Engine, this: Ptr) -> f32 {
     let owner = this.addr().wrapping_sub(4);
     let value = e.vcall(owner, OWNER_VSLOT_VALUE, &args![0xfu32]).f32();
-    store_cached_value(e, this.addr(), value, fn_008b9e70);
+    store_cached_value(e, this.addr(), value, 0x008b_9e70);
     value
 }
 
@@ -837,16 +837,21 @@ pub fn actor_endurance_modified_callback(
     let health = e.call(GET_BASE_HEALTH, &args![base]).i32() as f64;
     let second = e
         .vcall(actor_owner, OWNER_VSLOT_0X18, &args![0x10u32])
-        .f32() as f64;
+        .f64();
     let first = e
         .vcall(actor_owner, OWNER_VSLOT_0X10, &args![0x10u32])
-        .f32() as f64;
-    // x87 order: the two partial sums are spilled as doubles, the total is
-    // stored as a float.
-    let total = ((first + (second + health)) + value as f64 + adjustment as f64) as f32;
+        .f64();
+    // x87 order: the slots' results are added as they come back (ST0), the
+    // two partial sums are spilled as doubles, each FADD rounds to the
+    // control word's precision, the total is stored as a float.
+    let partial = x87_add(second, health);
+    let total = x87_add(
+        x87_add(x87_add(first, partial), value as f64),
+        adjustment as f64,
+    ) as f32;
     if total < 0.0 {
         let one = e.global::<f64>(DOUBLE_ONE);
-        let amount = (-(total as f64) + one) as f32;
+        let amount = x87_add(-(total as f64), one) as f32;
         e.call(RESTORE_ACTOR_VALUE, &args![actor, 0x10u32, amount]);
     }
 }
@@ -858,7 +863,7 @@ pub fn actor_endurance_modified_callback(
 pub fn fn_008b9ff0(e: &mut Engine, this: Ptr) -> f32 {
     let owner = this.addr().wrapping_sub(4);
     let value = e.vcall(owner, OWNER_VSLOT_VALUE, &args![0xfu32]).f32();
-    store_cached_value(e, this.addr(), value, fn_008ba050);
+    store_cached_value(e, this.addr(), value, 0x008b_a050);
     value
 }
 
@@ -1051,7 +1056,7 @@ pub fn actor_is_playing_lower_body_special_idle(e: &mut Engine, this: Ptr<Actor>
         return false;
     }
     let mut group_type: i32 = -1;
-    if actor_is_anim_idle_quequed(e, this)
+    if e.call(0x008b_a4a0, &args![this]).bool()
         && typed_call!(
             leaf::FAMILY,
             0x0055_9450,
@@ -1637,7 +1642,7 @@ pub fn fn_008bb520(e: &mut Engine, this: Ptr<Actor>, x: f32, y: f32, z: f32, fla
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     if process != 0
         && typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0
-        && fn_008bb5a0(e, Ptr::new(process)) != 0
+        && e.call(0x008b_b5a0, &args![process]).u32() != 0
     {
         return true;
     }
@@ -1674,7 +1679,7 @@ pub fn fn_008bb5c0(e: &mut Engine, this: Ptr<Actor>, angle: f32, flag: u8) -> bo
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     if process != 0
         && typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0
-        && fn_008bb5a0(e, Ptr::new(process)) != 0
+        && e.call(0x008b_b5a0, &args![process]).u32() != 0
     {
         return true;
     }
@@ -2011,7 +2016,7 @@ pub fn actor_set_iron_sights(
     if e.vcall(actor, 0x21c, &args![]).bool() {
         return;
     }
-    if force == 0 && actor_get_iron_sights(e, this) == sights {
+    if force == 0 && e.call(0x008b_bc10, &args![this]).u8() == sights {
         return;
     }
     if actor == player_pointer(e) {
@@ -2026,11 +2031,11 @@ pub fn actor_set_iron_sights(
                     .call(FIND_CHILD_BY_NAME, &args![node, SIGHTING_NODE_NAME])
                     .u32();
                 let player = player_pointer(e);
-                fn_008bbbf0(e, Ptr::new(player), found);
+                e.call(0x008b_bbf0, &args![player, found]);
             }
         } else {
             let player = player_pointer(e);
-            fn_008bbbf0(e, Ptr::new(player), 0);
+            e.call(0x008b_bbf0, &args![player, 0u32]);
         }
     }
     let animation = e.call(ACTOR_ANIMATION, &args![actor]).u32();
@@ -2069,7 +2074,7 @@ pub fn actor_set_iron_sights(
         if e.call(ANIM_GROUP_IS_IRON_SIGHTS, &args![group]).bool() {
             group = group.wrapping_sub(3);
         }
-        if actor_get_iron_sights(e, this) != 0 {
+        if e.call(0x008b_bc10, &args![this]).u8() != 0 {
             let held = process_vcall(e, actor, PROCESS_VSLOT_EQUIPPED, &args![]).u32();
             let add = if held != 0 {
                 let held = process_vcall(e, actor, PROCESS_VSLOT_EQUIPPED, &args![]).u32();
@@ -2103,7 +2108,7 @@ pub fn actor_set_iron_sights(
         group = group.wrapping_sub(3);
     }
     let held = process_vcall(e, actor, PROCESS_VSLOT_EQUIPPED, &args![]).u32();
-    if actor_get_iron_sights(e, this) != 0 {
+    if e.call(0x008b_bc10, &args![this]).u8() != 0 {
         let add = if held == 0 {
             true
         } else {
@@ -2198,7 +2203,7 @@ fn iron_sights_player_view(e: &mut Engine, actor: u32, sights: u8) {
             let node = e.call(PLAYER_GET_NODE, &args![player, 1u32]).u32();
             e.call(CLEAR_GUN_WOBBLE, &args![0u32, node]);
             let player = player_pointer(e);
-            if fn_008bbbd0(e, Ptr::new(player)) == 0 {
+            if e.call(0x008b_bbd0, &args![player]).u8() == 0 {
                 let player = player_pointer(e);
                 let node = e.call(PLAYER_GET_NODE, &args![player, 1u32]).u32();
                 e.call(NODE_REQUEST_00450F90, &args![node, 0u32]);
@@ -2229,8 +2234,8 @@ pub fn actor_apply_constr_template(e: &mut Engine, this: Ptr<Actor>, node: u32) 
         return false;
     }
     let mut index = 0u32;
-    while index < fn_008bbd90(e, Ptr::new(extra)) {
-        let element = fn_008bbd60(e, Ptr::new(extra), index);
+    while index < e.call(0x008b_bd90, &args![extra]).u32() {
+        let element = e.call(0x008b_bd60, &args![extra, index]).u32();
         let key = e.call(ELEMENT_KEY, &args![element]).u32();
         let target = e.vcall(object, 0x9c, &args![key]).u32();
         if target != 0 {
@@ -2287,7 +2292,7 @@ pub fn fn_008bbe20(e: &mut Engine, this: Ptr) -> u32 {
     let value = e.vcall(this.addr() - 4, 0x8, &args![0u32]).u32();
     let process = e.mem.u32(this.addr() - 0x40);
     if process != 0 && e.call(HAS_CACHED_VALUES, &args![process]).bool() {
-        fn_008bbe70(e, Ptr::new(process), value);
+        e.call(0x008b_be70, &args![process, value]);
     }
     value
 }
@@ -2311,7 +2316,7 @@ pub fn fn_008bbeb0(e: &mut Engine, this: Ptr) -> u32 {
     let value = e.vcall(this.addr() - 4, 0x8, &args![0x39u32]).u32();
     let process = e.mem.u32(this.addr() - 0x40);
     if process != 0 && e.call(HAS_CACHED_VALUES, &args![process]).bool() {
-        fn_008bbf00(e, Ptr::new(process), value);
+        e.call(0x008b_bf00, &args![process, value]);
     }
     value
 }
@@ -2514,7 +2519,7 @@ pub fn actor_start_greeting_player(e: &mut Engine, this: Ptr<Actor>, other: u32)
     let player = player_pointer(e);
     process_vcall(e, actor, 0x628, &args![player]);
     let player = player_pointer(e);
-    if fn_008bc520(e, Ptr::new(player)) {
+    if e.call(0x008b_c520, &args![player]).bool() {
         let player = player_pointer(e);
         e.call(GREETING_PREPARE, &args![actor, player]);
         process_vcall(e, actor, 0x310, &args![1u32]);
@@ -2527,7 +2532,7 @@ pub fn actor_start_greeting_player(e: &mut Engine, this: Ptr<Actor>, other: u32)
             &args![actor, other, 0u32, 0u32, byte, 0u32],
         );
         let player = player_pointer(e);
-        fn_008bc560(e, Ptr::new(player));
+        e.call(0x008b_c560, &args![player]);
     }
     if process_vcall(e, actor, 0x4bc, &args![]).u32() == 0
         && process_vcall(e, actor, 0x30c, &args![]).bool()
@@ -2734,7 +2739,7 @@ pub fn fn_008bc980(e: &mut Engine, this: Ptr<Actor>, a: u32, b: u32, c: u32, d: 
 /// `005f65d0` of the base form's entry (`005f9b50`, `00500940`) holds for
 /// `other`.
 pub fn fn_008bc9d0(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>, force: u8) -> bool {
-    if fn_008bca70(e, other) {
+    if e.call(0x008b_ca70, &args![other]).bool() {
         return false;
     }
     if e.vcall(this.addr(), 0x218, &args![]).bool() {
@@ -2773,7 +2778,7 @@ pub fn actor_set_player_teammate(e: &mut Engine, this: Ptr<Actor>, flag: u8) {
         e.call(PLAYER_ADD_TEAMMATE, &args![player, actor]);
     } else if flag == 0 && e.mem.u8(actor + 0x18d) != 0 {
         let player = player_pointer(e);
-        fn_008bcb00(e, Ptr::new(player), actor);
+        e.call(0x008b_cb00, &args![player, actor]);
     }
     e.mem.set_u8(actor + 0x18d, flag);
 }
@@ -2825,7 +2830,7 @@ pub fn fn_008bcb40(e: &mut Engine, this: Ptr) {
 /// (`009721f0`).
 pub fn fn_008bcbd0(e: &mut Engine, this: Ptr, crime: Ptr) {
     let stamp = e.with_stack(4, |e, local| {
-        let holder = fn_008bcc60(e, crime, local);
+        let holder = e.call(0x008b_cc60, &args![crime, local]).u32();
         e.call(CRIME_STAMP_VALUE, &args![holder]).f32()
     });
     let extra = e.call(EXTRA_LIST_OF_REFERENCE, &args![this]).u32();
@@ -3257,7 +3262,7 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
                 copy_words(e, position, from, 3);
             } else {
                 let player = player_pointer(e);
-                let height = actor_get_eye_level(e, Ptr::new(player));
+                let height = e.call(0x008b_e940, &args![player]).f32();
                 let offset = e
                     .call(VECTOR_TIMES_SCALAR, &args![scaled, height, EYE_DIRECTION])
                     .u32();
@@ -3277,7 +3282,7 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
             let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
             let factor = e.global::<f64>(BOUND_RADIUS_FACTOR);
             let margin = (distance - radius * factor) as f32;
-            let limit = fn_008bd550(e);
+            let limit = e.call(0x008b_d550, &args![]).f32();
             margin < limit
         });
         e.set(this, Actor::bFootIKInRange, in_range);
@@ -3286,9 +3291,9 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
     if !(wanted && in_range) {
         if !hidden_player
             && e.call(RAGDOLL_TEST_00552490, &args![ragdoll]).bool()
-            && fn_008bd5c0(e, Ptr::new(ragdoll)) == 0
+            && e.call(0x008b_d5c0, &args![ragdoll]).u8() == 0
         {
-            fn_008bd570(e, Ptr::new(ragdoll), 1);
+            e.call(0x008b_d570, &args![ragdoll, 1u8]);
         }
     } else if !e.vcall(actor, VSLOT_ACTOR_0X22C, &args![0u32]).bool()
         && (!e.call(RAGDOLL_TEST_00552490, &args![ragdoll]).bool()
@@ -3300,8 +3305,8 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
             e.call(ACTOR_SET_HAVOK_WEAPON, &args![actor]);
         }
     }
-    wanted =
-        wanted && (e.get(this, Actor::bFootIKInRange) || fn_008bd5c0(e, Ptr::new(ragdoll)) != 0);
+    wanted = wanted
+        && (e.get(this, Actor::bFootIKInRange) || e.call(0x008b_d5c0, &args![ragdoll]).u8() != 0);
     if !wanted {
         return false;
     }
@@ -3340,7 +3345,7 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
         RAGDOLL_SET_00C747D0,
         &args![ragdoll, (enabled && in_range && unmasked) as u32],
     );
-    fn_008bd610(e, Ptr::new(ragdoll), !masked as u8);
+    e.call(0x008b_d610, &args![ragdoll, !masked as u8]);
     let mode = typed_call!(
         leaf::FAMILY,
         0x0044_ddc0,
@@ -3356,10 +3361,10 @@ pub fn fn_008bcdf0(e: &mut Engine, this: Ptr<Actor>, update: u8, _unused_1: u32)
         e.with_stack(0x10, |e, value| {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, value));
             e.vcall(face, VSLOT_FACE_DATA_VALUE, &args![value]);
-            fn_008bd5e0(e, Ptr::new(ragdoll), value.addr());
+            e.call(0x008b_d5e0, &args![ragdoll, value]);
         });
     } else {
-        fn_008bd5e0(e, Ptr::new(ragdoll), FACE_DATA_DEFAULT);
+        e.call(0x008b_d5e0, &args![ragdoll, FACE_DATA_DEFAULT]);
     }
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
     let kind = e.vcall(process, VSLOT_PROCESS_KIND, &args![]).i32();
@@ -3423,7 +3428,6 @@ pub fn fn_008bd610(e: &mut Engine, this: Ptr, value: u8) {
 /// node's property of the type `00438220` returns (`3`) to `alpha` (twice,
 /// through `00ba8ab0` and `00819a70`); then does the same for every child of
 /// the node, recursively.
-#[allow(clippy::only_used_in_recursion)]
 pub fn actor_fade_skins(e: &mut Engine, this: Ptr<Actor>, node: Ptr, alpha: f32) {
     let skin = e.vcall(node.addr(), VSLOT_NODE_SKIN, &args![]).u32();
     if skin != 0 && e.vcall(skin, VSLOT_SKIN_0X34, &args![]).u32() == 0 {
@@ -3440,7 +3444,7 @@ pub fn actor_fade_skins(e: &mut Engine, this: Ptr<Actor>, node: Ptr, alpha: f32)
         while index < e.call(CHILD_COUNT, &args![children]).u32() {
             let child = e.call(CHILD_AT, &args![children, index]).u32();
             if child != 0 {
-                actor_fade_skins(e, this, Ptr::new(child), alpha);
+                e.call(0x008b_d630, &args![this, child, alpha]);
             }
             index += 1;
         }
@@ -3874,18 +3878,13 @@ fn cached_value(
     }
 }
 
-/// The shared body of the actor-level getters: the process-level reader
-/// `reader` when the actor's process has a cached-values block, otherwise
-/// the owner's virtual `slot` directly.
-fn cached_getter(
-    e: &mut Engine,
-    actor: Ptr<Actor>,
-    slot: u32,
-    reader: fn(&mut Engine, Ptr, Ptr) -> Ret,
-) -> Ret {
+/// The shared body of the actor-level getters: the process-level reader at
+/// `reader` (called by address) when the actor's process has a cached-values
+/// block, otherwise the owner's virtual `slot` directly.
+fn cached_getter(e: &mut Engine, actor: Ptr<Actor>, slot: u32, reader: u32) -> Ret {
     if let Some(process) = process_with_cached_values(e, actor) {
         let owner = cached_owner_of(actor);
-        return reader(e, process, owner);
+        return e.call(reader, &args![process, owner]);
     }
     e.vcall(actor.addr() + 0xa8, slot, &args![])
 }
@@ -3895,7 +3894,7 @@ fn cached_getter(
 /// (`CalculateCachedRadius`) through the process's cached radius
 /// (`008be220`) when the process has a cached-values block.
 pub fn actor_get_radius(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x00, process_radius).f32()
+    cached_getter(e, this, 0x00, 0x008b_e220).f32()
 }
 
 fn process_radius(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -3914,7 +3913,7 @@ pub fn fn_008be220(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Like `Actor::GetRadius` for virtual `+0x04` (`CalculateCachedWidth`)
 /// through `008be2f0`.
 pub fn fn_008be280(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x04, process_width).f32()
+    cached_getter(e, this, 0x04, 0x008b_e2f0).f32()
 }
 
 fn process_width(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -3932,7 +3931,7 @@ pub fn fn_008be2f0(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Like `Actor::GetRadius` for virtual `+0x08` (`CalculateCachedLength`)
 /// through `008be3c0`.
 pub fn fn_008be350(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x08, process_length).f32()
+    cached_getter(e, this, 0x08, 0x008b_e3c0).f32()
 }
 
 fn process_length(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -3950,7 +3949,7 @@ pub fn fn_008be3c0(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// `Actor::GetForwardLength` (Xbox PDB): like `Actor::GetRadius` for virtual
 /// `+0x0c` (`CalculateCachedForwardLength`) through `008be490`.
 pub fn actor_get_forward_length(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x0c, process_forward_length).f32()
+    cached_getter(e, this, 0x0c, 0x008b_e490).f32()
 }
 
 fn process_forward_length(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -3969,11 +3968,7 @@ pub fn fn_008be490(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Xbox PDB), read through `008be5a0` when the process has a cached-values
 /// block, is above zero (the `double` at `0x01012060`).
 pub fn fn_008be4f0(e: &mut Engine, this: Ptr<Actor>) -> bool {
-    // The process's value through `008be5a0`, by address (it is a function of its own).
-    let value = cached_getter(e, this, 0x1c, |e, process, owner| {
-        e.call(0x008b_e5a0, &args![process, owner])
-    })
-    .f64();
+    let value = cached_getter(e, this, 0x1c, 0x008b_e5a0).f64();
     value > e.global::<f64>(DOUBLE_ZERO)
 }
 
@@ -3992,7 +3987,7 @@ pub fn fn_008be5a0(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// `Actor::GetWeaponDamagePerSecond` (Xbox PDB): like `Actor::GetRadius` for
 /// virtual `+0x10` (`CalculateCachedWeaponDPS`) through `008be670`.
 pub fn actor_get_weapon_damage_per_second(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x10, process_weapon_dps).f32()
+    cached_getter(e, this, 0x10, 0x008b_e670).f32()
 }
 
 fn process_weapon_dps(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4010,7 +4005,7 @@ pub fn fn_008be670(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Like `Actor::GetRadius` for virtual `+0x20` (`CalculateCachedHealingRate`)
 /// through `008be740`.
 pub fn fn_008be6d0(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x20, process_healing_rate).f32()
+    cached_getter(e, this, 0x20, 0x008b_e740).f32()
 }
 
 fn process_healing_rate(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4028,7 +4023,7 @@ pub fn fn_008be740(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// `Actor::GetEndurance` (Xbox PDB): like `Actor::GetRadius` for virtual
 /// `+0x24` (`CalculateCachedEndurance`) through `008be810`.
 pub fn actor_get_endurance(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x24, process_endurance).f32()
+    cached_getter(e, this, 0x24, 0x008b_e810).f32()
 }
 
 fn process_endurance(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4046,7 +4041,7 @@ pub fn fn_008be810(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// Like `Actor::GetRadius` for virtual `+0x28`
 /// (`CalculateCachedPerceptionCondition`) through `008be8e0`.
 pub fn fn_008be870(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x28, process_perception_condition).f32()
+    cached_getter(e, this, 0x28, 0x008b_e8e0).f32()
 }
 
 fn process_perception_condition(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4064,7 +4059,7 @@ pub fn fn_008be8e0(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// `Actor::GetEyeLevel` (Xbox PDB): like `Actor::GetRadius` for virtual
 /// `+0x2c` (`CalculateCachedEyeLevel`) through `008be9b0`.
 pub fn actor_get_eye_level(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x2c, process_eye_level).f32()
+    cached_getter(e, this, 0x2c, 0x008b_e9b0).f32()
 }
 
 fn process_eye_level(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4083,7 +4078,7 @@ pub fn fn_008be9b0(e: &mut Engine, this: Ptr, owner: Ptr) -> f32 {
 /// virtual `+0x30` (`CalculateCachedActorAggression`) through `008bea80`;
 /// the value is a word.
 pub fn actor_get_actor_aggression(e: &mut Engine, this: Ptr<Actor>) -> u32 {
-    cached_getter(e, this, 0x30, process_aggression).u32()
+    cached_getter(e, this, 0x30, 0x008b_ea80).u32()
 }
 
 fn process_aggression(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4102,7 +4097,7 @@ pub fn fn_008bea80(e: &mut Engine, this: Ptr, owner: Ptr) -> u32 {
 /// for virtual `+0x34` (`CalculateCachedActorAssistance`) through
 /// `008beb50`.
 pub fn actor_get_actor_assistance(e: &mut Engine, this: Ptr<Actor>) -> u32 {
-    cached_getter(e, this, 0x34, process_assistance).u32()
+    cached_getter(e, this, 0x34, 0x008b_eb50).u32()
 }
 
 fn process_assistance(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {
@@ -4120,7 +4115,7 @@ pub fn fn_008beb50(e: &mut Engine, this: Ptr, owner: Ptr) -> u32 {
 /// Like `Actor::GetRadius` for virtual `+0x14`
 /// (`CalculateCachedMedicineEffectivenessMult`) through `008bec20`.
 pub fn fn_008bebb0(e: &mut Engine, this: Ptr<Actor>) -> f32 {
-    cached_getter(e, this, 0x14, process_medicine).f32()
+    cached_getter(e, this, 0x14, 0x008b_ec20).f32()
 }
 
 fn process_medicine(e: &mut Engine, process: Ptr, owner: Ptr) -> Ret {

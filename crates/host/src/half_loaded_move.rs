@@ -72,7 +72,7 @@
 use crate::fixes::Fix;
 use engine::prelude::*;
 use engine::units::fallout_ai::actor::{fn_00881d30, fn_00882b90, fn_00883240, fn_00883800};
-use engine::units::fallout_ai::mobileobject::{fn_009319c0, fn_00932b70};
+use engine::units::fallout_ai::mobileobject::fn_00932b70;
 use engine::units::fallout_misc::bgssaveloadgame::fn_008492b0;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -740,7 +740,7 @@ pub fn mobile_load_game(e: &mut Engine, actor: u32, buffer: u32) {
     });
     begin_load(e, actor);
     let result = catch_unwind(AssertUnwindSafe(|| {
-        fn_009319c0(e, Ptr::new(actor), i32::from(saved));
+        e.call(0x0093_19c0, &args![actor, i32::from(saved)]);
         e.call(REFERENCE_LOAD_GAME, &args![actor, buffer]);
         for (offset, size) in [
             (0x84u32, 1u32),

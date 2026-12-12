@@ -14,8 +14,8 @@
 //! when the slot holds that body, and a call through the slot otherwise. A form's slot 0x130 (its
 //! name) is [`empty_name`] on the classes that keep the default.
 
-use super::FAMILY;
 use super::{actor_package, low_process, middle_low_process, movement};
+use super::{actor_packages, FAMILY};
 use crate::{ai_queries, dispatch, forms, multibound, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -961,7 +961,11 @@ pub fn finish_init_load_game(
     } else {
         e.vcall(process, 0x284, &args![0u32]);
     }
-    e.call(0x008a_6ce0, &args![actor, 1u32, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x008a_6ce0,
+        actor_packages::evaluate_package(e, Ptr::new(actor), 1u8, 1u8)
+    );
 }
 
 // Typed from 008d0f10

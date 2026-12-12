@@ -667,7 +667,7 @@ pub fn fn_00891e00(e: &mut Engine, this: Ptr<Actor>, refr: Ptr, count: u32, flag
         let tes = e.call(GET_TES, &args![]).ptr::<()>();
         e.call(TES_QUEUE_PICK_UP, &args![tes, refr, removed]);
     } else {
-        actor_remove_picked_up_object_from_world(e, refr, removed as u8);
+        e.call(0x0089_2460, &args![refr, removed as u8]);
     }
 }
 
@@ -1594,7 +1594,9 @@ pub fn actor_queue_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
                         .call(WEAPON_GET_ATTACK_ANIM, &args![weapon_form, 0u32])
                         .u32()
                         .wrapping_add(0x17);
-                    let group = actor_get_anim_group(e, this, jam_group, 0, 0, Ptr::NULL);
+                    let group = e
+                        .call(0x0089_7910, &args![this, jam_group, 0, 0, Ptr::<()>::NULL])
+                        .u16();
                     if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32() == jam_group {
                         e.set(this, Actor::eQueuedattack, jam_group);
                     }
@@ -1604,9 +1606,11 @@ pub fn actor_queue_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
         }
     }
 
-    let group = actor_get_anim_group(e, this, anim_group, 0, 0, Ptr::NULL);
+    let group = e
+        .call(0x0089_7910, &args![this, anim_group, 0, 0, Ptr::<()>::NULL])
+        .u16();
     if this == player {
-        actor_start_attack(e, this, anim_group);
+        e.call(0x0089_3a40, &args![this, anim_group]).bool();
         return true;
     }
     if e.call(ANIM_GROUP_IS_ATTACK_ACTION, &args![u32::from(group)])
@@ -1812,7 +1816,9 @@ pub fn fn_00894940(e: &mut Engine, this: Ptr<Actor>) {
             }
         }
         if e.mem.u8(this.addr() + 0xf0) != 0 && should_block {
-            let group = actor_get_anim_group(e, this, 0xaa, 0, 0, Ptr::NULL);
+            let group = e
+                .call(0x0089_7910, &args![this, 0xaa, 0, 0, Ptr::<()>::NULL])
+                .u16();
             let playing = e
                 .call(ANIMATION_GROUP_OF_SLOT, &args![animation, 2u32])
                 .u16();
@@ -1906,7 +1912,12 @@ pub fn fn_00894d90(e: &mut Engine, this: Ptr<Actor>, _unused_1: u32) {
         return;
     }
     let mut target_type = 0xabu32;
-    let group = actor_get_anim_group(e, this, target_type, 0, 0, Ptr::NULL);
+    let group = e
+        .call(
+            0x0089_7910,
+            &args![this, target_type, 0, 0, Ptr::<()>::NULL],
+        )
+        .u16();
     if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32() != target_type
         && e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32() == 0xab
     {
@@ -1948,7 +1959,9 @@ pub fn fn_00894e90(e: &mut Engine, this: Ptr<Actor>) {
     {
         return;
     }
-    let group = actor_get_anim_group(e, this, 0xac, 0, 0, Ptr::NULL);
+    let group = e
+        .call(0x0089_7910, &args![this, 0xac, 0, 0, Ptr::<()>::NULL])
+        .u16();
     if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32() == 0xac {
         play_group_and_set_action(e, this, animation, u32::from(group), 4, 8);
     } else {
@@ -1989,7 +2002,9 @@ pub fn fn_00894f90(e: &mut Engine, this: Ptr<Actor>, directions: u8) -> u32 {
     } else if directions & 8 != 0 {
         wanted = 0xe;
     }
-    let group = actor_get_anim_group(e, this, wanted, 0, 0, Ptr::NULL);
+    let group = e
+        .call(0x0089_7910, &args![this, wanted, 0, 0, Ptr::<()>::NULL])
+        .u16();
     let group_number = u32::from(group);
     if !(0xb..=0xe).contains(&group_number) {
         return 0xff;
@@ -2008,7 +2023,7 @@ pub fn fn_00894f90(e: &mut Engine, this: Ptr<Actor>, directions: u8) -> u32 {
         speed_multiplier =
             ((walk_speed as f64 / f64::from(movement_speed)) * speed_multiplier as f64) as f32;
     }
-    fn_008950f0(e, animation, speed_multiplier);
+    e.call(0x0089_50f0, &args![animation, speed_multiplier]);
     wanted
 }
 
@@ -2194,7 +2209,9 @@ pub fn actor_get_anim_group_duration(e: &mut Engine, this: Ptr<Actor>, group: u3
         .vcall(this.addr(), ACTOR_SLOT_GET_ANIMATION, &args![])
         .ptr::<()>();
     if !animation.is_null() {
-        let picked = actor_get_anim_group(e, this, group, 0, 0, animation);
+        let picked = e
+            .call(0x0089_7910, &args![this, group, 0, 0, animation])
+            .u16();
         if picked != 0 {
             let tes_group = e
                 .call(
@@ -2595,16 +2612,16 @@ pub fn fn_00897de0(
             .ptr::<()>();
         e.vcall(acquire.addr(), PROCESS_SLOT_710, &args![this]);
     }
-    fn_008982a0(e, flee, arg_3);
+    e.call(0x0089_82a0, &args![flee, arg_3]);
     e.call(PACKAGE_SET_FIELD_18, &args![flee, 0x13u32]);
     e.call(PACKAGE_SET_BYTE_94, &args![flee, 0u32]);
     let own_value = e.call(PACKAGE_FLOAT_90, &args![flee]).f32() as f64;
     let minus_one: f64 = e.global(MINUS_ONE_DOUBLE);
-    fn_00898250(e, flee, (own_value * minus_one) as f32);
-    fn_00898280(e, flee, arg_4);
+    e.call(0x0089_8250, &args![flee, (own_value * minus_one) as f32]);
+    e.call(0x0089_8280, &args![flee, arg_4]);
     if arg_4 != 0 {
         e.call(PACKAGE_CALL_67A720, &args![flee, 0u32]);
-        fn_00898200(e, flee, 0);
+        e.call(0x0089_8200, &args![flee, 0]);
     }
     e.vcall(
         this.addr(),
@@ -3052,7 +3069,12 @@ pub fn actor_start_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
                     .u32()
                     .wrapping_add(0x17)
             };
-            let group = actor_get_anim_group(e, this, special_group, 0, 0, Ptr::NULL);
+            let group = e
+                .call(
+                    0x0089_7910,
+                    &args![this, special_group, 0, 0, Ptr::<()>::NULL],
+                )
+                .u16();
             if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32() == special_group {
                 e.call(
                     ACTOR_PLAY_GROUP_WORKER,
@@ -3127,7 +3149,7 @@ pub fn actor_start_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
             let roll = e.call(RANDOM_FLOAT, &args![0.0f32, roll_max]).f32();
             if first_chance as f64 >= roll as f64 {
                 anim_group = 0x38;
-            } else if (roll as f64) < first_chance as f64 + second_chance as f64 {
+            } else if (roll as f64) < x87_add(first_chance as f64, second_chance as f64) {
                 anim_group = 0x3e;
             }
         }
@@ -3143,7 +3165,9 @@ pub fn actor_start_attack(e: &mut Engine, this: Ptr<Actor>, anim_group: u32) -> 
     {
         special_idle_ready = true;
     }
-    let group = actor_get_anim_group(e, this, anim_group, 0, 0, Ptr::NULL);
+    let group = e
+        .call(0x0089_7910, &args![this, anim_group, 0, 0, Ptr::<()>::NULL])
+        .u16();
     if !e
         .call(ANIM_GROUP_IS_ATTACK_ACTION, &args![u32::from(group)])
         .bool()
@@ -3615,7 +3639,9 @@ fn blend_out_mismatched_attack(
                     .call(ANIMATION_GROUP_OF_SLOT, &args![animation, 4u32])
                     .u16();
                 let number = sequence_group_number(e, sequence);
-                let picked = actor_get_anim_group(e, this, number, 0, 0, group_animation);
+                let picked = e
+                    .call(0x0089_7910, &args![this, number, 0, 0, group_animation])
+                    .u16();
                 if playing != picked {
                     e.call(ANIMATION_BLEND_OUT, &args![animation, 4u32, 0u32]);
                 }
@@ -3791,8 +3817,12 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                                         &args![weapon_form, u32::from(mod_active)],
                                     )
                                     .u32();
-                                let group =
-                                    actor_get_anim_group(e, this, land_group, 0, 0, Ptr::NULL);
+                                let group = e
+                                    .call(
+                                        0x0089_7910,
+                                        &args![this, land_group, 0, 0, Ptr::<()>::NULL],
+                                    )
+                                    .u16();
                                 if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32()
                                     == land_group
                                 {
@@ -3989,8 +4019,12 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                                 .call(WEAPON_GET_ATTACK_ANIM, &args![weapon_form, 0u32])
                                 .u32()
                                 .wrapping_add(0x17);
-                            let group =
-                                actor_get_anim_group(e, this, attack_group, 0, 0, Ptr::NULL);
+                            let group = e
+                                .call(
+                                    0x0089_7910,
+                                    &args![this, attack_group, 0, 0, Ptr::<()>::NULL],
+                                )
+                                .u16();
                             if e.call(ANIM_GROUP_GET_TYPE, &args![u32::from(group)]).u32()
                                 == attack_group
                             {
@@ -4289,7 +4323,7 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                     move_speed = e.call(ACTOR_GET_RUN_SPEED, &args![this]).f32();
                 }
                 0xf | 0x10 => {
-                    fn_008950f0(e, animation, arg_3);
+                    e.call(0x0089_50f0, &args![animation, arg_3]);
                     return;
                 }
                 _ => {}
@@ -4305,14 +4339,14 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                 speed_scale =
                     ((move_speed as f64 / group_speed as f64) * speed_scale as f64) as f32;
             }
-            fn_008950f0(e, animation, speed_scale);
+            e.call(0x0089_50f0, &args![animation, speed_scale]);
             return;
         }
     }
 
     if picked != 0xff {
         if group_type == 0xf || group_type == 0x10 {
-            fn_008950f0(e, animation, arg_3);
+            e.call(0x0089_50f0, &args![animation, arg_3]);
         } else if (3..=0x10).contains(&(group_type as i32)) {
             let speed_group = if e.vcall(this.addr(), ACTOR_SLOT_RUNNING, &args![]).u32() == 0 {
                 movement_group(picked, 3)
@@ -4330,7 +4364,7 @@ pub fn actor_pick_animations(e: &mut Engine, this: Ptr<Actor>, arg_2: f32, arg_3
                 speed_scale =
                     ((move_speed as f64 / group_speed as f64) * speed_scale as f64) as f32;
             }
-            fn_008950f0(e, animation, speed_scale);
+            e.call(0x0089_50f0, &args![animation, speed_scale]);
         } else if (0x18..=0xa8).contains(&(group_type as i32)) {
             if weapon_form.is_null() {
                 e.call(ANIMATION_SET_SPEED, &args![animation, 1.0f32]);
@@ -4662,10 +4696,10 @@ fn queued_action_draw_or_sheathe(
                 let extra = e
                     .call(NI_OBJECT_NET_GET_EXTRA_DATA, &args![node, name])
                     .ptr::<()>();
-                if !extra.is_null() && fn_008978d0(e, extra) {
-                    let first_key = fn_008978b0(e);
+                if !extra.is_null() && e.call(0x0089_78d0, &args![extra]).bool() {
+                    let first_key = e.call(0x0089_78b0, &args![]).u32();
                     first_value = e.vcall(node.addr(), 0x9c, &args![first_key]).u32();
-                    let second_key = fn_008978c0(e);
+                    let second_key = e.call(0x0089_78c0, &args![]).u32();
                     second_value = e.vcall(node.addr(), 0x9c, &args![second_key]).u32();
                 }
             }
@@ -4678,9 +4712,9 @@ fn queued_action_draw_or_sheathe(
             let holder = e.mem.u32(this.addr() + 0xac);
             e.call(SET_SHADER_VALUE, &args![holder, 1u32, 0u32]);
             let holder = e.mem.u32(this.addr() + 0xac);
-            fn_008978f0(e, Ptr::new(holder), 1, 1);
+            e.call(0x0089_78f0, &args![Ptr::<()>::new(holder), 1, 1]);
             let holder = e.mem.u32(this.addr() + 0xac);
-            fn_008978f0(e, Ptr::new(holder), 1, 1);
+            e.call(0x0089_78f0, &args![Ptr::<()>::new(holder), 1, 1]);
         }
     }
 
@@ -5311,7 +5345,7 @@ pub fn fn_0089d6f0(
             }
         }
         if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() != 0 {
-            let controller = fn_008a0330(e, this);
+            let controller = e.call(0x008a_0330, &args![this]).u32();
             e.call(CONTROLLER_RECORD_DAMAGE, &args![controller, attacker, loss]);
         }
         if !e.vcall(this.addr(), ACTOR_SLOT_360, &args![]).bool()
@@ -5473,7 +5507,7 @@ pub fn fn_0089f580(e: &mut Engine, this: Ptr<Actor>) {
             }
         }
         if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() != 0 {
-            let controller = fn_008a0330(e, this);
+            let controller = e.call(0x008a_0330, &args![this]).u32();
             e.call(CONTROLLER_SET_FLAG, &args![controller, 0u32]);
         }
     }
@@ -5970,7 +6004,7 @@ pub fn fn_0089fcf0(
         let quarter_reach = (e.vcall(this.addr(), ACTOR_SLOT_REACH, &args![]).f64()
             * double_constant(e, QUARTER)) as f32;
         let reach = e.vcall(this.addr(), ACTOR_SLOT_REACH, &args![]).f64();
-        if distance as f64 > reach + quarter_reach as f64 {
+        if distance as f64 > x87_add(reach, quarter_reach as f64) {
             return;
         }
     }
@@ -6077,7 +6111,7 @@ pub fn fn_0089fcf0(
             );
         }
         if flag_a != 0 && controller != 0 {
-            fn_008a0250(e, Ptr::new(controller));
+            e.call(0x008a_0250, &args![Ptr::<()>::new(controller)]);
         }
         let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
         e.vcall(acquire, PROCESS_SLOT_28, &args![]);
@@ -6095,9 +6129,9 @@ pub fn fn_0089fcf0(
         }
     } else if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() != 0 {
         if !target.is_null() {
-            let controller = fn_008a0330(e, this);
+            let controller = e.call(0x008a_0330, &args![this]).u32();
             if e.call(COMBAT_CONTROLLER_TARGET, &args![controller]).u32() != target.addr() {
-                let controller = fn_008a0330(e, this);
+                let controller = e.call(0x008a_0330, &args![this]).u32();
                 e.call(
                     COMBAT_CONTROLLER_ADD_TARGET,
                     &args![
@@ -6206,7 +6240,7 @@ pub fn fn_008a03a0(e: &mut Engine, this: Ptr<Actor>) {
     if !e.call(ACTOR_IN_COMBAT, &args![this]).bool() {
         return;
     }
-    let mut controller = fn_008a0330(e, this);
+    let mut controller = e.call(0x008a_0330, &args![this]).u32();
     if controller == 0 {
         return;
     }
@@ -6470,7 +6504,7 @@ fn detect_in_frame(e: &mut Engine, this: Ptr<Actor>, target: Ptr<Actor>, param: 
     } else {
         e.call(ACTOR_GET_CURRENT_WEAPON, &args![target]).u32()
     };
-    if weapon != 0 && fn_00898fd0(e, Ptr::new(weapon)) {
+    if weapon != 0 && e.call(0x0089_8fd0, &args![Ptr::<()>::new(weapon)]).bool() {
         weapon_flag = 1;
     }
     let player_address = e.global::<u32>(PLAYER_CHARACTER);
@@ -6958,7 +6992,7 @@ pub fn fn_00899200(e: &mut Engine, this: Ptr<Actor>, flag_a: u8, flag_b: u8) {
         }
     }
     if !found {
-        hit_target = fn_008990f0(e, this);
+        hit_target = e.call(0x0089_90f0, &args![this]).u32();
     }
     if hit_target == 0
         && e.vcall(this.addr(), ACTOR_SLOT_360, &args![]).bool()
@@ -8115,7 +8149,7 @@ fn record_kill_statistics(e: &mut Engine, this: Ptr<Actor>, attacker: Ptr<Actor>
         );
     }
     if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, VATS_OBJECT)) == 4 {
-        fn_0089f560(e, Ptr::new(VATS_OBJECT));
+        e.call(0x0089_f560, &args![Ptr::<()>::new(VATS_OBJECT)]);
     }
 }
 
@@ -8587,12 +8621,12 @@ fn finish_dying(e: &mut Engine, ebp: u32, this: Ptr<Actor>, attacker: Ptr<Actor>
     }
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     if process != 0 && typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0 {
-        let flag = fn_0089f540(e, Ptr::new(process));
+        let flag = e.call(0x0089_f540, &args![Ptr::<()>::new(process)]).u8();
         if flag != 0 {
             let result = e
                 .call(ACTOR_GETTER_80CED0, &args![this, u32::from(flag)])
                 .u8();
-            fn_0089f520(e, Ptr::new(process), result);
+            e.call(0x0089_f520, &args![Ptr::<()>::new(process), result]);
         }
     }
     if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this)) != 0 {
@@ -8674,7 +8708,7 @@ fn finish_dying(e: &mut Engine, ebp: u32, this: Ptr<Actor>, attacker: Ptr<Actor>
                 if roll < int_setting(e, DROP_WEAPON_CHANCE_SETTING)
                     || !e.vcall(this.addr(), ACTOR_SLOT_38C, &args![]).bool()
                 {
-                    fn_0089f580(e, this);
+                    e.call(0x0089_f580, &args![this]);
                 }
             }
         }
@@ -8947,9 +8981,12 @@ fn kill(e: &mut Engine, this: Ptr<Actor>, attacker: Ptr<Actor>, damage: f32) {
             }
         }
         update_kill_counts(e, ebp, this, attacker, player_address);
-        if fn_0089f500(e, Ptr::new(player_address)) != 0 {
+        if e.call(0x0089_f500, &args![Ptr::<()>::new(player_address)])
+            .u8()
+            != 0
+        {
             let holder = e.global::<u32>(MAGIC_SHADER_HOLDER);
-            let shader = fn_0089f4e0(e, Ptr::new(holder));
+            let shader = e.call(0x0089_f4e0, &args![Ptr::<()>::new(holder)]).u32();
             if shader != 0 {
                 e.call(
                     PROCESS_LISTS_FINISH_MAGIC_SHADER_HIT_EFFECT,
@@ -9020,7 +9057,9 @@ const ACTOR_SET_FLAG_577250: u32 = 0x0057_7250;
 pub fn actor_stop_combat(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) {
     let player_addr = e.global::<u32>(PLAYER_CHARACTER);
     if e.vcall(this.addr(), ACTOR_SLOT_304, &args![]).bool()
-        && fn_008a08c0(e, Ptr::new(player_addr)) != 0
+        && e.call(0x008a_08c0, &args![Ptr::<()>::new(player_addr)])
+            .u8()
+            != 0
         && e.call(ACTOR_IN_COMBAT, &args![this]).bool()
     {
         let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
@@ -9050,9 +9089,9 @@ pub fn actor_stop_combat(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) {
     e.call(0x0089_4cc0, &args![this, 0u32]);
     e.vcall(this.addr(), ACTOR_SLOT_474, &args![0u32]);
     if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() == 0 {
-        actor_clear_in_combat(e, this, 1);
+        e.call(0x008a_08e0, &args![this, 1]);
     } else {
-        let controller = fn_008a0330(e, this);
+        let controller = e.call(0x008a_0330, &args![this]).u32();
         let stopped = e
             .call(COMBAT_CONTROLLER_STOP_COMBAT, &args![controller, other])
             .u8();
@@ -9066,7 +9105,7 @@ pub fn actor_stop_combat(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) {
                 e.call(PRINT_DEBUG_LINE, &args![STOPS_COMBAT_FORMAT, name]);
             }
             e.call(ACTOR_END_INTERRUPT_PACKAGE, &args![this, 1u32]);
-            actor_clear_in_combat(e, this, 1);
+            e.call(0x008a_08e0, &args![this, 1]);
             let extra = e.call(REFR_EXTRA_DATA_LIST, &args![this]).u32();
             e.call(SCRIPT_SET_ACTION_FLAG, &args![this, extra, 0x40u32]);
             e.set(this, Actor::eQueuedattack, 0xff);
@@ -9101,7 +9140,7 @@ pub fn actor_clear_in_combat(e: &mut Engine, this: Ptr<Actor>, restore: u8) {
         && was_in_combat
         && e.call(ACTOR_GET_ESSENTIAL, &args![this]).bool()
     {
-        actor_restore_full_health_and_conditions(e, this);
+        e.call(0x008a_0960, &args![this]);
     }
 }
 
@@ -9550,10 +9589,10 @@ fn detection_level_against_actor(
         )
         .u8();
     if e.vcall(this.addr(), ACTOR_SLOT_428, &args![]).u32() != 0 {
-        let controller = fn_008a0330(e, this);
+        let controller = e.call(0x008a_0330, &args![this]).u32();
         if e.call(COMBAT_CONTROLLER_TARGET, &args![controller]).u32() == other.addr() {
             let line_number = e.mem.u32(scratch + 4);
-            let controller = fn_008a0330(e, this);
+            let controller = e.call(0x008a_0330, &args![this]).u32();
             e.call(
                 COMBAT_CONTROLLER_SET_LINE_OF_SIGHT,
                 &args![controller, line_number],
@@ -9686,8 +9725,8 @@ fn detection_level_against_actor(
     }
     let mut group_member_other = 0u8;
     if !e.call(IS_HEAVY_BODY_ARMOR_WORN, &args![this]).bool()
-        && fn_008a16b0(e, this) != 0
-        && other.addr() != fn_008a16b0(e, this)
+        && e.call(0x008a_16b0, &args![this]).u32() != 0
+        && other.addr() != e.call(0x008a_16b0, &args![this]).u32()
     {
         group_member_other = 1;
     }
@@ -10019,7 +10058,7 @@ pub fn actor_set_life_state(e: &mut Engine, this: Ptr<Actor>, state: u32) {
 /// Stores the critical stage (`eCriticalStage`, Xbox PDB) and applies it.
 pub fn fn_008a1a40(e: &mut Engine, this: Ptr<Actor>, stage: u32) {
     e.set(this, Actor::eCriticalStage, stage);
-    actor_apply_critical_stage(e, this);
+    e.call(0x008a_1a70, &args![this]);
 }
 
 // Translated from 008a1a70 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -10283,7 +10322,7 @@ fn say_item(
                     )
                     .u32();
                 let hundred: f64 = e.global(HUNDRED);
-                let value = e.mem.f32(scale_ptr) as f64 * hundred;
+                let value = x87_mul(e.mem.f32(scale_ptr) as f64, hundred);
                 let attenuation = e.call(FTOL, &args![value]).u32();
                 e.call(
                     SOUND_HANDLE_SET_STATIC_ATTENUATION,
@@ -10383,8 +10422,8 @@ const PACKAGE_GET_TARGET_OBJECT: u32 = 0x0067_1d10;
 const PACKAGE_TARGET_GET_TARG_TYPE: u32 = 0x0051_9b00;
 /// `PackageTarget::GetTargObject` (Xbox PDB).
 const PACKAGE_TARGET_GET_TARG_OBJECT: u32 = 0x0068_0050;
-/// `PackageTarget::GetTargObjectType` (Xbox PDB): thiscall on the target,
-/// takes a pointer to a word.
+/// `PackageTarget::GetTargObjectType` (Xbox PDB): thiscall on the target, no
+/// arguments (the word the exe pushes before it is the next call's).
 const PACKAGE_TARGET_GET_TARG_OBJECT_TYPE: u32 = 0x0068_0080;
 /// `InventoryChanges::GetObjectbyPackObjType` (Xbox PDB): thiscall on the
 /// changes, takes the object type result and a pointer to a word.
@@ -10606,7 +10645,7 @@ fn head_tracking_controller_blocks(e: &mut Engine, this: Ptr<Actor>) -> bool {
         let owner = e.vcall(this.addr(), ACTOR_SLOT_1E8_NODE, &args![]).u32();
         node = e.call(NODE_FN_4AB230, &args![owner, 0u32]).u32();
     } else if e.vcall(this.addr(), ACTOR_SLOT_21C_TEST, &args![]).bool() {
-        let key = fn_008a30f0(e);
+        let key = e.call(0x008a_30f0, &args![]).u32();
         let body = e.vcall(this.addr(), ACTOR_SLOT_1D0, &args![]).u32();
         node = e.call(NODE_FN_4ADE00, &args![body, key]).u32();
     }
@@ -10675,7 +10714,7 @@ pub fn fn_008a2d40(e: &mut Engine, this: Ptr<Actor>) -> u32 {
                     if e.call(GET_CONTAINER_CHANGES, &args![extra]).u32() != 0 {
                         e.with_stack(4, |e, word| {
                             let object_type = e
-                                .call(PACKAGE_TARGET_GET_TARG_OBJECT_TYPE, &args![target, word])
+                                .call(PACKAGE_TARGET_GET_TARG_OBJECT_TYPE, &args![target])
                                 .u32();
                             let extra = e.call(REFR_EXTRA_DATA_LIST, &args![this]).u32();
                             let changes = e.call(GET_CONTAINER_CHANGES, &args![extra]).u32();
@@ -10779,7 +10818,7 @@ pub fn fn_008a2fa0(e: &mut Engine, this: Ptr<Actor>, out: Ptr) -> u32 {
                 if controller != 0 {
                     let finder = e.call(CONTROLLER_OWNER_537BD0, &args![controller]).u32();
                     if finder != 0 {
-                        let key = fn_008a30f0(e);
+                        let key = e.call(0x008a_30f0, &args![]).u32();
                         head = e.vcall(finder, CONTROLLER_OWNER_SLOT_8C, &args![key]).u32();
                     }
                 }
@@ -10838,9 +10877,9 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
     if package != 0 && e.call(PACKAGE_TEST_67A690, &args![package]).bool() {
         if !ragdoll.is_null()
             && e.call(RAGDOLL_TEST_888A50, &args![ragdoll]).bool()
-            && fn_008a3bd0(e, ragdoll) == 0
+            && e.call(0x008a_3bd0, &args![ragdoll]).u8() == 0
         {
-            fn_008a3bf0(e, ragdoll, 1);
+            e.call(0x008a_3bf0, &args![ragdoll, 1]);
         }
         return;
     }
@@ -10849,11 +10888,15 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
         .call(MOBILE_OBJECT_GET_CHAR_CONTROLLER, &args![this])
         .u32();
     if controller != 0 {
-        let value = fn_008a3b50(e, Ptr::new(controller)) as f64;
+        let value = e
+            .call(0x008a_3b50, &args![Ptr::<()>::new(controller)])
+            .f32() as f64;
         if value < zero {
             return;
         }
-        let value = fn_008a3b50(e, Ptr::new(controller)) as f64;
+        let value = e
+            .call(0x008a_3b50, &args![Ptr::<()>::new(controller)])
+            .f32() as f64;
         if (setting_float(e, SETTING_11CD2F4) as f64) < value {
             return;
         }
@@ -10940,7 +10983,7 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
             if (e.mem.f32(this.addr() + 0x158) as f64) < zero {
                 e.mem.set_f32(this.addr() + 0x158, 0.0);
             }
-            let chosen = fn_008a3ed0(e, this);
+            let chosen = e.call(0x008a_3ed0, &args![this]).u32();
             if chosen != target {
                 target = chosen;
                 e.vcall(process, PROCESS_SLOT_624, &args![chosen]);
@@ -10991,7 +11034,7 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
                 let radians: f64 = e.global(DEGREES_TO_RADIANS);
                 let share: f64 = e.global(HEAD_TURN_SHARE);
                 let mut limit = (e.mem.i32(degrees) as f64 * radians * share) as f32;
-                if fn_008a3b30(e, this) != 0 {
+                if e.call(0x008a_3b30, &args![this]).u8() != 0 {
                     let degrees = e
                         .call(SETTING_GET_INT_POINTER, &args![SETTING_INT_11CDA1C])
                         .u32();
@@ -11053,23 +11096,23 @@ pub fn fn_008a3100(e: &mut Engine, this: Ptr<Actor>, dt: f32) {
             let actor_position = e.vcall(this.addr(), ACTOR_SLOT_POSITION, &args![]).u32();
             e.call(VECTOR_SUBTRACT, &args![actor_position, offset, position]);
             let length = e.call(VECTOR_LENGTH, &args![offset]).f32() as f64;
-            let near = fn_008a3c10(e) as f64;
+            let near = e.call(0x008a_3c10, &args![]).f32() as f64;
             if length <= near {
-                let far = fn_008a3c30(e) as f64;
+                let far = e.call(0x008a_3c30, &args![]).f32() as f64;
                 if far < length {
-                    fn_008a3bf0(e, ragdoll, 0);
+                    e.call(0x008a_3bf0, &args![ragdoll, 0]);
                     e.call(RAGDOLL_FN_C75580, &args![ragdoll, 1u32]);
                     let eye = e.vcall(target, ACTOR_SLOT_194, &args![eye_buffer]).u32();
-                    fn_008a3b70(e, ragdoll, eye, 1);
+                    e.call(0x008a_3b70, &args![ragdoll, eye, 1]);
                 }
             }
             return;
         }
         if !ragdoll.is_null()
             && e.call(RAGDOLL_TEST_888A50, &args![ragdoll]).bool()
-            && fn_008a3bd0(e, ragdoll) == 0
+            && e.call(0x008a_3bd0, &args![ragdoll]).u8() == 0
         {
-            fn_008a3bf0(e, ragdoll, 1);
+            e.call(0x008a_3bf0, &args![ragdoll, 1]);
         }
     });
 }
@@ -11147,11 +11190,15 @@ pub fn fn_008a3c50(e: &mut Engine, this: Ptr<Actor>, _unused_1: u32) {
         .call(MOBILE_OBJECT_GET_CHAR_CONTROLLER, &args![this])
         .u32();
     if controller != 0 {
-        let value = fn_008a3b50(e, Ptr::new(controller)) as f64;
+        let value = e
+            .call(0x008a_3b50, &args![Ptr::<()>::new(controller)])
+            .f32() as f64;
         if value < zero {
             return;
         }
-        let value = fn_008a3b50(e, Ptr::new(controller)) as f64;
+        let value = e
+            .call(0x008a_3b50, &args![Ptr::<()>::new(controller)])
+            .f32() as f64;
         if (setting_float(e, SETTING_11CD2F4) as f64) < value {
             return;
         }
@@ -11261,7 +11308,10 @@ pub fn fn_008a3ed0(e: &mut Engine, this: Ptr<Actor>) -> u32 {
             }
             let array = e.call(PROCESS_LISTS_GET_ARRAY, &args![PROCESS_LISTS]).u32();
             let candidate = e.call(PROCESS_ARRAY_GET_ACTOR, &args![array, index]).u32();
-            if actor_can_head_track(e, this, Ptr::new(candidate), 1) != 0 {
+            if e.call(0x008a_4810, &args![this, Ptr::<()>::new(candidate), 1])
+                .u8()
+                != 0
+            {
                 e.with_stack(4, |e, holder| {
                     e.mem.set_u32(holder.addr(), candidate);
                     e.call(LIST_APPEND, &args![list, holder]);
@@ -11269,7 +11319,10 @@ pub fn fn_008a3ed0(e: &mut Engine, this: Ptr<Actor>) -> u32 {
             }
             index = index.wrapping_add(1);
         }
-        if actor_can_head_track(e, this, Ptr::new(player_addr), 1) != 0 {
+        if e.call(0x008a_4810, &args![this, Ptr::<()>::new(player_addr), 1])
+            .u8()
+            != 0
+        {
             e.with_stack(4, |e, holder| {
                 e.mem.set_u32(holder.addr(), player_addr);
                 e.call(LIST_APPEND, &args![list, holder]);
@@ -11281,7 +11334,9 @@ pub fn fn_008a3ed0(e: &mut Engine, this: Ptr<Actor>) -> u32 {
         while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
             let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let candidate = e.mem.u32(slot);
-            let score = fn_008a46c0(e, this, Ptr::new(candidate));
+            let score = e
+                .call(0x008a_46c0, &args![this, Ptr::<()>::new(candidate)])
+                .f32();
             if (best_score as f64) < score as f64 {
                 best = candidate;
                 best_score = score;
@@ -11312,7 +11367,11 @@ pub fn fn_008a40e0(e: &mut Engine, this: Ptr<Actor>, other: u32) -> u8 {
         return 0;
     }
     let base = e.call(ACTOR_BASE_FORM_FN, &args![this]).u32();
-    if base != 0 && fn_008a46a0(e, Ptr::new(base + 0x30)) != 0 {
+    if base != 0
+        && e.call(0x008a_46a0, &args![Ptr::<()>::new(base + 0x30)])
+            .u8()
+            != 0
+    {
         return 0;
     }
     if other == 0 {
@@ -11553,9 +11612,9 @@ pub fn fn_008a46c0(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) -> f32 {
             .u8();
     }
     let thousand: f64 = e.global(THOUSAND_DOUBLE);
-    let numerator = thousand - distance as f64;
+    let numerator = x87_sub(thousand, distance as f64);
     let setting = setting_float(e, SETTING_11CD114) as f64;
-    let mut score = (numerator / (thousand - setting)) as f32;
+    let mut score = x87_div(numerator, x87_sub(thousand, setting)) as f32;
     let half: f64 = e.global(HALF_DOUBLE);
     if line_of_sight == 0 {
         score = (score as f64 * half) as f32;
@@ -11564,7 +11623,7 @@ pub fn fn_008a46c0(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) -> f32 {
     let targeted = e.vcall(acquire, ACQUIRE_OBJECT_SLOT_678, &args![]).u32();
     if other.addr() == targeted {
         let head_timer = e.mem.f32(this.addr() + 0x158);
-        score = ((head_timer as f64 + 1.0) * score as f64) as f32;
+        score = (x87_add(head_timer as f64, 1.0) * score as f64) as f32;
     }
     if e.vcall(other.addr(), ACTOR_SLOT_22C, &args![0u32]).bool() {
         score = (score as f64 * half) as f32;
@@ -12028,7 +12087,7 @@ fn say_line(
     }
     if lip_sync != 0 {
         let first = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, lip_sync));
-        lip_length = (first as f64 / e.global::<f64>(LIP_SYNC_FRAME_RATE)) as f32;
+        lip_length = x87_div(first as f64, e.global::<f64>(LIP_SYNC_FRAME_RATE)) as f32;
         let start: f32 = e.global(LIP_SYNC_START_FLOAT);
         e.call(LIP_SYNC_START, &args![lip_sync, face, start]);
     }
@@ -12068,7 +12127,7 @@ fn say_line(
             SOUND_HANDLE_SET_MIN_MAX,
             &args![out_sound, minimum, maximum],
         );
-        let raised = (z as f64 + e.global::<f64>(SOUND_HEIGHT_OFFSET)) as f32;
+        let raised = x87_add(z as f64, e.global::<f64>(SOUND_HEIGHT_OFFSET)) as f32;
         e.call(
             SOUND_HANDLE_SET_POSITION_XYZ,
             &args![out_sound, x, y, raised],
@@ -12077,7 +12136,7 @@ fn say_line(
         e.call(SOUND_HANDLE_SET_OBJECT_TO_FOLLOW, &args![out_sound, node]);
     } else {
         let scale = setting_float(e, SETTING_STATIC_ATTENUATION) as f64;
-        let value = scale * e.global::<f64>(HUNDRED);
+        let value = x87_mul(scale, e.global::<f64>(HUNDRED));
         let attenuation = e.call(FTOL, &args![value]).u32();
         e.call(
             SOUND_HANDLE_SET_STATIC_ATTENUATION,
@@ -12097,30 +12156,36 @@ fn say_line(
     let result: f32;
     if lip_sync != 0 {
         let length = e.call(LIP_SYNC_LENGTH, &args![lip_sync]).f64();
-        let base = fn_008a2d20(e) as f64;
-        let milliseconds = ((base + length) * e.global::<f64>(THOUSAND_DOUBLE)) as f32;
+        let base = e.call(0x008a_2d20, &args![]).f32() as f64;
+        let milliseconds = x87_mul(x87_add(base, length), e.global::<f64>(THOUSAND_DOUBLE)) as f32;
         let delay = e.call(FTOL, &args![milliseconds as f64]).u32();
         e.call(SOUND_HANDLE_PLAY_AFTER, &args![out_sound, delay, 0u32]);
         let length = e.call(LIP_SYNC_LENGTH, &args![lip_sync]).f64();
-        let mut total = (fn_008a2d20(e) as f64 + length) as f32;
+        let mut total = x87_add(e.call(0x008a_2d20, &args![]).f32() as f64, length) as f32;
         if lip_length as f64 > zero {
-            total = (total as f64 + lip_length as f64) as f32;
+            total = x87_add(total as f64, lip_length as f64) as f32;
         } else if e.call(SOUND_HANDLE_GET_DURATION, &args![out_sound]).u32() != 0 {
             let duration = e.call(SOUND_HANDLE_GET_DURATION, &args![out_sound]).u32() as i32;
-            total = (total as f64 + duration as f64 / e.global::<f64>(THOUSAND_DOUBLE)) as f32;
+            total = x87_add(
+                x87_div(duration as f64, e.global::<f64>(THOUSAND_DOUBLE)),
+                total as f64,
+            ) as f32;
         } else {
             let per_unit = setting_float(e, SETTING_11CD0BC) as f64;
-            total = (per_unit * arg_18 as f64 + total as f64) as f32;
+            total = x87_add(x87_mul(per_unit, arg_18 as f64), total as f64) as f32;
         }
         result = total;
         if e.vcall(this.addr(), ACTOR_SLOT_21C_TEST, &args![]).bool() {
             let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
             let animation_time = e.call(ANIMATION_FLOAT_D0, &args![animation]).f64();
-            let value = animation_time * e.global::<f64>(THOUSAND_DOUBLE) + milliseconds as f64;
+            let value = x87_add(
+                x87_mul(animation_time, e.global::<f64>(THOUSAND_DOUBLE)),
+                milliseconds as f64,
+            );
             e.vcall(
                 acquire,
                 ACQUIRE_OBJECT_SLOT_74C,
-                &args![value.trunc() as i64 as u32],
+                &args![crate::x87::fistp_chop64(value) as u32],
             );
             let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
             e.vcall(acquire, ACQUIRE_OBJECT_SLOT_744, &args![lip_sync]);
@@ -12128,7 +12193,7 @@ fn say_line(
     } else {
         e.call(SOUND_HANDLE_PLAY_AFTER, &args![out_sound, 1u32, 0u32]);
         let per_unit = setting_float(e, SETTING_11CD0BC) as f64;
-        result = (per_unit * arg_18 as f64) as f32;
+        result = x87_mul(per_unit, arg_18 as f64) as f32;
     }
     if e.mem.u8(this.addr() + 0x7d) != 0 {
         e.mem.set_u8(this.addr() + ACTOR_BYTE_7C, 0);
@@ -12777,7 +12842,9 @@ fn hit_me_armor_damage(e: &mut Engine, this: Ptr<Actor>, hit: Ptr<HitData>, zero
     {
         let limb = e.get(hit, HitData::eDamageLimb);
         let prefer_head = limb == 1 || limb == 2;
-        let item = actor_get_random_worn_armor(e, this, u8::from(prefer_head));
+        let item = e
+            .call(0x0089_d8b0, &args![this, u8::from(prefer_head)])
+            .u32();
         damage_worn_armor(e, this, item, hit);
     }
 }
@@ -13208,7 +13275,10 @@ fn hit_me_kill_effect(e: &mut Engine, s: &mut HitMe) {
     let controller = e
         .vcall(acquire, PROCESS_SLOT_CHAR_CONTROLLER, &args![])
         .u32();
-    let offset = fn_0089d600(e, Ptr::new(controller)).addr();
+    let offset = e
+        .call(0x0089_d600, &args![Ptr::<()>::new(controller)])
+        .ptr::<()>()
+        .addr();
     let copy = s.local(-0x300);
     e.call(OBJECT_FN_4A3C90, &args![copy, offset]);
     let vector = s.local(-0x30c);
@@ -13218,7 +13288,7 @@ fn hit_me_kill_effect(e: &mut Engine, s: &mut HitMe) {
         leaf::point3_new(e, vector, 0.0f32, 0.0f32, 1.0f32)
     );
     let [x, y, z] = read_words3(e, built);
-    fn_0089d640(e, Ptr::new(reference), x, y, z);
+    e.call(0x0089_d640, &args![Ptr::<()>::new(reference), x, y, z]);
     let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, aggressor));
     if e.vcall(acquire, PROCESS_SLOT_CURRENT_WEAPON, &args![])
         .u32()
@@ -13385,7 +13455,7 @@ fn hit_me_limb_damage(e: &mut Engine, s: &mut HitMe) {
                 .call(SETTING_GET_INT_POINTER, &args![SETTING_TORSO_CHANCE])
                 .u32();
             if roll < e.mem.u32(chance) {
-                fn_0089f580(e, this);
+                e.call(0x0089_f580, &args![this]);
             }
         }
         return;
@@ -13489,7 +13559,7 @@ fn hit_me_limb_damage(e: &mut Engine, s: &mut HitMe) {
             named == 3 || named == 4
         };
         if drop_weapon {
-            fn_0089f580(e, this);
+            e.call(0x0089_f580, &args![this]);
         }
     }
 }
@@ -13676,8 +13746,8 @@ fn hit_me_rumble(e: &mut Engine, time_setting: u32, pulse_setting: u32, scale: O
     let controls = e.call(OBJECT_011DEA0C_GET, &args![holder]).u32();
     let time = setting_float(e, time_setting) as f64;
     let milliseconds = match scale {
-        Some(multiplier) => time * multiplier,
-        None => time * e.global::<f64>(THOUSAND_DOUBLE),
+        Some(multiplier) => x87_mul(time, multiplier),
+        None => x87_mul(time, e.global::<f64>(THOUSAND_DOUBLE)),
     };
     let milliseconds = e.call(FTOL, &args![milliseconds]).u32();
     let first = setting_float(e, pulse_setting);
@@ -13745,11 +13815,11 @@ fn hit_me_blocked_reaction(e: &mut Engine, s: &mut HitMe) {
     } else {
         e.call(ACTOR_PREDICATE_47C850, &args![this]).bool()
     };
-    fn_00894d90(e, this, u32::from(flag));
+    e.call(0x0089_4d90, &args![this, u32::from(flag)]);
     if !flag {
         let result = e.call(ACTOR_FN_8D0370, &args![this, aggressor]).bool();
         if source == 0 || result {
-            fn_00894e90(e, Ptr::new(aggressor));
+            e.call(0x0089_4e90, &args![Ptr::<()>::new(aggressor)]);
         }
     }
     if this.addr() == s.player {
@@ -13861,7 +13931,7 @@ fn hit_me_unblocked_reaction(e: &mut Engine, s: &mut HitMe) {
     let mut ragdoll_ready = false;
     let acquire = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     if acquire != 0 && typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, acquire)) == 0 {
-        let kind = fn_0089d620(e, Ptr::new(acquire));
+        let kind = e.call(0x0089_d620, &args![Ptr::<()>::new(acquire)]).u32();
         if kind != 0 && e.call(PACKAGE_FN_5F36F0, &args![kind]).i32() <= 1 {
             ragdoll_ready = true;
         }
@@ -13892,7 +13962,7 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
     let ragdoll = e.get(this, Actor::pRagdollController).addr();
     if ragdoll == 0
         || !e.call(RAGDOLL_TEST_552490, &args![ragdoll]).bool()
-        || fn_0089d670(e, Ptr::new(ragdoll)) == 0
+        || e.call(0x0089_d670, &args![Ptr::<()>::new(ragdoll)]).u8() == 0
     {
         return;
     }
@@ -13901,7 +13971,7 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
         return;
     }
     e.call(RAGDOLL_SET_FEEDBACK_ACTIVE, &args![ragdoll, 1u32]);
-    if fn_0089d690(e, Ptr::new(ragdoll)) == 0 {
+    if e.call(0x0089_d690, &args![Ptr::<()>::new(ragdoll)]).u8() == 0 {
         return;
     }
     let mut body = 0u32;
@@ -13952,10 +14022,10 @@ fn hit_me_ragdoll_impulse(e: &mut Engine, s: &mut HitMe, ready: bool) {
         return;
     }
     e.call(OBJECT_CONSTRUCT_62AEA0, &args![direction]);
-    let mut impulse = fn_0089d6b0(e, Ptr::new(ragdoll));
+    let mut impulse = e.call(0x0089_d6b0, &args![Ptr::<()>::new(ragdoll)]).u32();
     let weapon = s.weapon(e);
     if s.kind_one || (weapon != 0 && e.call(WEAPON_FORM_TEST_6450C0, &args![weapon]).bool()) {
-        impulse = fn_0089d6d0(e, Ptr::new(ragdoll));
+        impulse = e.call(0x0089_d6d0, &args![Ptr::<()>::new(ragdoll)]).u32();
     }
     e.call(OBJECT_FN_5DBF20, &args![strength, impulse as f32]);
     e.call(OBJECT_FN_627920, &args![direction, strength]);
@@ -14002,8 +14072,10 @@ fn hit_me_player_feedback(e: &mut Engine, s: &mut HitMe) {
                 None,
             );
         } else if e.call(VATS_TEST_7A9280, &args![VATS_SINGLETON]).bool() {
-            let scale =
-                e.call(VATS_SCALE_716440, &args![]).f64() * e.global::<f64>(THOUSAND_DOUBLE);
+            let scale = x87_mul(
+                e.call(VATS_SCALE_716440, &args![]).f64(),
+                e.global::<f64>(THOUSAND_DOUBLE),
+            );
             hit_me_rumble(
                 e,
                 SETTING_HIT_OUT_RUMBLE_TIME,
@@ -14012,8 +14084,10 @@ fn hit_me_player_feedback(e: &mut Engine, s: &mut HitMe) {
             );
             e.call(VATS_FN_4410D0, &args![VATS_SINGLETON, 0u32]);
         } else {
-            let scale =
-                e.call(VATS_SCALE_716440, &args![]).f64() * e.global::<f64>(THOUSAND_DOUBLE);
+            let scale = x87_mul(
+                e.call(VATS_SCALE_716440, &args![]).f64(),
+                e.global::<f64>(THOUSAND_DOUBLE),
+            );
             hit_me_rumble(
                 e,
                 SETTING_HIT_OUT_RUMBLE_TIME,
@@ -14110,11 +14184,15 @@ fn hit_me_finish(e: &mut Engine, s: &mut HitMe) {
     let now = e.call(IMPORT_GET_TICK_COUNT, &args![]).u32();
     if e.global::<u32>(HIT_BARK_DEADLINE) < now {
         let start = e.call(IMPORT_GET_TICK_COUNT, &args![]).u32();
-        let upper =
-            setting_float(e, SETTING_BARK_DELAY_UPPER) as f64 * e.global::<f64>(THOUSAND_DOUBLE);
+        let upper = x87_mul(
+            setting_float(e, SETTING_BARK_DELAY_UPPER) as f64,
+            e.global::<f64>(THOUSAND_DOUBLE),
+        );
         let upper = e.call(FTOL, &args![upper]).u32();
-        let lower =
-            setting_float(e, SETTING_BARK_DELAY_LOWER) as f64 * e.global::<f64>(THOUSAND_DOUBLE);
+        let lower = x87_mul(
+            setting_float(e, SETTING_BARK_DELAY_LOWER) as f64,
+            e.global::<f64>(THOUSAND_DOUBLE),
+        );
         let lower = e.call(FTOL, &args![lower]).u32();
         let delay = e.call(RANDOM_RANGE_944460, &args![lower, upper]).u32();
         e.set_global(HIT_BARK_DEADLINE, start.wrapping_add(delay));
@@ -14691,75 +14769,74 @@ mod tests {
         0x00726070, 0x007af430, 0x007b3fa0, 0x008041a0, 0x00810530, 0x00815870, 0x008216c0,
         0x00825c00, 0x00826b40, 0x00826b90, 0x008391b0, 0x0084e3a0, 0x00867f90, 0x00877720,
         0x0087afa0, 0x0087faa0, 0x00881620, 0x00881650, 0x008843a0, 0x008846e0, 0x00884dc0,
-        0x00884eb0, 0x0088b0f0, 0x0088c650, 0x0088c830, 0x00899200, 0x008a0330, 0x008a16d0,
-        0x008a5340, 0x008a6840, 0x008a6970, 0x008a6a40, 0x008a73e0, 0x008a7570, 0x008a78f0,
-        0x008aded0, 0x008b28c0, 0x008b3ad0, 0x008b70d0, 0x008ba3e0, 0x008ba410, 0x008bb650,
-        0x008bc9d0, 0x008be940, 0x008bfa40, 0x008c7aa0, 0x008d6a80, 0x008d6f30, 0x008d8520,
-        0x009306d0, 0x00933270, 0x00933840, 0x009344a0, 0x00944460, 0x00950a60, 0x00950b00,
-        0x00966a70, 0x00969040, 0x0096f450, 0x00974db0, 0x009818e0, 0x009819d0, 0x00984f60,
-        0x00994ef0, 0x009f0e00, 0x009f1140, 0x009f1310, 0x00a24660, 0x00a5bdd0, 0x00ad7480,
-        0x00ad8830, 0x00ad8ce0, 0x00c6a270, 0x00c6bd00, 0x00c74890, 0x00ec43fb, 0x00ec62c0,
-        0x00931850, 0x0087aff0, 0x008d5cb0, 0x0097fa10, 0x008b87a0, 0x00891b90, 0x005b6f70,
-        0x00703c00, 0x006463e0, 0x006447f0, 0x00567400, 0x009a60e0, 0x008d0600, 0x0097f7f0,
-        0x0097f6d0, 0x0087f3d0, 0x008808a0, 0x00579220, 0x00418b10, 0x00891b70, 0x0046e8c0,
-        0x0045bb80, 0x00461130, 0x00a592c0, 0x0056acb0, 0x00461580, 0x0089d900, 0x00422c20,
-        0x0042e8e0, 0x005a29b0, 0x008a1a40, 0x00884f80, 0x00972aa0, 0x0041cf30, 0x00633c90,
-        0x00c6a350, 0x009370b0, 0x0096d470, 0x0096d450, 0x00906dc0, 0x004511e0, 0x00458be0,
-        0x00444850, 0x00450ff0, 0x009334b0, 0x0040fbf0, 0x0040fba0, 0x0047c850, 0x0047d0b0,
-        0x006ebd10, 0x00574920, 0x006047c0, 0x005f9e00, 0x00441b00, 0x005723b0, 0x0087f9c0,
-        0x00967220, 0x00703350, 0x00703860, 0x00881680, 0x009922b0, 0x00992110, 0x009923d0,
-        0x0097f930, 0x004030b0, 0x0040fbe0, 0x007014e0, 0x00576d30, 0x00981450, 0x005a03f0,
-        0x00440d80, 0x008a8230, 0x0093a690, 0x009818b0, 0x0097da50, 0x0097e4b0, 0x0097efe0,
-        0x008a1800, 0x00881510, 0x008ace90, 0x004f8960, 0x008a0d10, 0x0067a770, 0x005a3790,
-        0x0043d4d0, 0x00422670, 0x00422590, 0x009839b0, 0x008a67f0, 0x009336c0, 0x00970a20,
-        0x00970b30, 0x008c0460, 0x008b0670, 0x008b0ba0, 0x008bffc0, 0x008b06d0, 0x008a6650,
-        0x005d8a70, 0x008256d0, 0x0047ead0, 0x0097f580, 0x008a1710, 0x009c71c0, 0x0058db10,
-        0x004d5c60, 0x004503f0, 0x00414430, 0x00524c40, 0x00439ef0, 0x004a0c10, 0x0045bb20,
-        0x00c59a50, 0x00440460, 0x00450410, 0x00458e20, 0x0087b040, 0x008bc240, 0x005fbeb0,
-        0x009611e0, 0x008ae660, 0x0097f7d0, 0x00ad8b60, 0x00ad8f20, 0x00406090, 0x004a8ae0,
-        0x00899cb0, 0x0089a760, 0x00437b90, 0x009b4d90, 0x008c1c30, 0x008c1c60, 0x009b4ec0,
-        0x009b5120, 0x00444d00, 0x00407e00, 0x00476c90, 0x00525b20, 0x004fd3c0, 0x00885d70,
-        0x0058cba0, 0x008397f0, 0x00837520, 0x004bd350, 0x009627a0, 0x006758f0, 0x00524cd0,
-        0x008814b0, 0x00418a00, 0x0041a540, 0x004189c0, 0x0041a3e0, 0x00418940, 0x0041a090,
-        0x00ad8930, 0x00ad8da0, 0x00ad8d10, 0x00ad88f0, 0x00ad73b0, 0x00ad7550, 0x00934250,
-        0x00c8f210, 0x00c7c150, 0x008a08e0, 0x008a5eb0, 0x008a0960, 0x00815b00, 0x00568020,
-        0x00ec623a, 0x00403df0, 0x0096e2f0, 0x005678a0, 0x00953f80, 0x0047e040, 0x008b8490,
-        0x0094fd30, 0x00967160, 0x00525620, 0x00670700, 0x0087f9f0, 0x006705b0, 0x005be4d0,
-        0x00648c80, 0x00406ce0, 0x00525420, 0x005f92d0, 0x008324e0, 0x00830680, 0x009c8950,
-        0x00702450, 0x007e1980, 0x008adcb0, 0x009ca1f0, 0x0080ced0, 0x00867e30, 0x00459060,
-        0x0041cda0, 0x0043fcd0, 0x005532a0, 0x0066ca00, 0x004a3e00, 0x00931fb0, 0x0087eeb0,
-        0x0087eef0, 0x00630b40, 0x004586d0, 0x00458620, 0x004a0c90, 0x004b4500, 0x00812b00,
-        0x0043d410, 0x00416870, 0x00a59c60, 0x00439180, 0x0062b8d0, 0x0062b930, 0x009931c0,
-        0x00487f50, 0x008b01c0, 0x00565870, 0x00ca20e0, 0x00931ed0, 0x004a3a20, 0x00ca2ad0,
-        0x00454af0, 0x0094ed40, 0x008b7c00, 0x0093e530, 0x00974a50, 0x009ab9a0, 0x0056af40,
-        0x00421720, 0x0059f3a0, 0x005f5950, 0x008d85e0, 0x00881130, 0x004037d0, 0x00406d30,
-        0x00408820, 0x0040c0e0, 0x00430830, 0x00436aa0, 0x00450f90, 0x004534f0, 0x004538a0,
-        0x004538c0, 0x00457990, 0x0045bad0, 0x00460140, 0x0046ffb0, 0x00472380, 0x004938e0,
-        0x004ab230, 0x004ade00, 0x004b13c0, 0x004b15e0, 0x004bf220, 0x004c0bd0, 0x004c6a10,
-        0x004d1180, 0x004d1360, 0x004d52d0, 0x004d5850, 0x004d5930, 0x004d5a90, 0x004d5ad0,
-        0x00514450, 0x00519b00, 0x00537bd0, 0x00560d30, 0x00568680, 0x00573090, 0x00577250,
-        0x005790b0, 0x005790d0, 0x0057ace0, 0x0057ad20, 0x0057b520, 0x005ac750, 0x005ae3d0,
-        0x005b7470, 0x005be5c0, 0x005c90d0, 0x005f36f0, 0x0061b320, 0x0061f150, 0x0061f170,
-        0x00639b40, 0x0063c8a0, 0x00642e80, 0x00642ed0, 0x0066ef50, 0x00672dd0, 0x0067a690,
-        0x0067f390, 0x00680050, 0x00680080, 0x00705210, 0x00717e50, 0x0083c7b0, 0x0083c820,
-        0x0087b810, 0x00880910, 0x008845a0, 0x008853a0, 0x00885520, 0x00885d90, 0x00885ed0,
-        0x00886010, 0x00887d00, 0x00888a50, 0x0088b740, 0x0088b880, 0x0088c570, 0x00891be0,
-        0x008b0190, 0x008b3ab0, 0x008b3bb0, 0x008bb520, 0x008c1bc0, 0x008d0430, 0x008d8270,
-        0x008fe8f0, 0x00905f30, 0x00933150, 0x00935cc0, 0x00935f00, 0x00936a20, 0x00936ac0,
-        0x0093a660, 0x00953c50, 0x00968670, 0x0096a2d0, 0x0097f4d0, 0x0097fd60, 0x009dcb30,
-        0x009f4300, 0x00a5c570, 0x00ad8570, 0x00ad8870, 0x00ad89b0, 0x00ad8b30, 0x00ad8be0,
-        0x00ad8e60, 0x00ad9030, 0x00ad9060, 0x00adbfd0, 0x00adc050, 0x00c75580, 0x00c757b0,
-        0x00c803a0, 0x00c80ce0, 0x00406d00, 0x004410d0, 0x00458880, 0x00458a10, 0x00476c70,
-        0x004839c0, 0x00497f20, 0x00498d30, 0x004a39f0, 0x004a3c20, 0x004a3c90, 0x004a3f40,
-        0x004a3f70, 0x004b5a20, 0x0051f510, 0x00525430, 0x005299a0, 0x00541c80, 0x00552490,
-        0x00553fc0, 0x0056d340, 0x0056f930, 0x0059ce80, 0x005ac340, 0x005ca4f0, 0x005d2860,
-        0x005dbf20, 0x005e50f0, 0x005e5190, 0x005f65d0, 0x005ff160, 0x00600950, 0x00627920,
-        0x0062aea0, 0x00646580, 0x00646cb0, 0x00647ac0, 0x00647b70, 0x0066e950, 0x007038b0,
-        0x00716440, 0x007a9280, 0x00815d00, 0x008182d0, 0x00824110, 0x0087ada0, 0x0087ae10,
-        0x0088d640, 0x0088e1e0, 0x0088e8d0, 0x0088fb00, 0x008a51f0, 0x008a5230, 0x008a52c0,
-        0x008a5300, 0x008ae000, 0x008b43a0, 0x008c71b0, 0x008d0300, 0x008d0370, 0x00974e90,
-        0x009a6ae0, 0x009ac9c0, 0x009b1720, 0x00a255b0, 0x00c66fd0, 0x00c6d4d0, 0x00c762f0,
-        0x00c76320, 0x00c7b6a0, 0x00fdf060,
+        0x00884eb0, 0x0088b0f0, 0x0088c650, 0x0088c830, 0x00899200, 0x008a16d0, 0x008a5340,
+        0x008a6840, 0x008a6970, 0x008a6a40, 0x008a73e0, 0x008a7570, 0x008a78f0, 0x008aded0,
+        0x008b28c0, 0x008b3ad0, 0x008b70d0, 0x008ba3e0, 0x008ba410, 0x008bb650, 0x008bc9d0,
+        0x008be940, 0x008bfa40, 0x008c7aa0, 0x008d6a80, 0x008d6f30, 0x008d8520, 0x009306d0,
+        0x00933270, 0x00933840, 0x009344a0, 0x00944460, 0x00950a60, 0x00950b00, 0x00966a70,
+        0x00969040, 0x0096f450, 0x00974db0, 0x009818e0, 0x009819d0, 0x00984f60, 0x00994ef0,
+        0x009f0e00, 0x009f1140, 0x009f1310, 0x00a24660, 0x00a5bdd0, 0x00ad7480, 0x00ad8830,
+        0x00ad8ce0, 0x00c6a270, 0x00c6bd00, 0x00c74890, 0x00ec43fb, 0x00ec62c0, 0x00931850,
+        0x0087aff0, 0x008d5cb0, 0x0097fa10, 0x008b87a0, 0x00891b90, 0x005b6f70, 0x00703c00,
+        0x006463e0, 0x006447f0, 0x00567400, 0x009a60e0, 0x008d0600, 0x0097f7f0, 0x0097f6d0,
+        0x0087f3d0, 0x008808a0, 0x00579220, 0x00418b10, 0x00891b70, 0x0046e8c0, 0x0045bb80,
+        0x00461130, 0x00a592c0, 0x0056acb0, 0x00461580, 0x0089d900, 0x00422c20, 0x0042e8e0,
+        0x005a29b0, 0x008a1a40, 0x00884f80, 0x00972aa0, 0x0041cf30, 0x00633c90, 0x00c6a350,
+        0x009370b0, 0x0096d470, 0x0096d450, 0x00906dc0, 0x004511e0, 0x00458be0, 0x00444850,
+        0x00450ff0, 0x009334b0, 0x0040fbf0, 0x0040fba0, 0x0047c850, 0x0047d0b0, 0x006ebd10,
+        0x00574920, 0x006047c0, 0x005f9e00, 0x00441b00, 0x005723b0, 0x0087f9c0, 0x00967220,
+        0x00703350, 0x00703860, 0x00881680, 0x009922b0, 0x00992110, 0x009923d0, 0x0097f930,
+        0x004030b0, 0x0040fbe0, 0x007014e0, 0x00576d30, 0x00981450, 0x005a03f0, 0x00440d80,
+        0x008a8230, 0x0093a690, 0x009818b0, 0x0097da50, 0x0097e4b0, 0x0097efe0, 0x008a1800,
+        0x00881510, 0x008ace90, 0x004f8960, 0x008a0d10, 0x0067a770, 0x005a3790, 0x0043d4d0,
+        0x00422670, 0x00422590, 0x009839b0, 0x008a67f0, 0x009336c0, 0x00970a20, 0x00970b30,
+        0x008c0460, 0x008b0670, 0x008b0ba0, 0x008bffc0, 0x008b06d0, 0x008a6650, 0x005d8a70,
+        0x008256d0, 0x0047ead0, 0x0097f580, 0x008a1710, 0x009c71c0, 0x0058db10, 0x004d5c60,
+        0x004503f0, 0x00414430, 0x00524c40, 0x00439ef0, 0x004a0c10, 0x0045bb20, 0x00c59a50,
+        0x00440460, 0x00450410, 0x00458e20, 0x0087b040, 0x008bc240, 0x005fbeb0, 0x009611e0,
+        0x008ae660, 0x0097f7d0, 0x00ad8b60, 0x00ad8f20, 0x00406090, 0x004a8ae0, 0x00899cb0,
+        0x0089a760, 0x00437b90, 0x009b4d90, 0x008c1c30, 0x008c1c60, 0x009b4ec0, 0x009b5120,
+        0x00444d00, 0x00407e00, 0x00476c90, 0x00525b20, 0x004fd3c0, 0x00885d70, 0x0058cba0,
+        0x008397f0, 0x00837520, 0x004bd350, 0x009627a0, 0x006758f0, 0x00524cd0, 0x008814b0,
+        0x00418a00, 0x0041a540, 0x004189c0, 0x0041a3e0, 0x00418940, 0x0041a090, 0x00ad8930,
+        0x00ad8da0, 0x00ad8d10, 0x00ad88f0, 0x00ad73b0, 0x00ad7550, 0x00934250, 0x00c8f210,
+        0x00c7c150, 0x008a5eb0, 0x00815b00, 0x00568020, 0x00ec623a, 0x00403df0, 0x0096e2f0,
+        0x005678a0, 0x00953f80, 0x0047e040, 0x008b8490, 0x0094fd30, 0x00967160, 0x00525620,
+        0x00670700, 0x0087f9f0, 0x006705b0, 0x005be4d0, 0x00648c80, 0x00406ce0, 0x00525420,
+        0x005f92d0, 0x008324e0, 0x00830680, 0x009c8950, 0x00702450, 0x007e1980, 0x008adcb0,
+        0x009ca1f0, 0x0080ced0, 0x00867e30, 0x00459060, 0x0041cda0, 0x0043fcd0, 0x005532a0,
+        0x0066ca00, 0x004a3e00, 0x00931fb0, 0x0087eeb0, 0x0087eef0, 0x00630b40, 0x004586d0,
+        0x00458620, 0x004a0c90, 0x004b4500, 0x00812b00, 0x0043d410, 0x00416870, 0x00a59c60,
+        0x00439180, 0x0062b8d0, 0x0062b930, 0x009931c0, 0x00487f50, 0x008b01c0, 0x00565870,
+        0x00ca20e0, 0x00931ed0, 0x004a3a20, 0x00ca2ad0, 0x00454af0, 0x0094ed40, 0x008b7c00,
+        0x0093e530, 0x00974a50, 0x009ab9a0, 0x0056af40, 0x00421720, 0x0059f3a0, 0x005f5950,
+        0x008d85e0, 0x00881130, 0x004037d0, 0x00406d30, 0x00408820, 0x0040c0e0, 0x00430830,
+        0x00436aa0, 0x00450f90, 0x004534f0, 0x004538a0, 0x004538c0, 0x00457990, 0x0045bad0,
+        0x00460140, 0x0046ffb0, 0x00472380, 0x004938e0, 0x004ab230, 0x004ade00, 0x004b13c0,
+        0x004b15e0, 0x004bf220, 0x004c0bd0, 0x004c6a10, 0x004d1180, 0x004d1360, 0x004d52d0,
+        0x004d5850, 0x004d5930, 0x004d5a90, 0x004d5ad0, 0x00514450, 0x00519b00, 0x00537bd0,
+        0x00560d30, 0x00568680, 0x00573090, 0x00577250, 0x005790b0, 0x005790d0, 0x0057ace0,
+        0x0057ad20, 0x0057b520, 0x005ac750, 0x005ae3d0, 0x005b7470, 0x005be5c0, 0x005c90d0,
+        0x005f36f0, 0x0061b320, 0x0061f150, 0x0061f170, 0x00639b40, 0x0063c8a0, 0x00642e80,
+        0x00642ed0, 0x0066ef50, 0x00672dd0, 0x0067a690, 0x0067f390, 0x00680050, 0x00680080,
+        0x00705210, 0x00717e50, 0x0083c7b0, 0x0083c820, 0x0087b810, 0x00880910, 0x008845a0,
+        0x008853a0, 0x00885520, 0x00885d90, 0x00885ed0, 0x00886010, 0x00887d00, 0x00888a50,
+        0x0088b740, 0x0088b880, 0x0088c570, 0x00891be0, 0x008b0190, 0x008b3ab0, 0x008b3bb0,
+        0x008bb520, 0x008c1bc0, 0x008d0430, 0x008d8270, 0x008fe8f0, 0x00905f30, 0x00933150,
+        0x00935cc0, 0x00935f00, 0x00936a20, 0x00936ac0, 0x0093a660, 0x00953c50, 0x00968670,
+        0x0096a2d0, 0x0097f4d0, 0x0097fd60, 0x009dcb30, 0x009f4300, 0x00a5c570, 0x00ad8570,
+        0x00ad8870, 0x00ad89b0, 0x00ad8b30, 0x00ad8be0, 0x00ad8e60, 0x00ad9030, 0x00ad9060,
+        0x00adbfd0, 0x00adc050, 0x00c75580, 0x00c757b0, 0x00c803a0, 0x00c80ce0, 0x00406d00,
+        0x004410d0, 0x00458880, 0x00458a10, 0x00476c70, 0x004839c0, 0x00497f20, 0x00498d30,
+        0x004a39f0, 0x004a3c20, 0x004a3c90, 0x004a3f40, 0x004a3f70, 0x004b5a20, 0x0051f510,
+        0x00525430, 0x005299a0, 0x00541c80, 0x00552490, 0x00553fc0, 0x0056d340, 0x0056f930,
+        0x0059ce80, 0x005ac340, 0x005ca4f0, 0x005d2860, 0x005dbf20, 0x005e50f0, 0x005e5190,
+        0x005f65d0, 0x005ff160, 0x00600950, 0x00627920, 0x0062aea0, 0x00646580, 0x00646cb0,
+        0x00647ac0, 0x00647b70, 0x0066e950, 0x007038b0, 0x00716440, 0x007a9280, 0x00815d00,
+        0x008182d0, 0x00824110, 0x0087ada0, 0x0087ae10, 0x0088d640, 0x0088e1e0, 0x0088e8d0,
+        0x0088fb00, 0x008a51f0, 0x008a5230, 0x008a52c0, 0x008a5300, 0x008ae000, 0x008b43a0,
+        0x008c71b0, 0x008d0300, 0x008d0370, 0x00974e90, 0x009a6ae0, 0x009ac9c0, 0x009b1720,
+        0x00a255b0, 0x00c66fd0, 0x00c6d4d0, 0x00c762f0, 0x00c76320, 0x00c7b6a0, 0x00fdf060,
     ];
 
     fn ret(eax: u32) -> Ret {
@@ -14780,6 +14857,9 @@ mod tests {
     /// page holding `thePlayer`.
     fn engine() -> Engine {
         let mut e = Engine::new();
+        for (address, f) in funcs() {
+            e.register(address, f);
+        }
         for address in EXTERNAL_CALLEES {
             e.register_double(*address, |_, _| Ret::default());
         }
@@ -15836,6 +15916,38 @@ mod tests {
         // 25 >= 99 is false and 99 < 25 + 0 is false: unchanged.
         e2.call(0x0089_3a40, &args![actor2, 0x30u32]);
         assert_eq!(calls_to(&e2, ANIM_GROUP_COMPOSE)[0][2], 0x30);
+    }
+
+    /// The exe adds the two chances at the thread's precision (`00894246`) before it compares
+    /// the sum with the roll: 63 + 1.0000001 is above a roll of 64 at 53 bits (group 0x3e), and
+    /// rounds to 64 at the main thread's 24 bits (the group stays).
+    #[test]
+    fn the_chance_sum_is_rounded_to_the_threads_precision() {
+        for (word, group) in [(0x027f, 0x3e), (0x007f, 0x30)] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            let (actor, _, _) = attack_setup(&mut e);
+            e.map(RANDOM_ROLL_MAX, 4);
+            e.set_global(RANDOM_ROLL_MAX, 100.0f32);
+            set_slot(&mut e, actor.cast(), 0x218, ret(1));
+            vtable_at(&mut e, actor.addr() + 0xa4, &[(0x08, ret(63))]);
+            let values = [
+                (SETTING_THRESHOLD_A, 10.0f32),
+                (SETTING_FACTOR_A, 1.0),
+                (SETTING_THRESHOLD_B, 10.0),
+                (SETTING_FACTOR_B, 1.000_000_1f32 / 63.0),
+            ];
+            stub_with(&mut e, SETTING_GET_VALUE_POINTER, move |e, a| {
+                let value = values.iter().find(|(object, _)| *object == a[0]).unwrap().1;
+                let slot = e.mem.alloc(4);
+                e.mem.set_f32(slot, value);
+                ret(slot)
+            });
+            stub_float(&mut e, RANDOM_FLOAT, 64.0);
+            e.call(0x0089_3a40, &args![actor, 0x30u32]);
+            assert_eq!(calls_to(&e, ANIM_GROUP_COMPOSE)[0][2], group, "{word:04x}");
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 
     #[test]
@@ -17702,6 +17814,62 @@ mod tests {
         let slot_418 = slot_target(&e, actor.cast(), ACTOR_SLOT_418);
         assert_eq!(call_count(&e, slot_418), 1);
         assert_eq!(call_count(&e, ACTOR_END_INTERRUPT_PACKAGE), 1);
+    }
+
+    #[test]
+    fn fn_0089fcf0_compares_the_distance_with_the_reach_at_the_threads_precision() {
+        for (word, interrupted) in [(0x027f, 0), (0x007f, 1)] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            let (actor, _, target, _) = combat_setup(&mut e);
+            set_slot(
+                &mut e,
+                actor.cast(),
+                ACTOR_SLOT_REACH,
+                float_ret(f32::from_bits(0x3f80_0003)),
+            );
+            stub_float(
+                &mut e,
+                REFR_GET_DISTANCE_FROM_REFERENCE,
+                f32::from_bits(0x3fa0_0004),
+            );
+            fn_0089fcf0(&mut e, actor, target, 0, 0, 0, 0, 1, 0, 0);
+            assert_eq!(
+                call_count(&e, ACTOR_END_INTERRUPT_PACKAGE),
+                interrupted,
+                "{word:04x}"
+            );
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+    }
+
+    #[test]
+    fn hit_me_rumble_rounds_the_milliseconds_to_the_threads_precision() {
+        for (word, milliseconds) in [(0x027f, 298), (0x007f, 299)] {
+            for scale in [None, Some(1000.0)] {
+                let mut e = engine();
+                crate::x87::set_control_word(word);
+                e.map(CONTROLS_HOLDER, 4);
+                double_global(&mut e, THOUSAND_DOUBLE, 1000.0);
+                stub_float_settings(
+                    &mut e,
+                    &[(SETTING_HIT_RUMBLE_TIME, f32::from_bits(0x3e99_1687))],
+                );
+                stub_ftol(&mut e);
+                hit_me_rumble(
+                    &mut e,
+                    SETTING_HIT_RUMBLE_TIME,
+                    SETTING_HIT_RUMBLE_PULSE,
+                    scale,
+                );
+                assert_eq!(
+                    calls_to(&e, CONTROLS_RUMBLE)[0][3],
+                    milliseconds,
+                    "{word:04x} {scale:?}"
+                );
+            }
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 
     #[test]
@@ -19776,6 +19944,8 @@ mod tests {
         e.map(MESSAGE_DURATION, 4);
         e.set_global(MESSAGE_DURATION, 2.0f32);
         e.mem.set_u32(victim.addr() + 0xb0, 0);
+        stub(&mut e, ACTOR_CLEAR_IN_COMBAT, 0);
+        stub(&mut e, ACTOR_RESTORE_FULL_HEALTH_AND_CONDITIONS, 0);
         let frame = next_frame(&mut e, 0x374);
         actor_kill(&mut e, victim, Ptr::NULL, 1.0);
         // The message buffer at EBP-0x170.
@@ -21389,41 +21559,42 @@ mod tests {
         assert_eq!(call_count(&e, DIALOGUE_ITEM_DESTROY), 0);
     }
 
-    #[test]
-    fn fn_008a1bd0_plays_the_response_as_a_static_sound_and_shows_the_subtitle() {
-        let mut e = engine();
+    /// Plays a static response through `fn_008a1bd0` with the given static
+    /// attenuation setting; returns the actor, its process, the result buffer
+    /// and what the function returned.
+    fn play_static_response(e: &mut Engine, attenuation: f32) -> (Ptr<Actor>, Ptr, u32, u32) {
         let position = e.mem.alloc(12);
         e.mem.set_f32(position, 1.0);
         e.mem.set_f32(position + 4, 2.0);
         e.mem.set_f32(position + 8, 3.0);
-        let process = object(&mut e, 0x800, &[(PROCESS_SLOT_490, ret(0))]);
-        let actor = actor_with(&mut e, &[(ACTOR_SLOT_POSITION, ret(position))], None);
+        let process = object(e, 0x800, &[(PROCESS_SLOT_490, ret(0))]);
+        let actor = actor_with(e, &[(ACTOR_SLOT_POSITION, ret(position))], None);
         e.set(actor, Actor::pCurrentProcess, process);
         e.mem.set_u8(actor.addr() + 0x7f, 1);
         let result = e.mem.alloc(12);
         let topic = e.mem.alloc(4);
-        stub(&mut e, TOPIC_CREATE_DIALOGUE_ITEM, 0x5000);
-        stub(&mut e, REFR_FORM_ID, 0x4400);
-        stub(&mut e, DIALOGUE_ITEM_GET_CURRENT_RESPONSE, 0x5500);
-        stub(&mut e, REFR_BASE_FORM, 0);
-        stub(&mut e, RESPONSE_SOUND_HOLDER, 0x5600);
-        stub(&mut e, ENTRY_FIRST_EXTRA_LIST, 0x5700);
-        stub(&mut e, AUDIO_INSTANCE, 0x6100);
-        stub(&mut e, AUDIO_GET_SOUND_HANDLE_BY_FILENAME, 0x6200);
-        stub(&mut e, LIST_ITEM_SLOT, 0x5800);
-        stub(&mut e, ACTOR_ALWAYS_SHOW_SUBTITLES, 1);
-        stub_float_settings(&mut e, &[(SETTING_STATIC_ATTENUATION, 2.0)]);
-        stub_bool_settings(&mut e, &[]);
-        stub_ftol(&mut e);
-        double_global(&mut e, HUNDRED, 100.0);
-        stub_with(&mut e, SOUND_HANDLE_ASSIGN, |e, a| {
+        stub(e, TOPIC_CREATE_DIALOGUE_ITEM, 0x5000);
+        stub(e, REFR_FORM_ID, 0x4400);
+        stub(e, DIALOGUE_ITEM_GET_CURRENT_RESPONSE, 0x5500);
+        stub(e, REFR_BASE_FORM, 0);
+        stub(e, RESPONSE_SOUND_HOLDER, 0x5600);
+        stub(e, ENTRY_FIRST_EXTRA_LIST, 0x5700);
+        stub(e, AUDIO_INSTANCE, 0x6100);
+        stub(e, AUDIO_GET_SOUND_HANDLE_BY_FILENAME, 0x6200);
+        stub(e, LIST_ITEM_SLOT, 0x5800);
+        stub(e, ACTOR_ALWAYS_SHOW_SUBTITLES, 1);
+        stub_float_settings(e, &[(SETTING_STATIC_ATTENUATION, attenuation)]);
+        stub_bool_settings(e, &[]);
+        stub_ftol(e);
+        double_global(e, HUNDRED, 100.0);
+        stub_with(e, SOUND_HANDLE_ASSIGN, |e, a| {
             for i in 0..3 {
                 e.mem.set_u32(a[0] + 4 * i, 0x11 * (i + 1));
             }
             ret(0)
         });
         let returned = fn_008a1bd0(
-            &mut e,
+            e,
             actor,
             Ptr::new(result),
             Ptr::new(topic),
@@ -21433,6 +21604,13 @@ mod tests {
             0,
             1,
         );
+        (actor, process, result, returned)
+    }
+
+    #[test]
+    fn fn_008a1bd0_plays_the_response_as_a_static_sound_and_shows_the_subtitle() {
+        let mut e = engine();
+        let (actor, process, result, returned) = play_static_response(&mut e, 2.0);
         assert_eq!(returned, result);
         // The info of the item gets the result run and the topic list.
         assert_eq!(calls_to(&e, TOPIC_INFO_ADD_TOPIC_LIST), vec![vec![0x4400]]);
@@ -21483,6 +21661,21 @@ mod tests {
             ]]
         );
         assert_eq!(calls_to(&e, DIALOGUE_ITEM_DESTROY), vec![vec![0x5000, 1]]);
+    }
+
+    #[test]
+    fn fn_008a1bd0_rounds_the_static_attenuation_to_the_threads_precision() {
+        for (word, attenuation) in [(0x027f, 0), (0x007f, 1)] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            play_static_response(&mut e, f32::from_bits(0x3c23_d70a));
+            assert_eq!(
+                calls_to(&e, SOUND_HANDLE_SET_STATIC_ATTENUATION)[0][1],
+                attenuation,
+                "{word:04x}"
+            );
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 
     /// The objects and settings `fn_008a20d0` needs for a line with a lip
@@ -21624,6 +21817,85 @@ mod tests {
             calls_to(&e, slot_target(&e, acquire, ACQUIRE_OBJECT_SLOT_380)),
             vec![vec![acquire.addr(), 0]]
         );
+    }
+
+    /// The playback delay (`008a29ed`, `008a29f3`) and the lip sync word the acquire object gets
+    /// (`008a2afc`, `008a2b02`) are worked out at the thread's precision: (0.5 + 1.579) * 1000 is
+    /// just under 2079 at 53 bits and 2079 at 24, and 30.001 * 1000 plus it ends one apart.
+    #[test]
+    fn fn_008a20d0_rounds_the_delay_and_the_lip_sync_word_to_the_threads_precision() {
+        for (word, delay, lip_word) in [(0x027f, 2078, 32079), (0x007f, 2079, 32080)] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            let (actor, acquire, _) = say_line_setup(&mut e);
+            set_slot(&mut e, actor.cast(), ACTOR_SLOT_21C_TEST, ret(1));
+            set_slot(&mut e, acquire, ACQUIRE_OBJECT_SLOT_74C, ret(0));
+            set_slot(&mut e, acquire, ACQUIRE_OBJECT_SLOT_744, ret(0));
+            stub_float(&mut e, LIP_SYNC_LENGTH, f32::from_bits(0x3fca_1cab));
+            stub_float(&mut e, ANIMATION_FLOAT_D0, f32::from_bits(0x41f0_020c));
+            let out = e.mem.alloc(12);
+            fn_008a20d0(
+                &mut e,
+                actor,
+                0x4000,
+                Ptr::new(out),
+                0,
+                0,
+                0,
+                0,
+                0,
+                Ptr::new(0),
+                0,
+                0,
+                0,
+                0,
+                0,
+            );
+            assert_eq!(
+                calls_to(&e, SOUND_HANDLE_PLAY_AFTER),
+                vec![vec![out, delay, 0]],
+                "{word:04x}"
+            );
+            assert_eq!(
+                calls_to(&e, slot_target(&e, acquire, ACQUIRE_OBJECT_SLOT_74C)),
+                vec![vec![acquire.addr(), lip_word]],
+                "{word:04x}"
+            );
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+    }
+
+    #[test]
+    fn fn_008a20d0_rounds_the_fallback_duration_to_the_threads_precision() {
+        for (word, duration) in [(0x027f, 0x3eb3_3333), (0x007f, 0x3eb3_3334)] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            let (actor, _, _) = say_line_setup(&mut e);
+            stub(&mut e, ENTRY_FIRST_EXTRA_LIST, 0);
+            stub_float_settings(&mut e, &[(SETTING_11D5788, 0.5), (SETTING_11CD0BC, 0.1)]);
+            stub_float(&mut e, 0x008a_2d20, 0.0);
+            stub_float(&mut e, LIP_SYNC_LENGTH, 0.05);
+            let out = e.mem.alloc(12);
+            let returned = fn_008a20d0(
+                &mut e,
+                actor,
+                0x4000,
+                Ptr::new(out),
+                0,
+                0,
+                3,
+                0,
+                0,
+                Ptr::new(0),
+                0,
+                0,
+                0,
+                0,
+                0,
+            );
+            assert_eq!(returned.to_bits(), duration, "{word:04x}");
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 
     #[test]
@@ -22545,6 +22817,42 @@ mod tests {
         // No usable acquire object: 0.
         stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 1);
         assert_eq!(fn_008a46c0(&mut e, actor, other), 0.0);
+    }
+
+    /// The exe rounds both subtractions and the quotient (`008a476b`, `008a4780`) and the
+    /// timer's `+ 1` (`008a47cb`) to the thread's precision, so the main thread's 24 bits give
+    /// other scores than 53.
+    #[test]
+    fn fn_008a46c0_rounds_each_step_to_the_threads_precision() {
+        for (word, distance_score, timer_score) in [
+            (0x027f, 0x3f8f_fbe7, 0x3f61_47ae),
+            (0x007f, 0x3f8f_fbe8, 0x3f61_47af),
+        ] {
+            let mut e = engine();
+            crate::x87::set_control_word(word);
+            head_track_constants(&mut e);
+            let acquire = shared_acquire(&mut e, &[(ACQUIRE_OBJECT_SLOT_678, ret(0))]);
+            let actor = actor_with(&mut e, &[], None);
+            let other = actor_with(
+                &mut e,
+                &[(ACTOR_SLOT_100, ret(0)), (ACTOR_SLOT_22C, ret(0))],
+                None,
+            );
+            stub(&mut e, ACQUIRE_OBJECT_FIELD_28, 0);
+            // (1000 - 100.1) / (1000 - 200).
+            stub_float_settings(&mut e, &[(SETTING_11CD114, 200.0)]);
+            stub_float(&mut e, REFR_GET_DISTANCE_FROM_REFERENCE, 100.1);
+            assert_eq!(fn_008a46c0(&mut e, actor, other).to_bits(), distance_score);
+            // 800 / 1000 for the actor the acquire object targets, times (0.1 + 1).
+            stub_float_settings(&mut e, &[(SETTING_11CD114, 0.0)]);
+            stub_float(&mut e, REFR_GET_DISTANCE_FROM_REFERENCE, 200.0);
+            let slot = slot_target(&e, acquire, ACQUIRE_OBJECT_SLOT_678);
+            let other_addr = other.addr();
+            e.register_double(slot, move |_, _| ret(other_addr));
+            e.mem.set_f32(actor.addr() + 0x158, 0.1);
+            assert_eq!(fn_008a46c0(&mut e, actor, other).to_bits(), timer_score);
+        }
+        crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
     }
 
     /// An actor that `fn_008a40e0` accepts when no package runs, with the

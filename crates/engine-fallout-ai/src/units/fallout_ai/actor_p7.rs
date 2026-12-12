@@ -457,7 +457,7 @@ fn begin_witness_line(
     topic_id: u32,
 ) -> u32 {
     let form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, form_owner));
-    fn_008bff30(e, form);
+    e.call(0x008b_ff30, &args![form]);
     let speaker = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, crime));
     e.call(SET_WORD_AT_0X70, &args![witness, speaker]);
     e.call(GET_TOPIC, &args![2u32, topic_id]).u32()
@@ -475,7 +475,7 @@ pub fn fn_008bec80(e: &mut Engine, this: Ptr<Actor>) -> f32 {
         } else {
             this.addr() + 0xa8
         };
-        return fn_008becf0(e, process, Ptr::new(owner));
+        return e.call(0x008b_ecf0, &args![process, owner]).f32();
     }
     e.vcall(this.addr() + 0xa8, 0x18, &args![]).f32()
 }
@@ -622,7 +622,7 @@ pub fn fn_008bed50(
     if !record.is_null() {
         let class = e.call(ACTOR_GET_CLASS, &args![this]).u32();
         if e.call(CLASS_IS_GUARD, &args![class]).bool() {
-            fn_008bf4e0(e, record, 1);
+            e.call(0x008b_f4e0, &args![record, 1u8]);
             let target = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, record));
             if e.vcall(target, 0x218, &args![]).bool() {
                 let target = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, record));
@@ -886,7 +886,7 @@ pub fn actor_steal_alarm(
         report_limit_reached = true;
     }
     if this.addr() == player {
-        fn_008bff70(e, Ptr::new(player), 0, count as i32);
+        e.call(0x008b_ff70, &args![player, 0u32, count]);
     } else {
         // Unreachable (the actor is the player here); kept as the game has it.
         let owner = this.addr() + 0xa4;
@@ -905,11 +905,13 @@ pub fn actor_steal_alarm(
         owner = e.call(GET_OWNER, &args![stolen_from_actor]).u32();
     }
     let flag = e.call(WEIGHT_FLAG_OF_PLAYER, &args![player]).u8();
-    let mut weight = e.call(GET_FORM_WEIGHT, &args![item, flag]).f32();
+    let weight = e.call(GET_FORM_WEIGHT, &args![item, flag]).f32();
     let zero = e.global::<f64>(DOUBLE_ZERO);
     // The game skips the weight when it is at most zero or not a number.
     if weight as f64 > zero {
-        weight *= setting_float(e, SETTING_STEAL_WEIGHT_FACTOR);
+        // `FMUL float`, `FSTP`: the x87's product at the running precision, stored as a float.
+        let factor = setting_float(e, SETTING_STEAL_WEIGHT_FACTOR);
+        let weight = f32::from_bits(x87_mul_store32(weight.to_bits(), factor.to_bits()));
         let own_process = process_of(e, this.addr());
         e.vcall(own_process, 0x4a4, &args![weight]);
     }
@@ -981,7 +983,7 @@ pub fn actor_steal_alarm(
     let hour = calendar_hour(e);
     let extra_list = e.call(EXTRA_LIST_OF_REFERENCE, &args![witness]).u32();
     e.call(ADD_TO_PLAYER_CRIME_LIST, &args![extra_list, crime, hour]);
-    fn_008bff50(e, Ptr::new(witness));
+    e.call(0x008b_ff50, &args![witness]);
     e.call(ADD_FACTION_MINOR_CRIME, &args![witness, 1u32, 1u32]);
     e.call(PROCESS_LISTS_ADD_CRIME, &args![PROCESS_LISTS, crime]);
     e.call(CRIME_ADD_WITNESS, &args![crime, witness]);
@@ -1000,15 +1002,15 @@ pub fn actor_steal_alarm(
         e.set(this, Actor::iThiefCrimeStamp, stamp);
     }
     if report_limit_reached {
-        fn_008bf7b0(e, Ptr::new(witness), this.cast(), owner_argument);
+        e.call(0x008b_f7b0, &args![witness, this, owner_argument]);
         return;
     }
-    fn_008bff30(e, owner);
+    e.call(0x008b_ff30, &args![owner]);
     let speaker = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, crime));
     e.call(SET_WORD_AT_0X70, &args![this, speaker]);
     let topic = e.call(GET_TOPIC, &args![2u32, 9u32]).u32();
     witness_says(e, witness, topic);
-    fn_008bff30(e, 0);
+    e.call(0x008b_ff30, &args![0u32]);
 }
 
 // Translated from 008bff30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1044,7 +1046,7 @@ pub fn fn_008bffa0(e: &mut Engine, this: Ptr) -> u32 {
 /// `Actor::IsAngryWithPlayer` (Xbox PDB): true when the actor's extra data
 /// carries a non-empty player crime list and either the actor has no
 /// process, or its process has no package, or the package is not of type
-/// `0x22` / `0x23`.
+/// `0x22` / `0x23` (each test asks `0041ca90` again).
 pub fn actor_is_angry_with_player(e: &mut Engine, this: Ptr<Actor>) -> bool {
     let extra_list = e.call(EXTRA_LIST_OF_REFERENCE, &args![this]).u32();
     let crimes = e.call(GET_PLAYER_CRIME_LIST, &args![extra_list]).u32();
@@ -1059,8 +1061,8 @@ pub fn actor_is_angry_with_player(e: &mut Engine, this: Ptr<Actor>) -> bool {
     if package == 0 {
         return true;
     }
-    let kind = e.call(PACKAGE_TYPE, &args![package]).i32();
-    kind != 0x22 && kind != 0x23
+    e.call(PACKAGE_TYPE, &args![package]).i32() != 0x22
+        && e.call(PACKAGE_TYPE, &args![package]).i32() != 0x23
 }
 
 // Translated from 008c0050 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1161,7 +1163,7 @@ pub fn fn_008c00e0(
     e.call(ADD_TO_PLAYER_CRIME_LIST, &args![extra_list, crime, hour]);
     e.call(CRIME_ADD_WITNESS, &args![crime, this]);
     e.call(PROCESS_LISTS_ADD_CRIME, &args![PROCESS_LISTS, crime]);
-    fn_008bff50(e, victim.cast());
+    e.call(0x008b_ff50, &args![victim]);
     e.call(ADD_FACTION_MINOR_CRIME, &args![victim, 1u32, 1u32]);
     if e.get(this, Actor::bAttackOnNextTheft) {
         if theft_stamp_is_today(e, this) {
@@ -1177,7 +1179,7 @@ pub fn fn_008c00e0(
         let stamp = theft_date_stamp(e);
         e.set(this, Actor::iThiefCrimeStamp, stamp);
     }
-    fn_008bf500(e, victim.cast(), this.cast());
+    e.call(0x008b_f500, &args![victim, this]);
 }
 
 // Translated from 008c0460 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1210,7 +1212,7 @@ pub fn actor_attack_alarm(
         return;
     }
     let crime = new_crime(e, 3, [this.addr(), attacker.addr(), 0, 0, 0]);
-    fn_008bff70(e, Ptr::new(player), 3, 1);
+    e.call(0x008b_ff70, &args![player, 3u32, 1u32]);
     let witnesses = e
         .call(PROCESS_LISTS_WITNESSES, &args![PROCESS_LISTS, crime])
         .u32();
@@ -1244,7 +1246,7 @@ pub fn actor_attack_alarm(
                     let topic = begin_witness_line(e, this.addr(), crime, witness, 0xd);
                     witness_says(e, witness, topic);
                     e.call(CRIME_ADD_WITNESS, &args![crime, witness]);
-                    fn_008bff30(e, 0);
+                    e.call(0x008b_ff30, &args![0u32]);
                 } else {
                     let topic = begin_witness_line(e, this.addr(), crime, witness, 0xf);
                     let crime_word_8 =
@@ -1279,7 +1281,7 @@ pub fn actor_attack_alarm(
                     } else {
                         witness_says(e, witness, topic);
                     }
-                    fn_008bff30(e, 0);
+                    e.call(0x008b_ff30, &args![0u32]);
                 }
             }
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -1296,7 +1298,7 @@ pub fn actor_attack_alarm(
                 e.call(LOG_MESSAGE, &args![buffer]);
             });
         } else if !minor {
-            fn_008c09b0(e, Ptr::new(player));
+            e.call(0x008c_09b0, &args![player]);
             e.call(ADD_FACTION_MAJOR_CRIME, &args![this, 1u32, 0u32]);
         } else {
             e.call(ADD_FACTION_MINOR_CRIME, &args![this, 1u32, 0u32]);
@@ -1349,7 +1351,7 @@ pub fn fn_008c09e0(e: &mut Engine, this: Ptr<Actor>, other: Ptr) {
         return;
     }
     let crime = new_crime(e, 4, [this.addr(), other.addr(), 0, 0, 0]);
-    fn_008bff70(e, Ptr::new(player), 4, 1);
+    e.call(0x008b_ff70, &args![player, 4u32, 1u32]);
     let hour = calendar_hour(e);
     let extra_list = e.call(EXTRA_LIST_OF_REFERENCE, &args![this]).u32();
     e.call(ADD_TO_PLAYER_CRIME_LIST, &args![extra_list, crime, hour]);
@@ -1391,7 +1393,7 @@ pub fn fn_008c09e0(e: &mut Engine, this: Ptr<Actor>, other: Ptr) {
                             typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, crime));
                         witness_reacts(e, witness, target);
                     }
-                    fn_008bff30(e, 0);
+                    e.call(0x008b_ff30, &args![0u32]);
                 } else {
                     let topic = begin_witness_line(e, this.addr(), crime, witness, 0x10);
                     let crime_reference =
@@ -1418,14 +1420,14 @@ pub fn fn_008c09e0(e: &mut Engine, this: Ptr<Actor>, other: Ptr) {
                     } else {
                         witness_says(e, witness, topic);
                     }
-                    fn_008bff30(e, 0);
+                    e.call(0x008b_ff30, &args![0u32]);
                 }
             }
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
         }
         destroy_list(e, witnesses);
         if e.call(CRIME_WITNESS_COUNT, &args![crime]).i32() > 0 {
-            fn_008c09b0(e, Ptr::new(player));
+            e.call(0x008c_09b0, &args![player]);
             e.call(ADD_FACTION_MAJOR_CRIME, &args![this, 1u32, 1u32]);
         }
     }
@@ -1459,10 +1461,13 @@ pub fn fn_008c0ec0(
     while index < count {
         let actor = e.mem.u32(list.wrapping_add(index as u32 * 4));
         e.call(LEVEL_TOWARD_ACTOR, &args![actor, player]);
-        is_actor_of_faction(e, argument_a, argument_b, Ptr::new(actor));
+        e.call(0x008c_1010, &args![argument_a, argument_b, actor]);
         if !e.vcall(actor, 0x320, &args![]).bool() {
             let level = e.call(LEVEL_TOWARD_ACTOR, &args![actor, player]).i32();
-            if level > 0 && is_actor_of_faction(e, argument_a, argument_b, Ptr::new(actor)) {
+            if level > 0
+                && e.call(0x008c_1010, &args![argument_a, argument_b, actor])
+                    .bool()
+            {
                 let process = process_of(e, actor);
                 e.vcall(
                     process,
@@ -1481,7 +1486,7 @@ pub fn fn_008c0ec0(
         index += 1;
     }
     if charged {
-        fn_008bff50(e, Ptr::new(player));
+        e.call(0x008b_ff50, &args![player]);
     }
     e.call(LOCK_RELEASE, &args![BROADCAST_LOCK]);
     0xffff_ffff
@@ -1497,7 +1502,10 @@ pub fn is_actor_of_faction(e: &mut Engine, reference: Ptr, form: Ptr, actor: Ptr
         let form_type = e.call(FORM_TYPE, &args![form]).u32();
         if form_type == 0x2a {
             let list = e.call(FACTION_LIST_OF, &args![form.addr() + 0x30]).u32();
-            if list != 0 && fn_008c1210(e, Ptr::new(list), actor.cast(), NAME_STRING_NPC_ID) {
+            if list != 0
+                && e.call(0x008c_1210, &args![list, actor, NAME_STRING_NPC_ID])
+                    .bool()
+            {
                 return true;
             }
         } else if e.call(FORM_TYPE, &args![form]).u32() == 8
@@ -1544,12 +1552,11 @@ pub fn is_actor_of_faction(e: &mut Engine, reference: Ptr, form: Ptr, actor: Ptr
             if npc != 0 {
                 let list = e.call(FACTION_LIST_OF, &args![npc + 0x30]).u32();
                 if list != 0
-                    && fn_008c1210(
-                        e,
-                        Ptr::new(list),
-                        actor.cast(),
-                        NAME_STRING_REFERENCE_NPC_ID,
+                    && e.call(
+                        0x008c_1210,
+                        &args![list, actor, NAME_STRING_REFERENCE_NPC_ID],
                     )
+                    .bool()
                 {
                     return true;
                 }
@@ -1665,7 +1672,7 @@ pub fn actor_is_trying_to_enter_furniture(e: &mut Engine, this: Ptr<Actor>) -> b
 fn new_actor_array(e: &mut Engine) -> u32 {
     let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
     if block != 0 {
-        fn_008c1c00(e, Ptr::new(block)).addr()
+        e.call(0x008c_1c00, &args![block]).u32()
     } else {
         0
     }
@@ -1763,12 +1770,14 @@ fn find_script_variable(e: &mut Engine, this: Ptr, variable: u32) -> Option<(u32
 }
 
 // Translated from 008c16c0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Sets the script variable numbered `variable` of the reference to `value`.
+/// Sets the script variable numbered `variable` of the reference to `value`
+/// (pushed through `FLD`/`FSTP`).
 /// False for a null reference, a form without script or variables, or an
 /// unknown variable.
 pub fn fn_008c16c0(e: &mut Engine, this: Ptr, variable: u32, value: f64) -> bool {
     match find_script_variable(e, this, variable) {
         Some((variables, found)) => {
+            let value = x87_load64(value.to_bits());
             e.call(SCRIPT_LOCALS_SET_VARIABLE, &args![variables, found, value]);
             true
         }
@@ -1791,7 +1800,9 @@ pub fn fn_008c1740(e: &mut Engine, this: Ptr, variable: u32) -> f64 {
 /// The shared body of `008c17c0` and `008c1940`: the animation speed is 1 plus
 /// (actor value `0xa` minus a setting) times another setting, passed through
 /// the perk entry point `entry_point`, and handed to `setter` for the animation
-/// objects (the player's two, or the one slot `0x1e4` of the actor gives).
+/// objects (the player's two, or the one slot `0x1e4` of the actor gives). The
+/// difference and the sum are the x87's at the running precision, each stored
+/// as a float; each value pushed goes through `FLD`/`FSTP`.
 ///
 /// JIP LN NVSE's "Cap Agility for calculating reload & equip speeds" (step 3.9-GE, PLAN-3.9
 /// G28) replaces the Agility read at `agility_site` (`0x8C17D9`, `0x8C1959`) with a call of
@@ -1801,7 +1812,7 @@ fn apply_animation_speed(
     this: Ptr<Actor>,
     entry_point: u32,
     agility_site: u32,
-    setter: fn(&mut Engine, Ptr, f32),
+    setter: u32,
 ) {
     // One load while the patches are off.
     let jip = if e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0 {
@@ -1814,9 +1825,15 @@ fn apply_animation_speed(
         None => e.vcall(this.addr() + 0xa4, 0xc, &args![10u32]).f32(),
     };
     let base = setting_float(e, SETTING_SPEED_BASE);
-    let difference = (skill as f64 - base as f64) as f32;
+    let difference = x87_store32(x87_sub(
+        x87_load32(skill.to_bits()),
+        x87_m32(base.to_bits()),
+    ));
     let factor = setting_float(e, SETTING_SPEED_FACTOR);
-    let value = (difference as f64 * factor as f64 + 1.0) as f32;
+    let value = f32::from_bits(x87_store32(x87_add(
+        x87_mul(x87_load32(difference), x87_m32(factor.to_bits())),
+        x87_m32(1.0f32.to_bits()),
+    )));
     let mut perk_argument = 0u32;
     if process_of(e, this.addr()) != 0 {
         let process = process_of(e, this.addr());
@@ -1839,12 +1856,12 @@ fn apply_animation_speed(
         for which in [1u32, 0u32] {
             if e.call(PLAYER_GET_ANIMATION, &args![player, which]).u32() != 0 {
                 let animation = e.call(PLAYER_GET_ANIMATION, &args![player, which]).u32();
-                setter(e, Ptr::new(animation), value);
+                e.call(setter, &args![animation, x87_quiet(value)]);
             }
         }
     } else if e.vcall(this.addr(), 0x1e4, &args![]).u32() != 0 {
         let animation = e.vcall(this.addr(), 0x1e4, &args![]).u32();
-        setter(e, Ptr::new(animation), value);
+        e.call(setter, &args![animation, x87_quiet(value)]);
     }
 }
 
@@ -1853,7 +1870,7 @@ fn apply_animation_speed(
 /// entry point `0x25` (see [`apply_animation_speed`]); the value goes to
 /// `+0x118` of each object.
 pub fn fn_008c17c0(e: &mut Engine, this: Ptr<Actor>) {
-    apply_animation_speed(e, this, 0x25, 0x008c_17d9, fn_008c1920);
+    apply_animation_speed(e, this, 0x25, 0x008c_17d9, 0x008c_1920);
 }
 
 // Translated from 008c1920 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1866,7 +1883,7 @@ pub fn fn_008c1920(e: &mut Engine, this: Ptr, value: f32) {
 /// The same as [`fn_008c17c0`] for the perk entry point `0x26`; the value goes
 /// to `+0x11c` of each object (through `008c1aa0`).
 pub fn fn_008c1940(e: &mut Engine, this: Ptr<Actor>) {
-    apply_animation_speed(e, this, 0x26, 0x008c_1959, fn_008c1aa0);
+    apply_animation_speed(e, this, 0x26, 0x008c_1959, 0x008c_1aa0);
 }
 
 // Translated from 008c1aa0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1968,7 +1985,8 @@ pub fn bs_simple_array_actor_scalar_deleting_destructor(
 /// `Actor::FakeWeaponHitSound` (Xbox PDB): when the actor has a loaded 3D
 /// object (virtual `+0x1d0`) and its word at `+0x88` points at a record whose
 /// first word is 1, finds the first collision object under it and, if that has
-/// a target, plays an impact sound described by a 0x24-byte request on the stack.
+/// a target, plays an impact sound described by a 0x24-byte request on the stack
+/// (the strength and the half float stored through `FLD`/`FSTP`).
 #[allow(clippy::too_many_arguments)]
 pub fn actor_fake_weapon_hit_sound(
     e: &mut Engine,
@@ -2001,7 +2019,7 @@ pub fn actor_fake_weapon_hit_sound(
         let base = request.addr();
         e.call(HIT_SOUND_REQUEST_CONSTRUCTOR, &args![base]);
         let half = e.global::<f32>(HALF_FLOAT);
-        e.mem.set_f32(base + 0x10, half);
+        e.mem.set_f32(base + 0x10, x87_quiet(half));
         e.mem.set_u32(base + 0x1c, target);
         e.mem.set_u32(base + 0x20, offset);
         let object = e.call(TARGET_OBJECT_GET_OBJECT, &args![target]).u32();
@@ -2011,7 +2029,7 @@ pub fn actor_fake_weapon_hit_sound(
         e.mem.set_u32(base, position_x);
         e.mem.set_u32(base + 4, position_y);
         e.mem.set_u32(base + 8, position_z);
-        e.mem.set_f32(base + 0xc, strength);
+        e.mem.set_f32(base + 0xc, x87_quiet(strength));
         e.mem.set_u32(base + 0x18, this.addr().wrapping_add(offset));
         e.call(IMPACT_MIXER_PLAY_COLLISION_SOUND, &args![base]);
     });
