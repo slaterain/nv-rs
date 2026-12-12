@@ -293,7 +293,7 @@ impl Virtual {
                 .filter_map(|e| e.ok()?.file_name().into_string().ok())
                 .find(|n| n.starts_with("event"))?;
             let node = Path::new("/dev/input").join(event);
-            node.exists().then_some(node)
+            File::open(&node).is_ok().then_some(node)
         })
         .expect("the virtual pad's event device");
         Some(Virtual { uinput, node })
