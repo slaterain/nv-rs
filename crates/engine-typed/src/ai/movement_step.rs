@@ -27,7 +27,7 @@
 //! where the exe loads with `FLD`) or compared.
 
 use super::{actor_frame, mobile_object, movement, FAMILY};
-use crate::{ai_queries, dispatch, distant_terrain, game_update, pathing, slot_target};
+use crate::{ai_queries, dispatch, distant_terrain, forms, game_update, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_load32, x87_mul, x87_quiet_bits, x87_sub};
@@ -580,7 +580,11 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
                 let target = typed_call!(FAMILY, 0x0088_7a10, handle_target(e, Ptr::new(handle)));
                 let value = quiet(e.mem.f32(actor.wrapping_add(0x24)));
                 let upper = e.call(0x009a_1260, &args![target]).f32();
-                let lower = e.call(0x0064_4a50, &args![target]).f32();
+                let lower = typed_call!(
+                    forms::FAMILY,
+                    0x0064_4a50,
+                    forms::combat_formulas::dodge_during_attack_mult(e, target)
+                );
                 let clamped = e.with_stack(4, |e, slot| {
                     e.mem.set_f32(slot.addr(), value);
                     typed_call!(

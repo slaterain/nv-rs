@@ -4142,8 +4142,7 @@ const AB_IN_PLACE: &[u32] = &[
 ];
 /// The floats the combat formulas answer (`ST0`), a double each.
 const FLOAT_ANSWERS: u32 = 0x0300_5000;
-const FLOAT_CALLEES: [u32; 5] = [
-    0x0064_4ce0, // CalcWeaponDamage
+const FLOAT_CALLEES: [u32; 4] = [
     0x0064_7cf0, // the clothing's rating
     0x0064_6360, // CalcArmorRating
     0x004b_e060, // the armour's base rating
@@ -4199,16 +4198,12 @@ fn ab_world(e: &mut Engine) {
     e.register(FLOAT_CALLEES[1], float_answer::<1>);
     e.register(FLOAT_CALLEES[2], float_answer::<2>);
     e.register(FLOAT_CALLEES[3], float_answer::<3>);
-    e.register(FLOAT_CALLEES[4], float_answer::<4>);
     // The armour's base rating truncates to 65836, whose low word (300) is what the rating takes; its
     // extra rating is a hair above half a float's step at 11 (2^-21 + 2^-56), so 11 plus it rounds
     // up in a 24-bit add and to even (11) in a 53-bit add and the float store: the threads'
     // precisions give different results.
     let extra = f64::from_bits(0x3ea0_0000_0002_0000);
-    for (i, v) in [7.25f64, 3.5, 11.0, 65836.75, extra]
-        .into_iter()
-        .enumerate()
-    {
+    for (i, v) in [3.5f64, 11.0, 65836.75, extra].into_iter().enumerate() {
         e.mem.set_f64(FLOAT_ANSWERS + 8 * i as u32, v);
     }
     // LoadString: two characters and a zero into the buffer it is given.
@@ -4788,9 +4783,13 @@ fn ab_set_actor_value() {
 
 #[test]
 fn ab_get_desirability() {
-    // Each item type, its cast found or not, its health or none, and a null actor base.
+    // Each item type, its cast found or not, its health or none, and a null actor base. The melee
+    // test (`006450c0`, the game update family's) and the actor's word at +0x15c (`008d85e0`, the
+    // AI family's), which the combat formulas it reaches call, go by address: `typed_game_update`
+    // and `typed_ai_steps` run them.
     Diff::new(entry!(0x005f_0d60, actor_base::get_desirability(u32, u32) -> f32))
         .ab()
+        .goes_by_address(&[0x0064_50c0, 0x008d_85e0])
         .inputs(&[
             Input::Of(&[0x29, 0x28, 0x1a, 0x18, 0x1e, 0x2a, 0xff]),
             Input::Flag,
@@ -4800,11 +4799,45 @@ fn ab_get_desirability() {
         .setup(|e, case| {
             ab_world(e);
             let a = actor_base_form(e, 0x2a, 0, 0x0100_0001, 0, false);
-            let item = e.mem.alloc(0x80);
+            let item = e.mem.alloc(0x200);
             e.mem.set_u32(item, VTABLE);
             e.mem.set_u8(item + 4, case.word(0) as u8);
             e.mem.set_u32(item + 0xc, 0x0100_0040);
             e.mem.set_u32(item + 0x5c, 0x0abc_0001);
+            // A weapon's damage (`CalcWeaponDamage` runs): its damage component at +0x9c (the
+            // shared vtable, slot 0x10 answering 30), a gun type and `fDamageWeaponMult` 0.5 and the
+            // skill settings.
+            e.mem.set_u32(item + 0x9c, VTABLE);
+            e.mem.set_u32(SLOT_ANSWERS + 0x10, 30);
+            e.mem.set_u8(item + 0xf4, 3);
+            for page in [
+                0x011c_e000,
+                0x011c_f000,
+                0x0101_d000,
+                0x0105_1000,
+                0x011d_6000,
+            ] {
+                e.map(page, 0x1000);
+            }
+            e.mem.set_f32(0x011c_e2c4, 0.5);
+            e.mem.set_f32(0x011c_f354, 0.5);
+            e.mem.set_f32(0x011c_ecec, 0.5);
+            // The condition curve's threshold and scale (the exe's doubles), and the actor value
+            // infos, every one without flags (no clamp).
+            e.mem.set_f64(0x0101_de30, 0.75);
+            e.mem
+                .set_f64(0x0105_1680, f64::from_bits(0x3fe5_70a3_e000_0000));
+            let info = e.mem.alloc(0x50);
+            for index in 0..0x4d {
+                e.mem.set_u32(0x011d_61c8 + 4 * index, info);
+            }
+            // The actor value owner (+0x100 of the base): its value (slot 0xc) is a third, which the
+            // float store rounds, and it is no actor.
+            give_casts(e, a + 0x100, &[TYPE_TES_FORM], &[(TYPE_ACTOR, 0)]);
+            let owner_vtable = e.mem.u32(a + 0x100);
+            e.mem.set_u32(owner_vtable + 0xc, VT_FN + 0x7f0);
+            e.register(VT_FN + 0x7f0, float_answer::<4>);
+            e.mem.set_f64(FLOAT_ANSWERS + 8 * 4, 1.0 / 3.0);
             let found = if case.word(1) != 0 { item } else { 0 };
             give_casts(
                 e,

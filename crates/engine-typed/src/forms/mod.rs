@@ -113,6 +113,11 @@
 //!   hacking lock level, mini-game value and minimum skill, `Activate`, `HandleOpenFinish`, and a
 //!   reference's terminal state and lock level, with the script referenced object's constructor
 //!   and the thread word `InitItem` sets.
+//! - [`combat_formulas`]: `CombatFormulas`' unit (`00644520` to `00647920`, with `00525ae0`) but the
+//!   three JIP LN NVSE replaces (`00646260`, `00646360`, `00646d00`) and the melee test `006450c0`
+//!   (the game update family's): the combat style's scores and field getters, the weapon damage and
+//!   its display figure, the rate of fire, the knock-down and knock-back, the gun spread, the
+//!   dismemberment roll, the V.A.T.S. chance to hit, the jam settings and the explosion power.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -169,6 +174,7 @@ pub mod actor_base_data;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod combat_formulas;
 pub mod conditions;
 pub mod debug_string;
 pub mod effect_shader;
@@ -1035,6 +1041,84 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_6e50, entry_point_function::activate_choice_save(u32)),
         entry!(0x005e_6ee0, entry_point_function::activate_choice_load(u32, u32) -> bool),
         entry!(0x005e_7230, entry_point_function::activate_choice_init_item(u32, u32)),
+        entry!(0x0052_5ae0, combat_formulas::ammo_object(u32, u32) -> u32),
+        entry!(0x0064_4520, combat_formulas::power_attack_damage_multiplier(u32, u32) -> f32),
+        entry!(0x0064_4540, combat_formulas::melee_mult(f32, u32, bool) -> f32),
+        entry!(0x0064_4580, combat_formulas::block_score(u32, i32, u32, bool, bool) -> f32),
+        entry!(0x0064_4640, combat_formulas::block_chance(u32) -> i8),
+        entry!(0x0064_4660, combat_formulas::block_skill_base(u32) -> f32),
+        entry!(
+            0x0064_4680,
+            combat_formulas::attack_score(u32, i32, u32, bool, bool, bool, bool, bool) -> f32
+        ),
+        entry!(0x0064_4790, combat_formulas::attack_recoil_stagger_bonus(u32) -> f32),
+        entry!(0x0064_47b0, combat_formulas::attack_unconscious_bonus(u32) -> f32),
+        entry!(0x0064_47d0, combat_formulas::attack_during_attack_mult(u32) -> f32),
+        entry!(0x0064_47f0, combat_formulas::attack_during_block_mult(u32) -> f32),
+        entry!(0x0064_4810, combat_formulas::power_attack_roll(u32, f32, bool, bool, bool) -> bool),
+        entry!(0x0064_4930, combat_formulas::power_attack_unconscious_bonus(u32) -> f32),
+        entry!(0x0064_4950, combat_formulas::power_attack_fatigue_base(u32) -> f32),
+        entry!(0x0064_4970, combat_formulas::power_attack_fatigue_mult(u32) -> f32),
+        entry!(0x0064_4990, combat_formulas::dodge_score(u32, i32, f32, bool) -> f32),
+        entry!(0x0064_4a30, combat_formulas::dodge_chance(u32) -> i8),
+        entry!(0x0064_4a50, combat_formulas::dodge_during_attack_mult(u32) -> f32),
+        entry!(
+            0x0064_4a70,
+            combat_formulas::dodge_decision(u32, bool, bool, f32, f32, bool, bool, u16) -> u16
+        ),
+        entry!(0x0064_4cc0, combat_formulas::dodge_left_right_chance(u32) -> i8),
+        entry!(
+            0x0064_4ce0,
+            combat_formulas::calc_weapon_damage(u32, u32, f32, f32, u32, bool, u32, bool) -> f32
+        ),
+        entry!(
+            0x0064_50f0,
+            combat_formulas::calc_weapon_damage_for_display(u32, f32, u32, u32) -> f32
+        ),
+        entry!(0x0064_5320, combat_formulas::set_flag_2(u32, bool)),
+        entry!(0x0064_5d00, combat_formulas::rate_of_fire(u32, u32, u32) -> f32),
+        entry!(0x0064_5dc0, combat_formulas::shots_per_second(u32, u32, bool, u32) -> f32),
+        entry!(0x0064_6020, combat_formulas::attack_speed(u32, bool) -> f32),
+        entry!(
+            0x0064_6060,
+            combat_formulas::combat_damage_figure(u32, u32, f32, u32, u32, u32) -> f32
+        ),
+        entry!(0x0064_6230, combat_formulas::flag_12c_40(u32) -> bool),
+        entry!(0x0064_6250, combat_formulas::int_as_float(u32, i32) -> f64),
+        entry!(0x0064_62e0, combat_formulas::damage_to_armor(f32, f32) -> f32),
+        entry!(0x0064_6310, combat_formulas::hand_to_hand_damage(u32, bool, u32, u32)),
+        entry!(0x0064_63a0, combat_formulas::block_skill(i32) -> f32),
+        entry!(0x0064_63e0, combat_formulas::weapon_reach(f32) -> f32),
+        entry!(0x0064_6400, combat_formulas::knocks_down(u32, i32) -> bool),
+        entry!(0x0064_6580, combat_formulas::knockback_speed(u32, i32) -> f32),
+        entry!(0x0064_65f0, combat_formulas::random_between(f32, f32) -> f32),
+        entry!(0x0064_6660, combat_formulas::arrow_gravity(f32, f32) -> f32),
+        entry!(0x0064_66e0, combat_formulas::death_force(f32, bool) -> f32),
+        entry!(0x0064_6800, combat_formulas::body_part_condition(u32, i32, bool) -> f32),
+        entry!(0x0064_6880, combat_formulas::arm_condition(u32, i32) -> f32),
+        entry!(
+            0x0064_6910,
+            combat_formulas::gun_spread(u32, u32, u32, bool, bool, bool, bool) -> f32
+        ),
+        entry!(0x0064_6cb0, combat_formulas::two_handed(u32) -> bool),
+        entry!(0x0064_6d40, combat_formulas::half_condition_factor(f32) -> f32),
+        entry!(0x0064_6d80, combat_formulas::value_per_weapon_float(u32, u32) -> f32),
+        entry!(
+            0x0064_6e50,
+            combat_formulas::dismember_roll(u32, u32, i32, i32, i32, bool, u32, u32)
+        ),
+        entry!(0x0064_6f50, combat_formulas::weapon_range(u32) -> f32),
+        entry!(
+            0x0064_6f70,
+            combat_formulas::vats_chance_to_hit(u32, u32, u32, u32, u32, f32, u32, u32, f32, f32, f32, u32) -> f32
+        ),
+        entry!(0x0064_7730, combat_formulas::ammo_projectiles(u32, bool) -> u8),
+        entry!(0x0064_7790, combat_formulas::flag_12c_20(u32) -> bool),
+        entry!(0x0064_77b0, combat_formulas::condition_jam_mult(i32) -> f32),
+        entry!(0x0064_77e0, combat_formulas::condition_reload_jam_mult(i32) -> f32),
+        entry!(0x0064_7810, combat_formulas::strength_penalty(u32, u32, u32) -> f32),
+        entry!(0x0064_7870, combat_formulas::skill_penalty(u32, u32, u32) -> f32),
+        entry!(0x0064_7920, combat_formulas::explosion_power(f32, f32) -> f32),
     ]
 }
 

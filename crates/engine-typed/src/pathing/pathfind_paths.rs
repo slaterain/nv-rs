@@ -155,8 +155,6 @@ const COVER_ACTOR_LOCATION: u32 = 0x009d_9f40;
 const COVER_ACTOR_HEIGHT: u32 = 0x009a_7c40;
 /// `ECX` = cover request: `fMaxCoverDistance` (+0xBC), in `ST0`.
 const COVER_MAX_DISTANCE: u32 = 0x0099_e040;
-/// `ECX` = cover request: `fMaxHeightChange` (+0xC4), in `ST0`.
-const COVER_MAX_HEIGHT_CHANGE: u32 = 0x0064_4a50;
 /// `ECX` = cover request: the address of `DistanceProjectionVector` (+0xD4).
 const COVER_PROJECTION_VECTOR: u32 = 0x0092_3000;
 /// `ECX` = cover request: `bSortDistanceFromTarget` (+0xD0).
@@ -1626,7 +1624,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     0x0040_8840,
                     super::point::abs(e, height)
                 ));
-                let allowed = e.call(COVER_MAX_HEIGHT_CHANGE, &args![request]).f64();
+                let allowed = f64::from(typed_call!(
+                    forms::FAMILY,
+                    0x0064_4a50,
+                    forms::combat_formulas::dodge_during_attack_mult(e, request.addr())
+                ));
                 if allowed < height {
                     continue;
                 }
