@@ -11460,19 +11460,43 @@ trait MapWorlds3 {
     /// In [`put_map_world`]'s world with `args`, the variants `variants`, `calls` calls at most a
     /// run; `IsTopMenuID`'s translation reaches `007027b0` and `00702680` plainly.
     fn in_map_world(self, args: &'static [Arg], variants: &'static [u32], calls: usize) -> Diff;
+    /// [`MapWorlds3::in_map_world`] with `put` writing the variant into the world in place of
+    /// [`put_map_world`].
+    fn in_map_world_by(
+        self,
+        args: &'static [Arg],
+        variants: &'static [u32],
+        calls: usize,
+        put: fn(&mut Engine, u32),
+    ) -> Diff;
 }
 
 impl MapWorlds3 for Diff {
     fn in_map_world(self, args: &'static [Arg], variants: &'static [u32], calls: usize) -> Diff {
-        self.in_arena_and(
-            args,
-            CALLEES,
-            &[0x0070_27b0, 0x0070_2680],
-            variants,
-            put_map_world,
-        )
-        .max_cases(32)
-        .max_calls(calls)
+        self.in_map_world_by(args, variants, calls, put_map_world)
+    }
+
+    fn in_map_world_by(
+        self,
+        args: &'static [Arg],
+        variants: &'static [u32],
+        calls: usize,
+        put: fn(&mut Engine, u32),
+    ) -> Diff {
+        self.in_arena_and(args, CALLEES, &[0x0070_27b0, 0x0070_2680], variants, put)
+            .max_cases(32)
+            .max_calls(calls)
+    }
+}
+
+/// [`put_map_world`] with variant 8's local map grid of one cell: `DoIdle`'s 25 steps make each
+/// cell's 17 x 17 vertices again, and four cells took a run past its time on a busy machine. The
+/// grid made over several steps, and a cell off its first column, are [`put_step_world`]'s.
+fn put_idle_world(e: &mut Engine, variant: u32) {
+    put_map_world(e, variant);
+    if variant == 8 {
+        e.mem.set_u32(0x011c_63cc + 4, 1);
+        e.mem.set_u32(arena::object(255) + 0x128, 1);
     }
 }
 
@@ -11483,7 +11507,12 @@ fn map_menu_do_idle_diff() {
         0x0079_a130,
         interface::map_menu_p3::map_menu_do_idle(Ptr)
     ))
-    .in_map_world(&[Arg::MapMenu], &[8, 9, 10, 0, 1, 3, 4, 6, 7], 12000)
+    .in_map_world_by(
+        &[Arg::MapMenu],
+        &[8, 9, 10, 0, 1, 3, 4, 6, 7],
+        12000,
+        put_idle_world,
+    )
     .max_cases(96)
     .goes_by_address(NATIVES_BY_ADDRESS)
     .goes_by_address(&[0x00aa_13e0])
@@ -11837,14 +11866,25 @@ fn map_menu_create_waypoint_path_diff() {
     .assert_same();
 }
 
-/// The local map's step: an exterior and an interior (variant 7), saved or made.
+/// [`put_map_world`], and variant 11: variant 7's interior grid of two by two cells with its first
+/// cell made, so the step makes the cell at column 1, row 0 (a swapped column and row would place
+/// it elsewhere) and leaves the door list alone.
+fn put_step_world(e: &mut Engine, variant: u32) {
+    put_map_world(e, if variant == 11 { 7 } else { variant });
+    if variant == 11 {
+        e.mem.set_u32(arena::object(255) + 0x128, 1);
+    }
+}
+
+/// The local map's step: an exterior and an interior (variant 7), saved or made, and the interior
+/// grid's second cell (variant 11).
 #[test]
 fn map_menu_fn_0079ffb0_diff() {
     Diff::new(engine_core::entry!(
         0x0079_ffb0,
         interface::map_menu_p3::fn_0079ffb0(u8)
     ))
-    .in_map_world(&[Arg::Byte], &[0, 7, 5], 6000)
+    .in_map_world_by(&[Arg::Byte], &[0, 7, 5, 11], 6000, put_step_world)
     .goes_by_address(NATIVES_BY_ADDRESS)
     .goes_by_address(&[0x00aa_13e0])
     .run()
