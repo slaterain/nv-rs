@@ -6,11 +6,16 @@
 //!
 //! **Native.** The exe's order of reads, stores and calls stays, and so do its stack buffers.
 //! Natives are called with `typed_call!`, the setters the particle shader set-up shares with other
-//! classes too (the same bodies at the same addresses). The one-line bodies `TESForm`'s functions
-//! do in place are done in place here too: the file's chunk size and byte-swap byte, the record
-//! writer's big-endian byte. Called by address: what has no native body and `004f15a0` (JIP LN may
-//! replace it). Virtual calls stay virtual. A word the exe reads twice with nothing between that
-//! could change it is read once.
+//! classes too (the same bodies at the same addresses, `006e4ef0` among them). The one-line bodies
+//! `TESForm`'s functions do in place are done in place here too: the file's chunk size and
+//! byte-swap byte, the record writer's big-endian byte. Called by address: what has no native body
+//! and `004f15a0` (JIP LN may replace it). Virtual calls stay virtual. A word the exe reads twice
+//! with nothing between that could change it is read once.
+//!
+//! Floats: moved words go through `FLD`/`FSTP` as in the exe, which quiets a signalling NaN; the
+//! colours over 255, `Load`'s scale and the radius are the exe's x87 arithmetic, each stored as the
+//! `f32` the exe stores; the counts become floats through `FILD`; the texture effect data's +0x70
+//! is the exe's truncating `FISTP`.
 
 use super::{tesform, FAMILY};
 use crate::{ai, cell_refs, crt, dispatch, extra_data, pathing, scene, scripts};
@@ -100,7 +105,6 @@ const SET_B0: u32 = 0x0050_7610;
 const SET_134: u32 = 0x0050_7780;
 const SET_138: u32 = 0x005f_9b10;
 const SET_148: u32 = 0x0050_77a0;
-const SET_B8: u32 = 0x006e_4ef0;
 const SET_C0: u32 = 0x0050_76c0;
 const SET_F8: u32 = 0x0073_3fd0;
 const SET_FC: u32 = 0x0050_7700;
@@ -691,8 +695,12 @@ pub fn setup_particle_shader(e: &mut Engine, this: u32, target: u32, word: u32) 
         let [r, g, b, a] = four_words(e, out.wrapping_add(0x20));
         typed_call!(FAMILY, 0x0050_7690, set_color_e4(e, target, r, g, b, a));
     });
-    let value = float_word(e, this.wrapping_add(0xec));
-    e.call(SET_B8, &args![target, value]);
+    let value = float_at(e, this.wrapping_add(0xec));
+    typed_call!(
+        pathing::FAMILY,
+        0x006e_4ef0,
+        pathing::covered_move::set_height_4ef0(e, Ptr::new(target), value)
+    );
     let value = float_at(e, this.wrapping_add(0xf0));
     typed_call!(
         pathing::FAMILY,
@@ -841,9 +849,10 @@ pub fn stop_particle_shader(e: &mut Engine, _this: u32, first: u32, second: u32)
 /// The shader's texture effect data (`thiscall`, a node and two objects): a 0x74 byte block
 /// (`00aa13e0`, constructed by `00b668b0`, or null), its pointer at +8 cleared; the shader's two
 /// colour words (+0x28, +0x50) as colours over 255 at +0x2c and +0x3c; 0.0 at +0x4c and +0x50; the
-/// float at +0x4c at +0x54; twice the node's bound's radius at +0x58; four words of the shader at
-/// +0x5c to +0x68; the pointers at +8 and +0x6c set to `first` and `second`; the float at +0x118
-/// truncated at +0x70; and with flag 0x10, the second colour's red, green and blue less one.
+/// float at +0x4c at +0x54; twice the node's bound's radius at +0x58; the shader's words at +0x1c,
+/// +0x74, +0x20 and +0x24 at +0x5c to +0x68; the pointers at +8 and +0x6c set to `first` and
+/// `second`; the float at +0x118 truncated at +0x70; and with flag 0x10, the second colour's red,
+/// green and blue less one.
 /// Answers the block.
 pub fn texture_effect_data(e: &mut Engine, this: u32, node: u32, first: u32, second: u32) -> u32 {
     let block = typed_call!(

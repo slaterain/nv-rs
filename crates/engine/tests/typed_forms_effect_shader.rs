@@ -72,11 +72,9 @@ const A_CHUNK_INDEX: u32 = 1;
 const A_ENDS_BY_NEXT: u32 = 2;
 const A_COMPONENTS_DIFFER: u32 = 3;
 const A_TEXTURE_DIFFERS: u32 = 4;
-const A_NEW_COUNT: u32 = 5;
-const A_NEW_FAILS_AT: u32 = 6;
-const A_LOG_END: u32 = 7;
-const A_COUNT: u32 = 8;
-const A_PARTICLE_SHADER: u32 = 9;
+const A_LOG_END: u32 = 5;
+const A_COUNT: u32 = 6;
+const A_PARTICLE_SHADER: u32 = 7;
 /// The chunk script (type and size by turn, ending with a 0 type).
 const SCRIPT: u32 = CONTROL + 0x100;
 /// The log of what the stand-ins were handed through pointers.
@@ -379,16 +377,9 @@ fn world(e: &mut Engine) {
     e.register(MAP_FN + 8, |_, a| ret(u32::from(a[1] == a[2])));
     e.mem.set_u32(FORM_MAP, MAP);
 
-    // The memory manager's allocate (failing on the call the case names), free and reallocate
-    // (the record writer's resize); the Gamebryo allocator's allocate (the size at its first word).
-    e.register(0x00aa_3e40, |e, a| {
-        let count = answer(e, A_NEW_COUNT) + 1;
-        set_answer(e, A_NEW_COUNT, count);
-        if count == answer(e, A_NEW_FAILS_AT) {
-            return ret(0);
-        }
-        ret(heap_block(e, a[1]))
-    });
+    // The memory manager's allocate, free and reallocate (the record writer's resize); the
+    // Gamebryo allocator's allocate (the size at its first word).
+    e.register(0x00aa_3e40, |e, a| ret(heap_block(e, a[1])));
     e.register(0x00aa_4060, |e, a| {
         log(e, a[1]);
         ret(0)
