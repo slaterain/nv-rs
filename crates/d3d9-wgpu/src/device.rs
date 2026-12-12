@@ -1652,6 +1652,10 @@ pub struct Device {
     /// that could not be made.
     sun_pending: Map<PipeKey, std::sync::mpsc::Receiver<Option<Pipe>>>,
     sun_failed: HashSet<PipeKey>,
+    /// The threads making those pipelines, joined when the device is dropped (a build in progress
+    /// holds wgpu objects, so it must not outlive the device on a thread the process may be
+    /// leaving).
+    sun_threads: Vec<std::thread::JoinHandle<()>>,
     /// The still casters' pipeline layout (the registers alone).
     sun_caster_layout: Option<wgpu::PipelineLayout>,
 }
@@ -2436,6 +2440,7 @@ impl Device {
             sun: None,
             sun_pending: Map::default(),
             sun_failed: HashSet::new(),
+            sun_threads: Vec::new(),
             sun_caster_layout: None,
         };
         // The card's times when asked for (`NV_WGPU_GPU_TIMES`): none where the driver has no
@@ -9975,7 +9980,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 let _ = tx.send(job());
             });
         let sun = self.sun.as_mut().expect("on");
-        if spawned.is_ok() {
+        if let Ok(thread) = spawned {
+            self.sun_threads.retain(|t| !t.is_finished());
+            self.sun_threads.push(thread);
             sun.caster_pending.insert(
                 (map, key),
                 CasterPending {
@@ -11198,10 +11205,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 }
                 let _ = tx.send(made.ok());
             });
-        if made.is_err() {
+        let Ok(thread) = made else {
             self.sun_failed.insert(key.clone());
             return false;
-        }
+        };
+        self.sun_threads.retain(|t| !t.is_finished());
+        self.sun_threads.push(thread);
         self.sun_pending.insert(key.clone(), rx);
         false
     }
@@ -14431,6 +14440,10 @@ impl Drop for Device {
     fn drop(&mut self) {
         // The queue thread's work done and the thread ended first (it submits and presents).
         drop(self.submitter.take());
+        for t in self.sun_threads.drain(..) {
+            let _ = t.join();
+        }
+        drop(self.lighting_worker.take());
         if self.surface.is_some() {
             frame_rate::window_device(false);
         }
