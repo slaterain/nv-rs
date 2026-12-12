@@ -5386,6 +5386,23 @@ fn the_engine_starts_with_its_families_on() {
     }
 }
 
+/// Each optional Havok override must keep control of its address after registration.
+#[test]
+fn havok_overrides_take_precedence_over_native_entries() {
+    let family = &engine_typed::havok::HAVOK;
+    for address in [0x00c9_03b0, 0x00d1_f5a0, 0x00d1_f690] {
+        let mut engine = Engine::new_untyped_for_test();
+        engine.typed_apply_for_test(&[family], family.name);
+        assert!(engine.typed_direct(family.id, address));
+        engine.register(address, |_, _| Ret {
+            eax: 0x1234,
+            ..Ret::default()
+        });
+        assert!(!engine.typed_direct(family.id, address));
+        assert_eq!(engine.call(address, &[0, 0]).u32(), 0x1234);
+    }
+}
+
 /// The families built around xNVSE's wraps (`script_lines`: the script runner's functions xNVSE
 /// wraps, also rows of `overridable.tsv`), whose doc says the family goes by address once they are
 /// wrapped: its value is the typed bodies the wraps call into.
@@ -5398,6 +5415,8 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
 const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
     ("topic_search", 0x0061_a310),
+    // NV_HAVOK_REFS installs the lock-free reference release only when enabled.
+    ("havok", 0x00c9_03b0),
     // The IO wait fix installs the early-wake implementation by address.
     ("io_tasks", 0x00c3_dfa0),
     // The host stops the audio thread at shutdown.
@@ -5732,6 +5751,12 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
+    // The class lookup can replace the object’s vtable. Dispatch through the saved table,
+    // with no comparison or in-place answer for the slot.
+    (
+        "havok/sdk/class_name_dispatch.rs",
+        "e.call(target, &args![this, name, word]);",
+    ),
 ];
 
 /// The scan of the typed sources for [`bodies_answered_in_place`].
@@ -6547,6 +6572,9 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         // ITR replaces these two handle methods only while installed.
         ("bs_audio", 0x00ad_89e0),
         ("bs_audio", 0x00ad_8b60),
+        // ITR intercepts overlapping collidable changes on simple shape phantoms.
+        ("havok", 0x00d1_f5a0),
+        ("havok", 0x00d1_f690),
         // ITR can also intercept filename-based handle requests.
         ("bs_audio", 0x00ae_5a50),
         ("pathing", 0x0068_f320),
