@@ -346,7 +346,11 @@ fn landing(e: &mut Engine, actor: u32, moved: u32, damage: f32) {
     e.call(0x0062_96b0, &args![moved.wrapping_add(0x410), 0x80u32]);
     let share = damage * e.mem.f32(setting(LEG_DAMAGE_SHARE));
     for value in [0x1du32, 0x1e] {
-        let roll = e.call(0x0048_7f50, &[]).u32() % 100;
+        let roll = typed_call!(
+            forms::FAMILY,
+            0x0048_7f50,
+            forms::leveled_list::random_number(e)
+        ) % 100;
         if roll < e.mem.u32(setting(LEG_DAMAGE_CHANCE)) {
             e.vcall(actor, 0x3ac, &args![value, -share, 0u32]);
         }

@@ -66,7 +66,7 @@ pub fn fn_00481280(e: &mut Engine, this: Ptr, index: u32) -> u32 {
         .addr()
         .wrapping_add(index.wrapping_shl(4))
         .wrapping_add(0xa4);
-    if fn_004812d0(e, Ptr::new(member)) == 0 && index == 1 {
+    if e.call(0x0048_12d0, &args![member]).u32() == 0 && index == 1 {
         index = 0;
     }
     let member = this

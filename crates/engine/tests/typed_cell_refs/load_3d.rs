@@ -771,6 +771,7 @@ const BY_ADDRESS: &[u32] = &[
     0x008d_6f30,
     0x00b5_eed0,
     0x0047_c850,
+    0x0048_7f50,
 ];
 
 /// `TESObjectREFR::Load3D` against its translation, over the seeds' worlds and `flag` 0, 1 and a

@@ -375,7 +375,9 @@ fn world(e: &mut Engine) {
         }
         ret(0)
     });
-    e.register(0x0048_7f50, |e, _| ret(e.mem.u32(ROLL)));
+    // The random number's generator (`00476c00`) and its next value (`00476be0`), the roll.
+    e.register(0x0047_6c00, |_, _| ret(0x0047_6c01));
+    e.register(0x0047_6be0, |e, _| ret(e.mem.u32(ROLL)));
     e.register(0x004d_5c60, |_, _| ret(0));
     e.register(0x0058_db10, |e, _| ret(e.mem.u32(FOUND_FORM)));
     e.register(0x0048_39c0, |e, _| ret(e.mem.u32(FOUND_FORM)));
@@ -1112,6 +1114,7 @@ fn magic_target_check_addiction() {
         target::check_addiction(Ptr<target::MagicTarget>, u32) -> bool
     ))
     .target()
+    .goes_by_address(&[0x0048_7f50])
     .inputs(&[
         // The item, a withdrawal effect, a chance, an actor: one missing, or none.
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -1179,6 +1182,7 @@ fn magic_target_check_addiction_chance() {
         target::check_addiction(Ptr<target::MagicTarget>, u32) -> bool
     ))
     .target()
+    .goes_by_address(&[0x0048_7f50])
     .inputs(&[
         Input::Of(CHANCES),
         Input::Of(&[0, 0x3d8f_5c29, 0x3e94_7ae1, 0x7f80_0001]),
@@ -1210,6 +1214,7 @@ fn magic_target_check_addiction_usage() {
         target::check_addiction(Ptr<target::MagicTarget>, u32) -> bool
     ))
     .target()
+    .goes_by_address(&[0x0048_7f50])
     .inputs(&[Input::F32, Input::F32])
     .max_cases(700)
     .float_sweep(400)

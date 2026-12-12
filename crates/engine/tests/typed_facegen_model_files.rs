@@ -868,7 +868,15 @@ fn part(e: &mut Engine, passes: bool) -> u32 {
 fn facegen_model_files_queue_face() {
     Diff::new(entry!(0x0065_7150, model_files::queue_face(u32, u32, u32)))
         .family(&leaf::LEAVES)
-        .goes_by_address(&[0x0065_2440, 0x0065_3880])
+        // The forms' model check and normal and skin map paths (`0048cee0`, `0048e660`,
+        // `0048e6c0`) are stood in; the forms' tests run them.
+        .goes_by_address(&[
+            0x0065_2440,
+            0x0065_3880,
+            0x0048_cee0,
+            0x0048_e660,
+            0x0048_e6c0,
+        ])
         .inputs(&[
             // Eyes, hair, the head part texture.
             Input::Flag,

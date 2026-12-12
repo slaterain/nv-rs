@@ -6726,6 +6726,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0048_449a, "forms"),
         (0x0048_4e03, "forms"),
         (0x0048_6903, "forms"),
+        (0x0048_e761, "forms"),
         (0x0050_ef46, "forms"),
         (0x0067_0c30, "forms"),
         (0x0077_04ae, "hud"),
@@ -10919,6 +10920,7 @@ fn map_menu_fn_0079c0c0_diff() {
         0x0079_c0c0,
         interface::map_menu_p2::fn_0079c0c0(Ptr)
     ))
+    .goes_by_address(&[0x0048_7f50])
     .in_map_menu(&[Arg::MapMenu], &[0, 1, 2, 3, 7, 8], 400)
     .run()
     .assert_same();

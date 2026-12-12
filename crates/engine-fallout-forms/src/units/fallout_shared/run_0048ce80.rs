@@ -37,10 +37,10 @@ const ADD_CHUNK_ARRAY: u32 = 0x0048_56f0;
 /// when its length (`0048cee0`) is not 0, its text (`00408da0`) with the
 /// length plus 1 as chunk `FNAM` (`004856f0`).
 pub fn fn_0048cea0(e: &mut Engine, this: Ptr) {
-    if fn_0048cee0(e, this) == 0 {
+    if e.call(0x0048_cee0, &args![this]).u32() == 0 {
         return;
     }
-    let length = fn_0048cee0(e, this);
+    let length = e.call(0x0048_cee0, &args![this]).u32();
     let text = e.call(NAME_TEXT, &args![this]).u32();
     e.call(
         ADD_CHUNK_ARRAY,
@@ -116,8 +116,16 @@ mod n038_tests {
         e.call_log = Some(vec![]);
         e.call(0x0048_cea0, &args![this]);
         let log = e.call_log.take().unwrap();
-        assert_eq!(log[1], (STRING_LENGTH, vec![this + 4]));
-        assert_eq!(log[3], (NAME_TEXT, vec![this]));
-        assert_eq!(log[4], (ADD_CHUNK_ARRAY, vec![0x4d41_4e46, 0x7000, 8]));
+        assert_eq!(
+            log[1..],
+            [
+                (0x0048_cee0, vec![this]),
+                (STRING_LENGTH, vec![this + 4]),
+                (0x0048_cee0, vec![this]),
+                (STRING_LENGTH, vec![this + 4]),
+                (NAME_TEXT, vec![this]),
+                (ADD_CHUNK_ARRAY, vec![0x4d41_4e46, 0x7000, 8]),
+            ]
+        );
     }
 }

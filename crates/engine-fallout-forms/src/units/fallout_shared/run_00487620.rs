@@ -170,7 +170,7 @@ pub fn fn_00487650(e: &mut Engine, this: Ptr<TESLeveledList>) -> Ptr<TESLeveledL
         SIMPLE_LIST_CONSTRUCT,
         &args![this.addr().wrapping_add(0x14)],
     );
-    fn_00487740(e, this);
+    e.call(0x0048_7740, &args![this]);
     this
 }
 
@@ -201,7 +201,7 @@ pub fn fn_00487900(e: &mut Engine, this: Ptr<TESLeveledList>) {
 // Translated from 00487770 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: runs `00487900` (empties both lists).
 pub fn fn_00487770(e: &mut Engine, this: Ptr<TESLeveledList>) {
-    fn_00487900(e, this);
+    e.call(0x0048_7900, &args![this]);
 }
 
 // Translated from 004876d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -211,7 +211,7 @@ pub fn fn_00487770(e: &mut Engine, this: Ptr<TESLeveledList>) {
 // Translation incomplete: 004876d0 - the SEH frame (FS:[0], unwind of the two lists) is not translated.
 pub fn fn_004876d0(e: &mut Engine, this: Ptr<TESLeveledList>) {
     e.mem.set_u32(this.addr(), TES_LEVELED_LIST_VTABLE);
-    fn_00487770(e, this);
+    e.call(0x0048_7770, &args![this]);
     e.call(SIMPLE_LIST_DESTRUCT, &args![this.addr().wrapping_add(0x14)]);
     e.call(SIMPLE_LIST_DESTRUCT, &args![this.addr().wrapping_add(4)]);
 }
@@ -293,7 +293,7 @@ pub fn fn_00487a60(
     }
     let block = e.call(ALLOCATE, &args![0xcu32]).u32();
     let object = if block != 0 {
-        fn_00487ba0(e, Ptr::new(block)).addr()
+        e.call(0x0048_7ba0, &args![block]).u32()
     } else {
         0
     };
@@ -332,7 +332,12 @@ pub fn fn_00487a00(
     form: u32,
     extra: u32,
 ) {
-    let object = fn_00487a60(e, this, level, count, form, extra);
+    let object = e
+        .call(
+            0x0048_7a60,
+            &args![this, u32::from(level), u32::from(count), form, extra],
+        )
+        .u32();
     if object != 0 {
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), object);
@@ -402,7 +407,7 @@ pub fn fn_00487d00(
         }
     }
     let mut lowest = i32::from(level);
-    if (fn_004877e0(e, this) && mode == 0) || mode > 0 {
+    if (e.call(0x0048_77e0, &args![this]).bool() && mode == 0) || mode > 0 {
         let difference = e
             .vcall(this.addr(), GET_MAX_LEVEL_DIFFERENCE_SLOT, &args![])
             .i32();
@@ -456,23 +461,27 @@ pub fn fn_00487d00(
     let mut form = e.get(item, LeveledObject::pForm);
     let mut count = e.get(item, LeveledObject::sCount);
     let mut extra = e.get(item, LeveledObject::pItemExtra);
-    let inner = fn_00487be0(e, Ptr::new(e.get(item, LeveledObject::pForm)));
+    let inner_form = e.get(item, LeveledObject::pForm);
+    let inner = e.call(0x0048_7be0, &args![inner_form]).u32();
     if inner != 0 && recurse != 0 {
+        // The exe's locals: the extra at `ebp-0x50`, the form at `-0x4c`, the count at `-0x48`.
         e.with_stack(0xc, |e, locals| {
             let base = locals.addr();
-            fn_00487d00(
-                e,
-                Ptr::new(inner),
-                level,
-                Ptr::new(base),
-                Ptr::new(base + 4),
-                Ptr::new(base + 8),
-                recurse,
-                mode,
+            e.call(
+                0x0048_7d00,
+                &args![
+                    inner,
+                    u32::from(level),
+                    base + 4,
+                    base + 8,
+                    base,
+                    u32::from(recurse),
+                    mode
+                ],
             );
-            form = e.mem.u32(base);
-            count = e.mem.u16(base + 4).wrapping_mul(count);
-            let inner_extra = e.mem.u32(base + 8);
+            form = e.mem.u32(base + 4);
+            count = e.mem.u16(base + 8).wrapping_mul(count);
+            let inner_extra = e.mem.u32(base);
             if inner_extra != 0 {
                 extra = inner_extra;
             }
@@ -492,9 +501,12 @@ fn add_entry(e: &mut Engine, level: u16, container: u32, entry: (u32, u16, u32),
     if form == 0 || count == 0 {
         return;
     }
-    let inner = fn_00487be0(e, Ptr::new(form));
+    let inner = e.call(0x0048_7be0, &args![form]).u32();
     if inner != 0 {
-        fn_00487f70(e, Ptr::new(inner), level, count, Ptr::new(container), mode);
+        e.call(
+            0x0048_7f70,
+            &args![inner, u32::from(level), u32::from(count), container, mode],
+        );
     } else if e.vcall(form, FORM_CAN_BE_ADDED_SLOT, &args![]).bool() && form != 0 {
         e.call(
             CONTAINER_ADD,
@@ -508,15 +520,9 @@ fn add_entry(e: &mut Engine, level: u16, container: u32, entry: (u32, u16, u32),
 fn pick_entry(e: &mut Engine, this: Ptr<TESLeveledList>, level: u16, mode: i32) -> (u32, u16, u32) {
     e.with_stack(0xc, |e, locals| {
         let base = locals.addr();
-        fn_00487d00(
-            e,
-            this,
-            level,
-            Ptr::new(base),
-            Ptr::new(base + 4),
-            Ptr::new(base + 8),
-            0,
-            mode,
+        e.call(
+            0x0048_7d00,
+            &args![this, u32::from(level), base, base + 4, base + 8, 0u32, mode],
         );
         (e.mem.u32(base), e.mem.u16(base + 4), e.mem.u32(base + 8))
     })
@@ -550,7 +556,7 @@ pub fn fn_00487f70(
         return;
     }
     let mut pick_level = u32::from(level);
-    if (fn_004877e0(e, this) && mode == 0) || mode > 0 {
+    if (e.call(0x0048_77e0, &args![this]).bool() && mode == 0) || mode > 0 {
         let mut highest: u16 = 0;
         let mut node = e.call(LEVELED_LIST_HEAD, &args![this]).u32();
         while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
@@ -578,7 +584,7 @@ pub fn fn_00487f70(
                 index = index.wrapping_add(1);
             }
         } else {
-            if fn_004878a0(e, this) {
+            if e.call(0x0048_78a0, &args![this]).bool() {
                 let chance_none = e.vcall(this.addr(), GET_CHANCE_NONE_SLOT, &args![]).u8();
                 let roll = e.call(RANDOM, &args![]).u32() % 100;
                 if roll as i32 >= i32::from(chance_none) {
@@ -637,7 +643,10 @@ pub fn fn_00488350(e: &mut Engine, this: Ptr<TESLeveledList>, reference: Ptr, co
             level = 1;
         }
         let mode = e.mem.i32(mode_at);
-        fn_00487f70(e, this, level as u16, 1, container, mode);
+        e.call(
+            0x0048_7f70,
+            &args![this, u32::from(level as u16), 1u32, container, mode],
+        );
     });
 }
 
@@ -759,11 +768,11 @@ pub fn fn_00488400(e: &mut Engine, this: Ptr<TESLeveledList>) {
             let count = e.mem.u16(item + 4);
             e.mem.set_u16(record + 8, count);
             if e.call(NEEDS_SWAP, &args![]).bool() {
-                fn_00488510(e, Ptr::new(record));
+                e.call(0x0048_8510, &args![record]);
             }
             e.call(ADD_CHUNK_DATA, &args![0x4f4c_564cu32, record, 0xcu32]);
             if e.call(NEEDS_SWAP, &args![]).bool() {
-                fn_00488510(e, Ptr::new(record));
+                e.call(0x0048_8510, &args![record]);
             }
             let extra = e.mem.u32(item + 8);
             if extra != 0 {

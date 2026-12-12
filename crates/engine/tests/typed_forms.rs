@@ -190,7 +190,7 @@ const SAVE_KIND_AT: u32 = 0x17;
 const HANDLER_NO_IDS: u32 = 0x620;
 
 /// Every callee answered by a word of its own.
-const ANSWERED: [u32; 94] = [
+const ANSWERED: [u32; 89] = [
     0x0047_0470, // the source file list's destructor
     0x0046_ffb0, // and its wrapper
     0x0048_6b80, // the form array's remove
@@ -209,18 +209,15 @@ const ANSWERED: [u32; 94] = [
     0x0084_a780, // and that one's sibling
     0x0047_2e60, // TESFile::StartForm
     FILE_ADD_FORM,
-    0x0047_3090, // the file's call after a deleted form's start
-    0x0047_c070, // its fill
-    0x0047_c560, // its visit of slot 0
-    0x0047_c5b0, // and of slot 1
-    0x0047_c600, // its copy
-    COMPONENTS_COMPARE,
-    0x0048_ce80, // type 0x39's clear
-    0x005b_5e40, // the log
-    0x0085_79b0, // SaveGameDataOLD
-    0x0085_7a10, // SaveNumericID
-    0x0085_7aa0, // LoadNumericID
-    0x0086_5e50, // the save buffer's write
+    0x0047_3090,        // the file's call after a deleted form's start
+    0x0047_c070,        // its fill
+    COMPONENTS_COMPARE, // what the fill's component answers to `CompareComponent`
+    0x0040_37f0,        // type 0x39's clear's text setter
+    0x005b_5e40,        // the log
+    0x0085_79b0,        // SaveGameDataOLD
+    0x0085_7a10,        // SaveNumericID
+    0x0085_7aa0,        // LoadNumericID
+    0x0086_5e50,        // the save buffer's write
     STRING_COMPARE,
     0x0047_2f60, // TESFile::LoadForm
     FILE_GET_INDEX_FILE,
@@ -233,7 +230,7 @@ const ANSWERED: [u32; 94] = [
     0x0046_5110, // CreateFormOfType
     0x0040_37d0, // a string local's destructor
     0x0040_6f60, // sprintf
-    0x0048_6a60, // the map base's destruction
+    0x00aa_10f0, // the map base's bucket free
     0x0048_6c80, // the string map base's
     0x0048_6dc0, // the char key map base's
     0x0048_6d60, // NiTMap's
@@ -246,7 +243,6 @@ const ANSWERED: [u32; 94] = [
     0x0048_1680, // the actor base data's callee
     0x0086_2110, // the actor base data's callee
     0x0042_16d0, // the leveled creature's test (the cell references' `0056afc0`'s)
-    0x0048_8350, // the actor base data's callee
     0x0088_4f80, // the actor base data's callee
     0x0042_1750, // the leveled creature's set (the cell references' `0056b020`'s)
     0x0057_5690, // the actor base data's callee
@@ -267,8 +263,6 @@ const ANSWERED: [u32; 94] = [
     0x0084_a620, // the save/load game's change test
     0x0084_a740, // and its form-changed test
     0x0048_73d0, // GetFormHealth
-    0x0047_ea30, // the actor base data's buffer save
-    0x0047_ea70, // and load
     0x0048_e040, // the spell list's buffer save
     0x0048_e140, // and load
     0x0048_d8f0, // the spell list's save size
@@ -281,7 +275,8 @@ const ANSWERED: [u32; 94] = [
     0x0047_a1a0, // the destructor iterator's elements: a message icon's,
     0x0040_2c40, // an icon's
     0x0048_a490, // and a texture swap model's
-    0x0048_8f50, // TESModelRDT's base constructor
+    0x0040_37b0, // TESModel's path constructor
+    0x0048_9040, // and its InitializeDataComponent
     0x0048_04d0, // TESBipedModelForm::InitializeDataComponent
     0x0048_0570, // and ClearDataComponent
     0x0051_b950, // TESModelRDT's destructor
@@ -304,6 +299,31 @@ fn answer_at(addr: u32) -> u32 {
 
 fn answer<const A: u32>(e: &mut Engine, _: &[u32]) -> Ret {
     ret(e.mem.u32(answer_at(A)))
+}
+
+/// The component the collection's fill (`0047c070`) puts in slot 0 and its vtable's stand-ins:
+/// `InitializeDataComponent`, `ClearDataComponent` and `CopyComponent` answer 0,
+/// `CompareComponent` the word set for [`COMPONENTS_COMPARE`].
+const FILL_COMPONENT: u32 = 0x0300_5000;
+const FILL_COMPONENT_VTABLE: u32 = 0x0300_5010;
+const FILL_COMPONENT_SLOTS: u32 = 0x00ff_5000;
+
+/// The collection's fill: the one component in slot 0 (the walks over the collection are native,
+/// so they reach it through its vtable), answering the fill's word.
+fn fill_with_component(e: &mut Engine) {
+    let slots: Vec<u32> = (0..4).map(|i| FILL_COMPONENT_SLOTS + 0x10 * i).collect();
+    for (i, slot) in slots.iter().enumerate() {
+        e.mem.set_u32(FILL_COMPONENT_VTABLE + 4 * i as u32, *slot);
+        e.register(*slot, |_, _| ret(0));
+    }
+    e.register(slots[3], |e, _| {
+        ret(e.mem.u32(answer_at(COMPONENTS_COMPARE)))
+    });
+    e.mem.set_u32(FILL_COMPONENT, FILL_COMPONENT_VTABLE);
+    e.register(0x0047_c070, |e, a| {
+        e.mem.set_u32(a[0], FILL_COMPONENT);
+        ret(e.mem.u32(answer_at(0x0047_c070)))
+    });
 }
 
 fn set_answer(e: &mut Engine, addr: u32, value: u32) {
@@ -431,12 +451,7 @@ fn world(e: &mut Engine) {
         0x0047_2e60,
         0x0047_2fe0,
         0x0047_3090,
-        0x0047_c070,
-        0x0047_c560,
-        0x0047_c5b0,
-        0x0047_c600,
-        0x0047_c670,
-        0x0048_ce80,
+        0x0040_37f0,
         0x005b_5e40,
         0x0085_79b0,
         0x0085_7a10,
@@ -454,12 +469,13 @@ fn world(e: &mut Engine) {
         0x0046_5110,
         0x0040_37d0,
         0x0040_6f60,
-        0x0048_6a60,
+        0x00aa_10f0,
         0x0048_6c80,
         0x0048_6dc0,
         0x0048_6d60,
         0x0048_6ca0,
     );
+    fill_with_component(e);
     e.register(ALLOCATE, |e, a| {
         if e.mem.u32(NEW_FAILS) != 0 {
             ret(0)
@@ -2662,7 +2678,6 @@ fn actor_world(e: &mut Engine) {
         0x0048_1680,
         0x0086_2110,
         0x0042_16d0,
-        0x0048_8350,
         0x0088_4f80,
         0x0042_1750,
         0x0057_5690,
@@ -3217,6 +3232,7 @@ fn abd_apply_template() {
         actor_base_data::apply_template(u32, u32)
     ))
     .actor()
+    .goes_by_address(&[0x0042_14f0, 0x0042_1c30, 0x0043_d4d0, 0x008d_6f30])
     .inputs(&[
         Input::Of(&APPLY_TEMPLATE_KINDS),
         Input::Of(&APPLY_TEMPLATE_ACTORS),
@@ -3240,6 +3256,9 @@ const APPLY_TEMPLATE_ACTORS: [u32; 3] = [0, 1, 2];
 /// (`words[3]`). The call's words.
 fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
     let c = templated(e, words[0]);
+    if matches!(words[0], 0x2c | 0x2d) {
+        leveled_template(e, c);
+    }
     let actor = match words[1] {
         0 => 0,
         kind => {
@@ -3301,6 +3320,44 @@ fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
     vec![c, actor]
 }
 
+/// The template's `TESLeveledList` (at +0x30): a vtable of its own whose chance of none, mult calc
+/// and level difference are 0, and empty lists, so the template container's build (`00488350`,
+/// this family's) runs to its end. Its callees outside the family are doubles: the reference's
+/// level modifiers (`004214f0`) left as they start, the player's level 3 its calculated level, the level's rounding
+/// 2.0, and the container's multiply and merge.
+fn leveled_template(e: &mut Engine, c: u32) {
+    const LIST_SLOTS: u32 = 0x00ff_7000;
+    const SSE2_PAGE: u32 = 0x0127_0000;
+    e.map(SSE2_PAGE, 0x1000);
+    let vtable = e.mem.alloc(0x20);
+    for slot in [0x10u32, 0x14, 0x18] {
+        e.mem.set_u32(vtable + slot, LIST_SLOTS + slot);
+        e.register(LIST_SLOTS + slot, |_, _| ret(0));
+    }
+    let template = e.mem.u32(c + 0x24);
+    let leveled = e.mem.alloc(0x50);
+    let head = e.mem.bytes(template, 0x30);
+    e.mem.write(leveled, &head);
+    e.mem.set_u32(leveled + 0x30, vtable);
+    e.mem.set_u32(c + 0x24, leveled);
+    e.register(0x0042_14f0, |_, _| ret(0));
+    // The calculated level (`00567e10`, the cell references') runs: no world space, and the zone
+    // the extra data lookup answers (the script extra's word, `00775c00`) is the default zone, so
+    // the player's level 3 is taken; the counter steps from -1 to 0 under its limit.
+    e.map(0x011c_a000, 0x1000);
+    e.mem.set_i32(0x011c_a420, -1);
+    e.mem.set_i32(0x011c_a2b4, 100);
+    e.register(0x0087_f9f0, |_, _| ret(3));
+    e.register(0x0057_5d70, |_, _| ret(0));
+    e.register(0x0054_6a90, |_, _| ret(0x0077_5c00));
+    e.register(0x0040_6cc0, |_, _| Ret {
+        st0: 2.0,
+        ..Ret::default()
+    });
+    e.register(0x0048_2040, |_, _| ret(0));
+    e.register(0x0048_1fd0, |_, _| ret(0));
+}
+
 /// [`abd_apply_template`]'s cases reach the template's work through the cell references' natives,
 /// on the translation: an actor blocked by its leveled creature (no container built), the leveled
 /// creature set (`00421750`), the script set-up (`00410220`), the base form's script set
@@ -3324,7 +3381,11 @@ fn abd_apply_template_reaches_the_cell_references() {
                 for (n, hit) in reached.iter_mut().zip([
                     blocked,
                     calls(0x0042_1750) == 1,
-                    calls(0x0041_0220) == 1,
+                    // The script extra's lookup, not the calculated level's encounter zone's (0x74).
+                    log.iter()
+                        .filter(|(a, x)| *a == 0x0041_0220 && x.get(1) != Some(&0x74))
+                        .count()
+                        == 1,
                     calls(0x0041_9ed0) == 1,
                     calls(0x004d_1960) == 1,
                 ]) {
@@ -4176,8 +4237,6 @@ fn ab_world(e: &mut Engine) {
         0x0084_a620,
         0x0084_a740,
         0x0048_73d0,
-        0x0047_ea30,
-        0x0047_ea70,
         0x0048_e040,
         0x0048_e140,
         0x0048_d8f0,
@@ -4190,7 +4249,8 @@ fn ab_world(e: &mut Engine) {
         0x0047_a1a0,
         0x0040_2c40,
         0x0048_a490,
-        0x0048_8f50,
+        0x0040_37b0,
+        0x0048_9040,
         0x0048_04d0,
         0x0048_0570,
         0x0051_b950,

@@ -7,7 +7,8 @@ use engine_typed::forms::object;
 use engine_typed::scene::tree_manager;
 
 const TREES_SETTING: u32 = 0x011d_5cec;
-const MODEL_PRESENT: u32 = 0x0048_cee0;
+/// The model's path length, which `0048cee0` (the forms family's) asks of the path string.
+const MODEL_PATH_LENGTH: u32 = 0x0040_48e0;
 const TREE_SEED: u32 = 0x0056_92d0;
 const REFERENCE_SCALE: u32 = 0x0056_7400;
 const NAME_CONSTRUCT: u32 = 0x0043_8170;
@@ -94,7 +95,7 @@ fn create_world(e: &mut Engine, source: Source, has_reference: bool, scale: f32)
     if source == Source::TreesOff {
         e.mem.set_u8(TREES_SETTING, 0);
     }
-    stand_in(e, MODEL_PRESENT, 1, move |_, _| {
+    stand_in(e, MODEL_PATH_LENGTH, 1, move |_, _| {
         u32::from(source != Source::NotPresent).into_ret()
     });
 

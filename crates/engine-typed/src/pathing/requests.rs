@@ -7,6 +7,7 @@ use super::layout::{
     PathingRequestOptimalLocation,
 };
 use super::FAMILY;
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32};
@@ -553,6 +554,12 @@ pub fn opt_copy_new(
                 FAMILY,
                 0x006d_2c40,
                 super::pathfind_accessors::max_distance(e, other)
+            ))
+        } else if getter == GET_B8 {
+            f64::from(typed_call!(
+                forms::FAMILY,
+                0x0048_ee50,
+                forms::component_parts::float_at_b8(e, other.addr())
             ))
         } else {
             e.call(getter, &args![other]).f64()

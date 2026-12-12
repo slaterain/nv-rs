@@ -70,7 +70,6 @@ const MODIFIED_TEXTURE_NAME: u32 = 0x00b4_f5e0;
 const TEXTURE_SET_CONSTRUCT: u32 = 0x0051_d0d0;
 const SET_TEXTURE: u32 = 0x94;
 /// A `TESTexture`'s length and name.
-const TEXTURE_NAME_LENGTH: u32 = 0x0048_cee0;
 const TEXTURE_NAME: u32 = 0x0040_8da0;
 /// The `TES` object's pointer, `TES::CreateTextureImage` and
 /// `TESObjectTREE::GetBillboardTextureFilename`.
@@ -460,7 +459,11 @@ fn apply_textures(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
         let frond_texture = at(this, BSTreeModel::spLeafFrondTexture);
         let leaf_texture = form.addr() + TREE_LEAF_TEXTURE;
         if pointer(e, frond_texture) == 0
-            && e.call(TEXTURE_NAME_LENGTH, &args![leaf_texture]).u32() != 0
+            && typed_call!(
+                forms::FAMILY,
+                0x0048_cee0,
+                forms::component_parts::string_part_length(e, leaf_texture)
+            ) != 0
         {
             copy_path(e, leaf, LEAVES_FOLDER);
             let name = e.call(TEXTURE_NAME, &args![leaf_texture]).u32();

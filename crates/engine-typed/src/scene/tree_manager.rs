@@ -13,6 +13,7 @@ use super::tree_model::{
 };
 use super::trees::pointer;
 use super::{helpers, maths, tree_init, tree_model, tree_wind, trees, FAMILY};
+use crate::forms;
 use crate::{
     ai_queries, crt, dispatch, game_update, image, lockfree, multibound, pathing, save, speedtree,
 };
@@ -84,7 +85,6 @@ const SLOT_REMOVE: u32 = 0x14;
 /// `BSTreeModel::CreateArt`'s slot.
 const SLOT_CREATE_ART: u32 = 0x0c;
 /// Whether a tree form's `TESModel` has a model, and a reference's tree seed and scale.
-const MODEL_PRESENT: u32 = 0x0048_cee0;
 const REFERENCE_TREE_SEED: u32 = 0x0056_92d0;
 /// Deletes a tree node a loader thread made.
 const RELEASE_TREE: u32 = 0x00c4_5830;
@@ -614,7 +614,11 @@ fn tree_for(
     }
     let form_model = form + TREE_MODEL;
     if e.vcall(form_model, GET_MODEL, &args![]).u32() == 0
-        || e.call(MODEL_PRESENT, &args![form_model]).u32() == 0
+        || typed_call!(
+            forms::FAMILY,
+            0x0048_cee0,
+            forms::component_parts::string_part_length(e, form_model)
+        ) == 0
     {
         return None;
     }

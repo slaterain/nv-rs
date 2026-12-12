@@ -140,9 +140,15 @@ pub fn fn_0047ead0(e: &mut Engine, this: Ptr<TESActorBaseData>, mode: u32) {
                 .i32();
             if rank != -1 {
                 match mode {
-                    0 => fn_0047ebb0(e, Ptr::new(faction), 1),
-                    1 => fn_0047ebd0(e, Ptr::new(faction), 1),
-                    2 => fn_0047eb90(e, Ptr::new(faction), 1),
+                    0 => {
+                        e.call(0x0047_ebb0, &args![faction, 1u32]);
+                    }
+                    1 => {
+                        e.call(0x0047_ebd0, &args![faction, 1u32]);
+                    }
+                    2 => {
+                        e.call(0x0047_eb90, &args![faction, 1u32]);
+                    }
                     _ => {}
                 }
             }
