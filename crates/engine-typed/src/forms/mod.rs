@@ -80,6 +80,31 @@
 //! - [`package_flags`]: a package's flag accessors (the unit after `TESPackage`'s): the getters and
 //!   setters of the bits of its flags and behaviour flags, their copy from another package, and the
 //!   package type's entry in the table at `0119bcb0`.
+//! - [`water_form`]: every function of `TESWaterForm`'s unit: the shader data's constructor and
+//!   byte swap, the form's constructor, start values, destructors, `Load`, `InitItem`, save, copy
+//!   and compare, its getters and setters, and the placeable waters it makes on first use with
+//!   their flag setters of this unit.
+//! - [`idle_manager`]: `TESIdleManager`'s unit: the idle animation roots' constructor, destructors
+//!   and file name lists, the manager's constructor, destructor and loaded idles, its root map's
+//!   constructors and destructors, the root, loose idle and file name list lookups, the idle
+//!   directory name, the used item's statics and `GetIdleToPlay`.
+//! - [`topic_info`]: every function of `TESTopicInfo`'s unit (`0061c190` to `0061f170`): the
+//!   response list and its shared copy (`GetResponseList`, `GetInfoDisplayText`),
+//!   `TESConversationData`'s constructor, destructor, copy and `InitItem`, the info's constructor,
+//!   destructors, start values, `ClearData`, `InitItem`, `Load`, result scripts (`GetResultScript`,
+//!   `RunResult`), copy, `GetFormDetailedString`, flag setters, owner topic tests and save game
+//!   flag hooks.
+//! - [`effect_shader`]: every function of `TESEffectShader`'s unit (`00505c40` to `00507c90`): the
+//!   form's constructor, start values, `Load`, save, copy and compare, its shader data's
+//!   constructor, defaults and byte swap, its textures and flag test, `SetupParticleShader`,
+//!   `StartParticleShader` and `StopParticleShader` with the property setters the unit holds, the
+//!   texture effect data it makes, and `StartTextureShader` and `StopTextureShader`.
+//! - [`terminal`]: every function of `BGSTerminal`'s unit (`004ffcb0` to `00501ae0`) but the script
+//!   header getter `00500940` (the scripts family's): `InitItem`, `Load`, save, copy and compare,
+//!   the menu items' constructor, destructors, list and `RunResultScript`, the password setter, the
+//!   hacking lock level, mini-game value and minimum skill, `Activate`, `HandleOpenFinish`, and a
+//!   reference's terminal state and lock level, with the script referenced object's constructor
+//!   and the thread word `InitItem` sets.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -138,6 +163,8 @@ pub mod animation;
 pub mod attributes;
 pub mod conditions;
 pub mod debug_string;
+pub mod effect_shader;
+pub mod idle_manager;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -150,8 +177,11 @@ pub mod package_target;
 pub mod queued_maps;
 pub mod schedule;
 pub mod std_exceptions;
+pub mod terminal;
 pub mod tesform;
+pub mod topic_info;
 pub mod unplaced_members;
+pub mod water_form;
 pub mod word_vector;
 
 /// This family's bit: what each `typed_call!` of it names. Id 45: past the families in main
@@ -762,6 +792,192 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0057_e9a0, water_form::shader_data_construct(u32) -> u32),
+        entry!(0x0057_eba0, water_form::construct(u32) -> u32),
+        entry!(0x0057_ede0, water_form::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0057_ee10, water_form::destructor(u32)),
+        entry!(0x0057_eef0, water_form::shader_data(u32) -> u32),
+        entry!(0x0057_ef10, water_form::init_values(u32)),
+        entry!(0x0057_ef80, water_form::load(u32, u32) -> bool),
+        entry!(0x0057_f3a0, water_form::shader_data_swap(u32)),
+        entry!(0x0057_f890, water_form::set_spell(u32, u32)),
+        entry!(0x0057_f8b0, water_form::init_item(u32)),
+        entry!(0x0057_fbf0, water_form::save(u32)),
+        entry!(0x0057_fda0, water_form::material_text(u32) -> u32),
+        entry!(0x0057_fde0, water_form::copy(u32, u32)),
+        entry!(0x0057_fed0, water_form::spell(u32) -> u32),
+        entry!(0x0057_fef0, water_form::set_material(u32, u32) -> u32),
+        entry!(0x0057_ff10, water_form::compare(u32, u32) -> bool),
+        entry!(0x0058_0060, water_form::dangerous(u32) -> bool),
+        entry!(0x0058_0080, water_form::noise_name_length(u32) -> u32),
+        entry!(0x0058_00a0, water_form::noise_name(u32) -> u32),
+        entry!(0x0058_00c0, water_form::set_pointer_17c(u32, u32) -> u32),
+        entry!(0x0058_00e0, water_form::copy_pointer_17c(u32, u32) -> u32),
+        entry!(0x0058_0100, water_form::alpha_fraction(u32) -> f32),
+        entry!(0x0058_0130, water_form::placeable_auto_water(u32) -> u32),
+        entry!(0x0058_02d0, water_form::placeable_flag_10(u32, u8)),
+        entry!(0x0058_02f0, water_form::placeable_flag_20(u32, u8)),
+        entry!(0x0058_0310, water_form::placeable_flag_400(u32, u8) -> u32),
+        entry!(0x0058_0330, water_form::placeable_lod_water(u32) -> u32),
+        entry!(0x0058_0540, water_form::placeable_flag_2(u32, u8)),
+        entry!(0x0058_0560, water_form::placeable_flag_80(u32, u8)),
+        entry!(0x0058_0580, water_form::placeable_flag_100(u32, u8)),
+        entry!(0x0058_05a0, water_form::placeable_flag_8000000(u32, u8)),
+        entry!(0x005f_f890, idle_manager::root_construct(u32, u32) -> u32),
+        entry!(0x005f_f950, idle_manager::add_root_filename_list(u32, u32)),
+        entry!(0x005f_faf0, idle_manager::manager_construct(u32) -> u32),
+        entry!(0x005f_fb60, idle_manager::manager_destruct(u32)),
+        entry!(0x005f_fbd0, idle_manager::loaded_idles_destruct(u32)),
+        entry!(0x005f_fbf0, idle_manager::add_loaded_idle(u32, u32)),
+        entry!(0x005f_fc20, idle_manager::init_loaded_idles(u32)),
+        entry!(0x005f_fd20, idle_manager::release_all(u32)),
+        entry!(0x005f_ff90, idle_manager::root_delete(u32, u32) -> u32),
+        entry!(0x005f_ffc0, idle_manager::root_destruct(u32)),
+        entry!(0x0060_0030, idle_manager::clear_root_forms(u32)),
+        entry!(0x0060_0170, idle_manager::add_root_idle_array(u32, u32, u32, u8) -> u32),
+        entry!(0x0060_03c0, idle_manager::rebuild_root_filename_lists(u32)),
+        entry!(0x0060_04f0, idle_manager::add_root_idle_array_of_model(u32, u32) -> u32),
+        entry!(0x0060_0560, idle_manager::root_idle_array(u32, u32) -> u32),
+        entry!(0x0060_05c0, idle_manager::root_idle_array_of_model(u32, u32) -> u32),
+        entry!(0x0060_0630, idle_manager::loose_idle_array(u32, u32) -> u32),
+        entry!(0x0060_0690, idle_manager::loose_idle_array_of_model(u32, u32) -> u32),
+        entry!(0x0060_0700, idle_manager::root_filename_list(u32, u32, u32) -> u32),
+        entry!(0x0060_07f0, idle_manager::idle_dir_name(u32, u32)),
+        entry!(0x0060_08f0, idle_manager::used_item() -> u32),
+        entry!(0x0060_0900, idle_manager::set_used_item(u32)),
+        entry!(0x0060_0910, idle_manager::used_item_level() -> u32),
+        entry!(0x0060_0920, idle_manager::set_used_item_level(u32)),
+        entry!(0x0060_0930, idle_manager::used_item_activate() -> u8),
+        entry!(0x0060_0940, idle_manager::set_used_item_activate(u8)),
+        entry!(0x0060_0950, idle_manager::idle_to_play(u32, u32, u32) -> u32),
+        entry!(0x0060_0ad0, idle_manager::root_map_construct(u32, u32, u8) -> u32),
+        entry!(0x0060_0b00, idle_manager::root_map_destruct(u32)),
+        entry!(0x0060_0d10, idle_manager::loaded_idles_construct(u32, u32, u32) -> u32),
+        entry!(0x0060_0d40, idle_manager::root_map_delete(u32, u32) -> u32),
+        entry!(0x0060_0d70, idle_manager::string_map_destruct(u32)),
+        entry!(0x0060_0d90, idle_manager::string_template_map_destruct(u32)),
+        entry!(0x0060_0e50, idle_manager::map_destruct(u32)),
+        entry!(0x0060_0eb0, idle_manager::map_base_destruct(u32)),
+        entry!(0x0060_0ee0, idle_manager::map_base_delete(u32, u32) -> u32),
+        entry!(0x0060_0f10, idle_manager::map_delete(u32, u32) -> u32),
+        entry!(0x0060_0f40, idle_manager::string_template_map_delete(u32, u32) -> u32),
+        entry!(0x0061_c190, topic_info::conversation_destructor(u32)),
+        entry!(0x0061_c210, topic_info::conversation_copy(u32, u32, u32)),
+        entry!(0x0061_c360, topic_info::conversation_init_item(u32, u32)),
+        entry!(0x0061_cad0, topic_info::clear_responses(u32)),
+        entry!(0x0061_cb30, topic_info::delete_response(u32, u32) -> u32),
+        entry!(0x0061_cb60, topic_info::copy_responses(u32, u32)),
+        entry!(0x0061_cc40, topic_info::set_next(u32, u32)),
+        entry!(0x0061_cc60, topic_info::append_response(u32, u32)),
+        entry!(0x0061_cc90, topic_info::link_last(u32, u32)),
+        entry!(0x0061_ccd0, topic_info::construct(u32, u32) -> u32),
+        entry!(0x0061_cdc0, topic_info::set_flag_2(u32, u8)),
+        entry!(0x0061_ce10, topic_info::scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0061_ce40, topic_info::conversation_construct(u32) -> u32),
+        entry!(0x0061_ceb0, topic_info::destructor(u32)),
+        entry!(0x0061_cf40, topic_info::reset(u32)),
+        entry!(0x0061_cfd0, topic_info::set_prompt(u32, u32)),
+        entry!(0x0061_cff0, topic_info::clear_data(u32)),
+        entry!(0x0061_d110, topic_info::conversation_delete(u32, u32) -> u32),
+        entry!(0x0061_d140, topic_info::leave_topic(u32, u32)),
+        entry!(0x0061_d230, topic_info::clear_shared_responses(u32)),
+        entry!(0x0061_d250, topic_info::clear_topics(u32)),
+        entry!(0x0061_d290, topic_info::init_item(u32)),
+        entry!(0x0061_d6a0, topic_info::set_listed(u32, u8)),
+        entry!(0x0061_d710, topic_info::ranks_before(u32, u32) -> bool),
+        entry!(0x0061_d820, topic_info::owner_condition_answer(u32, u32, u8, u8) -> u8),
+        entry!(0x0061_d8c0, topic_info::owner_condition(u32, u32, u32)),
+        entry!(0x0061_d950, topic_info::detailed_string(u32, u32)),
+        entry!(0x0061_dad0, topic_info::load_game(u32, u32, u32)),
+        entry!(0x0061_db00, topic_info::revert(u32, u32)),
+        entry!(0x0061_db30, topic_info::load_flags(u32, u32)),
+        entry!(0x0061_db80, topic_info::save_flags(u32, u32)),
+        entry!(0x0061_dbd0, topic_info::load(u32, u32) -> bool),
+        entry!(0x0061_e0f0, topic_info::copy_conditions(u32, u32)),
+        entry!(0x0061_e180, topic_info::set_conversation(u32, u32)),
+        entry!(0x0061_e2b0, topic_info::display_text(u32, u32, u8)),
+        entry!(0x0061_e330, topic_info::copy(u32, u32)),
+        entry!(0x0061_e5e0, topic_info::data(u32) -> u32),
+        entry!(0x0061_e600, topic_info::may_say(u32, u32, u32, u32, u32) -> u8),
+        entry!(0x0061_e720, topic_info::kind(u32) -> u32),
+        entry!(0x0061_e780, topic_info::response_list(u32, u32) -> u32),
+        entry!(0x0061_eb40, topic_info::set_response_text(u32, u32)),
+        entry!(0x0061_eb60, topic_info::result_script(u32, u32) -> u32),
+        entry!(0x0061_f150, topic_info::add_topic_list(u32)),
+        entry!(0x0061_f170, topic_info::run_result(u32, u32, u32)),
+        entry!(0x0050_5c40, effect_shader::construct(u32) -> u32),
+        entry!(0x0050_5db0, effect_shader::init_values(u32)),
+        entry!(0x0050_5e70, effect_shader::load(u32, u32) -> bool),
+        entry!(0x0050_60f0, effect_shader::save(u32)),
+        entry!(0x0050_62a0, effect_shader::copy(u32, u32)),
+        entry!(0x0050_6370, effect_shader::fill_texture(u32) -> u32),
+        entry!(0x0050_6390, effect_shader::particle_texture(u32) -> u32),
+        entry!(0x0050_63b0, effect_shader::holes_texture(u32) -> u32),
+        entry!(0x0050_63d0, effect_shader::compare(u32, u32) -> bool),
+        entry!(0x0050_64d0, effect_shader::data_construct(u32) -> u32),
+        entry!(0x0050_6510, effect_shader::data_defaults(u32)),
+        entry!(0x0050_6850, effect_shader::data_swap(u32)),
+        entry!(0x0050_7040, effect_shader::has_flag(u32, u32) -> bool),
+        entry!(0x0050_7060, effect_shader::setup_particle_shader(u32, u32, u32)),
+        entry!(0x0050_74e0, effect_shader::color_divide(u32, u32, f32) -> u32),
+        entry!(0x0050_7550, effect_shader::set_pointer_118(u32, u32)),
+        entry!(0x0050_7570, effect_shader::set_float_80(u32, f32)),
+        entry!(0x0050_7590, effect_shader::set_point_90(u32, u32, u32, u32)),
+        entry!(0x0050_75c0, effect_shader::set_point_9c(u32, u32, u32, u32)),
+        entry!(0x0050_7630, effect_shader::set_color_c4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_7660, effect_shader::set_color_d4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_7690, effect_shader::set_color_e4(u32, u32, u32, u32, u32)),
+        entry!(0x0050_76e0, effect_shader::set_float_f4(u32, f32)),
+        entry!(0x0050_7720, effect_shader::set_float_100(u32, f32)),
+        entry!(0x0050_7740, effect_shader::set_word_110(u32, u32)),
+        entry!(0x0050_7760, effect_shader::set_word_114(u32, u32)),
+        entry!(
+            0x0050_77c0,
+            effect_shader::start_particle_shader(u32, u32, u32, u32, f32) -> u32
+        ),
+        entry!(0x0050_7810, effect_shader::stop_particle_shader(u32, u32, u32)),
+        entry!(
+            0x0050_7830,
+            effect_shader::texture_effect_data(u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0050_7b00, effect_shader::float_at_4c(u32) -> f64),
+        entry!(0x0050_7b20, effect_shader::float_at_118(u32) -> f64),
+        entry!(0x0050_7b40, effect_shader::start_texture_shader(u32, u32, u32)),
+        entry!(0x0050_7c90, effect_shader::stop_texture_shader(u32, u32, u32)),
+        entry!(0x004f_fcb0, terminal::init_item(u32)),
+        entry!(0x004f_ffe0, terminal::set_thread_word(u32)),
+        entry!(0x0050_0000, terminal::load(u32, u32) -> bool),
+        entry!(0x0050_0910, terminal::referenced_object_construct(u32) -> u32),
+        entry!(0x0050_0960, terminal::item_construct(u32) -> u32),
+        entry!(0x0050_0a20, terminal::set_word_a0(u32, u32)),
+        entry!(0x0050_0a40, terminal::save(u32)),
+        entry!(0x0050_0cb0, terminal::copy(u32, u32)),
+        entry!(0x0050_0e60, terminal::compare(u32, u32) -> bool),
+        entry!(0x0050_1050, terminal::clear_items(u32)),
+        entry!(0x0050_10c0, terminal::item_delete(u32, u32) -> u32),
+        entry!(0x0050_10f0, terminal::item_destruct(u32)),
+        entry!(0x0050_1170, terminal::add_item(u32, u32)),
+        entry!(0x0050_11a0, terminal::hack_lock_level(u32, u32) -> u32),
+        entry!(0x0050_1250, terminal::scales_with_level(u32) -> bool),
+        entry!(0x0050_1270, terminal::hack_mini_game_value(u32, u32) -> i32),
+        entry!(0x0050_12c0, terminal::is_ref_in_use(u32) -> bool),
+        entry!(
+            0x0050_1310,
+            terminal::activate(u32, u32, u32, u32, u32, u32) -> bool
+        ),
+        entry!(0x0050_15d0, terminal::starts_unlocked(u32) -> bool),
+        entry!(0x0050_15f0, terminal::handle_open_finish(u32, u32, u32)),
+        entry!(0x0050_1760, terminal::is_hack_eligible(u32, u32, f32) -> bool),
+        entry!(0x0050_17a0, terminal::min_skill_to_hack(u32, u32) -> f64),
+        entry!(0x0050_1830, terminal::run_result_script(u32, u32)),
+        entry!(0x0050_1870, terminal::is_hacked(u32) -> bool),
+        entry!(0x0050_18b0, terminal::set_hacked(u32, u32)),
+        entry!(0x0050_1930, terminal::lock_out(u32, u32)),
+        entry!(0x0050_1990, terminal::is_locked_out(u32) -> bool),
+        entry!(0x0050_1a10, terminal::remove_terminal_state(u32)),
+        entry!(0x0050_1a30, terminal::raw_difficulty(u32, u32) -> i32),
+        entry!(0x0050_1a80, terminal::set_lock_level(u32, u32, u32)),
+        entry!(0x0050_1ae0, terminal::is_unlocked(u32, u32) -> bool),
     ]
 }
 

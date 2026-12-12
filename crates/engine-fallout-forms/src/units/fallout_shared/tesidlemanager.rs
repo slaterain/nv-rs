@@ -30,7 +30,7 @@ pub fn fn_00600d70(e: &mut Engine, this: Ptr) {
 /// hands `this` to `00600d70`. One word, plain `RET`, returns nothing.
 pub fn fn_00600b00(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0104_a040);
-    fn_00600d70(e, this);
+    e.call(0x0060_0d70, &args![this]);
 }
 
 /// `00406d30` (unnamed in the engine map): `cdecl`, three stack words (destination, size,
@@ -224,8 +224,8 @@ pub fn tes_idle_manager_get_root_idle_array_ov2(e: &mut Engine, this: Ptr, model
     }
     e.with_stack(0x108, |e, directory| {
         let path = e.call(MODEL_GET_MODEL, &args![model]).u32();
-        tes_idle_manager_get_idle_dir_name(e, Ptr::new(path), directory);
-        tes_idle_manager_get_root_idle_array(e, this, directory)
+        e.call(0x0060_07f0, &args![Ptr::<()>::new(path), directory]);
+        e.call(0x0060_0560, &args![this, directory]).u32()
     })
 }
 
@@ -252,8 +252,8 @@ pub fn tes_idle_manager_set_used_item_activate(e: &mut Engine, activate: u8) {
 
 /// The scalar deleting destructors below: the body, then the free
 /// (`00401030`) when bit 0 of the flags is set. Returns the object.
-fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, body: fn(&mut Engine, Ptr)) -> Ptr {
-    body(e, this);
+fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, body: u32) -> Ptr {
+    e.call(body, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -269,7 +269,7 @@ pub fn bst_case_insensitive_string_map_idle_anim_root_p_scalar_deleting_destruct
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, fn_00600b00)
+    scalar_delete(e, this, flags, 0x0060_0b00)
 }
 
 // Translated from 00600ee0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -281,7 +281,7 @@ pub fn ni_t_map_base_idle_anim_root_p_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, fn_00600eb0)
+    scalar_delete(e, this, flags, 0x0060_0eb0)
 }
 
 // Translated from 00600f10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -293,7 +293,7 @@ pub fn ni_t_map_idle_anim_root_p_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, fn_00600e50)
+    scalar_delete(e, this, flags, 0x0060_0e50)
 }
 
 // Translated from 00600f40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -305,7 +305,7 @@ pub fn ni_t_string_template_map_idle_anim_root_p_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_delete(e, this, flags, fn_00600d90)
+    scalar_delete(e, this, flags, 0x0060_0d90)
 }
 
 /// This unit's translated functions, by exe address.
@@ -602,8 +602,11 @@ pub fn idle_anim_root_add_root_filename_list(e: &mut Engine, this: Ptr, list: Pt
 /// loaded idle array (`00600d10(0, 1)` on `+0x18`) and `bInitialized`
 /// cleared. Returns `this`.
 pub fn fn_005ffaf0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00600ad0(e, this, 0x25, 1);
-    fn_00600d10(e, Ptr::new(this.addr() + MANAGER_LOADED_IDLE_ARRAY), 0, 1);
+    e.call(0x0060_0ad0, &args![this, 0x25u32, 1u32]);
+    e.call(
+        0x0060_0d10,
+        &args![this.addr() + MANAGER_LOADED_IDLE_ARRAY, 0u32, 1u32],
+    );
     e.mem.set_u8(this.addr() + MANAGER_INITIALIZED, 0);
     this
 }
@@ -614,9 +617,9 @@ pub fn fn_005ffaf0(e: &mut Engine, this: Ptr) -> Ptr {
 /// then the loaded idle array's (`005ffbd0`) and the map's (`00600b00`)
 /// destructors.
 pub fn fn_005ffb60(e: &mut Engine, this: Ptr) {
-    fn_005ffd20(e, this);
-    fn_005ffbd0(e, Ptr::new(this.addr() + MANAGER_LOADED_IDLE_ARRAY));
-    fn_00600b00(e, this);
+    e.call(0x005f_fd20, &args![this]);
+    e.call(0x005f_fbd0, &args![this.addr() + MANAGER_LOADED_IDLE_ARRAY]);
+    e.call(0x0060_0b00, &args![this]);
 }
 
 // Translated from 005ffbf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -763,7 +766,7 @@ pub fn fn_005ffd20(e: &mut Engine, this: Ptr) {
         delete_forms(e, root + ROOT_LOOSE_IDLE_ARRAY);
         release_file_lists(e, root, false);
         if root != 0 {
-            fn_005fff90(e, Ptr::new(root), 1);
+            e.call(0x005f_ff90, &args![root, 1u32]);
         }
     });
     let array = this.addr() + MANAGER_LOADED_IDLE_ARRAY;
@@ -790,7 +793,7 @@ pub fn fn_005ffd20(e: &mut Engine, this: Ptr) {
 /// (`005fffc0`), then `operator delete(this)` when bit 0 of `flags` is set.
 /// Returns `this`.
 pub fn fn_005fff90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_005fffc0(e, this);
+    e.call(0x005f_ffc0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -823,7 +826,7 @@ pub fn tes_idle_manager_rebuild_root_filename_lists(e: &mut Engine, this: Ptr) {
                 &args![loader, name, 1u32, 0u32, 0u32],
             )
             .ptr::<()>();
-        idle_anim_root_add_root_filename_list(e, Ptr::new(root), list);
+        e.call(0x005f_f950, &args![root, list]);
     });
 }
 
@@ -839,8 +842,8 @@ pub fn tes_idle_manager_add_root_idle_array_ov2(e: &mut Engine, this: Ptr, model
     }
     e.with_stack(PATH_SIZE, |e, name| {
         let path = e.call(MODEL_GET_MODEL, &args![model]).ptr::<()>();
-        tes_idle_manager_get_idle_dir_name(e, path, name);
-        tes_idle_manager_add_root_idle_array(e, this, name, Ptr::NULL, 0)
+        e.call(0x0060_07f0, &args![path, name]);
+        e.call(0x0060_0170, &args![this, name, 0u32, 0u32]).u32()
     })
 }
 
@@ -892,8 +895,8 @@ pub fn tes_idle_manager_get_loose_idle_array_ov2(e: &mut Engine, this: Ptr, mode
     }
     e.with_stack(PATH_SIZE, |e, name| {
         let path = e.call(MODEL_GET_MODEL, &args![model]).ptr::<()>();
-        tes_idle_manager_get_idle_dir_name(e, path, name);
-        tes_idle_manager_get_loose_idle_array(e, this, name)
+        e.call(0x0060_07f0, &args![path, name]);
+        e.call(0x0060_0630, &args![this, name]).u32()
     })
 }
 
@@ -959,9 +962,9 @@ pub fn tes_idle_manager_get_idle_to_play(e: &mut Engine, this: Ptr, actor: Ptr, 
     if !actor.is_null() {
         e.with_stack(PATH_SIZE, |e, name| {
             let path = e.call(REFERENCE_GET_MODEL, &args![actor]).ptr::<()>();
-            tes_idle_manager_get_idle_dir_name(e, path, name);
+            e.call(0x0060_07f0, &args![path, name]);
             let process = e.vcall(actor.addr(), 0x1e4, &args![]).u32();
-            let root = tes_idle_manager_get_root_idle_array(e, this, name);
+            let root = e.call(0x0060_0560, &args![this, name]).u32();
             if root != 0 {
                 let count = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, root));
                 let mut index = 0u32;
@@ -1032,7 +1035,7 @@ pub fn fn_00600d90(e: &mut Engine, this: Ptr) {
             bucket = bucket.wrapping_add(1);
         }
     }
-    fn_00600e50(e, this);
+    e.call(0x0060_0e50, &args![this]);
 }
 
 // Translated from 00600e50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1042,7 +1045,7 @@ pub fn fn_00600d90(e: &mut Engine, this: Ptr) {
 pub fn fn_00600e50(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), NI_T_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00600eb0(e, this);
+    e.call(0x0060_0eb0, &args![this]);
 }
 
 // Translated from 00600eb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2056,7 +2059,9 @@ mod n085_tests {
             assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 3);
             e.mem.set_u8(map + 0x10, 0);
             assert_eq!(e.call(0x0060_0f40, &args![map, flags]).u32(), map);
-            assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 5);
+            // Its body 00600d90 is reached by address, so the double above answers it.
+            assert_eq!(calls(&e, 0x0060_0d90), vec![vec![map], vec![map]]);
+            assert_eq!(calls(&e, MAP_REMOVE_ALL).len(), 3);
             assert_eq!(calls(&e, OPERATOR_DELETE).len(), 4 * flags as usize);
         }
     }
