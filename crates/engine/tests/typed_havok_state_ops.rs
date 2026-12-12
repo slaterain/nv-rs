@@ -3234,7 +3234,7 @@ mod hkpallcdbodypaircollector {
 mod bhkspcollisionobject {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     const COLLISION_OBJECT_LINK_OBJECT: u32 = 0x00c8_7f80;
     const COLLISION_OBJECT_LOAD_BINARY: u32 = 0x00c8_7f60;
     const COLLISION_OBJECT_SAVE_BINARY: u32 = 0x00c6_5820;
@@ -3244,7 +3244,6 @@ mod bhkspcollisionobject {
             0x00cb_7600,
             state_ops::bhkspcollisionobject::bhk_sp_collision_object_link_object(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3267,7 +3266,6 @@ mod bhkspcollisionobject {
             0x00cb_7620,
             state_ops::bhkspcollisionobject::bhk_sp_collision_object_save_binary(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

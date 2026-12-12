@@ -3589,7 +3589,7 @@ args![Ptr::<()>::new(a),
 
     #[test]
     fn the_angular_limit_record_wraps_the_angle_into_the_limit() {
-        Diff::new(entry!(0x00d6_d2e0, sweep_ops::hkpbuildjacobianfromatoms::the_angular_limit_record_wraps_the_angle_into_the_limit(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_d2e0, sweep_ops::hkpbuildjacobianfromatoms::the_angular_limit_record_wraps_the_angle_into_the_limit(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let two_pi = f64::from_bits(0x4019_21fb_6000_0000);
         let (angle, _expected) = [(0.5f64, 0.5f32), (5.0, (5.0 - two_pi) as f32)][0];
@@ -3651,7 +3651,7 @@ args![Ptr::<()>::new(atom),
 
     #[test]
     fn the_summed_axis_record_normalises_the_sum_or_keeps_the_second_axis() {
-        Diff::new(entry!(0x00d6_d450, sweep_ops::hkpbuildjacobianfromatoms::the_summed_axis_record_normalises_the_sum_or_keeps_the_second_axis(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_d450, sweep_ops::hkpbuildjacobianfromatoms::the_summed_axis_record_normalises_the_sum_or_keeps_the_second_axis(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let (second_axis, _normal, _half_weight) = [
             ([1.0f32, 0.0, 0.0], [1.0f32, 0.0, 0.0], 8.0f32),
@@ -3718,7 +3718,7 @@ args![Ptr::<()>::new(base_a),
 
     #[test]
     fn the_two_axis_record_scales_the_angle_and_signs_the_axis() {
-        Diff::new(entry!(0x00d6_d5d0, sweep_ops::hkpbuildjacobianfromatoms::the_two_axis_record_scales_the_angle_and_signs_the_axis(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_d5d0, sweep_ops::hkpbuildjacobianfromatoms::the_two_axis_record_scales_the_angle_and_signs_the_axis(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let parallel: bool = false;
 
@@ -3791,7 +3791,7 @@ args![Ptr::<()>::new(atom),
 
     #[test]
     fn the_limit_variant_lowers_the_bound_by_the_angle_overshoot() {
-        Diff::new(entry!(0x00d6_d720, sweep_ops::hkpbuildjacobianfromatoms::the_limit_variant_lowers_the_bound_by_the_angle_overshoot(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_d720, sweep_ops::hkpbuildjacobianfromatoms::the_limit_variant_lowers_the_bound_by_the_angle_overshoot(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let parallel: bool = false;
 

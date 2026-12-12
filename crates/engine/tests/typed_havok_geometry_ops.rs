@@ -5855,8 +5855,8 @@ mod hkpballgun {
 mod hkplinearparametriccurve {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::geometry_ops;
     use engine_typed::havok::geometry_ops::layouts::HkpLinearParametricCurve;
-    use engine_typed::havok::{geometry_ops, HAVOK};
     const FLOAT_TO_INT: u32 = 0x00cb_fef0;
     const HALF: u32 = 0x0101_6248;
     const HALF_DOUBLE: u32 = 0x0101_1588;
@@ -5908,7 +5908,6 @@ mod hkplinearparametriccurve {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

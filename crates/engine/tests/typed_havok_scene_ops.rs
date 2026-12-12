@@ -4892,7 +4892,7 @@ args![overlap, node].to_vec()
 
     #[test]
     fn hkgp_mesh_internals_ray_caster_add_leaf() {
-        Diff::new(entry!(0x00e2_2320, scene_ops::hkgpmesh::hkgp_mesh_internals_ray_caster_add_leaf(Ptr, Ptr) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e2_2320, scene_ops::hkgpmesh::hkgp_mesh_internals_ray_caster_add_leaf(Ptr, Ptr) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

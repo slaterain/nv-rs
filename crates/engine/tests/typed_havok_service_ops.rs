@@ -3987,12 +3987,12 @@ mod bhknitristripsshape {
 mod hkcolor {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     const COLOR_SCALE: u32 = 0x0101_e568;
     const FLOAT_TO_INT: u32 = 0x00cb_fef0;
     #[test]
     fn hk_color_rgb_from_floats() {
-        Diff::new(entry!(0x00ca_bb30, service_ops::hkcolor::hk_color_rgb_from_floats(f32, f32, f32, f32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ca_bb30, service_ops::hkcolor::hk_color_rgb_from_floats(f32, f32, f32, f32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_e000, 0x1000);
@@ -4004,7 +4004,7 @@ mod hkcolor {
 
 
 args![1.0f32, 0.5f32, 0.25f32, 0.0f32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00ca_bb00]).run().assert_same();
     }
 }
 

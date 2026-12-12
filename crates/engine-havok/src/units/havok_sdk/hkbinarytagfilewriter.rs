@@ -1378,11 +1378,9 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                                     &args![frame + ARRAY_TEMP, frame + VALUE, index],
                                 )
                                 .u32();
-                            let worth = writer_worth_writing_data_array_value(
-                                e,
-                                this.cast(),
-                                Ptr::new(element),
-                            );
+                            let worth = e
+                                .call(0x00db_eab0, &args![this.cast::<()>(), element,])
+                                .u32();
                             if worth != 0 {
                                 let flag_data = e.get(flags, HkArrayBase::m_data).addr();
                                 e.mem

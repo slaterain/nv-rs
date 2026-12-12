@@ -5309,7 +5309,7 @@ args![this, buffer, 16u32, delimiter].to_vec()
 mod support_98_run_group_36 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{callback_ops, HAVOK};
+    use engine_typed::havok::callback_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ATAN2_APPROXIMATION: u32 = 0x00cb_ff80;
@@ -5331,7 +5331,6 @@ mod support_98_run_group_36 {
             0x00dc_fec0,
             callback_ops::support_98_run_group_36::run(u32, u32, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

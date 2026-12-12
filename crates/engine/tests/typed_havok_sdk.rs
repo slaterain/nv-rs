@@ -4387,13 +4387,13 @@ args![this, 0x4321u32].to_vec()
 mod support_90_passes_both_floats_on_and_returns_the_result {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ATAN2_APPROXIMATION: u32 = 0x00cb_ff80;
     #[test]
     fn passes_both_floats_on_and_returns_the_result() {
-        Diff::new(entry!(0x00ce_00f0, sdk::support_90_passes_both_floats_on_and_returns_the_result::passes_both_floats_on_and_returns_the_result(f32, f32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00ce_00f0, sdk::support_90_passes_both_floats_on_and_returns_the_result::passes_both_floats_on_and_returns_the_result(f32, f32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));

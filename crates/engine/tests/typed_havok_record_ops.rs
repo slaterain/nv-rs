@@ -8316,8 +8316,8 @@ mod hkiarchive {
 mod hkplinearparametriccurve {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::record_ops;
     use engine_typed::havok::record_ops::layouts::{HkArrayBase, HkpLinearParametricCurve};
-    use engine_typed::havok::{record_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const FLOAT_TO_INT: u32 = 0x00cb_fef0;
@@ -8418,7 +8418,6 @@ mod hkplinearparametriccurve {
             )
                 -> Ptr
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8457,7 +8456,6 @@ mod hkplinearparametriccurve {
             )
                 -> f32
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8495,7 +8493,6 @@ mod hkplinearparametriccurve {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8536,7 +8533,6 @@ mod hkplinearparametriccurve {
             )
                 -> f64
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

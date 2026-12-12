@@ -29351,7 +29351,7 @@ mod hkpmoppdefaultsplitter {
 
     #[test]
     fn splitting_keeps_the_records_in_place_when_they_are_in_their_halves() {
-        Diff::new(entry!(0x00e0_a0b0, link_ops::hkpmoppdefaultsplitter::splitting_keeps_the_records_in_place_when_they_are_in_their_halves(Ptr, Ptr, Ptr, u32, Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e0_a0b0, link_ops::hkpmoppdefaultsplitter::splitting_keeps_the_records_in_place_when_they_are_in_their_halves(Ptr, Ptr, Ptr, u32, Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: Log = Rc::default();
@@ -29380,7 +29380,7 @@ mod hkpmoppdefaultsplitter {
         let left = e.mem.alloc(0x10);
         let right = e.mem.alloc(0x10);
 args![this, description, node, 0u32, left, right].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e0_a950,0x00e0_acb0]).run().assert_same();
     }
 
     #[test]
@@ -35893,8 +35893,8 @@ args![gun, 0xaau32, 0xbbu32].to_vec()
 mod hkplinearparametriccurve {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::link_ops;
     use engine_typed::havok::link_ops::layouts::HkpLinearParametricCurve;
-    use engine_typed::havok::{link_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const FLOAT_TO_INT: u32 = 0x00cb_fef0;
@@ -36040,7 +36040,7 @@ mod hkplinearparametriccurve {
     const FREE: u32 = 0x0900_0103;
     #[test]
     fn hkp_linear_parametric_curve_get_nearest_point() {
-        Diff::new(entry!(0x00e4_74e0, link_ops::hkplinearparametriccurve::hkp_linear_parametric_curve_get_nearest_point(Ptr<HkpLinearParametricCurve>, f32, Ptr, Ptr) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e4_74e0, link_ops::hkplinearparametriccurve::hkp_linear_parametric_curve_get_nearest_point(Ptr<HkpLinearParametricCurve>, f32, Ptr, Ptr) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -36072,7 +36072,7 @@ args![this, 0.0f32, query, out].to_vec()
 
     #[test]
     fn hkp_linear_parametric_curve_get_length_from_start() {
-        Diff::new(entry!(0x00e4_7c30, link_ops::hkplinearparametriccurve::hkp_linear_parametric_curve_get_length_from_start(Ptr<HkpLinearParametricCurve>, f32) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).inputs(&[engine_core::typed::diff::Input::Of(&[0,1,2,3,4])]).setup(|e,c|{
+        Diff::new(entry!(0x00e4_7c30, link_ops::hkplinearparametriccurve::hkp_linear_parametric_curve_get_length_from_start(Ptr<HkpLinearParametricCurve>, f32) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).inputs(&[engine_core::typed::diff::Input::Of(&[0,1,2,3,4])]).setup(|e,c|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -36107,7 +36107,6 @@ let parameter=[0.0f32,0.5,1.0,1.5,2.0][c.word(0) as usize];args![this, parameter
                 Ptr,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

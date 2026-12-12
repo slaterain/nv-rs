@@ -1610,7 +1610,12 @@ pub fn hk_geometry_processing_squared_distance_from_point_to_triangle(
         ];
         let mut squared_distances = [0.0f32; 3];
         for (index, (from, to, fraction, vector)) in edges.into_iter().enumerate() {
-            let distance = fn_00de9e10(e, point, from, to, base + vector, base + fraction);
+            let distance = e
+                .call(
+                    0x00de_9e10,
+                    &args![point, from, to, base + vector, base + fraction],
+                )
+                .f32();
             squared_distances[index] = x87_to_float(float_to_x87(distance));
         }
         let [d1, d2, d3] = squared_distances.map(float_to_x87);

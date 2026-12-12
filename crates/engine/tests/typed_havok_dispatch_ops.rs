@@ -435,7 +435,6 @@ mod bhkworld {
             0x00c6_6a00,
             dispatch_ops::bhkworld::bhk_world_scale_solver_info(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8144,7 +8143,7 @@ mod bhkragdolltemplate {
 mod hkmemorysystem {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     const HUNDRED: u32 = 0x0101_7a40;
     const PRINTF: u32 = 0x00cc_0410;
     const TWO_POW_32: u32 = 0x0109_9378;
@@ -8161,7 +8160,6 @@ mod hkmemorysystem {
             0x00cb_c000,
             dispatch_ops::hkmemorysystem::print_detailed_statistics(Ptr, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9039,7 +9037,6 @@ mod hkpworldagentutil {
                 Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -21593,7 +21590,7 @@ mod hkpprismaticconstraintdata {
 mod hkpgenericconstraintdata {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const ATAN2: u32 = 0x00cb_ff80;
@@ -21659,7 +21656,7 @@ mod hkpgenericconstraintdata {
     #[test]
     fn passes_the_two_axis_sums_to_the_arc_tangent() {
         Diff::new(entry!(0x00d5_0450, dispatch_ops::hkpgenericconstraintdata::passes_the_two_axis_sums_to_the_arc_tangent(Ptr, u32) -> f64))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -33106,7 +33103,7 @@ mod hkpmeshweldingutility {
     #[test]
     fn the_angle_helper_passes_the_two_dot_products_to_the_atan2_approximation() {
         Diff::new(entry!(0x00dd_d5a0, dispatch_ops::hkpmeshweldingutility::the_angle_helper_passes_the_two_dot_products_to_the_atan2_approximation(Ptr, Ptr, Ptr) -> f32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -42977,8 +42974,8 @@ mod hkpballgun {
 mod hkplinearparametriccurve {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::dispatch_ops;
     use engine_typed::havok::dispatch_ops::layouts::HkpLinearParametricCurve;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
     const FLOAT_TO_INT: u32 = 0x00cb_fef0;
     const HALF: u32 = 0x0101_6248;
     const HALF_DOUBLE: u32 = 0x0101_1588;
@@ -43007,7 +43004,6 @@ mod hkplinearparametriccurve {
                 HkpLinearParametricCurve,
             >
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

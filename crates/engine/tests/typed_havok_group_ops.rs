@@ -12928,7 +12928,7 @@ args![base, other, 0i32, out, indices].to_vec()
 
     #[test]
     fn the_angle_comes_from_the_atan_approximation_of_the_two_dot_products() {
-        Diff::new(entry!(0x00dd_d7e0, group_ops::support_99_the_normal_of_a_triangle_has_unit_length::the_angle_comes_from_the_atan_approximation_of_the_two_dot_products(u32, u32, u32) -> f64)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_d7e0, group_ops::support_99_the_normal_of_a_triangle_has_unit_length::the_angle_comes_from_the_atan_approximation_of_the_two_dot_products(u32, u32, u32) -> f64)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         for page in [0x0101_1000, 0x0101_7000, 0x0101_6000] {
@@ -12961,7 +12961,7 @@ args![base, other, 0i32, out, indices].to_vec()
         });
         let out = e.mem.alloc(8);
 args![points, out, out + 4].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00dd_d620]).run().assert_same();
     }
 }
 

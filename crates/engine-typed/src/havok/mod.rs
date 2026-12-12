@@ -53,6 +53,10 @@
 //! quiets them.
 
 use self::link_ops::mopp_container::child_container;
+use self::streaming_ops::forwarded_words::{
+    forward_handler_arguments, forward_handler_slot_seventeen, forward_handler_slot_sixteen,
+    forward_inner_arguments, forward_with_process_id, print_formatted_arguments, supporting_vertex,
+};
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -81,6 +85,7 @@ pub mod bounds;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
+pub mod computation_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
 pub mod dispatch_ops;
@@ -148,6 +153,7 @@ pub mod shapes;
 pub mod solver;
 pub mod spatial_ops;
 pub mod state_ops;
+pub mod streaming_ops;
 pub mod sweep_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
@@ -6385,6 +6391,58 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e3_ba40, conversion_ops::hkppoweredchaindata::powered_chain_build_jacobian(Ptr, u32, u32)),
         entry!(0x00e3_c3b0, conversion_ops::support_113_starts_after_the_index::starts_after_the_index(Ptr, i32) -> i32),
         entry!(0x00e5_b510, conversion_ops::hkpconstraintchainutil::build_powered_chain(Ptr, u8) -> Ptr),
+        (0x00d2_7200, forward_inner_arguments as AbiFn),
+        (0x00e2_2470, supporting_vertex as AbiFn),
+        (0x00dd_ca00, forward_handler_arguments as AbiFn),
+        (0x00dd_cab0, forward_with_process_id as AbiFn),
+        (0x00dd_cad0, forward_handler_slot_sixteen as AbiFn),
+        (0x00dd_cae0, forward_handler_slot_seventeen as AbiFn),
+        (0x00cc_0410, print_formatted_arguments as AbiFn),
+        entry!(0x00c8_7f60, streaming_ops::bhkpcollisionobject::bhk_p_collision_object_load_binary(Ptr<streaming_ops::layouts::BhkNiCollisionObject>, Ptr)),
+        entry!(0x00c8_7f80, streaming_ops::bhkpcollisionobject::bhk_p_collision_object_link_object(Ptr<streaming_ops::layouts::BhkNiCollisionObject>, Ptr)),
+        entry!(0x00cb_f6e0, streaming_ops::bhkphantomoverlaplistener::hkp_phantom_overlap_listener_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cb_fc00, streaming_ops::support_90_forward_adjusted_destructor::forward_adjusted_destructor(Ptr, u32) -> u32),
+        entry!(0x00cb_fd80, streaming_ops::hkmathtypes::hk_math_hk_floor(f32) -> f32),
+        entry!(0x00cc_01e0, streaming_ops::hkostream::write_signed_short(Ptr, i16) -> Ptr),
+        entry!(0x00cc_0230, streaming_ops::hkostream::write_unsigned_short(Ptr, u16) -> Ptr),
+        entry!(0x00cc_0280, streaming_ops::hkostream::hk_ostream_shl_ov3(Ptr, u32) -> Ptr),
+        entry!(0x00cc_02d0, streaming_ops::hkostream::hk_ostream_shl_ov4(Ptr, u32) -> Ptr),
+        entry!(0x00cc_0320, streaming_ops::hkostream::hk_ostream_shl_ov5(Ptr, u32) -> Ptr),
+        entry!(0x00cd_a8d0, streaming_ops::hkapose::hka_pose_get_synced_pose_model_space(Ptr) -> u32),
+        entry!(0x00d1_ecc0, streaming_ops::hkpcharactermotion::hkp_character_motion_get_inertia_local(Ptr<streaming_ops::layouts::HkpCharacterMotion>, Ptr)),
+        entry!(0x00d1_ed00, streaming_ops::hkpcharactermotion::hkp_character_motion_get_inertia_world(Ptr<streaming_ops::layouts::HkpCharacterMotion>, Ptr)),
+        entry!(0x00d1_ee80, streaming_ops::hkpcharactermotion::hkp_character_motion_get_inertia_inv_world(Ptr<streaming_ops::layouts::HkpCharacterMotion>, Ptr)),
+        entry!(0x00d2_bd30, streaming_ops::hkstdiostreamreader::hk_stdio_stream_reader_seek(Ptr, u32, u32) -> u32),
+        entry!(0x00d2_bd50, streaming_ops::hkstdiostreamreader::hk_stdio_stream_reader_tell(Ptr) -> i32),
+        entry!(0x00d2_e970, streaming_ops::hkpbvtreestreamagent::static_reversed_penetrations(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_e9b0, streaming_ops::hkpbvtreestreamagent::static_reversed_closest_points(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_ebb0, streaming_ops::hkpbvtreestreamagent::reversed_tree_penetrations(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_ebf0, streaming_ops::hkpbvtreestreamagent::reversed_tree_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_ec50, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_bv_tree_stream_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_ed90, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_get_penetrations(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_edd0, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_get_closest_points(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00d2_ee10, streaming_ops::hkpbvtreestreamagent::hkp_symmetric_agent_linear_cast_shape_collection_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d8_5a20, streaming_ops::hkpconstraintdatacloningutil::hkp_limited_hinge_constraint_data_atoms_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x00d8_5af0, streaming_ops::hkpconstraintdatacloningutil::assign_constraint_atom_tail(Ptr, Ptr) -> Ptr),
+        entry!(0x00d9_2200, streaming_ops::support_96_forward_four_arguments::forward_four_arguments(u32, Ptr, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00d9_2230, streaming_ops::support_96_forward_four_arguments::report_held_object(u32, Ptr, u32, Ptr) -> u32),
+        entry!(0x00d9_2270, streaming_ops::support_96_forward_four_arguments::forward_two_floats(u32, Ptr, f32, f32, u32) -> u32),
+        entry!(0x00da_7150, streaming_ops::hkpsymmetricagentlinearcast::hkp_symmetric_agent_flip_body_collector_add_cd_body_pair(Ptr, Ptr, Ptr)),
+        entry!(0x00db_7cb0, streaming_ops::hkversionpatchmanager::validate_patch_names(Ptr) -> u32),
+        entry!(0x00db_e980, streaming_ops::hkbinarytagfilewriter::writer_worth_writing_data_object_value(Ptr, Ptr) -> u32),
+        entry!(0x00db_eab0, streaming_ops::hkbinarytagfilewriter::writer_worth_writing_data_array_value(Ptr, Ptr) -> u32),
+        entry!(0x00dc_1bf0, streaming_ops::hkdataobjectutil::assign_enumerated_member(u32, Ptr<streaming_ops::layouts::HkClassMember>, Ptr, u32) -> u32),
+        entry!(0x00df_b290, streaming_ops::support_102_hkp_mopp_bv_tree_shape_finish_loaded_object::hkp_mopp_bv_tree_shape_finish_loaded_object(Ptr, u32)),
+        entry!(0x00e2_37b0, streaming_ops::hkgpmesh::hkgp_mesh_internals_simple_collector_add_leaf(Ptr, Ptr) -> f32),
+        entry!(0x00cb_fe20, computation_ops::hkmathtypes::hk_math_hk_floor_to_int(f32) -> i32),
+        entry!(0x00cb_fef0, computation_ops::hkmathtypes::hk_math_hk_float_to_int(f32) -> i32),
+        entry!(0x00cb_ff80, computation_ops::hkmathtypes::hk_math_atan2f_approximation(f32, f32) -> f32),
+        entry!(0x00cc_10b0, computation_ops::hkpworldagentutil::hkp_world_agent_util_remove_agent(Ptr) -> u32),
+        entry!(0x00d5_eb10, computation_ops::hksolverallocator::hk_solver_allocator_buf_free(Ptr, u32, u32)),
+        entry!(0x00d8_5ba0, computation_ops::hkpconstraintdatacloningutil::assign_extended_atoms(Ptr, Ptr) -> Ptr),
+        entry!(0x00de_9e10, computation_ops::hkgeometryprocessing::project_onto_segment(u32, u32, u32, u32, u32) -> f32),
+        entry!(0x00de_a6b0, computation_ops::hkgeometryprocessing::hk_geometry_processing_check_point_inside_triangle(u32, u32, u32, u32, f32) -> bool),
+        entry!(0x00e4_7e80, computation_ops::hkplinearparametriccurve::append_point_and_accumulated_distance(Ptr<computation_ops::layouts::HkpLinearParametricCurve>, Ptr) -> u32),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

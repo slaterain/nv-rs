@@ -5873,7 +5873,6 @@ mod bhkspcollisionobject {
             0x00cb_75f0,
             object_ops::bhkspcollisionobject::bhk_sp_collision_object_load_binary(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -16595,7 +16594,6 @@ mod hkfreelistallocator {
             0x00d5_f950,
             object_ops::hkfreelistallocator::hk_free_list_allocator_print_statistics(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
