@@ -82,7 +82,7 @@ pub fn hk_version_util_recompute_class_member_offsets(e: &mut Engine, this: Ptr)
     if e.mem.u32(base + 0x14) == 0 {
         let classes = e.mem.u32(base + 0xc);
         let second = e.mem.u32(base + 0x10);
-        fn_00dc1230(e, Ptr::new(classes), second);
+        e.call(0x00dc_1230, &args![classes, second]);
         e.mem.set_u32(base + 0x14, 1);
     }
 }

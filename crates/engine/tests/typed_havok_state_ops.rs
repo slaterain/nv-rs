@@ -2821,8 +2821,8 @@ mod bhkextendedmeshshape {
 mod bhknitristripsshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::state_ops;
     use engine_typed::havok::state_ops::layouts::BhkNiTriStripsShape;
-    use engine_typed::havok::{state_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const CINFO_FLOAT: u32 = 0x010c_72c0;
@@ -2861,7 +2861,6 @@ mod bhknitristripsshape {
                 u32,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4166,13 +4165,13 @@ mod bhkragdollconstraint {
 mod bhkfixedconstraint {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{state_ops, HAVOK};
+    use engine_typed::havok::state_ops;
     const GENERIC_LOAD_BINARY: u32 = 0x00d5_0000;
     const GENERIC_SAVE_BINARY: u32 = 0x00d5_0010;
     #[test]
     fn hk_fixed_constraint_cinfo_save_binary() {
         Diff::new(entry!(0x00cc_7cf0, state_ops::bhkfixedconstraint::hk_fixed_constraint_cinfo_save_binary(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

@@ -279,9 +279,9 @@ pub fn hk_string_ptr_printf(
             break;
         }
         let data = e.mem.u32(array_address);
-        hk_string_ptr_operator_assign(e, this, Ptr::new(data));
+        e.call(0x00cb_0c10, &args![this, data]).ptr::<HkStringPtr>();
         let data = e.mem.u32(array_address);
-        hk_string_ptr_operator_assign(e, this, Ptr::new(data));
+        e.call(0x00cb_0c10, &args![this, data]).ptr::<HkStringPtr>();
         let allocator = allocator(e);
         let capacity_word = e.mem.u32(array_address + 8);
         e.mem.set_u32(array_address + 4, 0);

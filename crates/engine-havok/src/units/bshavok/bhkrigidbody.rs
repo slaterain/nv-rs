@@ -1195,7 +1195,7 @@ pub fn bhk_rigid_body_set_motion_type(
     if (4..=5).contains(&current) {
         let dynamic = e.with_stack(4, |e, slot| {
             e.mem.set_i32(slot.addr(), motion);
-            fn_00c8cce0(e, slot)
+            e.call(0x00c8_cce0, &args![slot]).bool()
         });
         if dynamic {
             let mass = e.call(GET_DYNAMIC_MASS, &args![this]).f32();
@@ -2126,7 +2126,7 @@ pub fn bhk_rigid_body_set_fixed(e: &mut Engine, node: Ptr, fix: bool, extra: u32
             let body = e.mem.u32(cast + 0x10);
             if body != 0 {
                 if fix {
-                    bhk_rigid_body_fix(e, Ptr::new(body));
+                    e.call(0x00c8_f080, &args![body]);
                 } else {
                     e.call(0x00c8_eb20, &args![body, extra & 0xff != 0]);
                 }
@@ -2535,7 +2535,7 @@ pub fn bhk_rigid_body_get_viewer_strings(e: &mut Engine, this: Ptr<BhkRigidBody>
         push_viewer_string(e, array, text);
         let text = float_string(e, PENETRATION_DEPTH_NAME, 0xd0);
         push_viewer_string(e, array, text);
-        let quality = bhk_rigid_body_cinfo_get_quality_type_string(e, Ptr::new(cinfo));
+        let quality = e.call(0x00c8_d4a0, &args![cinfo]).u32();
         let text = e
             .call(
                 NI_GET_VIEWER_STRING_TEXT,

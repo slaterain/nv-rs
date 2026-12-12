@@ -137,7 +137,7 @@ pub fn hk_display_plane_get_wireframe_geometry(
     }
     e.with_stack(0x40, |e, corners| {
         e.mem.set_u32(array + 4, 0xc);
-        hk_display_plane_create_plane_points(e, this, corners);
+        e.call(0x00de_4e20, &args![this, corners]).ptr::<()>();
         let points: [Vec4; 4] =
             std::array::from_fn(|i| load_vec(e, corners.addr() + 0x10 * i as u32));
         // Segment end points by index into the four corners, in the order they are stored.
@@ -176,7 +176,7 @@ pub fn hk_display_plane_build_geometry(e: &mut Engine, this: Ptr) {
     let vertices = e.mem.u32(e.mem.u32(me + 8));
     copy_vec(e, me + 0x70, vertices + 0x40);
     let vertices = e.mem.u32(e.mem.u32(me + 8));
-    hk_display_plane_create_plane_points(e, this, Ptr::new(vertices));
+    e.call(0x00de_4e20, &args![this, vertices]).ptr::<()>();
     for record in [[2, 4, 3], [0, 4, 2], [1, 4, 0], [3, 4, 1]] {
         let index_array = e.mem.u32(me + 8).wrapping_add(0xc);
         let slot = push_back_slot(e, index_array);

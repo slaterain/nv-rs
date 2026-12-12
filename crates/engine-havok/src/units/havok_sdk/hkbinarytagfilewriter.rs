@@ -395,7 +395,7 @@ pub fn fn_00dbe810(
     let hash_mod = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > hash_mod {
         let slots = hash_mod.wrapping_add(hash_mod).wrapping_add(2);
-        fn_00dbec60(e, this, allocator, slots);
+        e.call(0x00db_ec60, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let table = e.get(this, HkMapBase::m_elem);
@@ -560,7 +560,7 @@ pub fn fn_00dbec60(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
         let slot = old_table.wrapping_add(index.wrapping_mul(SLOT_SIZE));
         if e.mem.u32(slot) != 0 {
             let (low, high, value) = (e.mem.u32(slot), e.mem.u32(slot + 4), e.mem.u32(slot + 8));
-            fn_00dbe810(e, this, allocator, low, high, value);
+            e.call(0x00db_e810, &args![this, allocator, low, high, value]);
         }
     }
     if flags == 0 {
@@ -579,7 +579,7 @@ pub fn fn_00dbec60(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
 /// string map with the number `m_numElems + 1`.
 pub fn writer_write_string(e: &mut Engine, this: Ptr<TagfileWriter>, string: u32) {
     if string == 0 {
-        fn_00dbe790(e, this.cast(), 0xffff_ffff, -1);
+        e.call(0x00db_e790, &args![this.cast::<()>(), 0xffff_ffffu32, -1]);
         return;
     }
     let strings = this.at(TagfileWriter::strings).addr();
@@ -591,7 +591,10 @@ pub fn writer_write_string(e: &mut Engine, this: Ptr<TagfileWriter>, string: u32
         .i32();
     if number == -1 {
         let length = e.call(STRING_LENGTH, &args![string]).i32();
-        fn_00dbe790(e, this.cast(), length as u32, length >> 31);
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), length as u32, length >> 31],
+        );
         e.call(WRITE_RAW, &args![this, string, length]);
         let count = e.mem.u32(strings + 4);
         e.call(
@@ -600,7 +603,10 @@ pub fn writer_write_string(e: &mut Engine, this: Ptr<TagfileWriter>, string: u32
         );
     } else {
         let negated = number.wrapping_neg();
-        fn_00dbe790(e, this.cast(), negated as u32, negated >> 31);
+        e.call(
+            0x00db_e790,
+            &args![this.cast::<()>(), negated as u32, negated >> 31],
+        );
     }
 }
 
@@ -618,7 +624,7 @@ pub fn fn_00dbedb0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, count: 
             }
         }
     }
-    fn_00dbec60(e, this, allocator, slots);
+    e.call(0x00db_ec60, &args![this, allocator, slots]);
 }
 
 // Translated from 00dbedd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -663,7 +669,10 @@ pub fn writer_listener_cache_call_listener_and_cache(
                 let objects = this.at(ListenerCache::objects);
                 let count = e.get(objects, HkArrayBase::m_size);
                 let allocator = router_allocator(e, 0x10);
-                fn_00dbe810(e, handles, Ptr::new(allocator), low, high, count as u32);
+                e.call(
+                    0x00db_e810,
+                    &args![handles, allocator, low, high, count as u32],
+                );
                 let router = e.call(MEMORY_ROUTER, &args![]).u32();
                 let heap = e.mem.u32(router + 0x10);
                 let copy = e.vcall(heap, 4, &args![4u32]).u32();
@@ -866,7 +875,7 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
         );
         fn_00dbe790(e, this.cast(), 2, 0);
         let name = e.call(DATA_CLASS_GET_NAME, &args![class]).u32();
-        writer_write_string(e, this, name);
+        e.call(0x00db_ed30, &args![this, name]);
         let version = e.call(DATA_CLASS_GET_VERSION, &args![class]).i32();
         fn_00dbe790(e, this.cast(), version as u32, version >> 31);
         fn_00dbe790(e, this.cast(), parent_number as u32, parent_number >> 31);
@@ -877,7 +886,7 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
                 let data = e.get(members, HkArrayBase::m_data).addr();
                 let member: Ptr<MemberInfo> = Ptr::new(data.wrapping_add(offset));
                 let member_name = e.get(member, MemberInfo::name);
-                writer_write_string(e, this, member_name);
+                e.call(0x00db_ed30, &args![this, member_name]);
                 let type_word = e.get(member, MemberInfo::type_word);
                 fn_00dbe790(e, this.cast(), type_word, (type_word as i32) >> 31);
                 if type_word & 0x20 != 0 {
@@ -891,7 +900,7 @@ pub fn writer_write_class(e: &mut Engine, this: Ptr<TagfileWriter>, class: Ptr) 
                         e.with_stack(4, |e, handle| {
                             e.call(DATA_CLASS_CONSTRUCT, &args![handle, member_class]);
                             let class_name = e.call(DATA_CLASS_GET_NAME, &args![handle]).u32();
-                            writer_write_string(e, this, class_name);
+                            e.call(0x00db_ed30, &args![this, class_name]);
                             e.call(DATA_CLASS_DESTRUCT, &args![handle]);
                         });
                     } else {
@@ -958,7 +967,8 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
         let frame = frame.addr();
         let cached = frame + OBJECT;
         let cache = this.at(TagfileWriter::cache);
-        writer_listener_cache_call_listener_and_cache(e, cache, Ptr::new(cached), object);
+        e.call(0x00db_edd0, &args![cache, cached, object])
+            .ptr::<()>();
         if e.call(DATA_OBJECT_IS_NULL, &args![cached]).u32() != 0 {
             e.call(DATA_OBJECT_DESTRUCT, &args![cached]);
             return;
@@ -986,13 +996,9 @@ pub fn fn_00dbf450(e: &mut Engine, this: Ptr<TagfileWriter>, object: Ptr, flag: 
                 .u32();
             let (low, high) = (e.mem.u32(handle), e.mem.u32(handle + 4));
             let allocator = router_allocator(e, 0x10);
-            fn_00dbe810(
-                e,
-                object_indices,
-                Ptr::new(allocator),
-                low,
-                high,
-                record_index,
+            e.call(
+                0x00db_e810,
+                &args![object_indices, allocator, low, high, record_index,],
             );
             let records = this.at(TagfileWriter::records);
             let grow_allocator = router_allocator(e, 0xc);
@@ -1423,7 +1429,7 @@ pub fn writer_write_array_items(e: &mut Engine, this: Ptr<TagfileWriter>, array:
                         .call(DATA_ARRAY_ELEMENT_OV2, &args![array, frame + VALUE, index])
                         .u32();
                     let string = e.call(ARRAY_VALUE_AS_STRING, &args![element]).u32();
-                    writer_write_string(e, this, string);
+                    e.call(0x00db_ed30, &args![this, string]);
                 }
             }
             _ => {}
@@ -1506,7 +1512,7 @@ pub fn writer_write_binary_value(
             }
             10 => {
                 let string = e.call(OBJECT_VALUE_AS_STRING, &args![value]).u32();
-                writer_write_string(e, this, string);
+                e.call(0x00db_ed30, &args![this, string]);
             }
             _ => {}
         }
@@ -1637,7 +1643,7 @@ pub fn fn_00dc0380(e: &mut Engine, this: Ptr<ListenerCache>, listener: Ptr) -> P
     e.set(handles, HkMapBase::m_numElems, 0);
     e.set(handles, HkMapBase::m_hashMod, -1);
     let allocator = router_allocator(e, 0x10);
-    fn_00dbedb0(e, handles, Ptr::new(allocator), 0);
+    e.call(0x00db_edb0, &args![handles, allocator, 0]);
     let objects = this.at(ListenerCache::objects);
     e.set(objects, HkArrayBase::m_data, Ptr::NULL);
     e.set(objects, HkArrayBase::m_size, 0);
@@ -1761,7 +1767,8 @@ pub fn writer_constructor(
     e.set(records, HkArrayBase::m_data, Ptr::NULL);
     e.set(records, HkArrayBase::m_size, 0);
     e.set(records, HkArrayBase::m_capacityAndFlags, NOT_OWNED);
-    fn_00dc0380(e, this.at(TagfileWriter::cache), listener);
+    e.call(0x00dc_0380, &args![this.at(TagfileWriter::cache), listener])
+        .ptr::<ListenerCache>();
     e.call(STRING_MAP_INSERT, &args![classes, EMPTY_STRING, 0u32]);
     e.call(STRING_MAP_INSERT, &args![strings, EMPTY_STRING, 0u32]);
     this

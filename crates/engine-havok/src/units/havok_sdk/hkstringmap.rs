@@ -229,7 +229,7 @@ pub fn fn_00d87580(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr) -> i32 
 /// looks `key` up (`00d87580`); when the slot is valid (`isValid`) returns its stored value
 /// (`getValue`), otherwise inserts `(key, value)` and returns `value`.
 pub fn fn_00d87600(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr, value: u32) -> u32 {
-    let index = fn_00d87580(e, this, key);
+    let index = e.call(0x00d8_7580, &args![this, key]).i32();
     let valid = e.with_stack(4, |e, out| {
         let out = e.call(0x00d8_74b0, &args![this, out, index]).ptr::<()>();
         e.mem.u8(out.addr()) != 0
@@ -237,7 +237,7 @@ pub fn fn_00d87600(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr, value: 
     if valid {
         return e.call(0x00d8_7440, &args![this, index]).u32();
     }
-    hk_cached_hash_map_insert(e, this, key, value);
+    e.call(0x00d8_74d0, &args![this, key, value]);
     value
 }
 
@@ -246,7 +246,7 @@ pub fn fn_00d87600(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr, value: 
 /// two stack words `(key, out)`): when `key` is present stores its value at `out` and returns
 /// 0; otherwise returns 1 and leaves `out` alone.
 pub fn fn_00d87650(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr, out: Ptr) -> u32 {
-    let index = fn_00d87580(e, this, key);
+    let index = e.call(0x00d8_7580, &args![this, key]).i32();
     let valid = e.with_stack(4, |e, flag| {
         let flag = e.call(0x00d8_74b0, &args![this, flag, index]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
@@ -391,7 +391,7 @@ pub fn hk_cached_hash_map_get_with_default(
 ) -> u32 {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), default);
-        fn_00d87650(e, this, key, slot);
+        e.call(0x00d8_7650, &args![this, key, slot]).u32();
         e.mem.u32(slot.addr())
     })
 }
@@ -400,13 +400,13 @@ pub fn hk_cached_hash_map_get_with_default(
 /// `hkCachedHashMap::remove` (engine map name), thiscall, one stack word `key`: when `key` is
 /// present removes its slot (`00d876a0`) and returns 0, otherwise returns 1.
 pub fn hk_cached_hash_map_remove(e: &mut Engine, this: Ptr<HkCachedHashMap>, key: Ptr) -> u32 {
-    let index = fn_00d87580(e, this, key);
+    let index = e.call(0x00d8_7580, &args![this, key]).i32();
     let valid = e.with_stack(4, |e, flag| {
         let flag = e.call(0x00d8_74b0, &args![this, flag, index]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
     });
     if valid {
-        fn_00d876a0(e, this, index as u32);
+        e.call(0x00d8_76a0, &args![this, index as u32]);
         return 0;
     }
     1

@@ -210,7 +210,7 @@ fn search_entries(
                 .wrapping_mul(0x50)
                 .wrapping_add(e.mem.u32(this.wrapping_add(0x68)))
         };
-        let found = fn_00e3ca10(e, Ptr::new(source), low as i32, temp);
+        let found = e.call(0x00e3_ca10, &args![source, low as i32, temp]).u32();
         if found != u32::MAX && (found as i32) <= e.mem.i32(this.wrapping_add(0x14)) {
             let parity = (e.mem.u32(temp) & 1).wrapping_shl(e.mem.u32(this.wrapping_add(8)));
             let high = (index.wrapping_add(1) as u32).wrapping_shl(shift);

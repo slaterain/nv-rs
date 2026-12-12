@@ -455,7 +455,10 @@ fn scheme_step(code: u32) -> Option<SchemeStep> {
 pub fn build_jacobian(e: &mut Engine, this: Ptr, info: Ptr, extra: u32) {
     let table = e.mem.u32(info.addr() + 0x64);
     e.call(PREPARE_ROWS, &args![info, extra, table, 8u32]);
-    hatch_scheme(e, this, Ptr::new(this.addr() + 0x18), info, extra);
+    e.call(
+        0x00d5_0640,
+        &args![this, Ptr::<()>::new(this.addr() + 0x18), info, extra],
+    );
 }
 
 // Translated from 00d50c00 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -1349,7 +1349,7 @@ pub fn bhk_ragdoll_penetration_util_clear(e: &mut Engine, this: Ptr<BhkRagdollPe
 /// finally installs the `hkaRagdollRaycastInterface` vtable.
 pub fn fn_00ca2140(e: &mut Engine, this: Ptr<BhkRagdollPenetrationUtil>) {
     e.set(this, BhkRagdollPenetrationUtil::vtable, UTIL_VTABLE);
-    bhk_ragdoll_penetration_util_clear(e, this);
+    e.call(0x00ca_20e0, &args![this]);
     let array = this.addr() + 4;
     let buffer = e.get(this, BhkRagdollPenetrationUtil::pActiveSystems);
     e.mem.set_u32(array, SYSTEM_ARRAY_VTABLE);
@@ -1720,7 +1720,7 @@ pub fn bhk_ragdoll_penetration_util_scalar_deleting_destructor(
     this: Ptr<BhkRagdollPenetrationUtil>,
     flags: u8,
 ) -> Ptr<BhkRagdollPenetrationUtil> {
-    fn_00ca2140(e, this);
+    e.call(0x00ca_2140, &args![this]);
     if flags & 1 != 0 && !this.is_null() {
         let distance = u32::from(e.mem.u8(this.addr() - 1));
         e.call(HEAP_FREE, &args![HEAP_SINGLETON, this.addr() - distance]);

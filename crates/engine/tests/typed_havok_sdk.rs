@@ -4348,7 +4348,6 @@ args![this, 0x4321u32].to_vec()
                 Ptr, Ptr, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4740,7 +4739,7 @@ mod bhkstream {
 mod hkswepttransformutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const EIGHTH_F64: u32 = 0x0109_24a8;
@@ -4836,7 +4835,6 @@ mod hkswepttransformutil {
             0x00cf_2020,
             sdk::hkswepttransformutil::hk_swept_transform_util_warp_to_ov2(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5779,7 +5777,7 @@ args![this, from].to_vec()
 
     #[test]
     fn vector_copy_and_quaternion_set() {
-        Diff::new(entry!(0x00cf_5fc0, sdk::support_90_block_copy_places_four_vectors_and_a_float::vector_copy_and_quaternion_set(Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cf_5fc0, sdk::support_90_block_copy_places_four_vectors_and_a_float::vector_copy_and_quaternion_set(Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -8688,7 +8686,6 @@ mod hkpconvexlistagent3 {
                 u32, Ptr, u32, Ptr, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9713,7 +9710,7 @@ args![].to_vec()
 
     #[test]
     fn hk_type_info_registry_finish_loaded_object() {
-        Diff::new(entry!(0x00d4_7900, sdk::hkbuiltintyperegistry::hk_type_info_registry_finish_loaded_object(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_7900, sdk::hkbuiltintyperegistry::hk_type_info_registry_finish_loaded_object(Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -9731,7 +9728,7 @@ args![this, 0x4444u32, 0x8888u32].to_vec()
 
     #[test]
     fn hk_type_info_registry_cleanup_loaded_object() {
-        Diff::new(entry!(0x00d4_7940, sdk::hkbuiltintyperegistry::hk_type_info_registry_cleanup_loaded_object(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_7940, sdk::hkbuiltintyperegistry::hk_type_info_registry_cleanup_loaded_object(Ptr, u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -9771,7 +9768,7 @@ args![this, 0x4444u32, 0x8888u32].to_vec()
 
     #[test]
     fn hk_type_info_registry_get_type_info() {
-        Diff::new(entry!(0x00d4_79e0, sdk::hkbuiltintyperegistry::hk_type_info_registry_get_type_info(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_79e0, sdk::hkbuiltintyperegistry::hk_type_info_registry_get_type_info(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -9826,7 +9823,7 @@ args![].to_vec()
 
     #[test]
     fn hk_dynamic_class_name_registry_get_class_by_name() {
-        Diff::new(entry!(0x00d4_7a80, sdk::hkbuiltintyperegistry::hk_dynamic_class_name_registry_get_class_by_name(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_7a80, sdk::hkbuiltintyperegistry::hk_dynamic_class_name_registry_get_class_by_name(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -10086,7 +10083,7 @@ args![this, graphics, 0u32].to_vec()
 mod support_93_constructs_a_temporary_and_returns_the_constant {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     fn constructor_double(e: &mut Engine, address: u32, vtable: u32) -> ConstructorLog {
@@ -10105,7 +10102,7 @@ mod support_93_constructs_a_temporary_and_returns_the_constant {
     type ConstructorLog = Rc<RefCell<Vec<Vec<u32>>>>;
     #[test]
     fn constructs_a_temporary_and_returns_the_constant() {
-        Diff::new(entry!(0x00d4_9550, sdk::support_93_constructs_a_temporary_and_returns_the_constant::constructs_a_temporary_and_returns_the_constant() -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_9550, sdk::support_93_constructs_a_temporary_and_returns_the_constant::constructs_a_temporary_and_returns_the_constant() -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _log = constructor_double(e, 0x00c9_ce00, 0x0a0b_0c0d);
@@ -14632,7 +14629,7 @@ args![this, 1u32, signalling, 3u32, 4u32, 5u32, 6u32].to_vec()
 mod support_96_each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BUILD_JACOBIAN_CONTACT: u32 = 0x00d7_2190;
@@ -14680,7 +14677,7 @@ mod support_96_each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_ty
     type Seen = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
     #[test]
     fn each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type() {
-        Diff::new(entry!(0x00d9_49a0, sdk::support_96_each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type::each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type(u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_49a0, sdk::support_96_each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type::each_entry_loads_the_info_words_and_picks_the_builder_by_atoms_type(u32, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let _seen = builders(e);
@@ -14829,7 +14826,7 @@ args![0u32, 0u32, other, destination].to_vec()
 
     #[test]
     fn the_queue_helper_builds_the_kind_5_record() {
-        Diff::new(entry!(0x00d9_6970, sdk::support_97_the_counted_block_frees_each_pointer_and_then_itself::the_queue_helper_builds_the_kind_5_record(u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_6970, sdk::support_97_the_counted_block_frees_each_pointer_and_then_itself::the_queue_helper_builds_the_kind_5_record(u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0, 0x1000);
@@ -15990,7 +15987,7 @@ args![1u32, 2u32, 1.5f32, signalling, 5u32].to_vec()
 
     #[test]
     fn the_block_is_packed_and_handed_to_the_filter_update() {
-        Diff::new(entry!(0x00da_6e60, sdk::support_98_hands_the_floats_through_the_x87_stack::the_block_is_packed_and_handed_to_the_filter_update(u32, u32, u32, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_6e60, sdk::support_98_hands_the_floats_through_the_x87_stack::the_block_is_packed_and_handed_to_the_filter_update(u32, u32, u32, u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let vtable = e.mem.alloc(0x20);
@@ -19514,7 +19511,6 @@ mod hkpconstraintdrawer {
             0x00de_44c0,
             sdk::hkpconstraintdrawer::draw_pivots(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -23071,7 +23067,7 @@ args![this, other].to_vec()
 mod hkxenvironment {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const STRING_PTR_DESTRUCT: u32 = 0x00cb_0c00;
@@ -23094,7 +23090,6 @@ mod hkxenvironment {
             0x00e3_f370,
             sdk::hkxenvironment::the_clear_destroys_value_then_name_of_each_variable(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -24294,13 +24289,13 @@ args![hinge, twist, cone, plane].to_vec()
 mod support_116_the_holder_is_asked_with_the_fixed_group_name {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const FIND_ATTRIBUTE_OBJECT: u32 = 0x00e5_c540;
     #[test]
     fn the_holder_is_asked_with_the_fixed_group_name() {
-        Diff::new(entry!(0x00e5_c650, sdk::support_116_the_holder_is_asked_with_the_fixed_group_name::the_holder_is_asked_with_the_fixed_group_name(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e5_c650, sdk::support_116_the_holder_is_asked_with_the_fixed_group_name::the_holder_is_asked_with_the_fixed_group_name(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));

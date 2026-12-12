@@ -1743,7 +1743,10 @@ pub fn fn_00cd8d90(e: &mut Engine, this: Ptr, input: Ptr, out: Ptr, pose: Ptr) {
                     st(e, sp.wrapping_add(0x98), x0); // 00cd9c6f
                     {
                         let a = take_args(&mut pushed);
-                        fn_00cd9d10(e, Ptr::new(ecx), Ptr::new(a[0]), Ptr::new(a[1]));
+                        e.call(
+                            0x00cd_9d10,
+                            &args![ecx, Ptr::<()>::new(a[0]), Ptr::<()>::new(a[1])],
+                        );
                         sp = sp.wrapping_add(8);
                     } // 00cd9c77
                     edi = e.mem.u32(sp.wrapping_add(0x5c)); // 00cd9c7c

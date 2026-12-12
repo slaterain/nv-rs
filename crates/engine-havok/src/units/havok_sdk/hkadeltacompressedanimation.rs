@@ -991,7 +991,9 @@ fn fetch_block(
     buffer: u32,
 ) -> u32 {
     if e.mem.u32(holder) != 0 {
-        let cached = retrieve_from_cache_ov2(e, holder, anim, frame, floats);
+        let cached = e
+            .call(0x00e3_4e80, &args![holder, anim, frame, floats])
+            .u32();
         if cached != 0 {
             return cached;
         }

@@ -7140,8 +7140,8 @@ args![this].to_vec()
 mod hkptransformshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::service_ops;
     use engine_typed::havok::service_ops::layouts::HkpTransformShape;
-    use engine_typed::havok::{service_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const ADD_REFERENCE: u32 = 0x00c9_0510;
@@ -7175,7 +7175,6 @@ mod hkptransformshape {
                 HkpTransformShape,
             >
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7198,6 +7197,7 @@ mod hkptransformshape {
             e.mem.set_u16(shape + 4, 0x70);
             args![shape, 0x4242u32, source].to_vec()
         })
+        .goes_by_address(&[0x00cf_5950])
         .run()
         .assert_same();
     }
@@ -10878,7 +10878,6 @@ mod hkplistagent {
             0x00d3_6960,
             service_ops::hkplistagent::hkp_list_agent_linear_cast(Ptr, u32, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10891,6 +10890,7 @@ mod hkplistagent {
             });
             args![0x99u32, 1u32, 2u32, 3u32, 4u32, 5u32].to_vec()
         })
+        .goes_by_address(&[0x00d3_6930])
         .run()
         .assert_same();
     }
@@ -10948,7 +10948,7 @@ args![1u32, 2u32, input, 0x88u32].to_vec()
 
     #[test]
     fn hkp_symmetric_agent_linear_cast_hkp_list_agent_update_shape_collection_filter() {
-        Diff::new(entry!(0x00d3_6cc0, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_update_shape_collection_filter(Ptr, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_6cc0, service_ops::hkplistagent::hkp_symmetric_agent_linear_cast_hkp_list_agent_update_shape_collection_filter(Ptr, u32, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen: Calls = Rc::default();
@@ -10977,7 +10977,7 @@ args![1u32, 2u32, input, 0x88u32].to_vec()
 
         seen.borrow_mut().clear();
 args![this, b, 8u32, 3u32, 4u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d3_68c0]).run().assert_same();
     }
 
     #[test]
@@ -18192,7 +18192,7 @@ args![process].to_vec()
 mod support_101_welding_with_a_record_builds_the_array_and_gives_the_cursor_back {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const BOX_BASE: u32 = 0x010c_4990;
@@ -18311,7 +18311,7 @@ args![11u32, 22u32, 33u32, 44u32].to_vec()
 
     #[test]
     fn insert_at_is_a_splice_without_deletion_and_insert_one_adds_a_record() {
-        Diff::new(entry!(0x00dd_ecb0, service_ops::support_101_welding_with_a_record_builds_the_array_and_gives_the_cursor_back::insert_at_is_a_splice_without_deletion_and_insert_one_adds_a_record(Ptr, u32, i32, u32, i32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_ecb0, service_ops::support_101_welding_with_a_record_builds_the_array_and_gives_the_cursor_back::insert_at_is_a_splice_without_deletion_and_insert_one_adds_a_record(Ptr, u32, i32, u32, i32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let log: Log = Rc::default();
@@ -18320,7 +18320,7 @@ args![11u32, 22u32, 33u32, 44u32].to_vec()
         let source = array_of(e, &[5, 6], 2);
         let source_data = e.mem.u32(source);
 args![array, 0u32, 1u32, source_data, 2u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00dd_eab0]).run().assert_same();
     }
 }
 
@@ -23193,7 +23193,7 @@ args![this, out, name].to_vec()
 mod hkxattributegroup {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const FIND_ATTRIBUTE_OBJECT_BY_NAME: u32 = 0x00e5_c540;
@@ -23276,7 +23276,7 @@ args![this, 0x5000u32, 1u8, out].to_vec()
 
     #[test]
     fn hkx_attribute_group_get_matrix_value() {
-        Diff::new(entry!(0x00e5_cc00, service_ops::hkxattributegroup::hkx_attribute_group_get_matrix_value(Ptr, u32, u8, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e5_cc00, service_ops::hkxattributegroup::hkx_attribute_group_get_matrix_value(Ptr, u32, u8, Ptr) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (object, _value) = attribute_with_value(e);
@@ -23287,7 +23287,7 @@ args![this, 0x5000u32, 1u8, out].to_vec()
         let this = e.mem.alloc(0x10);
         let out = e.mem.alloc(0x40);
 args![this, 0x5000u32, 0u8, out].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00e5_c690]).run().assert_same();
     }
 
     #[test]

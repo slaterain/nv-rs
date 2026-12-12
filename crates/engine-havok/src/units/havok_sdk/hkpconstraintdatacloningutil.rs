@@ -177,21 +177,21 @@ pub fn fn_00d85700(e: &mut Engine, data: Ptr) -> Ptr {
     let at = data.addr();
     let kind = e.vcall(at, 0x20, &args![]).u32();
     match kind {
-        0 => copy_constraint_atoms_ball_and_socket(e, data),
-        1 => copy_constraint_atoms_hinge(e, data),
-        2 => copy_constraint_atoms_limited_hinge(e, data),
+        0 => e.call(0x00d8_5360, &args![data]).ptr::<()>(),
+        1 => e.call(0x00d8_53a0, &args![data]).ptr::<()>(),
+        2 => e.call(0x00d8_53f0, &args![data]).ptr::<()>(),
         3 => {
-            let copy = copy_constraint_atoms_point_to_path(e, data);
+            let copy = e.call(0x00d8_5440, &args![data]).ptr::<()>();
             let path = e.mem.u32(at + 0x18);
             let answer = e.vcall(path, 0x34, &args![]).u32();
             e.call(0x00de_e6f0, &args![copy, path]);
             e.call(REMOVE_REFERENCE, &args![answer]);
             copy
         }
-        6 => copy_constraint_atoms_prismatic(e, data),
-        7 => copy_constraint_atoms_ragdoll(e, data),
-        8 => copy_constraint_atoms_stiff_spring(e, data),
-        9 => copy_constraint_atoms_wheel(e, data),
+        6 => e.call(0x00d8_5490, &args![data]).ptr::<()>(),
+        7 => e.call(0x00d8_54e0, &args![data]).ptr::<()>(),
+        8 => e.call(0x00d8_5530, &args![data]).ptr::<()>(),
+        9 => e.call(0x00d8_5570, &args![data]).ptr::<()>(),
         12 => {
             let inner = e.mem.u32(at + 0x18);
             let child = fn_00d85700(e, Ptr::new(inner));
@@ -226,10 +226,10 @@ pub fn fn_00d85700(e: &mut Engine, data: Ptr) -> Ptr {
             e.mem.set_u32(copy.addr() + 8, word);
             copy
         }
-        14 => fn_00d855c0(e, data),
-        15 => fn_00d85610(e, data),
-        18 => copy_constraint_atoms_hinge_limits(e, data),
-        19 => copy_constraint_atoms_ragdoll_limits(e, data),
+        14 => e.call(0x00d8_55c0, &args![data]).ptr::<()>(),
+        15 => e.call(0x00d8_5610, &args![data]).ptr::<()>(),
+        18 => e.call(0x00d8_5660, &args![data]).ptr::<()>(),
+        19 => e.call(0x00d8_56b0, &args![data]).ptr::<()>(),
         _ => Ptr::NULL,
     }
 }

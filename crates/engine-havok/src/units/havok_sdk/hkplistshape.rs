@@ -319,7 +319,7 @@ pub fn hkp_list_shape_set_shapes(
         let data = e.mem.u32(array);
         e.call(ARRAY_FINISH, &args![data, size, 0x10u32]);
     }
-    hkp_list_shape_recalc_aabb_extents(e, this);
+    e.call(0x00cf_5420, &args![this]);
 }
 
 // Translated from 00cf5640 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -351,7 +351,10 @@ pub fn hkp_list_shape_constructor(
         let wanted = doubled.max(4);
         e.call(ARRAY_RESERVE, &args![allocator, array, wanted, 0x10u32]);
     }
-    hkp_list_shape_set_shapes(e, this, shapes, count, Ptr::NULL, flag);
+    e.call(
+        0x00cf_54d0,
+        &args![this, shapes, count, Ptr::<()>::NULL, flag],
+    );
     for word in 0..8 {
         e.mem.set_u32(me + 0x50 + 4 * word, 0xffff_ffff);
     }

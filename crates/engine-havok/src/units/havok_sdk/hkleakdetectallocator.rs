@@ -338,14 +338,14 @@ pub fn hk_leak_detect_allocator_checked_free(
 /// `hkLeakDetectAllocator::blockAlloc` (Xbox PDB, virtual slot 4), `RET 4`: `checkedAlloc` with
 /// the buffer flag 0.
 pub fn hk_leak_detect_allocator_block_alloc(e: &mut Engine, this: Ptr, size: u32) -> u32 {
-    hk_leak_detect_allocator_checked_alloc(e, this, 0, size)
+    e.call(0x00d5_f0a0, &args![this, 0, size]).u32()
 }
 
 // Translated from 00d5f270 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkLeakDetectAllocator::blockFree` (Xbox PDB, virtual slot 8), `RET 8`: `checkedFree` with the
 /// buffer flag 0.
 pub fn hk_leak_detect_allocator_block_free(e: &mut Engine, this: Ptr, block: u32, size: u32) {
-    hk_leak_detect_allocator_checked_free(e, this, 0, block, size);
+    e.call(0x00d5_f150, &args![this, 0, block, size]);
 }
 
 // Translated from 00d5f290 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -354,7 +354,7 @@ pub fn hk_leak_detect_allocator_block_free(e: &mut Engine, this: Ptr, block: u32
 /// is).
 pub fn hk_leak_detect_allocator_buf_alloc(e: &mut Engine, this: Ptr, size_cell: Ptr) -> u32 {
     let size = e.mem.u32(size_cell.addr());
-    hk_leak_detect_allocator_checked_alloc(e, this, 1, size)
+    e.call(0x00d5_f0a0, &args![this, 1, size]).u32()
 }
 
 // Translated from 00d5f2b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -378,13 +378,13 @@ pub fn hk_leak_detect_allocator_buf_realloc(
     size_cell: Ptr,
 ) -> u32 {
     let wanted = e.mem.u32(size_cell.addr());
-    let new_block = hk_leak_detect_allocator_checked_alloc(e, this, 1, wanted);
+    let new_block = e.call(0x00d5_f0a0, &args![this, 1, wanted]).u32();
     let mut copied = e.mem.i32(size_cell.addr());
     if old_bytes < copied {
         copied = old_bytes;
     }
     e.call(MEM_COPY, &args![new_block, block, copied]);
-    hk_leak_detect_allocator_checked_free(e, this, 1, block, old_bytes as u32);
+    e.call(0x00d5_f150, &args![this, 1, block, old_bytes as u32]);
     new_block
 }
 

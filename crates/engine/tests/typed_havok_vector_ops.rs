@@ -3196,7 +3196,6 @@ mod hkpboxmotion {
             0x00d1_e8c0,
             vector_ops::hkpboxmotion::hkp_box_motion_get_inertia_world(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5647,13 +5646,13 @@ mod support_98_a_lane_is_all_ones_only_when_the_product_is_negative {
 mod hkdisplayserializeostream {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     const QUATERNION_SET: u32 = 0x00cb_26e0;
     const WRITE_ARRAY_FLOAT32: u32 = 0x00d6_0b00;
     #[test]
     fn hk_display_serialize_o_stream_write_transform() {
         Diff::new(entry!(0x00dd_a740, vector_ops::hkdisplayserializeostream::hk_display_serialize_o_stream_write_transform(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -5842,7 +5841,7 @@ mod hkdisplayconvex {
 mod support_101_the_callback_draws_every_island_between_two_records {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const DRAW_ALL_CONTACT_POINTS: u32 = 0x00de_2da0;
@@ -5893,7 +5892,7 @@ mod support_101_the_callback_draws_every_island_between_two_records {
     #[test]
     fn the_callback_draws_every_island_between_two_records() {
         Diff::new(entry!(0x00de_2fa0, vector_ops::support_101_the_callback_draws_every_island_between_two_records::the_callback_draws_every_island_between_two_records(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

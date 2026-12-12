@@ -429,7 +429,7 @@ pub fn hk_solver_allocator_scalar_deleting_destructor(
     this: Ptr,
     _unused_1: u32,
 ) -> Ptr {
-    fn_00d5e940(e, this);
+    e.call(0x00d5_e940, &args![this]);
     this
 }
 
@@ -624,11 +624,13 @@ mod tests {
         let log = e.call_log.take().unwrap();
         assert_eq!(e.mem.u32(this), VTABLE);
         let calls: Vec<_> = log.iter().skip(1).collect();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0].0, DELETE_CRITICAL_SECTION);
-        assert_eq!(calls[0].1, vec![this + 0x124]);
-        assert_eq!(calls[1].0, BASE_ALLOCATOR_DESTRUCTOR);
-        assert_eq!(calls[1].1, vec![this]);
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0].0, 0x00d5_e940);
+        assert_eq!(calls[0].1, vec![this]);
+        assert_eq!(calls[1].0, DELETE_CRITICAL_SECTION);
+        assert_eq!(calls[1].1, vec![this + 0x124]);
+        assert_eq!(calls[2].0, BASE_ALLOCATOR_DESTRUCTOR);
+        assert_eq!(calls[2].1, vec![this]);
         e.call(0x00d5_e940, &args![this]);
     }
 

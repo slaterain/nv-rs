@@ -935,12 +935,24 @@ pub fn fn_00c9ce00(e: &mut Engine, this: Ptr, other: u32) -> Ptr {
     e.mem.set_u16(me + 0x20e, 0x8000);
     if other != 0 && motion != 0 {
         match e.mem.u8(me + ENTITY_MOTION_TYPE) {
-            2 => fn_00c9d190(e, Ptr::new(motion), other),
-            3 => fn_00c9d1c0(e, Ptr::new(motion), other),
-            4 => fn_00c9d100(e, Ptr::new(motion), other),
-            5 => fn_00c9d130(e, Ptr::new(motion), other),
-            6 => fn_00c9d1f0(e, Ptr::new(motion), other),
-            7 => fn_00c9d220(e, Ptr::new(motion), other),
+            2 => {
+                e.call(0x00c9_d190, &args![motion, other]);
+            }
+            3 => {
+                e.call(0x00c9_d1c0, &args![motion, other]);
+            }
+            4 => {
+                e.call(0x00c9_d100, &args![motion, other]);
+            }
+            5 => {
+                e.call(0x00c9_d130, &args![motion, other]);
+            }
+            6 => {
+                e.call(0x00c9_d1f0, &args![motion, other]);
+            }
+            7 => {
+                e.call(0x00c9_d220, &args![motion, other]);
+            }
             _ => {}
         }
     }

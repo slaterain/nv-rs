@@ -479,7 +479,7 @@ pub fn hkp_packfile_writer_find_section_for(
     loop {
         current = e.call(CLASS_GET_PARENT, &args![current]).u32();
         if current == 0 {
-            return hkp_packfile_writer_section_tag_to_index(e, this, tag);
+            return e.call(0x00db_dd40, &args![this, tag]).u32();
         }
         let name = e.call(CLASS_GET_NAME, &args![current]).u32();
         let section = e
@@ -511,7 +511,7 @@ pub fn hkp_packfile_writer_add_pending_write(
     tag: u32,
 ) {
     let base = this.addr();
-    let section = hkp_packfile_writer_find_section_for(e, this, owner, class, tag);
+    let section = e.call(0x00db_ddc0, &args![this, owner, class, tag]).u32();
     array_push(e, base + 8, 0x18, |e, slot| {
         if slot != 0 {
             e.mem.set_u32(slot, object);
@@ -533,7 +533,7 @@ pub fn hkp_packfile_writer_add_pending_write(
 /// `hkPackfileWriter::addSection` (named in the engine map): a jump to
 /// [`hkp_packfile_writer_section_tag_to_index`].
 pub fn hkp_packfile_writer_add_section(e: &mut Engine, this: Ptr, tag: u32) -> u32 {
-    hkp_packfile_writer_section_tag_to_index(e, this, tag)
+    e.call(0x00db_dd40, &args![this, tag]).u32()
 }
 
 // Translated from 00dbdf00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -545,7 +545,7 @@ pub fn hkp_packfile_writer_set_section_for_pointer(
     pointer: u32,
     tag: u32,
 ) {
-    let index = hkp_packfile_writer_section_tag_to_index(e, this, tag);
+    let index = e.call(0x00db_dd40, &args![this, tag]).u32();
     map_insert(e, this.addr() + 0x9c, pointer, index);
 }
 
@@ -553,7 +553,7 @@ pub fn hkp_packfile_writer_set_section_for_pointer(
 /// `hkPackfileWriter::setSectionForClass` (named in the engine map): inserts the class's name ->
 /// `sectionTagToIndex(tag)` into the string map at `+0xa8`.
 pub fn hkp_packfile_writer_set_section_for_class(e: &mut Engine, this: Ptr, class: u32, tag: u32) {
-    let index = hkp_packfile_writer_section_tag_to_index(e, this, tag);
+    let index = e.call(0x00db_dd40, &args![this, tag]).u32();
     let name = e.call(CLASS_GET_NAME, &args![class]).u32();
     e.call(STRING_MAP_INSERT, &args![this.addr() + 0xa8, name, index]);
 }
@@ -843,7 +843,10 @@ pub fn hkp_packfile_writer_set_contents_with_registry(
         class
     };
     let tag = e.mem.u32(DATA_TAG_POINTER);
-    hkp_packfile_writer_add_object(e, this, object, exact, registry, rewriter, tag);
+    e.call(
+        0x00db_e150,
+        &args![this, object, exact, registry, rewriter, tag],
+    );
     let object_index = e
         .call(
             MAP_GET_WITH_DEFAULT,

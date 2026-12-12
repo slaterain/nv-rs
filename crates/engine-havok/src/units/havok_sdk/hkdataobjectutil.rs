@@ -364,7 +364,7 @@ pub fn fn_00dc3600(
     let hash_mod = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > hash_mod {
         let slots = hash_mod.wrapping_add(hash_mod).wrapping_add(2);
-        fn_00dc3bf0(e, this, allocator, slots);
+        e.call(0x00dc_3bf0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let table = e.get(this, HkMapBase::m_elem);
@@ -478,7 +478,7 @@ pub fn fn_00dc3bf0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
         let slot = old_table.wrapping_add(index.wrapping_mul(SMALL_SLOT_SIZE));
         if e.mem.u32(slot) != 0xffff_ffff {
             let (low, high, value) = (e.mem.u32(slot), e.mem.u32(slot + 4), e.mem.u32(slot + 8));
-            fn_00dc3600(e, this, allocator, low, high, value);
+            e.call(0x00dc_3600, &args![this, allocator, low, high, value]);
         }
     }
     if flags == 0 {
@@ -528,7 +528,7 @@ pub fn fn_00dc3740(
     let hash_mod = e.get(this, HkMapBase::m_hashMod);
     if count.wrapping_add(count) > hash_mod {
         let slots = hash_mod.wrapping_add(hash_mod).wrapping_add(2);
-        fn_00dc39b0(e, this, allocator, slots);
+        e.call(0x00dc_39b0, &args![this, allocator, slots]);
     }
     let mask = e.get(this, HkMapBase::m_hashMod) as u32;
     let table = e.get(this, HkMapBase::m_elem);
@@ -633,7 +633,10 @@ pub fn fn_00dc39b0(e: &mut Engine, this: Ptr<HkMapBase>, allocator: Ptr, slots: 
                 e.mem.u32(slot + 8),
                 e.mem.u32(slot + 0xc),
             );
-            fn_00dc3740(e, this, allocator, words.0, words.1, words.2, words.3);
+            e.call(
+                0x00dc_3740,
+                &args![this, allocator, words.0, words.1, words.2, words.3],
+            );
         }
     }
     if flags == 0 {
@@ -1044,7 +1047,7 @@ pub fn copier_find_or_copy(e: &mut Engine, this: Ptr<Copier>, out: Ptr, object: 
                 .u32();
             let (low, high) = (e.mem.u32(found), e.mem.u32(found + 4));
             let allocator = router_allocator(e, 0x10);
-            fn_00dc3600(e, objects, Ptr::new(allocator), low, high, native);
+            e.call(0x00dc_3600, &args![objects, allocator, low, high, native]);
             if copier_fill_native_members(e, this, native, object) == 1 {
                 native = 0;
                 class = 0;
@@ -3301,14 +3304,9 @@ pub fn cloner_copy_object(e: &mut Engine, this: Ptr<Cloner>, out: Ptr, source: P
             .u32();
         let (key_low, key_high) = (e.mem.u32(source_handle), e.mem.u32(source_handle + 4));
         let allocator = router_allocator(e, 0x10);
-        fn_00dc3740(
-            e,
-            objects,
-            Ptr::new(allocator),
-            key_low,
-            key_high,
-            new_low,
-            new_high,
+        e.call(
+            0x00dc_3740,
+            &args![objects, allocator, key_low, key_high, new_low, new_high,],
         );
         cloner_copy_object_members(e, this, Ptr::new(f + NEW_OBJECT), source);
         e.call(DATA_OBJECT_CONSTRUCT_COPY, &args![out, f + NEW_OBJECT]);

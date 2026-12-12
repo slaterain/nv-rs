@@ -328,7 +328,12 @@ pub fn fn_00dde880(e: &mut Engine, key: u32, object: Ptr, arg_3: u32, flags: Ptr
         e.mem.set_u32(f + 0x18, 0);
         e.mem.set_u32(f + 0x1c, 0);
         for vertex in 0..3 {
-            let welded = fn_00dde4c0(e, object, shape, key, vertex, arg_3, Ptr::new(f + 0x18));
+            let welded = e
+                .call(
+                    0x00dd_e4c0,
+                    &args![object, shape, key, vertex, arg_3, Ptr::<()>::new(f + 0x18)],
+                )
+                .bool();
             if welded {
                 e.mem.set_u32(f + 0x1c, 1);
             }

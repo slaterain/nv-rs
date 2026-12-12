@@ -1391,7 +1391,7 @@ pub fn fn_00c80c00(e: &mut Engine, node: Ptr, array: Ptr, max_depth: u32, depth:
                     e.with_stack(8, |e, pair| {
                         e.mem.set_u32(pair.addr(), child);
                         e.mem.set_u32(pair.addr() + 4, depth + 1);
-                        fn_00c80b20(e, array, 0, pair);
+                        e.call(0x00c8_0b20, &args![array, 0, pair]);
                     });
                 }
                 index += 1;
@@ -1661,7 +1661,7 @@ pub fn fn_00c812d0(e: &mut Engine, node: Ptr, max_depth: u32) -> u32 {
         let block = e.vcall(me, 4, &args![0x20u32]).u32();
         e.mem.set_u32(me + 4, block);
         e.mem.set_u32(me + 0xc, 0x20);
-        let found = fn_00c80c00(e, node, array, max_depth, 0);
+        let found = e.call(0x00c8_0c00, &args![node, array, max_depth, 0]).u32();
         e.mem.set_u32(me, VTABLE_ARRAY);
         let data = e.mem.u32(me + 4);
         if data != 0 {

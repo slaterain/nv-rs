@@ -620,7 +620,7 @@ pub fn hkp_linear_parametric_curve_clone(
     let mut offset = 0u32;
     while remaining > 0 {
         let source = e.mem.u32(this.addr() + 0x20).wrapping_add(offset);
-        fn_00e47e80(e, copy, Ptr::new(source));
+        e.call(0x00e4_7e80, &args![copy, source]).u32();
         offset = offset.wrapping_add(0x10);
         remaining -= 1;
     }

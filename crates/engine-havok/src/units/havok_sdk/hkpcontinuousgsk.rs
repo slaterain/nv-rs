@@ -333,7 +333,7 @@ pub fn collide_point_with_plane_final(
 
         let distance = e.with_stack(0x130, |e, work| {
             let work = work.addr();
-            collide_init_matrices(e, state, x87_quiet_bits(fraction), Ptr::new(work));
+            e.call(0x00db_4b50, &args![state, x87_quiet_bits(fraction), work]);
             let position = load_lanes(e, work + 0xd0);
             let normal = load_lanes(e, work + 0xc0);
             let difference = lanes_op(load_lanes(e, point.addr()), position, sub);
@@ -452,18 +452,22 @@ pub fn collide_points_with_plane(e: &mut Engine, state: Ptr, plane: Ptr, out: Pt
                             copy_vector(e, read, out + 0x10);
                         } else {
                             let point_w = x87_quiet_bits(e.mem.u32(read + 0xc));
-                            let answer = collide_point_with_plane_final(
-                                e,
-                                state_ptr,
-                                Ptr::new(plane),
-                                Ptr::new(read),
-                                x87_quiet_bits(previous),
-                                x87_store32(lower),
-                                point_w,
-                                x87_store32(distance_value),
-                                x87_quiet_bits(turning),
-                                Ptr::new(out),
-                            );
+                            let answer = e
+                                .call(
+                                    0x00db_4ca0,
+                                    &args![
+                                        state_ptr,
+                                        plane,
+                                        read,
+                                        x87_quiet_bits(previous),
+                                        x87_store32(lower),
+                                        point_w,
+                                        x87_store32(distance_value),
+                                        x87_quiet_bits(turning),
+                                        out,
+                                    ],
+                                )
+                                .f32();
                             best = answer.to_bits();
                         }
                         break 'point;

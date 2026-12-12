@@ -4687,7 +4687,7 @@ mod hktransform {
 mod hkrotation {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const MATRIX3_IS_OK: u32 = 0x00cd_4af0;
     const ABSOLUTE_VALUE_MASK_01017D10: u32 = 0x0101_7d10;
     const QUATERNION_SET_AXIS_ANGLE: u32 = 0x00cb_2450;
@@ -4772,7 +4772,6 @@ mod hkrotation {
             0x00cb_2fc0,
             object_ops::hkrotation::hk_rotation_renormalize(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4788,6 +4787,7 @@ mod hkrotation {
 
             args![matrix].to_vec()
         })
+        .goes_by_address(&[0x00cb_2d90])
         .run()
         .assert_same();
     }
@@ -4974,7 +4974,6 @@ mod bhkrigidbodyt {
             0x00cb_3070,
             object_ops::bhkrigidbodyt::bhk_rigid_body_t_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4996,7 +4995,6 @@ mod bhkrigidbodyt {
             0x00cb_3150,
             object_ops::bhkrigidbodyt::bhk_rigid_body_t_save_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5198,7 +5196,6 @@ mod bhkrigidbodyt {
             0x00cb_3b20,
             object_ops::bhkrigidbodyt::bhk_rigid_body_t_get_viewer_strings(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8659,7 +8656,7 @@ mod bhkfixedconstraint {
     const CLONE_UNLOCK: u32 = 0x00c8_7700;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MEMORY_ROUTER: u32 = 0x00c8_5750;
@@ -8759,7 +8756,7 @@ mod bhkfixedconstraint {
     #[test]
     fn hk_fixed_constraint_cinfo_load_binary() {
         Diff::new(entry!(0x00cc_7ce0, object_ops::bhkfixedconstraint::hk_fixed_constraint_cinfo_load_binary(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -12469,7 +12466,7 @@ mod support_92_thin_box_motion_constructor_sets_vtable_and_type {
 mod hkdisplaycapsule {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const CREATE_CAPSULE_GEOMETRY: u32 = 0x00da_16d0;
     fn dirty_capsule(e: &mut Engine) -> u32 {
         let this = aligned_block(e, 0x90);
@@ -12487,7 +12484,6 @@ mod hkdisplaycapsule {
             0x00d2_2d70,
             object_ops::hkdisplaycapsule::hk_display_capsule_build_geometry(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -15079,13 +15075,13 @@ mod hkserverprocesshandler {
 mod support_93_releases_the_object_and_destructs_both_strings {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const RELEASE_REFERENCE: u32 = 0x00c9_05b0;
     const STRING_PTR_DESTRUCT: u32 = 0x00cb_0c00;
     #[test]
     fn releases_the_object_and_destructs_both_strings() {
         Diff::new(entry!(0x00d4_7fa0, object_ops::support_93_releases_the_object_and_destructs_both_strings::releases_the_object_and_destructs_both_strings(Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -15107,12 +15103,12 @@ mod support_93_releases_the_object_and_destructs_both_strings {
 mod support_93_runs_the_base_and_sets_the_vtable_for_a_non_null_object {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn runs_the_base_and_sets_the_vtable_for_a_non_null_object() {
         Diff::new(entry!(0x00d4_9530, object_ops::support_93_runs_the_base_and_sets_the_vtable_for_a_non_null_object::runs_the_base_and_sets_the_vtable_for_a_non_null_object(u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -15860,7 +15856,6 @@ mod hkpmoppbvtreeshape {
             0x00d5_4350,
             object_ops::hkpmoppbvtreeshape::query_obb(Ptr<HkpMoppBvTreeShape>, u32, u32, f32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -20580,12 +20575,12 @@ mod support_102_fill_copies_the_columns_to_their_slots {
 mod support_102_hk_memory_resource_handle_external_link_cleanup_loaded_object {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn hk_memory_resource_handle_external_link_cleanup_loaded_object() {
         Diff::new(entry!(0x00df_b490, object_ops::support_102_hk_memory_resource_handle_external_link_cleanup_loaded_object::hk_memory_resource_handle_external_link_cleanup_loaded_object(Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -20601,7 +20596,7 @@ mod support_102_hk_memory_resource_handle_external_link_cleanup_loaded_object {
     #[test]
     fn hka_wavelet_compressed_animation_finish_loaded_object() {
         Diff::new(entry!(0x00df_b570, object_ops::support_102_hk_memory_resource_handle_external_link_cleanup_loaded_object::hka_wavelet_compressed_animation_finish_loaded_object(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -20619,12 +20614,12 @@ mod support_102_hk_memory_resource_handle_external_link_cleanup_loaded_object {
 mod support_102_stores_the_vtable_and_runs_the_finish_only_when_finishing {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
 
     #[test]
     fn stores_the_vtable_and_runs_the_finish_only_when_finishing() {
         Diff::new(entry!(0x00df_b8b0, object_ops::support_102_stores_the_vtable_and_runs_the_finish_only_when_finishing::stores_the_vtable_and_runs_the_finish_only_when_finishing(Ptr, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

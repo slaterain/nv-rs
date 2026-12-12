@@ -1004,7 +1004,9 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
         let mut source = table;
         let mut cached = 0;
         if e.mem.u32(holder) != 0 {
-            cached = retrieve_from_cache(e, holder, t, first_frame, default_count);
+            cached = e
+                .call(0x00e3_07b0, &args![holder, t, first_frame, default_count])
+                .u32();
         }
         if cached != 0 {
             source = cached;
@@ -1063,7 +1065,9 @@ pub fn hka_wavelet_compressed_animation_sample_partial_tracks(
             let mut second = table;
             let mut cached = 0;
             if e.mem.u32(holder) != 0 {
-                cached = retrieve_from_cache(e, holder, t, next_frame, default_count);
+                cached = e
+                    .call(0x00e3_07b0, &args![holder, t, next_frame, default_count])
+                    .u32();
             }
             if cached != 0 {
                 second = cached;

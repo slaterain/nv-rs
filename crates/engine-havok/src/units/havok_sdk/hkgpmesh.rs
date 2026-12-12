@@ -597,15 +597,18 @@ pub fn fn_00e118e0(e: &mut Engine, this: Ptr, triangle: Ptr, out: Ptr, check: u8
     let v0 = e.mem.u32(t + TRIANGLE_VERTEX_0);
     let v1 = e.mem.u32(t + TRIANGLE_VERTEX_1);
     let v2 = e.mem.u32(t + TRIANGLE_VERTEX_2);
-    mesh_set_plane(
-        e,
-        this,
-        Ptr::new(v0 + VERTEX_POSITION),
-        Ptr::new(v1 + VERTEX_POSITION),
-        Ptr::new(v2 + VERTEX_POSITION),
-        out,
-        check,
+    e.call(
+        0x00e1_1710,
+        &args![
+            this,
+            Ptr::<()>::new(v0 + VERTEX_POSITION),
+            Ptr::<()>::new(v1 + VERTEX_POSITION),
+            Ptr::<()>::new(v2 + VERTEX_POSITION),
+            out,
+            check,
+        ],
     )
+    .u8()
 }
 
 // Translated from 00e11910 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -618,15 +621,19 @@ pub fn fn_00e11910(e: &mut Engine, this: Ptr, triangle: Ptr) -> bool {
     let v1 = e.mem.u32(t + TRIANGLE_VERTEX_1);
     let v2 = e.mem.u32(t + TRIANGLE_VERTEX_2);
     e.with_stack(0x20, |e, plane| {
-        let ok = mesh_set_plane(
-            e,
-            this,
-            Ptr::new(v0 + VERTEX_POSITION),
-            Ptr::new(v1 + VERTEX_POSITION),
-            Ptr::new(v2 + VERTEX_POSITION),
-            plane,
-            1,
-        );
+        let ok = e
+            .call(
+                0x00e1_1710,
+                &args![
+                    this,
+                    Ptr::<()>::new(v0 + VERTEX_POSITION),
+                    Ptr::<()>::new(v1 + VERTEX_POSITION),
+                    Ptr::<()>::new(v2 + VERTEX_POSITION),
+                    plane,
+                    1,
+                ],
+            )
+            .u8();
         if ok == 0 {
             return false;
         }
@@ -697,7 +704,7 @@ pub fn mesh_update_plane_equations(e: &mut Engine, this: Ptr) {
     let mut triangle = e.mem.u32(this.addr() + MESH_TRIANGLE_HEAD);
     while triangle != 0 {
         copy_vec(e, triangle + TRIANGLE_PLANE, ZERO_VECTOR);
-        fn_00e11910(e, this, Ptr::new(triangle));
+        e.call(0x00e1_1910, &args![this, triangle]).bool();
         triangle = e.mem.u32(triangle + ELEMENT_NEXT);
     }
 }
@@ -752,7 +759,7 @@ pub fn fn_00e11b40(e: &mut Engine, this: Ptr, rotation: Ptr) {
         copy_vec(e, t, rotation.addr());
         copy_vec(e, t + 0x10, rotation.addr() + 0x10);
         copy_vec(e, t + 0x20, rotation.addr() + 0x20);
-        mesh_apply_transform(e, this, transform);
+        e.call(0x00e1_1a90, &args![this, transform]);
     });
 }
 
@@ -767,7 +774,7 @@ pub fn fn_00e11ba0(e: &mut Engine, this: Ptr, quaternion: Ptr) {
             e.mem.set_u32(transform.addr() + 4 * word, value);
         }
         e.call(0x00cb_2d90, &args![transform, quaternion]);
-        mesh_apply_transform(e, this, transform);
+        e.call(0x00e1_1a90, &args![this, transform]);
     });
 }
 
@@ -782,7 +789,7 @@ pub fn fn_00e11ca0(e: &mut Engine, this: Ptr, translation: Ptr) {
             e.mem.set_u32(transform.addr() + 4 * word, value);
         }
         copy_vec(e, transform.addr() + 0x30, translation.addr());
-        mesh_apply_transform(e, this, transform);
+        e.call(0x00e1_1a90, &args![this, transform]);
     });
 }
 
@@ -2374,7 +2381,7 @@ pub fn fn_00e13f10(e: &mut Engine, this: Ptr, triangle: u32) {
         e.mem.set_u32(pool + POOL_COUNT, count.wrapping_sub(1));
         e.mem.set_u32(pool + POOL_HEAD, next);
     }
-    pool_allocator_release_00e22f90(e, Ptr::new(pool), triangle);
+    e.call(0x00e2_2f90, &args![pool, triangle]);
 }
 
 // Translated from 00e14a90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2440,7 +2447,7 @@ pub fn fn_00e14fe0(e: &mut Engine, this: Ptr, part: u32) {
     while triangle != 0 {
         let next = e.mem.u32(triangle + ELEMENT_NEXT);
         if e.mem.u32(triangle + TRIANGLE_PART) == part {
-            fn_00e13f10(e, this, triangle);
+            e.call(0x00e1_3f10, &args![this, triangle]);
         }
         triangle = next;
     }
@@ -2486,7 +2493,7 @@ pub fn mesh_remove_part_from_classification(
                 signed == i32::from(side)
             });
             if matched {
-                fn_00e13f10(e, this, triangle);
+                e.call(0x00e1_3f10, &args![this, triangle]);
             }
         }
         triangle = next;
@@ -3012,7 +3019,7 @@ pub fn mesh_normalize(
     for lane in 0..3u32 {
         e.mem.set_f32(extent_out.addr() + 4 * lane, biggest);
     }
-    fn_00e11ca0(e, this, centre_out);
+    e.call(0x00e1_1ca0, &args![this, centre_out]);
     let inverse = f32::from_bits(x87_store32(x87_div(1.0, f64::from(x87_quiet(size)))));
     let extent = load_vec(e, extent_out.addr());
     let scaled = mul_ps([inverse; 4], extent);
@@ -3253,7 +3260,12 @@ fn new_vertex_with_position(e: &mut Engine, this: Ptr, position: Ptr) -> u32 {
         e.mem.set_u32(source.addr() + 0x44, 0xffff_ffff);
         // The words +0x10..+0x3f and the rest of the source vertex are uninitialised stack in
         // the exe (here zero), so the vector at +0x20 of the new vertex is unknown.
-        let vertex = fn_00e24140(e, Ptr::new(this.addr() + MESH_VERTEX_POOL), source);
+        let vertex = e
+            .call(
+                0x00e2_4140,
+                &args![Ptr::<()>::new(this.addr() + MESH_VERTEX_POOL), source],
+            )
+            .u32();
         copy_vec(e, vertex + 0x30, ZERO_VECTOR);
         copy_vec(e, vertex + VERTEX_POSITION, position.addr());
         vertex
@@ -3294,9 +3306,9 @@ pub fn fn_00e191a0(
 // Translation incomplete: 00e19200 - the new vertex is copied from an uninitialised stack object, so its vector at +0x20 comes from stack garbage in the exe
 pub fn fn_00e19200(e: &mut Engine, this: Ptr, triangle: u32, position: Ptr, _unused_3: u32) -> u32 {
     let vertex = new_vertex_with_position(e, this, position);
-    let pool = Ptr::new(this.addr() + MESH_TRIANGLE_POOL);
-    let first_copy = fn_00e241a0(e, pool, Ptr::new(triangle));
-    let second_copy = fn_00e241a0(e, pool, Ptr::new(triangle));
+    let pool = Ptr::<()>::new(this.addr() + MESH_TRIANGLE_POOL);
+    let first_copy = e.call(0x00e2_41a0, &args![pool, triangle]).u32();
+    let second_copy = e.call(0x00e2_41a0, &args![pool, triangle]).u32();
     e.mem.set_u32(triangle + TRIANGLE_VERTEX_0, vertex);
     e.mem.set_u32(first_copy + TRIANGLE_VERTEX_1, vertex);
     e.mem.set_u32(second_copy + TRIANGLE_VERTEX_2, vertex);
@@ -3336,7 +3348,11 @@ pub fn fn_00e19200(e: &mut Engine, this: Ptr, triangle: u32, position: Ptr, _unu
 pub fn fn_00e19cf0(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32) -> u32 {
     let triangle = e.with_stack(0x50, |e, source| {
         // The source is uninitialised stack in the exe (zero here).
-        fn_00e241a0(e, Ptr::new(this.addr() + MESH_TRIANGLE_POOL), source)
+        e.call(
+            0x00e2_41a0,
+            &args![Ptr::<()>::new(this.addr() + MESH_TRIANGLE_POOL), source],
+        )
+        .u32()
     });
     e.mem.set_u32(triangle + TRIANGLE_INDEX, 0xffff_ffff);
     e.mem.set_u32(triangle + TRIANGLE_LINK_0, 0);
@@ -3345,15 +3361,18 @@ pub fn fn_00e19cf0(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32) -> u32 {
     e.mem.set_u32(triangle + TRIANGLE_VERTEX_2, c);
     e.mem.set_u32(triangle + TRIANGLE_VERTEX_1, b);
     e.mem.set_u32(triangle + TRIANGLE_VERTEX_0, a);
-    mesh_set_plane(
-        e,
-        this,
-        Ptr::new(a + VERTEX_POSITION),
-        Ptr::new(b + VERTEX_POSITION),
-        Ptr::new(c + VERTEX_POSITION),
-        Ptr::new(triangle + TRIANGLE_PLANE),
-        1,
-    );
+    e.call(
+        0x00e1_1710,
+        &args![
+            this,
+            Ptr::<()>::new(a + VERTEX_POSITION),
+            Ptr::<()>::new(b + VERTEX_POSITION),
+            Ptr::<()>::new(c + VERTEX_POSITION),
+            Ptr::<()>::new(triangle + TRIANGLE_PLANE),
+            1,
+        ],
+    )
+    .u8();
     triangle
 }
 
@@ -4025,7 +4044,7 @@ pub fn fn_00e12bc0(e: &mut Engine, this: Ptr, from: u32, to: u32) {
         }
         let vertices = e.mem.u32(pool + POOL_COUNT);
         e.mem.set_u32(pool + POOL_COUNT, vertices.wrapping_sub(1));
-        pool_allocator_release_00e22f90(e, Ptr::new(pool), from);
+        e.call(0x00e2_2f90, &args![pool, from]);
         let allocator = memory_allocator(e);
         e.mem.set_u32(array + 4, 0);
         array_free_storage(e, allocator, array, 4);
@@ -4122,9 +4141,9 @@ pub fn fn_00e12e10(e: &mut Engine, this: Ptr, a: u32, a_edge: u32, b: u32, b_edg
     }
     let pool = t + MESH_TRIANGLE_POOL;
     unlink_from_pool(e, pool, a);
-    pool_allocator_release_00e22f90(e, Ptr::new(pool), a);
+    e.call(0x00e2_2f90, &args![pool, a]);
     unlink_from_pool(e, pool, b);
-    pool_allocator_release_00e22f90(e, Ptr::new(pool), b);
+    e.call(0x00e2_2f90, &args![pool, b]);
     true
 }
 
@@ -4485,7 +4504,7 @@ pub fn fn_00e142d0(e: &mut Engine, this: Ptr, out: Ptr) -> f32 {
                     e.mem
                         .set_u32(normal + 0xc, x87_quiet_bits(offset.to_bits()));
                     let limit = f32::from_bits(x87_quiet_bits(best));
-                    let score = fn_00e14160(e, this, Ptr::new(normal), limit);
+                    let score = e.call(0x00e1_4160, &args![this, normal, limit]).f32();
                     let condition = fcom_ah(f64::from(limit), f64::from(x87_quiet(score)));
                     if condition & 0x41 == 0 {
                         copy_vec(e, out.addr(), normal);
@@ -4641,7 +4660,7 @@ pub fn fn_00e14620(e: &mut Engine, this: Ptr, max_depth: i32, scale: f32, out: P
         e.mem.set_u32(positions, 0);
         e.mem.set_u32(positions + 4, 0);
         e.mem.set_u32(positions + 8, 0x8000_0000);
-        mesh_fetch_positions(e, this, Ptr::new(positions));
+        e.call(0x00e1_2640, &args![this, positions]).i32();
         let data = e.mem.u32(positions);
         let count = e.mem.u32(positions + 4);
         e.mem.set_u32(strided, data);
@@ -5099,7 +5118,7 @@ pub fn fn_00e15ab0(e: &mut Engine, this: Ptr, triangle: u32, edge: u32, recomput
         e.mem
             .set_u32(current + TRIANGLE_VERTEX_0 + 4 * current_edge, target);
         if recompute != 0 {
-            fn_00e11910(e, this, Ptr::new(current));
+            e.call(0x00e1_1910, &args![this, current]).bool();
         }
         let previous = (0x12i32 >> (current_edge.wrapping_mul(2) & 31)) as u32 & 3;
         let link = e.mem.u32(current + TRIANGLE_LINK_0 + 4 * previous);
@@ -5112,7 +5131,7 @@ pub fn fn_00e15ab0(e: &mut Engine, this: Ptr, triangle: u32, edge: u32, recomput
             while other != 0 {
                 e.mem.set_u32(other + TRIANGLE_VERTEX_0 + 4 * slot, target);
                 if recompute != 0 {
-                    fn_00e11910(e, this, Ptr::new(other));
+                    e.call(0x00e1_1910, &args![this, other]).bool();
                 }
                 let link = e.mem.u32(other + TRIANGLE_LINK_0 + 4 * slot);
                 slot = (9i32 >> ((link & 3).wrapping_mul(2) & 31)) as u32 & 3;
@@ -5144,7 +5163,7 @@ pub fn fn_00e15ab0(e: &mut Engine, this: Ptr, triangle: u32, edge: u32, recomput
         }
         e.mem.set_u32(across + TRIANGLE_LINK_0 + 4 * across_edge, 0);
         unlink_from_pool(e, pool, across);
-        pool_allocator_release_00e22f90(e, Ptr::new(pool), across);
+        e.call(0x00e2_2f90, &args![pool, across]);
     }
     let next = (9i32 >> (edge.wrapping_mul(2) & 31)) as u32 & 3;
     let previous = (0x12i32 >> (edge.wrapping_mul(2) & 31)) as u32 & 3;
@@ -5155,7 +5174,7 @@ pub fn fn_00e15ab0(e: &mut Engine, this: Ptr, triangle: u32, edge: u32, recomput
         link_to_static_pair(e, triangle, previous);
     }
     unlink_from_pool(e, pool, triangle);
-    pool_allocator_release_00e22f90(e, Ptr::new(pool), triangle);
+    e.call(0x00e2_2f90, &args![pool, triangle]);
 }
 
 /// `hkAabbTree::clear` (`00d9be30`, thiscall on the tree at `mesh + 0x40`) and `hkAabbTree::build`
@@ -5772,7 +5791,7 @@ pub fn fn_00e17010(e: &mut Engine, this: Ptr, params: Ptr, out: Ptr) {
                 let sample = add_ps(mul_ps([f32::from_bits(area_b); 4], normal), position);
                 store_vec(e, point, sample);
                 let count = e.mem.i32(p + 0x18);
-                let result = fn_00e16e50(e, this, limit, Ptr::new(point), count);
+                let result = e.call(0x00e1_6e50, &args![this, limit, point, count]).f32();
                 let condition = fcom_ah(x87_load32(area_a), x87_load32(result.to_bits()));
                 if !parity_even(condition & 0x05) {
                     let magnitude = x87_quiet_bits(result.to_bits()) & 0x7fff_ffff;
@@ -5895,7 +5914,12 @@ pub fn fn_00e17010(e: &mut Engine, this: Ptr, params: Ptr, out: Ptr) {
                         let moved = add_ps(add_ps(from_start, to_end), pushed);
                         store_vec(e, s + 0xa0, moved);
                         let count = e.mem.i32(p + 0x18);
-                        let result = fn_00e16e50(e, this, limit, Ptr::new(s + 0xa0), count);
+                        let result = e
+                            .call(
+                                0x00e1_6e50,
+                                &args![this, limit, Ptr::<()>::new(s + 0xa0), count],
+                            )
+                            .f32();
                         let difference =
                             x87_store32(x87_sub(x87_load32(result.to_bits()), x87_m32(f0)));
                         let magnitude = x87_quiet_bits(difference) & 0x7fff_ffff;
@@ -5964,7 +5988,12 @@ pub fn fn_00e175b0(e: &mut Engine, this: Ptr, size: f32, out: Ptr) {
             let normal = load_vec(e, vertex + 0x20);
             let position = load_vec(e, vertex + VERTEX_POSITION);
             store_vec(e, point, add_ps(mul_ps([step; 4], normal), position));
-            let result = fn_00e144d0(e, this, limit, Ptr::new(vertex + 0x20), Ptr::new(point), 2);
+            let result = e
+                .call(
+                    0x00e1_44d0,
+                    &args![this, limit, Ptr::<()>::new(vertex + 0x20), point, 2],
+                )
+                .f32();
             if fcom_ah(f64::from(result), 0.0) & 0x41 != 0 {
                 e.mem.set_u32(vertex + 0x44, 0xffff_ffff);
             } else {
@@ -6229,13 +6258,13 @@ pub fn fn_00e17b00(e: &mut Engine, this: Ptr, out: Ptr, part: u32) -> u32 {
         let data = e.mem.u32(list);
         let mut best_index = 0u32;
         let first = e.mem.u32(data);
-        let mut best = x87_store32(f64::from(get_loop_surface_area(e, Ptr::new(first))));
+        let mut best = x87_store32(f64::from(e.call(0x00e1_53f0, &args![first]).f32()));
         let count = e.mem.i32(list + 4);
         if count > 1 {
             for index in 1..count as u32 {
                 let data = e.mem.u32(list);
                 let candidate = e.mem.u32(data + 4 * index);
-                let area = get_loop_surface_area(e, Ptr::new(candidate));
+                let area = e.call(0x00e1_53f0, &args![candidate]).f32();
                 let area_bits = x87_store32(f64::from(area));
                 let condition = fcom_ah(x87_load32(best), x87_load32(area_bits));
                 if !parity_even(condition & 0x05) {
@@ -6313,12 +6342,20 @@ fn collapse_step(
         x87_load32(before.to_bits()),
         x87_m32(state.area_before),
     ));
-    fn_00e118e0(e, this, Ptr::new(triangle), Ptr::new(planes.0), 1);
+    e.call(
+        0x00e1_18e0,
+        &args![this, triangle, Ptr::<()>::new(planes.0), 1],
+    )
+    .u8();
     let vertex = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * slot);
     let saved = load_vec(e, vertex + VERTEX_POSITION);
     store_vec(e, vertex + VERTEX_POSITION, target);
     let after = triangle_cross_length(e, triangle);
-    fn_00e118e0(e, this, Ptr::new(triangle), Ptr::new(planes.1), 1);
+    e.call(
+        0x00e1_18e0,
+        &args![this, triangle, Ptr::<()>::new(planes.1), 1],
+    )
+    .u8();
     store_vec(e, vertex + VERTEX_POSITION, saved);
     let condition = fcom_ah(
         x87_load32(after.to_bits()),
@@ -6552,7 +6589,7 @@ pub fn fn_00e17f40(e: &mut Engine, this: Ptr, limits: Ptr) {
                         let moved = e.mem.u32(triangle + TRIANGLE_LINK_0 + 4 * next_corner(k));
                         next_triangle = moved & 0xffff_fffc;
                     }
-                    fn_00e15ab0(e, this, triangle, k, 0);
+                    e.call(0x00e1_5ab0, &args![this, triangle, k, 0]);
                     changed = true;
                     reset_local_pairs(e, second_fan);
                     reset_local_pairs(e, first_fan);
@@ -6564,7 +6601,7 @@ pub fn fn_00e17f40(e: &mut Engine, this: Ptr, limits: Ptr) {
                 break;
             }
         }
-        mesh_remove_orphan_vertices(e, this);
+        e.call(0x00e1_4a90, &args![this]).u32();
         e.call(0x00e1_14c0, &args![this]);
         e.call(0x00e1_1da0, &args![this, u32::MAX]);
     });
@@ -6787,8 +6824,8 @@ pub fn mesh_split_edge(
         }
         link_to_static_pair(e, first, 2);
         if recompute != 0 {
-            fn_00e11910(e, this, Ptr::new(first));
-            fn_00e11910(e, this, Ptr::new(triangle));
+            e.call(0x00e1_1910, &args![this, first]).bool();
+            e.call(0x00e1_1910, &args![this, triangle]).bool();
         }
     } else {
         let across_edge = link & 3;
@@ -6872,10 +6909,10 @@ pub fn mesh_split_edge(
             );
         }
         if recompute != 0 {
-            fn_00e11910(e, this, Ptr::new(first));
-            fn_00e11910(e, this, Ptr::new(second));
-            fn_00e11910(e, this, Ptr::new(triangle));
-            fn_00e11910(e, this, Ptr::new(across));
+            e.call(0x00e1_1910, &args![this, first]).bool();
+            e.call(0x00e1_1910, &args![this, second]).bool();
+            e.call(0x00e1_1910, &args![this, triangle]).bool();
+            e.call(0x00e1_1910, &args![this, across]).bool();
         }
     }
     e.mem.set_u32(out.addr(), triangle);
@@ -7146,7 +7183,7 @@ pub fn fn_00e195c0(e: &mut Engine, this: Ptr, threshold: f32, offset: f32, other
             e.mem.set_u32(element + TRIANGLE_VERTEX_0, made[0]);
             e.mem.set_u32(element + TRIANGLE_VERTEX_1, made[1]);
             e.mem.set_u32(element + TRIANGLE_VERTEX_2, made[0]);
-            fn_00e11910(e, this, Ptr::new(element));
+            e.call(0x00e1_1910, &args![this, element]).bool();
             for link in 0..3u32 {
                 link_to_static_pair(e, element, link);
             }
@@ -7320,24 +7357,16 @@ pub fn mesh_clip_triangles(
                     second_ok = false;
                 }
                 if first_ok && second_ok {
-                    fn_00e191a0(
-                        e,
-                        mesh_a,
-                        Ptr::new(out),
-                        triangle_a,
-                        i,
-                        Ptr::new(split_point),
-                        0,
-                    );
-                    fn_00e191a0(
-                        e,
-                        mesh_b,
-                        Ptr::new(out),
-                        triangle_b,
-                        j,
-                        Ptr::new(split_point),
-                        0,
-                    );
+                    e.call(
+                        0x00e1_91a0,
+                        &args![mesh_a, out, triangle_a, i, split_point, 0,],
+                    )
+                    .ptr::<()>();
+                    e.call(
+                        0x00e1_91a0,
+                        &args![mesh_b, out, triangle_b, j, split_point, 0,],
+                    )
+                    .ptr::<()>();
                     let along_bits = x87_quiet_bits(e.mem.u32(parameter_s));
                     let across_bits = x87_quiet_bits(e.mem.u32(parameter_t));
                     report_message(
@@ -7384,15 +7413,11 @@ pub fn mesh_clip_triangles(
                         )
                         .st0;
                     if fcom_ah(tol2, distance) & 0x41 == 0 {
-                        fn_00e191a0(
-                            e,
-                            edge_mesh,
-                            Ptr::new(out),
-                            edge_triangle,
-                            edge,
-                            Ptr::new(at),
-                            0,
-                        );
+                        e.call(
+                            0x00e1_91a0,
+                            &args![edge_mesh, out, edge_triangle, edge, at, 0,],
+                        )
+                        .ptr::<()>();
                         report_message(e, &[ReportPiece::Text(0x010e_b028)], 0x8b7);
                         return 1;
                     }
@@ -7483,16 +7508,23 @@ pub fn mesh_clip_triangles(
                 if !inside {
                     continue;
                 }
-                fn_00e191a0(
-                    e,
-                    meshes[r],
-                    Ptr::new(s + 0x70),
-                    other_triangle,
-                    i,
-                    Ptr::new(split_point),
-                    0,
-                );
-                fn_00e19200(e, meshes[q], plane_triangle, Ptr::new(split_point), 0);
+                e.call(
+                    0x00e1_91a0,
+                    &args![
+                        meshes[r],
+                        Ptr::<()>::new(s + 0x70),
+                        other_triangle,
+                        i,
+                        split_point,
+                        0,
+                    ],
+                )
+                .ptr::<()>();
+                e.call(
+                    0x00e1_9200,
+                    &args![meshes[q], plane_triangle, split_point, 0],
+                )
+                .u32();
                 let t = x87_store32(x87_div(
                     x87_load32(d0_bits),
                     x87_sub(x87_load32(d0_bits), x87_load32(d1_bits)),
@@ -7819,15 +7851,11 @@ pub fn mesh_split_parts(e: &mut Engine, this: Ptr, first_part: u32, second_part:
                             let this_mesh = this;
                             let split_at =
                                 |e: &mut Engine, out: u32, triangle: u32, edge: u32, point: u32| {
-                                    fn_00e191a0(
-                                        e,
-                                        this_mesh,
-                                        Ptr::new(out),
-                                        triangle,
-                                        edge,
-                                        Ptr::new(point),
-                                        0,
+                                    e.call(
+                                        0x00e1_91a0,
+                                        &args![this_mesh, out, triangle, edge, point, 0,],
                                     )
+                                    .ptr::<()>()
                                 };
                             match mask {
                                 // No edge to split.
@@ -8244,7 +8272,8 @@ pub fn fn_00e24650(
     second: u32,
 ) {
     let (mut found_triangle, mut found_corner) = e.with_stack(8, |e, local| {
-        fn_00e23df0(e, this, local, triangle, corner, first);
+        e.call(0x00e2_3df0, &args![this, local, triangle, corner, first])
+            .ptr::<()>();
         (e.mem.u32(local.addr()), e.mem.u32(local.addr() + 4))
     });
     let next_vertex =
@@ -8292,8 +8321,9 @@ pub fn fn_00e24aa0(e: &mut Engine, this: Ptr, out: Ptr, x1: i32, y1: i32, x2: i3
     e.with_stack(0x18, |e, frame| {
         let first = frame.addr();
         let second = frame.addr() + 0xc;
-        fn_00e24200(e, this, Ptr::new(first), x1, y1);
-        fn_00e24200(e, this, Ptr::new(second), x2, y2);
+        e.call(0x00e2_4200, &args![this, first, x1, y1]).ptr::<()>();
+        e.call(0x00e2_4200, &args![this, second, x2, y2])
+            .ptr::<()>();
         if e.mem.u32(first) == 2 && e.mem.u32(second) == 2 {
             let second_vertex = {
                 let triangle = e.mem.u32(second + 4);
@@ -8303,7 +8333,10 @@ pub fn fn_00e24aa0(e: &mut Engine, this: Ptr, out: Ptr, x1: i32, y1: i32, x2: i3
             let triangle = e.mem.u32(first + 4);
             let corner = e.mem.u32(first + 8);
             let first_vertex = e.mem.u32(triangle + 8 + 4 * corner);
-            fn_00e24650(e, this, out, triangle, corner, first_vertex, second_vertex);
+            e.call(
+                0x00e2_4650,
+                &args![this, out, triangle, corner, first_vertex, second_vertex],
+            );
         } else {
             let (low, high) = locate_zero_pair(e);
             e.mem.set_u32(out.addr(), low);
@@ -8697,7 +8730,7 @@ pub fn mesh_explode_parts(
                 let second = e.mem.u32(0x0101_41cc);
                 e.mem.set_u32(limits + 4, x87_store32(x87_load32(second)));
                 let mesh = e.mem.u32(slots + 4 * index);
-                fn_00e17f40(e, Ptr::new(mesh), Ptr::new(limits));
+                e.call(0x00e1_7f40, &args![mesh, limits]);
             }
             if rebuild_hull != 0 {
                 let mesh = e.mem.u32(slots + 4 * index);
@@ -8781,7 +8814,7 @@ pub fn mesh_create_offset(e: &mut Engine, this: Ptr, offset: f32, iterations: i3
         e.mem.set_u32(collector + 8, 0);
         e.mem.set_u32(collector + 12, flag_word);
         mesh_update_plane_equations(e, clone);
-        fn_00e11e10(e, clone);
+        e.call(0x00e1_1e10, &args![clone]);
         e.call(0x00e1_1d80, &args![clone, 0, 0.0f32]);
         let half_bits = x87_store32(x87_mul(
             x87_load32(offset.to_bits()),
@@ -9476,7 +9509,7 @@ pub fn fn_00e24b70(e: &mut Engine, this: Ptr) -> i32 {
         e.mem.set_u32(local_queue, buffer);
         e.mem.set_u32(local_queue + 4, 0);
         e.mem.set_u32(local_queue + 8, 0x8000_0040);
-        fn_00e24200(e, this, Ptr::new(out), 0, 0);
+        e.call(0x00e2_4200, &args![this, out, 0, 0]).ptr::<()>();
         let start_triangle = e.mem.u32(out + 4);
         let start_corner = e.mem.u32(out + 8);
         array_push_pair(e, local_queue, start_triangle, start_corner);
@@ -10654,7 +10687,7 @@ pub fn mesh_append_from_geometry(
         e.mem.set_u32(invalid + 8, 0x8000_0000);
         let mut triangle = e.mem.u32(t + MESH_TRIANGLE_HEAD);
         while triangle != 0 {
-            let made = fn_00e118e0(e, this, Ptr::new(triangle), Ptr::new(point), 1);
+            let made = e.call(0x00e1_18e0, &args![this, triangle, point, 1]).u8();
             let tolerance = x87_quiet_bits(e.mem.u32(NORMALIZED_TOLERANCE));
             if made == 0 || !is_normalized_3(e, point, s + 0x6f, tolerance) {
                 array_push_word(e, invalid, triangle);
@@ -10906,9 +10939,10 @@ pub fn triangulator_insert_point(
                     push_work(e, t, first, 0);
                     push_work(e, t, second, 0);
                     push_work(e, t, triangle, corner);
-                    fn_00e25570(e, this);
+                    e.call(0x00e2_5570, &args![this]);
                     e.with_stack(8, |e, found| {
-                        fn_00e23df0(e, this, found, first, 2, found_vertex);
+                        e.call(0x00e2_3df0, &args![this, found, first, 2, found_vertex])
+                            .ptr::<()>();
                         result = (e.mem.u32(found.addr()), e.mem.u32(found.addr() + 4));
                     });
                 }
@@ -11091,9 +11125,13 @@ pub fn triangulator_insert_point(
                     push_work(e, t, second, 0);
                 }
                 let found_vertex = e.mem.u32(triangle + TRIANGLE_VERTEX_0 + 4 * corner);
-                fn_00e25570(e, this);
+                e.call(0x00e2_5570, &args![this]);
                 e.with_stack(8, |e, found| {
-                    fn_00e23df0(e, this, found, triangle, corner, found_vertex);
+                    e.call(
+                        0x00e2_3df0,
+                        &args![this, found, triangle, corner, found_vertex],
+                    )
+                    .ptr::<()>();
                     result_triangle = e.mem.u32(found.addr());
                     result_corner = e.mem.u32(found.addr() + 4);
                 });
@@ -11180,8 +11218,11 @@ fn finish_inserted_edge(
             let link = e.mem.u32(triangle + TRIANGLE_LINK_0 + 4 * corner);
             push_work(e, t, link & 0xffff_fffc, previous_corner(link & 3));
         }
-        fn_00e25570(e, this);
-        fn_00e24650(e, this, Ptr::new(found), triangle, corner, first, second);
+        e.call(0x00e2_5570, &args![this]);
+        e.call(
+            0x00e2_4650,
+            &args![this, found, triangle, corner, first, second],
+        );
         result_triangle = e.mem.u32(found);
         result_corner = e.mem.u32(found + 4);
     }
@@ -11244,7 +11285,8 @@ pub fn triangulator_insert_edge(
         };
         let x_of = |e: &Engine, v: u32| e.mem.i32(v + 8);
         let y_of = |e: &Engine, v: u32| e.mem.i32(v + 0xc);
-        fn_00e24200(e, this, Ptr::new(located), x1, y1);
+        e.call(0x00e2_4200, &args![this, located, x1, y1])
+            .ptr::<()>();
         if e.mem.u32(located) != 2 {
             fail_with(e, 6);
             return;
@@ -11872,7 +11914,7 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
                         );
                         let low = e.mem.i32(t + 0x65c);
                         let (x, y) = grid_position(e, t + 0x6a0, point, low);
-                        fn_00e24200(e, Ptr::new(t), Ptr::new(located), x, y);
+                        e.call(0x00e2_4200, &args![t, located, x, y]).ptr::<()>();
                         triangulator_insert_point(
                             e,
                             Ptr::new(t),
@@ -11953,8 +11995,8 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
                         }
                     }
                 }
-                if fn_00e24b70(e, Ptr::new(t)) > 1 {
-                    fn_00e24fa0(e, Ptr::new(t));
+                if e.call(0x00e2_4b70, &args![t]).i32() > 1 {
+                    e.call(0x00e2_4fa0, &args![t]);
                     e.call(0x00e1_2230, &args![this, part as u32, count as u32]);
                     let mut local = e.mem.u32(t + 0x34);
                     while local != 0 {
@@ -12014,7 +12056,7 @@ pub fn mesh_retriangulate_from_planes(e: &mut Engine, this: Ptr) {
                 }
             }
         }
-        fn_00e14fe0(e, this, count as u32);
+        e.call(0x00e1_4fe0, &args![this, count as u32]);
         mesh_remove_orphan_vertices(e, this);
         mesh_rebuild_triangles_tree(e, this);
         e.mem.set_u8(mesh + 0x101, 0);
@@ -12441,7 +12483,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                                     {
                                         let first = e.mem.u32(entry);
                                         let second = e.mem.u32(entry + 4);
-                                        fn_00e15ab0(e, this, first, second, 0);
+                                        e.call(0x00e1_5ab0, &args![this, first, second, 0]);
                                         destroy_local_triangulator(e, t);
                                         memory_allocator(e);
                                         continue 'sides;
@@ -12480,8 +12522,9 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                                                         let vertex_a =
                                                             ring_entry_vertex(e, entry_a);
                                                         if vertex_a != vertex_b {
-                                                            fn_00e12bc0(
-                                                                e, this, vertex_a, vertex_b,
+                                                            e.call(
+                                                                0x00e1_2bc0,
+                                                                &args![this, vertex_a, vertex_b,],
                                                             );
                                                         }
                                                     }
@@ -12517,7 +12560,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                                     let entry = ring_entry(e, ring, entry_index);
                                     let x = e.mem.i32(entry + 0x28);
                                     let y = e.mem.i32(entry + 0x2c);
-                                    fn_00e24200(e, Ptr::new(t), Ptr::new(located), x, y);
+                                    e.call(0x00e2_4200, &args![t, located, x, y]).ptr::<()>();
                                     triangulator_insert_point(
                                         e,
                                         Ptr::new(t),
@@ -12595,7 +12638,7 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                             }
                             ring_index += 1;
                         }
-                        fn_00e24b70(e, Ptr::new(t));
+                        e.call(0x00e2_4b70, &args![t]).i32();
                         // The second map takes the triangulator's edge to the entry's (triangle +
                         // edge).
                         local_hk_map(e, map_links);
@@ -12615,15 +12658,8 @@ pub fn mesh_cut_and_cap(e: &mut Engine, this: Ptr, out: Ptr, plane: Ptr) -> Ptr 
                                     let y1 = e.mem.i32(entry + 0x2c);
                                     let x2 = e.mem.i32(next + 0x28);
                                     let y2 = e.mem.i32(next + 0x2c);
-                                    fn_00e24aa0(
-                                        e,
-                                        Ptr::new(t),
-                                        Ptr::new(found_out),
-                                        x1,
-                                        y1,
-                                        x2,
-                                        y2,
-                                    );
+                                    e.call(0x00e2_4aa0, &args![t, found_out, x1, y1, x2, y2,])
+                                        .ptr::<()>();
                                     let allocator = memory_allocator(e);
                                     let key =
                                         e.mem.u32(found_out + 4).wrapping_add(e.mem.u32(found_out));
@@ -12949,7 +12985,7 @@ fn fill_ring_attempt(e: &mut Engine, this: Ptr, s: u32, ring: u32, seed: u32) ->
             let low = e.mem.i32(t + 0x65c);
             let position = load_vec(e, vertex + VERTEX_POSITION);
             let (x, y) = grid_position(e, t + 0x6a0, position, low);
-            fn_00e24200(e, Ptr::new(t), Ptr::new(located), x, y);
+            e.call(0x00e2_4200, &args![t, located, x, y]).ptr::<()>();
             triangulator_insert_point(
                 e,
                 Ptr::new(t),
@@ -13028,10 +13064,10 @@ fn fill_ring_attempt(e: &mut Engine, this: Ptr, s: u32, ring: u32, seed: u32) ->
             }
         }
     }
-    if fn_00e24b70(e, Ptr::new(t)) < 2 {
+    if e.call(0x00e2_4b70, &args![t]).i32() < 2 {
         ok = false;
     }
-    fn_00e24fa0(e, Ptr::new(t));
+    e.call(0x00e2_4fa0, &args![t]);
     // Ring edges that are inside the region are flipped away when that can be done.
     let mut pass = 0i32;
     loop {
@@ -13166,7 +13202,7 @@ fn fill_ring_attempt(e: &mut Engine, this: Ptr, s: u32, ring: u32, seed: u32) ->
             let count = e.mem.i32(new_triangles + 4);
             for index in 0..count.max(0) as u32 {
                 let made = e.mem.u32(e.mem.u32(new_triangles).wrapping_add(4 * index));
-                fn_00e13f10(e, this, made);
+                e.call(0x00e1_3f10, &args![this, made]);
             }
             // The vertices past the first `vertex_count` would be taken out of the vertex list
             // (the array never grows past it here), and the array is made room for them.

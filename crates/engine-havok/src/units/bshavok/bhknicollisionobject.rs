@@ -936,7 +936,7 @@ pub fn bhk_ni_collision_object_synchronize(e: &mut Engine, node: Ptr, argument: 
     let word = e.tls() + THREAD_SYNCHRONIZE_ARGUMENT;
     let previous = e.mem.u32(word);
     e.mem.set_u32(word, argument);
-    bhk_ni_collision_object_synchronize_rec(e, node, 0);
+    e.call(0x00c6_c110, &args![node, 0]);
     e.mem.set_u32(word, previous);
 }
 

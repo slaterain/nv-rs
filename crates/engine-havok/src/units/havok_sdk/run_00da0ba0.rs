@@ -460,12 +460,14 @@ pub fn fn_00da12b0(
         // at +0x38; `+0x24` is the size word the allocator calls travel in.
         let unique = frame + 0x44;
         empty_array(e, unique);
-        fn_00da0f10(
-            e,
-            geometry,
-            unique,
-            vertex_remap,
-            f32::from_bits(tolerance_bits),
+        e.call(
+            0x00da_0f10,
+            &args![
+                geometry,
+                unique,
+                vertex_remap,
+                f32::from_bits(tolerance_bits),
+            ],
         );
         let unique_count = e.mem.i32(unique + 4);
         if compact != 0 {
@@ -581,7 +583,7 @@ pub fn fn_00da12b0(
         for index in 0..triangle_count.max(0) as u32 {
             let triangles = e.mem.u32(triangle_array);
             let triangle = triangles.wrapping_add(16 * index);
-            fn_00da0ba0(e, frame + 0x1b, triangle);
+            e.call(0x00da_0ba0, &args![frame + 0x1b, triangle]).u32();
             let mut new_index = 0xffff_ffff;
             if e.mem.u8(frame + 0x1b) == 0 {
                 let start = e.mem.u32(triangle_array);

@@ -1490,7 +1490,7 @@ pub fn hk_data_world_dict_remove_class_member(
             let object = e
                 .mem
                 .u32(e.mem.u32(objects).wrapping_add((i as u32).wrapping_mul(4)));
-            hk_data_object_dict_remove_member(e, Ptr::new(object), interned);
+            e.call(0x00dc_90f0, &args![object, interned]);
             i += 1;
         }
         array_init_empty(e, struct_arrays);
@@ -1959,7 +1959,9 @@ pub fn hk_data_world_dict_new_class(
     e.mem.set_u16(block + 4, 0x40);
     let name = e.mem.u32(description);
     let version = e.mem.u32(description + 4);
-    let class = hk_data_class_dict_construct(e, block, world, name, version);
+    let class = e
+        .call(0x00dc_abb0, &args![block, world, name, version])
+        .u32();
     let parent_name = e.mem.u32(description + 8);
     if parent_name != 0 {
         let tracker_address = world_tracker(e, this);
@@ -2044,7 +2046,7 @@ pub fn hk_data_world_dict_new_array(
         (e.mem.u32(description + 0x10), 0, flags & 0xffff_ffdf)
     };
     let class = e.mem.u32(description + 0xc);
-    let array = hk_data_array_dict_create(e, flags, class, tuple_size);
+    let array = e.call(0x00dc_7de0, &args![flags, class, tuple_size]).u32();
     e.vcall(array, 0x10, &args![size]);
     let implementation = e.mem.u32(object_handle);
     let member_index = e.mem.u32(description);
@@ -2080,7 +2082,9 @@ pub fn hk_data_world_dict_wrap_class(
         .call(HK_CLASS_GET_DESCRIBED_VERSION, &args![hk_class])
         .u32();
     let name = e.call(HK_CLASS_GET_NAME, &args![hk_class]).u32();
-    let class = hk_data_class_dict_construct(e, block, world, name, version);
+    let class = e
+        .call(0x00dc_abb0, &args![block, world, name, version])
+        .u32();
     let parent_class = e.call(HK_CLASS_GET_PARENT, &args![hk_class]).u32();
     if parent_class != 0 {
         let parent_class = e.call(HK_CLASS_GET_PARENT, &args![hk_class]).u32();
@@ -2826,7 +2830,10 @@ pub fn hk_data_object_dict_remove_member(e: &mut Engine, this: Ptr<HkDataObjectD
     let info = e.call(0x00dc_8e50, &args![class, record_name]).u32();
     if info != 0 {
         let member_type = e.mem.u32(info + 0x10);
-        union_clear_array(e, member_type, offset.wrapping_add(records) + 8, 1);
+        e.call(
+            0x00dc_88c0,
+            &args![member_type, offset.wrapping_add(records) + 8, 1],
+        );
     }
     let remaining = e.get(this, HkDataObjectDict::member_count).wrapping_sub(1);
     e.set(this, HkDataObjectDict::member_count, remaining);
@@ -3229,7 +3236,8 @@ pub fn hk_data_object_dict_assign_ov3(
     text: u32,
 ) {
     e.with_stack(8, |e, access| {
-        hk_data_object_dict_write_access(e, this, access.addr(), name, 10);
+        e.call(0x00dc_9710, &args![this, access.addr(), name, 10])
+            .u32();
         let copy = if text == 0 {
             0
         } else {
@@ -3917,7 +3925,8 @@ pub fn hk_data_class_dict_construct(
     e.mem.set_u32(this, 0x010d_73c8);
     e.mem.set_u32(this + 0xc, world);
     let tracker_address = e.mem.u32(world + 8);
-    object_tracker_intern_class_name_handle(e, tracker_address, this + 0x10, name);
+    e.call(0x00dc_8d70, &args![tracker_address, this + 0x10, name])
+        .u32();
     e.mem.set_u32(this + 0x14, version);
     e.mem.set_u32(this + 0x18, 0);
     for array in [0x1cu32, 0x28, 0x34] {
@@ -4640,7 +4649,7 @@ pub fn struct_array_implementation_add_member(e: &mut Engine, this: u32, name: u
     let member_index = e.vcall(class, 0x2c, &args![name]).i32();
     let class = e.mem.u32(this + 0x18);
     let record = class_member_record(e, class, member_index);
-    let added = struct_array_implementation_add_member_impl(e, this, record);
+    let added = e.call(0x00dc_9c20, &args![this, record]).i32();
     if added != -1 {
         let records = e.mem.u32(this + 0xc);
         let new_array = e
@@ -4673,7 +4682,7 @@ pub fn struct_array_implementation_find_or_add(e: &mut Engine, this: u32, name: 
             record = record.wrapping_add(8);
         }
     }
-    struct_array_implementation_add_member(e, this, interned)
+    e.call(0x00dc_b550, &args![this, interned]).i32()
 }
 
 /// The array implementation and index an assigning accessor of a

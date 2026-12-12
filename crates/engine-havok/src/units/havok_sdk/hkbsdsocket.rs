@@ -193,7 +193,7 @@ pub fn hk_bsd_socket_connect(e: &mut Engine, this: Ptr, host: u32, port: u32) ->
         e.mem.set_u16(address + 2, network_port);
         let first = e.mem.u8(host) as i8 as i32 as u32;
         let numeric = e.with_stack(4, |e, flag| {
-            is_digit_00da2eb0(e, first, flag.addr());
+            e.call(0x00da_2eb0, &args![first, flag.addr()]).u32();
             e.mem.u8(flag.addr()) != 0
         });
         if numeric {

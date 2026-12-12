@@ -370,7 +370,7 @@ pub fn fn_00e09be0(
             let manager_c = e.mem.u32(manager + 0xc) as i32;
             let settings = e.mem.u32(me + 0x20);
             let manager_10 = e.mem.u32(manager + 0x10) as i32;
-            let node_cost = fn_00e0a750(e, Ptr::new(settings), Ptr::new(s));
+            let node_cost = e.call(0x00e0_a750, &args![settings, s]).f32();
             let span = e.mem.u32(s + 0x2c).wrapping_sub(e.mem.u32(s + 0x28)) as i32;
             let axis_cost = x87_quiet(e.mem.f32(axis + 0x10));
             let depth_term = if span < 0x10 {
@@ -432,7 +432,7 @@ pub fn fn_00e09be0(
                         .wrapping_add(position as u32);
                     e.mem.set_u32(s + 0x30, position as u32);
                     e.mem.set_u32(s + 0x34, remaining);
-                    let split_cost = fn_00e0a850(e, Ptr::new(settings), Ptr::new(s));
+                    let split_cost = e.call(0x00e0_a850, &args![settings, s]).f32();
                     let size_cost = e.call(0x00e0_a6c0, &args![settings, s]).f32();
                     let ratio = (f64::from(position) * f64::from(inverse_count)) as f32;
                     let balance = ((f64::from(ratio) * BALANCE_FACTOR)
@@ -642,18 +642,20 @@ pub fn fn_00e0a0b0(
                 } else {
                     0
                 };
-                fn_00e0a950(
-                    e,
-                    this,
-                    case,
-                    node,
-                    depth,
-                    Ptr::new(second_count),
-                    Ptr::new(moved),
-                    Ptr::new(cursor_a),
-                    Ptr::new(cursor_b),
-                    Ptr::new(cursor_c),
-                    Ptr::new(cursor_d),
+                e.call(
+                    0x00e0_a950,
+                    &args![
+                        this,
+                        case,
+                        node,
+                        depth,
+                        second_count,
+                        moved,
+                        cursor_a,
+                        cursor_b,
+                        cursor_c,
+                        cursor_d,
+                    ],
                 );
                 if e.mem.u32(cursor_a) >= e.mem.u32(cursor_b) {
                     break;
@@ -662,16 +664,9 @@ pub fn fn_00e0a0b0(
         }
         let d_value = e.mem.u32(cursor_d);
         e.mem.set_u32(d_copy, d_value);
-        fn_00e0acb0(
-            e,
-            this,
-            Ptr::new(base),
-            Ptr::new(cursor_b),
-            Ptr::new(cursor_c),
-            Ptr::new(d_copy),
-            Ptr::new(cursor_d),
-            Ptr::new(end),
-            node,
+        e.call(
+            0x00e0_acb0,
+            &args![this, base, cursor_b, cursor_c, d_copy, cursor_d, end, node,],
         );
         let middle_now = e.mem.u32(cursor_b);
         let base_now = e.mem.u32(base);
@@ -793,14 +788,9 @@ pub fn fn_00e0a270(
                 &args![descriptor, axis, primitives, total, pair, pair + 4],
             );
             sort_if_several(e, items_at);
-            fn_00e09be0(
-                e,
-                this,
-                Ptr::new(node),
-                Ptr::new(descriptor),
-                items,
-                Ptr::new(pair),
-                depth,
+            e.call(
+                0x00e0_9be0,
+                &args![this, node, descriptor, items, pair, depth,],
             );
             last_descriptor = descriptor;
             index += 1;
@@ -829,14 +819,9 @@ pub fn fn_00e0a270(
                 ],
             );
             sort_if_several(e, items_at);
-            fn_00e09be0(
-                e,
-                this,
-                Ptr::new(node),
-                Ptr::new(descriptor),
-                items,
-                Ptr::new(low_high),
-                depth,
+            e.call(
+                0x00e0_9be0,
+                &args![this, node, descriptor, items, low_high, depth,],
             );
             last_descriptor = descriptor;
             direction += 1;
@@ -855,15 +840,7 @@ pub fn fn_00e0a270(
                 &args![chosen, axis, primitives, total, scratch + 4, scratch],
             );
         }
-        fn_00e0a0b0(
-            e,
-            this,
-            items,
-            Ptr::new(node),
-            depth,
-            Ptr::new(left),
-            Ptr::new(right),
-        );
+        e.call(0x00e0_a0b0, &args![this, items, node, depth, left, right,]);
         let right_child = fn_00e0a270(e, this, node, Ptr::new(right), 1, depth.wrapping_add(1));
         e.mem.set_u32(node + 0x74, right_child.addr());
         let left_child = fn_00e0a270(e, this, node, Ptr::new(left), 0, depth.wrapping_add(1));
@@ -987,7 +964,10 @@ pub fn hkp_mopp_default_splitter_build_tree(
         e.mem.set_u32(list + 4, primitives);
         e.mem.set_u32(list + 8, extra);
         e.mem.set_u32(me + 0xc, queue);
-        let root = fn_00e0a270(e, this, 0, Ptr::new(list), 0, 0).addr();
+        let root = e
+            .call(0x00e0_a270, &args![this, 0, list, 0, 0])
+            .ptr::<()>()
+            .addr();
         e.vcall(assembler, 0x14, &args![root, me, units.wrapping_add(units)]);
         root
     });

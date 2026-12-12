@@ -239,9 +239,9 @@ pub fn tagfile_reader_construct(e: &mut Engine, this: u32) -> u32 {
 pub fn tagfile_load(e: &mut Engine, _unused_0: u32, out: u32, stream: u32, builder: u32) -> u32 {
     e.with_stack(0x3c, |e, reader| {
         let reader = reader.addr();
-        reader_construct(e, reader, stream, builder);
-        read_object_tree(e, reader, out);
-        reader_destruct(e, reader);
+        e.call(0x00dc_5f30, &args![reader, stream, builder]).u32();
+        e.call(0x00dc_6e50, &args![reader, out]).u32();
+        e.call(0x00dc_6020, &args![reader]);
     });
     out
 }
@@ -253,7 +253,7 @@ pub fn tagfile_load(e: &mut Engine, _unused_0: u32, out: u32, stream: u32, build
 /// string table (the array at `this + 0x24`) and answered. Otherwise the negated integer is an
 /// index into the string table and its entry is answered.
 pub fn read_string(e: &mut Engine, this: u32) -> u32 {
-    let length = read_int_32(e, this) as i32;
+    let length = e.call(0x00dc_5bd0, &args![this]).u32() as i32;
     if length > 0 {
         let allocator = router_allocator(e);
         let size = (length as u32).wrapping_add(1);
@@ -365,7 +365,7 @@ fn begin_member_arrays(e: &mut Engine, this: u32, class: u32, total: u32, bits: 
     e.mem.set_u32(bits, block);
     e.mem.set_u32(bits + 0xc, block);
     e.mem.set_u32(bits + 8, 0x8000_0080);
-    read_bitfield(e, this, total as i32, bits);
+    e.call(0x00dc_5e10, &args![this, total as i32, bits]);
     e.mem.set_u32(members, 0);
     e.mem.set_u32(members + 4, 0);
     e.mem.set_u32(members + 8, NOT_OWNED);
@@ -465,7 +465,7 @@ pub fn read_array_items(e: &mut Engine, this: u32, array: u32, count: i32) {
             }
             1 => {
                 for index in 0..count {
-                    let value = read_int_32(e, this);
+                    let value = e.call(0x00dc_5bd0, &args![this]).u32();
                     let element = e
                         .call(ARRAY_ELEMENT, &args![array, f + 0x3c, index as u32])
                         .u32();
@@ -508,7 +508,7 @@ pub fn read_array_items(e: &mut Engine, this: u32, array: u32, count: i32) {
                 release_scratch_array(e, 0xc, f, 4);
             }
             3 => {
-                let width = read_int_32(e, this);
+                let width = e.call(0x00dc_5bd0, &args![this]).u32();
                 e.mem.set_u32(f + 0x14, width);
                 for word in 0..4u32 {
                     e.mem.set_u32(f + 0x1c + word * 4, 0);
@@ -541,7 +541,7 @@ pub fn read_array_items(e: &mut Engine, this: u32, array: u32, count: i32) {
             }
             7 => {
                 for index in 0..count {
-                    let object = read_object(e, this, f + 0x38, -1);
+                    let object = e.call(0x00dc_6970, &args![this, f + 0x38, -1]).u32();
                     let element = e
                         .call(ARRAY_ELEMENT, &args![array, f + 0x64, index as u32])
                         .u32();
@@ -582,7 +582,7 @@ pub fn read_array_items(e: &mut Engine, this: u32, array: u32, count: i32) {
             }
             9 => {
                 for index in 0..count {
-                    let text = read_string(e, this);
+                    let text = e.call(0x00dc_5d90, &args![this]).u32();
                     let element = e
                         .call(ARRAY_ELEMENT, &args![array, f + 0x54, index as u32])
                         .u32();
@@ -629,7 +629,7 @@ pub fn read_binary_value(
             let array = e.vcall(builder, 0x14, &args![f, info]).u32();
             e.call(HANDLE_SET, &args![slot, array]);
             let dimension = e.mem.u32(info + 0x10);
-            read_array_items(e, this, slot, dimension as i32);
+            e.call(0x00dc_6100, &args![this, slot, dimension as i32]);
             e.call(HANDLE_RELEASE, &args![slot]);
             e.call(DATA_OBJECT_DESTRUCT, &args![f]);
             return;
@@ -639,10 +639,10 @@ pub fn read_binary_value(
                 let copied = e.mem.u32(info + word * 4);
                 e.mem.set_u32(f + 4 + word * 4, copied);
             }
-            let items = read_int_32(e, this);
+            let items = e.call(0x00dc_5bd0, &args![this]).u32();
             let kind = e.call(VALUE_GET_TYPE, &args![value]).u32();
             if kind == 0x19 && e.mem.u32(info + 0xc) == 0 {
-                let index = read_int_32(e, this);
+                let index = e.call(0x00dc_5bd0, &args![this]).u32();
                 let classes = e.mem.u32(this + 0x18);
                 let class = e.mem.u32(classes.wrapping_add(index.wrapping_mul(4)));
                 e.mem.set_u32(f + 0x10, class);
@@ -652,7 +652,7 @@ pub fn read_binary_value(
             let array = e.vcall(builder, 0x14, &args![f, f + 4]).u32();
             e.call(HANDLE_SET, &args![slot, array]);
             e.call(ARRAY_SET_SIZE, &args![slot, items]);
-            read_array_items(e, this, slot, items as i32);
+            e.call(0x00dc_6100, &args![this, slot, items as i32]);
             e.call(HANDLE_RELEASE, &args![slot]);
             e.call(DATA_OBJECT_DESTRUCT, &args![f]);
             return;
@@ -664,7 +664,7 @@ pub fn read_binary_value(
                 e.call(VALUE_SET_BYTE, &args![value, u32::from(byte)]);
             }
             1 => {
-                let number = read_int_64(e, this);
+                let number = e.call(0x00dc_5c80, &args![this]).u64();
                 e.call(VALUE_SET_INT_64, &args![value, number]);
             }
             2 => {
@@ -683,12 +683,12 @@ pub fn read_binary_value(
                 e.call(VALUE_SET_VECTOR, &args![value, f + 0x18, floats as u32]);
             }
             7 | 8 => {
-                read_object(e, this, slot, -1);
+                e.call(0x00dc_6970, &args![this, slot, -1]).u32();
                 e.call(VALUE_SET_OBJECT, &args![value, slot]);
                 e.call(DATA_OBJECT_DESTRUCT, &args![slot]);
             }
             9 => {
-                let text = read_string(e, this);
+                let text = e.call(0x00dc_5d90, &args![this]).u32();
                 e.call(VALUE_SET_STRING, &args![value, text]);
             }
             _ => {}
@@ -731,12 +731,12 @@ fn report_error(
 /// The frame (0x238 bytes) has the exe's layout.
 pub fn read_object(e: &mut Engine, this: u32, out: u32, tag: i32) -> u32 {
     let tag = if tag == -1 {
-        read_int_32(e, this) as i32
+        e.call(0x00dc_5bd0, &args![this]).u32() as i32
     } else {
         tag
     };
     if tag == 5 {
-        let index = read_int_32(e, this);
+        let index = e.call(0x00dc_5bd0, &args![this]).u32();
         let objects = e.mem.u32(this + 0x30);
         let object = e.mem.u32(objects.wrapping_add(index.wrapping_mul(4)));
         e.call(DATA_OBJECT_CONSTRUCT, &args![out, object]);
@@ -748,7 +748,7 @@ pub fn read_object(e: &mut Engine, this: u32, out: u32, tag: i32) -> u32 {
     }
     e.with_stack(0x238, |e, frame| {
         let f = frame.addr();
-        let index = read_int_32(e, this);
+        let index = e.call(0x00dc_5bd0, &args![this]).u32();
         let classes = e.mem.u32(this + 0x18);
         let class = e.mem.u32(classes.wrapping_add(index.wrapping_mul(4)));
         e.call(DATA_CLASS_CONSTRUCT, &args![f, class]);
@@ -782,7 +782,7 @@ pub fn read_object(e: &mut Engine, this: u32, out: u32, tag: i32) -> u32 {
                     .u32();
                 let first = e.mem.u32(proxy);
                 let second = e.mem.u32(proxy + 4);
-                read_binary_value(e, this, first, second, info);
+                e.call(0x00dc_6720, &args![this, first, second, info]);
             }
         }
         e.call(DATA_OBJECT_COPY, &args![out, f + 4]);
@@ -812,9 +812,9 @@ pub fn read_class(e: &mut Engine, this: u32) -> u32 {
         e.mem.set_u32(members, 0);
         e.mem.set_u32(members + 4, 0);
         e.mem.set_u32(members + 8, NOT_OWNED);
-        let name = read_string(e, this);
+        let name = e.call(0x00dc_5d90, &args![this]).u32();
         e.mem.set_u32(f + 4, name);
-        let version = read_int_32(e, this);
+        let version = e.call(0x00dc_5bd0, &args![this]).u32();
         e.mem.set_u32(f + 8, version);
         let builder = e.mem.u32(this + 0x10);
         let status = e.vcall(builder, 0x18, &args![f]).u32();
@@ -822,7 +822,7 @@ pub fn read_class(e: &mut Engine, this: u32) -> u32 {
             release_scratch_array(e, 0x10, members, 0x10);
             return 1;
         }
-        let parent_index = read_int_32(e, this) as i32;
+        let parent_index = e.call(0x00dc_5bd0, &args![this]).u32() as i32;
         let parent = if parent_index < 0 {
             0
         } else {
@@ -837,7 +837,7 @@ pub fn read_class(e: &mut Engine, this: u32) -> u32 {
             }
         };
         e.mem.set_u32(f + 0xc, parent);
-        let count = read_int_32(e, this) as i32;
+        let count = e.call(0x00dc_5bd0, &args![this]).u32() as i32;
         reserve_at_least(e, members, count, 0x10);
         e.mem.set_u32(members + 4, count as u32);
         if count > 0 {
@@ -845,19 +845,19 @@ pub fn read_class(e: &mut Engine, this: u32) -> u32 {
             let mut offset = 0u32;
             loop {
                 let record = e.mem.u32(members).wrapping_add(offset);
-                let member_name = read_string(e, this);
+                let member_name = e.call(0x00dc_5d90, &args![this]).u32();
                 e.mem.set_u32(record, member_name);
-                let member_flags = read_int_32(e, this);
+                let member_flags = e.call(0x00dc_5bd0, &args![this]).u32();
                 e.mem.set_u32(record + 4, member_flags);
                 let extra = if member_flags & 0x20 != 0 {
-                    read_int_32(e, this)
+                    e.call(0x00dc_5bd0, &args![this]).u32()
                 } else {
                     0
                 };
                 e.mem.set_u32(record + 8, extra);
                 let kind = e.mem.u32(record + 4) & 0xf;
                 let text = if kind == 9 || kind == 8 {
-                    read_string(e, this)
+                    e.call(0x00dc_5d90, &args![this]).u32()
                 } else {
                     0
                 };
@@ -915,12 +915,12 @@ pub fn read_object_tree(e: &mut Engine, this: u32, out: u32) -> u32 {
                         }
                     }
                     1 => {
-                        if read_class(e, this) == 1 {
+                        if e.call(0x00dc_6c90, &args![this]).u32() == 1 {
                             break;
                         }
                     }
                     2 | 3 | 5 => {
-                        read_object(e, this, out, tag);
+                        e.call(0x00dc_6970, &args![this, out, tag]).u32();
                         return out;
                     }
                     _ => break,

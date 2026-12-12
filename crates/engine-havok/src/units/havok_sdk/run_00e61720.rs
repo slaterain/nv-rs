@@ -1440,7 +1440,7 @@ pub fn fn_00e62740(
 ) {
     e.with_stack(0x100, |e, frame| {
         let f = frame.addr();
-        let record = Ptr::new(f + 0x40);
+        let record = Ptr::<()>::new(f + 0x40);
         let worst = x87_quiet_bits(e.mem.u32(WORST_DISTANCE));
         e.mem.set_u32(f + 0x7c, worst);
         for step in 0..3u32 {
@@ -1453,7 +1453,10 @@ pub fn fn_00e62740(
             let negated = xor_mask(e, direction, SIGN_MASK);
             store_vec4(e, f + 0x20, negated);
             for _ in 0..2 {
-                fn_00e625c0(e, first, transform, Ptr::new(f + 0x20), second, record);
+                e.call(
+                    0x00e6_25c0,
+                    &args![first, transform, Ptr::<()>::new(f + 0x20), second, record],
+                );
             }
         }
         let zero = e.mem.f32(ZERO_FLOAT);
@@ -1519,7 +1522,10 @@ pub fn fn_00e62740(
             store_vec4(e, f + 0xb0, mul4(add4(c, d), factor));
             store_vec4(e, f + 0xd0, mul4(sub4(d, c), factor));
             for offset in [0xc0u32, 0xa0, 0xb0, 0xd0] {
-                fn_00e625c0(e, first, transform, Ptr::new(f + offset), second, record);
+                e.call(
+                    0x00e6_25c0,
+                    &args![first, transform, Ptr::<()>::new(f + offset), second, record],
+                );
             }
             let halved = x87_store32(x87_mul(
                 x87_load32(e.mem.u32(f + 0x18)),
@@ -2399,13 +2405,7 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                     let first = e.mem.u32(object + 0x60);
                     let second = e.mem.u32(object + 0x64);
                     let third = e.mem.u32(object + 0x68);
-                    fn_00e63ba0(
-                        e,
-                        Ptr::new(simplex),
-                        Ptr::new(first),
-                        Ptr::new(second),
-                        Ptr::new(third),
-                    );
+                    e.call(0x00e6_3ba0, &args![simplex, first, second, third,]);
                     pc = 0x00e6_37e0;
                 }
                 // One step: the current face, a support point along its normal.

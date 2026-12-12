@@ -774,7 +774,7 @@ fn constrain_found(e: &mut Engine, words: (u32, u32, u32, u32), found: u32) {
         ancestor = 0;
     }
     if found != 0 && ancestor != 0 {
-        weapon_object_constrain(e, create, filter, found, ancestor, mode);
+        e.call(0x00c8_8a40, &args![create, filter, found, ancestor, mode]);
     }
 }
 
@@ -900,7 +900,7 @@ pub fn weapon_object_init(
     let node = e.mem.u32(collision + 8);
     e.call(SET_COLLISION_OBJECT, &args![node, this]);
     e.call(SET_WORLD_OBJECT, &args![this, reference]);
-    weapon_object_update_constraints(e, 1, first, root, last);
+    e.call(0x00c8_9050, &args![1, first, root, last]);
     let held = e.mem.u32(this + 0x10);
     if held != 0 {
         let body = e.mem.u32(held + 8);
@@ -953,7 +953,10 @@ pub fn weapon_object_weapon_object(
 ) -> u32 {
     e.call(BLEND_CONSTRUCT, &args![this]);
     e.mem.set_u32(this, WEAPON_VTABLE);
-    weapon_object_init(e, this, first, root, third, collision, last);
+    e.call(
+        0x00c8_92c0,
+        &args![this, first, root, third, collision, last],
+    );
     this
 }
 
@@ -978,7 +981,12 @@ pub fn weapon_object_create_weapon_object(
         if collision != 0 {
             let block = e.call(HEAP_ALLOCATE, &args![0x2cu32]).u32();
             if block != 0 {
-                result = weapon_object_weapon_object(e, block, first, root, node, collision, last);
+                result = e
+                    .call(
+                        0x00c8_94d0,
+                        &args![block, first, root, node, collision, last],
+                    )
+                    .u32();
             }
         }
     }

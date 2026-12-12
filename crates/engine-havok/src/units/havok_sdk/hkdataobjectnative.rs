@@ -1185,33 +1185,30 @@ pub fn hk_data_array_native_as_array(
         e.mem.set_u16(array + 4, 0x2c);
         let member_type = e.get(this, HkDataArrayNative::member_type);
         let class = e.get(this, HkDataArrayNative::class);
-        hk_data_array_native_constructor(
-            e,
-            Ptr::new(array),
-            world,
-            Ptr::new(element),
-            tuple_size,
-            size,
-            member_type,
-            class,
-            0,
+        e.call(
+            0x00db_bb90,
+            &args![
+                array,
+                world,
+                element,
+                tuple_size,
+                size,
+                member_type,
+                class,
+                0,
+            ],
         )
+        .ptr::<HkDataArrayNative>()
     } else {
         let array = allocate(e, 0x2c);
         e.mem.set_u16(array + 4, 0x2c);
         let data = e.mem.u32(element);
         let count = e.mem.u32(element + 4);
-        hk_data_array_native_constructor(
-            e,
-            Ptr::new(array),
-            world,
-            Ptr::new(data),
-            count,
-            0,
-            0,
-            Ptr::NULL,
-            0,
+        e.call(
+            0x00db_bb90,
+            &args![array, world, data, count, 0, 0, Ptr::<()>::NULL, 0,],
         )
+        .ptr::<HkDataArrayNative>()
     }
 }
 
@@ -1427,17 +1424,20 @@ pub fn hk_data_array_native_swizzle_object_member(
     let world = e.get(this, HkDataArrayNative::world);
     let count = e.get(this, HkDataArrayNative::count);
     let stride = e.get(this, HkDataArrayNative::stride);
-    hk_data_array_native_constructor(
-        e,
-        Ptr::new(array),
-        world,
-        Ptr::new(data),
-        count,
-        stride,
-        element_type,
-        Ptr::new(member_class),
-        tuple_size,
+    e.call(
+        0x00db_bb90,
+        &args![
+            array,
+            world,
+            data,
+            count,
+            stride,
+            element_type,
+            member_class,
+            tuple_size,
+        ],
     )
+    .ptr::<HkDataArrayNative>()
 }
 
 /// A new 0x2c-byte `hkDataArrayNative` made the way `hkDataObjectNative::asArray` ends:

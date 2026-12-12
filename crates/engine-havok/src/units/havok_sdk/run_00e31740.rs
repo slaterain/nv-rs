@@ -138,11 +138,14 @@ pub fn fn_00e31900(e: &mut Engine, this: Ptr) {
                 loop {
                     let packed = e.mem.u8(at);
                     let first = e.mem.u8(at.wrapping_add(1));
-                    fn_00e31740(e, first, u32::from(packed & 3), cursor);
+                    e.call(0x00e3_1740, &args![first, u32::from(packed & 3), cursor]);
                     let second = e.mem.u8(at.wrapping_add(2));
-                    fn_00e31780(e, second, u32::from((packed >> 2) & 0xf), cursor);
+                    e.call(
+                        0x00e3_1780,
+                        &args![second, u32::from((packed >> 2) & 0xf), cursor],
+                    );
                     let third = e.mem.u8(at.wrapping_add(3));
-                    fn_00e31740(e, third, u32::from(packed >> 6), cursor);
+                    e.call(0x00e3_1740, &args![third, u32::from(packed >> 6), cursor]);
                     record = record.wrapping_add(1);
                     at = at.wrapping_add(4);
                     if record >= e.mem.u32(base + 0x10) as i32 {
@@ -155,7 +158,10 @@ pub fn fn_00e31900(e: &mut Engine, this: Ptr) {
                 loop {
                     let packed = e.mem.u8(at);
                     at = at.wrapping_add(1);
-                    fn_00e31740(e, packed & 0xf9, u32::from((packed >> 1) & 3), cursor);
+                    e.call(
+                        0x00e3_1740,
+                        &args![packed & 0xf9, u32::from((packed >> 1) & 3), cursor],
+                    );
                     record = record.wrapping_add(1);
                     if record >= e.mem.u32(base + 0x14) as i32 {
                         break;

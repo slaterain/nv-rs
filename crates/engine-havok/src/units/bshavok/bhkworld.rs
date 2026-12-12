@@ -2154,7 +2154,7 @@ pub fn bhk_world_update_debugger(e: &mut Engine, this: Ptr<BhkWorld>) {
             e.vcall(monitor, 0x24, &[]);
         }
     }
-    bhk_world_update_debug_color(e, this);
+    e.call(0x00c6_88b0, &args![this]);
 }
 
 // Translated from 00c68e30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2210,7 +2210,7 @@ pub fn fn_00c68ec0(e: &mut Engine, object: Ptr, request: Ptr, callback: u32) -> 
     if record == 0 || e.mem.u32(record + 0xc) & 2 == 0 {
         return false;
     }
-    fn_00c68900(e, object, request, callback);
+    e.call(0x00c6_8900, &args![object, request, callback]);
     true
 }
 
@@ -2750,7 +2750,7 @@ fn flush_entity_batch_partially(e: &mut Engine, this: Ptr<BhkWorld>) {
     let take = count.min(limit);
     let remaining = count - take;
     let entities = e.get(this, BhkWorld::pEntityBatch).addr() + remaining * 4;
-    fn_00c674d0(e, this.cast(), Ptr::new(entities), take);
+    e.call(0x00c6_74d0, &args![this.cast::<()>(), entities, take]);
     e.set(this, BhkWorld::iEntityBatchCount, remaining);
     e.set_global(GLOBAL_PARTIAL_FLUSH_DONE, 1u8);
 }
@@ -2985,7 +2985,7 @@ pub fn bhk_world_add_objects(
             e.mem.set_u32(base + 8, 0xa);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + 0xa * 4);
             if callback != 0 {
-                fn_00c68900(e, object, request, callback);
+                e.call(0x00c6_8900, &args![object, request, callback]);
             }
         }
         let attach = flag_b != 0 && e.mem.u32(object.addr() + 0x1c) != 0;
@@ -2996,7 +2996,7 @@ pub fn bhk_world_add_objects(
         e.mem.set_u32(base + 0x18, 1);
         let callback = e.mem.u32(REQUEST_CALLBACK_TABLE);
         if callback != 0 {
-            fn_00c68900(e, object, request, callback);
+            e.call(0x00c6_8900, &args![object, request, callback]);
         }
     });
     true
@@ -3291,7 +3291,7 @@ pub fn bhk_world_set_debug_display(e: &mut Engine, this: Ptr<BhkWorld>, object: 
             e.mem.set_u32(base + 0xc, flag as u32);
             let callback = e.mem.u32(REQUEST_CALLBACK_TABLE + 6 * 4);
             if callback != 0 {
-                fn_00c68900(e, object, request, callback);
+                e.call(0x00c6_8900, &args![object, request, callback]);
             }
         });
     }
@@ -3540,8 +3540,8 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
         if e.global::<u8>(GLOBAL_PARTIAL_FLUSH_DONE) == 0 {
             flush_entity_batch_partially(e, this);
         }
-        fn_00c67850(e, this);
-        fn_00c6aac0(e, this);
+        e.call(0x00c6_7850, &args![this]);
+        e.call(0x00c6_aac0, &args![this]);
     }
     if e.get(this, BhkWorld::bEnabled) && 0.0 < e.global::<f32>(GLOBAL_STEP_LENGTH) {
         let world = hk_world(e, this.cast());
@@ -3555,7 +3555,7 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
         let factor = e.global::<f32>(GLOBAL_STEP_FACTOR) as f64;
         e.set_global(GLOBAL_STEP_DELTA, (scale * factor) as f32);
         let step_time = e.global::<f32>(GLOBAL_STEP_TIME);
-        bhk_world_update_actions(e, this, step_time);
+        e.call(0x00c6_a540, &args![this, step_time]);
         e.call(0x00c6_6a00, &args![this.cast::<()>()]);
         hk_world(e, this.cast());
         if e.mem.u32(world + 0x94) == 0 && e.mem.u8(world + 0x9c) == 0 {
@@ -3588,14 +3588,14 @@ pub fn bhk_world_update(e: &mut Engine, this: Ptr<BhkWorld>) -> bool {
         }
         let length = e.global::<f32>(GLOBAL_STEP_LENGTH);
         e.call(0x00c6_6e20, &args![this, length]);
-        bhk_world_update_debugger(e, this);
+        e.call(0x00c6_8de0, &args![this]);
         stepped = true;
     }
     if e.get(this, BhkWorld::iEntityRemoveBatchCount) != 0 {
-        bhk_world_remove_batched_entities_partial(e, this);
+        e.call(0x00c6_7aa0, &args![this]);
     }
     if e.global::<u8>(GLOBAL_SCHEDULED_DEBUGGER) != 0 {
-        bhk_world_set_visual_debugger(e, this, 1);
+        e.call(0x00c6_a640, &args![this, 1]);
         e.set_global(GLOBAL_SCHEDULED_DEBUGGER, 0u8);
     }
     e.set_global(GLOBAL_UPDATING, 0u8);
@@ -6975,11 +6975,12 @@ mod tests {
                 0x0400_900c,
                 TLS_GET_VALUE,
                 0x00cb_0da0,
-                0x0400_9124
+                0x0400_9124,
+                0x00c6_88b0
             ]
         );
         assert_eq!(calls_to(&seen, 0x00cb_0da0), [[0x0abc_0000]]);
-        // Without the system's monitor object the last call is skipped.
+        // Without the system's monitor object the monitor call is skipped.
         e.mem.set_u32(system + 0x18, 0);
         log(&mut e);
         e.call(0x00c6_8de0, &args![this]);

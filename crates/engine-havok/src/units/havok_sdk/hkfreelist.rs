@@ -131,7 +131,11 @@ pub fn fn_00dd7650(
     block_size: u32,
     allocator: u32,
 ) -> Ptr {
-    fn_00dd74b0(e, this, element_size, alignment, block_size, allocator);
+    e.call(
+        0x00dd_74b0,
+        &args![this, element_size, alignment, block_size, allocator],
+    )
+    .u32();
     this
 }
 
@@ -318,7 +322,11 @@ pub fn fn_00dd7510(
     allocator: u32,
 ) -> u32 {
     e.call(0x00dd_7200, &args![this]);
-    fn_00dd74b0(e, this, element_size, alignment, block_size, allocator)
+    e.call(
+        0x00dd_74b0,
+        &args![this, element_size, alignment, block_size, allocator],
+    )
+    .u32()
 }
 
 // Translated from 00dd7540 (decompiled, FalloutNV.exe 1.4.0.525)

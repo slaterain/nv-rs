@@ -128,7 +128,7 @@ pub fn fn_00d2cb70(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
 /// `memCpy`.
 pub fn hk_mem_util_mem_move(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
     if destination > source {
-        fn_00d2cb70(e, destination, source, bytes);
+        e.call(0x00d2_cb70, &args![destination, source, bytes]);
     } else if destination < source {
         e.call(0x00d2_caa0, &args![destination, source, bytes])
             .u32();

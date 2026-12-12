@@ -308,7 +308,8 @@ pub fn fn_00cb11b0(e: &mut Engine, text: Ptr, limit: i32, allocator: u32) -> Ptr
     let block = e
         .call(EASY_ALLOC, &args![allocator, length.wrapping_add(1)])
         .ptr::<()>();
-    hk_string_str_ncpy(e, block, text, length as u32);
+    e.call(0x00cb_10b0, &args![block, text, length as u32])
+        .ptr::<()>();
     e.mem.set_u8(block.addr().wrapping_add(length as u32), 0);
     block
 }
@@ -372,7 +373,8 @@ pub fn fn_00cb13e0(e: &mut Engine, text: Ptr, limit: i32) -> Ptr {
         let thread_router = e.call(GET_MEMORY_ROUTER, &args![]).u32();
         // hkMemoryRouter +0x10: the allocator word.
         let allocator = e.mem.u32(thread_router + 0x10);
-        fn_00cb11b0(e, text, limit, allocator)
+        e.call(0x00cb_11b0, &args![text, limit, allocator])
+            .ptr::<()>()
     })
 }
 

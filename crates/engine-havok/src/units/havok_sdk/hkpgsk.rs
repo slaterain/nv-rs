@@ -879,7 +879,7 @@ pub fn hkp_gsk_handle_penetration(
             k -= 1;
         }
         if count(e, t) + count(e, t + 4) > 4 {
-            hkp_gsk_reduce_dimension_extended(e, this);
+            e.call(0x00da_98f0, &args![this]);
         }
         if count(e, t) == 2 && count(e, t + 4) == 2 {
             let a0 = ld(e, t + 0x20);
@@ -1123,27 +1123,33 @@ pub fn hkp_gsk_get_closest_feature(
                 PC_EDGE_A2_B3 | PC_EDGE_A3_B2 => {
                     let flag = u8::from(e.mem.u32(t + 0x170) == 2);
                     let r = if pc == PC_EDGE_A2_B3 {
-                        hkp_gsk_process_edge_triangle(
-                            e,
-                            this,
-                            Ptr::new(a(0)),
-                            Ptr::new(b(0)),
-                            Ptr::new(t),
-                            Ptr::new(t + 4),
-                            flag,
-                            1,
+                        e.call(
+                            0x00da_9340,
+                            &args![
+                                this,
+                                Ptr::<()>::new(a(0)),
+                                Ptr::<()>::new(b(0)),
+                                t,
+                                Ptr::<()>::new(t + 4),
+                                flag,
+                                1,
+                            ],
                         )
+                        .u32()
                     } else {
-                        hkp_gsk_process_edge_triangle(
-                            e,
-                            this,
-                            Ptr::new(b(0)),
-                            Ptr::new(a(0)),
-                            Ptr::new(t + 4),
-                            Ptr::new(t),
-                            flag,
-                            u32::MAX,
+                        e.call(
+                            0x00da_9340,
+                            &args![
+                                this,
+                                Ptr::<()>::new(b(0)),
+                                Ptr::<()>::new(a(0)),
+                                Ptr::<()>::new(t + 4),
+                                t,
+                                flag,
+                                u32::MAX,
+                            ],
                         )
+                        .u32()
                     };
                     pc = match r {
                         1 => {
@@ -1492,7 +1498,7 @@ pub fn hkp_gsk_get_closest_feature(
                 }
                 PC_CONVERGED => {
                     if e.mem.u32(t + 0x10) == 0 {
-                        hkp_gsk_handle_penetration(e, this, shape_a, shape_b, transform);
+                        e.call(0x00da_a7e0, &args![this, shape_a, shape_b, transform]);
                         pc = PC_FINISH;
                     } else {
                         let nb = e.mem.u32(t + 4);
@@ -2212,27 +2218,33 @@ pub fn hkp_gsk_linear_cast(
                 LC_EDGE_A2_B3 | LC_EDGE_A3_B2 => {
                     let flag = u8::from(e.mem.u32(t + 0x170) == 2);
                     let r = if pc == LC_EDGE_A2_B3 {
-                        hkp_gsk_process_edge_triangle(
-                            e,
-                            this,
-                            Ptr::new(a(0)),
-                            Ptr::new(b(0)),
-                            Ptr::new(t),
-                            Ptr::new(t + 4),
-                            flag,
-                            1,
+                        e.call(
+                            0x00da_9340,
+                            &args![
+                                this,
+                                Ptr::<()>::new(a(0)),
+                                Ptr::<()>::new(b(0)),
+                                t,
+                                Ptr::<()>::new(t + 4),
+                                flag,
+                                1,
+                            ],
                         )
+                        .u32()
                     } else {
-                        hkp_gsk_process_edge_triangle(
-                            e,
-                            this,
-                            Ptr::new(b(0)),
-                            Ptr::new(a(0)),
-                            Ptr::new(t + 4),
-                            Ptr::new(t),
-                            flag,
-                            u32::MAX,
+                        e.call(
+                            0x00da_9340,
+                            &args![
+                                this,
+                                Ptr::<()>::new(b(0)),
+                                Ptr::<()>::new(a(0)),
+                                Ptr::<()>::new(t + 4),
+                                t,
+                                flag,
+                                u32::MAX,
+                            ],
                         )
+                        .u32()
                     };
                     pc = match r {
                         1 => LC_EXIT,

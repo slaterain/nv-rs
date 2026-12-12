@@ -877,7 +877,6 @@ mod bhknicollisionobject {
             0x00c6_c210,
             dispatch_ops::bhknicollisionobject::bhk_ni_collision_object_set_rigid_body_name(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10708,7 +10707,7 @@ mod support_90_single_cast_places_the_position {
 mod hkatwojointsiksolver {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     type Vec4 = [f32; 4];
     const HALF_F64: u32 = 0x0101_1588;
     const IDENTITY_ROTATION: u32 = 0x010c_71b0;
@@ -10737,7 +10736,6 @@ mod hkatwojointsiksolver {
                 Ptr, f32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -12504,8 +12502,8 @@ mod support_90_constructor_writes_the_final_tables_and_numbers {
 mod hkptransformshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::dispatch_ops;
     use engine_typed::havok::dispatch_ops::layouts::HkpTransformShape;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const QUATERNION_SET: u32 = 0x00cb_26e0;
@@ -12528,7 +12526,7 @@ mod hkptransformshape {
     #[test]
     fn set_transform_copies_the_matrix_and_sets_the_quaternion() {
         Diff::new(entry!(0x00cf_5950, dispatch_ops::hkptransformshape::set_transform_copies_the_matrix_and_sets_the_quaternion(Ptr<HkpTransformShape>, Ptr)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -18746,7 +18744,6 @@ mod hkplistagent {
                 Ptr, u32, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18780,7 +18777,6 @@ mod hkplistagent {
             0x00d3_6930,
             dispatch_ops::hkplistagent::the_jump_passes_all_five_words_on(u32, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -33185,7 +33181,7 @@ mod support_101_the_record_copy_moves_seventeen_words_and_returns_this {
     #[test]
     fn splicing_replaces_elements_and_moves_the_tail() {
         Diff::new(entry!(0x00dd_eab0, dispatch_ops::support_101_the_record_copy_moves_seventeen_words_and_returns_this::splicing_replaces_elements_and_moves_the_tail(Ptr, u32, i32, i32, u32, i32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -39740,7 +39736,7 @@ mod hkgpmesh {
     #[test]
     fn takes_the_determinant_of_the_edge_vectors() {
         Diff::new(entry!(0x00e1_3870, dispatch_ops::hkgpmesh::takes_the_determinant_of_the_edge_vectors(Ptr, u32) -> f32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -44306,7 +44302,7 @@ mod support_116_insert_shifts_the_tail_by_32_byte_elements {
 mod hkxattributegroup {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const FIND_ATTRIBUTE_OBJECT_BY_NAME: u32 = 0x00e5_c540;
@@ -44362,7 +44358,7 @@ mod hkxattributegroup {
     #[test]
     fn the_two_finders_pass_their_class_records() {
         Diff::new(entry!(0x00e5_c670, dispatch_ops::hkxattributegroup::the_two_finders_pass_their_class_records(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -44378,7 +44374,7 @@ mod hkxattributegroup {
     #[test]
     fn the_two_finders_pass_their_class_records_ov2() {
         Diff::new(entry!(0x00e5_c690, dispatch_ops::hkxattributegroup::the_two_finders_pass_their_class_records_ov2(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

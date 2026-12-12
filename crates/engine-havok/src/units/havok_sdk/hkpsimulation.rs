@@ -269,7 +269,7 @@ pub fn hkp_simulation_snap_simulate_time_and_get_time_to_advance_to(
 /// the stage word and answers `0`.
 pub fn hkp_simulation_advance_time(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
-    let advanced = hkp_simulation_snap_simulate_time_and_get_time_to_advance_to(e, this);
+    let advanced = e.call(0x00cf_89c0, &args![this]).f32();
     let advanced = x87_quiet(advanced);
     e.mem.set_f32(base + 0x14, advanced);
     let limit = x87_quiet(e.mem.f32(base + 0x20));
@@ -1357,7 +1357,10 @@ pub fn hkp_simulation_integrate_internal(e: &mut Engine, this: Ptr, step_info: P
         }
         let world = world_of(e);
         let word = e.mem.u32(world + 0x1b8);
-        hkp_constraint_query_in_set(e, Ptr::new(query), Ptr::new(world + 0x1e0), step_info, word);
+        e.call(
+            0x00cf_a6e0,
+            &args![query, Ptr::<()>::new(world + 0x1e0), step_info, word],
+        );
         profile_record(e, PROFILE_INTEGRATE_ISLANDS);
         let islands = world_of(e) + 0x28;
         let mut index = e.mem.i32(islands + 4).wrapping_sub(1);

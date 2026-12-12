@@ -251,19 +251,21 @@ pub fn fn_00d99fc0(e: &mut Engine, p: u32, a1: u32, a2: u32, f3: f32, f4: f32, f
             e.mem.set_u32(frame + 4 * i as u32, *word);
         }
         store_vec(e, frame + 0x10, direction);
-        fn_00d986c0(
-            e,
-            object,
-            object,
-            held,
-            frame + 0x10,
-            frame,
-            a1,
-            a2,
-            f32::from_bits(x87_quiet_bits(f3.to_bits())),
-            f32::from_bits(x87_quiet_bits(f4.to_bits())),
-            f32::from_bits(x87_quiet_bits(f5.to_bits())),
-            a6,
+        e.call(
+            0x00d9_86c0,
+            &args![
+                object,
+                object,
+                held,
+                frame + 0x10,
+                frame,
+                a1,
+                a2,
+                f32::from_bits(x87_quiet_bits(f3.to_bits())),
+                f32::from_bits(x87_quiet_bits(f4.to_bits())),
+                f32::from_bits(x87_quiet_bits(f5.to_bits())),
+                a6,
+            ],
         );
     });
 }

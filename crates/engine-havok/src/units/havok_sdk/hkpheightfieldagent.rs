@@ -870,14 +870,11 @@ pub fn fn_00d32110(
     contact_manager: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x18);
-    fn_00d32060(
-        e,
-        Ptr::new(agent),
-        body_a,
-        body_b.addr(),
-        input,
-        contact_manager,
+    e.call(
+        0x00d3_2060,
+        &args![agent, body_a, body_b.addr(), input, contact_manager,],
     )
+    .ptr::<()>()
     .addr()
 }
 
@@ -895,14 +892,11 @@ pub fn fn_00d32190(
     contact_manager: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x18);
-    fn_00d32060(
-        e,
-        Ptr::new(agent),
-        body_b,
-        body_a.addr(),
-        input,
-        contact_manager,
-    );
+    e.call(
+        0x00d3_2060,
+        &args![agent, body_b, body_a.addr(), input, contact_manager,],
+    )
+    .ptr::<()>();
     e.mem.set_u32(agent, 0x010c_eaf4);
     agent
 }

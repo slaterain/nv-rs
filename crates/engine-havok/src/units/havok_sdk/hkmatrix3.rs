@@ -732,12 +732,7 @@ pub fn fn_00cd56c0(
             }
             e.mem.set_u32(cells_row, 0);
             e.mem.set_u32(cells_column, 0);
-            fn_00cd5400(
-                e,
-                Ptr::new(work),
-                Ptr::new(cells_column),
-                Ptr::new(cells_row),
-            );
+            e.call(0x00cd_5400, &args![work, cells_column, cells_row,]);
             let row = e.mem.u32(cells_row);
             let column = e.mem.u32(cells_column);
             e.call(0x00cd_5270, &args![column, row, work, record]);

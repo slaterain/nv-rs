@@ -877,7 +877,7 @@ pub fn hk_visual_debugger_hk_visual_debugger(
 pub fn hk_visual_debugger_destructor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, VISUAL_DEBUGGER_VTABLE);
-    hk_visual_debugger_shutdown(e, this);
+    e.call(0x00cd_11a0, &args![this]);
     let mut index = 0i32;
     while index < e.mem.i32(base + 0x20) {
         let process = e.mem.u32(

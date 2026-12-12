@@ -2874,13 +2874,9 @@ pub fn hkp_continuous_simulation_handle_all_tois_till(
                 let this_value = x87_quiet(e.get(this, HkpContinuousSimulation::float_1c));
                 let world = e.get(this, HkpContinuousSimulation::world).addr();
                 if e.mem.u8(copy + EVENT_QUALITY_BYTE) != 0 {
-                    hkp_continuous_simulation_handle_simple_toi(
-                        e,
-                        this,
-                        world,
-                        copy,
-                        this_value.to_bits(),
-                        rotate,
+                    e.call(
+                        0x00d0_e210,
+                        &args![this, world, copy, this_value.to_bits(), rotate,],
                     );
                 } else {
                     e.vcall(this.addr(), 0x44, &args![world, copy, this_value, rotate]);
@@ -2934,7 +2930,7 @@ pub fn hkp_continuous_simulation_advance_time_internal(
     let target = x87_quiet(e.call(SNAP_SIMULATE_TIME, &args![this]).f32());
     if e.get(this, HkpContinuousSimulation::event_count) != 0 {
         profile_record(e, PROFILE_TT_TOIS);
-        let result = hkp_continuous_simulation_handle_all_tois_till(e, this, target);
+        let result = e.call(0x00d0_e9c0, &args![this, target]).u32();
         if result != 0 {
             e.set(this, HkpContinuousSimulation::word_28, result);
             profile_record(e, PROFILE_END);
@@ -3570,7 +3566,7 @@ pub fn hkp_continuous_simulation_advance_time(
     e: &mut Engine,
     this: Ptr<HkpContinuousSimulation>,
 ) -> u32 {
-    let result = hkp_continuous_simulation_advance_time_internal(e, this);
+    let result = e.call(0x00d0_ed10, &args![this]).u32();
     let target = e.get(this, HkpContinuousSimulation::float_20);
     let current = e.get(this, HkpContinuousSimulation::float_14);
     if target <= current {

@@ -512,10 +512,12 @@ pub fn fn_00d08a90(e: &mut Engine, this: Ptr, entity: u32) {
     }
     e.mem.set_u8(base + 0x49, 1);
     e.mem.set_u8(base + 0x48, 0);
-    fn_00d08940(
-        e,
-        Ptr::new(base.wrapping_sub(0x20)),
-        entity.wrapping_add(0x10),
+    e.call(
+        0x00d0_8940,
+        &args![
+            Ptr::<()>::new(base.wrapping_sub(0x20)),
+            entity.wrapping_add(0x10),
+        ],
     );
 }
 
@@ -646,8 +648,8 @@ pub fn fn_00d08b90(e: &mut Engine, array: u32, world: u32) {
 /// size is reset to 0, then `00d08ac0` and `00d08b90`.
 pub fn fn_00d08ff0(e: &mut Engine, array: u32, world: u32) {
     e.mem.set_u32(array + 4, 0);
-    fn_00d08ac0(e, array, world);
-    fn_00d08b90(e, array, world);
+    e.call(0x00d0_8ac0, &args![array, world]);
+    e.call(0x00d0_8b90, &args![array, world]);
 }
 
 /// Whether `collidable` goes inactive: its flag byte `+0x18` is 1, its owner address is not
@@ -1468,7 +1470,7 @@ pub fn incremental_build(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool:
             profile_pair(e, LABEL_DYNAMIC_BUILD, LABEL_GATHER);
             let world = e.mem.u32(base + 0x28);
             e.mem.set_u32(base + 0x48, 0);
-            fn_00d08ff0(e, base + 0x44, world);
+            e.call(0x00d0_8ff0, &args![base + 0x44, world]);
             profile_record(e, LABEL_CLEAR);
             profile_record(e, LABEL_REBUILD);
             let world = e.mem.u32(base + 0x28);
@@ -1519,10 +1521,10 @@ pub fn full_build(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool: u32) {
         profile_pair(e, LABEL_ACTIVE_TREE, LABEL_GATHER);
         let world = e.mem.u32(base + 0x28);
         e.mem.set_u32(base + 0x48, 0);
-        fn_00d08ac0(e, base + 0x44, world);
+        e.call(0x00d0_8ac0, &args![base + 0x44, world]);
         if e.mem.u8(base + 0x24) == 0 {
             let world = e.mem.u32(base + 0x28);
-            fn_00d08b90(e, base + 0x44, world);
+            e.call(0x00d0_8b90, &args![base + 0x44, world]);
         }
         let mut index = 0i32;
         while index < e.mem.i32(base + 0x48) {
@@ -1542,7 +1544,7 @@ pub fn full_build(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool: u32) {
             profile_pair(e, LABEL_INACTIVE_TREE, LABEL_GATHER);
             let world = e.mem.u32(base + 0x28);
             e.mem.set_u32(array + 4, 0);
-            fn_00d08b90(e, array, world);
+            e.call(0x00d0_8b90, &args![array, world]);
             profile_record(e, LABEL_CLEAR);
             let inactive_tree = e.mem.u32(base + 0xc);
             e.call(AABB_TREE_CALL, &args![inactive_tree]);
@@ -1570,10 +1572,10 @@ pub fn update_from_world(e: &mut Engine, this: Ptr, job_queue: u32, thread_pool:
     let built = e.mem.u8(base + 0x2c) != 0;
     e.mem.set_u8(base + 0x68, 1);
     if !built {
-        full_build(e, this, job_queue, thread_pool);
+        e.call(0x00d0_9df0, &args![this, job_queue, thread_pool]);
         e.mem.set_u8(base + 0x2c, 1);
     } else {
-        incremental_build(e, this, job_queue, thread_pool);
+        e.call(0x00d0_99d0, &args![this, job_queue, thread_pool]);
     }
     profile_record(e, LABEL_END);
 }

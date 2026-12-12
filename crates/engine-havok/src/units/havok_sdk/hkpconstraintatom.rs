@@ -86,12 +86,7 @@ pub fn hkp_modifier_constraint_atom_add_all_modifier_data_to_constraint_info(
     let mut atom = atom.addr();
     if e.mem.u16(atom) >= 0x17 {
         loop {
-            result |= hkp_modifier_constraint_atom_add_modifier_data_to_constraint_info(
-                e,
-                Ptr::new(atom),
-                info,
-                flags,
-            );
+            result |= e.call(0x00d2_2090, &args![atom, info, flags,]).u32();
             atom = e.mem.u32(atom + 0x14);
             if e.mem.u16(atom) < 0x17 {
                 break;

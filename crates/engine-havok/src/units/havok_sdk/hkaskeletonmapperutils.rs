@@ -1346,35 +1346,39 @@ fn quad_chain(e: &mut Engine, c: &MappingContext, quad: u32) {
         .ptr::<()>();
     e.call(0x00ce_5430, &args![Ptr::<()>::new(frame + 0x1f0)])
         .ptr::<()>();
-    let (skeleton_a, skeleton_b) = (Ptr::new(c.skeleton_a), Ptr::new(c.skeleton_b));
-    let (pose_a, pose_b) = (Ptr::new(c.pose_a), Ptr::new(c.pose_b));
+    let (skeleton_a, skeleton_b) = (Ptr::<()>::new(c.skeleton_a), Ptr::<()>::new(c.skeleton_b));
+    let (pose_a, pose_b) = (Ptr::<()>::new(c.pose_a), Ptr::<()>::new(c.pose_b));
     let (start_a, end_a) = (u32::from(start_a), u32::from(end_a));
     let (start_b, end_b) = (u32::from(start_b), u32::from(end_b));
-    fn_00ce5fe0(
-        e,
-        c.mode,
-        skeleton_a,
-        pose_a,
-        start_a,
-        end_a,
-        skeleton_b,
-        pose_b,
-        start_b,
-        end_b,
-        Ptr::new(frame + 0x100),
+    e.call(
+        0x00ce_5fe0,
+        &args![
+            c.mode,
+            skeleton_a,
+            pose_a,
+            start_a,
+            end_a,
+            skeleton_b,
+            pose_b,
+            start_b,
+            end_b,
+            Ptr::<()>::new(frame + 0x100),
+        ],
     );
-    fn_00ce5fe0(
-        e,
-        c.mode,
-        skeleton_b,
-        pose_b,
-        start_b,
-        end_b,
-        skeleton_a,
-        pose_a,
-        start_a,
-        end_a,
-        Ptr::new(frame + 0x1f0),
+    e.call(
+        0x00ce_5fe0,
+        &args![
+            c.mode,
+            skeleton_b,
+            pose_b,
+            start_b,
+            end_b,
+            skeleton_a,
+            pose_a,
+            start_a,
+            end_a,
+            Ptr::<()>::new(frame + 0x1f0),
+        ],
     );
     push_chain_mapping(e, c.second + 0x14, frame + 0x1f0);
     push_chain_mapping(e, c.first + 0x14, frame + 0x100);

@@ -155,7 +155,10 @@ pub fn fn_00d33ca0(
         );
         if e.mem.u8(collector + 8) != 0 {
             monitor_record(e, LABEL_CONVEX_CAST);
-            fn_00d34810(e, first, second, input, cast_collector, start_collector);
+            e.call(
+                0x00d3_4810,
+                &args![first, second, input, cast_collector, start_collector],
+            );
         }
     });
     monitor_record(e, LABEL_END);
@@ -173,7 +176,10 @@ pub fn hkp_convex_list_agent_linear_cast(
     cast_collector: u32,
     start_collector: u32,
 ) {
-    fn_00d33ca0(e, first, second, input, cast_collector, start_collector);
+    e.call(
+        0x00d3_3ca0,
+        &args![first, second, input, cast_collector, start_collector],
+    );
 }
 
 /// The memory router (`00c85750`, no arguments): the word at +0x10 of the object it returns is
@@ -1180,7 +1186,16 @@ pub fn fn_00d349b0(
     e.with_stack(0xd8, |e, frame| {
         let frame = frame.addr();
         let start = build_cast_collectors(e, frame, input.addr(), cast_collector, start_collector);
-        fn_00d33ca0(e, second, first, Ptr::new(frame + 0x68), frame + 8, start);
+        e.call(
+            0x00d3_3ca0,
+            &args![
+                second,
+                first,
+                Ptr::<()>::new(frame + 0x68),
+                frame + 8,
+                start
+            ],
+        );
     });
 }
 
@@ -1275,14 +1290,16 @@ pub fn hkp_symmetric_agent_convex_list_linear_cast(
     e.with_stack(0xd8, |e, frame| {
         let frame = frame.addr();
         let start = build_cast_collectors(e, frame, input.addr(), cast_collector, start_collector);
-        hkp_convex_list_agent_linear_cast(
-            e,
-            this.addr(),
-            second,
-            first,
-            Ptr::new(frame + 0x68),
-            frame + 8,
-            start,
+        e.call(
+            0x00d3_3da0,
+            &args![
+                this.addr(),
+                second,
+                first,
+                Ptr::<()>::new(frame + 0x68),
+                frame + 8,
+                start,
+            ],
         );
     });
 }

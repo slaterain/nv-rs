@@ -196,9 +196,8 @@ pub fn hkx_vertex_buffer_copy_vertex(
                     if found != 0 && e.mem.u16(element + 4) == e.mem.u16(found + 4) {
                         let seen = e.mem.u32(slot);
                         e.mem.set_u32(slot, seen.wrapping_add(1));
-                        let mine =
-                            hkx_vertex_buffer_get_vertex_data_ptr(e, this, Ptr::new(element));
-                        let theirs = fn_00e3e020(e, other, Ptr::new(found));
+                        let mine = e.call(0x00e3_dfb0, &args![this, element]).u32();
+                        let theirs = e.call(0x00e3_e020, &args![other, found]).u32();
                         let size = match e.mem.u16(element + 4) {
                             1..=4 => 4,
                             5 => 8,
@@ -402,7 +401,7 @@ pub fn hkx_vertex_buffer_copy(e: &mut Engine, this: Ptr, other: Ptr, resize: u8)
         let mut index = 0u32;
         if e.mem.u32(other_base + 0x44) > 0 {
             loop {
-                hkx_vertex_buffer_copy_vertex(e, this, other, index as i32, index as i32);
+                e.call(0x00e3_e030, &args![this, other, index as i32, index as i32]);
                 index = index.wrapping_add(1);
                 if index >= e.mem.u32(other_base + 0x44) {
                     break;

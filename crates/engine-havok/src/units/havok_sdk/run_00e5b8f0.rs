@@ -87,7 +87,15 @@ pub fn fn_00e5b8f0(e: &mut Engine, constraint: u32, world: u32, target: u32) -> 
         store_vec(e, pair, lower);
         store_vec(e, pair.wrapping_add(0x10), upper);
         let allocator = heap_allocator(e);
-        fn_00e5c440(e, Ptr::new(target.wrapping_add(0x18)), allocator, 0, pair);
+        e.call(
+            0x00e5_c440,
+            &args![
+                Ptr::<()>::new(target.wrapping_add(0x18)),
+                allocator,
+                0,
+                pair
+            ],
+        );
         e.call(0x00e5_c460, &args![world, other]);
         0
     })

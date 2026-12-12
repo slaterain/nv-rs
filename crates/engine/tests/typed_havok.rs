@@ -2984,7 +2984,7 @@ fn havok_process_agent() {
     // predictive agent, REVIEW-1291 N2); the floats.
     on_both(|word| {
         Diff::new(entry!(0x00cf_edd0, agents::process_agent(Ptr, Ptr, Ptr)))
-            .hk()
+            .isolated_hk()
             .control_words(&[word])
             .inputs(&inputs(&[
                 &[
@@ -3054,6 +3054,7 @@ fn havok_process_agent() {
                 let output = block(e, 0x10, &[0x0300_3f00, 0x0bad_0005]);
                 vec![entry, ctx, output]
             })
+            .goes_by_address(&[0x00cb_22f0, 0x00d2_d890, 0x00d4_1a30])
             .run()
             .assert_same();
     });
@@ -4148,7 +4149,7 @@ fn havok_init_triangle() {
     // The triangle as a general shape or not; shape A a real triangle (its vertices and supporting
     // vertex) or stand-ins; A's dimension count; the floats.
     Diff::new(entry!(0x00da_fe70, gsk::init_triangle(Ptr, Ptr, Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&inputs(&[
             &[
                 Input::Of(&[0, 1]),
@@ -4188,6 +4189,7 @@ fn havok_init_triangle() {
             let cache = block(e, 0x10, &[0x7777_7777; 4]);
             vec![cache, a, triangle, transform]
         })
+        .goes_by_address(&[0x00d2_0370, 0x00d2_0270])
         .run()
         .assert_same();
 }
@@ -4399,7 +4401,7 @@ fn havok_set_axis_angle() {
 fn havok_qs_from_transform() {
     // The floats.
     Diff::new(entry!(0x00ce_5070, world::qs_from_transform(Ptr, Ptr)))
-        .hk()
+        .isolated_hk()
         .inputs(&SWEPT8)
         .max_cases(30)
         .setup(|e, c| {
@@ -9622,7 +9624,7 @@ fn havok_step_multithreaded() {
         0x00c9_3ae0,
         hkpworld_e::step_multithreaded(Ptr, u32, u32, f32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 0x55]),
         Input::Of(&[0, 1, 2]),
@@ -9651,6 +9653,7 @@ fn havok_step_multithreaded() {
         let listener = object(e, 0x40, &[], &[0x88]);
         vec![world, 0x0bad_0006, listener, eight(c, 3, 0)]
     })
+    .goes_by_address(&[0x00c9_1c00])
     .run()
     .assert_same();
 }
@@ -11695,7 +11698,7 @@ fn havok_world_get_closest_points() {
         0x00c9_7850,
         hkpworld_j::get_closest_points(Ptr, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 1, 2, 3]),
@@ -11759,6 +11762,7 @@ fn havok_world_get_closest_points() {
         }
         vec![w, collidable, query, 0x3333]
     })
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -14933,7 +14937,7 @@ fn havok_dict_k_hk_data_world_dict_find_class() {
         0x00dc_7300,
         hkdataobjectdict_k::hk_data_world_dict_find_class(Ptr, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_K_NAMES)])
     .setup(|e, c| {
         let tracker = block(e, 0x88, &[0; 0x22]);
@@ -15104,7 +15108,7 @@ fn havok_dict_k_struct_array_find() {
         0x00dc_b2b0,
         hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[Input::Of(DICT_K_FIND_NAMES), Input::Flag])
     .setup(|e, c| {
         let tracker = block(e, 0x88, &[0; 0x22]);
@@ -15126,7 +15130,7 @@ fn havok_dict_k_struct_array_object_assign_ov7() {
         0x00dc_b790,
         hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)
     ))
-    .hk()
+    .isolated_hk()
     .translation_calls_plainly(&[0x00dc_b5d0])
     .inputs(&[
         Input::Of(&[0x1234]),

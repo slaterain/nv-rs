@@ -1016,7 +1016,7 @@ pub fn hk_free_list_allocator_scalar_deleting_destructor(
     this: Ptr,
     _unused_1: u32,
 ) -> Ptr {
-    hk_free_list_allocator_destructor(e, this);
+    e.call(0x00d5_ffd0, &args![this]);
     this
 }
 

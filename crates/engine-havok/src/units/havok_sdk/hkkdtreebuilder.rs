@@ -459,7 +459,12 @@ pub fn fn_00df4ec0(
         return 0;
     }
     if count < 8 {
-        return fn_00df33b0(e, tree, start, end, split, buffers, bounds);
+        return e
+            .call(
+                0x00df_33b0,
+                &args![tree, start, end, split, buffers, bounds],
+            )
+            .u32();
     }
     e.with_stack(0x200, |e, frame| {
         let s = frame.addr();
@@ -484,7 +489,7 @@ pub fn fn_00df4ec0(
                 .mem
                 .u16(bounds + 8 + 2 * axis)
                 .wrapping_sub(e.mem.u16(bounds + 2 * axis));
-            let leading = fn_00df3250(e, u32::from(range));
+            let leading = e.call(0x00df_3250, &args![u32::from(range)]).u32();
             let shift = 13i32.wrapping_sub(leading as i32);
             let shift = if shift <= 0 { 0 } else { shift };
             e.mem.set_i32(s + 0x80 + 4 * axis, shift);

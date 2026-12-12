@@ -788,7 +788,7 @@ fn load_in_frame(
     handle: u32,
 ) -> u32 {
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.i32(info);
     if format >= FORMAT_PACKFILE as i32 {
         if format <= FORMAT_XML_PACKFILE as i32 {
@@ -941,7 +941,9 @@ fn load_buffer_in_frame(
         .call(ISTREAM_CONSTRUCTOR, &args![istream, buffer, size])
         .u32();
     let reader = e.mem.u32(made + 8);
-    let result = hk_serialize_util_load(e, reader, error_details, class_registry);
+    let result = e
+        .call(0x00d4_8d30, &args![reader, error_details, class_registry])
+        .u32();
     e.call(ISTREAM_DESTRUCTOR, &args![istream]);
     result
 }
@@ -962,7 +964,7 @@ fn load_on_heap_in_frame(
     stream_slot: u32,
 ) -> u32 {
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.u32(info);
     match format {
         FORMAT_PACKFILE => {
@@ -980,14 +982,18 @@ fn load_on_heap_in_frame(
                 )
                 .bool()
             {
-                let result = load_new_packfile_on_heap(
-                    e,
-                    class_registry,
-                    stream,
-                    info,
-                    error_details,
-                    type_info_registry,
-                );
+                let result = e
+                    .call(
+                        0x00d4_8840,
+                        &args![
+                            class_registry,
+                            stream,
+                            info,
+                            error_details,
+                            type_info_registry,
+                        ],
+                    )
+                    .u32();
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
                 return result;
             }
@@ -1130,7 +1136,7 @@ fn is_loadable_in_frame(e: &mut Engine, stream: u32, frame: u32) -> u32 {
     }
     let info = frame + 4;
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.u32(info);
     let mut ask_deprecated = false;
     let mut loadable = false;
@@ -1171,7 +1177,7 @@ pub fn hk_serialize_util_detect_format_ov2(e: &mut Engine, out: u32, stream: u32
     e.with_stack(0x10, |e, frame| {
         let info = frame.addr() + 4;
         e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-        hk_serialize_util_detect_format(e, stream, info);
+        e.call(0x00d4_8af0, &args![stream, info]);
         let format = e.mem.u32(info);
         e.mem.set_u32(out, format);
         e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);

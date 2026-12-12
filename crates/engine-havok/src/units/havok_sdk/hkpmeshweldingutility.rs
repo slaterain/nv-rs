@@ -729,23 +729,29 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
-                            fn_00ddcf60(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_B),
-                                Ptr::new(f + FRAME_C),
-                                Ptr::new(other),
-                            );
+                            e.call(
+                                0x00dd_cf60,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_B),
+                                    Ptr::<()>::new(f + FRAME_C),
+                                    other,
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
-                            fn_00ddcf60(
-                                e,
-                                Ptr::new(test),
-                                Ptr::new(f + FRAME_C),
-                                Ptr::new(f + FRAME_A),
-                                Ptr::new(other),
-                            );
+                            e.call(
+                                0x00dd_cf60,
+                                &args![
+                                    test,
+                                    Ptr::<()>::new(f + FRAME_C),
+                                    Ptr::<()>::new(f + FRAME_A),
+                                    other,
+                                ],
+                            )
+                            .ptr::<()>();
                             if e.mem.u8(test) != 0 {
                                 continue;
                             }
@@ -785,7 +791,11 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                                 )
                                 .f32();
                             let margin = x87_quiet(e.global::<f32>(PRISM_MARGIN));
-                            fn_00ddd940(e, Ptr::new(f + FRAME_PLANES), Ptr::new(other), margin);
+                            e.call(
+                                0x00dd_d940,
+                                &args![Ptr::<()>::new(f + FRAME_PLANES), other, margin],
+                            )
+                            .ptr::<()>();
                             fn_00ddd0b0(
                                 e,
                                 Ptr::new(test),

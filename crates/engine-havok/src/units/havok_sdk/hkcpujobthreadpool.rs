@@ -468,7 +468,7 @@ pub fn hk_cpu_job_thread_pool_set_num_threads(e: &mut Engine, this: Ptr, wanted:
     let wanted = wanted.min(MAX_THREADS as i32);
     if e.mem.i32(pool + THREAD_COUNT) < wanted {
         loop {
-            fn_00d2d240(e, this);
+            e.call(0x00d2_d240, &args![this]).u32();
             if e.mem.i32(pool + THREAD_COUNT) >= wanted {
                 break;
             }
