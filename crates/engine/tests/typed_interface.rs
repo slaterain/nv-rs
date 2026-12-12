@@ -5751,6 +5751,12 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
+    // The color callback runs after the first table lookup. Dispatch through that saved
+    // table unconditionally, then fetch the current table for the second line.
+    (
+        "havok/vector_ops/hkpstiffspringdrawer.rs",
+        "e.call(draw_line, &line);",
+    ),
     // The class lookup can replace the object’s vtable. Dispatch through the saved table,
     // with no comparison or in-place answer for the slot.
     (

@@ -4448,7 +4448,7 @@ args![this, 0x1_0001u32, 0x2_0002u32, 0x3_0003u32, vector].to_vec()
 mod hkaragdollinstance {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const POSE_FROM_RIGID_BODIES: u32 = 0x00ce_1760;
@@ -4534,7 +4534,6 @@ mod hkaragdollinstance {
             0x00ce_18d0,
             sdk::hkaragdollinstance::the_current_pose_is_the_pose_over_the_root_transform(Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11744,7 +11743,7 @@ args![this,
 mod bhkgeometryutil {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CREATE_CONVEX_GEOMETRY: u32 = 0x00d5_a630;
@@ -11756,7 +11755,6 @@ mod bhkgeometryutil {
             0x00d5_a510,
             sdk::bhkgeometryutil::bhk_geometry_util_compute_planes_from_vertices(Ptr, u32, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
