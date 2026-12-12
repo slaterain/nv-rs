@@ -6713,6 +6713,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0094_3748, "game_update"),
         (0x0094_38f6, "game_update"),
         (0x0096_4675, "game_update"),
+        (0x00ae_acaa, "game_sound"),
         (0x0041_1978, "extra_data"),
         (0x0041_2675, "extra_data"),
         (0x0041_271e, "extra_data"),
