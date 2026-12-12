@@ -218,6 +218,8 @@ impl Common for Diff {
                 0x0093_44a0,
                 0x008a_6650,
                 0x0088_15a0,
+                // The animation family's actor add-on flag (`typed_animation_idles` runs it).
+                0x0049_6960,
             ])
             // The translation's 64-bit multiply and divide of the time budget, which the typed pass
             // computes natively.

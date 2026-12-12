@@ -757,6 +757,8 @@ const BY_ADDRESS: &[u32] = &[
     0x0047_cdb0,
     // The cell's interior bit (the game update family's), under `GetWorldSpace`.
     0x0042_5fd0,
+    // The animation family's group update on a sequence (`typed_animation_idles` runs it).
+    0x0049_bdc0,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in

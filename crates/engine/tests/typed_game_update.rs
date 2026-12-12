@@ -5323,10 +5323,12 @@ impl StepsPass for Diff {
             .filter(|a| ![0x0043_6aa0, 0x004e_af60, 0x0050_d4a0].contains(a))
             .collect();
         // The leaf word reader (`0044ddc0`) the other families' typed code reaches: the leaf
-        // family's own tests run it.
+        // family's own tests run it. The blend out (`004994f0`, the animation family) the idle
+        // tests run as their entry.
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(PW_OTHER)
             .goes_by_address(&[0x0044_ddc0])
+            .goes_by_address(&[0x0049_94f0])
             .goes_by_address(CELL_WORLD_SPACE)
             .ignore_calls(&in_place)
     }
@@ -6748,6 +6750,7 @@ const CF_OTHER: &[u32] = &[
     0x0042_28f0,
     0x0048_39c0,
     0x0087_7a30,
+    0x0055_9450,
     0x0045_0b80,
     0x004b_9ba0,
 ];
@@ -7579,8 +7582,12 @@ fn game_update_animation_step() {
         })
         .run()
         .assert_same();
+    // The sequence read is the one place the typed `GetSequenceAt` keeps the translation's
+    // `00559450` call, so this Diff leaves it out of the in-place ignore lists the others need:
+    // its tree is the two leaf reads alone.
     Diff::new(entry!(0x0049_5d20, cell_frame::manager_sequence_at(u32, u32) -> u32))
-        .pass(cf_common)
+        .family(&game_update::GAME_UPDATE)
+        .goes_by_address(&[0x0087_7a30, 0x0055_9450])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             cf_world(e, 1);

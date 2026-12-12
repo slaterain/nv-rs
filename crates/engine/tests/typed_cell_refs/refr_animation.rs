@@ -203,6 +203,8 @@ const BY_ADDRESS: &[u32] = &[
     0x0041_8200,
     0x0041_ae10,
     0x0043_d410,
+    // The animation family's idle manager (`typed_animation_idles` runs it).
+    0x0049_6940,
     0x00a5_9c60,
     0x0065_3270,
     0x0048_4b90,

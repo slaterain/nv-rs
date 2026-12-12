@@ -84,7 +84,6 @@ const SEQUENCE_SAVE: u32 = 0x004e_fc90;
 const SEQUENCE_LOAD: u32 = 0x004e_fd10;
 /// A `BSAnimGroupSequence` on the stack that takes an entry without a sequence: constructor,
 /// destructor and size.
-const SEQUENCE_CONSTRUCT: u32 = 0x0049_baa0;
 const SEQUENCE_DESTRUCT: u32 = 0x004e_eb00;
 const SEQUENCE_SIZE: u32 = 0x84;
 /// The load's buffer of a name (`0x104` bytes).
@@ -419,7 +418,11 @@ pub fn load_controller_manager(e: &mut Engine, manager: u32, buffer: u32, blend:
             if !found {
                 e.with_stack(SEQUENCE_SIZE, |e, temporary| {
                     let temporary = temporary.addr();
-                    e.call(SEQUENCE_CONSTRUCT, &args![temporary]);
+                    typed_call!(
+                        crate::animation::FAMILY,
+                        0x0049_baa0,
+                        animation::bs_group::fn_0049baa0(e, Ptr::new(temporary))
+                    );
                     e.call(SEQUENCE_LOAD, &args![temporary, buffer, blend]);
                     e.call(SEQUENCE_DESTRUCT, &args![temporary]);
                 });

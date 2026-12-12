@@ -88,6 +88,8 @@ const BY_ADDRESS: &[u32] = &[
     0x004f_05a0,
     0x0043_d410,
     0x00a5_9c60,
+    // The animation family's BSAnimGroupSequence constructor (`typed_animation_idles` runs it).
+    0x0049_baa0,
     0x0056_72c0,
     0x0047_b220,
     0x00ec_6da0,
