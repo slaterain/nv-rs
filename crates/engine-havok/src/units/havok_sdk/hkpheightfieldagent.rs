@@ -301,13 +301,7 @@ pub fn hkp_height_field_agent_static_linear_cast(
 ) {
     profile_start_record(e, LABEL_HEIGHT_FIELD, LABEL_CAST_CLOSEST_POINTS);
     if start_collector != 0 {
-        hkp_height_field_agent_static_get_closest_points(
-            e,
-            body_a,
-            body_b,
-            input,
-            Ptr::new(start_collector),
-        );
+        e.call(0x00d3_19e0, &args![body_a, body_b, input, start_collector,]);
     }
     profile_record(e, LABEL_GET_SPHERES);
     let motion_a = e.mem.u32(body_a.addr() + 8);

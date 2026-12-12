@@ -614,7 +614,6 @@ mod bhkragdollcontroller {
             0x00c7_51f0,
             service_ops::bhkragdollcontroller::bhk_ragdoll_controller_do_grab_ik(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -628,6 +627,7 @@ mod bhkragdollcontroller {
             set_entry(e, this + 0x1b0, target, 0.25, 0.0, [1, 0]);
             args![this, 0x1234u32].to_vec()
         })
+        .goes_by_address(&[0x00c7_4ed0])
         .run()
         .assert_same();
     }

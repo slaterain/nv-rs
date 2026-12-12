@@ -1368,7 +1368,6 @@ mod hkaskeletonutils {
                 Ptr, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

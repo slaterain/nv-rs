@@ -82,6 +82,7 @@ pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
 pub mod contact_ops;
+pub mod conversion_ops;
 pub mod dispatch_ops;
 pub mod fields;
 pub mod filter;
@@ -148,6 +149,7 @@ pub mod solver;
 pub mod spatial_ops;
 pub mod state_ops;
 pub mod sweep_ops;
+pub mod traversal_ops;
 pub mod tree_ops;
 pub mod type_info_103;
 pub mod type_info_104;
@@ -6317,6 +6319,72 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e3_87e0, numeric_ops::hkpvehicleinstance::hkp_vehicle_instance_init(Ptr)),
         entry!(0x00e4_40a0, numeric_ops::hkpvehicledefaultengine::calc_engine_info(Ptr<numeric_ops::layouts::HkpVehicleDefaultEngine>, u32, u32, Ptr, Ptr, Ptr)),
         entry!(0x00e6_4f00, numeric_ops::support_115_axes_are_quantised_relative_to_the_origin_and_the_radius_is_scaled::axes_are_quantised_relative_to_the_origin_and_the_radius_is_scaled(Ptr, u32, u32, u32)),
+        entry!(0x00c8_6380, traversal_ops::hkpmotion::hkp_motion_set_center_of_mass_in_local(Ptr, u32)),
+        entry!(0x00c8_63a0, traversal_ops::hkpmotion::hkp_motion_set_position(Ptr, u32)),
+        entry!(0x00c8_63c0, traversal_ops::hkpmotion::hkp_motion_set_rotation(Ptr, u32)),
+        entry!(0x00c8_6400, traversal_ops::hkpmotion::hkp_motion_set_transform(Ptr, u32)),
+        entry!(0x00c8_6490, traversal_ops::hkpmotion::hkp_motion_approx_transform_at(Ptr, u32, u32)),
+        entry!(0x00c9_0740, traversal_ops::support_90_without_the_lock_the_objects_are_released_directly::without_the_lock_the_objects_are_released_directly(Ptr, i32, u32)),
+        entry!(0x00d3_8390, traversal_ops::hkpmultispheretriangleagent::hkp_multi_sphere_triangle_agent_get_closest_points(Ptr, u32, u32, u32, u32)),
+        entry!(0x00d3_86c0, traversal_ops::hkpmultispheretriangleagent::static_get_closest_points_does_the_same_with_its_own_cache(u32, u32, u32, u32)),
+        entry!(0x00d3_8a80, traversal_ops::hkpmultispheretriangleagent::hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_penetrations(Ptr, u32, u32, u32, u32)),
+        entry!(0x00d3_8ac0, traversal_ops::hkpmultispheretriangleagent::flipped_get_penetrations_swap_the_bodies_and_wrap_the_collector(u32, u32, u32, u32)),
+        entry!(0x00d3_8e90, traversal_ops::hkpmultispheretriangleagent::hkp_symmetric_agent_linear_cast_multi_sphere_triangle_get_closest_points(Ptr, u32, u32, u32, u32)),
+        entry!(0x00d3_8ed0, traversal_ops::hkpmultispheretriangleagent::flipped_get_closest_points_wrap_the_collector_with_the_maximum_float(u32, u32, u32, u32)),
+        entry!(0x00d3_8f10, traversal_ops::hkpmultispheretriangleagent::hkp_symmetric_agent_linear_cast_multi_sphere_triangle_process_collision(Ptr, u32, u32, u32, u32)),
+        entry!(0x00d9_8430, traversal_ops::hkpkdtreeworldlinearcaster::hkp_kd_tree_world_linear_caster_add_mid_phase_hit(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d9_d880, traversal_ops::hkkdtreebuildingutils::hk_kd_tree_building_utils_build_tree(Ptr, u32, u32, u32, u32, u32, Ptr)),
+        entry!(0x00d9_db30, traversal_ops::hkkdtreebuildingutils::hk_kd_tree_building_utils_build_tree_ov2(Ptr, Ptr)),
+        entry!(0x00d9_db60, traversal_ops::hkkdtreebuildingutils::hk_kd_tree_building_utils_build_tree_distributed(Ptr, Ptr)),
+        entry!(0x00da_6eb0, traversal_ops::support_98_lists_the_indices_whose_bits_are_set::lists_the_indices_whose_bits_are_set(Ptr, u32, u32, u32, u32) -> u32),
+        entry!(0x00db_4b50, traversal_ops::hkpcontinuousgsk::collide_init_matrices(Ptr, u32, Ptr)),
+        entry!(0x00dc_03d0, traversal_ops::hkbinarytagfilewriter::writer_listener_cache_destructor(Ptr<traversal_ops::layouts::ListenerCache>)),
+        entry!(0x00dc_37f0, traversal_ops::hkdataobjectutil::cloner_copy_simple_value_array_value(Ptr<traversal_ops::layouts::Cloner>, u32, u32, Ptr)),
+        entry!(0x00df_6850, traversal_ops::support_101_walks_the_entries_and_accumulates::walks_the_entries_and_accumulates(u32, u32) -> u32),
+        entry!(0x00df_6950, traversal_ops::support_101_walks_the_entries_and_accumulates::calls_the_helper_for_each_pointer_of_each_entry(u32, u32) -> u32),
+        entry!(0x00df_6f80, traversal_ops::support_102_wraps_the_worker_call_in_timer_records::wraps_the_worker_call_in_timer_records(u32, u32) -> u32),
+        entry!(0x00df_79d0, traversal_ops::support_102_runs_the_sweep_between_two_records_and_asks_for_the_next_job::runs_the_sweep_between_two_records_and_asks_for_the_next_job(Ptr, Ptr) -> u32),
+        entry!(0x00df_7c00, traversal_ops::support_102_runs_the_sweep_between_two_records_and_asks_for_the_next_job::with_a_selector_calls_with_twelve_words(Ptr, Ptr) -> u32),
+        entry!(0x00df_7d60, traversal_ops::support_102_runs_the_sweep_between_two_records_and_asks_for_the_next_job::stores_the_helpers_first_output_where_the_job_says(Ptr, Ptr) -> u32),
+        entry!(0x00e1_9d60, traversal_ops::hkgpmesh::mesh_clip_triangles(Ptr, u32, Ptr, u32, f32) -> u8),
+        entry!(0x00c7_8160, conversion_ops::bhkragdollcontroller::bhk_ragdoll_controller_adjust_current_target(Ptr)),
+        entry!(0x00c7_8610, conversion_ops::bhkragdollcontroller::the_solver_gets_the_axis_the_target_and_the_bone_info(Ptr, u32, u32) -> bool),
+        entry!(0x00c7_f7a0, conversion_ops::hkvector4::with_the_identity_rotation_scales_and_translates(Ptr, Ptr, Ptr)),
+        entry!(0x00c7_f840, conversion_ops::hkvector4::undoes_the_transform_of(Ptr, Ptr, Ptr)),
+        entry!(0x00ca_35d0, conversion_ops::hkpackednitristripsshape::hk_packed_ni_tri_strips_shape_get_next_key(Ptr, u32) -> u32),
+        entry!(0x00cb_6e70, conversion_ops::hkpworldoperationutil::hkp_world_operation_util_split_simulation_island_ov2(Ptr, Ptr)),
+        entry!(0x00cb_ccb0, conversion_ops::bhkliquidaction::bhk_liquid_action_update(Ptr<conversion_ops::layouts::BhkLiquidAction>, f32)),
+        entry!(0x00cb_db70, conversion_ops::bhkhingeconstraint::hk_hinge_constraint_cinfo_clone_data(Ptr, u32, u32) -> u32),
+        entry!(0x00cc_66b0, conversion_ops::bhkragdollconstraint::bhk_ragdoll_constraint_destruct(Ptr)),
+        entry!(0x00cc_6830, conversion_ops::bhkragdollconstraint::hk_ragdoll_constraint_cinfo_clone_data(Ptr, u32, u32)),
+        entry!(0x00cc_69d0, conversion_ops::bhkragdollconstraint::bhk_ragdoll_constraint_create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00cc_6ef0, conversion_ops::bhkragdollconstraint::hk_ragdoll_constraint_cinfo_save_binary(Ptr, Ptr)),
+        entry!(0x00cc_7090, conversion_ops::bhkragdollconstraint::hk_ragdoll_constraint_cinfo_get_viewer_strings(Ptr, u32)),
+        entry!(0x00cd_1d80, conversion_ops::hkvisualdebugger::splice_replaces_a_range_without_growing(Ptr, u32, i32, i32, u32, i32)),
+        entry!(0x00cd_1e20, conversion_ops::hkvisualdebugger::insert_grows_to_the_larger_of_the_new_size_and_twice_the_capacity(Ptr, u32, i32, u32, i32)),
+        entry!(0x00cd_e880, conversion_ops::support_90_splice_replaces_words_in_place_when_there_is_room::splice_replaces_words_in_place_when_there_is_room(Ptr, u32, i32, i32, u32, i32)),
+        entry!(0x00cd_e920, conversion_ops::support_90_splice_replaces_words_in_place_when_there_is_room::insert_wrapper_splices_with_nothing_removed(Ptr, u32, i32, u32, i32)),
+        entry!(0x00d2_ad50, conversion_ops::hkorienthingedbodyaction::hk_orient_hinged_body_action_apply_action(u32, u32)),
+        entry!(0x00d3_17d0, conversion_ops::hkpheightfieldagent::hkp_height_field_agent_static_get_penetrations(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_19e0, conversion_ops::hkpheightfieldagent::hkp_height_field_agent_static_get_closest_points(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_1d30, conversion_ops::hkpheightfieldagent::hkp_height_field_agent_static_linear_cast(Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_2060, conversion_ops::hkpheightfieldagent::constructor_sizes_the_id_array_for_the_spheres(Ptr, Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00d4_1930, conversion_ops::hkppredgskagent3::hkp_pred_gsk_agent3_sep_normal(Ptr, u32, Ptr, Ptr)),
+        entry!(0x00d4_9420, conversion_ops::hkserializeutil::forwarding_packfile_listerer_add_data_object_callback(Ptr<conversion_ops::layouts::ForwardingPackfileListerer>, u32, u32) -> u32),
+        entry!(0x00d5_e500, conversion_ops::hkpconvexlistshape::hkp_convex_list_shape_cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d6_7a50, conversion_ops::support_95_draws_an_arrow_from_the_centre_of_the_face::draws_an_arrow_from_the_centre_of_the_face(Ptr, u32, Ptr, i32, u32, u32, f32, u8)),
+        entry!(0x00d8_8470, conversion_ops::hkpconstraintsolversetup::constraints_fit_buffers(Ptr, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00db_a230, conversion_ops::hkversionpatchmanager::finds_a_record_by_its_first_two_words(Ptr, Ptr) -> bool),
+        entry!(0x00dd_9270, conversion_ops::support_99_entries_are_found_by_text_with_null_matching_the_empty_one::entries_are_found_by_text_with_null_matching_the_empty_one(u32, u32) -> i32),
+        entry!(0x00de_94b0, conversion_ops::hkgeometryprocessing::hk_geometry_processing_squared_distance_from_point_to_line(u32, u32, u32, u32) -> f32),
+        entry!(0x00df_6380, conversion_ops::support_101_a_small_divisor_is_raised_to_the_floor_first::a_small_divisor_is_raised_to_the_floor_first(Ptr, Ptr) -> f32),
+        entry!(0x00df_e620, conversion_ops::hkaboneattachmentclass::hka_bone_attachment_scalar_deleting_destructor(Ptr, u8) -> Ptr),
+        entry!(0x00df_e9e0, conversion_ops::hkaanimationbindingclass::hka_animation_binding_destructor(Ptr)),
+        entry!(0x00e3_1740, conversion_ops::support_113_walks_a_field::walks_a_field(u8, u32, Ptr)),
+        entry!(0x00e3_1780, conversion_ops::support_113_walks_a_field::walks_a_field_through(u8, u32, Ptr)),
+        entry!(0x00e3_ba40, conversion_ops::hkppoweredchaindata::powered_chain_build_jacobian(Ptr, u32, u32)),
+        entry!(0x00e3_c3b0, conversion_ops::support_113_starts_after_the_index::starts_after_the_index(Ptr, i32) -> i32),
+        entry!(0x00e5_b510, conversion_ops::hkpconstraintchainutil::build_powered_chain(Ptr, u8) -> Ptr),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

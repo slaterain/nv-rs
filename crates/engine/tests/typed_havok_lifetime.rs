@@ -121,9 +121,9 @@ fn hkaanimationbindingclass_deleting_destructor() {
     Diff::new(
         entry!(0x00df_ea70, lifetime::hkaanimationbindingclass_deleting_destructor(Ptr, u8) -> Ptr),
     )
-    .family(&HAVOK)
     .inputs(MODES)
     .setup(|e, c| lifetime_args(e, c.word(0), &[0x00df_e9e0]))
+    .goes_by_address(&[0x00c8_5750])
     .run()
     .assert_same();
 }
@@ -5634,7 +5634,7 @@ fn bhk_ball_and_socket_constraint_scalar_deleting_destructor() {
 
 #[test]
 fn bhk_ragdoll_constraint_scalar_deleting_destructor() {
-    Diff::new(entry!(0x00cb_9c10, lifetime::bhk_ragdoll_constraint_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family(&HAVOK).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00cc_66b0,0x00aa_1460])).run().assert_same();
+    Diff::new(entry!(0x00cb_9c10, lifetime::bhk_ragdoll_constraint_scalar_deleting_destructor(Ptr, u32) -> Ptr)).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00cc_66b0,0x00aa_1460])).run().assert_same();
 }
 
 #[test]

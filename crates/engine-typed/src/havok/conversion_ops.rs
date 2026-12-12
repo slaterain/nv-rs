@@ -1,0 +1,29 @@
+//! Havok SDK operations grouped by their original source units.
+pub mod bhkhingeconstraint;
+pub mod bhkliquidaction;
+pub mod bhkragdollconstraint;
+pub mod bhkragdollcontroller;
+pub mod hkaanimationbindingclass;
+pub mod hkaboneattachmentclass;
+pub mod hkgeometryprocessing;
+pub mod hkorienthingedbodyaction;
+pub mod hkpackednitristripsshape;
+pub mod hkpconstraintchainutil;
+pub mod hkpconstraintsolversetup;
+pub mod hkpconvexlistshape;
+pub mod hkpheightfieldagent;
+pub mod hkppoweredchaindata;
+pub mod hkppredgskagent3;
+pub mod hkpworldoperationutil;
+pub mod hkserializeutil;
+pub mod hkvector4;
+pub mod hkversionpatchmanager;
+pub mod hkvisualdebugger;
+pub mod support_101_a_small_divisor_is_raised_to_the_floor_first;
+pub mod support_113_starts_after_the_index;
+pub mod support_113_walks_a_field;
+pub mod support_90_splice_replaces_words_in_place_when_there_is_room;
+pub mod support_95_draws_an_arrow_from_the_centre_of_the_face;
+pub mod support_99_entries_are_found_by_text_with_null_matching_the_empty_one;
+
+pub mod layouts;

@@ -89,7 +89,10 @@ pub fn fn_00cd1d80(
 /// Inserts `count` words from `source` at `index` of the array: `00cd1d80` with nothing
 /// removed. The class is unconfirmed.
 pub fn fn_00cd1e20(e: &mut Engine, this: Ptr, allocator: u32, index: i32, source: u32, count: i32) {
-    fn_00cd1d80(e, this, allocator, index, 0, source, count);
+    e.call(
+        0x00cd_1d80,
+        &args![this, allocator, index, 0, source, count],
+    );
 }
 
 /// `hkReferencedObject::addReference` (`00c90510`) and `removeReference` (`00c905b0`).

@@ -397,7 +397,7 @@ pub fn collide_points_with_plane(e: &mut Engine, state: Ptr, plane: Ptr, out: Pt
             return;
         }
         loop {
-            collide_init_matrices(e, state_ptr, x87_quiet_bits(start), Ptr::new(work));
+            e.call(0x00db_4b50, &args![state_ptr, x87_quiet_bits(start), work]);
             let best_value = x87_load32(best);
             let start_value = x87_load32(start);
             let span = x87_store32(x87_sub(best_value, start_value));

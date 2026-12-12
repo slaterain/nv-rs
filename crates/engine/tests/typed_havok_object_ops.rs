@@ -13572,7 +13572,7 @@ mod hkpmoppagent {
 mod hkpconvexlistagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const INVALIDATE_TIM: u32 = 0x00da_3510;
     fn answering(e: &mut Engine, address: u32) {
         e.register(address, |_, _| Ret {
@@ -13671,7 +13671,7 @@ mod hkpconvexlistagent3 {
     #[test]
     fn fills_the_answer_buffer_or_jumps_to_the_separating_normal() {
         Diff::new(entry!(0x00d3_2ca0, object_ops::hkpconvexlistagent3::fills_the_answer_buffer_or_jumps_to_the_separating_normal(u32, u32, Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

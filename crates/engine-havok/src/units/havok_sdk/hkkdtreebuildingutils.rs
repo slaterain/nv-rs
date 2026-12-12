@@ -259,15 +259,17 @@ pub fn hk_kd_tree_building_utils_build_tree_ov2(e: &mut Engine, buffers: Ptr, jo
         let leaf_data = e.mem.u32(j + 0x1c);
         let context_word = e.mem.u32(j + 4);
         let nodes = e.mem.u32(j);
-        hk_kd_tree_building_utils_build_tree(
-            e,
-            buffers,
-            nodes,
-            leaf_data,
-            context_word,
-            count as u32,
-            counter,
-            Ptr::new(j + 0xc),
+        e.call(
+            0x00d9_d880,
+            &args![
+                buffers,
+                nodes,
+                leaf_data,
+                context_word,
+                count as u32,
+                counter,
+                Ptr::<()>::new(j + 0xc),
+            ],
         );
     }
 }
@@ -354,15 +356,17 @@ pub fn hk_kd_tree_building_utils_build_tree_distributed(e: &mut Engine, source: 
             let leaf_data = e.mem.u32(t + 0x1c);
             let root = e.mem.u32(t);
             let built = e.vcall(source.addr(), 0xc, &args![]).u32();
-            hk_kd_tree_building_utils_build_tree(
-                e,
-                Ptr::new(f + 0x28),
-                root,
-                leaf_data,
-                first,
-                built,
-                counter,
-                Ptr::new(t + 0xc),
+            e.call(
+                0x00d9_d880,
+                &args![
+                    Ptr::<()>::new(f + 0x28),
+                    root,
+                    leaf_data,
+                    first,
+                    built,
+                    counter,
+                    Ptr::<()>::new(t + 0xc),
+                ],
             );
             free_scratch_entries(e, data_b, capacity_b);
         } else {

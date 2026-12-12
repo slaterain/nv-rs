@@ -12197,7 +12197,7 @@ args![0x99u32].to_vec()
 
     #[test]
     fn passes_the_name_to_the_factory() {
-        Diff::new(entry!(0x00d6_1240, sdk::support_94_answers_the_registered_process_id::passes_the_name_to_the_factory(Ptr, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d6_1240, sdk::support_94_answers_the_registered_process_id::passes_the_name_to_the_factory(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0126_8000, 0x2000);
