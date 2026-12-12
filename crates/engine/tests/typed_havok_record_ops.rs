@@ -1303,7 +1303,7 @@ mod hkdebugdisplay {
     #[test]
     fn the_transformed_line_puts_both_points_through_the_transform() {
         Diff::new(entry!(0x00c9_8780, record_ops::hkdebugdisplay::the_transformed_line_puts_both_points_through_the_transform(Ptr<HkDebugDisplay>, u32, u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1326,7 +1326,7 @@ mod hkdebugdisplay {
     #[test]
     fn the_axes_cross_runs_a_line_through_the_centre_along_each_axis() {
         Diff::new(entry!(0x00c9_8b60, record_ops::hkdebugdisplay::the_axes_cross_runs_a_line_through_the_centre_along_each_axis(Ptr<HkDebugDisplay>, u32, f32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

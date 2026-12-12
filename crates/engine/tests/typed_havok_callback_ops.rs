@@ -530,8 +530,8 @@ mod hkdebugdisplay {
     const THREE_F32: u32 = 0x0101_7718;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::callback_ops;
     use engine_typed::havok::callback_ops::layouts::HkDebugDisplay;
-    use engine_typed::havok::{callback_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const ARROW_HEAD_START: u32 = 0x0101_9de0;
@@ -690,7 +690,6 @@ mod hkdebugdisplay {
             0x00c9_8880,
             callback_ops::hkdebugdisplay::arrow(Ptr<HkDebugDisplay>, u32, u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

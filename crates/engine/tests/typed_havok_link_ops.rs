@@ -2766,8 +2766,8 @@ mod bhkrigidbody {
 mod hkdebugdisplay {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::link_ops;
     use engine_typed::havok::link_ops::layouts::HkDebugDisplay;
-    use engine_typed::havok::{link_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     type Vec4 = [f32; 4];
@@ -2840,7 +2840,6 @@ mod hkdebugdisplay {
                 u32,
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

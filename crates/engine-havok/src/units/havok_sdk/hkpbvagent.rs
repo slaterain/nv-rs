@@ -767,7 +767,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_bv_agent_get_penetrations(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_5c50, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -784,7 +784,7 @@ pub fn hkp_symmetric_agent_linear_cast_bv_agent_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_bv_agent_get_closest_points(e, this, body_b, body_a, input, flip);
+        e.call(0x00d4_5970, &args![this, body_b, body_a, input, flip]);
     });
 }
 

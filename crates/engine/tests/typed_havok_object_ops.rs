@@ -19475,7 +19475,7 @@ mod hkserverdebugdisplayhandler {
 mod hkdisplayserializeostream {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{object_ops, HAVOK};
+    use engine_typed::havok::object_ops;
     const ARCHIVE_CONSTRUCT: u32 = 0x00d6_0830;
     const BUFFERED_WRITER_CONSTRUCT: u32 = 0x00d2_7460;
     const MEMORY_ROUTER: u32 = 0x00c8_5750;
@@ -19531,7 +19531,7 @@ mod hkdisplayserializeostream {
     #[test]
     fn the_vector_writer_writes_three_floats() {
         Diff::new(entry!(0x00dd_a730, object_ops::hkdisplayserializeostream::the_vector_writer_writes_three_floats(Ptr, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
