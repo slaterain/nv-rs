@@ -84,9 +84,11 @@ pub mod bodies;
 pub mod bounds;
 pub mod box_axes_ops;
 pub mod box_query_ops;
+pub mod box_refresh_ops;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
+pub mod chain_jacobian_ops;
 pub mod collection_ops;
 pub mod computation_ops;
 pub mod contact_event_ops;
@@ -149,6 +151,7 @@ pub mod motion;
 pub mod movement_ops;
 pub mod native_data_ops;
 pub mod numeric_ops;
+pub mod object_copy_ops;
 pub mod object_ops;
 pub mod objects;
 pub mod packfile_records_ops;
@@ -176,6 +179,7 @@ pub mod sweep_ops;
 pub mod thread_cache_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
+pub mod triangle_contact_ops;
 pub mod triangle_ops;
 pub mod type_info_103;
 pub mod type_info_104;
@@ -6597,6 +6601,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d9_4ec0, packfile_records_ops::support_96_prepare_simulation_records::prepare_simulation_records(u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u8, u8, u32)),
         entry!(0x00dc_07d0, packfile_records_ops::hknativepackfileutils::measure_packfile_sections(Ptr, u32) -> u32),
         entry!(0x00dd_9660, packfile_records_ops::hkcommandrouter::hk_command_router_consume_commands(Ptr, Ptr, Ptr)),
+        entry!(0x00e4_afe0, object_copy_ops::hkdeepcopier::hk_deep_copier_deep_copy(Ptr, Ptr, Ptr, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d5_3e80, chain_jacobian_ops::hkpballsocketchaindata::hkp_ball_socket_chain_data_build_jacobian(Ptr, Ptr, Ptr)),
+        entry!(0x00e3_b0f0, chain_jacobian_ops::hkpstiffspringchaindata::hkp_stiff_spring_chain_data_build_jacobian(Ptr, Ptr, Ptr)),
+        entry!(0x00d3_29f0, triangle_contact_ops::hkpheightfieldagent::hkp_symmetric_agent_height_field_agent_linear_cast(Ptr, Ptr, Ptr, Ptr, u32, u32)),
+        entry!(0x00d3_d520, triangle_contact_ops::hkpspheretriangleagent::find_triangle_contact(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00db_2960, box_refresh_ops::hkpboxboxcollisiondetection::calc_manifold(Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

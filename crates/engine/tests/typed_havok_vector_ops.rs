@@ -3688,7 +3688,7 @@ mod support_92_keeps_the_constructed_object_when_the_holder_word_is_set {
 mod hkpboxboxagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{vector_ops, HAVOK};
+    use engine_typed::havok::vector_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CALC_MANIFOLD: u32 = 0x00db_2960;
@@ -3736,7 +3736,7 @@ mod hkpboxboxagent3 {
     #[test]
     fn hk_box_box_agent3_process() {
         Diff::new(entry!(0x00d3_fe90, vector_ops::hkpboxboxagent3::hk_box_box_agent3_process(Ptr, Ptr, Ptr, u32, Ptr) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
