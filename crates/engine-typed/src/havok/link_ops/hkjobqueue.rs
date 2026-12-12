@@ -151,7 +151,7 @@ pub fn hk_job_queue_add_job_queue_locked(
     job: Ptr,
     flag: u32,
 ) {
-    let index = e.call(0x00d0_4890, &args![this, job]).u32();
+    let index = typed_call!(FAMILY, 0x00d0_4890, queue_for_job(e, this, job));
     let ring = ring_of(data.addr(), index);
     if flag == 0 {
         ring_push_front(e, ring, job.addr());
@@ -226,7 +226,7 @@ pub fn hk_job_queue_add_job_batch(e: &mut Engine, this: Ptr, batch: Ptr, flag: u
                     .u32(jobs.wrapping_add((position as u32).wrapping_mul(4)));
                 let size = u32::from(e.mem.u16(source + 4));
                 e.call(MEM_COPY, &args![copy, source, size]);
-                let index = e.call(0x00d0_4890, &args![this, copy]).u32();
+                let index = typed_call!(FAMILY, 0x00d0_4890, queue_for_job(e, this, copy));
                 ring_push(e, data, index, flag == 0, copy.addr());
                 typed_call!(
                     FAMILY,
@@ -265,7 +265,7 @@ pub fn hk_job_queue_finish_job(e: &mut Engine, this: Ptr, job: Ptr, keep: u32) {
         let result = call_finish_hook(e, this.addr(), data, job.addr(), answer.addr());
         if result == 0 {
             let next = answer.addr() + 0x10;
-            let index = e.call(0x00d0_4890, &args![this, next]).u32();
+            let index = typed_call!(FAMILY, 0x00d0_4890, queue_for_job(e, this, Ptr::new(next)));
             let front = e.mem.u32(answer.addr()) == 0;
             ring_push(e, data, index, front, next);
             typed_call!(
@@ -313,7 +313,8 @@ pub fn get_next_job_with_a_finished_job_feeds_it_and_finds_the_next(
                 let result = call_finish_hook(e, this.addr(), data, finished, answer.addr());
                 if result == 0 {
                     let next = answer.addr() + 0x10;
-                    let index = e.call(0x00d0_4890, &args![this, next]).u32();
+                    let index =
+                        typed_call!(FAMILY, 0x00d0_4890, queue_for_job(e, this, Ptr::new(next)));
                     fed = index as i32;
                     let front = e.mem.u32(answer.addr()) == 0;
                     ring_push(e, data, index, front, next);
@@ -362,7 +363,7 @@ pub fn hk_job_queue_finish_add_and_get_next_job(
         let mut fed: i32 = -1;
         if first {
             decrement_u16(e, data.wrapping_add(type_slot.wrapping_mul(2)));
-            let index = e.call(0x00d0_4890, &args![this, job]).u32();
+            let index = typed_call!(FAMILY, 0x00d0_4890, queue_for_job(e, this, job));
             fed = index as i32;
             ring_push(e, data, index, flag == 0, job.addr());
             first = false;
@@ -651,4 +652,21 @@ pub fn hk_job_queue_find_job_internal(
     );
     profile_record(e, LABEL_END);
     0xffff_ffff
+}
+
+// Typed from 00d04890
+pub fn queue_for_job(e: &mut Engine, queue: Ptr, job: Ptr) -> u32 {
+    let base = queue.addr();
+    let kind = e.mem.u8(job.addr().wrapping_add(1));
+    for i in 0..e.mem.i32(base.wrapping_add(0x48)) {
+        let rule = base
+            .wrapping_add(0x38)
+            .wrapping_add((i as u32).wrapping_mul(8));
+        if kind == e.mem.u8(rule) && e.mem.u8(job.addr()) == e.mem.u8(rule.wrapping_add(4)) {
+            return u32::from(e.mem.u8(rule.wrapping_add(5)));
+        }
+    }
+    e.mem
+        .u32(base.wrapping_add(0x30))
+        .wrapping_add(u32::from(kind))
 }

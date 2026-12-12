@@ -3929,6 +3929,19 @@ mod support_114_vector_copy {
             .assert_same();
     }
     #[test]
+    fn angle_cosine() {
+        Diff::new(entry!(0x00e5_4b50,vectors::angle_cosine(Ptr,Ptr)->f32))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                crt(e);
+                let first = vector(e, [1.0, 0.0, 0.0, 0.0]);
+                let second = vector(e, [1.0, 1.0, 0.0, 0.0]);
+                args![first, second].to_vec()
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
     fn vector_copy() {
         Diff::new(
             entry!(0x00e5_3180, spatial_ops::support_114_vector_copy::vector_copy(Ptr, Ptr) -> Ptr),

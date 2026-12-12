@@ -315,3 +315,21 @@ pub fn dot_product(e: &mut Engine, first: Ptr, second: Ptr) -> f32 {
     let xyz = x87_fadd(xy, product(2));
     f32::from_bits(x87_fadd(xyz, product(3)).store32())
 }
+
+// Typed from 00e54b50
+pub fn angle_cosine(e: &mut Engine, first: Ptr, second: Ptr) -> f32 {
+    use engine_core::x87::{x87_fdiv, x87_fmul};
+    let dot = typed_call!(FAMILY, 0x00e5_35a0, dot_product(e, first, second));
+    let a = typed_call!(
+        FAMILY,
+        0x00e5_4ae0,
+        length_uses_the_crt_square_root(e, first)
+    );
+    let b = typed_call!(
+        FAMILY,
+        0x00e5_4ae0,
+        length_uses_the_crt_square_root(e, second)
+    );
+    let product = x87_fmul(X87Ext::load32(b.to_bits()), X87Ext::load32(a.to_bits()));
+    f32::from_bits(x87_fdiv(X87Ext::load32(dot.to_bits()), product).store32())
+}

@@ -10066,6 +10066,27 @@ mod hkjobqueue {
     }
     const JOB_FUNCTION: u32 = 0x0900_0103;
     #[test]
+    fn matching_rule_or_default_queue() {
+        for subtype in [8u8, 9] {
+            Diff::new(entry!(0x00d0_4890,link_ops::hkjobqueue::queue_for_job(Ptr,Ptr)->u32))
+                .family(&engine_typed::havok::HAVOK)
+                .setup(move |e, _| {
+                    let q = e.mem.alloc(0x50);
+                    e.mem.set_u32(q + 0x30, 16);
+                    e.mem.set_u32(q + 0x48, 2);
+                    for (offset, kind, sub, index) in [(0x38, 5, 7, 9), (0x40, 6, 8, 4)] {
+                        e.mem.set_u8(q + offset, kind);
+                        e.mem.set_u8(q + offset + 4, sub);
+                        e.mem.set_u8(q + offset + 5, index);
+                    }
+                    let job = make_job(e, subtype, 6, 0);
+                    args![q, job].to_vec()
+                })
+                .run()
+                .assert_same();
+        }
+    }
+    #[test]
     fn hk_job_queue_add_job_queue_locked() {
         Diff::new(entry!(
             0x00d0_4b00,
@@ -10142,6 +10163,7 @@ mod hkjobqueue {
             let job = make_job(e, 0, 3, 0xaa);
             args![queue, data, job, 1u32].to_vec()
         })
+        .goes_by_address(&[0x00d0_4890])
         .run()
         .assert_same();
     }
@@ -10383,6 +10405,7 @@ mod hkjobqueue {
             e.mem.set_u32(array + 4, 2);
             args![queue, array, 1u32].to_vec()
         })
+        .goes_by_address(&[0x00d0_4890])
         .run()
         .assert_same();
     }
@@ -10464,6 +10487,7 @@ mod hkjobqueue {
             let finished = make_job(e, 0, 4, 0);
             args![queue, finished, 0u32].to_vec()
         })
+        .goes_by_address(&[0x00d0_4890])
         .run()
         .assert_same();
     }
@@ -10544,7 +10568,7 @@ mod hkjobqueue {
         let finished = make_job(e, 0, 6, 0);
         let out = e.mem.alloc(JOB_BYTES);
 args![queue, finished, out, 0u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_4890]).run().assert_same();
     }
 
     #[test]
@@ -10617,7 +10641,7 @@ args![queue, finished, out, 0u32].to_vec()
 
         let added = make_job(e, 0, 3, 0x99);
 args![queue, 7u32, 1u32, added, 0u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d0_4890]).run().assert_same();
     }
 
     #[test]
@@ -14270,6 +14294,24 @@ mod bhkgenericconstraint {
     const ROUTER_CELL: u32 = 0x0900_0f00;
     pub(crate) const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
     pub(crate) const SCOPE_WORD: u32 = 0x2b4;
+    #[test]
+    fn clone_fixed_data() {
+        Diff::new(
+            entry!(0x00cc_7f30,link_ops::bhkgenericconstraint::clone_fixed_data(Ptr,u32,u32)->u32),
+        )
+        .goes_by_address(&[0x00d5_0090])
+        .setup(|e, _| {
+            e.register(0x00d5_0090, |_, _| Ret {
+                eax: 0x99,
+                ..Ret::default()
+            });
+            let tls = e.tls();
+            e.mem.set_u32(tls + SCOPE_WORD, 6);
+            args![0x1000u32, 0x3000u32, 0x4000u32].to_vec()
+        })
+        .run()
+        .assert_same();
+    }
     #[test]
     fn hk_generic_constraint_cinfo_load_binary() {
         Diff::new(entry!(0x00d5_0000, link_ops::bhkgenericconstraint::hk_generic_constraint_cinfo_load_binary(Ptr, u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
@@ -37904,5 +37946,303 @@ args![Ptr::<()>::new(shape_a),
         );
 args![this, a, b, c].to_vec()
 }).run().assert_same();
+    }
+}
+
+mod mopp_container {
+    use engine_core::prelude::*;
+    use engine_core::typed::diff::Diff;
+    use engine_core::AbiFn;
+    use engine_typed::havok::link_ops::mopp_container::child_container;
+    use engine_typed::havok::HAVOK;
+    #[test]
+    fn child_slot_receives_the_trailing_words() {
+        for extra in [vec![], vec![3, 4, 5]] {
+            Diff::new((0x00cc_9d70, child_container as AbiFn))
+                .family(&HAVOK)
+                .setup(move |e, _| {
+                    let this = e.mem.alloc(0x38);
+                    let child = e.mem.alloc(4);
+                    let table = e.mem.alloc(20);
+                    e.mem.set_u32(this + 0x34, child);
+                    e.mem.set_u32(child, table);
+                    e.mem.set_u32(table + 16, 0x7100_1020);
+                    e.register(0x7100_1020, |_, a| Ret {
+                        eax: a[0] + 1,
+                        edx: a.len() as u32,
+                        ..Ret::default()
+                    });
+                    let mut args = vec![this];
+                    args.extend_from_slice(&extra);
+                    args
+                })
+                .run()
+                .assert_same();
+        }
+    }
+}
+
+mod motion_and_pairs {
+    use engine_core::prelude::*;
+    use engine_core::typed::diff::Diff;
+    use engine_typed::havok::{
+        link_ops::{handle_pairs, hkpentity},
+        HAVOK,
+    };
+    fn handle(e: &mut Engine, kind: u8) -> u32 {
+        let owner = e.mem.alloc(96);
+        let handle = owner + 32;
+        let table = e.mem.alloc(40);
+        e.mem.set_u8(handle + 4, kind);
+        e.mem.set_u8(handle + 5, 0xe0);
+        e.mem.set_u8(owner + 16, 48);
+        e.mem.set_u32(owner + 48, table);
+        for slot in [0x1c, 0x24] {
+            e.mem.set_u32(table + slot, 0x7100_0040 + slot);
+            e.register(0x7100_0040 + slot, |_, _| Ret::default());
+        }
+        handle
+    }
+    fn pair_args(e: &mut Engine, kinds: [u8; 2]) -> Vec<u32> {
+        let pair = e.mem.alloc(8);
+        let first = handle(e, kinds[0]);
+        let second = handle(e, kinds[1]);
+        e.mem.set_u32(pair, first);
+        e.mem.set_u32(pair + 4, second);
+        vec![0, pair]
+    }
+    #[test]
+    fn finish_keyframed_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(
+                0x00c9_d100,
+                hkpentity::finish_keyframed_motion(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| {
+                let motion = e.mem.alloc(0x120);
+                e.mem.set_u16(motion + 0x11e, 0x1234);
+                vec![motion, flag]
+            })
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn finish_fixed_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(
+                0x00c9_d130,
+                hkpentity::finish_fixed_motion(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| {
+                let motion = e.mem.alloc(0x120);
+                e.mem.set_u16(motion + 0x11e, 0x1234);
+                vec![motion, flag]
+            })
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn finish_sphere_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(
+                0x00c9_d190,
+                hkpentity::finish_sphere_motion(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| {
+                let motion = e.mem.alloc(0x120);
+                e.mem.set_u16(motion + 0x11e, 0x1234);
+                vec![motion, flag]
+            })
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn finish_box_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(0x00c9_d1c0, hkpentity::finish_box_motion(Ptr, u32)))
+                .family(&HAVOK)
+                .setup(move |e, _| {
+                    let motion = e.mem.alloc(0x120);
+                    e.mem.set_u16(motion + 0x11e, 0x1234);
+                    vec![motion, flag]
+                })
+                .run()
+                .assert_same();
+        }
+    }
+    #[test]
+    fn finish_thin_box_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(
+                0x00c9_d1f0,
+                hkpentity::finish_thin_box_motion(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| {
+                let motion = e.mem.alloc(0x120);
+                e.mem.set_u16(motion + 0x11e, 0x1234);
+                vec![motion, flag]
+            })
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn finish_character_motion() {
+        for flag in [0u32, 1] {
+            Diff::new(entry!(
+                0x00c9_d220,
+                hkpentity::finish_character_motion(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| {
+                let motion = e.mem.alloc(0x120);
+                e.mem.set_u16(motion + 0x11e, 0x1234);
+                vec![motion, flag]
+            })
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn add_phantom_pair() {
+        for kinds in [[2, 1], [1, 2], [2, 2], [1, 1]] {
+            Diff::new(entry!(
+                0x00cf_6de0,
+                handle_pairs::add_phantom_pair(Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn remove_phantom_pair() {
+        for kinds in [[2, 1], [1, 2], [2, 2], [1, 1]] {
+            Diff::new(entry!(
+                0x00cf_6e40,
+                handle_pairs::remove_phantom_pair(Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn add_border_pair() {
+        for kinds in [[3, 1], [1, 3], [3, 3], [1, 1]] {
+            Diff::new(entry!(0x00cf_6ea0, handle_pairs::add_border_pair(Ptr, Ptr)))
+                .family(&HAVOK)
+                .setup(move |e, _| pair_args(e, kinds))
+                .run()
+                .assert_same();
+        }
+    }
+    #[test]
+    fn remove_border_pair() {
+        for kinds in [[3, 1], [1, 3], [3, 3], [1, 1]] {
+            Diff::new(entry!(
+                0x00cf_6f10,
+                handle_pairs::remove_border_pair(Ptr, Ptr)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn threaded_add_phantom_pair() {
+        for kinds in [[2, 1], [1, 2], [2, 2], [1, 1]] {
+            Diff::new(entry!(
+                0x00d0_1fc0,
+                handle_pairs::threaded_add_phantom_pair(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn threaded_remove_phantom_pair() {
+        for kinds in [[2, 1], [1, 2], [2, 2], [1, 1]] {
+            Diff::new(entry!(
+                0x00d0_2020,
+                handle_pairs::threaded_remove_phantom_pair(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn threaded_add_border_pair() {
+        for kinds in [[3, 1], [1, 3], [3, 3], [1, 1]] {
+            Diff::new(entry!(
+                0x00d0_2080,
+                handle_pairs::threaded_add_border_pair(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn threaded_remove_border_pair() {
+        for kinds in [[3, 1], [1, 3], [3, 3], [1, 1]] {
+            Diff::new(entry!(
+                0x00d0_20f0,
+                handle_pairs::threaded_remove_border_pair(Ptr, u32)
+            ))
+            .family(&HAVOK)
+            .setup(move |e, _| pair_args(e, kinds))
+            .run()
+            .assert_same();
+        }
+    }
+    #[test]
+    fn lowercase() {
+        use engine_typed::havok::link_ops;
+        Diff::new(entry!(0x00d6_1890, link_ops::letter_case::lowercase(Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let text = e.mem.alloc(12);
+                let bytes = b"Az0!Za\xffX";
+                let data = e.mem.alloc(bytes.len() as u32);
+                e.mem.write(data, bytes);
+                e.mem.set_u32(text, data);
+                e.mem.set_u32(text + 4, bytes.len() as u32);
+                vec![text]
+            })
+            .run()
+            .assert_same();
+    }
+    #[test]
+    fn uppercase() {
+        use engine_typed::havok::link_ops;
+        Diff::new(entry!(0x00d6_18d0, link_ops::letter_case::uppercase(Ptr)))
+            .family(&HAVOK)
+            .setup(|e, _| {
+                let text = e.mem.alloc(12);
+                let bytes = b"Az0!Za\xffX";
+                let data = e.mem.alloc(bytes.len() as u32);
+                e.mem.write(data, bytes);
+                e.mem.set_u32(text, data);
+                e.mem.set_u32(text + 4, bytes.len() as u32);
+                vec![text]
+            })
+            .run()
+            .assert_same();
     }
 }

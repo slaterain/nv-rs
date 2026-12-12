@@ -39,25 +39,81 @@ pub fn second_constructor_without_an_argument_keeps_the_max_size_vtable(
     if other != 0 && motion != 0 {
         match e.mem.u8(me + ENTITY_MOTION_TYPE) {
             2 => {
-                e.call(0x00c9_d190, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d190,
+                    finish_sphere_motion(e, Ptr::new(motion), other)
+                );
             }
             3 => {
-                e.call(0x00c9_d1c0, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d1c0,
+                    finish_box_motion(e, Ptr::new(motion), other)
+                );
             }
             4 => {
-                e.call(0x00c9_d100, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d100,
+                    finish_keyframed_motion(e, Ptr::new(motion), other)
+                );
             }
             5 => {
-                e.call(0x00c9_d130, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d130,
+                    finish_fixed_motion(e, Ptr::new(motion), other)
+                );
             }
             6 => {
-                e.call(0x00c9_d1f0, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d1f0,
+                    finish_thin_box_motion(e, Ptr::new(motion), other)
+                );
             }
             7 => {
-                e.call(0x00c9_d220, &args![motion, other]);
+                typed_call!(
+                    FAMILY,
+                    0x00c9_d220,
+                    finish_character_motion(e, Ptr::new(motion), other)
+                );
             }
             _ => {}
         }
     }
     this
+}
+
+fn finish_motion(e: &mut Engine, motion: Ptr, flag: u32, vtable: u32) {
+    e.mem.set_u32(motion.addr(), MOTION_VTABLE);
+    if flag != 0 {
+        e.mem.set_u16(motion.addr().wrapping_add(0x11e), 0x3f80);
+    }
+    e.mem.set_u32(motion.addr(), vtable);
+}
+// Typed from 00c9d100
+pub fn finish_keyframed_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6bec);
+}
+// Typed from 00c9d130
+pub fn finish_fixed_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6cdc);
+}
+// Typed from 00c9d190
+pub fn finish_sphere_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6d54);
+}
+// Typed from 00c9d1c0
+pub fn finish_box_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6dc4);
+}
+// Typed from 00c9d1f0
+pub fn finish_thin_box_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6e34);
+}
+// Typed from 00c9d220
+pub fn finish_character_motion(e: &mut Engine, motion: Ptr, flag: u32) {
+    finish_motion(e, motion, flag, 0x010c_6ea4);
 }

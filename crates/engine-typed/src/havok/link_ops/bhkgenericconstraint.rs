@@ -6,7 +6,13 @@ const CINFO_SAVE_BINARY: u32 = 0x00c8_a280;
 const GENERIC_COUNT: u32 = 0x0126_8f74;
 const GENERIC_VTABLE: u32 = 0x010c_9e5c;
 const CONSTRAINT_DESTRUCT: u32 = 0x00c8_9640;
-fn clone_generic_data(e: &mut Engine, this: Ptr, data: u32, context: u32, finish: u32) -> u32 {
+fn clone_generic_data(
+    e: &mut Engine,
+    this: Ptr,
+    data: u32,
+    context: u32,
+    complete_clone: impl FnOnce(&mut Engine, Ptr, u32, u32) -> u32,
+) -> u32 {
     let (word, saved) = enter_scope(e);
     let data = if data == 0 {
         let block = havok_allocate(e, GENERIC_DATA_SIZE);
@@ -22,7 +28,7 @@ fn clone_generic_data(e: &mut Engine, this: Ptr, data: u32, context: u32, finish
     } else {
         data
     };
-    let result = e.call(finish, &args![this, data, context]).u32();
+    let result = complete_clone(e, this, data, context);
     e.mem.set_u32(word, saved);
     result
 }
@@ -163,7 +169,9 @@ pub fn hk_generic_constraint_cinfo_clone_data(
     data: u32,
     context: u32,
 ) -> u32 {
-    clone_generic_data(e, this, data, context, CINFO_CLONE_DATA)
+    clone_generic_data(e, this, data, context, |e, obj, block, ctx| {
+        e.call(CINFO_CLONE_DATA, &args![obj, block, ctx]).u32()
+    })
 }
 
 // Typed from 00d50140
@@ -180,4 +188,15 @@ pub fn bhk_generic_constraint_create_clone(e: &mut Engine, this: Ptr, context: u
 // Typed from 00d502d0
 pub fn bhk_generic_constraint_create_cinfo(e: &mut Engine, this: Ptr, created: u32) -> u32 {
     create_cinfo_block(e, this, created, 0x14, GENERIC_CINFO_BLOCK_VTABLE)
+}
+
+// Typed from 00cc7f30
+pub fn clone_fixed_data(e: &mut Engine, this: Ptr, data: u32, context: u32) -> u32 {
+    clone_generic_data(e, this, data, context, |e, obj, block, ctx| {
+        typed_call!(
+            FAMILY,
+            0x00d5_0090,
+            hk_generic_constraint_cinfo_clone_data(e, obj, block, ctx)
+        )
+    })
 }

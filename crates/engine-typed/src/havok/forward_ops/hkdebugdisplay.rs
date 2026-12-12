@@ -155,3 +155,33 @@ pub fn hk_debug_display_display_geometry(
 ) {
     forward_to_handlers(e, this, SLOT_DISPLAY_GEOMETRY, &[a, b, c, d]);
 }
+
+// The camera handler takes the original seven argument words.
+#[allow(clippy::too_many_arguments)]
+// Typed from 00c98590
+pub fn update_camera(
+    e: &mut Engine,
+    this: Ptr<HkDebugDisplay>,
+    a: u32,
+    b: u32,
+    c: u32,
+    d: u32,
+    f: u32,
+    g: u32,
+    h: u32,
+) {
+    forward_to_handlers(
+        e,
+        this,
+        0x18,
+        &[
+            a,
+            b,
+            c,
+            x87_quiet_bits(d),
+            x87_quiet_bits(f),
+            x87_quiet_bits(g),
+            h,
+        ],
+    );
+}

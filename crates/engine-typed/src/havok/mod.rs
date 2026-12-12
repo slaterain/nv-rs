@@ -52,6 +52,7 @@
 //! NaN payloads aside). Floats the exe only moves through the x87 are quieted as `FLD`/`FSTP`
 //! quiets them.
 
+use self::link_ops::mopp_container::child_container;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -5796,6 +5797,27 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e5_4840, spatial_ops::knot_search::distinct_count(Ptr, i32) -> i32),
         entry!(0x00e5_48f0, spatial_ops::knot_search::mark_change(Ptr, i32, Ptr, i32) -> Ptr),
         entry!(0x00e5_4930, spatial_ops::knot_search::minimum_index(Ptr, i32) -> i32),
+        entry!(0x00d0_4890, link_ops::hkjobqueue::queue_for_job(Ptr, Ptr) -> u32),
+        entry!(0x00cc_7f30, link_ops::bhkgenericconstraint::clone_fixed_data(Ptr, u32, u32) -> u32),
+        entry!(0x00c9_8590, forward_ops::hkdebugdisplay::update_camera(Ptr<forward_ops::layouts::HkDebugDisplay>, u32, u32, u32, u32, u32, u32, u32)),
+        (0x00cc_9d70, child_container as AbiFn),
+        entry!(0x00c9_d100, link_ops::hkpentity::finish_keyframed_motion(Ptr,u32)),
+        entry!(0x00c9_d130, link_ops::hkpentity::finish_fixed_motion(Ptr,u32)),
+        entry!(0x00c9_d190, link_ops::hkpentity::finish_sphere_motion(Ptr,u32)),
+        entry!(0x00c9_d1c0, link_ops::hkpentity::finish_box_motion(Ptr,u32)),
+        entry!(0x00c9_d1f0, link_ops::hkpentity::finish_thin_box_motion(Ptr,u32)),
+        entry!(0x00c9_d220, link_ops::hkpentity::finish_character_motion(Ptr,u32)),
+        entry!(0x00cf_6de0,link_ops::handle_pairs::add_phantom_pair(Ptr,Ptr)),
+        entry!(0x00cf_6e40,link_ops::handle_pairs::remove_phantom_pair(Ptr,Ptr)),
+        entry!(0x00cf_6ea0,link_ops::handle_pairs::add_border_pair(Ptr,Ptr)),
+        entry!(0x00cf_6f10,link_ops::handle_pairs::remove_border_pair(Ptr,Ptr)),
+        entry!(0x00d0_1fc0,link_ops::handle_pairs::threaded_add_phantom_pair(Ptr,u32)),
+        entry!(0x00d0_2020,link_ops::handle_pairs::threaded_remove_phantom_pair(Ptr,u32)),
+        entry!(0x00d0_2080,link_ops::handle_pairs::threaded_add_border_pair(Ptr,u32)),
+        entry!(0x00d0_20f0,link_ops::handle_pairs::threaded_remove_border_pair(Ptr,u32)),
+        entry!(0x00d6_1890,link_ops::letter_case::lowercase(Ptr)),
+        entry!(0x00d6_18d0,link_ops::letter_case::uppercase(Ptr)),
+        entry!(0x00e5_4b50, spatial_ops::support_114_vector_copy::angle_cosine(Ptr, Ptr) -> f32),
         entry!(0x00e5_3180, spatial_ops::support_114_vector_copy::vector_copy(Ptr, Ptr) -> Ptr),
         entry!(0x00e5_3260, spatial_ops::support_114_vector_copy::vector_sum_into_a_result(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00e5_32b0, spatial_ops::support_114_vector_copy::vector_difference_into_a_result(Ptr, Ptr, Ptr) -> Ptr),

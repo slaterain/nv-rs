@@ -321,6 +321,29 @@ mod hkdebugdisplay {
     }
     const SLOTS: u32 = 0x4a00_0000;
     #[test]
+    fn camera_quiets_signalling_nans() {
+        Diff::new(entry!(
+            0x00c9_8590,
+            forward_ops::hkdebugdisplay::update_camera(
+                Ptr<HkDebugDisplay>,
+                u32,
+                u32,
+                u32,
+                u32,
+                u32,
+                u32,
+                u32,
+            )
+        ))
+        .family(&HAVOK)
+        .setup(|e, _| {
+            let (this, _, _) = display_with(e, 2);
+            vec![this, 10, 11, 12, 0x7f80_0001, 0x3f80_0000, 0xff80_0002, 13]
+        })
+        .run()
+        .assert_same();
+    }
+    #[test]
     fn hk_debug_display_update_geometry() {
         Diff::new(entry!(
             0x00c9_84f0,
