@@ -1,0 +1,32 @@
+This crate builds ShowOff NVSE (ShowOffNVSE.dll), the NVSE plugin, into nv-rs. Source: ShowOff
+NVSE, https://github.com/Demorome/ShowOff-NVSE, release 1.84: tag 1.84, commit 3df48c8
+(3df48c8751b275c195d634d282478512c68d9be0, 2026-03-28). Its command table (the registrations of
+SHOWOFF-NVSE/ShowOffNVSE.cpp, the DEFINE lines of SHOWOFF-NVSE/functions/SO_fn_*.h and
+Events/ShowOffEvents.h, and the parameter lists of its nvse/ParamInfos.h and
+SHOWOFF-NVSE/NVSEParamInfoList.h, listed in data/source-1.84.tsv), its version line and the
+commands built here are rebuilt from that source; no C++ is included.
+
+Credits: ShowOff NVSE is written by Demorome. Its README credits Kormakur, lStewieAl, c6,
+Luthien, TommInfinite, Jazzisparis and karut for their help and code, AVeryUncreativeUsername
+(Trooper) and anhatthezoo for functions they contributed, and names code taken from JohnnyGuitar
+NVSE, JIP LN NVSE, lStewieAl's Tweaks and SUP NVSE.
+
+Licence: ShowOff NVSE has no licence file. The "Permissions" section of its README
+(https://github.com/Demorome/ShowOff-NVSE/tree/1.84#permissions, added in commit b3e2a8f,
+2021-07-27) reads, as published at 1.84:
+
+  All releases are free to be used by anyone.
+  As for redistribution or taking code from this plugin for your own use...
+
+  Keep in mind that much of the ShowOff NVSE code is taken from others.
+  I (Demorome) try to make it clear from where such code came from.
+  If you want to use code I took from someone else, you should ask the original creator for
+  permission.
+  Besides that, you may use any of my code anywhere without asking for my permission, so long as
+  you credit me.
+
+nv-rs uses Demorome's own code under that permission, with this credit. The parts of ShowOff
+NVSE that its source says it took from JIP LN NVSE (among them its aux variables, its aux timers'
+structure, its co-save serialization and the helpers of its internal/jip_nvse.h) are JIP LN
+NVSE's code, jazzisparis's, under the GNU General Public License, version 3 (crates/jip/NOTICE);
+they are translated here under that licence, which is this repository's LICENSE.

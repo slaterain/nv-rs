@@ -204,7 +204,8 @@ const INVENTORY_TYPE: [u8; 121] = [
     0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
 ];
 
-pub(crate) fn is_inventory_type(kind: u8) -> bool {
+/// Whether forms of `kind` are inventory objects (`kInventoryType[kind]`; none past its end).
+pub fn is_inventory_type(kind: u8) -> bool {
     INVENTORY_TYPE.get(usize::from(kind)).copied().unwrap_or(0) != 0
 }
 

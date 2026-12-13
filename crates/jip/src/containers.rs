@@ -102,22 +102,23 @@ impl Key for Name {
     }
 }
 
-/// JIP's `UnorderedMap` with resizing on (every map the co-save uses).
+/// JIP's `UnorderedMap` with resizing on (every map the co-save uses), growing up to `MAX`
+/// buckets (JIP's [`MAX_BUCKETS`]; ShowOff NVSE's copy of these maps grows to 0x40000).
 #[derive(Clone, Debug)]
-pub struct UnorderedMap<K, V> {
+pub struct UnorderedMap<K, V, const MAX: u32 = MAX_BUCKETS> {
     /// The buckets once made: each chain newest first, with each entry's hash.
     buckets: Option<Vec<Vec<(u32, K, V)>>>,
     num_buckets: u32,
     len: u32,
 }
 
-impl<K: Key, V> Default for UnorderedMap<K, V> {
+impl<K: Key, V, const MAX: u32> Default for UnorderedMap<K, V, MAX> {
     fn default() -> Self {
         UnorderedMap::new(DEFAULT_BUCKETS)
     }
 }
 
-impl<K: Key, V> UnorderedMap<K, V> {
+impl<K: Key, V, const MAX: u32> UnorderedMap<K, V, MAX> {
     /// A map that will make `buckets` buckets at its first insertion (`UnorderedMap(numBuckets)`).
     pub fn new(buckets: u32) -> Self {
         UnorderedMap {
@@ -172,11 +173,11 @@ impl<K: Key, V> UnorderedMap<K, V> {
     // Translated from JIP LN NVSE 57.30 (5a30ac4), internal/containers.h: UnorderedMap::InsertKey.
     /// The value of `key`, made with `make` when it is new (`Emplace`, `operator[]`), and whether
     /// it was new. The buckets are made at the first insertion; before each insertion with more
-    /// entries than buckets (below the largest count) the map doubles, the key there or not.
+    /// entries than buckets (below the largest count, `MAX`) the map doubles, the key there or not.
     pub fn emplace_with(&mut self, key: K, make: impl FnOnce() -> V) -> (&mut V, bool) {
         if self.buckets.is_none() {
             self.buckets = Some((0..self.num_buckets).map(|_| Vec::new()).collect());
-        } else if self.len > self.num_buckets && self.num_buckets < MAX_BUCKETS {
+        } else if self.len > self.num_buckets && self.num_buckets < MAX {
             self.resize(self.num_buckets << 1);
         }
         let hash = key.hash();

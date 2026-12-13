@@ -11,7 +11,9 @@
 //! through (`FilterBase::IsInFilter`). The game's seams call the scripts as user functions
 //! (xNVSE's `CallFunctionAlt`), with no calling reference, the event's arguments, and only where
 //! the callback's filter takes them. A new game or a load ([`reset`]) drops OnDying's and
-//! OnCrosshair's callbacks (not their queues).
+//! OnCrosshair's callbacks (not their queues). An event's callbacks and queue ([`List`]) take the
+//! filter of the event's kind: ShowOff NVSE carries a copy of this framework with filters of its
+//! own, and `crates/showoff` keeps its events in the same [`List`].
 //!
 //! The NVSE messages JohnnyGuitar sends other plugins at each event (`SendNVSEMessage`) are left
 //! out: no built-in listens to them. The NPC actor-value event is not built: its list stays empty,
@@ -93,7 +95,7 @@ const XMARKER_ID: u32 = 0x3b;
 /// A callback's filter (`FilterBase`): the words it was made with (what `IsFilterEqual` compares)
 /// and one set per filter index.
 #[derive(Debug)]
-struct Filter {
+pub struct Filter {
     words: Vec<u32>,
     sets: Vec<HashSet<u32>>,
 }
@@ -200,46 +202,140 @@ impl Filter {
 }
 
 /// A registered callback (`EventBase`): its script, user flags, removal mark and filter (none
-/// for an event without filters).
-#[derive(Clone, Debug)]
-struct Callback {
-    script: u32,
-    user_flags: u32,
-    deleted: bool,
-    filter: Option<Arc<Filter>>,
+/// for an event without filters), the filter of the event's own kind (`F`: [`Filter`] for
+/// JohnnyGuitar's events; ShowOff NVSE's framework is the same with filters of its own).
+#[derive(Debug)]
+pub struct Callback<F> {
+    pub script: u32,
+    pub user_flags: u32,
+    pub deleted: bool,
+    pub filter: Option<Arc<F>>,
 }
 
-impl Callback {
+impl<F> Clone for Callback<F> {
+    fn clone(&self) -> Self {
+        Callback {
+            script: self.script,
+            user_flags: self.user_flags,
+            deleted: self.deleted,
+            filter: self.filter.clone(),
+        }
+    }
+}
+
+impl Callback<Filter> {
     /// [`Filter::has`] (no filter: none of its indices exist).
     fn has(&self, i: usize, v: u32) -> bool {
         self.filter.as_ref().is_some_and(|f| f.has(i, v))
     }
 }
 
-/// One event's callbacks (`callbacks`) and queue (`eventAddQueue`).
-#[derive(Default)]
-struct List {
-    callbacks: Vec<Callback>,
-    queue: Vec<Callback>,
+/// One event's callbacks (`callbacks`) and queue (`eventAddQueue`), and the framework's steps on
+/// them (`EventInformation`).
+pub struct List<F> {
+    callbacks: Vec<Callback<F>>,
+    queue: Vec<Callback<F>>,
+}
+
+impl<F> Default for List<F> {
+    fn default() -> Self {
+        List {
+            callbacks: Vec::new(),
+            queue: Vec::new(),
+        }
+    }
+}
+
+impl<F> List<F> {
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/EventFramework.cpp:
+    // EventInformation::RegisterEvent (its check).
+    /// Whether a callback or queued one of `script` has a filter `same` takes for the one asked
+    /// for (any one, for an event without filters): then a registration adds nothing.
+    pub fn has(&self, script: u32, same: impl Fn(&F) -> bool) -> bool {
+        for cb in self.callbacks.iter().chain(&self.queue) {
+            if cb.script != script {
+                continue;
+            }
+            let Some(filter) = &cb.filter else {
+                return true;
+            };
+            if same(filter) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A registration's callback into the queue (`EventInformation::RegisterEvent`, its end).
+    pub fn queue(&mut self, cb: Callback<F>) {
+        self.queue.push(cb);
+    }
+
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/EventFramework.cpp:
+    // EventInformation::RemoveEvent.
+    /// Marks each callback of `script` with no filter or one `same` takes for the one asked for;
+    /// the queue is not looked at.
+    pub fn remove(&mut self, script: u32, same: impl Fn(&F) -> bool) {
+        for cb in self.callbacks.iter_mut() {
+            let marked = cb.script == script
+                && match &cb.filter {
+                    Some(f) => same(f),
+                    None => true,
+                };
+            if marked {
+                cb.deleted = true;
+            }
+        }
+    }
+
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/EventFramework.cpp:
+    // EventInformation::AddQueuedEvents, EventInformation::DeleteEvents.
+    /// The queue joins the callbacks, then the marked callbacks leave: their scripts, whose
+    /// lambda variables go.
+    pub fn update(&mut self) -> Vec<u32> {
+        let queued = std::mem::take(&mut self.queue);
+        self.callbacks.extend(queued);
+        let mut gone = Vec::new();
+        self.callbacks.retain(|cb| {
+            if cb.deleted {
+                gone.push(cb.script);
+            }
+            !cb.deleted
+        });
+        gone
+    }
+
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/EventFramework.cpp:
+    // EventInformation::FlushEventCallbacks.
+    /// The callbacks dropped (the queue stays): their scripts, whose lambda variables go.
+    pub fn flush(&mut self) -> Vec<u32> {
+        let gone = std::mem::take(&mut self.callbacks);
+        gone.into_iter().map(|cb| cb.script).collect()
+    }
+
+    /// The callbacks as they are now: what a dispatch goes through (a script it calls may
+    /// register or remove, which waits for the next update anyway).
+    pub fn callbacks(&self) -> Vec<Callback<F>> {
+        self.callbacks.clone()
+    }
 }
 
 /// Every event's lists: the game's, one for every thread's engine (JG's globals, its queue lock).
 #[derive(Default)]
-struct Events(Arc<Mutex<[List; 8]>>);
+struct Events(Arc<Mutex<[List<Filter>; 8]>>);
 
-fn lists(e: &Engine) -> Option<Arc<Mutex<[List; 8]>>> {
+fn lists(e: &Engine) -> Option<Arc<Mutex<[List<Filter>; 8]>>> {
     e.ext_get::<Events>().map(|s| s.0.clone())
 }
 
-fn lock(lists: &Mutex<[List; 8]>) -> MutexGuard<'_, [List; 8]> {
+fn lock(lists: &Mutex<[List<Filter>; 8]>) -> MutexGuard<'_, [List<Filter>; 8]> {
     lists.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// What a dispatch goes through: the event's callbacks as they are now (a script it calls may
-/// register or remove, which waits for the next update anyway).
-fn callbacks(e: &Engine, event: Event) -> Vec<Callback> {
+/// What a dispatch goes through: the event's callbacks as they are now ([`List::callbacks`]).
+fn callbacks(e: &Engine, event: Event) -> Vec<Callback<Filter>> {
     match lists(e) {
-        Some(l) => lock(&l)[event as usize].callbacks.clone(),
+        Some(l) => lock(&l)[event as usize].callbacks(),
         None => Vec::new(),
     }
 }
@@ -254,24 +350,12 @@ pub fn register(e: &mut Engine, event: Event, script: u32, words: &[u32], user_f
         return;
     };
     let (count, kind) = event.filters();
-    {
-        let l = lock(&lists);
-        let list = &l[event as usize];
-        for cb in list.callbacks.iter().chain(&list.queue) {
-            if cb.script != script {
-                continue;
-            }
-            let Some(filter) = &cb.filter else {
-                return;
-            };
-            if filter.words[..] == words[..count] {
-                return;
-            }
-        }
+    if lock(&lists)[event as usize].has(script, |f| f.words[..] == words[..count]) {
+        return;
     }
     nvse::lambda::save_variables(e, script);
     let filter = (count != 0).then(|| Arc::new(Filter::new(e, kind, &words[..count])));
-    lock(&lists)[event as usize].queue.push(Callback {
+    lock(&lists)[event as usize].queue(Callback {
         script,
         user_flags,
         deleted: false,
@@ -287,19 +371,7 @@ pub fn remove(e: &mut Engine, event: Event, script: u32, words: &[u32]) {
     let Some(lists) = lists(e) else {
         return;
     };
-    let mut l = lock(&lists);
-    for cb in l[event as usize].callbacks.iter_mut() {
-        if cb.script != script {
-            continue;
-        }
-        let skip = cb
-            .filter
-            .as_ref()
-            .is_some_and(|f| f.words[..] != words[..f.words.len()]);
-        if !skip {
-            cb.deleted = true;
-        }
-    }
+    lock(&lists)[event as usize].remove(script, |f| f.words[..] == words[..f.words.len()]);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp: Register.
@@ -324,15 +396,7 @@ pub fn update(e: &mut Engine) {
     {
         let mut l = lock(&lists);
         for event in Event::ALL {
-            let list = &mut l[event as usize];
-            let queued = std::mem::take(&mut list.queue);
-            list.callbacks.extend(queued);
-            list.callbacks.retain(|cb| {
-                if cb.deleted {
-                    gone.push(cb.script);
-                }
-                !cb.deleted
-            });
+            gone.extend(l[event as usize].update());
         }
     }
     for script in gone {
@@ -347,9 +411,9 @@ pub fn flush(e: &mut Engine, event: Event) {
     let Some(lists) = lists(e) else {
         return;
     };
-    let gone = std::mem::take(&mut lock(&lists)[event as usize].callbacks);
-    for cb in gone {
-        nvse::lambda::unsave_variables(e, cb.script);
+    let gone = lock(&lists)[event as usize].flush();
+    for script in gone {
+        nvse::lambda::unsave_variables(e, script);
     }
 }
 

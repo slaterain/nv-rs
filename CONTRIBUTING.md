@@ -176,7 +176,7 @@ cargo test -p nvinspect --test repo_hygiene
 | `viewer/` | `nv-viewer`, the program around the host |
 | `crates/nv-launcher` | `Play.exe`, the launcher players start |
 | `crates/d3d9-wgpu` | The renderer: the game's Direct3D 9 drawing on wgpu (Vulkan, Direct3D 12, Metal) |
-| `crates/nvse`, `jip`, `johnnyguitar`, `uio` | The built-in script extenders and plugins |
+| `crates/nvse`, `jip`, `johnnyguitar`, `showoff`, `uio` | The built-in script extenders and plugins |
 | `research/engine-map` | The map of every function in `FalloutNV.exe` that the build and tests read |
 | `distribution/`, `scripts/` | What goes into the packages, and the scripts that build and check them |
 | `vendor/` | Third-party crates kept with small patches |

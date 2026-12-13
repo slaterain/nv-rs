@@ -1,6 +1,6 @@
 THIRD-PARTY NOTICES — nv-rs (nv-viewer: the Windows build, and the Linux and macOS builds)
 
-This file indexes the license texts of the 280 external packages in the repository's root Cargo.lock, which nv-viewer and the launcher (nv-rs, Play.exe) are built from (the launcher's clipboard library arboard with what it uses on each system, the build-time macro crates, every platform variant of windows-targets, the sound library cpal and the window library winit with what they use on Linux, macOS and other systems included; each program links only its own system's). Package names, versions and license expressions come from each package's Cargo.toml in the local Cargo registry; the files were copied from that exact version there. A package that ships no license file gets the standard text of its license expression (MIT with its authors as the copyright line), marked in its entry. It ends with the notices of source code the translation followed that is not a package.
+This file indexes the license texts of the 283 external packages in the repository's root Cargo.lock, which nv-viewer and the launcher (nv-rs, Play.exe) are built from (the launcher's clipboard library arboard with what it uses on each system, the build-time macro crates, every platform variant of windows-targets, the sound library cpal and the window library winit with what they use on Linux, macOS and other systems included; each program links only its own system's). Package names, versions and license expressions come from each package's Cargo.toml in the local Cargo registry; the files were copied from that exact version there. A package that ships no license file gets the standard text of its license expression (MIT with its authors as the copyright line), marked in its entry. It ends with the notices of source code the translation followed that is not a package.
 
 Files are bundled under licenses/<package>-<version>/ in release ZIPs (distribution/licenses/ in the source tree). No crate source or game assets are included.
 
@@ -522,6 +522,13 @@ indexmap 2.14.2
   Bundled license files:
     indexmap-2.14.2/LICENSE-APACHE
     indexmap-2.14.2/LICENSE-MIT
+
+itoa 1.0.19
+  License expression: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/itoa
+  Bundled license files:
+    itoa-1.0.19/LICENSE-APACHE
+    itoa-1.0.19/LICENSE-MIT
 
 jni 0.22.4
   License expression: MIT OR Apache-2.0
@@ -1271,6 +1278,13 @@ serde_derive 1.0.229
     serde_derive-1.0.229/LICENSE-APACHE
     serde_derive-1.0.229/LICENSE-MIT
 
+serde_json 1.0.157
+  License expression: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/json
+  Bundled license files:
+    serde_json-1.0.157/LICENSE-APACHE
+    serde_json-1.0.157/LICENSE-MIT
+
 sevenz-rust2 0.25.0
   License expression: Apache-2.0
   Repository: https://github.com/hasenbanck/sevenz-rust
@@ -1968,6 +1982,12 @@ zlib-rs 0.6.8
   Bundled license files:
     zlib-rs-0.6.8/LICENSE
 
+zmij 1.0.23
+  License expression: MIT
+  Repository: https://github.com/dtolnay/zmij
+  Bundled license files:
+    zmij-1.0.23/LICENSE-MIT
+
 
 Source code followed, not a package
 
@@ -2068,3 +2088,19 @@ UI Organizer 2.30 (jazzisparis, Jef)
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
   Modified: the code translated to Rust; the list unchanged.
+
+ShowOff NVSE 1.84 (Demorome)
+  License: no licence file; the permission of its README's "Permissions" section, below
+  Repository: https://github.com/Demorome/ShowOff-NVSE
+  Used for: crates/showoff, ShowOff NVSE built in from its source (tag 1.84, commit 3df48c8): its command table (names, opcodes, parameter lists and flags, crates/showoff/data/source-1.84.tsv), its version line and the commands built so far, translated to Rust. The parts ShowOff took from JIP LN NVSE (jazzisparis) are used under JIP LN's GPL-3.0, this repository's LICENSE; credits and details in crates/showoff/NOTICE (NOTICE-showoff in the licenses folder).
+  Notice:
+    ShowOff NVSE's README, "Permissions" (https://github.com/Demorome/ShowOff-NVSE/tree/1.84#permissions), as published at 1.84:
+
+    All releases are free to be used by anyone.
+    As for redistribution or taking code from this plugin for your own use...
+
+    Keep in mind that much of the ShowOff NVSE code is taken from others.
+    I (Demorome) try to make it clear from where such code came from.
+    If you want to use code I took from someone else, you should ask the original creator for permission.
+    Besides that, you may use any of my code anywhere without asking for my permission, so long as you credit me.
+  Modified: the code translated to Rust.

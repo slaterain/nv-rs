@@ -122,6 +122,8 @@ included unchanged.
   (Jef).
 - **[JohnnyGuitar NVSE](https://github.com/carxt/JohnnyGuitarNVSE)** by carxt and its
   contributors: its editor ids and its corrections to JIP LN's co-save.
+- **[ShowOff NVSE](https://github.com/Demorome/ShowOff-NVSE)** by Demorome: its command table, off
+  in every preset while it is being built.
 - The fixes preset's "No LOD Water" flag on The Strip, found by Aqua Performa's author.
 
 The community decompilation [fnv_decomp](https://github.com/momusdigital/fnv_decomp) is read

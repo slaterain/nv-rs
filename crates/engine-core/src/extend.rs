@@ -119,21 +119,25 @@ pub enum Owner {
     /// JohnnyGuitar NVSE built in (`crates/johnnyguitar`): xNVSE loads its plugins by DLL name, so
     /// `johnnyguitarnvse.dll` after `jip_nvse.dll`.
     JohnnyGuitar,
+    /// ShowOff NVSE built in (`crates/showoff`): xNVSE loads its plugins by DLL name, so
+    /// `ShowOffNVSE.dll` after `johnnyguitarnvse.dll`.
+    ShowOff,
     /// UI Organizer built in (`crates/uio`): xNVSE loads its plugins by DLL name, so
-    /// `ui_organizer.dll` after `jip_nvse.dll`.
+    /// `ui_organizer.dll` after `jip_nvse.dll` (and `ShowOffNVSE.dll`).
     Uio,
 }
 
 impl Owner {
-    /// Its place in the order: rows, then `nvse`, then `jip`, `johnnyguitar` and `uio`
-    /// (the plugins' DLL names in order).
+    /// Its place in the order: rows, then `nvse`, then `jip`, `johnnyguitar`, `showoff` and
+    /// `uio` (the plugins' DLL names in order).
     const fn rank(self) -> u8 {
         match self {
             Owner::Row(_) => 0,
             Owner::Nvse => 1,
             Owner::Jip => 2,
             Owner::JohnnyGuitar => 3,
-            Owner::Uio => 4,
+            Owner::ShowOff => 4,
+            Owner::Uio => 5,
         }
     }
 
@@ -143,6 +147,7 @@ impl Owner {
             (Owner::Nvse, Owner::Nvse)
             | (Owner::Jip, Owner::Jip)
             | (Owner::JohnnyGuitar, Owner::JohnnyGuitar)
+            | (Owner::ShowOff, Owner::ShowOff)
             | (Owner::Uio, Owner::Uio) => true,
             _ => false,
         }
@@ -1149,8 +1154,10 @@ const fn check_areas(main: &[Entry], areas: &[&[Entry]]) {
             let row = area[i];
             assert!(
                 row.owners.len() == 1
-                    && (row.owners[0].same(Owner::Jip) || row.owners[0].same(Owner::JohnnyGuitar)),
-                "an area row has one owner (JIP or JohnnyGuitar); a seam shared with another owner is a main row"
+                    && (row.owners[0].same(Owner::Jip)
+                        || row.owners[0].same(Owner::JohnnyGuitar)
+                        || row.owners[0].same(Owner::ShowOff)),
+                "an area row has one owner (JIP, JohnnyGuitar or ShowOff); a seam shared with another owner is a main row"
             );
             let mut j = 0;
             while j < main.len() {

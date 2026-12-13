@@ -721,10 +721,14 @@ pub fn prefix_local_appdata(prefix: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The script extender plugins of xNVSE, JIP LN, UI Organizer and JohnnyGuitar NVSE, which nv-rs
+/// The script extender plugins of xNVSE, JIP LN, UI Organizer, JohnnyGuitar NVSE and ShowOff NVSE, which nv-rs
 /// has built in (lower case): every other DLL in `Data/NVSE/Plugins` can't load in nv-rs.
-pub const BUILT_IN_NVSE_PLUGINS: [&str; 3] =
-    ["jip_nvse.dll", "johnnyguitarnvse.dll", "ui_organizer.dll"];
+pub const BUILT_IN_NVSE_PLUGINS: [&str; 4] = [
+    "jip_nvse.dll",
+    "johnnyguitarnvse.dll",
+    "showoffnvse.dll",
+    "ui_organizer.dll",
+];
 
 /// The names of the script extender plugin DLLs in the game's `data` folder (`NVSE/Plugins/*.dll`,
 /// any case) that nv-rs has not built in ([`BUILT_IN_NVSE_PLUGINS`]): sorted without case, each
