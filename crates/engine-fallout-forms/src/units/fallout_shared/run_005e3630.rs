@@ -79,7 +79,7 @@ pub fn fn_005e3630(e: &mut Engine, path: Ptr) -> bool {
         e.call(STRING_APPEND, &args![wav, 0x104u32, WAV_PATTERN]);
         e.call(STRING_COPY, &args![ogg, 0x104u32, path]);
         e.call(STRING_APPEND, &args![ogg, 0x104u32, OGG_PATTERN]);
-        if fn_005e39a0(e) == 0 {
+        if e.call(0x005e_39a0, &args![]).u8() == 0 {
             let found = e.call(ARCHIVE_FIND_00AF7400, &args![wav, base, 8u32]).u8();
             if found != 0 {
                 e.call(STRING_COPY, &args![path, 0x104u32, base]);
@@ -217,10 +217,10 @@ pub fn fn_005e3af0(e: &mut Engine, this: Ptr) -> Ptr {
         e.call(0x0040_37b0, &args![base + offset]);
     }
     e.call(0x0048_8f50, &args![base + 0x2c]);
-    fn_005e3be0(e, Ptr::new(base + 0x44));
-    fn_005e3c00(e, Ptr::new(base + 0x5c));
+    e.call(0x005e_3be0, &args![base + 0x44]);
+    e.call(0x005e_3c00, &args![base + 0x5c]);
     e.call(0x0040_3d30, &args![base + 0x5c, 0u32, 0x54u32]);
-    fn_005e3a00(e, Ptr::new(base + 0x5c));
+    e.call(0x005e_3a00, &args![base + 0x5c]);
     e.call(0x005e_3d20, &args![this]);
     this
 }
@@ -542,10 +542,13 @@ mod b028_tests {
                 (0x0040_37b0, vec![this + 0x1c]),
                 (0x0040_37b0, vec![this + 0x24]),
                 (0x0048_8f50, vec![this + 0x2c]),
+                (0x005e_3be0, vec![this + 0x44]),
                 (0x0048_8f50, vec![this + 0x44]),
+                (0x005e_3c00, vec![this + 0x5c]),
                 (NODE_ITEM, vec![this + 0x5c + 0x2c]),
                 (NODE_ITEM, vec![this + 0x5c + 0x38]),
                 (0x0040_3d30, vec![this + 0x5c, 0, 0x54]),
+                (0x005e_3a00, vec![this + 0x5c]),
                 (0x005e_3d20, vec![this]),
             ]
         );

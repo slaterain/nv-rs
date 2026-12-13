@@ -365,13 +365,8 @@ pub fn hkp_report_contact_mgr_factory_create_contact_mgr(
     let block = e.vcall(allocator, 4, &args![0x1cu32]).u32();
     e.mem.set_u16(block + 4, 0x1c);
     let owner = e.mem.u32(this.addr() + 8);
-    hkp_report_contact_mgr_construct(
-        e,
-        Ptr::new(block),
-        owner,
-        Ptr::new(entity_a),
-        Ptr::new(entity_b),
-    )
+    e.call(0x00cf_c5a0, &args![block, owner, entity_a, entity_b])
+        .ptr::<()>()
 }
 
 /// How many words the zeroing loop of `processContactImpl` clears below the contact words:

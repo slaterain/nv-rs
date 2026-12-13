@@ -93,13 +93,13 @@ impl Managers for Diff {
 }
 
 fn manager_families(d: Diff) -> Diff {
-    d.family(&pathing::PATHING)
-        .family(&ai::AI)
-        .family(&ai_queries::AI_QUERIES)
-        .family(&save::SAVE)
-        .family(&scripts::SCRIPTS)
-        .family(&draw::DRAW)
-        .family(&lockfree::LOCKFREE)
+    d.family_with_doubles(&pathing::PATHING)
+        .family_with_doubles(&ai::AI)
+        .family_with_doubles(&ai_queries::AI_QUERIES)
+        .family_with_doubles(&save::SAVE)
+        .family_with_doubles(&scripts::SCRIPTS)
+        .family_with_doubles(&draw::DRAW)
+        .family_with_doubles(&lockfree::LOCKFREE)
         // The heap context scopes' word is alone in a native frame.
         .local_at(0x0040_4eb0, 0, 4)
         .local_at(0x0040_4f00, 0, 4)

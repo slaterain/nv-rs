@@ -78,7 +78,7 @@ const COMPARED_DOUBLE: u32 = 0x0101_2060;
 /// A scalar deleting destructor (`thiscall`, `RET 4`): the destructor `00822a00`, then
 /// `operator delete` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_008229d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00822a00(e, this);
+    e.call(0x0082_2a00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

@@ -47,7 +47,7 @@ pub fn hk_large_block_allocator_hk_large_block_allocator(
     e.mem.set_u32(base, VTABLE);
     e.mem.set_u32(base + 4, 0);
     e.mem.set_u32(base + 0x98, parent);
-    fn_00dd7f10(e, this);
+    e.call(0x00dd_7f10, &args![this]);
     this
 }
 
@@ -181,7 +181,7 @@ pub fn hk_large_block_allocator_destructor(e: &mut Engine, this: Ptr) {
 /// does) and then resets the allocator's state (`00dd7f10`).
 pub fn fn_00dd7fc0(e: &mut Engine, this: Ptr) {
     free_segments(e, this.addr());
-    fn_00dd7f10(e, this);
+    e.call(0x00dd_7f10, &args![this]);
 }
 
 // Translated from 00dd8010 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -198,7 +198,7 @@ pub fn hk_large_block_allocator_insert_large_chunk(
 ) {
     let base = this.addr();
     let node = chunk.addr();
-    let index = hk_large_block_allocator_compute_tree_index(e, size) as u32;
+    let index = e.call(0x00dd_7e00, &args![size]).i32() as u32;
     put(e, node + 0x14, 0);
     put(e, node + 0x10, 0);
     let bit = 1u32.wrapping_shl(index);
@@ -353,7 +353,7 @@ pub fn hk_large_block_allocator_alloc_large(e: &mut Engine, this: Ptr, size: u32
     let base = this.addr();
     let mut best = 0u32;
     let mut surplus = size.wrapping_neg();
-    let index = hk_large_block_allocator_compute_tree_index(e, size) as u32;
+    let index = e.call(0x00dd_7e00, &args![size]).i32() as u32;
     let mut node = word(e, bin_address(base, index));
     let mut lower = 0u32;
     let mut key = 0u32;
@@ -408,7 +408,7 @@ pub fn hk_large_block_allocator_alloc_large(e: &mut Engine, this: Ptr, size: u32
                 node = 0;
                 if mask != 0 {
                     let lowest = mask.wrapping_neg() & mask;
-                    let bin = fn_00dd7e70(e, lowest);
+                    let bin = e.call(0x00dd_7e70, &args![lowest]).u32();
                     node = word(e, bin_address(base, bin));
                 }
                 step = if node != 0 {
@@ -444,7 +444,7 @@ pub fn hk_large_block_allocator_alloc_large(e: &mut Engine, this: Ptr, size: u32
             Search::Found => {
                 let chunk = best;
                 let remainder = chunk.wrapping_add(size);
-                hk_large_block_allocator_unlink_large_chunk(e, this, Ptr::new(chunk));
+                e.call(0x00dd_80d0, &args![this, chunk]);
                 if surplus < 0x100 {
                     let whole = surplus.wrapping_add(size);
                     put(e, chunk + 4, whole | 3);
@@ -464,7 +464,7 @@ pub fn hk_large_block_allocator_alloc_large(e: &mut Engine, this: Ptr, size: u32
                 put(e, base + 0xc0, payload);
                 put(e, remainder + 4, surplus | 1);
                 put(e, surplus.wrapping_add(remainder), surplus);
-                hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(remainder), surplus);
+                e.call(0x00dd_8010, &args![this, remainder, surplus]);
                 return chunk + 0x10;
             }
         }
@@ -498,14 +498,14 @@ pub fn fn_00dd8310(e: &mut Engine, node: Ptr, largest: u32) -> u32 {
 pub fn fn_00dd8350(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     let top = word(e, base + 0x14);
-    let first = hk_large_block_allocator_compute_tree_index(e, top);
+    let first = e.call(0x00dd_7e00, &args![top]).i32();
     let mut bin = 0x1fi32;
     if first <= 0x1f {
         let mut slot = base + 0x94;
         loop {
             let root = word(e, slot);
             if root != 0 {
-                return fn_00dd8310(e, Ptr::new(root), top);
+                return e.call(0x00dd_8310, &args![root, top]).u32();
             }
             bin -= 1;
             slot = slot.wrapping_sub(4);
@@ -615,7 +615,7 @@ pub fn hk_large_block_allocator_resize_single_block_server_page(
 pub fn hk_large_block_allocator_underscore_alloc(e: &mut Engine, this: Ptr, size: u32) -> u32 {
     let base = this.addr();
     if word(e, base + 8) != 0 {
-        let found = hk_large_block_allocator_alloc_large(e, this, size);
+        let found = e.call(0x00dd_8180, &args![this, size]).u32();
         if found != 0 {
             return found;
         }
@@ -623,7 +623,7 @@ pub fn hk_large_block_allocator_underscore_alloc(e: &mut Engine, this: Ptr, size
     if size.wrapping_add(0x100) >= word(e, base + 0x14) {
         return 0;
     }
-    fn_00dd83c0(e, this, size)
+    e.call(0x00dd_83c0, &args![this, size]).u32()
 }
 
 /// Asks the server to round `wanted` (slot `8`) and for a segment of that size (slot `0xc`,
@@ -663,7 +663,7 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
         if rounded < 0x100 {
             rounded = 0x100;
         }
-        let found = hk_large_block_allocator_underscore_alloc(e, this, rounded);
+        let found = e.call(0x00dd_8480, &args![this, rounded]).u32();
         if found != 0 {
             return found;
         }
@@ -672,33 +672,23 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
         if e.mem.u8(answer) != 0 && word(e, base + 0xa8) != base + 0xa4 {
             let segment = word(e, base + 0xa8);
             let wanted = word(e, segment + 0xc).wrapping_add(rounded);
-            let answer = hk_large_block_allocator_resize_single_block_server_page(
-                e,
-                this,
-                Ptr::new(flag_cell),
-                wanted,
-            );
+            let answer = e.call(0x00dd_8400, &args![this, flag_cell, wanted,]).u32();
             if e.mem.u8(answer) != 0 {
-                return fn_00dd83c0(e, this, rounded);
+                return e.call(0x00dd_83c0, &args![this, rounded]).u32();
             }
             let fallback = word(e, base + 4);
             if fallback == 0 {
                 return 0;
             }
             e.vcall(fallback, 4, &args![rounded]);
-            let found = hk_large_block_allocator_underscore_alloc(e, this, rounded);
+            let found = e.call(0x00dd_8480, &args![this, rounded]).u32();
             if found != 0 {
                 return found;
             }
             let wanted = word(e, segment + 0xc).wrapping_add(rounded);
-            let answer = hk_large_block_allocator_resize_single_block_server_page(
-                e,
-                this,
-                Ptr::new(flag_cell),
-                wanted,
-            );
+            let answer = e.call(0x00dd_8400, &args![this, flag_cell, wanted,]).u32();
             if e.mem.u8(answer) != 0 {
-                return fn_00dd83c0(e, this, rounded);
+                return e.call(0x00dd_83c0, &args![this, rounded]).u32();
             }
             let fallback = word(e, base + 4);
             e.vcall(fallback, 8, &args![rounded]);
@@ -712,7 +702,7 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
                 return 0;
             }
             e.vcall(fallback, 4, &args![rounded]);
-            let found = hk_large_block_allocator_underscore_alloc(e, this, rounded);
+            let found = e.call(0x00dd_8480, &args![this, rounded]).u32();
             if found != 0 {
                 return found;
             }
@@ -746,10 +736,10 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
         put(e, after, segment);
         // The old top chunk goes back in the tree; the new range becomes the top.
         if word(e, base + 0x10) != base + 0x9c {
-            fn_00dd83a0(e, this);
+            e.call(0x00dd_83a0, &args![this]);
             let top = word(e, base + 0x10);
             let top_size = word(e, top + 4) & 0xffff_fffc;
-            hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(top), top_size);
+            e.call(0x00dd_8010, &args![this, top, top_size]);
         }
         let usable = word(e, segment + 0x14)
             .wrapping_sub(word(e, segment + 0x10))
@@ -757,7 +747,7 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
         put(e, base + 0x14, usable);
         let first = word(e, segment + 0x10);
         put(e, base + 0x10, first);
-        fn_00dd83a0(e, this);
+        e.call(0x00dd_83a0, &args![this]);
         let fence = word(e, segment + 0x14).wrapping_sub(0x10);
         put(e, fence + 4, 2);
         let next = word(e, segment + 4);
@@ -773,7 +763,7 @@ pub fn hk_large_block_allocator_alloc(e: &mut Engine, this: Ptr, size: u32) -> u
             let fence = end.wrapping_sub(0x10);
             put(e, fence + 4, top.wrapping_sub(fence) | flags);
         }
-        fn_00dd83c0(e, this, rounded)
+        e.call(0x00dd_83c0, &args![this, rounded]).u32()
     })
 }
 
@@ -830,7 +820,7 @@ pub fn hk_large_block_allocator_garbage_collect(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let sentinel = base + 0xa4;
     let empty_top = base + 0x9c;
-    fn_00dd83a0(e, this);
+    e.call(0x00dd_83a0, &args![this]);
     let mut segment = word(e, base + 0xa8);
     while segment != sentinel {
         let chunk = word(e, segment + 0x10);
@@ -849,7 +839,7 @@ pub fn hk_large_block_allocator_garbage_collect(e: &mut Engine, this: Ptr) {
             put(e, base + 0x10, empty_top);
             put(e, base + 0x14, 0);
         } else {
-            hk_large_block_allocator_unlink_large_chunk(e, this, Ptr::new(chunk));
+            e.call(0x00dd_80d0, &args![this, chunk]);
         }
         let size = word(e, segment + 0xc);
         let server = word(e, base + 0x98);
@@ -873,18 +863,14 @@ pub fn hk_large_block_allocator_garbage_collect(e: &mut Engine, this: Ptr) {
             }
             let first = word(e, base + 0xa8);
             let offset = word(e, base + 0x10).wrapping_sub(word(e, first + 0x10));
-            hk_large_block_allocator_resize_single_block_server_page(
-                e,
-                this,
-                Ptr::new(flag),
-                offset.wrapping_add(0x120),
-            );
+            e.call(0x00dd_8400, &args![this, flag, offset.wrapping_add(0x120),])
+                .u32();
             return;
         }
         let top = word(e, base + 0x10);
         if top != empty_top {
             let top_size = word(e, base + 0x14);
-            hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(top), top_size);
+            e.call(0x00dd_8010, &args![this, top, top_size]);
             put(e, base + 0x10, empty_top);
             put(e, base + 0x14, 0);
         }
@@ -903,7 +889,7 @@ pub fn hk_large_block_allocator_garbage_collect(e: &mut Engine, this: Ptr) {
             segment = word(e, segment + 4);
         }
         if largest != 0 {
-            hk_large_block_allocator_unlink_large_chunk(e, this, Ptr::new(largest));
+            e.call(0x00dd_80d0, &args![this, largest]);
             put(e, base + 0x10, largest);
             let size = word(e, largest + 4) & 0xffff_fffc;
             put(e, base + 0x14, size);
@@ -991,7 +977,7 @@ pub fn hk_large_block_allocator_free(e: &mut Engine, this: Ptr, block: u32) {
     if word(e, chunk + 4) & 1 == 0 {
         let previous_size = word(e, chunk);
         chunk = chunk.wrapping_sub(previous_size);
-        hk_large_block_allocator_unlink_large_chunk(e, this, Ptr::new(chunk));
+        e.call(0x00dd_80d0, &args![this, chunk]);
         size = size.wrapping_add(previous_size);
     }
     let next_header = word(e, next + 4);
@@ -1005,16 +991,16 @@ pub fn hk_large_block_allocator_free(e: &mut Engine, this: Ptr, block: u32) {
             return;
         }
         size = size.wrapping_add(next_header & 0xffff_fffc);
-        hk_large_block_allocator_unlink_large_chunk(e, this, Ptr::new(next));
+        e.call(0x00dd_80d0, &args![this, next]);
         put(e, chunk + 4, size | 1);
         put(e, size.wrapping_add(chunk), size);
-        hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(chunk), size);
+        e.call(0x00dd_8010, &args![this, chunk, size]);
         return;
     }
     put(e, next + 4, next_header & 0xffff_fffe);
     put(e, chunk + 4, size | 1);
     put(e, size.wrapping_add(chunk), size);
-    hk_large_block_allocator_insert_large_chunk(e, this, Ptr::new(chunk), size);
+    e.call(0x00dd_8010, &args![this, chunk, size]);
 }
 
 // Translated from 00dd8a80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1114,13 +1100,13 @@ pub fn fn_00dd8c20(e: &mut Engine, this: Ptr) -> u32 {
 /// total segment size (`+0`), the bytes handed out without headers (`+4`, from `+0xc0`), the
 /// difference of the two (`+0xc`), the largest free chunk (`+0x14`, `00dd8350`) and 0 at `+0x10`.
 pub fn fn_00dd8d70(e: &mut Engine, this: Ptr, out: Ptr) {
-    let total = fn_00dd8c20(e, this);
+    let total = e.call(0x00dd_8c20, &args![this]).u32();
     put(e, out.addr(), total);
     let handed = word(e, this.addr() + 0xc0);
     put(e, out.addr() + 4, handed);
     let free = total.wrapping_sub(word(e, this.addr() + 0xc0));
     put(e, out.addr() + 0xc, free);
-    let largest = fn_00dd8350(e, this);
+    let largest = e.call(0x00dd_8350, &args![this]).u32();
     put(e, out.addr() + 0x14, largest);
     put(e, out.addr() + 0x10, 0);
 }
@@ -1134,7 +1120,7 @@ pub fn hk_large_block_allocator_scalar_deleting_destructor(
     this: Ptr,
     _unused_1: u32,
 ) -> Ptr {
-    hk_large_block_allocator_destructor(e, this);
+    e.call(0x00dd_7ec0, &args![this]);
     this
 }
 

@@ -1042,7 +1042,7 @@ fn copy_units_words(e: &mut Engine, from: u32, to: u32) {
 /// `hkAgent1nMachine_UpdateShapeCollectionFilter` (named in the engine map, cdecl): visits all
 /// agents of `track` with `input` and the callback `00da3f90` ([`fn_00da3f90`]).
 pub fn hk_agent1n_machine_update_shape_collection_filter(e: &mut Engine, track: Ptr, input: Ptr) {
-    hk_agent1n_machine_visit_all_agents(e, track, input, UPDATE_SHAPE_CALLBACK);
+    e.call(0x00da_44d0, &args![track, input, UPDATE_SHAPE_CALLBACK]);
 }
 
 /// This unit's translated functions, by exe address.

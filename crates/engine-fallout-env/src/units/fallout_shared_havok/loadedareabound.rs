@@ -31,7 +31,7 @@ pub fn loaded_area_bound_scalar_deleting_destructor(
     this: Ptr<LoadedAreaBound>,
     flags: u32,
 ) -> Ptr<LoadedAreaBound> {
-    fn_006270f0(e, this);
+    e.call(0x0062_70f0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00aa_1460, &args![this, 0x44u32]);
     }
@@ -47,7 +47,7 @@ pub fn fn_006270f0(e: &mut Engine, this: Ptr<LoadedAreaBound>) {
         e.call(0x0066_b0d0, &args![this.addr() + 8 + index * 4, 0u32]);
     }
     e.call(0x0043_8af0, &args![this.addr() + 0x24]);
-    fn_00629e50(e, Ptr::new(this.addr() + 0x24));
+    e.call(0x0062_9e50, &args![Ptr::<()>::new(this.addr() + 0x24)]);
     e.call(
         0x00ec_5fce,
         &args![this.addr() + 8, 4u32, 6u32, 0x0045_cec0u32],
@@ -77,12 +77,18 @@ pub fn loaded_area_bound_warp_actor(e: &mut Engine, this: Ptr<LoadedAreaBound>, 
         // The pending `point` push belongs to FindWarpLocation: slot 0x1f4
         // has no stack arguments.
         let actor_point = e.vcall(actor.addr(), 0x1f4, &[]).u32();
-        loaded_area_bound_find_warp_location(e, this, actor, Ptr::new(actor_point), point);
+        e.call(
+            0x0062_96d0,
+            &args![this, actor, Ptr::<()>::new(actor_point), point],
+        );
         e.vcall(actor.addr(), 0x2a8, &args![point]);
         let controller = e.call(0x0093_06d0, &args![actor]).u32();
         if controller != 0 {
             let controller = e.call(0x0093_06d0, &args![actor]).u32();
-            fn_00629650(e, Ptr::new(controller + 0x410), false);
+            e.call(
+                0x0062_9650,
+                &args![Ptr::<()>::new(controller + 0x410), 0u32],
+            );
         }
     });
 }
@@ -90,7 +96,7 @@ pub fn loaded_area_bound_warp_actor(e: &mut Engine, this: Ptr<LoadedAreaBound>, 
 // Translated from 00629650 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Sets or clears controller flag 0x20.
 pub fn fn_00629650(e: &mut Engine, this: Ptr, enabled: bool) {
-    fn_00629670(e, this, 0x20, enabled);
+    e.call(0x0062_9670, &args![this, 0x20u32, enabled]);
 }
 
 // Translated from 00629670 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -100,7 +106,7 @@ pub fn fn_00629670(e: &mut Engine, this: Ptr, mask: u32, enabled: bool) {
         e.mem
             .set_u32(this.addr() + 4, e.mem.u32(this.addr() + 4) | mask);
     } else {
-        fn_006296b0(e, this, mask);
+        e.call(0x0062_96b0, &args![this, mask]);
     }
 }
 
@@ -203,7 +209,13 @@ pub fn loaded_area_bound_find_warp_location(
                 let body = e.call(0x0098_4230, &args![body]).u32();
                 e.call(0x0062_9560, &args![transform, body + addend]);
             }
-            valid = fn_00629930(e, Ptr::new(transform), Ptr::new(shape)) != 0;
+            valid = e
+                .call(
+                    0x0062_9930,
+                    &args![Ptr::<()>::new(transform), Ptr::<()>::new(shape)],
+                )
+                .u32()
+                != 0;
         }
         if !valid {
             e.call(0x0054_cfd0, &args![cell, out, normal]);
@@ -226,7 +238,7 @@ pub fn fn_00629930(e: &mut Engine, this: Ptr, other: Ptr) -> u32 {
 // Translated from 006299a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Constructs the embedded Havok pointer array.
 pub fn fn_006299a0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00629a80(e, this);
+    e.call(0x0062_9a80, &args![this]);
     this
 }
 
@@ -236,14 +248,14 @@ pub fn fn_006299c0(e: &mut Engine, this: Ptr, value: Ptr) {
     e.with_stack(4, |e, temp| {
         e.mem.set_u8(temp.addr(), 0);
         let allocator = e.call(0x004a_4840, &args![temp, this]).u32();
-        fn_00629ad0(e, this, Ptr::new(allocator), value);
+        e.call(0x0062_9ad0, &args![this, Ptr::<()>::new(allocator), value]);
     });
 }
 
 // Translated from 006299f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Constructs the rigid-body hit map.
 pub fn fn_006299f0(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
-    fn_00629ba0(e, this, hash_size);
+    e.call(0x0062_9ba0, &args![this, hash_size]);
     e.mem.set_u32(this.addr(), HIT_MAP_VTABLE);
     this
 }
@@ -254,14 +266,14 @@ pub fn fn_00629a20(e: &mut Engine, this: Ptr, size: i32) {
     e.with_stack(4, |e, temp| {
         e.mem.set_u8(temp.addr(), 0);
         let allocator = e.call(0x004a_4840, &args![temp, this]).u32();
-        fn_00629f70(e, this, Ptr::new(allocator), size);
+        e.call(0x0062_9f70, &args![this, Ptr::<()>::new(allocator), size]);
     });
 }
 
 // Translated from 00629a50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NiTMap<bhkRigidBody *,unsigned short>` scalar destructor (Xbox PDB).
 pub fn ni_t_map_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00629e50(e, this);
+    e.call(0x0062_9e50, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -308,7 +320,7 @@ pub fn fn_00629ad0(e: &mut Engine, this: Ptr, allocator: Ptr, value: Ptr) {
 // Translated from 00629b40 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Normal destruction of a helper object; exception cleanup remains open.
 pub fn fn_00629b40(e: &mut Engine, this: Ptr) {
-    fn_0062a080(e, this);
+    e.call(0x0062_a080, &args![this]);
     e.call(0x0048_3710, &args![this]);
 }
 
@@ -411,7 +423,7 @@ pub fn ni_t_map_base_set_value(e: &mut Engine, _this: Ptr, item: Ptr, key: Ptr, 
 pub fn fn_00629e50(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), HIT_MAP_VTABLE);
     e.call(0x0043_8af0, &args![this]);
-    fn_00629eb0(e, this);
+    e.call(0x0062_9eb0, &args![this]);
 }
 
 // Translated from 00629eb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -482,7 +494,7 @@ pub fn fn_0062a000(e: &mut Engine, this: Ptr) {
 // Translated from 0062a020 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the map base (Xbox PDB).
 pub fn ni_t_map_base_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00629eb0(e, this);
+    e.call(0x0062_9eb0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -492,7 +504,7 @@ pub fn ni_t_map_base_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags
 // Translated from 0062a050 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of `BSSimpleArray<bhkRigidBody *,1024>` (Xbox PDB).
 pub fn bs_simple_array_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0062a000(e, this);
+    e.call(0x0062_a000, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -1185,7 +1197,16 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x0062_9b40, &args![helper]);
         let calls: Vec<u32> = e.call_log.unwrap().into_iter().map(|(a, _)| a).collect();
-        assert_eq!(calls, [0x0062_9b40, 0x004a_4840, 0x0062_a0b0, 0x0048_3710]);
+        assert_eq!(
+            calls,
+            [
+                0x0062_9b40,
+                0x0062_a080,
+                0x004a_4840,
+                0x0062_a0b0,
+                0x0048_3710
+            ]
+        );
     }
 
     #[test]

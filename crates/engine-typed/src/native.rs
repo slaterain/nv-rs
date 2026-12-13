@@ -7,6 +7,7 @@
 //! This is the one shared place for that rule: typed code of any family that needs the per-thread
 //! precision choice uses these, so there is a single module for it. Keep it small.
 
+use engine_core::x87::{x87_add, x87_div, x87_load32, x87_mul, x87_sqrt, x87_store32, x87_sub};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 /// Whether the running game thread computes at a float's precision: its x87 control word's precision
@@ -112,5 +113,78 @@ impl Real for f64 {
     #[inline]
     fn narrow(value: f64) -> f64 {
         value
+    }
+}
+
+/// A value on the main thread's x87 stack (an `f64` the x87 steps keep at 24 bits).
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+pub(crate) struct Main24(f64);
+
+impl Add for Main24 {
+    type Output = Main24;
+    #[inline]
+    fn add(self, other: Main24) -> Main24 {
+        Main24(x87_add(self.0, other.0))
+    }
+}
+
+impl Sub for Main24 {
+    type Output = Main24;
+    #[inline]
+    fn sub(self, other: Main24) -> Main24 {
+        Main24(x87_sub(self.0, other.0))
+    }
+}
+
+impl Mul for Main24 {
+    type Output = Main24;
+    #[inline]
+    fn mul(self, other: Main24) -> Main24 {
+        Main24(x87_mul(self.0, other.0))
+    }
+}
+
+impl Div for Main24 {
+    type Output = Main24;
+    #[inline]
+    fn div(self, other: Main24) -> Main24 {
+        Main24(x87_div(self.0, other.0))
+    }
+}
+
+impl Neg for Main24 {
+    type Output = Main24;
+    /// `FCHS`: the sign flipped, NaNs too.
+    #[inline]
+    fn neg(self) -> Main24 {
+        Main24(-self.0)
+    }
+}
+
+impl Real for Main24 {
+    const ZERO: Main24 = Main24(0.0);
+    const ONE: Main24 = Main24(1.0);
+    /// `FLD dword`: exact, a signalling NaN quieted.
+    #[inline]
+    fn load(bits: u32) -> Main24 {
+        Main24(x87_load32(bits))
+    }
+    #[inline]
+    fn store(self) -> u32 {
+        x87_store32(self.0)
+    }
+    #[inline]
+    fn sqrt(self) -> Main24 {
+        Main24(x87_sqrt(self.0))
+    }
+    #[inline]
+    fn wide(self) -> f64 {
+        self.0
+    }
+    /// A double as the x87 holds it after `FLD qword` or as a memory operand: exact (each one the
+    /// emission loads is a constant or an integer).
+    #[inline]
+    fn narrow(value: f64) -> Main24 {
+        Main24(value)
     }
 }

@@ -1099,7 +1099,7 @@ fn area_bound_update() {
     .with(wall_locals)
     .with(update_locals)
     .trees()
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .inputs(UPDATE_INPUTS)
     .float_sweep(FLOAT_SWEEP)
     .ignore_calls(IN_PLACE)

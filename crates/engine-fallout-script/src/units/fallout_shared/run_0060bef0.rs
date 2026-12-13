@@ -87,14 +87,14 @@ pub fn fn_0060c4b0(e: &mut Engine, this: Ptr<TESQuest>) -> Ptr<TESQuest> {
     e.mem.set_u32(base + 0x18, SCRIPTABLE_FORM_VTABLE);
     e.mem.set_u32(base + 0x24, ICON_VTABLE);
     e.mem.set_u32(base + 0x30, FULL_NAME_VTABLE);
-    fn_0060c5c0(e, Ptr::new(base + DATA));
+    e.call(0x0060_c5c0, &args![base + DATA]);
     e.call(LIST_CONSTRUCT, &args![base + LIST_STAGES]);
     e.call(LIST_CONSTRUCT, &args![base + LIST_OBJECTIVES]);
     e.call(CONDITION_LIST_CONSTRUCT, &args![base + CONDITIONS]);
     e.call(STRING_CONSTRUCT, &args![base + EDITOR_ID]);
     e.call(SET_FORM_TYPE, &args![this, FORM_TYPE_QUEST as u32]);
     e.set(this, TESQuest::pScriptLocals, Ptr::NULL);
-    fn_0060c740(e, this);
+    e.call(0x0060_c740, &args![this]);
     this
 }
 
@@ -111,7 +111,7 @@ pub fn fn_0060c5c0(e: &mut Engine, this: Ptr<QuestData>) -> Ptr<QuestData> {
 /// Marks the quest enabled (`0060c9c0` with 1, which also flags the change)
 /// and sets the current stage (`cCurrentStage`) to 0.
 pub fn fn_0060c740(e: &mut Engine, this: Ptr<TESQuest>) {
-    fn_0060c9c0(e, this, 1);
+    e.call(0x0060_c9c0, &args![this, 1u32]);
     e.set(this, TESQuest::cCurrentStage, 0);
 }
 
@@ -249,15 +249,18 @@ pub fn fn_0060c320(e: &mut Engine, first: u32, last: u32, destination: u32, four
         let last_base = e.call(ITERATOR_BASE_0065FE40, &args![slots + 4]).u32();
         let first_base = e.call(ITERATOR_BASE_0065FE40, &args![slots]).u32();
         let destination = e.mem.u32(slots + 8);
-        fn_0060c3c0(
-            e,
-            first_base,
-            last_base,
-            destination,
-            fourth,
-            u32::from(category),
-            0,
+        e.call(
+            0x0060_c3c0,
+            &args![
+                first_base,
+                last_base,
+                destination,
+                fourth,
+                u32::from(category),
+                0
+            ],
         )
+        .u32()
     })
 }
 
@@ -275,7 +278,8 @@ pub fn fn_0060c270(
     _unused_4: u32,
     _unused_5: u32,
 ) -> u32 {
-    fn_0060c320(e, first, last, destination, fourth)
+    e.call(0x0060_c320, &args![first, last, destination, fourth])
+        .u32()
 }
 
 // Translated from 0060c410 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -310,7 +314,7 @@ pub fn fn_0060c380(
         e.mem.set_u32(slot.addr(), destination);
         e.call(ITERATOR_BASE_0065FE40, &args![slot]).u32()
     });
-    fn_0060c410(e, base, count, value, 0);
+    e.call(0x0060_c410, &args![base, count, value, 0]);
 }
 
 // Translated from 0060c2e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -329,7 +333,10 @@ pub fn fn_0060c2e0(e: &mut Engine, destination: u32, count: u32, value: u32) {
             .u32();
         (e.mem.u8(at), e.mem.u32(slot))
     });
-    fn_0060c380(e, destination, count, value, u32::from(tag), 0);
+    e.call(
+        0x0060_c380,
+        &args![destination, count, value, u32::from(tag), 0],
+    );
 }
 
 /// The quest-objective list helpers: `005d43c0` and `005d43e0` (`thiscall` on
@@ -375,7 +382,7 @@ pub fn fn_0060c7d0(e: &mut Engine, this: Ptr) {
             let at = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
             let item = e.mem.u32(at);
             if item != 0 {
-                fn_0060c840(e, Ptr::new(item), 1);
+                e.call(0x0060_c840, &args![item, 1u32]);
             }
             e.call(LIST_REMOVE_HEAD, &args![list]);
         }
@@ -434,8 +441,8 @@ const SCRIPT_LOCALS_DELETE: u32 = 0x0041_af70;
 pub fn fn_0060c760(e: &mut Engine, this: Ptr) {
     let conditions = e.call(QUEST_CONDITIONS, &args![this]).u32();
     e.call(CONDITIONS_CLEAR, &args![conditions]);
-    fn_0060c7d0(e, this);
-    fn_0060c870(e, this);
+    e.call(0x0060_c7d0, &args![this]);
+    e.call(0x0060_c870, &args![this]);
     let locals = e.mem.u32(this.addr() + 0x5c);
     if locals != 0 {
         e.call(SCRIPT_LOCALS_DELETE, &args![locals, 1u32]);
@@ -467,7 +474,7 @@ pub fn fn_0060c660(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(t + 0x18, SCRIPTABLE_FORM_VTABLE);
     e.mem.set_u32(t + 0x24, ICON_VTABLE);
     e.mem.set_u32(t + 0x30, FULL_NAME_VTABLE);
-    fn_0060c760(e, this);
+    e.call(0x0060_c760, &args![this]);
     e.call(STRING_DESTRUCT, &args![t + EDITOR_ID]);
     e.call(CONDITION_LIST_DESTRUCT, &args![t + CONDITIONS]);
     e.call(LIST_DESTRUCT, &args![t + LIST_OBJECTIVES]);
@@ -482,7 +489,7 @@ pub fn fn_0060c660(e: &mut Engine, this: Ptr) {
 /// (`thiscall`, `RET 4`: the flags): `0060c660`, then the free `00401030`
 /// with bit 0. Answers `this`.
 pub fn fn_0060c630(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0060c660(e, this);
+    e.call(0x0060_c660, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_00401030, &args![this]);
     }
@@ -909,11 +916,14 @@ mod tests {
                 (SCRIPTABLE_FORM_CONSTRUCT, vec![base + 0x18]),
                 (ICON_CONSTRUCT, vec![base + 0x24]),
                 (FULL_NAME_CONSTRUCT, vec![base + 0x30]),
+                (0x0060_c5c0, vec![base + DATA]),
                 (LIST_CONSTRUCT, vec![base + 0x44]),
                 (LIST_CONSTRUCT, vec![base + 0x4c]),
                 (CONDITION_LIST_CONSTRUCT, vec![base + 0x54]),
                 (STRING_CONSTRUCT, vec![base + 0x64]),
                 (SET_FORM_TYPE, vec![base, 0x47]),
+                (0x0060_c740, vec![base]),
+                (0x0060_c9c0, vec![base, 1]),
                 (QUEST_DATA_ADDRESS, vec![base]),
             ]
         );

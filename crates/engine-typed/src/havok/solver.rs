@@ -1041,3 +1041,67 @@ fn check_and_damp(e: &mut Engine, info: u32, element: u32) {
         st(e, element + LINEAR, v);
     }
 }
+
+/// Run one schema pass without preparing or integrating the island. Chain handlers
+/// receive the same two step parameters as the motor and velocity rows.
+fn single_pass(
+    e: &mut Engine,
+    info: u32,
+    schema: u32,
+    elements: u32,
+    accumulators: u32,
+    step: u32,
+    factor: f32,
+) {
+    e.with_stack(0x800, |e, frame| {
+        let block = frame.addr() + 0x594;
+        e.mem.set_u32(block, step);
+        e.mem.set_f32(block + 4, factor);
+        let solve = Solve {
+            info,
+            elements,
+            gravity: [0.; 4],
+            block,
+        };
+        at_precision!(sub_step::<R>(e, &solve, schema, accumulators));
+    });
+}
+
+// Typed from 00d8aac0
+pub fn solve_step_jacobians(
+    e: &mut Engine,
+    info: u32,
+    schema: u32,
+    elements: u32,
+    accumulators: u32,
+) {
+    single_pass(e, info, schema, elements, accumulators, 0, 0.);
+}
+
+// Typed from 00d8fb70
+pub fn solve_by_steps(
+    e: &mut Engine,
+    info: u32,
+    step: u32,
+    selector: u32,
+    schema: u32,
+    elements: u32,
+    accumulators: u32,
+) -> u32 {
+    if e.mem.u8(LICENSE_FLAG) == 0 {
+        e.call(LICENSE_CHECK, &args![LICENSE_FLAG]);
+        if e.mem.u8(LICENSE_FLAG) == 0 {
+            return 0;
+        }
+    }
+    single_pass(
+        e,
+        info,
+        schema,
+        elements,
+        accumulators,
+        step,
+        if selector == 0 { 1. } else { 0. },
+    );
+    1
+}

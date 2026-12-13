@@ -162,7 +162,7 @@ fn warn_with_name(e: &mut Engine, this: Ptr, format: u32, id: Option<u32>) {
 pub fn fn_0058a450(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     e.mem.set_u32(base, 0x0103_245c);
-    fn_0058a650(e, this);
+    e.call(0x0058_a650, &args![this]);
     let guard = e.mem.u32(0x011c_3f2c);
     if !e.call(0x0042_26e0, &args![guard]).bool() {
         if typed_call!(leaf::FAMILY, 0x0067_1d10, leaf::word_at_30(e, this)) != 0 {
@@ -397,7 +397,7 @@ pub fn bgs_camera_path_init_parents(e: &mut Engine, this: Ptr) -> bool {
     }
     let mut index = 0u32;
     let array = if parent != 0 {
-        fn_0058b350(e, Ptr::new(parent))
+        e.call(0x0058_b350, &args![parent]).u32()
     } else {
         let roots = e.mem.u32(ROOT_PATHS);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, roots))
@@ -417,7 +417,7 @@ pub fn bgs_camera_path_init_parents(e: &mut Engine, this: Ptr) -> bool {
         index = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, array)).wrapping_add(1);
     }
     e.call(ARRAY_INSERT, &args![array, index, this]);
-    bgs_camera_path_fix_next_paths(e, this, array);
+    e.call(0x0058_b190, &args![this, array]);
     ok
 }
 
@@ -477,7 +477,7 @@ pub fn bgs_camera_path_fix_next_paths(e: &mut Engine, this: Ptr, array: u32) {
         &args![array, self_index.wrapping_add(1), next],
     );
     e.call(ARRAY_COMPACT, &args![array]);
-    bgs_camera_path_fix_next_paths(e, Ptr::new(next), array);
+    e.call(0x0058_b190, &args![next, array]);
 }
 
 // Translated from 0058b350 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -696,7 +696,7 @@ pub fn fn_0058a870(e: &mut Engine, this: Ptr, flag: u8, map: u32) -> u32 {
         e.call(ARRAY_COMPACT, &args![children]);
         let children = e.mem.u32(this.addr() + CHILDREN_OFFSET);
         let count = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, children));
-        let array = fn_0058b350(e, Ptr::new(duplicate));
+        let array = e.call(0x0058_b350, &args![duplicate]).u32();
         e.call(ARRAY_SET_SIZE, &args![array, count]);
         let mut index = 0u32;
         while index < count {

@@ -25,7 +25,7 @@ pub fn fn_00d3fd00(e: &mut Engine, queue: Ptr) {
         let r = record.addr();
         e.mem.set_u8(r + 0x10, 0);
         e.mem.set_u8(r + 0x11, 0);
-        fn_00d3fce0(e, record);
+        e.call(0x00d3_fce0, &args![record]);
         e.call(0x00cf_bbe0, &args![queue, record, 1u32, 1u32]);
     });
 }
@@ -140,7 +140,8 @@ pub fn fn_00d3fde0(_e: &mut Engine) {}
 /// it fills): hands its four words unchanged to `00d3fe10` (cdecl) and answers what that
 /// answers.
 pub fn fn_00d3fe70(e: &mut Engine, owner: u32, object: Ptr, receiver: u32, argument: u32) -> u32 {
-    fn_00d3fe10(e, owner, object, receiver, argument)
+    e.call(0x00d3_fe10, &args![owner, object, receiver, argument])
+        .u32()
 }
 
 /// This unit's translated functions, by exe address.

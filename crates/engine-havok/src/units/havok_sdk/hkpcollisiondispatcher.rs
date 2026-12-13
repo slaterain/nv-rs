@@ -799,40 +799,12 @@ pub fn fn_00cfbbe0(
     type_b: i32,
 ) {
     store_agent2_funcs(e, this, funcs);
-    let register = hkp_collision_dispatcher_internal_register_collision_agent;
     let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3Table);
-    register(
-        e,
-        this,
-        dispatcher_address(this, AGENT3_TYPES),
-        1,
-        type_a,
-        type_b,
-        type_a as u32,
-        type_b as u32,
-        debug,
-        0,
-    );
-    let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
-    let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2Table);
-    register(
-        e,
-        this,
-        dispatcher_address(this, AGENT2_TYPES),
-        index,
-        type_a,
-        type_b,
-        type_a as u32,
-        type_b as u32,
-        debug,
-        0,
-    );
-    if e.mem.u8(funcs.addr() + 0x11) != 0 {
-        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
-        register(
-            e,
+    e.call(
+        0x00cf_b2a0,
+        &args![
             this,
-            dispatcher_address(this, AGENT3_TYPES_PRED),
+            dispatcher_address(this, AGENT3_TYPES),
             1,
             type_a,
             type_b,
@@ -840,13 +812,15 @@ pub fn fn_00cfbbe0(
             type_b as u32,
             debug,
             0,
-        );
-        let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
-        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2TablePred);
-        register(
-            e,
+        ],
+    );
+    let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
+    let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2Table);
+    e.call(
+        0x00cf_b2a0,
+        &args![
             this,
-            dispatcher_address(this, AGENT2_TYPES_PRED),
+            dispatcher_address(this, AGENT2_TYPES),
             index,
             type_a,
             type_b,
@@ -854,6 +828,39 @@ pub fn fn_00cfbbe0(
             type_b as u32,
             debug,
             0,
+        ],
+    );
+    if e.mem.u8(funcs.addr() + 0x11) != 0 {
+        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
+        e.call(
+            0x00cf_b2a0,
+            &args![
+                this,
+                dispatcher_address(this, AGENT3_TYPES_PRED),
+                1,
+                type_a,
+                type_b,
+                type_a as u32,
+                type_b as u32,
+                debug,
+                0,
+            ],
+        );
+        let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
+        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2TablePred);
+        e.call(
+            0x00cf_b2a0,
+            &args![
+                this,
+                dispatcher_address(this, AGENT2_TYPES_PRED),
+                index,
+                type_a,
+                type_b,
+                type_a as u32,
+                type_b as u32,
+                debug,
+                0,
+            ],
         );
     }
     let count = e.get(this, HkpCollisionDispatcher::m_numAgent2Types);
@@ -877,28 +884,13 @@ pub fn fn_00cfbcc0(
     type_b: i32,
 ) {
     store_agent2_funcs(e, this, funcs);
-    let register = hkp_collision_dispatcher_internal_register_collision_agent;
     let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
     let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2Table);
-    register(
-        e,
-        this,
-        dispatcher_address(this, AGENT2_TYPES),
-        index,
-        type_a,
-        type_b,
-        type_a as u32,
-        type_b as u32,
-        debug,
-        0,
-    );
-    if e.mem.u8(funcs.addr() + 0x11) != 0 {
-        let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
-        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2TablePred);
-        register(
-            e,
+    e.call(
+        0x00cf_b2a0,
+        &args![
             this,
-            dispatcher_address(this, AGENT2_TYPES_PRED),
+            dispatcher_address(this, AGENT2_TYPES),
             index,
             type_a,
             type_b,
@@ -906,6 +898,24 @@ pub fn fn_00cfbcc0(
             type_b as u32,
             debug,
             0,
+        ],
+    );
+    if e.mem.u8(funcs.addr() + 0x11) != 0 {
+        let index = e.get(this, HkpCollisionDispatcher::m_numAgent2Types) as u32;
+        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent2TablePred);
+        e.call(
+            0x00cf_b2a0,
+            &args![
+                this,
+                dispatcher_address(this, AGENT2_TYPES_PRED),
+                index,
+                type_a,
+                type_b,
+                type_a as u32,
+                type_b as u32,
+                debug,
+                0,
+            ],
         );
     }
     let count = e.get(this, HkpCollisionDispatcher::m_numAgent2Types);
@@ -942,32 +952,17 @@ pub fn fn_00cfbd60(
     let predictive = words[0xc] as u8 != 0;
     let ignore_symmetric = (words[0xc] >> 8) as u8 != 0;
     let reuse_previous = (words[0xc] >> 16) as u8 != 0;
-    let register = hkp_collision_dispatcher_internal_register_collision_agent;
     let mut symmetric = 0u32;
     if type_a != type_b && !ignore_symmetric {
         symmetric = 2;
         let index = e.get(this, HkpCollisionDispatcher::m_numAgent3Types) as u32;
         store_agent3_funcs(e, this, index, &words, symmetric);
         let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3Table);
-        register(
-            e,
-            this,
-            dispatcher_address(this, AGENT3_TYPES),
-            index,
-            type_b,
-            type_a,
-            type_b as u32,
-            type_a as u32,
-            debug,
-            0,
-        );
-        if predictive {
-            let index = e.get(this, HkpCollisionDispatcher::m_numAgent3Types) as u32;
-            let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
-            register(
-                e,
+        e.call(
+            0x00cf_b2a0,
+            &args![
                 this,
-                dispatcher_address(this, AGENT3_TYPES_PRED),
+                dispatcher_address(this, AGENT3_TYPES),
                 index,
                 type_b,
                 type_a,
@@ -975,6 +970,24 @@ pub fn fn_00cfbd60(
                 type_a as u32,
                 debug,
                 0,
+            ],
+        );
+        if predictive {
+            let index = e.get(this, HkpCollisionDispatcher::m_numAgent3Types) as u32;
+            let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
+            e.call(
+                0x00cf_b2a0,
+                &args![
+                    this,
+                    dispatcher_address(this, AGENT3_TYPES_PRED),
+                    index,
+                    type_b,
+                    type_a,
+                    type_b as u32,
+                    type_a as u32,
+                    debug,
+                    0,
+                ],
             );
         }
         let count = e.get(this, HkpCollisionDispatcher::m_numAgent3Types);
@@ -997,24 +1010,11 @@ pub fn fn_00cfbd60(
         index = index.wrapping_sub(1);
     }
     let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3Table);
-    register(
-        e,
-        this,
-        dispatcher_address(this, AGENT3_TYPES),
-        index,
-        type_a,
-        type_b,
-        type_a as u32,
-        type_b as u32,
-        debug,
-        0,
-    );
-    if predictive {
-        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
-        register(
-            e,
+    e.call(
+        0x00cf_b2a0,
+        &args![
             this,
-            dispatcher_address(this, AGENT3_TYPES_PRED),
+            dispatcher_address(this, AGENT3_TYPES),
             index,
             type_a,
             type_b,
@@ -1022,6 +1022,23 @@ pub fn fn_00cfbd60(
             type_b as u32,
             debug,
             0,
+        ],
+    );
+    if predictive {
+        let debug = e.get(this, HkpCollisionDispatcher::m_debugAgent3TablePred);
+        e.call(
+            0x00cf_b2a0,
+            &args![
+                this,
+                dispatcher_address(this, AGENT3_TYPES_PRED),
+                index,
+                type_a,
+                type_b,
+                type_a as u32,
+                type_b as u32,
+                debug,
+                0,
+            ],
         );
     }
     index
@@ -1126,7 +1143,7 @@ pub fn fn_00cfbf60(
             index += 1;
         }
     }
-    fn_00cfb510(e, this, primary, alternate, 0);
+    e.call(0x00cf_b510, &args![this, primary, alternate, 0]);
     let router = e.call(MEMORY_ROUTER, &[]).u32();
     let capacity_and_flags = e.get(
         this,
@@ -1224,7 +1241,7 @@ pub fn fn_00cfc030(
             1 << index,
         );
     }
-    fn_00cfb080(e, this);
+    e.call(0x00cf_b080, &args![this]);
     e.set(this, HkpCollisionDispatcher::m_agent3Registered, false);
     this
 }
@@ -1237,7 +1254,7 @@ pub fn fn_00cfc030(
 /// class's vtable (`0102e388`).
 pub fn fn_00cfc140(e: &mut Engine, this: Ptr<HkpCollisionDispatcher>) {
     e.set(this, HkpCollisionDispatcher::vtable, DISPATCHER_VTABLE);
-    fn_00cfbb40(e, this);
+    e.call(0x00cf_bb40, &args![this]);
     for index in 0..CONTACT_MGR_FACTORY_COUNT {
         let factory = e.mem.u32(dispatcher_address(this, 0xc + 4 * index));
         if factory != 0 {
@@ -1282,7 +1299,7 @@ pub fn hkp_collision_dispatcher_scalar_deleting_destructor(
     this: Ptr<HkpCollisionDispatcher>,
     flags: u32,
 ) -> Ptr<HkpCollisionDispatcher> {
-    fn_00cfc140(e, this);
+    e.call(0x00cf_c140, &args![this]);
     if flags & 1 != 0 {
         let size = e.get(this, HkpCollisionDispatcher::m_memSizeAndFlags) as u32;
         let router = e.call(MEMORY_ROUTER, &[]).u32();

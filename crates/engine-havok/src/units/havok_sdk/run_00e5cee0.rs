@@ -1023,12 +1023,14 @@ pub fn fn_00e5d070(e: &mut Engine, object: Ptr, list: Ptr, third: u32, fourth: u
                     e.mem.set_u32(esp, eax); // 00e5d342
                     ecx = esp.wrapping_add(0x5c); // 00e5d343
                     {
-                        fn_00e5d7d0(
-                            e,
-                            Ptr::new(ecx),
-                            Ptr::new(e.mem.u32(esp)),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(8))),
+                        e.call(
+                            0x00e5_d7d0,
+                            &args![
+                                ecx,
+                                Ptr::<()>::new(e.mem.u32(esp)),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(8))),
+                            ],
                         );
                     }
                     esp = esp.wrapping_add(12); // 00e5d347
@@ -1511,12 +1513,14 @@ pub fn fn_00e5d360(e: &mut Engine, object: Ptr, list: Ptr, third: u32, fourth: u
                     e.mem.set_u32(esp, eax); // 00e5d632
                     ecx = esp.wrapping_add(0x5c); // 00e5d633
                     {
-                        fn_00e5e430(
-                            e,
-                            Ptr::new(ecx),
-                            Ptr::new(e.mem.u32(esp)),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(8))),
+                        e.call(
+                            0x00e5_e430,
+                            &args![
+                                ecx,
+                                Ptr::<()>::new(e.mem.u32(esp)),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(8))),
+                            ],
                         );
                     }
                     esp = esp.wrapping_add(12); // 00e5d637
@@ -1634,12 +1638,14 @@ pub fn fn_00e5d650(e: &mut Engine, object: Ptr, point: Ptr, third: u32, fourth: 
                     e.mem.set_u32(esp.wrapping_add(0x88), fpu.fstp_m32()); // 00e5d6f2
                     e.mem.set_u32(esp.wrapping_add(0x6c), eax); // 00e5d6f9
                     {
-                        fn_00e5f070(
-                            e,
-                            Ptr::new(ecx),
-                            Ptr::new(e.mem.u32(esp)),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(8))),
+                        e.call(
+                            0x00e5_f070,
+                            &args![
+                                ecx,
+                                Ptr::<()>::new(e.mem.u32(esp)),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(8))),
+                            ],
                         );
                     }
                     esp = esp.wrapping_add(12); // 00e5d6fd
@@ -1749,12 +1755,14 @@ pub fn fn_00e5d710(e: &mut Engine, object: Ptr, point: Ptr, third: u32, fourth: 
                     e.mem.set_u32(esp.wrapping_add(0x88), fpu.fstp_m32()); // 00e5d7b2
                     e.mem.set_u32(esp.wrapping_add(0x6c), eax); // 00e5d7b9
                     {
-                        fn_00e5fb50(
-                            e,
-                            Ptr::new(ecx),
-                            Ptr::new(e.mem.u32(esp)),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            Ptr::new(e.mem.u32(esp.wrapping_add(8))),
+                        e.call(
+                            0x00e5_fb50,
+                            &args![
+                                ecx,
+                                Ptr::<()>::new(e.mem.u32(esp)),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(8))),
+                            ],
                         );
                     }
                     esp = esp.wrapping_add(12); // 00e5d7bd

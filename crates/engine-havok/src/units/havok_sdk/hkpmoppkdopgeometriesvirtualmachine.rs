@@ -104,7 +104,7 @@ pub fn hkp_mopp_k_dop_geometries_virtual_machine_add_hit(
         let restricted = e.mem.u8(t + 0xb8) != 0;
         let is_the_one = restricted && hit == e.mem.u32(t + 0xbc);
         if !restricted || is_the_one {
-            hkp_mopp_k_dop_geometries_virtual_machine_push_k_dop(e, this, 1, hit);
+            e.call(0x00e6_5040, &args![this, 1, hit]);
             let set = e.mem.u8(t + 0xb0) != 0 || is_the_one;
             e.mem.set_u8(t + 0xb0, u8::from(set));
         }
@@ -155,22 +155,12 @@ fn query_both_halves(
     let first = code.wrapping_add(near);
     let saved_upper = x87_quiet_bits(e.mem.u32(upper_slot));
     e.mem.set_u32(upper_slot, upper.to_bits());
-    hkp_mopp_k_dop_geometries_virtual_machine_query_mopp_k_dop_geometries_recurse(
-        e,
-        this,
-        Ptr::new(state),
-        Ptr::new(first),
-    );
+    e.call(0x00e6_5140, &args![this, state, first,]);
     e.mem.set_u32(upper_slot, x87_quiet_bits(saved_upper));
     let second = first.wrapping_add(far.wrapping_sub(near));
     let saved_lower = x87_quiet_bits(e.mem.u32(lower_slot));
     e.mem.set_u32(lower_slot, lower.to_bits());
-    hkp_mopp_k_dop_geometries_virtual_machine_query_mopp_k_dop_geometries_recurse(
-        e,
-        this,
-        Ptr::new(state),
-        Ptr::new(second),
-    );
+    e.call(0x00e6_5140, &args![this, state, second,]);
     e.mem.set_u32(lower_slot, x87_quiet_bits(saved_lower));
 }
 
@@ -354,12 +344,7 @@ pub fn hkp_mopp_k_dop_geometries_virtual_machine_query_mopp_k_dop_geometries_rec
                     let limit = e.mem.u32(t + 0xb4) as i32;
                     let pushed = limit == 0 || (e.mem.u32(t + 0xac) as i32) < limit;
                     if pushed {
-                        hkp_mopp_k_dop_geometries_virtual_machine_push_k_dop(
-                            e,
-                            this,
-                            0,
-                            0xffff_ffff,
-                        );
+                        e.call(0x00e6_5040, &args![this, 0, u32::MAX]);
                     }
                     let lower_slot = t + 0x44 + axis * 8;
                     let upper_slot = t + 0x48 + axis * 8;
@@ -400,7 +385,7 @@ pub fn hkp_mopp_k_dop_geometries_virtual_machine_query_mopp_k_dop_geometries_rec
                     let id_offset = e.mem.u32(s + 0x10);
                     let hit = id.wrapping_add(id_offset);
                     e.mem.set_u32(t + 0x30, hit);
-                    hkp_mopp_k_dop_geometries_virtual_machine_add_hit(e, this, hit, s + 0x14);
+                    e.call(0x00e6_5080, &args![this, hit, s + 0x14]);
                     e.mem.set_u32(t + 0x30, 0xffff_ffff);
                     return;
                 }

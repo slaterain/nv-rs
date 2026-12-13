@@ -63,7 +63,7 @@ pub fn hkp_simple_contact_constraint_atom_util_allocate_atom(
         .wrapping_add(0x3f)
         & 0xffff_fff0;
     let allocator = memory_allocator(e);
-    let rounded = atom_size_round_up(e, size as i32);
+    let rounded = e.call(0x00d9_2440, &args![size as i32]).i32();
     let atom = e.vcall(allocator, 4, &args![rounded]).u32();
     e.mem.set_u8(atom + 8, user_datas_a as u8);
     e.mem.set_u16(atom + 0xc, max_points as u16);
@@ -152,16 +152,15 @@ pub fn hkp_simple_contact_constraint_atom_util_expand_one(
         let wanted = if doubled < maximum { doubled } else { maximum };
         let user_datas_b = u32::from(e.mem.u8(old + 9));
         let user_datas_a = u32::from(e.mem.u8(old + 8));
-        let grown = hkp_simple_contact_constraint_atom_util_allocate_atom(
-            e,
-            wanted,
-            user_datas_a,
-            user_datas_b,
-            maximum,
-        );
-        hkp_simple_contact_constraint_atom_util_copy_contents(e, grown, atom);
+        let grown = e
+            .call(
+                0x00d9_2510,
+                &args![wanted, user_datas_a, user_datas_b, maximum,],
+            )
+            .ptr::<()>();
+        e.call(0x00d9_25b0, &args![grown, atom]);
         let size = i32::from(e.mem.u16(old + 2));
-        let rounded = atom_size_round_up(e, size);
+        let rounded = e.call(0x00d9_2440, &args![size]).i32();
         let allocator = memory_allocator(e);
         e.vcall(allocator, 8, &args![old, rounded]);
         e.mem.set_u8(replaced.addr(), 1);
@@ -202,16 +201,15 @@ pub fn hkp_simple_contact_constraint_atom_util_optimize_capacity(
     let maximum = u32::from(e.mem.u16(old + 0xc));
     let user_datas_b = u32::from(e.mem.u8(old + 9));
     let user_datas_a = u32::from(e.mem.u8(old + 8));
-    let shrunk = hkp_simple_contact_constraint_atom_util_allocate_atom(
-        e,
-        reserved >> 1,
-        user_datas_a,
-        user_datas_b,
-        maximum,
-    );
-    hkp_simple_contact_constraint_atom_util_copy_contents(e, shrunk, atom);
+    let shrunk = e
+        .call(
+            0x00d9_2510,
+            &args![reserved >> 1, user_datas_a, user_datas_b, maximum,],
+        )
+        .ptr::<()>();
+    e.call(0x00d9_25b0, &args![shrunk, atom]);
     let size = i32::from(e.mem.u16(old + 2));
-    let rounded = atom_size_round_up(e, size);
+    let rounded = e.call(0x00d9_2440, &args![size]).i32();
     let allocator = memory_allocator(e);
     e.vcall(allocator, 8, &args![old, rounded]);
     e.mem.set_u8(replaced.addr(), 1);

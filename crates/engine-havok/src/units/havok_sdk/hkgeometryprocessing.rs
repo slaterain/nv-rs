@@ -1610,7 +1610,12 @@ pub fn hk_geometry_processing_squared_distance_from_point_to_triangle(
         ];
         let mut squared_distances = [0.0f32; 3];
         for (index, (from, to, fraction, vector)) in edges.into_iter().enumerate() {
-            let distance = fn_00de9e10(e, point, from, to, base + vector, base + fraction);
+            let distance = e
+                .call(
+                    0x00de_9e10,
+                    &args![point, from, to, base + vector, base + fraction],
+                )
+                .f32();
             squared_distances[index] = x87_to_float(float_to_x87(distance));
         }
         let [d1, d2, d3] = squared_distances.map(float_to_x87);
@@ -1769,7 +1774,10 @@ pub fn fn_00dedf10(
         e.call(SHAPE_PREPARE, &args![shape]);
         e.call(SHAPE_FINISH, &args![shape]);
         let old_size = e.mem.u32(points + 4);
-        if !fn_00dedbb0(e, shape, count as u32, points, seed_state) {
+        if !e
+            .call(0x00de_dbb0, &args![shape, count as u32, points, seed_state])
+            .bool()
+        {
             e.call(SHAPE_DESTRUCTOR, &args![shape]);
             return false;
         }
@@ -1856,7 +1864,10 @@ pub fn fn_00dedf10(
         let mut failed = false;
         for _ in 0..iterations {
             e.mem.set_u32(samples + 4, 0);
-            if !fn_00dedbb0(e, shape, want as u32, samples, seed_state) {
+            if !e
+                .call(0x00de_dbb0, &args![shape, want as u32, samples, seed_state])
+                .bool()
+            {
                 failed = true;
                 break;
             }

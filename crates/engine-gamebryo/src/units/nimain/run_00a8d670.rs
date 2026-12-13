@@ -582,7 +582,10 @@ pub fn fn_00a8da50(e: &mut Engine, this: Ptr, stream: Ptr) {
     };
     let length = u32::from(e.mem.u16(this + TGA_MAP_LENGTH));
     let mut source = e.mem.u32(this + TGA_ROW_BUFFER);
-    fn_00a8d8b0(e, stream, Ptr::new(source), length.wrapping_mul(entry_size));
+    e.call(
+        0x00a8_d8b0,
+        &args![stream, source, length.wrapping_mul(entry_size)],
+    );
     let mut i = 0u32;
     while i < u32::from(e.mem.u16(this + TGA_MAP_LENGTH)) {
         match entry_size {
@@ -858,7 +861,7 @@ pub fn fn_00a8e120(e: &mut Engine, this: Ptr, stream: Ptr, reuse: Ptr) -> Ptr {
             if entries >= 0x4000 {
                 return fail(e);
             }
-            fn_00a8da50(e, Ptr::new(this), stream);
+            e.call(0x00a8_da50, &args![this, stream]);
         } else if e.mem.u8(this + TGA_MAPPED) != 0 {
             return fail(e);
         }
@@ -903,7 +906,7 @@ pub fn fn_00a8e120(e: &mut Engine, this: Ptr, stream: Ptr, reuse: Ptr) -> Ptr {
             if run_length {
                 let buffer = e.mem.u32(this + TGA_ROW_BUFFER);
                 let capacity = e.mem.u32(this + TGA_ROW_CAPACITY);
-                fn_00a8d8e0(e, Ptr::new(this), stream, Ptr::new(buffer), capacity);
+                e.call(0x00a8_d8e0, &args![this, stream, buffer, capacity]);
             } else {
                 let size = e.mem.u32(frame + 0x10);
                 let buffer = e.mem.u32(this + TGA_ROW_BUFFER);

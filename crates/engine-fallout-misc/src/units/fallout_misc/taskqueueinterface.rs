@@ -30,7 +30,7 @@ fn with_task(
     e.with_stack(0x20, |e, task| {
         e.mem.set_u32(task.addr(), tag);
         prepare(e, task);
-        task_queue_interface_queue_if_active(e, this, task);
+        e.call(0x0087_d160, &args![this, task]);
     });
 }
 
@@ -47,7 +47,7 @@ fn with_task_if_target(e: &mut Engine, this: Ptr<TaskQueueInterface>, object: Pt
             }
         }
         e.mem.set_u32(task.addr() + 4, object.addr());
-        task_queue_interface_queue_if_active(e, this, task);
+        e.call(0x0087_d160, &args![this, task]);
     });
 }
 
@@ -267,7 +267,7 @@ pub fn fn_0087ada0(
     with_task(e, this, 0xb, |e, task| {
         e.mem.set_u32(task.addr() + 4, argument_1);
         e.mem.set_u32(task.addr() + 8, argument_2.addr());
-        fn_0087adf0(e, argument_2);
+        e.call(0x0087_adf0, &args![argument_2]);
     });
 }
 
@@ -287,7 +287,7 @@ pub fn fn_0087ae10(
     with_task(e, this, 0x11, |e, task| {
         e.mem.set_u32(task.addr() + 4, argument_1);
         e.mem.set_u32(task.addr() + 8, argument_2.addr());
-        fn_0087adf0(e, argument_2);
+        e.call(0x0087_adf0, &args![argument_2]);
     });
 }
 
@@ -777,7 +777,8 @@ pub fn fn_0087b8d0(e: &mut Engine, first: Ptr, second: Ptr) {
     let queue = if storage.is_null() {
         storage
     } else {
-        fn_0087a670(e, storage, first, second)
+        e.call(0x0087_a670, &args![storage, first, second])
+            .ptr::<TaskQueueInterface>()
     };
     e.set_global(0x011df1a8, queue.addr());
 }
@@ -920,8 +921,8 @@ pub fn task_queue_interface_queue_if_active(
     } else {
         let queue = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, this))
             .into_ret()
-            .ptr();
-        if fn_0087a890(e, queue, task.addr()) == 0 {
+            .ptr::<()>();
+        if e.call(0x0087_a890, &args![queue, task.addr()]).u8() == 0 {
             e.call(0x00fdf0c8, &[]);
         }
     }
@@ -952,7 +953,7 @@ pub fn scrap_array_destruct(e: &mut Engine, this: Ptr) {
 // Translated from 0087d290 (decompiled, FalloutNV.exe 1.4.0.525)
 /// BSScrapArray<NiPointer<NiAVObject>,1024> scalar deleting destructor (Xbox PDB).
 pub fn scrap_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scrap_array_destruct(e, this);
+    e.call(0x0087_d230, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00401030, &args![this]);
     }
@@ -963,14 +964,14 @@ pub fn scrap_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) ->
 /// Initializes the ActorHavokSyncData array vtable and empty storage (Xbox PDB).
 pub fn fn_0087d2c0(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArray> {
     e.mem.set_u32(this.addr(), 0x010840d0);
-    fn_0087d340(e, this, 0, 0);
+    e.call(0x0087_d340, &args![this, 0u32, 0u32]);
     this
 }
 
 // Translated from 0087d2f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// BSSimpleArray<ActorHavokSyncData,1024> scalar deleting destructor (Xbox PDB).
 pub fn actor_sync_array_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0087d320(e, this);
+    e.call(0x0087_d320, &args![this]);
     if flags & 1 != 0 {
         e.call(0x00401030, &args![this]);
     }
@@ -998,7 +999,7 @@ pub fn fn_0087d340(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, size
     }
     if size != 0 {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_0087d3d0(e, this.cast(), Ptr::new(buffer), size);
+        e.call(0x0087_d3d0, &args![this, Ptr::<()>::new(buffer), size]);
         e.set(this, BSSimpleArray::iSize, size);
     }
 }
@@ -1154,14 +1155,14 @@ pub fn task_queue_interface_task_unpack_func(e: &mut Engine, task: Ptr) {
             let mut nodes = 0;
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, 0x011df1c4u32)) != 0 {
                 e.with_stack(36, |e, array| {
-                    scrap_array_construct(e, array);
+                    e.call(0x0087_d1b0, &args![array]);
                     fn_0087d030(e, array);
                     let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array));
                     nodes = count;
                     let descriptor = Ptr::new(array.addr() + 20);
                     fn_0087cf10(e, descriptor, 0x0087cf50, array.addr(), count);
                     e.call(0x00c44c90, &args![e.global::<u32>(0x01202df4), descriptor]);
-                    scrap_array_destruct(e, array);
+                    e.call(0x0087_d230, &args![array]);
                 });
             }
             timed.nodes(nodes);
@@ -1814,7 +1815,19 @@ mod tests {
             .take()
             .unwrap()
             .into_iter()
-            .filter(|(a, _)| *a != 0x0087_d160)
+            .filter(|(a, _)| {
+                ![
+                    0x0087_d160u32,
+                    0x0087_adf0,
+                    0x0087_a670,
+                    0x0087_a890,
+                    0x0087_d230,
+                    0x0087_d320,
+                    0x0087_d340,
+                    0x0087_d3d0,
+                ]
+                .contains(a)
+            })
             .collect();
         assert_eq!(log.len(), before.len() + 3);
         assert_eq!(&log[1..log.len() - 2], before);
@@ -2456,11 +2469,11 @@ mod tests {
             e.call_log = Some(vec![]);
             e.call(0x0087_ae60, &args![this, object]);
             let log = e.call_log.take().unwrap();
-            assert_eq!(log.len(), if result as u8 == 0 { 2 } else { 4 });
+            assert_eq!(log.len(), if result as u8 == 0 { 2 } else { 6 });
             assert_eq!(log[1].0, 0x0f00_0030);
             if result as u8 != 0 {
-                assert_eq!(log[2].0, 0x0044ddc0);
-                assert_eq!(log[3].0, CAPTURE_TASK);
+                assert_eq!(log[3].0, 0x0044ddc0);
+                assert_eq!(log[5].0, CAPTURE_TASK);
             }
         }
     }
@@ -2515,7 +2528,7 @@ mod tests {
                 expected.extend([0x0059_bb30, 0x0082_2b40, 0x0f00_0040]);
             }
             if process != Some(0) {
-                expected.extend([0x0044ddc0, CAPTURE_TASK]);
+                expected.extend([0x0087_d160, 0x0044ddc0, 0x0087_a890, CAPTURE_TASK]);
             }
             assert_eq!(calls, expected);
         }
@@ -2622,7 +2635,7 @@ mod tests {
         });
         e.call_log = Some(vec![]);
         e.call(address, &args![this, 0x7f80_2222u32, vector]);
-        assert_eq!(e.call_log.take().unwrap().len(), 3);
+        assert_eq!(e.call_log.take().unwrap().len(), 5);
     }
     #[test]
     fn record_0087b650() {
@@ -2930,7 +2943,7 @@ mod tests {
             e.call(0x0087d160, &[0x111, 0x222]);
             assert_eq!(
                 e.call_log.take().unwrap().len(),
-                if result as u8 == 0 { 4 } else { 3 }
+                if result as u8 == 0 { 5 } else { 4 }
             );
         }
         let mut e = Engine::new();
@@ -3017,7 +3030,7 @@ mod tests {
             install_scrap_destructor_doubles(&mut e);
             e.call_log = Some(vec![]);
             assert_eq!(e.call(0x0087d290, &[object, flags]).u32(), object);
-            assert_eq!(e.call_log.take().unwrap().len(), 3 + (flags as usize & 1));
+            assert_eq!(e.call_log.take().unwrap().len(), 4 + (flags as usize & 1));
         }
     }
     #[test]
@@ -3046,7 +3059,7 @@ mod tests {
             e.register(0x00401030, |_, _| Ret::default());
             e.call_log = Some(vec![]);
             assert_eq!(e.call(0x0087d2f0, &[array, flags]).u32(), array);
-            assert_eq!(e.call_log.take().unwrap().len(), 2 + (flags as usize & 1));
+            assert_eq!(e.call_log.take().unwrap().len(), 3 + (flags as usize & 1));
         }
     }
     #[test]

@@ -44,7 +44,7 @@ pub fn fn_0052a9b0(e: &mut Engine, this: Ptr, item: u32) {
     while e.mem.u32(last + 4) != 0 {
         last = e.mem.u32(last + 4);
     }
-    if fn_0052aa80(e, Ptr::new(last), 0) {
+    if e.call(0x0052_aa80, &args![last, 0u32]).bool() {
         let node = e.call(ALLOCATE, &args![8u32]).u32();
         let built = if node == 0 {
             0
@@ -88,7 +88,7 @@ pub fn fn_0052aaa0(e: &mut Engine, this: Ptr) -> Ptr {
 /// Scalar deleting destructor of `TESClimate`: the destructor `0052ab80`,
 /// then frees the object when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_0052ab50(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0052ab80(e, this);
+    e.call(0x0052_ab80, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -120,7 +120,7 @@ pub fn fn_0052ab80(e: &mut Engine, this: Ptr) {
 /// six bits of the byte at `+0x55` to 3 (`0052ac50`).
 pub fn fn_0052ac20(e: &mut Engine, this: Ptr) {
     e.call(0x0040_3d30, &args![this.addr() + 0x50, 0u32, 6u32]);
-    fn_0052ac50(e, this, 3);
+    e.call(0x0052_ac50, &args![this, 3u32]);
 }
 
 // Translated from 0052ac50 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -104,8 +104,20 @@ use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
+pub mod bsblastnode;
+pub mod bsbound;
+pub mod bsdamagestage1;
+pub mod bsdebrisnode;
+pub mod bsdecalpvextradata;
+pub mod bsfurnituremarker;
+pub mod bsninode;
+pub mod bsrangenode;
+pub mod bsreference;
+pub mod bsscenegraph;
+pub mod bsscissortrishape;
 pub mod children;
 pub mod classes;
+pub mod clone_pool;
 pub mod containers;
 pub mod extra;
 pub mod frame;
@@ -203,7 +215,7 @@ pub static SCENE: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut functions = vec![
         entry!(0x00a5_9f90, walk::object_update_downward(Ptr<NiAVObject>, Ptr, u32)),
         entry!(0x00b4_ded0, walk::fade_update_downward(Ptr<NiNode>, u32, u32)),
         entry!(0x00c1_ad90, walk::particles_update_downward(Ptr<NiAVObject>, Ptr, u32)),
@@ -303,6 +315,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c4_4ea0, classes::temp_update_rigid(Ptr<NiNode>, u32, u32)),
         entry!(0x00b4_e1d0, classes::fade_node_rtti(Ptr) -> u32),
         entry!(0x00a5_c000, node::set_controllers(Ptr, u32)),
+        // BSNiNode: its constructor, clone and destructor, and the constructor that rebuilds it from
+        // another node.
+        entry!(0x00c5_f570, bsninode::construct(Ptr<NiNode>) -> Ptr),
+        entry!(0x00c5_f5a0, bsninode::reparent_skin_instances(Ptr<NiNode>, Ptr, Ptr)),
+        entry!(0x00c5_f680, bsninode::build_from_source(Ptr<NiNode>, Ptr, bool) -> Ptr),
+        entry!(0x00c5_faa0, bsninode::destruct(Ptr<NiNode>)),
+        entry!(0x00c5_fac0, bsninode::create_clone(Ptr<NiNode>, u32) -> Ptr),
+        entry!(0x00c5_fb60, bsninode::copy_members(Ptr<NiNode>, Ptr<NiNode>, u32)),
+        entry!(0x00c5_fb80, bsninode::name_with_suffix(Ptr, u32)),
+        entry!(0x00c5_fc20, bsninode::scalar_deleting_destructor(Ptr<NiNode>, u32) -> Ptr),
+        entry!(0x00c5_fc60, bsninode::get_rtti(Ptr<NiNode>) -> u32),
         // The SpeedTree trees' update: the node's passes, timer, setters and getters, the model's level of
         // detail, the manager's switches, the cull flag.
         entry!(0x0066_c070, trees::update_selected(Ptr<NiNode>, Ptr, u32)),
@@ -560,5 +583,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004a_9850, string_maps::texture_map_destruct(Ptr)),
         entry!(0x004a_98b0, string_maps::texture_map_base_destruct(Ptr)),
         entry!(0x004a_99d0, string_maps::cell_map_base_destruct(Ptr)),
-    ]
+        entry!(0x004b_0910, clone_pool::make_clones(Ptr, Ptr, u32)),
+        entry!(0x004b_0c80, clone_pool::construct(Ptr) -> Ptr),
+    ];
+    functions.extend(bsfurnituremarker::registrations());
+    functions.extend(bsrangenode::registrations());
+    functions.extend(bsreference::registrations());
+    functions.extend(bsscenegraph::registrations());
+    functions.extend(bsscissortrishape::registrations());
+    functions.extend(bsblastnode::registrations());
+    functions.extend(bsbound::registrations());
+    functions.extend(bsdamagestage1::registrations());
+    functions.extend(bsdebrisnode::registrations());
+    functions.extend(bsdecalpvextradata::registrations());
+    functions
 }

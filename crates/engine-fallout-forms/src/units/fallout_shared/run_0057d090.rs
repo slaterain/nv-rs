@@ -233,7 +233,7 @@ fn terrain_update(e: &mut Engine, ebp: u32) {
 
     if e.global::<u32>(ROOT_NODE) == 0 {
         let scene = e.call(0x0045_0b80, &args![0u32]).u32();
-        let key = fn_0057d090(e);
+        let key = e.call(0x0057_d090, &args![]).u32();
         let found = e.vcall(scene, 0x9c, &args![key]).u32();
         e.set_global(ROOT_NODE, found);
         if e.global::<u32>(ROOT_NODE) == 0 {
@@ -244,7 +244,7 @@ fn terrain_update(e: &mut Engine, ebp: u32) {
                 e.call(0x00a5_ecb0, &args![block, 0u32]).u32()
             };
             e.set_global(ROOT_NODE, node);
-            let key = fn_0057d090(e);
+            let key = e.call(0x0057_d090, &args![]).u32();
             let root = e.global::<u32>(ROOT_NODE);
             e.call(0x00a5_b950, &args![root, key]);
             let root = e.global::<u32>(ROOT_NODE);
@@ -299,19 +299,9 @@ fn terrain_update(e: &mut Engine, ebp: u32) {
                     let [px, py, pz, dx, dy, dz] =
                         [0x8, 0xc, 0x10, 0x14, 0x18, 0x1c].map(|off| e.mem.u32(ebp + off));
                     let bias = quiet(e.mem.f32(ebp + 0x20));
-                    fn_0057d4f0(
-                        e,
-                        cell,
-                        root,
-                        px,
-                        py,
-                        pz,
-                        dx,
-                        dy,
-                        dz,
-                        near,
-                        quiet(range),
-                        bias,
+                    e.call(
+                        0x0057_d4f0,
+                        &args![cell, root, px, py, pz, dx, dy, dz, near, quiet(range), bias],
                     );
                     far = false;
                 }
@@ -446,14 +436,14 @@ fn place_cell_points(e: &mut Engine, ebp: u32) {
     let fov = e.call(0x0099_e040, &args![camera]).f64();
     let angle = (fov * e.global::<f64>(DEGREES_TO_RADIANS) * e.global::<f64>(HALF)
         + e.mem.f32(ebp + 0x30) as f64) as f32;
-    let t = fn_0057dd70(e, quiet(angle)) as f64;
+    let t = f64::from(e.call(0x0057_dd70, &args![quiet(angle)]).f32());
     e.mem.set_f32(frustum, (-t * scale as f64) as f32);
-    let t = fn_0057dd70(e, quiet(angle)) as f64;
+    let t = f64::from(e.call(0x0057_dd70, &args![quiet(angle)]).f32());
     e.mem.set_f32(frustum + 4, (t * scale as f64) as f32);
-    let t = fn_0057dd70(e, quiet(angle)) as f64;
+    let t = f64::from(e.call(0x0057_dd70, &args![quiet(angle)]).f32());
     e.mem
         .set_f32(frustum + 0xc, (-t * aspect as f64 * scale as f64) as f32);
-    let t = fn_0057dd70(e, quiet(angle)) as f64;
+    let t = f64::from(e.call(0x0057_dd70, &args![quiet(angle)]).f32());
     e.mem
         .set_f32(frustum + 8, (t * aspect as f64 * scale as f64) as f32);
     let camera = e.call(0x0045_c670, &args![]).u32();
@@ -524,7 +514,7 @@ fn place_cell_points(e: &mut Engine, ebp: u32) {
                         let point_z = quiet(e.mem.f32(ebp + 0x18));
                         e.mem.set_f32(point + 8, point_z);
                         shift_to_quad_center(e, point);
-                        let key = fn_0057ddb0(e, point);
+                        let key = e.call(0x0057_ddb0, &args![point]).u32();
                         let entries = e.call(0x0053_ca80, &args![land, quad, index]).u32();
                         let mut k = 0u32;
                         loop {
@@ -557,27 +547,29 @@ fn place_cell_points(e: &mut Engine, ebp: u32) {
                                         [0xc, 0x10, 0x14, 0x18].map(|off| e.mem.u32(ebp + off));
                                     let near = quiet(e.mem.f32(ebp + 0x28));
                                     let range = quiet(e.mem.f32(ebp + 0x2c));
-                                    fn_0057de00(
-                                        e,
-                                        grid_x,
-                                        grid_y,
-                                        quad,
-                                        land,
-                                        key,
-                                        point,
-                                        root,
-                                        px,
-                                        py,
-                                        pz,
-                                        entry,
-                                        entry.wrapping_add(0x20),
-                                        near,
-                                        range,
-                                        stack_count,
-                                        kind,
-                                        quiet(water),
-                                        upper_byte,
-                                        lower_byte,
+                                    e.call(
+                                        0x0057_de00,
+                                        &args![
+                                            grid_x,
+                                            grid_y,
+                                            quad,
+                                            land,
+                                            key,
+                                            point,
+                                            root,
+                                            px,
+                                            py,
+                                            pz,
+                                            entry,
+                                            entry.wrapping_add(0x20),
+                                            near,
+                                            range,
+                                            stack_count,
+                                            kind,
+                                            quiet(water),
+                                            upper_byte,
+                                            lower_byte,
+                                        ],
                                     );
                                 }
                             }
@@ -608,7 +600,7 @@ fn place_cell_points(e: &mut Engine, ebp: u32) {
                             .u32();
                         copy_words(e, point, vertex, 3);
                         shift_to_quad_center(e, point);
-                        let key = fn_0057ddb0(e, point);
+                        let key = e.call(0x0057_ddb0, &args![point]).u32();
                         e.call(0x00b6_1370, &args![key]);
                         b = b.wrapping_add(step);
                     }
@@ -633,7 +625,7 @@ fn shift_to_quad_center(e: &mut Engine, point: u32) {
 // Translated from 0057dd70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `0057dd90` of `value`, its `float` result passed on in ST0.
 pub fn fn_0057dd70(e: &mut Engine, value: f32) -> f32 {
-    fn_0057dd90(e, quiet(value))
+    e.call(0x0057_dd90, &args![quiet(value)]).f32()
 }
 
 // Translated from 0057dd90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -744,9 +736,9 @@ fn scatter_points(e: &mut Engine, ebp: u32) {
     );
     let degrees = e.global::<f64>(DEGREES_TO_RADIANS);
     let upper_angle = (e.mem.u8(ebp + 0x4c) as f64 * degrees) as f32;
-    let upper = fn_0057e960(e, quiet(upper_angle));
+    let upper = e.call(0x0057_e960, &args![quiet(upper_angle)]).f32();
     let lower_angle = (e.mem.u8(ebp + 0x50) as f64 * degrees) as f32;
-    let lower = fn_0057e960(e, quiet(lower_angle));
+    let lower = e.call(0x0057_e960, &args![quiet(lower_angle)]).f32();
     let range = e.mem.f32(ebp + 0x3c) as f64;
     e.mem.set_f32(ebp + 0x3c, (range * range) as f32);
     let key = e.mem.u32(ebp + 0x18);

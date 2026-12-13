@@ -411,6 +411,7 @@ pub struct Diff {
     typed: AbiFn,
     translation: Option<AbiFn>,
     families: Vec<&'static Family>,
+    fixture_families: super::FamilyBits,
     inputs: Vec<Input>,
     setup: Option<Setup>,
     ignored_calls: Vec<u32>,
@@ -438,6 +439,7 @@ impl Diff {
             typed,
             translation: None,
             families: Vec::new(),
+            fixture_families: 0,
             inputs: Vec::new(),
             setup: None,
             ignored_calls: Vec::new(),
@@ -483,6 +485,14 @@ impl Diff {
     pub fn family(mut self, family: &'static Family) -> Diff {
         self.families.push(family);
         self
+    }
+
+    /// As in [`Diff::family`], but a fixture can stand in for another family member.
+    /// Keep each replacement on all three sides. Direct calls still run for every
+    /// untouched member. Neither the entry under test nor a plain call can be replaced.
+    pub fn family_with_doubles(mut self, family: &'static Family) -> Diff {
+        self.fixture_families |= family.id.bit();
+        self.family(family)
     }
 
     /// `typed_call!`s at these addresses go by address in this test on purpose: no family it names
@@ -721,14 +731,24 @@ impl Diff {
     /// What a setup can't replace: see `translation_calls_plainly` and `family`.
     fn watched(&self) -> Watched {
         let mut addrs = self.plain_callees.clone();
+        let mut replaceable = HashSet::new();
         for family in &self.families {
-            addrs.extend((family.funcs)().iter().map(|(addr, _)| *addr));
+            for (addr, _) in (family.funcs)() {
+                if self.fixture_families & family.id.bit() != 0
+                    && addr != self.addr
+                    && !self.plain_callees.contains(&addr)
+                {
+                    replaceable.insert(addr);
+                }
+                addrs.push(addr);
+            }
         }
         let mut first = AddrMap::default();
         for (k, addr) in addrs.iter().enumerate() {
             first.entry(*addr).or_insert(k);
         }
         Watched {
+            replaceable,
             addrs,
             first,
             before: OnceCell::new(),
@@ -807,7 +827,9 @@ impl Diff {
             same_registered(watched, &translation, &direct);
             report.direct_calls += direct.calls.iter().filter(|c| c.direct).count();
             for addr in direct.engine.typed.unnamed.take() {
-                if !self.by_address.contains(&addr) && !report.unnamed.contains(&addr) {
+                let fixture = watched.replaceable.contains(&addr)
+                    && direct.registered.contains_key(&watched.first[&addr]);
+                if !fixture && !self.by_address.contains(&addr) && !report.unnamed.contains(&addr) {
                     report.unnamed.push(addr);
                 }
             }
@@ -948,7 +970,16 @@ impl Diff {
                 }
             }
         }
+        let mut fixtures = Vec::new();
         for (&k, &now) in &registered {
+            let addr = watched.addrs[k];
+            if watched.replaceable.contains(&addr)
+                && now.is_some()
+                && (before[k].is_some() || now.is_some_and(|(_, double)| double))
+            {
+                fixtures.push(addr);
+                continue;
+            }
             if now.is_some_and(|(_, double)| double) || before[k].is_some() {
                 panic!(
                     "the setup replaced what is registered at {:08x}, a family's member or a \
@@ -979,6 +1010,7 @@ impl Diff {
                         Some(&names.join(",")),
                         applied,
                         changed.as_deref(),
+                        &fixtures,
                     );
                 }
                 e.typed_register_under_test(self.addr, self.typed);
@@ -1041,6 +1073,7 @@ impl Diff {
 
 /// What a setup can't replace ([`Diff::watched`]).
 struct Watched {
+    replaceable: HashSet<u32>,
     addrs: Vec<u32>,
     /// Each address's first index in `addrs`, where a difference is reported.
     first: AddrMap<u32, usize>,
@@ -1065,6 +1098,11 @@ fn same_registered(watched: &Watched, a: &Side, b: &Side) {
     changed.dedup();
     for k in changed {
         let on = |s: &Side| s.registered.get(&k).copied().unwrap_or(before[k]);
+        // Each side allocates a fresh closure. Require a double on both sides
+        // and compare its calls and effects in the same trace as the other callees.
+        if matches!((on(a), on(b)), (Some((_, true)), Some((_, true)))) {
+            continue;
+        }
         assert!(
             on(a) == on(b),
             "the setup registered different functions at {:08x} on the two sides, a family's \
@@ -5233,6 +5271,66 @@ mod tests {
                     e.register(CALLEE, |_, _| Ret::default());
                 }
                 vec![]
+            })
+            .run();
+    }
+
+    #[test]
+    fn a_fixture_member_runs_on_all_three_sides() {
+        fn caller(e: &mut Engine, x: u32) -> u32 {
+            let got: u32 = crate::typed_call!(FAMILY_ID, MEMBER, member(e, x));
+            got + 1
+        }
+        let report = diff_of_caller(crate::entry!(0x0040_2000, caller(u32) -> u32))
+            .family_with_doubles(&FAMILY)
+            .setup(|e, case| {
+                e.register_double(MEMBER, |_, _| Ret {
+                    eax: 99,
+                    ..Ret::default()
+                });
+                case.words()
+            })
+            .run();
+        report.assert_same();
+        assert_eq!(report.direct_calls, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "the setup replaced what is registered at 00402200")]
+    fn fixture_doubles_cannot_replace_the_entry_under_test() {
+        let _ = Diff::new(crate::entry!(0x0040_2200, member(u32) -> u32))
+            .family_with_doubles(&FAMILY)
+            .setup(|e, _| {
+                e.register_double(MEMBER, |_, _| Ret::default());
+                vec![1]
+            })
+            .run();
+    }
+
+    #[test]
+    #[should_panic(expected = "the setup replaced what is registered at 00402200")]
+    fn fixture_doubles_cannot_replace_plain_callees() {
+        let _ = diff_of_caller(crate::entry!(0x0040_2000, caller_translated(u32) -> u32))
+            .family_with_doubles(&FAMILY)
+            .translation_calls_plainly(&[MEMBER])
+            .setup(|e, case| {
+                e.register_double(MEMBER, |_, _| Ret::default());
+                case.words()
+            })
+            .run();
+    }
+
+    #[test]
+    #[should_panic(expected = "the setup registered different functions at 00402200")]
+    fn a_fixture_double_on_only_one_side_is_refused() {
+        let runs = std::cell::Cell::new(0);
+        let _ = diff_of_caller(crate::entry!(0x0040_2000, caller_translated(u32) -> u32))
+            .family_with_doubles(&FAMILY)
+            .setup(move |e, case| {
+                if runs.replace(1) == 0 {
+                    e.register_double(MEMBER, |_, _| Ret::default());
+                }
+                case.words()
             })
             .run();
     }

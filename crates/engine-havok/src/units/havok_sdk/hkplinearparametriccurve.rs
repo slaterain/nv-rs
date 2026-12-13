@@ -613,12 +613,14 @@ pub fn hkp_linear_parametric_curve_clone(
     let heap = allocator(e);
     let block = e.vcall(heap, 4, &args![CURVE_SIZE]).u32();
     e.mem.set_u16(block + 4, CURVE_SIZE as u16);
-    let copy = fn_00e48030(e, Ptr::new(block));
+    let copy = e
+        .call(0x00e4_8030, &args![block])
+        .ptr::<HkpLinearParametricCurve>();
     let mut remaining = count(e, this);
     let mut offset = 0u32;
     while remaining > 0 {
         let source = e.mem.u32(this.addr() + 0x20).wrapping_add(offset);
-        fn_00e47e80(e, copy, Ptr::new(source));
+        e.call(0x00e4_7e80, &args![copy, source]).u32();
         offset = offset.wrapping_add(0x10);
         remaining -= 1;
     }

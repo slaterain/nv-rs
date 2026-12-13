@@ -105,7 +105,7 @@ pub fn hk_buffered_stream_reader_refill_buffer(e: &mut Engine, this: Ptr) -> boo
     if ok == 0 {
         return true;
     }
-    hk_buffered_stream_reader_prepare_buffer_for_refill(e, this);
+    e.call(0x00d2_b900, &args![this]);
     let space = (e.mem.u32(t + 0x18) as i32).wrapping_sub(e.mem.u32(t + 0x14) as i32);
     let mut total: i32 = 0;
     if space > 0 {
@@ -319,7 +319,8 @@ pub fn construct_00d2bc30(e: &mut Engine, this: Ptr, stream: u32, size: u32) -> 
     e.mem.set_u32(t + 8, stream);
     e.mem.set_u16(t + 6, 1);
     e.mem.set_u32(t, VTABLE);
-    construct_buffer_00d2bbd0(e, Ptr::new(t + 0xc), size);
+    e.call(0x00d2_bbd0, &args![Ptr::<()>::new(t + 0xc), size])
+        .ptr::<()>();
     let stream = e.mem.u32(t + 8);
     e.call(ADD_REFERENCE, &args![stream]);
     this
@@ -334,7 +335,7 @@ pub fn destructor_00d2bc70(e: &mut Engine, this: Ptr) {
     let stream = e.mem.u32(t + 8);
     e.mem.set_u32(t, VTABLE);
     e.call(REMOVE_REFERENCE, &args![stream]);
-    destruct_buffer_00d2bc10(e, Ptr::new(t + 0xc));
+    e.call(0x00d2_bc10, &args![Ptr::<()>::new(t + 0xc)]);
     e.mem.set_u32(t, BASE_VTABLE);
 }
 

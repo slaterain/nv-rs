@@ -89,7 +89,7 @@ pub fn hkp_box_box_manifold_add_point(
         return u32::MAX;
     }
     let found = e.with_stack(4, |e, slot| {
-        let result = hkp_box_box_manifold_find_in_manifold(e, this, slot, key);
+        let result = e.call(0x00db_09b0, &args![this, slot, key]).ptr::<()>();
         e.mem.u8(result.addr()) != 0
     });
     if !found && u32::from(count) < 8 {

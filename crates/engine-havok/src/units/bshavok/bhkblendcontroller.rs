@@ -271,7 +271,7 @@ fn set_at_in_frame(
 /// `bhkBlendController::ClearKeys` (Xbox PDB): empties the key array, sets both original gains
 /// to `-1.0` and the priority to 0.
 pub fn bhk_blend_controller_clear_keys(e: &mut Engine, this: Ptr<BhkBlendController>) {
-    blend_key_array_remove_all(e, this.at(BhkBlendController::pBlendKeyA));
+    e.call(0x00c9_a6e0, &args![this.at(BhkBlendController::pBlendKeyA)]);
     let marker = f32::from_bits(x87_quiet_bits(e.mem.u32(MINUS_ONE)));
     e.set(this, BhkBlendController::fOriginalVelGain, marker);
     e.set(this, BhkBlendController::iPriority, 0);
@@ -704,7 +704,7 @@ pub fn fn_00c9b020(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::NULL;
     }
-    bhk_blend_controller_construct(e, Ptr::new(block))
+    Ptr::new(e.call(0x00c9_aeb0, &args![block]).u32())
 }
 
 // Translated from 00c9b090 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -791,11 +791,11 @@ pub fn fn_00c9b1a0(e: &mut Engine, this: Ptr<BhkBlendController>, key: Ptr) {
     let size = e.get(array, NiTLargeArray::m_uiSize);
     if size >= e.get(array, NiTLargeArray::m_uiMaxSize) {
         let grow_by = e.get(array, NiTLargeArray::m_uiGrowBy);
-        blend_key_array_set_size(e, array, grow_by.wrapping_add(size));
+        e.call(0x00c9_ac00, &args![array, grow_by.wrapping_add(size)]);
     }
-    blend_key_array_set_at(e, array, size, key);
+    e.call(0x00c9_a730, &args![array, size, key]);
     e.set(this, BhkBlendController::iLastIndex, 0);
-    fn_00c9ab10(e, this);
+    e.call(0x00c9_ab10, &args![this]);
     leave_scope(e, scope);
 }
 
@@ -887,7 +887,7 @@ pub fn bhk_blend_controller_do_hit(e: &mut Engine, object: Ptr, pass_through: f3
             .u32();
         if controller != 0 && e.mem.u32(controller + 0x58) <= 1 {
             let controller = Ptr::<BhkBlendController>::new(controller);
-            bhk_blend_controller_clear_keys(e, controller);
+            e.call(0x00c9_a820, &args![controller]);
             e.set(controller, BhkBlendController::iPriority, 1);
             if e.mem.u32(controller.addr() + 0x48) == 0 {
                 e.with_stack(0x24, |e, keys| {
@@ -909,9 +909,9 @@ pub fn bhk_blend_controller_do_hit(e: &mut Engine, object: Ptr, pass_through: f3
                     let time_b = load_float(e, HIT_KEY_TIME_B);
                     e.mem.set_f32(key(2), time_b);
                     let array = controller.at(BhkBlendController::pBlendKeyA);
-                    blend_key_array_set_size(e, array, 3);
+                    e.call(0x00c9_ac00, &args![array, 3u32]);
                     for index in 0..3 {
-                        fn_00c9b1a0(e, controller, Ptr::new(key(index)));
+                        e.call(0x00c9_b1a0, &args![controller, key(index)]);
                     }
                 });
                 let me = controller.addr();
@@ -980,7 +980,7 @@ pub fn fn_00c9b470(e: &mut Engine, object: Ptr, key_time: f32) {
             let first = load_float(e, GET_UP_TARGETS + class * 8);
             let second = load_float(e, GET_UP_TARGETS + class * 8 + 4);
             let controller = Ptr::<BhkBlendController>::new(controller);
-            bhk_blend_controller_clear_keys(e, controller);
+            e.call(0x00c9_a820, &args![controller]);
             e.set(controller, BhkBlendController::iPriority, 2);
             if e.mem.u32(controller.addr() + 0x48) == 0 {
                 e.with_stack(0x18, |e, keys| {
@@ -996,9 +996,9 @@ pub fn fn_00c9b470(e: &mut Engine, object: Ptr, key_time: f32) {
                     e.mem.set_f32(key(1) + 8, second);
                     e.mem.set_f32(key(1), gain);
                     let array = controller.at(BhkBlendController::pBlendKeyA);
-                    blend_key_array_set_size(e, array, 2);
+                    e.call(0x00c9_ac00, &args![array, 2u32]);
                     for index in 0..2 {
-                        fn_00c9b1a0(e, controller, Ptr::new(key(index)));
+                        e.call(0x00c9_b1a0, &args![controller, key(index)]);
                     }
                 });
                 let me = controller.addr();
@@ -1086,7 +1086,7 @@ pub fn bhk_blend_controller_do_knock_down(
                 let heir = load_float(e, blend_object + COLLISION_OBJECT_HEIR_GAIN);
                 let vel = load_float(e, blend_object + COLLISION_OBJECT_VEL_GAIN);
                 let controller = Ptr::<BhkBlendController>::new(controller);
-                bhk_blend_controller_clear_keys(e, controller);
+                e.call(0x00c9_a820, &args![controller]);
                 e.set(controller, BhkBlendController::iPriority, 2);
                 if e.mem.u32(controller.addr() + 0x48) == 0 {
                     e.with_stack(0x18, |e, keys| {
@@ -1102,9 +1102,9 @@ pub fn bhk_blend_controller_do_knock_down(
                         e.mem.set_f32(key(1) + 8, 0.0);
                         e.mem.set_f32(key(1), gain);
                         let array = controller.at(BhkBlendController::pBlendKeyA);
-                        blend_key_array_set_size(e, array, 2);
+                        e.call(0x00c9_ac00, &args![array, 2u32]);
                         for index in 0..2 {
-                            fn_00c9b1a0(e, controller, Ptr::new(key(index)));
+                            e.call(0x00c9_b1a0, &args![controller, key(index)]);
                         }
                     });
                     let me = controller.addr();
@@ -1205,12 +1205,15 @@ pub fn fn_00c9b970(
     let last_index = e.get(this, BhkBlendController::iLastIndex);
     e.set(destination, BhkBlendController::iLastIndex, last_index);
     let count = e.mem.u32(this.addr() + 0x48);
-    blend_key_array_set_size(e, destination.at(BhkBlendController::pBlendKeyA), count);
+    e.call(
+        0x00c9_ac00,
+        &args![destination.at(BhkBlendController::pBlendKeyA), count],
+    );
     if count != 0 {
         let mut index = 0u32;
         loop {
             let key = e.mem.u32(this.addr() + 0x3c) + index * KEY_SIZE;
-            fn_00c9b1a0(e, destination, Ptr::new(key));
+            e.call(0x00c9_b1a0, &args![destination, key]);
             index += 1;
             if index >= e.mem.u32(this.addr() + 0x48) {
                 break;
@@ -1253,7 +1256,10 @@ pub fn bhk_blend_controller_load_binary(
         let position = e.mem.u32(input + 4);
         e.mem.set_u32(input + 4, position.wrapping_add(read));
         let count = e.mem.u32(count_slot);
-        blend_key_array_set_size(e, this.at(BhkBlendController::pBlendKeyA), count);
+        e.call(
+            0x00c9_ac00,
+            &args![this.at(BhkBlendController::pBlendKeyA), count],
+        );
         if count != 0 {
             let empty = empty_key_bits(e);
             let mut index = 0u32;
@@ -1270,7 +1276,7 @@ pub fn bhk_blend_controller_load_binary(
                         e.mem.set_u32(key + 4 * lane, word.swap_bytes());
                     }
                 }
-                fn_00c9b1a0(e, this, Ptr::new(key));
+                e.call(0x00c9_b1a0, &args![this, key]);
                 index += 1;
                 if index >= count {
                     break;
@@ -1415,7 +1421,7 @@ pub fn fn_00c9bdf0(e: &mut Engine, object: Ptr, key_time: f32) {
             }
         }
     }
-    fn_00c9b470(e, object, key_time);
+    e.call(0x00c9_b470, &args![object, key_time]);
 }
 
 /// Walks the RTTI chain of `object` (virtual `+8`, base link at `+4`) looking for `NiNode`.
@@ -1446,9 +1452,9 @@ pub fn bhk_blend_controller_create_clone(
     let block = e.call(OPERATOR_NEW, &args![0x5cu32]).u32();
     let mut clone = Ptr::<BhkBlendController>::NULL;
     if block != 0 {
-        clone = bhk_blend_controller_construct(e, Ptr::new(block)).cast();
+        clone = Ptr::new(e.call(0x00c9_aeb0, &args![block]).u32());
     }
-    fn_00c9b970(e, this, clone, process);
+    e.call(0x00c9_b970, &args![this, clone, process]);
     leave_scope(e, scope);
     clone.cast()
 }

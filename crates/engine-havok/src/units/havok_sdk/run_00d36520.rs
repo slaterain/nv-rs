@@ -190,7 +190,7 @@ pub fn fn_00d367d0(e: &mut Engine, queue: Ptr) {
         for offset in [0x18u32, 0x1c, 0x20, 0x24, 0x28] {
             e.mem.set_u32(r + offset, 0);
         }
-        fn_00d367b0(e, record);
+        e.call(0x00d3_67b0, &args![record]);
         e.call(0x00cf_bd60, &args![queue, record, 0x12u32, 7u32]);
     });
 }

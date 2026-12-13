@@ -52,7 +52,7 @@ pub fn fn_00a7d6e0(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_00a7d670(e, Ptr::new(block))
+    e.call(0x00a7_d670, &args![block]).ptr()
 }
 
 /// `00a71ec0` (unnamed in the engine map, `thiscall`, clone and cloning process): the
@@ -158,6 +158,7 @@ mod tests {
                 log[1..],
                 [
                     (NI_ALLOCATE, vec![if installed { 0x110 } else { 0xfc }]),
+                    (0x00a7_d670, vec![light]),
                     (NI_LIGHT_CONSTRUCT, vec![light]),
                 ],
                 "{word:x}"

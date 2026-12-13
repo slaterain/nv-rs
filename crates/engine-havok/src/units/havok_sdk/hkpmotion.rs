@@ -69,9 +69,9 @@ pub fn hkp_motion_get_motion_state_and_velocities_and_deactivation_type(
     this: Ptr,
     other: Ptr,
 ) {
-    let from = Ptr::new(this.addr() + MOTION_STATE);
-    let to = Ptr::new(other.addr() + MOTION_STATE);
-    hk_motion_state_assign(e, to, from);
+    let from: Ptr = Ptr::new(this.addr() + MOTION_STATE);
+    let to: Ptr = Ptr::new(other.addr() + MOTION_STATE);
+    e.call(0x00c8_6660, &args![to, from]);
     for offset in (0..0x20).step_by(4) {
         let word = e.mem.u32(this.addr() + 0xd0 + offset);
         e.mem.set_u32(other.addr() + 0xd0 + offset, word);

@@ -29,7 +29,7 @@ const GLOBAL_004B5A80: u32 = 0x004b_5a80;
 /// Unnamed in the engine map (`thiscall`, plain `RET`): passes [`fn_0082aee0`]'s result
 /// to `004b5a80` and returns what that returns.
 pub fn fn_0082aeb0(e: &mut Engine, this: Ptr) -> u32 {
-    let object = fn_0082aee0(e, this);
+    let object = e.call(0x0082_aee0, &args![this]).u32();
     e.call(GLOBAL_004B5A80, &args![object]).u32()
 }
 
@@ -213,7 +213,7 @@ pub fn telekinesis_effect_scalar_deleting_destructor(
     this: Ptr<TelekinesisEffect>,
     flags: u32,
 ) -> Ptr<TelekinesisEffect> {
-    fn_0082a540(e, this);
+    e.call(0x0082_a540, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -244,7 +244,8 @@ pub fn telekinesis_effect_copy(e: &mut Engine, this: Ptr<TelekinesisEffect>) -> 
         let caster = e.mem.u32(this.addr() + 0x28);
         let spell = e.mem.u32(this.addr() + 8);
         let effect = e.mem.u32(this.addr() + 0xc);
-        fn_0082a460(e, Ptr::new(memory), caster, spell, effect).addr()
+        e.call(0x0082_a460, &args![memory, caster, spell, effect])
+            .u32()
     };
     e.vcall(this.addr(), SLOT_COPY_DATA, &args![copy]);
     copy
@@ -259,7 +260,7 @@ pub fn telekinesis_effect_start(e: &mut Engine, this: Ptr<TelekinesisEffect>) {
     e.call(VALUE_MODIFIER_EFFECT_START, &args![this]);
     let reference = e.call(GET_TELEKINESIS_REFR, &args![]).u32();
     e.set(this, TelekinesisEffect::pRef, reference);
-    telekinesis_effect_create_spring(e, this);
+    e.call(0x0082_a6a0, &args![this]);
     e.set(this, TelekinesisEffect::bFirstUpdate, 0);
 }
 
@@ -351,7 +352,7 @@ pub fn telekinesis_effect_create_spring(e: &mut Engine, this: Ptr<TelekinesisEff
             e.call(0x00b4_dec0, &args![fade, 6u32]);
         }
         let player = e.global::<u32>(PLAYER);
-        if fn_0082aa90(e, Ptr::new(player)) != 0 {
+        if e.call(0x0082_aa90, &args![player]).u32() != 0 {
             let player = e.global::<u32>(PLAYER);
             e.call(0x0096_1280, &args![player]);
         }
@@ -372,8 +373,8 @@ pub fn telekinesis_effect_create_spring(e: &mut Engine, this: Ptr<TelekinesisEff
         if !e.call(0x0047_c850, &args![game]).bool() {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, local(0x50)));
             let player = e.global::<u32>(PLAYER);
-            let grab = fn_0082aa90(e, Ptr::new(player));
-            fn_0082aa50(e, Ptr::new(grab), local(0x50));
+            let grab = e.call(0x0082_aa90, &args![player]).u32();
+            e.call(0x0082_aa50, &args![grab, local(0x50)]);
             e.call(0x0043_9ef0, &args![local(0x50), local(0x44), local(0x28)]);
             let dot = typed_call!(
                 leaf::FAMILY,
@@ -385,7 +386,7 @@ pub fn telekinesis_effect_create_spring(e: &mut Engine, this: Ptr<TelekinesisEff
             e.set(this, TelekinesisEffect::fHoldDistance, x87_store32(dot));
             let distance = x87_quiet_bits(e.get(this, TelekinesisEffect::fHoldDistance));
             let player = e.global::<u32>(PLAYER);
-            fn_0082aab0(e, Ptr::new(player), f32::from_bits(distance));
+            e.call(0x0082_aab0, &args![player, f32::from_bits(distance)]);
             let distance = x87_quiet_bits(e.get(this, TelekinesisEffect::fHoldDistance));
             e.call(0x0043_9180, &args![local(0x34), distance]);
         }
@@ -490,8 +491,8 @@ pub fn telekinesis_effect_update(e: &mut Engine, this: Ptr<TelekinesisEffect>, s
     let seconds_bits = x87_quiet_bits(seconds.to_bits());
     e.call(VALUE_MODIFIER_EFFECT_UPDATE, &args![this, seconds_bits]);
     let player = e.global::<u32>(PLAYER);
-    let grab = fn_0082aa90(e, Ptr::new(player));
-    if fn_0082aeb0(e, Ptr::new(grab)) == 0 {
+    let grab = e.call(0x0082_aa90, &args![player]).u32();
+    if e.call(0x0082_aeb0, &args![grab]).u32() == 0 {
         dispel(e, this);
         return;
     }
@@ -514,7 +515,7 @@ pub fn telekinesis_effect_update(e: &mut Engine, this: Ptr<TelekinesisEffect>, s
     let player = e.global::<u32>(PLAYER);
     if grab == 0
         || e.get(this, TelekinesisEffect::pRef) != player_word_0089f4e0(e)
-        || fn_0082af20(e, Ptr::new(player)) != 3
+        || e.call(0x0082_af20, &args![player]).u32() != 3
         || caster_word != player_word
     {
         dispel(e, this);
@@ -580,7 +581,7 @@ pub fn telekinesis_effect_update(e: &mut Engine, this: Ptr<TelekinesisEffect>, s
         e.set(this, TelekinesisEffect::fMoveVelocity, 0.0f32.to_bits());
     }
     let player = e.global::<u32>(PLAYER);
-    let held = fn_0082af40(e, Ptr::new(player));
+    let held = e.call(0x0082_af40, &args![player]).f32();
     e.set(
         this,
         TelekinesisEffect::fHoldDistance,
@@ -617,7 +618,7 @@ pub fn telekinesis_effect_update(e: &mut Engine, this: Ptr<TelekinesisEffect>, s
     }
     let distance = x87_quiet_bits(e.get(this, TelekinesisEffect::fHoldDistance));
     let player = e.global::<u32>(PLAYER);
-    fn_0082aab0(e, Ptr::new(player), f32::from_bits(distance));
+    e.call(0x0082_aab0, &args![player, f32::from_bits(distance)]);
     if e.get(this, TelekinesisEffect::bFirstUpdate) == 0 {
         let player = e.global::<u32>(PLAYER);
         e.call(0x0096_0520, &args![player, seconds_bits]);
@@ -645,7 +646,7 @@ pub fn fn_0082af40(e: &mut Engine, this: Ptr) -> f32 {
 /// (`ProcessLists::FinishMagicShaderHitEffect` with the reference and the
 /// effect setting's shader, `00407820`), then `ValueModifierEffect::Finish`.
 pub fn telekinesis_effect_finish(e: &mut Engine, this: Ptr<TelekinesisEffect>) {
-    fn_0082afa0(e, this);
+    e.call(0x0082_afa0, &args![this]);
     let setting = e.call(EFFECT_SETTING, &args![this]).u32();
     let shader = e.call(SETTING_MEMBER_00407820, &args![setting]).u32();
     let reference = e.get(this, TelekinesisEffect::pRef);
@@ -671,12 +672,12 @@ pub fn telekinesis_effect_finish(e: &mut Engine, this: Ptr<TelekinesisEffect>) {
 /// on the reference. The vectors and the matrix are on the game's stack.
 pub fn fn_0082afa0(e: &mut Engine, this: Ptr<TelekinesisEffect>) {
     let player = e.global::<u32>(PLAYER);
-    if fn_0082aa90(e, Ptr::new(player)) == 0 {
+    if e.call(0x0082_aa90, &args![player]).u32() == 0 {
         return;
     }
     let player = e.global::<u32>(PLAYER);
-    let grab = fn_0082aa90(e, Ptr::new(player));
-    let object = fn_0082aee0(e, Ptr::new(grab));
+    let grab = e.call(0x0082_aa90, &args![player]).u32();
+    let object = e.call(0x0082_aee0, &args![grab]).u32();
     let player = e.global::<u32>(PLAYER);
     e.call(0x0096_1280, &args![player]);
     if object == 0 {
@@ -731,7 +732,8 @@ pub fn fn_0082b110(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if memory == 0 {
         return 0;
     }
-    fn_0082a460(e, Ptr::new(memory), caster, spell, effect).addr()
+    e.call(0x0082_a460, &args![memory, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 0082b190 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -832,7 +834,7 @@ pub fn telekinesis_effect_finish_init_load_game(
         e.set(this, TelekinesisEffect::pRef, reference);
     }
     if e.get(this, TelekinesisEffect::pRef) != 0 {
-        telekinesis_effect_create_spring(e, this);
+        e.call(0x0082_a6a0, &args![this]);
     }
     e.set(this, TelekinesisEffect::bFirstUpdate, 1);
 }

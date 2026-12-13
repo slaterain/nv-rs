@@ -472,13 +472,9 @@ fn cast_ray_against_capsule(
     let rays_address = scratch.addr() + 0x60;
     let flag_address = scratch.addr() + 0x88;
 
-    let ptr = Ptr::<()>::new;
-    fn_00d224c0(
-        e,
-        ptr(from_address),
-        ptr(me + VERTEX_A),
-        ptr(me + VERTEX_B),
-        ptr(closest_address),
+    e.call(
+        0x00d2_24c0,
+        &args![from_address, me + VERTEX_A, me + VERTEX_B, closest_address],
     );
     let radius = e.get(this, HkpCapsuleShape::m_radius);
     let from = load_vec(e, from_address);
@@ -498,17 +494,19 @@ fn cast_ray_against_capsule(
     let axis_direction = zip_with(b, a, |p, q| p - q);
     store_vec(e, ray_direction_address, ray_direction);
     store_vec(e, axis_direction_address, axis_direction);
-    fn_00d22700(
-        e,
-        ptr(from_address),
-        ptr(ray_direction_address),
-        ptr(me + VERTEX_A),
-        ptr(axis_direction_address),
-        ptr(distance_address),
-        ptr(parameter_address),
-        ptr(spare_address),
-        ptr(vector_a_address),
-        ptr(vector_b_address),
+    e.call(
+        0x00d2_2700,
+        &args![
+            from_address,
+            ray_direction_address,
+            me + VERTEX_A,
+            axis_direction_address,
+            distance_address,
+            parameter_address,
+            spare_address,
+            vector_a_address,
+            vector_b_address,
+        ],
     );
     let distance_squared = x87_quiet(e.mem.f32(distance_address));
     if radius_squared < distance_squared {

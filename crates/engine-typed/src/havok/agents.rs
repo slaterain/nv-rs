@@ -91,8 +91,8 @@ pub fn memory_router(e: &mut Engine) -> u32 {
 /// its profiling records, 0x4000 bytes off the memory router's cursor for a hit buffer; the inverse
 /// of the agent's transform (+0x20) in a local; the tree queried (`calcAabbAndQueryTree` with the
 /// two collidables, that transform, the velocity +0x70, the input +0xC, no cache, the buffer and
-/// 0x1000 hits); the second collidable's leaf source (its object's slot 0x10, the jump of
-/// `00d2d4b0` in place); the one-to-many machine (the result, the agent, that source, the buffer or
+/// 0x1000 hits); the second collidable's leaf source (`00d2d4b0`); the one-to-many machine
+/// (the result, the agent, that source, the buffer or
 /// 0 for a negative count, the last word); and the cursor put back. Answers the result plus 0x10.
 pub fn bv_tree_process(
     e: &mut Engine,
@@ -138,8 +138,7 @@ pub fn bv_tree_process(
                 ],
             )
             .i32();
-        let object = e.mem.u32(second);
-        let source = e.vcall(object, 0x10, &args![second, leaves]).u32();
+        let source = e.call(0x00d2_d4b0, &args![second, leaves]).u32();
         (count, source)
     });
     profile_record(e, TREE_NARROW);

@@ -198,7 +198,7 @@ fn matching_arrow(
     {
         return None;
     }
-    if added_only && fn_008ce370(e, Ptr::new(arrow)) == 0 {
+    if added_only && e.call(0x008c_e370, &args![arrow]).u8() == 0 {
         return None;
     }
     Some(arrow)

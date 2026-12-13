@@ -248,7 +248,7 @@ pub fn fn_0051db00(e: &mut Engine, this: Ptr) {
     for (offset, vtable) in vtables {
         e.mem.set_u32(base + offset, vtable);
     }
-    fn_0051e300(e, this);
+    e.call(0x0051_e300, &args![this]);
     let members: [(u32, u32); 24] = [
         (0x368, 0x0040_37d0),
         (0x35c, 0x0040_37d0),
@@ -678,15 +678,16 @@ mod b020_tests {
         assert_eq!(e.mem.u32(p + 0xa4), 0x0102_c41c);
         assert_eq!(e.mem.u32(p + 0xe8), 0x0102_c378);
         let log = calls(&mut e, 0x0051_db00);
-        assert_eq!(log.len(), 38);
-        assert_eq!(log[0], (0x0000_1004, vec![p + 0x1d0]));
-        assert_eq!(log[11], (0x0040_37f0, vec![p + 0x368, 0, 0]));
-        assert_eq!(log[12], (0x0040_37d0, vec![p + 0x368]));
-        assert_eq!(log[21], (0x0048_9070, vec![p + 0x200]));
-        assert_eq!(log[34], (0x0040_2c40, vec![p + 0x5c]));
-        assert_eq!(log[35], (0x0048_a490, vec![p + 0x3c]));
-        assert_eq!(log[36], (0x0059_1300, vec![p + 0x30]));
-        assert_eq!(log[37], (0x0050_e9f0, vec![p]));
+        assert_eq!(log.len(), 39);
+        assert_eq!(log[0], (0x0051_e300, vec![p]));
+        assert_eq!(log[1], (0x0000_1004, vec![p + 0x1d0]));
+        assert_eq!(log[12], (0x0040_37f0, vec![p + 0x368, 0, 0]));
+        assert_eq!(log[13], (0x0040_37d0, vec![p + 0x368]));
+        assert_eq!(log[22], (0x0048_9070, vec![p + 0x200]));
+        assert_eq!(log[35], (0x0040_2c40, vec![p + 0x5c]));
+        assert_eq!(log[36], (0x0048_a490, vec![p + 0x3c]));
+        assert_eq!(log[37], (0x0059_1300, vec![p + 0x30]));
+        assert_eq!(log[38], (0x0050_e9f0, vec![p]));
     }
 }
 

@@ -301,13 +301,7 @@ pub fn hkp_height_field_agent_static_linear_cast(
 ) {
     profile_start_record(e, LABEL_HEIGHT_FIELD, LABEL_CAST_CLOSEST_POINTS);
     if start_collector != 0 {
-        hkp_height_field_agent_static_get_closest_points(
-            e,
-            body_a,
-            body_b,
-            input,
-            Ptr::new(start_collector),
-        );
+        e.call(0x00d3_19e0, &args![body_a, body_b, input, start_collector,]);
     }
     profile_record(e, LABEL_GET_SPHERES);
     let motion_a = e.mem.u32(body_a.addr() + 8);
@@ -384,13 +378,9 @@ pub fn hkp_height_field_agent_linear_cast(
     cast_collector: u32,
     start_collector: u32,
 ) {
-    hkp_height_field_agent_static_linear_cast(
-        e,
-        body_a,
-        body_b,
-        input,
-        cast_collector,
-        start_collector,
+    e.call(
+        0x00d3_1d30,
+        &args![body_a, body_b, input, cast_collector, start_collector,],
     );
 }
 
@@ -455,7 +445,7 @@ pub fn hkp_height_field_agent_get_penetrations(
     input: Ptr,
     collector: Ptr,
 ) {
-    hkp_height_field_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d3_17d0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d32170 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -469,7 +459,7 @@ pub fn hkp_height_field_agent_get_closest_points(
     input: Ptr,
     collector: Ptr,
 ) {
-    hkp_height_field_agent_static_get_closest_points(e, body_a, body_b, input, collector);
+    e.call(0x00d3_19e0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d321e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -564,7 +554,7 @@ pub fn hk_height_field_ray_forwarding_collector_add_ray_hit(
 /// caller's word at `+8`) built on the stack.
 pub fn fn_00d32370(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, collector: u32) {
     with_flip_body_collector(e, collector, |e, flip| {
-        hkp_height_field_agent_static_get_penetrations(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_17d0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -575,7 +565,7 @@ pub fn fn_00d32370(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, collect
 /// word at `+8`).
 pub fn fn_00d323b0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, collector: u32) {
     with_flip_collector(e, collector, |e, flip| {
-        hkp_height_field_agent_static_get_closest_points(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_19e0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -598,14 +588,7 @@ pub fn fn_00d323f0(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_height_field_agent_static_linear_cast(
-                e,
-                body_b,
-                body_a,
-                Ptr::new(copy),
-                first,
-                second,
-            );
+            e.call(0x00d3_1d30, &args![body_b, body_a, copy, first, second,]);
         },
     );
 }
@@ -774,7 +757,7 @@ pub fn hkp_symmetric_agent_linear_cast_height_field_agent_process_collision(
 ) {
     let output_at = output.addr();
     symmetric_process_collision(e, output_at, |e| {
-        hkp_height_field_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(0x00d3_24e0, &args![this, body_b, body_a, input, output]);
     });
 }
 
@@ -791,7 +774,7 @@ pub fn hkp_symmetric_agent_linear_cast_height_field_agent_get_penetrations(
     collector: u32,
 ) {
     with_flip_body_collector(e, collector, |e, flip| {
-        hkp_height_field_agent_get_penetrations(e, this, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_2150, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -809,7 +792,7 @@ pub fn hkp_symmetric_agent_linear_cast_height_field_agent_get_closest_points(
     collector: u32,
 ) {
     with_flip_collector(e, collector, |e, flip| {
-        hkp_height_field_agent_get_closest_points(e, this, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_2170, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -832,14 +815,9 @@ pub fn hkp_symmetric_agent_height_field_agent_linear_cast(
         cast_collector,
         start_collector,
         |e, copy, first, second| {
-            hkp_height_field_agent_linear_cast(
-                e,
-                this,
-                body_b,
-                body_a,
-                Ptr::new(copy),
-                first,
-                second,
+            e.call(
+                0x00d3_2030,
+                &args![this, body_b, body_a, copy, first, second,],
             );
         },
     );
@@ -870,14 +848,11 @@ pub fn fn_00d32110(
     contact_manager: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x18);
-    fn_00d32060(
-        e,
-        Ptr::new(agent),
-        body_a,
-        body_b.addr(),
-        input,
-        contact_manager,
+    e.call(
+        0x00d3_2060,
+        &args![agent, body_a, body_b.addr(), input, contact_manager,],
     )
+    .ptr::<()>()
     .addr()
 }
 
@@ -895,14 +870,11 @@ pub fn fn_00d32190(
     contact_manager: u32,
 ) -> u32 {
     let agent = allocate_agent_block(e, 0x18);
-    fn_00d32060(
-        e,
-        Ptr::new(agent),
-        body_b,
-        body_a.addr(),
-        input,
-        contact_manager,
-    );
+    e.call(
+        0x00d3_2060,
+        &args![agent, body_b, body_a.addr(), input, contact_manager,],
+    )
+    .ptr::<()>();
     e.mem.set_u32(agent, 0x010c_eaf4);
     agent
 }

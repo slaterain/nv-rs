@@ -401,7 +401,7 @@ pub fn bound_item_effect_scalar_deleting_destructor(
     this: Ptr<BoundItemEffect>,
     flags: u32,
 ) -> u32 {
-    fn_00807ee0(e, this);
+    e.call(0x0080_7ee0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -508,7 +508,8 @@ pub fn bound_item_effect_copy(e: &mut Engine, this: Ptr<BoundItemEffect>) -> u32
         let item = e.mem.u32(base + 0xc);
         let spell = e.mem.u32(base + 8);
         let caster = e.mem.u32(base + 0x28);
-        fn_00807e10(e, Ptr::new(block), caster, spell, item)
+        e.call(0x0080_7e10, &args![block, caster, spell, item])
+            .u32()
     };
     let copy: Ptr<BoundItemEffect> = Ptr::new(copy);
     e.call(ASSOCIATED_ITEM_EFFECT_COPY_DATA, &args![this, copy]);
@@ -581,7 +582,8 @@ pub fn fn_008085f0(e: &mut Engine, caster: u32, spell: u32, item: u32) -> u32 {
     if block == 0 {
         0
     } else {
-        fn_00807e10(e, Ptr::new(block), caster, spell, item)
+        e.call(0x0080_7e10, &args![block, caster, spell, item])
+            .u32()
     }
 }
 
@@ -647,7 +649,7 @@ pub fn bound_item_effect_update(e: &mut Engine, this: Ptr<BoundItemEffect>, _unu
         let appear = f32::from_bits(e.mem.u32(this.addr() + 0xa0));
         // FLD elapsed; FLD appear; FCOMPP; TEST AH,0x41; JP: summoned when appear <= elapsed.
         if appear <= elapsed {
-            fn_00808a30(e, this);
+            e.call(0x0080_8a30, &args![this]);
             e.set(this, BoundItemEffect::bItemSummoned, 1);
         }
         return;
@@ -1056,7 +1058,9 @@ pub fn bound_item_effect_finish(e: &mut Engine, this: Ptr<BoundItemEffect>) {
                             == typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, change))
                     };
                     if !same {
-                        handed = fn_0080a700(e, actor, change, this.addr());
+                        handed = e
+                            .call(0x0080_a700, &args![actor, change, this.addr()])
+                            .bool();
                     }
                     if now_worn != 0 {
                         e.call(DELETE_004459E0, &args![now_worn, 1u32]);

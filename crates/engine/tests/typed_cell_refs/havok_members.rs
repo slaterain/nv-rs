@@ -371,7 +371,7 @@ trait Deleted {
 
 impl Deleted for Diff {
     fn deleted(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .inputs(&[Input::Of(SEEDS), Input::Of(FLAGS)])
             .setup(|e, case| {
                 world(e, case.word(0));
@@ -436,7 +436,7 @@ trait ConstantCase {
 
 impl ConstantCase for Diff {
     fn constant_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .setup(|e, _| vec![patterned(e, 0x14)])
     }
 }

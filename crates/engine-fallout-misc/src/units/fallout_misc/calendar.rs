@@ -105,9 +105,9 @@ pub fn calendar_get_time_scale(e: &mut Engine, this: Ptr<Calendar>) -> f32 {
 pub fn calendar_get_date_string(e: &mut Engine, this: Ptr<Calendar>, result: Ptr) -> Ptr {
     let text = e.mem.alloc(8);
     e.call(0x0040_37b0, &args![text]);
-    let year = fn_00867c60(e, this) as u32;
+    let year = e.call(0x0086_7c60, &args![this]).u32();
     let day = e.call(0x0086_7d60, &args![this]).u32() as i8;
-    let month = calendar_get_month(e, this);
+    let month = e.call(0x0086_7d20, &args![this]).i32();
     e.call(
         0x0040_6f60,
         &args![text, DATE_FORMAT, month + 1, day as i32, year % 100],
@@ -218,7 +218,7 @@ pub fn fn_00867c60(e: &mut Engine, this: Ptr<Calendar>) -> i32 {
 /// August, 2 for September to November, 3 for December to February (0 for a
 /// month outside 0..12).
 pub fn fn_00867ca0(e: &mut Engine, this: Ptr<Calendar>) -> i32 {
-    let month = calendar_get_month(e, this);
+    let month = e.call(0x0086_7d20, &args![this]).i32();
     // The compiler's switch: a byte table maps the month to one of four
     // cases (`00867d0c`: 0 0 1 1 1 2 2 2 3 3 3 0), compared as unsigned.
     match month as u32 {

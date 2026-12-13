@@ -227,7 +227,7 @@ pub fn bhk_plane_shape_create_clone(
 ) -> Ptr<BhkPlaneShape> {
     let (word, saved) = enter_context(e);
     e.call(CLONE_LOCK, &args![]);
-    let clone = fn_00ccb200(e);
+    let clone = e.call(0x00cc_b200, &args![]).ptr::<BhkPlaneShape>();
     e.vcall(this.addr(), 0xc4, &args![clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);
@@ -287,7 +287,7 @@ pub fn bhk_plane_shape_create_cinfo(e: &mut Engine, this: Ptr<BhkPlaneShape>, cr
         let has_havok_object = !e.get(this, BhkPlaneShape::phkObject).is_null();
         e.set(this, BhkPlaneShape::pInfo, Ptr::new(block));
         if has_havok_object {
-            bhk_plane_shape_copy_cinfo(e, this, Ptr::new(block));
+            e.call(0x00cc_b1b0, &args![this, block]);
         }
     }
     let info = e.get(this, BhkPlaneShape::pInfo);

@@ -139,7 +139,7 @@ pub fn fn_008677d0(e: &mut Engine, this: Ptr<Calendar>) -> Ptr<Calendar> {
     e.set(this, Calendar::pTimeScale, Ptr::new(0));
     e.set(this, Calendar::iMidnightsPassed, 0);
     e.call(MARK_DAYS_PASSED_STALE, &args![this]);
-    fn_00867840(e, this);
+    e.call(0x0086_7840, &args![this]);
     this
 }
 

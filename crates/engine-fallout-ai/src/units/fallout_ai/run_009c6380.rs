@@ -37,7 +37,7 @@ pub fn fn_009c6380(e: &mut Engine, this: Ptr, node: u32, out: u32) -> bool {
         let mut index = 0u32;
         while !found && index < e.call(CHILD_COUNT, &args![children]).u32() {
             let child = e.call(CHILD_AT, &args![children, index]).u32();
-            found |= fn_009c6380(e, this, child, out);
+            found |= e.call(0x009c_6380, &args![this, child, out]).bool();
             index = index.wrapping_add(1);
         }
     }

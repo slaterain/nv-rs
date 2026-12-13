@@ -295,7 +295,7 @@ fn station_flag(e: &Engine, this: Ptr<StationState>, mask: u32) -> bool {
 /// clears the receiver and discovered lists.
 pub fn fallout_radio_shutdown(e: &mut Engine) {
     e.set_global(SHUTTING_DOWN, 1u8);
-    fallout_radio_clear_inactive_receivers(e, 1);
+    e.call(0x0083_29a0, &args![1]);
     let mut node = STATION_LIST;
     while node != 0 && !is_empty(e, node) {
         let station = item_of(e, node);
@@ -308,7 +308,8 @@ pub fn fallout_radio_shutdown(e: &mut Engine) {
         }
         let station = item_of(e, node);
         if station != 0 {
-            fn_00832160(e, Ptr::new(station), 1);
+            e.call(0x0083_2160, &args![Ptr::<()>::new(station), 1])
+                .u32();
         }
         node = next_of(e, node);
     }
@@ -317,7 +318,8 @@ pub fn fallout_radio_shutdown(e: &mut Engine) {
     while node != 0 && !is_empty(e, node) {
         let receiver = item_of(e, node);
         if receiver != 0 {
-            fn_00832190(e, Ptr::new(receiver), 1);
+            e.call(0x0083_2190, &args![Ptr::<()>::new(receiver), 1])
+                .u32();
         }
         node = next_of(e, node);
     }
@@ -330,7 +332,7 @@ pub fn fallout_radio_shutdown(e: &mut Engine) {
 /// destructor at +4) and, when bit 0 of `flags` is set, `operator delete`.
 /// Returns `this`.
 pub fn fn_00832160(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008321c0(e, this);
+    e.call(0x0083_21c0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -341,7 +343,7 @@ pub fn fn_00832160(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// The receiver's deleting destructor: `008321e0` and, when bit 0 of
 /// `flags` is set, `operator delete`. Returns `this`.
 pub fn fn_00832190(e: &mut Engine, this: Ptr<FORadioReceiver>, flags: u32) -> Ptr<FORadioReceiver> {
-    fn_008321e0(e, this);
+    e.call(0x0083_21e0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -384,7 +386,7 @@ pub fn fn_008325b0(e: &mut Engine, radio: u32, on: u8) {
     if shutting_down(e) {
         return;
     }
-    let receiver = fallout_radio_get_active_receiver(e, radio);
+    let receiver = e.call(0x0083_2930, &args![radio]).u32();
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), receiver);
         let mut added = false;
@@ -408,10 +410,10 @@ pub fn fn_008325b0(e: &mut Engine, radio: u32, on: u8) {
         if station == 0 {
             return;
         }
-        let mut entry = fn_00832830(e, station);
+        let mut entry = e.call(0x0083_2830, &args![station]).u32();
         if on != 0 {
             if entry == 0 {
-                entry = fn_00832cb0(e, radio, 0);
+                entry = e.call(0x0083_2cb0, &args![radio, 0]).u32();
                 if entry == 0 {
                     return;
                 }
@@ -419,7 +421,7 @@ pub fn fn_008325b0(e: &mut Engine, radio: u32, on: u8) {
             if e.mem.u32(slot.addr()) == 0 {
                 let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
                 let created = if block != 0 {
-                    fn_008327d0(e, Ptr::new(block)).addr()
+                    e.call(0x0083_27d0, &args![Ptr::<()>::new(block)]).u32()
                 } else {
                     0
                 };
@@ -436,8 +438,8 @@ pub fn fn_008325b0(e: &mut Engine, radio: u32, on: u8) {
             }
             e.call(LIST_ADD_HEAD, &args![entry + STATION_USERS, slot]);
             let state = Ptr::<StationState>::new(entry + STATION_STATE);
-            fn_00832440(e, state, 1);
-            if fn_00832420(e, state) {
+            e.call(0x0083_2440, &args![state, 1]);
+            if e.call(0x0083_2420, &args![state]).bool() {
                 let now = audio_time(e);
                 e.set(
                     state,
@@ -454,7 +456,7 @@ pub fn fn_008325b0(e: &mut Engine, radio: u32, on: u8) {
                 FORadioReceiver::bShouldBePlaying,
                 0,
             );
-            fallout_radio_clear_inactive_receivers(e, 0);
+            e.call(0x0083_29a0, &args![0]);
         }
     });
 }
@@ -578,7 +580,8 @@ pub fn fallout_radio_clear_inactive_receivers(e: &mut Engine, force: u8) {
             }
             let receiver = e.mem.u32(slot.addr());
             if receiver != 0 {
-                fn_00832190(e, Ptr::new(receiver), 1);
+                e.call(0x0083_2190, &args![Ptr::<()>::new(receiver), 1])
+                    .u32();
             }
         }
     });
@@ -631,7 +634,7 @@ pub fn fallout_radio_update(e: &mut Engine, force: u8) -> bool {
         e.set_global(RADIO_STATE, state | 2);
     }
     e.set_global(QUEUED_STATE, 0u32);
-    fallout_radio_clear_inactive_receivers(e, 0);
+    e.call(0x0083_29a0, &args![0]);
     if e.global::<u32>(ATTENUATION_SOUND) == 0 {
         let handler = e.global::<u32>(DATA_HANDLER);
         let sound = e
@@ -639,8 +642,8 @@ pub fn fallout_radio_update(e: &mut Engine, force: u8) -> bool {
             .u32();
         e.set_global(ATTENUATION_SOUND, sound);
     }
-    fallout_radio_update_stations(e, u8::from(full));
-    fallout_radio_clear_inactive_receivers(e, 0);
+    e.call(0x0083_3d00, &args![u8::from(full)]);
+    e.call(0x0083_29a0, &args![0]);
     e.set_global(RADIO_STATE, 0u32);
     true
 }
@@ -662,7 +665,7 @@ pub fn fn_00832cb0(e: &mut Engine, reference: u32, other: u32) -> u32 {
     }
     let block = e.call(OPERATOR_NEW, &args![0x24u32]).u32();
     let entry = if block != 0 {
-        fn_00833150(e, Ptr::new(block)).addr()
+        e.call(0x0083_3150, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     };
@@ -678,7 +681,7 @@ pub fn fn_00832cb0(e: &mut Engine, reference: u32, other: u32) -> u32 {
     let talker_kind = e.call(FORM_TYPE, &args![base]).u32() == 0x16;
     let delete_entry = |e: &mut Engine| {
         if entry != 0 {
-            fn_00832160(e, Ptr::new(entry), 1);
+            e.call(0x0083_2160, &args![Ptr::<()>::new(entry), 1]).u32();
         }
     };
     let mut station = 0u32;
@@ -689,7 +692,7 @@ pub fn fn_00832cb0(e: &mut Engine, reference: u32, other: u32) -> u32 {
             delete_entry(e);
             return 0;
         }
-        station = fn_008356e0(e, form, reference);
+        station = e.call(0x0083_56e0, &args![form, reference]).u32();
         if station == 0 {
             delete_entry(e);
             return 0;
@@ -700,7 +703,7 @@ pub fn fn_00832cb0(e: &mut Engine, reference: u32, other: u32) -> u32 {
             delete_entry(e);
             return 0;
         }
-        station = fn_008356e0(e, form, reference);
+        station = e.call(0x0083_56e0, &args![form, reference]).u32();
         if station == 0 {
             delete_entry(e);
             return 0;
@@ -730,10 +733,10 @@ pub fn fn_00832cb0(e: &mut Engine, reference: u32, other: u32) -> u32 {
         leaf::word_at_20(e, e.mem.u32(entry))
     );
     let flag = e.vcall(form, 0xb4, &args![]).u8();
-    fn_00833100(e, state, flag);
-    let same = u8::from(fn_00833040(e, state));
-    fn_008330b0(e, state, same);
-    fn_00833060(e, state, 1);
+    e.call(0x0083_3100, &args![state, flag]);
+    let same = u8::from(e.call(0x0083_3040, &args![state]).bool());
+    e.call(0x0083_30b0, &args![state, same]);
+    e.call(0x0083_3060, &args![state, 1]);
     e.set(state, StationState::cStationPower, 100);
     e.set(state, StationState::cTargetPower, 100);
     e.with_stack(4, |e, slot| {
@@ -771,7 +774,11 @@ pub fn fn_00833100(e: &mut Engine, this: Ptr<StationState>, on: u8) {
 /// The `FORadioStation` constructor: constructs the station state at +4.
 /// Returns `this`.
 pub fn fn_00833150(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00833170(e, Ptr::new(this.addr() + STATION_STATE));
+    e.call(
+        0x0083_3170,
+        &args![Ptr::<()>::new(this.addr() + STATION_STATE)],
+    )
+    .u32();
     this
 }
 
@@ -821,7 +828,7 @@ pub fn fallout_radio_update_stations(e: &mut Engine, full: u8) {
         let references = lists.addr();
         let ranges = lists.addr() + 8;
         e.call(LIST_CONSTRUCTOR, &args![references]);
-        fn_008373d0(e, Ptr::new(ranges));
+        e.call(0x0083_73d0, &args![Ptr::<()>::new(ranges)]).u32();
         if shutting_down(e) {
             e.call(FLOAT_LIST_DESTRUCTOR, &args![ranges]);
             e.call(LIST_DESTRUCTOR, &args![references]);
@@ -849,7 +856,10 @@ pub fn fallout_radio_update_stations(e: &mut Engine, full: u8) {
                     }
                     found = true;
                     let mut power = 100u8;
-                    fn_00834210(e, Ptr::new(station + STATION_STATE), 0);
+                    e.call(
+                        0x0083_4210,
+                        &args![Ptr::<()>::new(station + STATION_STATE), 0],
+                    );
                     let slot =
                         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, range_node));
                     let range = x87_quiet_bits(e.mem.u32(slot));
@@ -894,7 +904,10 @@ pub fn fallout_radio_update_stations(e: &mut Engine, full: u8) {
                     range_node = 0;
                 }
                 if full != 0 && !found {
-                    fn_00834210(e, Ptr::new(station + STATION_STATE), 1);
+                    e.call(
+                        0x0083_4210,
+                        &args![Ptr::<()>::new(station + STATION_STATE), 1],
+                    );
                     e.call(STATE_SET_POWER, &args![station + STATION_STATE, 0u32]);
                 }
                 if found && e.global::<u32>(LOST_PIPBOY_STATION) == station {
@@ -911,7 +924,7 @@ pub fn fallout_radio_update_stations(e: &mut Engine, full: u8) {
                         e.call(STRING_DESTROY, &args![text]);
                     });
                 }
-                fn_00834260(e, station);
+                e.call(0x0083_4260, &args![station]);
             }
             node = next_of(e, node);
         }
@@ -1290,9 +1303,9 @@ fn update_station(e: &mut Engine, station: u32, ebp: u32) {
                 .u32()
                 == 0
         {
-            if fn_00833040(e, state) {
-                fn_008330b0(e, state, 1);
-                fn_00837060(e, station, 0);
+            if e.call(0x0083_3040, &args![state]).bool() {
+                e.call(0x0083_30b0, &args![state, 1]);
+                e.call(0x0083_7060, &args![station, 0]).bool();
                 e.call(PRECACHE_SOUNDS, &args![e.mem.u32(station + 4)]);
                 e.call(FIRST_ITEM, &args![e.mem.u32(station + 4)]);
                 if e.call(CURRENT_RESPONSE, &args![e.mem.u32(station + 4)])
@@ -1309,7 +1322,7 @@ fn update_station(e: &mut Engine, station: u32, ebp: u32) {
                     }
                 }
             } else {
-                fn_008330b0(e, state, 0);
+                e.call(0x0083_30b0, &args![state, 0]);
             }
         }
     }
@@ -1331,7 +1344,7 @@ fn update_station(e: &mut Engine, station: u32, ebp: u32) {
     }
     let byte = e.call(STATE_VALUE_00824060, &args![state]).u32() & 0xff;
     e.call(STATE_CALL_00632D20, &args![state, byte]);
-    let power = fn_00833c20(e, state) as u8;
+    let power = e.call(0x0083_3c20, &args![state]).u32() as u8;
     let static_on = power < 100;
     let mut node = station + STATION_USERS;
     while node != 0 && !is_empty(e, node) {
@@ -1390,7 +1403,7 @@ fn update_station(e: &mut Engine, station: u32, ebp: u32) {
         let receiver = item_of(e, node);
         let can_start = response != 0
             && !e.call(SOUND_IS_VALID, &args![receiver + 4]).bool()
-            && fn_00835650(e, state)
+            && e.call(0x0083_5650, &args![state]).bool()
             && receiver_byte(e, node, 0x1c) != 0
             && radio_of(e, node) != 0;
         if !can_start {
@@ -1446,17 +1459,17 @@ fn update_station(e: &mut Engine, station: u32, ebp: u32) {
                     e.call(APPEND_BOUNDED, &args![path, 0x104u32, extension]);
                 }
             }
-            fn_00833c40(e, state, 1);
+            e.call(0x0083_3c40, &args![state, 1]);
         } else if has_alternative {
             let current = e.call(CURRENT_RESPONSE, &args![response]).u32();
             let alternatives = e.call(RESPONSE_LIST_00460140, &args![current]).u32();
             let text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, alternatives));
             e.call(COPY_BOUNDED, &args![path, 0x104u32, text]);
-            fn_00833c40(e, state, 0);
+            e.call(0x0083_3c40, &args![state, 0]);
         } else {
             e.mem.set_u32(station + 0x10, 1);
             node = next_of(e, node);
-            fn_00833c40(e, state, 0);
+            e.call(0x0083_3c40, &args![state, 0]);
             continue;
         }
         let mut voice_match = false;
@@ -1817,7 +1830,7 @@ pub fn fallout_radio_disable_npc_radio(e: &mut Engine, actor: u32) {
     if !e.vcall(actor, 0x100, &args![]).bool() {
         return;
     }
-    let receiver = fallout_radio_get_active_receiver(e, actor);
+    let receiver = e.call(0x0083_2930, &args![actor]).u32();
     if receiver == 0 {
         return;
     }
@@ -1904,7 +1917,10 @@ pub fn fn_00836110(e: &mut Engine, this: Ptr<StationState>, buffer: u32) {
 pub fn fn_00836600(e: &mut Engine, this: Ptr, buffer: u32) {
     let reference = e.mem.u32(this.addr());
     e.call(SAVE_FORM_ID, &args![buffer, reference, 0u32]);
-    fn_00836110(e, Ptr::new(this.addr() + STATION_STATE), buffer);
+    e.call(
+        0x0083_6110,
+        &args![Ptr::<()>::new(this.addr() + STATION_STATE), buffer],
+    );
 }
 
 // Translated from 008366e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1922,7 +1938,7 @@ pub fn fn_008366e0(e: &mut Engine, buffer: u32) {
     while node != 0 {
         let receiver = item_of(e, node);
         if receiver != 0 {
-            fn_00835f10(e, Ptr::new(receiver), buffer);
+            e.call(0x0083_5f10, &args![Ptr::<()>::new(receiver), buffer]);
             count = count.wrapping_add(1);
         }
         node = next_of(e, node);
@@ -1934,7 +1950,7 @@ pub fn fn_008366e0(e: &mut Engine, buffer: u32) {
     while node != 0 {
         let station = item_of(e, node);
         if station != 0 {
-            fn_00836600(e, Ptr::new(station), buffer);
+            e.call(0x0083_6600, &args![Ptr::<()>::new(station), buffer]);
             count = count.wrapping_add(1);
         }
         node = next_of(e, node);
@@ -3239,19 +3255,19 @@ pub fn fn_00832240(e: &mut Engine, reference: u32, keep: u32) -> bool {
         });
     } else if keep != 0 {
         e.set_global(LOST_PIPBOY_STATION, 0u32);
-        fallout_radio_update_stations(e, 1);
+        e.call(0x0083_3d00, &args![1]);
     }
     let form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
-    let station = fn_00832830(e, form);
+    let station = e.call(0x0083_2830, &args![form]).u32();
     e.set_global(CURRENT_PIPBOY_STATION, station);
     if e.global::<u32>(CURRENT_PIPBOY_STATION) == 0 {
-        let station = fn_00832cb0(e, reference, 0);
+        let station = e.call(0x0083_2cb0, &args![reference, 0]).u32();
         e.set_global(CURRENT_PIPBOY_STATION, station);
         if e.global::<u32>(CURRENT_PIPBOY_STATION) == 0 {
-            fallout_radio_pipboy_radio_enable(e, 0);
+            e.call(0x0083_24e0, &args![0]).u8();
         }
         if keep == 0 {
-            fallout_radio_update_stations(e, 1);
+            e.call(0x0083_3d00, &args![1]);
         }
     } else {
         let station = e.global::<u32>(CURRENT_PIPBOY_STATION);
@@ -3267,18 +3283,18 @@ pub fn fn_00832240(e: &mut Engine, reference: u32, keep: u32) -> bool {
         }
     }
     let state = |e: &Engine| {
-        Ptr::new(
+        Ptr::<()>::new(
             e.global::<u32>(CURRENT_PIPBOY_STATION)
                 .wrapping_add(STATION_STATE),
         )
     };
-    if fn_00832420(e, state(e)) {
+    if e.call(0x0083_2420, &args![state(e)]).bool() {
         let start = audio_time(e).wrapping_add(0x32);
         let station = e.global::<u32>(CURRENT_PIPBOY_STATION);
         e.mem.set_u32(station.wrapping_add(0xc), start);
-        fn_00832490(e, state(e), 0);
+        e.call(0x0083_2490, &args![state(e), 0]);
     }
-    fn_00832440(e, state(e), 1);
+    e.call(0x0083_2440, &args![state(e), 1]);
     e.set_global(LOST_PIPBOY_STATION, 0u32);
     true
 }
@@ -3299,7 +3315,7 @@ pub fn fallout_radio_pipboy_radio_enable(e: &mut Engine, on: u32) -> u8 {
     if on != 0 {
         if e.global::<u8>(STORED_FLAG_011DD437) == 0 {
             e.call(MEDIA_CLOSE, &[]);
-            fn_008325a0(e, 1);
+            e.call(0x0083_25a0, &args![1]);
             e.call(
                 MEDIA_PLAY_008300C0,
                 &args![7u32, 0u32, 0x3e8u32, 0u32, 0u32, 0.0f32.to_bits(), 0u32],
@@ -3309,7 +3325,7 @@ pub fn fallout_radio_pipboy_radio_enable(e: &mut Engine, on: u32) -> u8 {
     } else {
         if e.call(MEDIA_IS_PLAYING_00830AD0, &[]).u32() & 0xff != 0 {
             e.call(MEDIA_CLOSE, &[]);
-            fn_008325a0(e, 0);
+            e.call(0x0083_25a0, &args![0]);
         }
         stop_and_release(e, PIPBOY_HANDLE_5BC);
         e.set_global(CURRENT_PIPBOY_STATION, 0u32);
@@ -3330,7 +3346,7 @@ pub fn fn_00832c40(e: &mut Engine) {
     e.set_global(QUEUED_STATE, state);
     if e.global::<u32>(CURRENT_PIPBOY_STATION) != 0 {
         let station = e.global::<u32>(CURRENT_PIPBOY_STATION);
-        fn_00834260(e, station);
+        e.call(0x0083_4260, &args![station]);
     }
 }
 
@@ -3353,14 +3369,17 @@ pub fn fn_00835b90(e: &mut Engine, reference: u32) -> u8 {
         return 0;
     }
     let form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
-    let station = fn_00832830(e, form);
+    let station = e.call(0x0083_2830, &args![form]).u32();
     if station == 0 {
         return 0;
     }
-    u8::from(fn_00833040(
-        e,
-        Ptr::new(station.wrapping_add(STATION_STATE)),
-    ))
+    u8::from(
+        e.call(
+            0x0083_3040,
+            &args![Ptr::<()>::new(station.wrapping_add(STATION_STATE))],
+        )
+        .bool(),
+    )
 }
 
 // Translated from 00835f80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3405,7 +3424,7 @@ pub fn fn_00836240(e: &mut Engine, this: Ptr<StationState>, buffer: u32) {
             e.mem.set_u32(id, 0);
             e.call(BUFFER_READ_FORM_ID, &args![buffer, id]);
             let radio = e.mem.u32(id);
-            let found = fallout_radio_get_active_receiver(e, radio);
+            let found = e.call(0x0083_2930, &args![radio]).u32();
             e.mem.set_u32(receiver, found);
             if found != 0 {
                 e.call(LIST_ADD_HEAD, &args![base + 0x18, receiver]);
@@ -3522,7 +3541,10 @@ pub fn fn_00836470(e: &mut Engine, this: Ptr<StationState>, _unused_1: u32) {
 /// state at `+4` (`00836240`).
 pub fn fn_00836630(e: &mut Engine, this: Ptr, buffer: u32) {
     e.call(BUFFER_READ_FORM_ID, &args![buffer, this]);
-    fn_00836240(e, Ptr::new(this.addr() + STATION_STATE), buffer);
+    e.call(
+        0x0083_6240,
+        &args![Ptr::<()>::new(this.addr() + STATION_STATE), buffer],
+    );
 }
 
 // Translated from 00836660 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3531,14 +3553,20 @@ pub fn fn_00836630(e: &mut Engine, this: Ptr, buffer: u32) {
 /// then the state's fix-up (`008363a0`) with the word.
 pub fn fn_00836660(e: &mut Engine, this: Ptr, value: u32) {
     resolve_reference(e, this.addr());
-    fn_008363a0(e, Ptr::new(this.addr() + STATION_STATE), value);
+    e.call(
+        0x0083_63a0,
+        &args![Ptr::<()>::new(this.addr() + STATION_STATE), value],
+    );
 }
 
 // Translated from 008366c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The station's load finish (unnamed in the engine map; `thiscall`,
 /// `RET 4`): the state's (`00836470`) with the word.
 pub fn fn_008366c0(e: &mut Engine, this: Ptr, value: u32) {
-    fn_00836470(e, Ptr::new(this.addr() + STATION_STATE), value);
+    e.call(
+        0x0083_6470,
+        &args![Ptr::<()>::new(this.addr() + STATION_STATE), value],
+    );
 }
 
 // Translated from 00837280 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3553,7 +3581,7 @@ pub fn fn_00837280(_e: &mut Engine, _this: Ptr) -> u8 {
 /// `RET 4`): the destructor (`008372c0`), then `00401030` frees `this` when
 /// bit 0 of `flags` is set. Returns `this`.
 pub fn radio_conv_task_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008372c0(e, this);
+    e.call(0x0083_72c0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -4030,7 +4058,7 @@ const IMPORT_00FDF0C8: u32 = 0x00fd_f0c8;
 /// `008300c0` with 0, 1000, 0, 0, 0.0, 0, `008304c0`).
 fn restart_media(e: &mut Engine) {
     e.call(MEDIA_CLOSE, &[]);
-    fn_008325a0(e, 1);
+    e.call(0x0083_25a0, &args![1]);
     e.call(
         MEDIA_PLAY_008300C0,
         &args![7u32, 0u32, 0x3e8u32, 0u32, 0u32, 0.0f32.to_bits(), 0u32],
@@ -4042,7 +4070,7 @@ fn restart_media(e: &mut Engine) {
 /// times the double `0101ffa0` in dialogue (`00833cf0`), else the audio's
 /// volume (`00ad7ae0`) times the strength.
 fn set_voice_volume(e: &mut Engine, strength: u32) {
-    let volume = if fn_00833cf0(e) != 0 {
+    let volume = if e.call(0x0083_3cf0, &args![]).u8() != 0 {
         let factor = f64::from_bits(e.mem.u64(VOLUME_FACTOR_0101FFA0));
         x87_store32(x87_mul(x87_load32(strength), factor))
     } else {
@@ -4136,13 +4164,13 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
         let f = frame.addr();
         let at = |offset: u32| f + 0x1e0 - offset;
         let strength = if pipboy_station(e) != 0 {
-            let power = fn_00833c20(e, pipboy_state(e)) as u8;
+            let power = e.call(0x0083_3c20, &args![pipboy_state(e)]).u32() as u8;
             power_volume(e, power)
         } else {
             0.0f32.to_bits()
         };
         let mut volume_set = false;
-        if pipboy_station(e) != 0 && fn_00833bc0(e, pipboy_state(e)) {
+        if pipboy_station(e) != 0 && e.call(0x0083_3bc0, &args![pipboy_state(e)]).bool() {
             let message = at(0x1c);
             let temporary = at(0x28);
             e.call(STRING_CONSTRUCT, &args![message]);
@@ -4161,7 +4189,7 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
             e.call(STRING_FORMAT, &args![message, format, name]);
             let station = pipboy_station(e);
             e.set_global(LOST_PIPBOY_STATION, station);
-            fallout_radio_pipboy_radio_enable(e, 0);
+            e.call(0x0083_24e0, &args![0]).u8();
             stop_and_release(e, PIPBOY_HANDLE_638);
             let text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, message));
             let hud = e.global::<u32>(HUD_011D96C0);
@@ -4174,20 +4202,22 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
             e.call(STRING_DESTROY, &args![message]);
             return;
         }
-        if pipboy_station(e) != 0 && (fn_00833c20(e, pipboy_state(e)) & 0xff) < 100 {
+        if pipboy_station(e) != 0
+            && (e.call(0x0083_3c20, &args![pipboy_state(e)]).u32() & 0xff) < 100
+        {
             if e.call(SOUND_IS_VALID, &args![PIPBOY_HANDLE_638]).u32() & 0xff == 0 {
                 stop_and_release(e, PIPBOY_HANDLE_638);
                 load_named_sound(e, PIPBOY_HANDLE_638, STATIC_SOUND, 0x0010_0031);
                 e.call(SOUND_HANDLE_PLAY, &args![PIPBOY_HANDLE_638, 0u32]);
             }
-            let power = fn_00833c20(e, pipboy_state(e)) as u8;
+            let power = e.call(0x0083_3c20, &args![pipboy_state(e)]).u32() as u8;
             let volume = static_volume(e, power);
             e.call(
                 SOUND_SET_VOLUME,
                 &args![PIPBOY_HANDLE_638, x87_quiet_bits(volume)],
             );
         } else if pipboy_station(e) != 0
-            && fn_00833c20(e, pipboy_state(e)) & 0xff == 100
+            && e.call(0x0083_3c20, &args![pipboy_state(e)]).u32() & 0xff == 100
             && e.call(SOUND_IS_VALID, &args![PIPBOY_HANDLE_638]).u32() & 0xff != 0
         {
             stop_and_release(e, PIPBOY_HANDLE_638);
@@ -4222,13 +4252,13 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
                 let response = current_response(e, item);
                 typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, response)) != 0
             };
-            if with_form && fn_00833ce0(e) == 0 {
+            if with_form && e.call(0x0083_3ce0, &args![]).u8() == 0 {
                 news = true;
                 if pipboy_station(e) != 0 {
-                    fn_00833c40(e, pipboy_state(e), 1);
+                    e.call(0x0083_3c40, &args![pipboy_state(e), 1]);
                 }
             } else if pipboy_station(e) != 0 {
-                fn_00833c40(e, pipboy_state(e), 0);
+                e.call(0x0083_3c40, &args![pipboy_state(e), 0]);
             }
             let has_text = current_response(e, item) != 0 && {
                 let response = current_response(e, item);
@@ -4296,7 +4326,7 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
                     show_subtitle(e, item, at(0x184));
                 }
             }
-            if news && fn_00833ce0(e) == 0 {
+            if news && e.call(0x0083_3ce0, &args![]).u8() == 0 {
                 let buffer = at(0x154);
                 let path = at(0x15c);
                 let response = current_response(e, item);
@@ -4313,7 +4343,7 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
                     &args![7u32, buffer, 0x1f4u32, 0u32, 1u32, 0.0f32.to_bits(), start],
                 );
                 e.call(COPY_BOUNDED, &args![SAVED_STRING, 0x104u32, buffer]);
-                fn_00833c40(e, pipboy_state(e), 1);
+                e.call(0x0083_3c40, &args![pipboy_state(e), 1]);
                 if e.mem.u32(pipboy_station(e) + 0x10) as i32 <= 0
                     && e.call(MEDIA_DURATION, &args![7u32]).u32() != 0
                 {
@@ -4323,23 +4353,23 @@ pub fn fallout_radio_pipboy_update(e: &mut Engine, force: u32) {
                 }
                 e.call(STRING_DESTROY, &args![path]);
             } else {
-                fn_00833c40(e, pipboy_state(e), 0);
+                e.call(0x0083_3c40, &args![pipboy_state(e), 0]);
             }
             if !news && !music {
                 let station = pipboy_station(e);
                 e.mem.set_u32(station + 0x10, 1);
             }
-        } else if !fn_00833040(e, pipboy_state(e))
-            && !fn_00833c00(e, pipboy_state(e))
-            && !fn_00833be0(e, pipboy_state(e))
+        } else if !e.call(0x0083_3040, &args![pipboy_state(e)]).bool()
+            && !e.call(0x0083_3c00, &args![pipboy_state(e)]).bool()
+            && !e.call(0x0083_3be0, &args![pipboy_state(e)]).bool()
             && e.call(SOUND_TEST_00AD8930, &args![PIPBOY_HANDLE_5BC]).u32() & 0xff == 0
         {
             stop_and_release(e, PIPBOY_HANDLE_5BC);
             load_named_sound(e, PIPBOY_HANDLE_5BC, STATIC_SOUND, 0x0010_0031);
             e.call(SOUND_SET_FLAG_004F15A0, &args![PIPBOY_HANDLE_5BC, 1u32]);
             e.call(SOUND_HANDLE_PLAY, &args![PIPBOY_HANDLE_5BC, 0u32]);
-            fn_00833c90(e, pipboy_state(e), 1);
-            fn_00833c40(e, pipboy_state(e), 0);
+            e.call(0x0083_3c90, &args![pipboy_state(e), 1]);
+            e.call(0x0083_3c40, &args![pipboy_state(e), 0]);
         }
         if !volume_set {
             set_voice_volume(e, strength);
@@ -4378,7 +4408,7 @@ fn show_subtitle(e: &mut Engine, item: u32, handle_copy: u32) {
 /// users and the station's flag 1 is set.
 pub fn fallout_radio_enable_npc_radio(e: &mut Engine, radio: u32, station_reference: u32) {
     e.with_stack(4, |e, slot| {
-        let receiver = fallout_radio_get_active_receiver(e, radio);
+        let receiver = e.call(0x0083_2930, &args![radio]).u32();
         e.mem.set_u32(slot.addr(), receiver);
         if shutting_down(e) {
             return;
@@ -4388,11 +4418,11 @@ pub fn fallout_radio_enable_npc_radio(e: &mut Engine, radio: u32, station_refere
             0x007a_f430,
             leaf::word_at_20(e, station_reference)
         );
-        let mut station = fn_00832830(e, form);
+        let mut station = e.call(0x0083_2830, &args![form]).u32();
         if station != 0 {
             let _age = audio_time(e).wrapping_sub(e.mem.u32(station + 0xc));
         } else {
-            station = fn_00832cb0(e, radio, station_reference);
+            station = e.call(0x0083_2cb0, &args![radio, station_reference]).u32();
             if station != 0 && e.mem.u32(station) == 0 {
                 e.call(IMPORT_00FDF0C8, &[]);
             }
@@ -4404,7 +4434,7 @@ pub fn fallout_radio_enable_npc_radio(e: &mut Engine, radio: u32, station_refere
         if e.mem.u32(slot.addr()) == 0 {
             let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
             let receiver = if block != 0 {
-                fn_008327d0(e, Ptr::new(block)).addr()
+                e.call(0x0083_27d0, &args![Ptr::<()>::new(block)]).u32()
             } else {
                 0
             };
@@ -4420,7 +4450,10 @@ pub fn fallout_radio_enable_npc_radio(e: &mut Engine, radio: u32, station_refere
             e.call(LIST_ADD_HEAD, &args![RECEIVER_LIST, slot]);
         }
         e.call(LIST_ADD_HEAD, &args![station + STATION_USERS, slot]);
-        fn_00832440(e, Ptr::new(station + STATION_STATE), 1);
+        e.call(
+            0x0083_2440,
+            &args![Ptr::<()>::new(station + STATION_STATE), 1],
+        );
     });
 }
 
@@ -4443,7 +4476,7 @@ pub fn fn_008359e0(e: &mut Engine, station_reference: u32, on: u32) {
         0x007a_f430,
         leaf::word_at_20(e, station_reference)
     );
-    let station = fn_00832830(e, form);
+    let station = e.call(0x0083_2830, &args![form]).u32();
     e.call(
         ENTER_CRITICAL_SECTION,
         &args![RADIO_CRITICAL_SECTION, NAME_SET_BROADCAST_STATE],
@@ -4455,8 +4488,8 @@ pub fn fn_008359e0(e: &mut Engine, station_reference: u32, on: u32) {
     );
     e.call(FORM_SET_BROADCAST_00511370, &args![form, u32::from(on)]);
     if station != 0 {
-        let state = Ptr::new(station + STATION_STATE);
-        if fn_00833040(e, state) && on == 0 {
+        let state = Ptr::<()>::new(station + STATION_STATE);
+        if e.call(0x0083_3040, &args![state]).bool() && on == 0 {
             let mut node = station + STATION_USERS;
             while node != 0 && !is_empty(e, node) {
                 let receiver = item_of(e, node);
@@ -4470,16 +4503,16 @@ pub fn fn_008359e0(e: &mut Engine, station_reference: u32, on: u32) {
             }
             if pipboy_station(e) == station && e.global::<u8>(PIPBOY_RADIO_ON) != 0 {
                 stop_and_release(e, PIPBOY_HANDLE_5BC);
-                if fn_00833ce0(e) == 0 {
+                if e.call(0x0083_3ce0, &args![]).u8() == 0 {
                     restart_media(e);
                 }
             }
-            fn_008330b0(e, state, 0);
+            e.call(0x0083_30b0, &args![state, 0]);
             let next = e.mem.u32(station + 4);
             delete_conversation(e, next);
             e.mem.set_u32(station + 4, 0);
         }
-        fn_00833100(e, state, on);
+        e.call(0x0083_3100, &args![state, on]);
     }
     e.call(LEAVE_CRITICAL_SECTION, &args![RADIO_CRITICAL_SECTION]);
 }
@@ -4514,7 +4547,7 @@ pub fn fallout_radio_start_radio_conversation(e: &mut Engine, station_reference:
         node = next_of(e, node);
     }
     if station == 0 {
-        station = fn_00832cb0(e, station_reference, 0);
+        station = e.call(0x0083_2cb0, &args![station_reference, 0]).u32();
     }
     let topic = if topic != 0 {
         topic
@@ -4533,8 +4566,8 @@ pub fn fallout_radio_start_radio_conversation(e: &mut Engine, station_reference:
     {
         return;
     }
-    let state = Ptr::new(station + STATION_STATE);
-    let old = u8::from(fn_00833040(e, state));
+    let state = Ptr::<()>::new(station + STATION_STATE);
+    let old = u8::from(e.call(0x0083_3040, &args![state]).bool());
     e.call(
         ENTER_CRITICAL_SECTION,
         &args![RADIO_CRITICAL_SECTION, NAME_START_RADIO_CONVERSATION],
@@ -4547,15 +4580,15 @@ pub fn fallout_radio_start_radio_conversation(e: &mut Engine, station_reference:
             }
         }
     }
-    if fn_00833be0(e, state) {
-        fn_00833100(e, state, 0);
+    if e.call(0x0083_3be0, &args![state]).bool() {
+        e.call(0x0083_3100, &args![state, 0]);
         e.mem.set_u32(station + 0x10, 1);
-        fn_00834260(e, station);
+        e.call(0x0083_4260, &args![station]);
     }
     let pipboy_voice = |e: &mut Engine| {
         if pipboy_station(e) == station && e.global::<u8>(PIPBOY_RADIO_ON) != 0 {
             stop_and_release(e, PIPBOY_HANDLE_5BC);
-            if fn_00833ce0(e) != 0 {
+            if e.call(0x0083_3ce0, &args![]).u8() != 0 {
                 restart_media(e);
             }
         }
@@ -4568,7 +4601,7 @@ pub fn fallout_radio_start_radio_conversation(e: &mut Engine, station_reference:
         e.call(SOUND_HANDLE_RELEASE, &args![receiver + 4]);
         node = next_of(e, node);
     }
-    fn_00837060(e, station, topic);
+    e.call(0x0083_7060, &args![station, topic]).bool();
     e.mem.set_u32(station + 0x10, 0);
     let conversation = e.mem.u32(station + 4);
     e.call(PRECACHE_SOUNDS, &args![conversation]);
@@ -4591,8 +4624,8 @@ pub fn fallout_radio_start_radio_conversation(e: &mut Engine, station_reference:
     }
     let start = audio_time(e).wrapping_add(0x32);
     e.mem.set_u32(station + 0xc, start);
-    fn_00835690(e, state, 1);
-    fn_00833100(e, state, old);
+    e.call(0x0083_5690, &args![state, 1]);
+    e.call(0x0083_3100, &args![state, old]);
     e.call(LEAVE_CRITICAL_SECTION, &args![RADIO_CRITICAL_SECTION]);
 }
 
@@ -4626,24 +4659,24 @@ pub fn fallout_radio_load_game(e: &mut Engine, buffer: u32) {
         for _ in 0..receivers {
             let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
             let receiver = if block != 0 {
-                fn_008327d0(e, Ptr::new(block)).addr()
+                e.call(0x0083_27d0, &args![Ptr::<()>::new(block)]).u32()
             } else {
                 0
             };
             e.mem.set_u32(slot.addr(), receiver);
-            fn_00835f80(e, Ptr::new(receiver), buffer);
+            e.call(0x0083_5f80, &args![Ptr::<()>::new(receiver), buffer]);
             e.call(LIST_ADD_HEAD, &args![RECEIVER_LIST, slot]);
         }
         let stations = e.call(BUFFER_COUNT, &args![buffer]).u32();
         for _ in 0..stations {
             let block = e.call(OPERATOR_NEW, &args![0x24u32]).u32();
             let station = if block != 0 {
-                fn_00833150(e, Ptr::new(block)).addr()
+                e.call(0x0083_3150, &args![Ptr::<()>::new(block)]).u32()
             } else {
                 0
             };
             e.mem.set_u32(slot.addr(), station);
-            fn_00836630(e, Ptr::new(station), buffer);
+            e.call(0x0083_6630, &args![Ptr::<()>::new(station), buffer]);
             e.call(LIST_ADD_HEAD, &args![STATION_LIST, slot]);
         }
     });
@@ -4698,7 +4731,7 @@ pub fn fallout_radio_init_load_game(e: &mut Engine, buffer: u32) {
     while node != 0 {
         let receiver = item_of(e, node);
         if receiver != 0 {
-            fn_00835fe0(e, Ptr::new(receiver), buffer);
+            e.call(0x0083_5fe0, &args![Ptr::<()>::new(receiver), buffer]);
         }
         node = next_of(e, node);
     }
@@ -4707,9 +4740,10 @@ pub fn fallout_radio_init_load_game(e: &mut Engine, buffer: u32) {
         if station == 0 {
             return false;
         }
-        fn_00836660(e, Ptr::new(station), buffer);
+        e.call(0x0083_6660, &args![Ptr::<()>::new(station), buffer]);
         if e.mem.u32(station) == 0 {
-            fn_00832160(e, Ptr::new(station), 1);
+            e.call(0x0083_2160, &args![Ptr::<()>::new(station), 1])
+                .u32();
             return false;
         }
         true
@@ -4720,19 +4754,20 @@ pub fn fallout_radio_init_load_game(e: &mut Engine, buffer: u32) {
             return false;
         }
         if e.mem.u32(receiver) == 0 {
-            fn_00832190(e, Ptr::new(receiver), 1);
+            e.call(0x0083_2190, &args![Ptr::<()>::new(receiver), 1])
+                .u32();
             return false;
         }
         true
     });
     if e.global::<u32>(CURRENT_PIPBOY_STATION) != 0 {
         let object = e.global::<u32>(CURRENT_PIPBOY_STATION);
-        let station = fn_00832830(e, object);
+        let station = e.call(0x0083_2830, &args![object]).u32();
         e.set_global(CURRENT_PIPBOY_STATION, station);
     }
     if e.global::<u32>(LOST_PIPBOY_STATION) != 0 {
         let object = e.global::<u32>(LOST_PIPBOY_STATION);
-        let station = fn_00832830(e, object);
+        let station = e.call(0x0083_2830, &args![object]).u32();
         e.set_global(LOST_PIPBOY_STATION, station);
     }
     if e.vcall(buffer, 0, &[]).u32() & 0xff >= 10 {
@@ -4765,13 +4800,13 @@ pub fn fallout_radio_finish_load_game(e: &mut Engine, value: u32) {
         if station == 0 {
             return false;
         }
-        fn_008366c0(e, Ptr::new(station), value);
+        e.call(0x0083_66c0, &args![Ptr::<()>::new(station), value]);
         true
     });
     let on = e.global::<u8>(PIPBOY_RADIO_ON);
-    fallout_radio_pipboy_radio_enable(e, u32::from(on));
+    e.call(0x0083_24e0, &args![u32::from(on)]).u8();
     if e.global::<u32>(CURRENT_PIPBOY_STATION) != 0 {
-        fallout_radio_pipboy_update(e, 1);
+        e.call(0x0083_31c0, &args![1]);
     }
 }
 
@@ -4793,7 +4828,8 @@ pub fn fallout_radio_revert(e: &mut Engine) {
     while !is_empty(e, STATION_LIST) {
         let station = item_of(e, STATION_LIST);
         if station != 0 {
-            fn_00832160(e, Ptr::new(station), 1);
+            e.call(0x0083_2160, &args![Ptr::<()>::new(station), 1])
+                .u32();
         }
         e.call(LIST_REMOVE_HEAD_0063F7B0, &args![STATION_LIST]);
     }
@@ -4804,7 +4840,8 @@ pub fn fallout_radio_revert(e: &mut Engine) {
             e.call(SOUND_HANDLE_RELEASE, &args![receiver + 4]);
         }
         if receiver != 0 {
-            fn_00832190(e, Ptr::new(receiver), 1);
+            e.call(0x0083_2190, &args![Ptr::<()>::new(receiver), 1])
+                .u32();
         }
         e.call(LIST_REMOVE_HEAD_0063F7B0, &args![RECEIVER_LIST]);
     }

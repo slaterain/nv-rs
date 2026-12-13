@@ -257,15 +257,17 @@ pub fn bs_psys_multi_target_emitter_ctlr_update(
                 let last = x87_quiet_bits(e.get(this, C::m_fLastScaledTime));
                 let span = x87_quiet_bits(e.get(this, C::m_fHiKeyTime));
                 let rate = x87_quiet_bits(e.mem.u32(rate.addr()));
-                bs_psys_multi_target_emitter_ctlr_emit_particles(
-                    e,
-                    this,
-                    f32::from_bits(x87_quiet_bits(now)),
-                    f32::from_bits(end),
-                    f32::from_bits(last),
-                    0.0,
-                    f32::from_bits(span),
-                    f32::from_bits(rate),
+                e.call(
+                    0x00c5_c790,
+                    &args![
+                        this,
+                        f32::from_bits(x87_quiet_bits(now)),
+                        f32::from_bits(end),
+                        f32::from_bits(last),
+                        0.0f32,
+                        f32::from_bits(span),
+                        f32::from_bits(rate)
+                    ],
                 );
             }
         });
@@ -377,7 +379,7 @@ pub fn bs_psys_multi_target_emitter_ctlr_emit_particles(
     let saved_value = x87_quiet_bits(e.mem.u32(emitter + 0x50));
     while emitters > 0 {
         let master = e.get(this, C::pMasterParticleSystem);
-        let system = fn_00c5ce40(e, Ptr::new(master));
+        let system = e.call(0x00c5_ce40, &args![master]).u32();
         if system != 0 && e.mem.u32(system + 0x30) & 1 == 0 {
             e.vcall(emitter, 0xac, &args![system]);
             let value = x87_quiet_bits(e.mem.u32(system + 0x64));
@@ -404,7 +406,7 @@ pub fn bs_psys_multi_target_emitter_ctlr_emit_particles(
 pub fn fn_00c5cbb0(e: &mut Engine) -> Ptr<BSPSysMultiTargetEmitterCtlr> {
     let block = e.call(NI_NEW, &args![0x64u32]).u32();
     if block != 0 {
-        fn_00c5c400(e, Ptr::new(block))
+        e.call(0x00c5_c400, &args![block]).ptr()
     } else {
         Ptr::new(0)
     }
@@ -446,7 +448,7 @@ pub fn bs_psys_multi_target_emitter_ctlr_scalar_deleting_destructor(
     this: Ptr<BSPSysMultiTargetEmitterCtlr>,
     flags: u32,
 ) -> Ptr<BSPSysMultiTargetEmitterCtlr> {
-    fn_00c5c440(e, this);
+    e.call(0x00c5_c440, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_DELETE, &args![this, 0x64u32]);
     }
@@ -555,9 +557,9 @@ pub fn bs_psys_multi_target_emitter_ctlr_create_clone(
     let clone = if block == 0 {
         Ptr::new(0)
     } else {
-        fn_00c5c400(e, Ptr::new(block))
+        e.call(0x00c5_c400, &args![block]).ptr()
     };
-    fn_00c5cb20(e, this, clone, cloning);
+    e.call(0x00c5_cb20, &args![this, clone, cloning]);
     clone
 }
 
@@ -968,6 +970,9 @@ mod emitter_tests {
         e.call_log = Some(vec![]);
         e.call(0x00c5_c470, &args![this, time]);
         let log = calls(&mut e);
+        let emit_args = &log.iter().find(|call| call.0 == 0x00c5_c790).unwrap().1;
+        assert_eq!(emit_args.len(), 7);
+        assert_eq!(emit_args[6], bits(10.0));
         assert_eq!(e.get(this, C::m_fStartTime), bits(2.0));
         assert_eq!(e.get(this, C::m_fWeightedLastTime), bits(1.0));
         assert_eq!(e.get(this, C::m_fScaledTime), bits(1.0));

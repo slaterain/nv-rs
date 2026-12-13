@@ -102,7 +102,7 @@ pub fn bgs_default_object_manager_instance(e: &mut Engine) -> u32 {
     if e.global::<u32>(INSTANCE) == 0 {
         let block = e.call(ALLOCATE, &args![0xa0u32]).u32();
         let manager = if block != 0 {
-            bgs_default_object_manager_constructor(e, Ptr::new(block)).addr()
+            e.call(0x0058_d760, &args![block]).u32()
         } else {
             0
         };
@@ -126,7 +126,7 @@ pub fn bgs_default_object_manager_constructor(e: &mut Engine, this: Ptr) -> Ptr 
     if e.site(0x0058_d7bc, &[this.addr(), EDITOR_ID]).is_none() {
         e.call(RETURN_TRUE_00401290, &args![this, EDITOR_ID]);
     }
-    fn_0058d840(e, this);
+    e.call(0x0058_d840, &args![this]);
     this
 }
 
@@ -397,6 +397,7 @@ mod manager_tests {
         ] {
             e.register(addr, |_, _| Ret::default());
         }
+        e.register(0x0058_d840, |_, _| Ret::default());
         e.register(MEMSET, |_, a| a[0].into_ret());
         e.call_log = Some(vec![]);
         e
@@ -438,7 +439,7 @@ mod manager_tests {
                 (SET_FORM_TYPE, vec![this, 0x64]),
                 (SET_FORM_ID, vec![this, 0x31, 1]),
                 (RETURN_TRUE_00401290, vec![this, EDITOR_ID]),
-                (MEMSET, vec![this + 0x18, 0, 0x88]),
+                (0x0058_d840, vec![this]),
             ]
         );
         assert_eq!(e.mem.u32(this), VTABLE);

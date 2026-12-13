@@ -339,12 +339,15 @@ pub fn ni_p_sys_rotation_modifier_create_clone(
 ) -> Ptr<NiPSysRotationModifier> {
     let clone = Ptr::<NiPSysRotationModifier>::new(e.call(NI_NEW, &args![0x38u32]).u32());
     if clone.is_null() {
-        fn_00c205e0(e, this, Ptr::NULL, process);
+        e.call(
+            0x00c2_05e0,
+            &args![this, Ptr::<NiPSysRotationModifier>::NULL, process],
+        );
         return Ptr::NULL;
     }
     e.call(MODIFIER_CONSTRUCTOR, &args![clone]);
     construct_fields(e, clone);
-    fn_00c205e0(e, this, clone, process);
+    e.call(0x00c2_05e0, &args![this, clone, process]);
     clone
 }
 

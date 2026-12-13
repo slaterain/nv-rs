@@ -272,3 +272,95 @@ pub fn save_form_id(e: &mut Engine, this: Ptr, form: Ptr, _unused: u32) {
     };
     append_index(e, this, id);
 }
+
+/// `00438af0`: empties a hash map (`thiscall` on the map).
+const CLEAR_MAP: u32 = 0x0043_8af0;
+/// `00846d80`'s helper: the load-order byte at `+0x44 + n` of the object at `011ddf38`
+/// (`thiscall` with the byte as its stack word).
+const LOAD_ORDER_LOOKUP: u32 = 0x0084_6de0;
+/// The global pointer to the object `00846de0` is called on.
+const LOAD_ORDER_TABLE: u32 = 0x011d_df38;
+/// `00844700`: stores a value under a key in a hash map (`thiscall`: key, value).
+const MAP_SET: u32 = 0x0084_4700;
+/// `00845d00`: writes bytes to the save file (`cdecl`: file, source, count).
+const SAVE_DATA_TO_FILE: u32 = 0x0084_5d00;
+/// `00845d20`: reads bytes from the save file (`cdecl`: file, destination, count).
+const LOAD_DATA_FROM_FILE: u32 = 0x0084_5d20;
+
+// Typed from 00846c50
+/// Clears the forward map (`+0`) and the reverse map (`+0x10`), sets the next index (`+0x20`) to
+/// 0 and reserves index 0 for the null form ID (`00846c90(0)`).
+pub fn clear_form_id_map(e: &mut Engine, this: Ptr) {
+    e.call(CLEAR_MAP, &args![this]);
+    e.call(CLEAR_MAP, &args![this.addr().wrapping_add(0x10)]);
+    e.mem.set_u32(this.addr().wrapping_add(0x20), 0);
+    e.call(0x0084_6c90, &args![this, 0u32]);
+}
+
+// Typed from 00846d80
+/// Translates a form ID saved with another load order into the current one: an ID whose top byte
+/// is 0xff (a created form) stays; otherwise the top byte is looked up (`00846de0` on the object
+/// at `011ddf38`) and replaced by the answer, or the result is 0 when the answer is 0xff.
+pub fn translate_form_id(e: &mut Engine, _this: Ptr, form_id: u32) -> u32 {
+    let top_byte = (form_id >> 24) as u8;
+    if top_byte == 0xff {
+        return form_id;
+    }
+    let table = e.global::<u32>(LOAD_ORDER_TABLE);
+    let mapped = e.call(LOAD_ORDER_LOOKUP, &args![table, top_byte]).u8();
+    if mapped == 0xff {
+        0
+    } else {
+        (form_id & 0x00ff_ffff) | (u32::from(mapped) << 24)
+    }
+}
+
+// Typed from 00846e00
+/// `BGSSaveLoadFormIDMap::Save` (Xbox PDB): writes the number of indices minus one, then the form
+/// ID of every index from 1 on (`00846d20`), each as four bytes through `00845d00`.
+pub fn form_id_map_save(e: &mut Engine, this: Ptr, file: Ptr) {
+    let count = e.mem.u32(this.addr().wrapping_add(0x20));
+    e.with_stack(4, |e, word| {
+        e.mem.set_u32(word.addr(), count.wrapping_sub(1));
+        e.call(SAVE_DATA_TO_FILE, &args![file, word, 4u32]);
+        let mut index = 1u32;
+        while index < e.mem.u32(this.addr().wrapping_add(0x20)) {
+            let form_id = e.call(0x0084_6d20, &args![this, index]).u32();
+            e.mem.set_u32(word.addr(), form_id);
+            e.call(SAVE_DATA_TO_FILE, &args![file, word, 4u32]);
+            index = index.wrapping_add(1);
+        }
+    });
+}
+
+// Typed from 00846e70
+/// `BGSSaveLoadFormIDMap::Load` (Xbox PDB): clears the maps (`00846c50`), reads the number of
+/// saved entries, then for each reads a form ID, translates it (`00846d80`), enters it in the
+/// forward map under the next index when the translation is not 0 and always enters the next
+/// index in the reverse map (as the translation, so 0 for a lost form), advancing the index.
+pub fn form_id_map_load(e: &mut Engine, this: Ptr, file: Ptr) {
+    clear_form_id_map(e, this);
+    e.with_stack(4, |e, word| {
+        e.mem.set_u32(word.addr(), 0);
+        e.call(LOAD_DATA_FROM_FILE, &args![file, word, 4u32]);
+        let count = e.mem.u32(word.addr());
+        let mut entry = 0u32;
+        while entry < count {
+            e.mem.set_u32(word.addr(), 0);
+            e.call(LOAD_DATA_FROM_FILE, &args![file, word, 4u32]);
+            let saved = e.mem.u32(word.addr());
+            let form_id = translate_form_id(e, this, saved);
+            let index = e.mem.u32(this.addr().wrapping_add(0x20));
+            if form_id != 0 {
+                e.call(MAP_SET, &args![this, form_id, index]);
+            }
+            e.call(
+                MAP_SET,
+                &args![this.addr().wrapping_add(0x10), index, form_id],
+            );
+            e.mem
+                .set_u32(this.addr().wrapping_add(0x20), index.wrapping_add(1));
+            entry = entry.wrapping_add(1);
+        }
+    });
+}

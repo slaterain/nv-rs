@@ -138,7 +138,7 @@ pub fn fn_00479e80(e: &mut Engine, this: Ptr<BGSIdleCollection>) -> u32 {
 /// `00401680` says so; `IDLT` reads the timer.
 pub fn bgs_idle_collection_load(e: &mut Engine, this: Ptr<BGSIdleCollection>, file: Ptr) {
     let tag = e.call(GET_TES_CHUNK, &args![file]).u32();
-    if !fn_00479e20(e, tag) {
+    if !e.call(0x0047_9e20, &args![tag]).bool() {
         return;
     }
     let base = this.addr();

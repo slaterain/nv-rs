@@ -235,7 +235,7 @@ pub fn dialogue_response_default_constructor(
 pub fn fn_0083d420(e: &mut Engine, this: Ptr<DialogueResponse>) -> u16 {
     let mut size = 0u16;
     for string in [0u32, 0x10] {
-        let length = fn_0083d890(e, Ptr::new(this.addr() + string)) as u8;
+        let length = e.call(0x0083_d890, &args![this.addr() + string]).u32() as u8;
         size = size.wrapping_add(u16::from(length)).wrapping_add(1);
     }
     size.wrapping_add(4).wrapping_add(4)
@@ -250,7 +250,7 @@ pub fn fn_0083d490(e: &mut Engine, this: Ptr<DialogueResponse>) {
     e.with_stack(4, |e, length_at| {
         for string in [0u32, 0x10] {
             let string = this.addr() + string;
-            let length = fn_0083d890(e, Ptr::new(string)) as u8;
+            let length = e.call(0x0083_d890, &args![string]).u32() as u8;
             e.mem.set_u8(length_at.addr(), length);
             let saver = e.global::<u32>(SAVE_LOAD_GAME_011DE45C);
             e.call(SAVE_WRITE_008579B0, &args![saver, length_at, 1u32]);

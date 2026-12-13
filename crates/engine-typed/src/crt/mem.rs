@@ -3,7 +3,7 @@
 //! direction (see the family's notes); the paths, their tests and every call stay the exe's.
 
 use super::{
-    chunk, fill, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
+    chunk, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
     FAMILY, SCAN, SSE2_AVAILABLE,
 };
 use engine_core::{typed_call, Engine, Ptr};
@@ -61,7 +61,7 @@ pub fn memset(e: &mut Engine, dst: u32, value: u32, count: u32) -> u32 {
     if byte == 0 && count >= 0x100 && sse2_available(e) {
         return typed_call!(FAMILY, 0x00ed_2cd5, vec_memzero(e, dst, value, count));
     }
-    fill(e, dst, byte, count);
+    crate::crt::fill(e, dst, byte, count);
     dst
 }
 

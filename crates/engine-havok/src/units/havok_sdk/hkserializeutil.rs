@@ -209,11 +209,11 @@ pub fn find_text_value(e: &mut Engine, haystack: u32, needle: u32, destination: 
     }
     let length = e.call(STRING_LEN, &args![needle]).u32();
     let after_key = found.wrapping_add(length);
-    let equals = fn_00d48420(e, after_key);
+    let equals = e.call(0x00d4_8420, &args![after_key]).u32();
     if e.mem.u8(equals) != b'=' {
         return 0;
     }
-    let quote = fn_00d48420(e, equals.wrapping_add(1));
+    let quote = e.call(0x00d4_8420, &args![equals.wrapping_add(1)]).u32();
     if e.mem.u8(quote) != b'"' {
         return 0;
     }
@@ -282,7 +282,9 @@ pub fn hk_serialize_util_save_tagfile(
         e.mem.set_u32(listener + 8, forwarded_listener);
         e.mem.set_u32(listener + 0xc, world);
         let contents = e.call(WORLD_GET_CONTENTS, &args![world, handle]).u32();
-        let result = fn_00d48560(e, stream, listener, contents);
+        let result = e
+            .call(0x00d4_8560, &args![stream, listener, contents])
+            .u32();
         e.call(DATA_OBJECT_DESTRUCTOR, &args![handle]);
         e.mem.set_u32(listener, BASE_OBJECT_VTABLE);
         e.call(WORLD_DESTRUCTOR, &args![world]);
@@ -385,7 +387,9 @@ pub fn load_packfile(
             return 0;
         }
         let version = e.call(CURRENT_VERSION, &args![]).u32();
-        if hk_string_ptr_operator_ov3(e, Ptr::new(header + 4), version) {
+        if e.call(0x00d4_9350, &args![Ptr::<()>::new(header + 4), version])
+            .bool()
+        {
             // The exe's frame (`SUB ESP,0xc`, three pushes): 0x18 bytes, the buffer array at
             // +0xc (00d487a4).
             return e.with_stack(0x18, |e, frame| {
@@ -393,7 +397,7 @@ pub fn load_packfile(
                 e.mem.set_u32(buffer, 0);
                 e.mem.set_u32(buffer + 4, 0);
                 e.mem.set_u32(buffer + 8, 0x8000_0000);
-                load_stream_into_buffer(e, stream, buffer);
+                e.call(0x00d4_8680, &args![stream, buffer]);
                 let data = e.mem.u32(buffer);
                 let size = e.mem.u32(buffer + 4);
                 let resource = e
@@ -471,7 +475,12 @@ fn load_new_packfile_in_frame(
         TYPE_INFO_REGISTRY_MERGE,
         &args![local_registry, type_info_registry],
     );
-    let resource = load_packfile(e, error_details, header, stream, local_registry);
+    let resource = e
+        .call(
+            0x00d4_8760,
+            &args![error_details, header, stream, local_registry],
+        )
+        .u32();
     let world = frame + 0x30;
     e.call(WORLD_CONSTRUCTOR, &args![world]);
     e.call(WORLD_SET_CLASS_REGISTRY, &args![world, class_registry]);
@@ -639,7 +648,13 @@ pub fn load_binary_tagfile_into_world(
     });
     if error_details != 0 {
         let patch_manager = e.mem.u32(PATCH_MANAGER_SINGLETON);
-        if check_tagfile_world(e, world, error_details, patch_manager, class_registry) == 0 {
+        if e.call(
+            0x00d4_8950,
+            &args![world, error_details, patch_manager, class_registry],
+        )
+        .u32()
+            == 0
+        {
             return 1;
         }
     }
@@ -671,7 +686,7 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
     e.mem.set_u8(tail + 0x28, 0);
     if bytes_read >= 8 {
         let second = e.mem.u32(buffer + 4);
-        let magic = hk_binary_tagfile_is_binary_magic(e, frame + 7, first, second);
+        let magic = e.call(0x00d4_83a0, &args![frame + 7, first, second]).u32();
         if e.mem.u8(magic) != 0 {
             e.mem.set_u32(result, FORMAT_BINARY_TAGFILE);
             return;
@@ -701,7 +716,9 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
     e.call(STRING_BUF_CONSTRUCTOR, &args![string_buf, tag]);
     e.call(STRING_PTR_CONSTRUCTOR, &args![frame]);
     let text = e.mem.u32(string_buf);
-    let found = find_text_value(e, text, KEY_CLASS_VERSION, frame);
+    let found = e
+        .call(0x00d4_8440, &args![text, KEY_CLASS_VERSION, frame])
+        .u32();
     // The version string to assign to the result, or none when `contentsversion` set it.
     let assign = if found == 0 {
         Some(VERSION_3_0_0)
@@ -714,7 +731,10 @@ fn detect_format_in_frame(e: &mut Engine, stream: u32, result: u32, frame: u32) 
             Some(VERSION_3_0_0)
         } else if (class_version.wrapping_sub(2) as u32) <= 5 {
             let text = e.mem.u32(string_buf);
-            if find_text_value(e, text, KEY_CONTENTS_VERSION, result + 4) != 0 {
+            if e.call(0x00d4_8440, &args![text, KEY_CONTENTS_VERSION, result + 4])
+                .u32()
+                != 0
+            {
                 None
             } else {
                 Some(VERSION_3_1_0)
@@ -768,20 +788,29 @@ fn load_in_frame(
     handle: u32,
 ) -> u32 {
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.i32(info);
     if format >= FORMAT_PACKFILE as i32 {
         if format <= FORMAT_XML_PACKFILE as i32 {
             let singleton = e.mem.u32(REGISTRIES_SINGLETON);
             let type_info_registry = e.vcall(singleton, 0xc, &args![]).u32();
-            let result = load_packfile(e, error_details, info, stream, type_info_registry);
+            let result = e
+                .call(
+                    0x00d4_8760,
+                    &args![error_details, info, stream, type_info_registry],
+                )
+                .u32();
             e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
             return result;
         }
         if format == FORMAT_BINARY_TAGFILE as i32 {
             e.call(DICT_CONSTRUCTOR, &args![world]);
-            let failed =
-                load_binary_tagfile_into_world(e, world, error_details, class_registry, stream);
+            let failed = e
+                .call(
+                    0x00d4_8a90,
+                    &args![world, error_details, class_registry, stream],
+                )
+                .u32();
             if failed != 0 {
                 e.call(DICT_DESTRUCTOR, &args![world]);
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
@@ -912,7 +941,9 @@ fn load_buffer_in_frame(
         .call(ISTREAM_CONSTRUCTOR, &args![istream, buffer, size])
         .u32();
     let reader = e.mem.u32(made + 8);
-    let result = hk_serialize_util_load(e, reader, error_details, class_registry);
+    let result = e
+        .call(0x00d4_8d30, &args![reader, error_details, class_registry])
+        .u32();
     e.call(ISTREAM_DESTRUCTOR, &args![istream]);
     result
 }
@@ -933,27 +964,36 @@ fn load_on_heap_in_frame(
     stream_slot: u32,
 ) -> u32 {
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.u32(info);
     match format {
         FORMAT_PACKFILE => {
-            let equal_at = hk_structure_layout_layout_rules_operator(
-                e,
-                info + 8,
-                stream_slot,
-                PLATFORM_LAYOUT_RULES,
-            );
+            let equal_at = e
+                .call(
+                    0x00d4_93a0,
+                    &args![info + 8, stream_slot, PLATFORM_LAYOUT_RULES,],
+                )
+                .u32();
             let equal = e.mem.u8(equal_at) != 0;
-            if equal && hk_string_ptr_operator_ov3(e, Ptr::new(info + 4), CURRENT_CONTENTS_VERSION)
+            if equal
+                && e.call(
+                    0x00d4_9350,
+                    &args![Ptr::<()>::new(info + 4), CURRENT_CONTENTS_VERSION],
+                )
+                .bool()
             {
-                let result = load_new_packfile_on_heap(
-                    e,
-                    class_registry,
-                    stream,
-                    info,
-                    error_details,
-                    type_info_registry,
-                );
+                let result = e
+                    .call(
+                        0x00d4_8840,
+                        &args![
+                            class_registry,
+                            stream,
+                            info,
+                            error_details,
+                            type_info_registry,
+                        ],
+                    )
+                    .u32();
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
                 return result;
             }
@@ -961,8 +1001,12 @@ fn load_on_heap_in_frame(
         FORMAT_XML_PACKFILE => {}
         FORMAT_BINARY_TAGFILE => {
             e.call(DICT_CONSTRUCTOR, &args![world]);
-            let failed =
-                load_binary_tagfile_into_world(e, world, error_details, class_registry, stream);
+            let failed = e
+                .call(
+                    0x00d4_8a90,
+                    &args![world, error_details, class_registry, stream],
+                )
+                .u32();
             if failed != 0 {
                 e.call(DICT_DESTRUCTOR, &args![world]);
                 e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
@@ -1092,7 +1136,7 @@ fn is_loadable_in_frame(e: &mut Engine, stream: u32, frame: u32) -> u32 {
     }
     let info = frame + 4;
     e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-    hk_serialize_util_detect_format(e, stream, info);
+    e.call(0x00d4_8af0, &args![stream, info]);
     let format = e.mem.u32(info);
     let mut ask_deprecated = false;
     let mut loadable = false;
@@ -1105,7 +1149,9 @@ fn is_loadable_in_frame(e: &mut Engine, stream: u32, frame: u32) -> u32 {
             == 0
     {
         let version = e.call(CURRENT_VERSION, &args![]).u32();
-        if hk_string_ptr_operator_ov3(e, Ptr::new(info + 4), version) {
+        if e.call(0x00d4_9350, &args![Ptr::<()>::new(info + 4), version])
+            .bool()
+        {
             loadable = true;
         } else {
             ask_deprecated = true;
@@ -1131,7 +1177,7 @@ pub fn hk_serialize_util_detect_format_ov2(e: &mut Engine, out: u32, stream: u32
     e.with_stack(0x10, |e, frame| {
         let info = frame.addr() + 4;
         e.call(STRING_PTR_CONSTRUCTOR, &args![info + 4]);
-        hk_serialize_util_detect_format(e, stream, info);
+        e.call(0x00d4_8af0, &args![stream, info]);
         let format = e.mem.u32(info);
         e.mem.set_u32(out, format);
         e.call(STRING_PTR_DESTRUCTOR, &args![info + 4]);
@@ -1266,7 +1312,8 @@ fn forward_data_object_in_frame(
         let class_cell = e.mem.u32(pair + 4);
         let changed = object_cell != e.mem.u32(pair + 8) || class_cell != class;
         if changed {
-            forwarding_packfile_listerer_wrap_object(e, this, out, object_cell, class_cell);
+            e.call(0x00d4_93e0, &args![this, out, object_cell, class_cell])
+                .u32();
             e.call(DATA_CLASS_DESTRUCTOR, &args![class_slot]);
             return true;
         }

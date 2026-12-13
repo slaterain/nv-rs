@@ -135,7 +135,7 @@ pub fn copy_constraint_atoms_wheel(e: &mut Engine, source: Ptr) -> Ptr {
 /// No name in the engine map (the same shape as `copyConstraintAtoms`): 0xb0 bytes, the
 /// constructor `00d84bd0` of this unit, 0x94 bytes at +0x10.
 pub fn fn_00d855c0(e: &mut Engine, source: Ptr) -> Ptr {
-    copy_constraint_atoms(e, source, 0xb0, fn_00d84bd0, 0x10, 0x94)
+    copy_constraint_atoms(e, source, 0xb0, construct_at(0x00d8_4bd0), 0x10, 0x94)
 }
 
 // Translated from 00d85610 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -177,21 +177,21 @@ pub fn fn_00d85700(e: &mut Engine, data: Ptr) -> Ptr {
     let at = data.addr();
     let kind = e.vcall(at, 0x20, &args![]).u32();
     match kind {
-        0 => copy_constraint_atoms_ball_and_socket(e, data),
-        1 => copy_constraint_atoms_hinge(e, data),
-        2 => copy_constraint_atoms_limited_hinge(e, data),
+        0 => e.call(0x00d8_5360, &args![data]).ptr::<()>(),
+        1 => e.call(0x00d8_53a0, &args![data]).ptr::<()>(),
+        2 => e.call(0x00d8_53f0, &args![data]).ptr::<()>(),
         3 => {
-            let copy = copy_constraint_atoms_point_to_path(e, data);
+            let copy = e.call(0x00d8_5440, &args![data]).ptr::<()>();
             let path = e.mem.u32(at + 0x18);
             let answer = e.vcall(path, 0x34, &args![]).u32();
             e.call(0x00de_e6f0, &args![copy, path]);
             e.call(REMOVE_REFERENCE, &args![answer]);
             copy
         }
-        6 => copy_constraint_atoms_prismatic(e, data),
-        7 => copy_constraint_atoms_ragdoll(e, data),
-        8 => copy_constraint_atoms_stiff_spring(e, data),
-        9 => copy_constraint_atoms_wheel(e, data),
+        6 => e.call(0x00d8_5490, &args![data]).ptr::<()>(),
+        7 => e.call(0x00d8_54e0, &args![data]).ptr::<()>(),
+        8 => e.call(0x00d8_5530, &args![data]).ptr::<()>(),
+        9 => e.call(0x00d8_5570, &args![data]).ptr::<()>(),
         12 => {
             let inner = e.mem.u32(at + 0x18);
             let child = fn_00d85700(e, Ptr::new(inner));
@@ -226,10 +226,10 @@ pub fn fn_00d85700(e: &mut Engine, data: Ptr) -> Ptr {
             e.mem.set_u32(copy.addr() + 8, word);
             copy
         }
-        14 => fn_00d855c0(e, data),
-        15 => fn_00d85610(e, data),
-        18 => copy_constraint_atoms_hinge_limits(e, data),
-        19 => copy_constraint_atoms_ragdoll_limits(e, data),
+        14 => e.call(0x00d8_55c0, &args![data]).ptr::<()>(),
+        15 => e.call(0x00d8_5610, &args![data]).ptr::<()>(),
+        18 => e.call(0x00d8_5660, &args![data]).ptr::<()>(),
+        19 => e.call(0x00d8_56b0, &args![data]).ptr::<()>(),
         _ => Ptr::NULL,
     }
 }
@@ -255,11 +255,15 @@ pub fn hkp_constraint_data_cloning_util_clone_if_can_have_motors(e: &mut Engine,
     let copy: Ptr = e.call(construct, &args![block]).ptr();
     let atoms = copy.addr() + 0x10;
     match kind {
-        2 => {
-            hkp_limited_hinge_constraint_data_atoms_assign(e, Ptr::new(atoms), Ptr::new(at + 0x10))
-        }
-        6 => fn_00d85af0(e, Ptr::new(atoms), Ptr::new(at + 0x10)),
-        _ => fn_00d85ba0(e, Ptr::new(atoms), Ptr::new(at + 0x10)),
+        2 => e
+            .call(0x00d8_5a20, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
+        6 => e
+            .call(0x00d8_5af0, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
+        _ => e
+            .call(0x00d8_5ba0, &args![atoms, Ptr::<()>::new(at + 0x10)])
+            .ptr::<()>(),
     };
     let word = e.mem.u32(at + 8);
     e.mem.set_u32(copy.addr() + 8, word);

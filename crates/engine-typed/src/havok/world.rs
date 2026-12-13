@@ -29,7 +29,6 @@ const OTHER_SCENE_OBJECT: u32 = 0x00c8_5c80;
 const ADD_ENTITY: u32 = 0x00c9_a460;
 /// `hkpRigidBody`'s broad-phase update after a warp, `hkpMotionState`'s warp and `hkQuaternion`'s
 /// rotation set-up (`hkQuaternion::set`).
-const WARPED_BODY_UPDATE: u32 = 0x00ca_8700;
 const WARP_TO: u32 = 0x00cf_1f80;
 const QUATERNION_SET: u32 = 0x00cb_26e0;
 /// The C runtime's `memcpy`, `_CIsin`, `_CIcos` and `_CIsqrt` (a double in `ST0`).
@@ -364,7 +363,11 @@ pub fn body_set_position_and_rotation(e: &mut Engine, this: Ptr, position: Ptr, 
     } else {
         e.vcall(motion, 0x38, &args![position, rotation]);
     }
-    e.call(WARPED_BODY_UPDATE, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00ca_8700,
+        super::rigid_body::rigid_body_warped(e, this)
+    );
 }
 
 // Typed from 00c8d1d0

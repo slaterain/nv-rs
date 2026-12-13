@@ -240,7 +240,7 @@ pub fn bhk_mouse_spring_action_create_cinfo(e: &mut Engine, this: Ptr, created: 
         let has_action = e.mem.u32(me + 8) != 0;
         e.mem.set_u32(me + 0xc, info);
         if has_action {
-            bhk_mouse_spring_action_copy_cinfo(e, this, info);
+            e.call(0x00c8_6d20, &args![this, info]);
         }
     }
     let info = e.mem.u32(me + 0xc);
@@ -342,7 +342,7 @@ pub fn bhk_mouse_spring_action_get_viewer_strings(e: &mut Engine, this: Ptr, str
             let bits = x87_quiet_bits(e.mem.u32(default));
             e.mem.set_u32(info + 0x30 + 4 * index as u32, bits);
         }
-        bhk_mouse_spring_action_copy_cinfo(e, this, info);
+        e.call(0x00c8_6d20, &args![this, info]);
         [0x30, 0x34, 0x3c, 0x38].map(|offset| x87_quiet_bits(e.mem.u32(info + offset)))
     });
     for (name, bits) in [

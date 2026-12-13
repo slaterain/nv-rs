@@ -32,7 +32,8 @@ pub fn return_constant_00dfbd30(_e: &mut Engine) -> u32 {
 /// Thunk: moves `this` back by `8` (`SUB ECX,0x8`) and jumps to the deleting destructor
 /// `00dfbd40` (`RET 4`); the caller gets its `EAX`, `this - 8`. The class is unconfirmed.
 pub fn fn_00dfbd70(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
-    deleting_destructor_00dfbd40(e, Ptr::new(this.addr().wrapping_sub(0x8)), flags)
+    e.call(0x00df_bd40, &args![this.addr().wrapping_sub(0x8), flags])
+        .ptr()
 }
 
 // Translated from 00dfbbf0 (decompiled, FalloutNV.exe 1.4.0.525)

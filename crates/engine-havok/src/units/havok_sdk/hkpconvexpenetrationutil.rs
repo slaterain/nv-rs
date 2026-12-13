@@ -278,19 +278,21 @@ pub fn hk_calculate_penetration_depth(
     profile_record(e, LABEL_PENETRATION);
     let outcome = e.with_stack(0x70, |e, state| {
         let state = state.cast::<PenetrationState>();
-        fn_00dfb1e0(
-            e,
-            state,
-            arg1,
-            arg2,
-            transform,
-            x87_quiet(radius),
-            arg5,
-            arg6,
-            arg7,
-            arg8,
+        e.call(
+            0x00df_b1e0,
+            &args![
+                state,
+                arg1,
+                arg2,
+                transform,
+                x87_quiet(radius),
+                arg5,
+                arg6,
+                arg7,
+                arg8,
+            ],
         );
-        let mut outcome = fn_00dfa940(e, state, arg9);
+        let mut outcome = e.call(0x00df_a940, &args![state, arg9]).i32();
         if outcome == 3 {
             e.call(EXACT_DEPTH, &args![arg1, arg2, transform, arg5, arg6, arg9]);
             outcome = 1;

@@ -122,7 +122,7 @@ pub fn fn_00dfd340(_e: &mut Engine, _unused_0: Ptr, _unused_1: u32) {}
 // Translated from 00dfd360 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No name in the engine map. The cleanup function (record word `+8`; `hkTypeInfoRegistry::cleanupLoadedObject` `00d47940` calls it cdecl with the object) of the type-info record of `hkpCompressedMeshShapeChunk` (the record at `011bb52c` of the data table, name pointer `010e2948`). Loads the object into `ECX` and jumps to `00dfd380` (thiscall, no stack words), so this is that function run on the object.
 pub fn fn_00dfd360(e: &mut Engine, object: Ptr) {
-    fn_00dfd380(e, object);
+    e.call(0x00df_d380, &args![object]);
 }
 
 // Translated from 00dfd2b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -136,7 +136,7 @@ pub fn fn_00dfd350(_e: &mut Engine, _unused_0: Ptr, _unused_1: u32) {}
 // Translated from 00dfd370 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No name in the engine map. The cleanup function (record word `+8`; `hkTypeInfoRegistry::cleanupLoadedObject` `00d47940` calls it cdecl with the object) of the type-info record of `hkpCompressedMeshShapeConvexPiece` (the record at `011bb55c` of the data table, name pointer `010e2988`). Loads the object into `ECX` and jumps to `00dfd440` (thiscall, no stack words), so this is that function run on the object.
 pub fn fn_00dfd370(e: &mut Engine, object: Ptr) {
-    fn_00dfd440(e, object);
+    e.call(0x00df_d440, &args![object]);
 }
 
 // Translated from 00dfd1e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -240,7 +240,7 @@ pub fn fn_00dfd660(_e: &mut Engine, _unused_0: Ptr, _unused_1: u32) {}
 // Translated from 00dfd670 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No name in the engine map. The cleanup function (record word `+8`; `hkTypeInfoRegistry::cleanupLoadedObject` `00d47940` calls it cdecl with the object) of the type-info record of `hkxVertexBufferVertexData` (the record at `011bb9bc` of the data table, name pointer `010e2fd0`). Loads the object into `ECX` and jumps to `00dfd680` (thiscall, no stack words), so this is that function run on the object.
 pub fn fn_00dfd670(e: &mut Engine, object: Ptr) {
-    fn_00dfd680(e, object);
+    e.call(0x00df_d680, &args![object]);
 }
 
 // Translated from 00dfd770 (decompiled, FalloutNV.exe 1.4.0.525)

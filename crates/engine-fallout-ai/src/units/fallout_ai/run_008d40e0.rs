@@ -23,7 +23,7 @@ pub fn fn_008d4360(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 /// `0087f4c0` (thiscall): a word of the actor passed on to `00613a20`.
-const ACTOR_0087F4C0: u32 = 0x0087_f4c0;
+const ACTOR_FORM_WORD: u32 = 0x0087_f4c0;
 /// `00613a20` (thiscall: word, index; unit `tesrace.cpp` in the engine map):
 /// the base form's part `index`, or null.
 const BASE_PART: u32 = 0x0061_3a20;
@@ -59,12 +59,12 @@ pub fn fn_008d40e0(e: &mut Engine, this: Ptr, skip_height: u8) -> bool {
     let mut child = false;
     let base = e.vcall(t, 0x37c, &[]).u32();
     if base != 0 {
-        child = fn_008d41f0(e, Ptr::new(base));
+        child = e.call(0x008d_41f0, &args![base]).bool();
         if !child {
             let mut found = false;
             let mut index = 0i32;
             while !found && index < 3 {
-                let word = e.call(ACTOR_0087F4C0, &args![this]).u32();
+                let word = e.call(ACTOR_FORM_WORD, &args![this]).u32();
                 let part = e.call(BASE_PART, &args![base, word, index]).u32();
                 if part != 0 {
                     let name = e.vcall(part, 0x14, &[]).u32();
@@ -201,7 +201,7 @@ mod tests {
             eax: e.mem.u32(a[0] + 4),
             ..Ret::default()
         });
-        e.register(ACTOR_0087F4C0, |_, _| Ret {
+        e.register(ACTOR_FORM_WORD, |_, _| Ret {
             eax: 0x55,
             ..Ret::default()
         });

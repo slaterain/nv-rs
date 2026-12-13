@@ -205,7 +205,7 @@ pub fn fn_00df79d0(e: &mut Engine, queue: Ptr, job: Ptr) -> u32 {
     let first = e.mem.u32(at.wrapping_add(0x18));
     let second = e.mem.u32(at.wrapping_add(0x34));
     let count = e.mem.u32(at.wrapping_add(0x38));
-    fn_00df7760(e, job, Ptr::new(first), Ptr::new(second), count as i32);
+    e.call(0x00df_7760, &args![job, first, second, count as i32]);
     crate::units::havok_sdk::hkadeltacompressedanimation::profile_record(e, 0x010c_41f8);
     e.call(0x00d0_4e80, &args![queue, job, job, 0u32]).u32()
 }

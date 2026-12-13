@@ -22,8 +22,6 @@ const SECOND_VTABLE: u32 = 0x0108_fa38;
 const BASE_OBJECT: u32 = 0x0041_81e0;
 /// `0043fcd0` (`thiscall`, no stack word; unit `fallout shared/modelloader.cpp`).
 const GET_NODE: u32 = 0x0043_fcd0;
-/// `009b7cb0` (no arguments): returns the word at `011c6278`.
-const GET_GLOBAL_KEY: u32 = 0x009b_7cb0;
 /// `009611e0` (`thiscall`, no stack word; unit `fallout/ai/playercharacter.cpp`).
 const GET_OWNER: u32 = 0x0096_11e0;
 /// `004fd420` (`thiscall`, `RET 4`).
@@ -34,7 +32,7 @@ const HAS_FLAG: u32 = 0x004f_d420;
 /// the destructor [`fn_009b7bc0`] and, for bit 0 of `flags`, `operator delete` on `this`.
 /// Returns `this`.
 pub fn fn_009b7a20(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_009b7bc0(e, this);
+    e.call(0x009b_7bc0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -99,9 +97,11 @@ pub fn fn_009b7bc0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base, VTABLE);
     e.mem.set_u32(base + 0x18, SECOND_VTABLE);
     let object = e.call(BASE_OBJECT, &args![this]).u32();
-    if fn_009b7c90(e, Ptr::new(object)) as u8 != 0 && e.call(GET_NODE, &args![this]).u32() != 0 {
+    if e.call(0x009b_7c90, &args![object]).u32() as u8 != 0
+        && e.call(GET_NODE, &args![this]).u32() != 0
+    {
         let node = e.call(GET_NODE, &args![this]).u32();
-        let key = e.call(GET_GLOBAL_KEY, &args![]).u32();
+        let key = e.call(0x009b_7cb0, &args![]).u32();
         let entry = e.vcall(node, 0x9c, &args![key]).u32();
         if entry != 0 {
             let owner = e.call(GET_OWNER, &args![entry]).u32();
@@ -410,7 +410,7 @@ mod tests {
         e.register(BASE_OBJECT, |_, _| 0x5000u32.into_ret());
         e.register_double(HAS_FLAG, move |_, _| flag.into_ret());
         e.register_double(GET_NODE, move |_, _| node.into_ret());
-        e.register(GET_GLOBAL_KEY, |_, _| 0x66u32.into_ret());
+        e.register(0x009b_7cb0, |_, _| 0x66u32.into_ret());
         e.register(GET_OWNER, |_, _| 0x0150_2000u32.into_ret());
         e.register(BASE_DESTRUCTOR, |_, _| Ret::default());
         e.register(OPERATOR_DELETE, |_, _| Ret::default());

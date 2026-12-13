@@ -207,7 +207,8 @@ pub fn fn_00dfcf60(e: &mut Engine, this: Ptr, mode: u32) -> Ptr {
 /// Thunk: moves `this` back by `0x10` (`SUB ECX,0x10`) and jumps to the deleting destructor
 /// `00dfd080` (`RET 4`); the caller gets its `EAX`, `this - 0x10`. The class is unconfirmed.
 pub fn fn_00dfcfc0(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
-    deleting_destructor_00dfd080(e, Ptr::new(this.addr().wrapping_sub(0x10)), flags)
+    e.call(0x00df_d080, &args![this.addr().wrapping_sub(0x10), flags])
+        .ptr()
 }
 
 // Translated from 00dfcfd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -365,7 +366,7 @@ pub fn fn_00dfc7f0(e: &mut Engine, object: Ptr) {
 /// callee); returns nothing. Ghidra made no function here; the address is an immediate operand at 00fc24bf.
 pub fn fn_00dfc810(e: &mut Engine, object: Ptr, extra: u32) {
     if object.addr() != 0 {
-        fn_00dfc850(e, object, extra);
+        e.call(0x00df_c850, &args![object, extra]);
     }
 }
 
@@ -741,7 +742,7 @@ pub fn fn_00dfcf00(e: &mut Engine, object: Ptr) {
 /// callee); returns nothing. Ghidra made no function here; the address is an immediate operand at 00fc2e8f.
 pub fn fn_00dfcf20(e: &mut Engine, object: Ptr, extra: u32) {
     if object.addr() != 0 {
-        fn_00dfcf60(e, object, extra);
+        e.call(0x00df_cf60, &args![object, extra]);
     }
 }
 

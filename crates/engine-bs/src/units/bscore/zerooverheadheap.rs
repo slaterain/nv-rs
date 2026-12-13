@@ -113,7 +113,7 @@ pub fn zero_overhead_heap_scalar_deleting_destructor(
     this: Ptr<ZeroOverheadHeap>,
     flags: u32,
 ) -> Ptr<ZeroOverheadHeap> {
-    zero_overhead_heap_destruct(e, this);
+    e.call(0x00aa_74c0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }

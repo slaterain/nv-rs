@@ -164,7 +164,7 @@ pub fn bs_game_sound_set_filename(
     let last = this.addr().wrapping_add(length).wrapping_add(0x35);
     let is_directory = e.mem.u8(last) == b'\\' || e.mem.u8(last) == b'/';
     if is_directory && e.get(this, BSGameSound::iDirectoryHash) == 0 {
-        let hash = bs_game_sound_get_name_hash(e, Ptr::new(name));
+        let hash = e.call(0x00ae_9d80, &args![name]).u32();
         e.set(this, BSGameSound::iDirectoryHash, hash);
     }
     if pick_random != 0 && is_directory && callback != 0 {
@@ -177,7 +177,7 @@ pub fn bs_game_sound_set_filename(
     if is_directory && pick_random == 0 {
         e.set(this, BSGameSound::iSoundHash, 0);
     } else {
-        let hash = bs_game_sound_get_name_hash(e, Ptr::new(name));
+        let hash = e.call(0x00ae_9d80, &args![name]).u32();
         e.set(this, BSGameSound::iSoundHash, hash);
     }
     result
@@ -255,7 +255,7 @@ pub fn bs_game_sound_copy(
     e.set(this, BSGameSound::iSoundHash, v);
     let v = e.get(source, BSGameSound::iDirectoryHash);
     e.set(this, BSGameSound::iDirectoryHash, v);
-    bs_game_sound_set_filename(e, this, source.byte_add(FILENAME), 0);
+    e.call(0x00ae_9460, &args![this, source.byte_add(FILENAME), 0]);
     let manager = e.call(AUDIO_MANAGER_INSTANCE, &[]).u32();
     let id = e.mem.u32(manager.wrapping_add(MANAGER_NEXT_SOUND_ID));
     let next = e
@@ -430,7 +430,11 @@ pub fn bs_game_sound_calculate_hashes(
     if this.addr().wrapping_add(FILENAME) == 0 {
         return false;
     }
-    bs_game_sound_set_filename(e, this, this.byte_add(FILENAME), pick_random)
+    e.call(
+        0x00ae_9460,
+        &args![this, this.byte_add(FILENAME), pick_random],
+    )
+    .bool()
 }
 
 // Translated from 00ae9d80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -540,7 +544,8 @@ const STATE_INAUDIBLE: u32 = 0x2_0000;
 /// with 0, then slot +0x30 with 1. Always answers true.
 pub fn bs_game_sound_update(e: &mut Engine, this: Ptr<BSGameSound>, _unused_1: u32) -> bool {
     let object = this.addr();
-    let applies = fn_00ae9cf0(e, this) as u8 != 0 || fn_00ae9d10(e, this);
+    let applies = e.call(0x00ae_9cf0, &args![this]).u32() as u8 != 0
+        || e.call(0x00ae_9d10, &args![this]).bool();
     if applies
         && e.get(this, BSGameSound::iSoundTypeFlags) & 0x100 == 0
         && e.get(this, BSGameSound::iStateFlags) & STATE_INAUDIBLE == 0

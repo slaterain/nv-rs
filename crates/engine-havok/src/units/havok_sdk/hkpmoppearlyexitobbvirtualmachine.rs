@@ -477,10 +477,13 @@ pub fn fn_00e647e0(
     e.mem.set_u32(me + 0x44, mopp.addr());
     let code = e.mem.u32(mopp.addr() + 0x20);
     e.with_stack(0x48, |e, query| {
-        fn_00e645b0(e, this, half_extents, transform, radius, query);
+        e.call(
+            0x00e6_45b0,
+            &args![this, half_extents, transform, radius, query],
+        );
         e.mem.set_u32(query.addr() + 0x44, 0);
         e.mem.set_u8(me + 0x40, 0);
-        fn_00e63f10(e, this, query, Ptr::new(code));
+        e.call(0x00e6_3f10, &args![this, query, code]);
     });
     let hit = e.mem.u8(me + 0x40);
     e.mem.set_u8(result.addr(), hit);

@@ -203,13 +203,15 @@ fn push_particle(
     info: u32,
     swap_y: bool,
 ) {
-    ni_p_sys_vortex_field_modifier_vortex_direction(
-        e,
-        this,
-        Ptr::new(frame + result),
-        Ptr::new(frame + center),
-        Ptr::new(frame + axis),
-        Ptr::new(frame + point),
+    e.call(
+        0x00c2_6820,
+        &args![
+            this,
+            Ptr::<()>::new(frame + result),
+            Ptr::<()>::new(frame + center),
+            Ptr::<()>::new(frame + axis),
+            Ptr::<()>::new(frame + point)
+        ],
     );
     let ld = |e: &Engine, a: u32| x87_load32(e.mem.u32(a));
     let m = |e: &Engine, a: u32| x87_m32(e.mem.u32(a));
@@ -383,9 +385,9 @@ pub fn ni_p_sys_vortex_field_modifier_update(e: &mut Engine, this: Ptr, time: u3
     if 0.0 == x87_m32(e.mem.u32(t + ATTENUATION)) {
         let time = x87_quiet_bits(time);
         if e.mem.u8(t + USE_MAX_DISTANCE) != 0 {
-            fn_00c269b0(e, this, time, data);
+            e.call(0x00c2_69b0, &args![this, time, data]);
         } else {
-            fn_00c26c00(e, this, time, data);
+            e.call(0x00c2_6c00, &args![this, time, data]);
         }
         return;
     }
@@ -420,13 +422,15 @@ pub fn ni_p_sys_vortex_field_modifier_update(e: &mut Engine, this: Ptr, time: u3
                 let within = distance != 0.0
                     && (e.mem.u8(t + USE_MAX_DISTANCE) == 0 || ld(e, t + MAX_DISTANCE) >= distance);
                 if within {
-                    ni_p_sys_vortex_field_modifier_vortex_direction(
-                        e,
-                        this,
-                        Ptr::new(f + 0x4c),
-                        Ptr::new(f + 0x40),
-                        Ptr::new(f + 0x58),
-                        Ptr::new(f + 0x24),
+                    e.call(
+                        0x00c2_6820,
+                        &args![
+                            this,
+                            Ptr::<()>::new(f + 0x4c),
+                            Ptr::<()>::new(f + 0x40),
+                            Ptr::<()>::new(f + 0x58),
+                            Ptr::<()>::new(f + 0x24)
+                        ],
                     );
                     let attenuation = e.mem.u32(t + ATTENUATION);
                     let push = x87_mul(ld(e, f + 0x18), m(e, t + MAGNITUDE));

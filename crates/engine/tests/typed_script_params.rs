@@ -206,9 +206,9 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&script_lines::SCRIPT_LINES)
-            .family(&scripts::SCRIPTS)
-            .family(&crt::CRT)
+        self.family_with_doubles(&script_lines::SCRIPT_LINES)
+            .family_with_doubles(&scripts::SCRIPTS)
+            .family_with_doubles(&crt::CRT)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
             // The command record lookup is the game update family's (typed_game_update.rs).

@@ -475,7 +475,7 @@ trait Settings {
 
 impl Settings for Diff {
     fn settings(self) -> Diff {
-        self.family(&magic::MAGIC)
+        self.family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
             .goes_by_address(FORMS_BY_ADDRESS)
             .max_calls(2_000)
@@ -494,9 +494,9 @@ impl Settings for Diff {
     }
     fn settle(self, at: u32) -> Diff {
         self.settings()
-            .family(&animation::ANIMATION)
-            .family(&pathing::PATHING)
-            .family(&crt::CRT)
+            .family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&pathing::PATHING)
+            .goes_by_address(&[0x00ec_62c0, 0x00ec_6cde])
             .inputs(&[Input::Of(COUNTS), Input::Flag])
             .setup(move |e, c| {
                 world(e);
@@ -651,7 +651,7 @@ fn magic_load() {
     // The form type (0x10 or not), the file's swap, the script.
     Diff::new(entry!(0x0040_7ac0, setting::load(Ptr<_>, Ptr) -> bool))
         .settings()
-        .family(&crt::CRT)
+        .goes_by_address(&[0x0040_3d30])
         .inputs(&[
             Input::Of(&[0x10, 0x11]),
             Input::Flag,
@@ -1160,7 +1160,7 @@ fn magic_float_abs() {
     // skipped.
     Diff::new(entry!(0x0040_8860, setting::float_abs(f32) -> f32))
         .settings()
-        .family(&crt::CRT)
+        .goes_by_address(&[0x00ec_6cde])
         .inputs(&[Input::F32, Input::Flag])
         .float_sweep(48)
         .setup(|e, c| {

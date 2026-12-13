@@ -228,7 +228,7 @@ pub fn fn_00d69f60(e: &mut Engine, this: Ptr) {
         let world = e
             .mem
             .u32(e.mem.u32(context + 0x6c) + (index as u32).wrapping_mul(4));
-        fn_00d69c10(e, Ptr::new(me.wrapping_sub(8)), Ptr::new(world));
+        e.call(0x00d6_9c10, &args![me.wrapping_sub(8), world]);
         context = e.mem.u32(me + 0x1c);
         index += 1;
     }
@@ -238,14 +238,14 @@ pub fn fn_00d69f60(e: &mut Engine, this: Ptr) {
 /// The thunk of `fn_00d69b20` for the sub-object at the viewer plus `0x20` (thiscall with the
 /// world, `RET 4`): `this - 0x20`.
 pub fn fn_00d69fa0(e: &mut Engine, this: Ptr, world: Ptr) {
-    fn_00d69b20(e, Ptr::new(this.addr().wrapping_sub(0x20)), world);
+    e.call(0x00d6_9b20, &args![this.addr().wrapping_sub(0x20), world]);
 }
 
 // Translated from 00d69fb0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The thunk of `fn_00d69c10` for the sub-object at the viewer plus `0x20` (thiscall with the
 /// world, `RET 4`): `this - 0x20`.
 pub fn fn_00d69fb0(e: &mut Engine, this: Ptr, world: Ptr) {
-    fn_00d69c10(e, Ptr::new(this.addr().wrapping_sub(0x20)), world);
+    e.call(0x00d6_9c10, &args![this.addr().wrapping_sub(0x20), world]);
 }
 
 // Translated from 00d69fc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -346,7 +346,7 @@ pub fn fn_00d6a0a0(e: &mut Engine, this: Ptr) {
             let world = e
                 .mem
                 .u32(e.mem.u32(current + 0x6c) + (index as u32).wrapping_mul(4));
-            fn_00d69b20(e, this, Ptr::new(world));
+            e.call(0x00d6_9b20, &args![this, world]);
             current = e.mem.u32(me + 0x24);
             index += 1;
         }

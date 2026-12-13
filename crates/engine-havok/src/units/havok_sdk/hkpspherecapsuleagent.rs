@@ -181,7 +181,7 @@ pub fn hkp_sphere_capsule_agent_get_penetrations(
     input: u32,
     collector: Ptr,
 ) {
-    hkp_sphere_capsule_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d3_e330, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d3e530 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -292,13 +292,9 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_capsule_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_sphere_capsule_agent_get_penetrations(
-            e,
-            this,
-            body_b,
-            body_a,
-            input.addr(),
-            Ptr::new(flip),
+        e.call(
+            0x00d3_e510,
+            &args![this, body_b, body_a, input.addr(), flip,],
         );
     });
 }
@@ -309,13 +305,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_capsule_agent_get_penetrations(
 /// caller's word `output`.
 pub fn fn_00d3f040(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_sphere_capsule_agent_static_get_penetrations(
-            e,
-            body_b,
-            body_a,
-            input.addr(),
-            Ptr::new(flip),
-        );
+        e.call(0x00d3_e330, &args![body_b, body_a, input.addr(), flip,]);
     });
 }
 
@@ -388,7 +378,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_capsule_agent_get_closest_points(
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_sphere_capsule_agent_get_closest_points(e, this, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_e850, &args![this, body_b, body_a, input, flip]);
     });
 }
 
@@ -398,7 +388,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_capsule_agent_get_closest_points(
 /// caller's word `output`.
 pub fn fn_00d3f4c0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_collector(e, output, |e, flip| {
-        fn_00d3ebe0(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(0x00d3_ebe0, &args![body_b, body_a, input, flip]);
     });
 }
 
@@ -415,7 +405,7 @@ pub fn hkp_symmetric_agent_linear_cast_sphere_capsule_agent_process_collision(
     output: Ptr,
 ) {
     symmetric_process_collision(e, output.addr(), |e| {
-        hkp_sphere_capsule_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(0x00d3_f080, &args![this, body_b, body_a, input, output]);
     });
 }
 

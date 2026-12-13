@@ -69,7 +69,8 @@ const LIST_APPEND: u32 = 0x0090_5820;
 /// out flag (not read afterwards) and no filter.
 pub fn tes_condition_is_true(e: &mut Engine, this: Ptr, arg0: u32, reference: u32) -> bool {
     e.with_stack(4, |e, out_flag| {
-        tes_condition_is_true_ov2(e, this, arg0, reference, out_flag, 0)
+        e.call(0x0068_0c60, &args![this, arg0, reference, out_flag, 0u32])
+            .bool()
     })
 }
 
@@ -247,7 +248,9 @@ pub fn tes_condition_load(e: &mut Engine, this: Ptr, file: Ptr) {
     }
     let memory = e.call(OPERATOR_NEW, &args![CONDITION_ITEM_SIZE]).u32();
     let item = if memory != 0 {
-        fn_006811e0(e, Ptr::new(memory)).addr()
+        e.call(0x0068_11e0, &args![Ptr::<()>::new(memory)])
+            .ptr::<()>()
+            .addr()
     } else {
         0
     };
@@ -358,7 +361,9 @@ pub fn fn_00680a70(e: &mut Engine, this: Ptr, other: u32, second: u32) {
     {
         let block = e.call(OPERATOR_NEW, &args![CONDITION_ITEM_SIZE]).u32();
         let item = if block != 0 {
-            fn_006811e0(e, Ptr::new(block)).addr()
+            e.call(0x0068_11e0, &args![Ptr::<()>::new(block)])
+                .ptr::<()>()
+                .addr()
         } else {
             0
         };
@@ -366,7 +371,7 @@ pub fn fn_00680a70(e: &mut Engine, this: Ptr, other: u32, second: u32) {
             e.mem.set_u32(slot.addr(), item);
             let source = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, theirs));
             let source = e.mem.u32(source);
-            fn_00681590(e, Ptr::new(item), source, second);
+            e.call(0x0068_1590, &args![Ptr::<()>::new(item), source, second]);
             e.call(LIST_APPEND, &args![mine, slot]);
         });
         if typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, mine)) != 0 {

@@ -104,11 +104,11 @@ fn controller_flags(e: &Engine, controller: u32, mask: u32) -> bool {
 }
 
 /// `00629670` on the controller's +0x410: the mask set when `set`, cleared otherwise.
-fn set_controller_flags(e: &mut Engine, controller: u32, mask: u32, set: bool) {
-    let at = controller.wrapping_add(0x414);
-    let flags = e.mem.u32(at);
-    e.mem
-        .set_u32(at, if set { flags | mask } else { flags & !mask });
+pub(super) fn set_controller_flags(e: &mut Engine, controller: u32, mask: u32, set: bool) {
+    e.call(
+        0x0062_9670,
+        &args![controller.wrapping_add(0x410), mask, set],
+    );
 }
 
 // ---- The object's slots --------------------------------------------------------------------
@@ -458,7 +458,7 @@ pub fn move_by(e: &mut Engine, this: Ptr, delta: f32, input: u32, flags: u32) ->
             e.mem.set_u32(at(0x32c), flags);
             e.mem.set_u8(at(0x324), 1);
             if can_move {
-                set_controller_flags(e, controller, 0x100, true);
+                e.call(0x0093_0540, &args![controller, 1u32]);
                 e.call(0x008e_2680, &args![controller, 0u32]);
             } else {
                 e.call(0x00c7_0b60, &args![controller, at(0x348), 0u32]);
@@ -662,7 +662,7 @@ fn controller_step(
     }
     if controller_flags(e, controller, 0x0200_0000) || controller_flags(e, controller, 0x0400_0000)
     {
-        set_controller_flags(e, controller, 0x20, false);
+        e.call(0x0062_9650, &args![controller.wrapping_add(0x410), 0u32]);
         // `0084d030`: the frame timer's step (+0xc), in place. `FMUL dword` (`0092ff48`).
         let step = x87_load32(e.mem.u32(FRAME_TIMER + 0xc));
         let setting = e.mem.u32(CONTROLLER_STEP + 4);

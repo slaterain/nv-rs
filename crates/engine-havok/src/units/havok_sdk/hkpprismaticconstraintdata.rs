@@ -307,7 +307,8 @@ pub fn prismatic_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u16(data + 6, 1);
     e.mem.set_u32(data + 8, 0);
     e.mem.set_u32(data, PRISMATIC_VTABLE);
-    fn_00d4ff60(e, Ptr::new(data + 0x10));
+    e.call(0x00d4_ff60, &args![Ptr::<()>::new(data + 0x10)])
+        .ptr::<()>();
     for offset in [0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90] {
         store_vec(e, data + offset, [0.0; 4]);
     }

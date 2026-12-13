@@ -116,7 +116,7 @@ pub fn fn_008d10e0(e: &mut Engine, this: Ptr, base_argument: u32, arrow: u32) ->
 /// (`fn_008d1160`), then `0087e9b0(this)` (cdecl) when bit 0 of `flags` is
 /// set. Returns `this`.
 pub fn fn_008d1130(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008d1160(e, this);
+    e.call(0x008d_1160, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0087_e9b0, &args![this]);
     }
@@ -275,7 +275,7 @@ pub fn fn_008d14e0(e: &mut Engine, this: Ptr, contact: u32) {
     let normal = e.call(0x0046_0140, &args![contact]).u32();
     let point = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, contact));
     let body = e.mem.u32(contact + 0x48);
-    fn_008d12e0(e, arrow, body, point, normal);
+    e.call(0x008d_12e0, &args![arrow, body, point, normal]);
 }
 
 // Translated from 008d15d0 (decompiled, FalloutNV.exe 1.4.0.525)

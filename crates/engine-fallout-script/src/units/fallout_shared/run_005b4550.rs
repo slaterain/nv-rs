@@ -137,22 +137,27 @@ fn show_message(e: &mut Engine, a: ScriptArgs, form: u32, string: u32) -> bool {
     let description = e
         .vcall(form + 0x24, 0x10, &args![0u32, DESCRIPTION_CHUNK])
         .u32();
-    if !fn_005b4960(
-        e,
-        a.param_info,
-        a.script_data,
-        a.this_obj.addr(),
-        a.containing_obj.addr(),
-        a.script_obj.addr(),
-        a.event_list,
-        a.result.addr(),
-        Ptr::new(a.opcode_offset),
-        description,
-        string,
-    ) {
+    if !e
+        .call(
+            0x005b_4960,
+            &args![
+                a.param_info,
+                a.script_data,
+                a.this_obj.addr(),
+                a.containing_obj.addr(),
+                a.script_obj.addr(),
+                a.event_list,
+                a.result.addr(),
+                a.opcode_offset,
+                description,
+                string,
+            ],
+        )
+        .bool()
+    {
         return false;
     }
-    fn_005b4940(e);
+    e.call(0x005b_4940, &args![]);
 
     let running_reference = a.this_obj.addr();
     let owner_source =

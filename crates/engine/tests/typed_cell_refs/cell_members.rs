@@ -284,9 +284,9 @@ trait CellCase {
 
 impl CellCase for Diff {
     fn cell_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
-            .family(&game_update::GAME_UPDATE)
+            .family_with_doubles(&game_update::GAME_UPDATE)
             // The grid's native reads the exterior data in place, where its translation calls
             // `005445d0`.
             .ignore_calls(&[CELL_EXTERIOR_DATA])

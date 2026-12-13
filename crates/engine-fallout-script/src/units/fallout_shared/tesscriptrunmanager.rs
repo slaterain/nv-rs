@@ -276,7 +276,7 @@ pub fn runner_report_error(
     }
     e.with_stack(0x108, |e, buffer| {
         e.call(0x0040_7000, &args![buffer, format, list]);
-        if fn_005e23f0(e) != 0 {
+        if e.call(0x005e_23f0, &args![]).u8() != 0 {
             let text = e.call(0x0046_4f30, &args![buffer, 0u32]).u32();
             e.call(0x0070_3c00, &args![text]);
         } else {
@@ -927,7 +927,7 @@ fn evaluate_set(e: &mut Engine, at: &Line) -> bool {
                 let single = value as f32;
                 let global = e.mem.u32(object + 8);
                 e.call(0x0046_dce0, &args![global, single]);
-                if fn_005e23f0(e) != 0 {
+                if e.call(0x005e_23f0, &args![]).u8() != 0 {
                     e.call(0x0070_3c00, &args![0x0103_d758u32, single as f64]);
                 }
                 return true;
@@ -941,7 +941,7 @@ fn evaluate_set(e: &mut Engine, at: &Line) -> bool {
                 b'f' => {
                     let stored = x87_reload_f64(value);
                     e.call(0x005a_9290, &args![target_locals, index, stored]);
-                    if fn_005e23f0(e) != 0 {
+                    if e.call(0x005e_23f0, &args![]).u8() != 0 {
                         let master = e.mem.u32(target_locals);
                         let name = e.call(0x005a_bed0, &args![master, index]).u32();
                         e.call(0x0070_3c00, &args![0x0103_d6f4u32, name, stored]);
@@ -950,7 +950,7 @@ fn evaluate_set(e: &mut Engine, at: &Line) -> bool {
                 b'l' | b's' => {
                     let truncated = e.call(0x00ec_62c0, &args![value]).u32() as i32;
                     e.call(0x005a_9290, &args![target_locals, index, truncated as f64]);
-                    if fn_005e23f0(e) != 0 {
+                    if e.call(0x005e_23f0, &args![]).u8() != 0 {
                         let truncated = e.call(0x00ec_62c0, &args![value]).u32();
                         let master = e.mem.u32(target_locals);
                         let name = e.call(0x005a_bed0, &args![master, index]).u32();
@@ -1075,7 +1075,7 @@ fn report_through_string(e: &mut Engine, words: &[u32]) {
         let mut all = vec![string.addr()];
         all.extend_from_slice(words);
         e.call(0x0040_6f60, &all);
-        let printer = if fn_005e23f0(e) != 0 {
+        let printer = if e.call(0x005e_23f0, &args![]).u8() != 0 {
             0x0070_3c00
         } else {
             0x005b_5e40

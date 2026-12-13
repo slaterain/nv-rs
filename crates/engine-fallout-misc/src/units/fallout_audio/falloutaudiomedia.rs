@@ -344,7 +344,7 @@ pub fn fam_thread_thread_proc(e: &mut Engine, this: Ptr<FamThread>) -> u32 {
     let state = e.get(this, FamThread::m_state);
     e.set(this, FamThread::m_state, state | 2);
     while e.get(this, FamThread::m_state) & 1 != 0 {
-        fam_thread_wait(e, this);
+        e.call(0x0082f790, &args![this]);
         e.call(0x00c8_0130, &args![this.addr() + 0x40]);
         if e.get(this, FamThread::m_state) & 1 != 0 {
             e.call(MEDIA_THREAD_PROC, &args![this.addr() + 0x34]);
@@ -411,7 +411,7 @@ pub fn fam_thread_vector_deleting_destructor(
         }
         this_addr.wrapping_sub(4)
     } else {
-        fn_0082f6c0(e, this);
+        e.call(0x0082f6c0, &args![this]);
         if flags & 1 != 0 {
             e.call(DEALLOCATE, &args![this]);
         }
@@ -465,8 +465,8 @@ pub fn fn_0082fb70(e: &mut Engine) {
     if global_byte(e, MEDIA_HOLD_BYTE) != 0 {
         return;
     }
-    if fallout_audio_media_media_is_playing(e, 6, true)
-        || fallout_audio_media_media_is_playing(e, 8, true)
+    if e.call(0x00830750, &args![6i32, 1u32]).bool()
+        || e.call(0x00830750, &args![8i32, 1u32]).bool()
     {
         if e.global::<u32>(MUSIC_RESET) != 0 {
             e.set_global(MUSIC_RESET, 0u32);
@@ -526,11 +526,11 @@ pub fn fn_0082fb70(e: &mut Engine) {
         if process == 0 || e.call(0x0067_33e0, &args![process]).u32() == 0 {
             return;
         }
-        if fallout_audio_media_media_is_playing(e, 2, true) {
-            fn_00830680(e, 1000, 2);
+        if e.call(0x00830750, &args![2i32, 1u32]).bool() {
+            e.call(0x00830680, &args![1000u32, 2i32]);
         }
-        if fallout_audio_media_media_is_playing(e, 3, true) {
-            fn_00830680(e, 1000, 3);
+        if e.call(0x00830750, &args![3i32, 1u32]).bool() {
+            e.call(0x00830680, &args![1000u32, 3i32]);
         }
         let process: u32 = e.global(0x011d_cfb4);
         let location = e.call(0x0067_33e0, &args![process]).u32();
@@ -576,15 +576,15 @@ pub fn fn_0082fb70(e: &mut Engine) {
         return;
     }
     if e.vcall(player, 0x22c, &args![0u32]).bool() {
-        fn_00830680(e, 1000, 0);
-    } else if fallout_audio_media_media_is_playing(e, 0, true)
-        && !fn_00830ad0(e)
+        e.call(0x00830680, &args![1000u32, 0i32]);
+    } else if e.call(0x00830750, &args![0i32, 1u32]).bool()
+        && !e.call(0x00830ad0, &args![]).bool()
         && e.global::<u32>(MUSIC_RESET) == 0
     {
-        fn_00830680(e, 5000, 4);
-        fn_00830680(e, 5000, 5);
-        fn_00830680(e, 5000, 2);
-        fn_00830680(e, 5000, 3);
+        e.call(0x00830680, &args![5000u32, 4i32]);
+        e.call(0x00830680, &args![5000u32, 5i32]);
+        e.call(0x00830680, &args![5000u32, 2i32]);
+        e.call(0x00830680, &args![5000u32, 3i32]);
     }
 }
 
@@ -606,7 +606,7 @@ pub fn fn_0082fec0(e: &mut Engine, kind: i32, attenuation: f32) -> f32 {
         let audio = e.call(AUDIO_INSTANCE, &[]).u32();
         e.call(0x00ad_7ab0, &args![audio]).f64() as f32
     };
-    let level = fn_0082ffd0(e, base) as f64;
+    let level = e.call(0x0082ffd0, &args![base]).f32() as f64;
     let two_thousand: f64 = e.global(0x0107_3490);
     let hundred: f64 = e.global(0x0101_7a40);
     let mut decibels = (level * two_thousand + attenuation as f64 * hundred) as f32;
@@ -632,7 +632,7 @@ pub fn fn_0082fec0(e: &mut Engine, kind: i32, attenuation: f32) -> f32 {
 // Translated from 0082ffd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: `0082fff0(value)`.
 pub fn fn_0082ffd0(e: &mut Engine, value: f32) -> f32 {
-    fn_0082fff0(e, quiet(value))
+    e.call(0x0082fff0, &args![quiet(value)]).f32()
 }
 
 // Translated from 0082fff0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -652,8 +652,8 @@ pub fn fn_00830010(e: &mut Engine, object: Ptr) {
     if object.is_null() {
         return;
     }
-    let attenuation = fn_00830080(e, object);
-    let looping = fn_00830050(e, object);
+    let attenuation = e.call(0x00830080, &args![object]).f32();
+    let looping = e.call(0x00830050, &args![object]).bool();
     let file_name = e.call(0x0059_1a40, &args![object]).u32();
     e.call(
         OPEN_MEDIA,
@@ -740,18 +740,18 @@ fn open_media(
     attenuation: f32,
     synch_time: u32,
 ) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     if kind == 9 {
-        fallout_audio_media_media_clear(e);
-        fn_00830490(e);
+        e.call(0x0082fa30, &args![]);
+        e.call(0x00830490, &args![]);
         return;
     }
     if kind != 8 && global_byte(e, OPEN_BLOCKED_BYTE) != 0 {
-        fn_00830490(e);
+        e.call(0x00830490, &args![]);
         return;
     }
     if file_name.is_null() || e.mem.i8(file_name.addr()) == 0 {
-        fn_00830490(e);
+        e.call(0x00830490, &args![]);
         return;
     }
     if force == 0 {
@@ -760,7 +760,7 @@ fn open_media(
             || (kind < e.global::<i32>(CHANNEL_B.kind) && next == 0);
         if refused {
             e.call(LOG, &args![0x0107_cc54u32]);
-            fn_00830490(e);
+            e.call(0x00830490, &args![]);
             return;
         }
     }
@@ -769,7 +769,7 @@ fn open_media(
         let exists = e.call(0x00af_fc60, &args![file]).bool();
         if !exists {
             e.call(LOG, &args![0x0107_cc24u32, file_name]);
-            fn_00830490(e);
+            e.call(0x00830490, &args![]);
         }
         e.call(0x00af_f240, &args![file]);
         exists
@@ -786,7 +786,7 @@ fn open_media(
     };
     e.set_global(opened.volume, 0.0f32);
     e.set_global(opened.fade_start_volume, 0.0f32);
-    let target = fn_0082fec0(e, kind, quiet(attenuation));
+    let target = e.call(0x0082fec0, &args![kind, quiet(attenuation)]).f32();
     e.set_global(opened.fade_end_volume, target);
     e.set_global(opened.attenuation, quiet(attenuation));
     e.set_global(opened.flags, flags);
@@ -819,7 +819,7 @@ fn open_media(
     e.set_global(other.fade_time, time);
     let end: u32 = e.global(opened.fade_end);
     e.set_global(other.fade_end, end);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 00830470 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -838,21 +838,21 @@ pub fn fn_00830490(e: &mut Engine) {
 // Translated from 008304a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `FalloutAudioMedia::MediaClose` (Xbox PDB): `MediaClear` under the lock.
 pub fn fallout_audio_media_media_close(e: &mut Engine) {
-    fn_00830470(e);
-    fallout_audio_media_media_clear(e);
-    fn_00830490(e);
+    e.call(0x00830470, &args![]);
+    e.call(0x0082fa30, &args![]);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 008304c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: clears flag 0x02 (stop playback) on both
 /// channels.
 pub fn fn_008304c0(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let a = global_byte(e, CHANNEL_A.flags) & !2;
     e.set_global(CHANNEL_A.flags, a);
     let b = global_byte(e, CHANNEL_B.flags) & !2;
     e.set_global(CHANNEL_B.flags, b);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 /// `008304f0`'s work for the channel last opened (`stopped`) and the other
@@ -862,7 +862,7 @@ fn stop_channel(e: &mut Engine, stopped: &Channel, kept: &Channel) {
     e.set_global(stopped.flags, flags);
     let kind: i32 = e.global(stopped.kind);
     let attenuation = global_float(e, stopped.attenuation);
-    let volume = fn_0082fec0(e, kind, attenuation);
+    let volume = e.call(0x0082fec0, &args![kind, attenuation]).f32();
     e.set_global(stopped.volume, volume);
     e.set_global(stopped.synch_start, 0u32);
     e.set_global(stopped.fade_time, 0u32);
@@ -878,53 +878,53 @@ fn stop_channel(e: &mut Engine, stopped: &Channel, kept: &Channel) {
 /// synch, fade and position words to 0, and sets the stop-thread flag 0x01
 /// on the other channel.
 pub fn fn_008304f0(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     if e.global::<u32>(NEXT_CHANNEL) == 0 {
         stop_channel(e, &CHANNEL_B, &CHANNEL_A);
     } else {
         stop_channel(e, &CHANNEL_A, &CHANNEL_B);
     }
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 008305e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `FalloutAudioMedia::MediaPause` (Xbox PDB): sets the pause flag 0x04 on
 /// both channels.
 pub fn fallout_audio_media_media_pause(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let a = global_byte(e, CHANNEL_A.flags) | 4;
     e.set_global(CHANNEL_A.flags, a);
     let b = global_byte(e, CHANNEL_B.flags) | 4;
     e.set_global(CHANNEL_B.flags, b);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 00830610 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `FalloutAudioMedia::MediaUnPause` (Xbox PDB): clears the pause flag 0x04
 /// on both channels.
 pub fn fallout_audio_media_media_un_pause(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let a = global_byte(e, CHANNEL_A.flags) & !4;
     e.set_global(CHANNEL_A.flags, a);
     let b = global_byte(e, CHANNEL_B.flags) & !4;
     e.set_global(CHANNEL_B.flags, b);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 00830640 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: sets the pause byte (`011dd312`) to 1.
 pub fn fn_00830640(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     e.set_global(PAUSE_BYTE, 1u8);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 00830660 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: sets the pause byte (`011dd312`) to 0.
 pub fn fn_00830660(e: &mut Engine) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     e.set_global(PAUSE_BYTE, 0u8);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 /// `00830680`'s work for one channel.
@@ -947,11 +947,11 @@ fn fade_out_channel(e: &mut Engine, c: &Channel, fade_time: u32, kind: i32, now:
 /// fading out: flags | 0x18, fade start = volume, fade end volume 0, fade
 /// end = now + `fade_time`.
 pub fn fn_00830680(e: &mut Engine, fade_time: u32, kind: i32) {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let now = audio_clock(e);
     fade_out_channel(e, &CHANNEL_A, fade_time, kind, now);
     fade_out_channel(e, &CHANNEL_B, fade_time, kind, now);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 }
 
 // Translated from 00830750 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -963,7 +963,7 @@ pub fn fallout_audio_media_media_is_playing(
     kind: i32,
     ignore_fading: bool,
 ) -> bool {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let mask = if ignore_fading { 2 } else { 8 };
     let playing = |e: &Engine, c: &Channel| {
         e.global::<u32>(c.id) != 0
@@ -971,7 +971,7 @@ pub fn fallout_audio_media_media_is_playing(
             && global_byte(e, c.flags) & mask == 0
     };
     let result = playing(e, &CHANNEL_A) || playing(e, &CHANNEL_B);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
     result
 }
 
@@ -979,7 +979,7 @@ pub fn fallout_audio_media_media_is_playing(
 /// (A when the next channel is 1, B when it is 0), if it has an ID; with
 /// `kind` nonzero, only if it plays that type.
 fn last_opened_word(e: &mut Engine, kind: i32, word_a: u32, word_b: u32) -> u32 {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let mut value = 0;
     let next: u32 = e.global(NEXT_CHANNEL);
     let a_id: u32 = e.global(CHANNEL_A.id);
@@ -996,7 +996,7 @@ fn last_opened_word(e: &mut Engine, kind: i32, word_a: u32, word_b: u32) -> u32 
     } else if next == 0 && b_id != 0 && e.global::<i32>(CHANNEL_B.kind) == kind {
         value = e.global(word_b);
     }
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
     value
 }
 
@@ -1030,11 +1030,11 @@ pub fn fn_00830a20(e: &mut Engine, kind: i32) -> u32 {
 /// Unnamed in the engine map: whether a channel with an ID plays media of
 /// type 7, or the hold byte (`011dd313`) is set.
 pub fn fn_00830ad0(e: &mut Engine) -> bool {
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let result = (e.global::<u32>(CHANNEL_A.id) != 0 && e.global::<u32>(CHANNEL_A.kind) == 7)
         || (e.global::<u32>(CHANNEL_B.id) != 0 && e.global::<u32>(CHANNEL_B.kind) == 7)
         || global_byte(e, MEDIA_HOLD_BYTE) != 0;
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
     result
 }
 
@@ -1181,7 +1181,7 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
         .call(0x0064_7b70, &args![0x1f4u32, base.wrapping_add(0x1f4)])
         .u32();
 
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     let count: u32 = e.global(THREAD_COUNT);
     e.set_global(THREAD_COUNT, count.wrapping_add(1));
     if thread_should_stop(e, channel, id) {
@@ -1195,7 +1195,7 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
         CHANNEL_B.file_name
     };
     e.call(STRCPY_S, &args![ebp - frame::FILE_NAME, 0x104u32, source]);
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 
     for slot in [
         frame::GRAPH,
@@ -1212,7 +1212,14 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
 
     let block = e.call(ALLOCATE, &args![0x138u32]).u32();
     let stream = if block != 0 {
-        fn_0082f010(e, Ptr::new(block), Ptr::new(ebp - frame::FILE_NAME)).addr()
+        e.call(
+            0x0082f010,
+            &args![
+                Ptr::<()>::new(block),
+                Ptr::<()>::new(ebp - frame::FILE_NAME)
+            ],
+        )
+        .u32()
     } else {
         0
     };
@@ -1236,14 +1243,16 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
         if playing {
             let block = e.call(ALLOCATE, &args![0x1e8u32]).u32();
             reader = if block != 0 {
-                fn_00831e20(
-                    e,
-                    Ptr::new(block),
-                    Ptr::new(stream),
-                    Ptr::new(media_type),
-                    Ptr::new(ebp - frame::RESULT),
+                e.call(
+                    0x00831e20,
+                    &args![
+                        Ptr::<()>::new(block),
+                        Ptr::<()>::new(stream),
+                        Ptr::<()>::new(media_type),
+                        Ptr::<()>::new(ebp - frame::RESULT)
+                    ],
                 )
-                .addr()
+                .u32()
             } else {
                 0
             };
@@ -1307,17 +1316,18 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
     while playing {
         let event: u32 = e.global(UPDATE_EVENT);
         e.call(WAIT_FOR_SINGLE_OBJECT, &args![event, 100u32]);
-        fn_00830470(e);
+        e.call(0x00830470, &args![]);
         now = audio_clock(e);
         position = position_ms(e, ebp, 0x24);
         duration = position_ms(e, ebp, 0x1c);
         let view = exchange_channel(e, channel, volume, now, position, duration, sub_duration);
-        fn_00830490(e);
+        e.call(0x00830490, &args![]);
 
         let target = if view.flags & 8 != 0 {
             0.0f32
         } else {
-            fn_0082fec0(e, view.kind, view.attenuation)
+            e.call(0x0082fec0, &args![view.kind, view.attenuation])
+                .f32()
         };
         if view.flags & 0x10 != 0 && now < view.fade_end {
             let remaining = if view.fade_time > 0 {
@@ -1401,7 +1411,7 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
         } else {
             let pause = view.flags & 4 != 0 || global_byte(e, PAUSE_BYTE) != 0 || {
                 let audio = e.call(AUDIO_INSTANCE, &[]).u32();
-                fn_00831de0(e, Ptr::new(audio))
+                e.call(0x00831de0, &args![Ptr::<()>::new(audio)]).bool()
             };
             if pause {
                 if builder != 0 && control != 0 {
@@ -1466,14 +1476,14 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
             }
         }
 
-        fn_00830470(e);
+        e.call(0x00830470, &args![]);
         if thread_should_stop(e, channel, id) {
             playing = false;
         }
-        fn_00830490(e);
+        e.call(0x00830490, &args![]);
     }
 
-    fn_00830470(e);
+    e.call(0x00830470, &args![]);
     if channel == 0 && id == e.global::<u32>(CHANNEL_A.id) {
         clear_channel(e, &CHANNEL_A, &channel_words(&CHANNEL_A));
     } else if channel == 1 && id == e.global::<u32>(CHANNEL_B.id) {
@@ -1481,7 +1491,7 @@ fn thread_proc_body(e: &mut Engine, info: Ptr, ebp: u32) -> u32 {
     }
     let count: u32 = e.global(THREAD_COUNT);
     e.set_global(THREAD_COUNT, count.wrapping_sub(1));
-    fn_00830490(e);
+    e.call(0x00830490, &args![]);
 
     for slot in [
         frame::EVENTS,

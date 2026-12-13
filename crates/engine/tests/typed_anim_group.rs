@@ -266,9 +266,9 @@ impl Common for Diff {
 
     fn common_but(self, tested: u32) -> Diff {
         let in_place: Vec<u32> = IN_PLACE.into_iter().filter(|a| *a != tested).collect();
-        self.family(&animation::ANIMATION)
-            .family(&crt::CRT)
-            .family(&dispatch::DISPATCH)
+        self.family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&crt::CRT)
+            .family_with_doubles(&dispatch::DISPATCH)
             .family(&leaf::LEAVES)
             .goes_by_address(&[STRLEN, LENGTH, REALLOCATE])
             .ignore_calls(&in_place)

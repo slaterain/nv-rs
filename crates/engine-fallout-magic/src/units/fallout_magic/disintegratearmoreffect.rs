@@ -81,7 +81,7 @@ pub fn disintegrate_armor_effect_scalar_deleting_destructor(
     this: Ptr<DisintegrateArmorEffect>,
     flags: u32,
 ) -> u32 {
-    fn_0080d210(e, this);
+    e.call(0x0080_d210, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

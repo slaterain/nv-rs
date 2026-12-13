@@ -741,6 +741,7 @@ impl Engine {
         spec: Option<&str>,
         applied: &std::cell::OnceCell<Applied>,
         changed: Option<&[u32]>,
+        fixtures: &[u32],
     ) {
         match changed {
             Some(changed)
@@ -749,11 +750,21 @@ impl Engine {
                     && self.real.is_none() =>
             {
                 let applied = applied.get_or_init(|| Applied::new(families, spec));
-                self.register_over_kept_table(&applied.table, &applied.members, changed);
-                self.typed.members = applied.members.clone();
+                let mut members = applied.members.clone();
+                for addr in fixtures {
+                    members.remove(addr);
+                }
+                self.register_over_kept_table(&applied.table, &members, changed);
+                self.typed.members = members;
                 switch_on(self, &applied.on);
             }
-            _ => apply_families(self, families, spec),
+            _ => {
+                assert!(
+                    fixtures.is_empty(),
+                    "fixture doubles require the initial engine table"
+                );
+                apply_families(self, families, spec);
+            }
         }
     }
 }
@@ -1836,7 +1847,7 @@ mod tests {
             e.register_double(DOUBLE, |_, _| Ret::default());
             let changed = e.typed.registered_log.take();
             if worked_out {
-                e.typed_apply_with(&families, spec, &applied, changed.as_deref());
+                e.typed_apply_with(&families, spec, &applied, changed.as_deref(), &[]);
             } else {
                 apply_families(&mut e, &families, spec);
             }
@@ -1915,7 +1926,13 @@ mod tests {
                 }
                 let changed = e.typed.registered_log.take();
                 if worked_out {
-                    e.typed_apply_with(&families, Some("wide_40"), &applied, changed.as_deref());
+                    e.typed_apply_with(
+                        &families,
+                        Some("wide_40"),
+                        &applied,
+                        changed.as_deref(),
+                        &[],
+                    );
                 } else {
                     apply_families(&mut e, &families, Some("wide_40"));
                 }

@@ -267,7 +267,7 @@ pub fn bhk_aabb_phantom_create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) ->
         }
         e.mem.set_u32(this.addr() + 0xc, cinfo);
         if e.mem.u32(this.addr() + 8) != 0 {
-            bhk_aabb_phantom_copy_cinfo(e, this, Ptr::new(cinfo));
+            e.call(0x00c9f830, &args![this, cinfo]);
         }
     }
     let cinfo = e.mem.u32(this.addr() + 0xc);

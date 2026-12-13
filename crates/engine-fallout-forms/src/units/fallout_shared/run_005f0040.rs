@@ -75,7 +75,7 @@ pub fn fn_005f00d0(e: &mut Engine, this: Ptr) {
 /// (`005f00d0`), then frees `this` (`00401030`) when bit 0 of `flags` is
 /// set. Returns `this`.
 pub fn fn_005f00a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_005f00d0(e, this);
+    e.call(0x005f_00d0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -344,10 +344,12 @@ mod b020_tests {
         assert_eq!(calls(&mut e, 0x005f_00d0), body);
         e.call_log = Some(vec![]);
         assert_eq!(e.call(0x005f_00a0, &args![p, 0u32]).u32(), p);
-        assert_eq!(calls(&mut e, 0x005f_00a0), body);
+        let mut through = vec![(0x005f_00d0, vec![p])];
+        through.extend(body.clone());
+        assert_eq!(calls(&mut e, 0x005f_00a0), through);
         e.call_log = Some(vec![]);
         e.call(0x005f_00a0, &args![p, 1u32]);
-        let mut freed = body.clone();
+        let mut freed = through;
         freed.push((0x0040_1030, vec![p]));
         assert_eq!(calls(&mut e, 0x005f_00a0), freed);
     }

@@ -87,7 +87,8 @@ pub fn hkp_dashpot_action_clone(e: &mut Engine, this: Ptr, entities: u32, others
     let data = e.mem.u32(entities);
     let (first, second) = (e.mem.u32(data), e.mem.u32(data + 4));
     let user = e.mem.u32(me + 0x10);
-    hkp_dashpot_action_constructor(e, Ptr::new(block), first, second, user);
+    e.call(0x00d4_d980, &args![block, first, second, user])
+        .ptr::<()>();
     for offset in [0x20, 0x30, 0x50] {
         let lanes = load_vec(e, me + offset);
         store_vec(e, block + offset, lanes);

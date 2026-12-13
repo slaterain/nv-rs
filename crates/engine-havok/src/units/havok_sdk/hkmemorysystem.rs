@@ -199,7 +199,10 @@ pub fn hk_memory_system_print_statistics(e: &mut Engine, stream: u32, system: Pt
         e.vcall(heap, 0x28, &args![statistics]);
         let heap_in_use = e.mem.u32(base + 4);
         let soft_limit = e.mem.u32(system + 0x20);
-        print_detailed_statistics(e, statistics, soft_limit, stream, NAME_HEAP);
+        e.call(
+            0x00cb_c000,
+            &args![statistics, soft_limit, stream, NAME_HEAP],
+        );
         e.call(PRINTF, &args![stream, FORMAT_THREAD_MEMORY]);
         let mut cached_total = 0u32;
         if e.mem.i32(system + 8) > 0 {
@@ -268,7 +271,10 @@ pub fn hk_memory_system_print_statistics(e: &mut Engine, stream: u32, system: Pt
             e.call(PRINTF, &args![stream, FORMAT_DEBUG_NOT_USED]);
             return;
         }
-        print_detailed_statistics(e, statistics, 0x7fff_ffff, stream, NAME_DEBUG);
+        e.call(
+            0x00cb_c000,
+            &args![statistics, 0x7fff_ffff, stream, NAME_DEBUG],
+        );
     });
 }
 
@@ -304,7 +310,7 @@ pub fn hk_memory_system_scalar_deleting_destructor(
     this: Ptr,
     _unused_1: u32,
 ) -> Ptr {
-    hk_memory_system_destructor(e, this);
+    e.call(0x00cb_bfe0, &args![this]);
     this
 }
 

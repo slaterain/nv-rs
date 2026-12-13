@@ -210,7 +210,7 @@ pub fn bgs_encounter_zone_bgs_encounter_zone(
     e.call(FORM_CONSTRUCTOR, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE);
     e.call(FORM_SET_FORM_TYPE, &args![this, FORM_TYPE_ENCOUNTER_ZONE]);
-    fn_00525d00(e, this);
+    e.call(0x00525d00, &args![this]);
     this
 }
 
@@ -223,7 +223,7 @@ pub fn fn_00525cb0(
     this: Ptr<BGSEncounterZone>,
     flags: u32,
 ) -> Ptr<BGSEncounterZone> {
-    fn_00525ce0(e, this);
+    e.call(0x00525ce0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -444,7 +444,7 @@ pub fn fn_005260a0(e: &mut Engine, this: Ptr<BGSEncounterZone>, time: u32) {
     if detach != 0 {
         let attach = e.get(this, BGSEncounterZone::iAttachTime);
         let elapsed = attach.wrapping_sub(detach);
-        if elapsed > fn_00526100(e) {
+        if elapsed > e.call(0x00526100, &args![]).u32() {
             e.set(this, BGSEncounterZone::iResetTime, time);
         }
     }
@@ -500,7 +500,7 @@ pub fn fn_00526190(e: &mut Engine, this: Ptr<BGSEncounterZone>) -> u16 {
     let mut level = e.call(PLAYER_LEVEL, &args![player]).u16();
     let minimum = e.get(this, BGSEncounterZone::cMinLevel);
     if (level as i32) < minimum as i32 {
-        if !fn_00526250(e, this) {
+        if !e.call(0x00526250, &args![this]).bool() {
             level = e.get(this, BGSEncounterZone::cMinLevel) as u16;
         }
     } else {
@@ -528,8 +528,8 @@ pub fn fn_00526250(e: &mut Engine, this: Ptr<BGSEncounterZone>) -> bool {
 /// `fn_00526190` works out.
 pub fn fn_00526270(e: &mut Engine, this: Ptr<BGSEncounterZone>) {
     if e.get(this, BGSEncounterZone::sZoneLevel) == 0 {
-        let level = fn_00526190(e, this);
-        fn_00526160(e, this, level);
+        let level = e.call(0x00526190, &args![this]).u16();
+        e.call(0x00526160, &args![this, level]);
     }
 }
 
@@ -542,13 +542,13 @@ pub fn fn_00526270(e: &mut Engine, this: Ptr<BGSEncounterZone>) {
 pub fn fn_005262a0(e: &mut Engine, this: Ptr<BGSEncounterZone>) -> bool {
     let mut ready = true;
     if this.addr() != e.global::<u32>(NO_ZONE) && e.get(this, BGSEncounterZone::sZoneLevel) != 0 {
-        if fn_00526320(e, this) {
+        if e.call(0x00526320, &args![this]).bool() {
             ready = false;
         } else {
             let detach = e.get(this, BGSEncounterZone::iDetachTime);
             if detach != 0 {
                 let now = e.call(GET_GAME_TIME, &args![GAME_TIME_OBJECT]).u32();
-                if now.wrapping_sub(detach) <= fn_00526100(e) {
+                if now.wrapping_sub(detach) <= e.call(0x00526100, &args![]).u32() {
                     ready = false;
                 }
             } else {
@@ -584,7 +584,7 @@ pub fn bgs_encounter_zone_create_no_zone(e: &mut Engine) {
     let zone = if memory.is_null() {
         memory
     } else {
-        bgs_encounter_zone_bgs_encounter_zone(e, memory)
+        e.call(0x00525c40, &args![memory]).ptr()
     };
     e.set_global(NO_ZONE, zone.addr());
     let zone = e.global::<u32>(NO_ZONE);

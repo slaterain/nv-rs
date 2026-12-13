@@ -91,8 +91,8 @@ pub fn fn_009ba390(e: &mut Engine, this: Ptr, pointer: u32) {
 /// Unnamed in the map (`thiscall`, `(first, second)`; the decompiler's library match
 /// `CRect::MoveToXY` is wrong): `fn_009ba350(first)` and `fn_009ba390(second)`.
 pub fn fn_009ba320(e: &mut Engine, this: Ptr, first: u32, second: u32) {
-    fn_009ba350(e, this, first);
-    fn_009ba390(e, this, second);
+    e.call(0x009ba350, &args![this, first]);
+    e.call(0x009ba390, &args![this, second]);
 }
 
 // Translated from 009b8a20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -190,7 +190,7 @@ pub fn fn_009b8900(
     {
         return false;
     }
-    fn_009b8a20(e, this);
+    e.call(0x009b_8a20, &args![this]);
     true
 }
 
@@ -1147,7 +1147,7 @@ fn hinge_and_test(
     let hinge = at(0x650);
     e.call(HINGE_CINFO_CONSTRUCT, &args![hinge]);
     e.call(HINGE_CREATE_DATA, &args![hinge]);
-    fn_009ba320(e, Ptr::new(hinge), hit_body, own_body);
+    e.call(0x009ba320, &args![hinge, hit_body, own_body]);
     let hit_frame = at(0x690);
     let own_frame = at(0x6d0);
     let converted = e.call(CONVERT_004AE750, &args![hit_body]).u32();
@@ -1186,10 +1186,13 @@ fn hinge_and_test(
     let pivot_vector = at(0x760);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, pivot_vector));
     e.call(VECTOR_FROM_POINT, &args![pivot_vector, at(0x748)]);
-    fn_009ba3d0(e, Ptr::new(hinge), hit_frame, own_frame, pivot_vector, axis);
+    e.call(
+        0x009ba3d0,
+        &args![hinge, hit_frame, own_frame, pivot_vector, axis],
+    );
     let block = e.call(ALLOCATE, &args![0x10u32]).u32();
     let constraint = if block != 0 {
-        fn_009ba410(e, Ptr::new(block), hinge).addr()
+        e.call(0x009ba410, &args![block, hinge]).u32()
     } else {
         0
     };
@@ -1305,7 +1308,7 @@ pub fn fn_009ba3d0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 /// (`fn_009ba4a0`), the vtable `0108fddc`, `bhkConstraint::Init` with `cinfo + 4` (null for
 /// a null `cinfo`), and one more hinge constraint counted at `0x01268434`. Returns `this`.
 pub fn fn_009ba410(e: &mut Engine, this: Ptr, cinfo: u32) -> Ptr {
-    fn_009ba4a0(e, this);
+    e.call(0x009ba4a0, &args![this]);
     e.mem.set_u32(this.addr(), HINGE_VTABLE);
     let data = if cinfo != 0 { cinfo + 0x4 } else { 0 };
     e.call(CONSTRAINT_INIT, &args![this, data]);

@@ -132,7 +132,7 @@ pub fn bhk_multithreaded_system_bhk_multithreaded_system(
 /// pool (`00cbf2f0`), then runs the `SettingT` base destructor (`0044f4f0`).
 // Translation incomplete: 00cbf430 - C++ exception unwinding (SEH frame state) is not translated.
 pub fn fn_00cbf430(e: &mut Engine, this: Ptr<BhkMultithreadedSystem>) {
-    fn_00cbf2f0(e, this);
+    e.call(0x00cb_f2f0, &args![this]);
     e.call(SETTING_DESTRUCTOR, &args![this]);
 }
 
@@ -186,7 +186,7 @@ pub fn bhk_multithreaded_system_init_mt_system(
     let context = e.tls() + THREAD_CONTEXT;
     let previous = e.mem.u32(context);
     e.mem.set_u32(context, THREAD_CONTEXT_VALUE);
-    fn_00cbf2f0(e, this);
+    e.call(0x00cb_f2f0, &args![this]);
     let owner = e.mem.u32(thread_id.addr());
     e.set(this, BhkMultithreadedSystem::uiMTResourceOwner, owner);
 
@@ -230,7 +230,7 @@ pub fn bhk_multithreaded_system_init_mt_system(
         e.set(this, BhkMultithreadedSystem::pJobQueue, Ptr::new(queue));
         e.call(JOB_QUEUE_INSTALL, &args![queue]);
 
-        fn_00cbf490(e, Ptr::new(queue_info));
+        e.call(0x00cb_f490, &args![queue_info]);
 
         // The pool info's word array is released without being reset.
         let allocator = havok_allocator(e);
@@ -255,7 +255,7 @@ pub fn bhk_multithreaded_system_acquire_mt_resources(
     if e.get(this, BhkMultithreadedSystem::uiMTResourceOwner) != current {
         e.with_stack(4, |e, local| {
             e.mem.set_u32(local.addr(), current);
-            bhk_multithreaded_system_init_mt_system(e, this, local, arg);
+            e.call(0x00cb_f540, &args![this, local, arg]);
         });
     }
 }

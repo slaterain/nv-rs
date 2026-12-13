@@ -127,7 +127,7 @@ pub fn fn_00dd7c40(e: &mut Engine, this: u32, out_done: u32, count: i32, out_cou
                     e.mem.set_u8(out_done, 1);
                     return out_done;
                 }
-                if fn_00dd7b40(e, this, block) == 0 {
+                if e.call(0x00dd_7b40, &args![this, block]).u32() == 0 {
                     e.mem.set_u32(this + 8, block);
                 } else {
                     let next = e.mem.u32(block);
@@ -145,7 +145,7 @@ pub fn fn_00dd7c40(e: &mut Engine, this: u32, out_done: u32, count: i32, out_cou
                     e.mem.set_u8(out_done, 1);
                     return out_done;
                 }
-                if fn_00dd7b40(e, this, block) == 0 {
+                if e.call(0x00dd_7b40, &args![this, block]).u32() == 0 {
                     e.mem.set_u32(this + 8, block);
                 } else {
                     let next = e.mem.u32(block);

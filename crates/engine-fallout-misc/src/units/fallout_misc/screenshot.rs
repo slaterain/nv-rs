@@ -499,7 +499,7 @@ pub fn fn_00879860(e: &mut Engine, this: Ptr, first: f32, second: f32, third: f3
 /// Resets the four `float`s at `+0x308` to `+0x314` of `this` to 0.0, 1.0,
 /// 1.0 and 0.0.
 pub fn fn_008798a0(e: &mut Engine, this: Ptr) {
-    fn_00879860(e, this, 0.0, 1.0, 1.0, 0.0);
+    e.call(0x0087_9860, &args![this, 0.0f32, 1.0f32, 1.0f32, 0.0f32]);
 }
 
 /// This unit's translated functions, by exe address.

@@ -203,9 +203,9 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&process::PROCESS)
-            .family(&dispatch::DISPATCH)
-            .family(&multibound::MULTIBOUND)
+        self.family_with_doubles(&process::PROCESS)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&multibound::MULTIBOUND)
             .family(&leaf::LEAVES)
             // The AI queries family's functions the clean-up and the passes call: by address here,
             // to the stand-ins these worlds give them; their own differential tests are in
@@ -1023,7 +1023,7 @@ fn process_null_out_target_ref() {
     ))
     .common()
     // The acquire list clear of a process whose slot 0x47c holds it (pattern bit 32).
-    .family(&AI)
+    .family_with_doubles(&AI)
     // The extra data cache's memset wrapper, a C runtime family member: translated on both sides.
     .goes_by_address(&[0x0040_3d30])
     .ignore_calls(FORGET_IN_PLACE)
@@ -1044,7 +1044,7 @@ fn process_reference_destructed() {
         forget::reference_destructed(Ptr<_>, u32)
     ))
     .common()
-    .family(&AI)
+    .family_with_doubles(&AI)
     .goes_by_address(&[0x0040_3d30])
     .ignore_calls(FORGET_IN_PLACE)
     // The actors close to the player, which the translation calls as a Rust function.

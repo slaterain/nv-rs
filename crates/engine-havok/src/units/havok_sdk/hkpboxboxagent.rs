@@ -197,7 +197,7 @@ pub fn hkp_box_box_agent_get_closest_points(
     input: u32,
     collector: u32,
 ) {
-    hkp_box_box_agent_static_get_closest_points(e, body_a, body_b, input, collector);
+    e.call(0x00d4_0470, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d406c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -249,7 +249,7 @@ pub fn hkp_box_box_agent_get_penetrations(
     input: u32,
     collector: u32,
 ) {
-    hkp_box_box_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d4_06c0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d401d0 (decompiled, FalloutNV.exe 1.4.0.525)

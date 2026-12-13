@@ -115,7 +115,7 @@ pub(crate) fn construct_elements(
     elements: u32,
     count: u32,
     size: u32,
-    construct: fn(&mut Engine, Ptr) -> Ptr,
+    construct: u32,
 ) {
     let mut i = 0u32;
     while i < count {
@@ -126,7 +126,7 @@ pub(crate) fn construct_elements(
             )
             .u32();
         if place != 0 {
-            construct(e, Ptr::new(place));
+            e.call(construct, &args![place]);
         }
         i = i.wrapping_add(1);
     }
@@ -138,7 +138,7 @@ pub(crate) fn construct_elements(
 /// `this` is not read; the engine map has no name): each placed by
 /// `006e6da0(0x38, address)` and constructed by [`fn_005ef7f0`].
 pub fn fn_005ef750(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
-    construct_elements(e, elements, count, 0x38, fn_005ef7f0);
+    construct_elements(e, elements, count, 0x38, 0x005e_f7f0);
 }
 
 // Translated from 005ef7f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -171,7 +171,7 @@ pub fn fn_005ef860(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, coun
 /// `this` is not read; the engine map has no name): each placed by
 /// `006e6da0(0x28, address)` and constructed by [`fn_005efa40`].
 pub fn fn_005ef9a0(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
-    construct_elements(e, elements, count, 0x28, fn_005efa40);
+    construct_elements(e, elements, count, 0x28, 0x005e_fa40);
 }
 
 // Translated from 005efa40 (decompiled, FalloutNV.exe 1.4.0.525)

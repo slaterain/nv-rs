@@ -12,7 +12,7 @@ use crate::units::fallout_shared::run_005ef650::{construct_elements, resize_with
 /// `this` is not read; the engine map has no name): each placed by
 /// `006e6da0(6, address)` and constructed by [`fn_005efc60`].
 pub fn fn_005efbc0(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
-    construct_elements(e, elements, count, 6, fn_005efc60);
+    construct_elements(e, elements, count, 6, 0x005e_fc60);
 }
 
 // Translated from 005efc60 (decompiled, FalloutNV.exe 1.4.0.525)

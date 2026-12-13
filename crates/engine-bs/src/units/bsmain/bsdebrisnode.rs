@@ -72,7 +72,7 @@ fn new_debris_node(e: &mut Engine) -> Node {
 // Translation incomplete: 00c4aca0 - C++ exception unwinding frame is not translated.
 pub fn bs_debris_node_create_clone(e: &mut Engine, this: Node, clone_process: u32) -> Node {
     let clone = new_debris_node(e);
-    fn_00c4ad40(e, this, clone, clone_process);
+    e.call(0x00c4_ad40, &args![this, clone, clone_process]);
     clone
 }
 

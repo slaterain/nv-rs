@@ -22,7 +22,7 @@ pub fn construct(e: &mut Engine, this: Ptr<BGSLoadFormBuffer>) -> Ptr<BGSLoadFor
     e.call(0x008646b0, &args![this]);
     e.mem.set_u32(this.addr(), 0x01082028);
     e.set(this, BGSLoadFormBuffer::iFormID, 0);
-    construct_header(e, Ptr::new(this.addr().wrapping_add(0x14)));
+    e.call(0x00864450, &args![this.addr().wrapping_add(0x14)]);
     e.set(this, BGSLoadFormBuffer::iSize, 0);
     e.set(this, BGSLoadFormBuffer::pForm, Ptr::NULL);
     e.set(this, BGSLoadFormBuffer::iFlags, 0);
@@ -36,7 +36,7 @@ pub fn construct(e: &mut Engine, this: Ptr<BGSLoadFormBuffer>) -> Ptr<BGSLoadFor
 pub fn construct_header(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(0x0084eaf0, &args![this]);
     e.call(0x0044dee0, &args![this.addr().wrapping_add(3)]);
-    construct_form_info(e, Ptr::new(this.addr().wrapping_add(7)));
+    e.call(0x00864490, &args![this.addr().wrapping_add(7)]);
     e.mem.set_u8(this.addr().wrapping_add(8), 0);
     this
 }
@@ -52,7 +52,8 @@ pub fn construct_form_info(e: &mut Engine, this: Ptr) -> Ptr {
 /// `BGSLoadFormBuffer::GetForm` (Xbox PDB): lazily resolves the form ID
 /// when flag mask 2 allows lookup, then returns the current cached form.
 pub fn get_form(e: &mut Engine, this: Ptr<BGSLoadFormBuffer>) -> Ptr {
-    if e.get(this, BGSLoadFormBuffer::pForm).is_null() && allows_lookup(e, this) != 0 {
+    if e.get(this, BGSLoadFormBuffer::pForm).is_null() && e.call(0x008645f0, &args![this]).u8() != 0
+    {
         let id = e.get(this, BGSLoadFormBuffer::iFormID);
         let form = e.call(0x004839c0, &args![id]).ptr();
         e.set(this, BGSLoadFormBuffer::pForm, form);
@@ -133,7 +134,7 @@ pub fn bgs_load_form_buffer_load_header(
         .call(GET_NUMERIC_ID, &args![base.wrapping_add(0x14)])
         .u32();
     e.set(this, BGSLoadFormBuffer::iFormID, id);
-    let size_type = fn_00864520(e, Ptr::new(base.wrapping_add(0x1b)));
+    let size_type = e.call(0x00864520, &args![base.wrapping_add(0x1b)]).u32();
     let count = e
         .call(
             LOAD_SIZE_FROM_FILE,

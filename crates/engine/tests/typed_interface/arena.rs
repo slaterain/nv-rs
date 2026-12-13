@@ -43,6 +43,10 @@ const LOG_SIZE: u32 = 0x4_0000;
 /// live in.
 pub const DATA: [(u32, u32); 2] = [(0x0100_0000, 0x10_0000), (0x0118_0000, 0x10_0000)];
 
+/// The import table's page: every KERNEL32 slot the real functions reach through the C runtime.
+const IMPORTS: u32 = 0x00fd_f000;
+const IMPORTS_SIZE: u32 = 0x1000;
+
 /// The world's seeds: each case builds the world from one.
 pub const SEEDS: &[u32] = &[1, 2, 3, 4];
 
@@ -146,10 +150,19 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
     {
         e.map(base, 0x1_0000);
     }
+    // The rest of the first megabyte: a word just past a small pointer (0x10000, 0x20000) reads zero
+    // instead of stopping both sides.
+    e.map(0x1_0000, 0xf_0000);
     e.map(ARENA, OBJECTS * OBJECT);
     // Past the last object, zeros: a field read at a large offset of a late object (the controls'
     // byte table at +0x1b94) reads zero instead of stopping both sides.
     e.map(ARENA + OBJECTS * OBJECT, ARENA_PAD);
+    // The import table: each slot's word holds its own address, as the loader leaves it, so code
+    // that reads a slot as data (or calls through the word) goes on instead of stopping.
+    e.map(IMPORTS, IMPORTS_SIZE);
+    for slot in (IMPORTS..IMPORTS + IMPORTS_SIZE).step_by(4) {
+        e.mem.set_u32(slot, slot);
+    }
     e.map(VTABLES, 0x400 * VTABLE_COUNT);
     e.map(LOG, LOG_SIZE);
     e.mem.set_u32(SEED, seed);
@@ -164,20 +177,124 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
     for k in 0..CODE_COUNT {
         stand_in(e, CODE + 4 * k);
     }
+    // The guest allocator the menus and the C runtime call: real blocks of the arena's heap, and a
+    // free only of a block it made, so a random word is never walked as a heap block.
+    let made = std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashSet::new()));
+    // The FLS getter [`FLS_GET_VALUE_POINTER`] names: the thread data block, always the same one.
+    e.register_double(FLS_GET_VALUE, |_, _| Ret {
+        eax: PTD,
+        ..Ret::default()
+    });
     // A virtual call on a word that is no object (a small number, a float, a stand-in's address) reads
-    // its slot from a zero page and calls address 0: a stand-in there too, so both sides go on.
-    stand_in(e, 0);
+    // its slot from a zero page and calls address 0: a stand-in there too, so both sides go on. It
+    // answers zero: a null object's slot holds nothing, and an object address answered here (a hash,
+    // times four) reads in the moved area's token range, which is never mapped.
+    e.register_double(0, |e, words| {
+        log(e, 0, words);
+        Ret::default()
+    });
     known_words(e, seed);
+    // Any address the native code reaches through an indirect word (a function pointer from the
+    // arena's data) answers zero: the call is logged like a stand-in's, so both sides still compare
+    // it, and the run goes on instead of stopping at an address nobody translated.
+    e.on_open = Some(std::rc::Rc::new(std::cell::RefCell::new(
+        |e: &mut Engine, addr: u32, words: &[u32]| {
+            if let Some(hook) = e.call_hook() {
+                hook(e, addr, false);
+            }
+            log(e, addr, words);
+            Some(Ret::default())
+        },
+    )));
     for &at in callees {
-        if without.contains(&at) {
+        // A family member is no stand-in: the family's native code runs there (a double over it
+        // would run on one side only in a Diff of the family).
+        if without.contains(&at) || is_family_member(at) {
             continue;
         }
         match at {
             CONTROLS_POLL => controls_poll(e),
             LIST_REMOVE_FIRST => list_remove_first(e),
+            ALLOCATE => {
+                let made = made.clone();
+                e.register_double(ALLOCATE, move |e, words| {
+                    log(e, ALLOCATE, words);
+                    let block = e.mem.alloc(words[0]);
+                    made.borrow_mut().insert(block);
+                    Ret {
+                        eax: block,
+                        ..Ret::default()
+                    }
+                });
+            }
+            FREE => {
+                let made = made.clone();
+                e.register_double(FREE, move |e, words| {
+                    log(e, FREE, words);
+                    if made.borrow_mut().remove(&words[0]) {
+                        e.mem.free(words[0]);
+                    }
+                    Ret::default()
+                });
+            }
+            GET_LAST_ERROR => import_slot(e, at, |_, _| Ret::default()),
+            GET_CURRENT_THREAD_ID => import_slot(e, at, |_, _| Ret {
+                eax: 1,
+                ..Ret::default()
+            }),
+            ENTER_CRITICAL_SECTION => import_slot(e, at, |_, _| Ret::default()),
+            GET_SYSTEM_TIME_AS_FILE_TIME => import_slot(e, at, |e, words| {
+                if e.mem.is_mapped(words[0]) {
+                    e.mem.set_u64(words[0], 0);
+                }
+                Ret::default()
+            }),
+            INTERLOCKED_INCREMENT => import_slot(e, at, |e, words| {
+                let value = e.mem.u32(words[0]).wrapping_add(1);
+                e.mem.set_u32(words[0], value);
+                Ret {
+                    eax: value,
+                    ..Ret::default()
+                }
+            }),
+            INTERLOCKED_DECREMENT => import_slot(e, at, |e, words| {
+                let value = e.mem.u32(words[0]).wrapping_sub(1);
+                e.mem.set_u32(words[0], value);
+                Ret {
+                    eax: value,
+                    ..Ret::default()
+                }
+            }),
+            LIST_COUNT => list_count_small(e),
             _ => stand_in(e, at),
         }
     }
+}
+
+/// `005ae380` (a list's item count): a small count, so a loop that walks the list a count of
+/// times ends after a few rounds instead of counting down a stand-in's arbitrary word.
+const LIST_COUNT: u32 = 0x005a_e380;
+
+fn list_count_small(e: &mut Engine) {
+    e.register_double(LIST_COUNT, |e, words| {
+        log(e, LIST_COUNT, words);
+        3u32.into_ret()
+    });
+}
+
+/// Whether `addr` is a member of the interface family (the one these tests run).
+fn is_family_member(addr: u32) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static MEMBERS: OnceLock<HashSet<u32>> = OnceLock::new();
+    MEMBERS
+        .get_or_init(|| {
+            (engine_typed::interface::INTERFACE.funcs)()
+                .into_iter()
+                .map(|(addr, _)| addr)
+                .collect()
+        })
+        .contains(&addr)
 }
 
 /// [`seeded_bytes`]'s four blocks.
@@ -286,6 +403,28 @@ fn controls_poll(e: &mut Engine) {
 /// node the item is cleared, so the loop ends.
 const LIST_REMOVE_FIRST: u32 = 0x0063_f7b0;
 
+/// The KERNEL32 import slots the real interface functions reach through the C runtime: each runs
+/// with the import's own effect, so a lock, a refcount, a thread or a time goes on instead of
+/// stopping both sides at the import.
+const GET_LAST_ERROR: u32 = 0x00fd_f094;
+const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f054;
+const GET_SYSTEM_TIME_AS_FILE_TIME: u32 = 0x00fd_f184;
+const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
+const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
+const GET_CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
+
+/// The guest allocator and deallocator (`00401000`, `00401030`).
+const ALLOCATE: u32 = 0x0040_1000;
+const FREE: u32 = 0x0040_1030;
+
+/// A stand-in that logs its call like [`stand_in`] and then does `effect`.
+fn import_slot(e: &mut Engine, at: u32, effect: impl Fn(&mut Engine, &[u32]) -> Ret + 'static) {
+    e.register_double(at, move |e, words| {
+        log(e, at, words);
+        effect(e, words)
+    });
+}
+
 fn list_remove_first(e: &mut Engine) {
     e.register_double(LIST_REMOVE_FIRST, |e, words| {
         log(e, LIST_REMOVE_FIRST, words);
@@ -302,6 +441,16 @@ fn list_remove_first(e: &mut Engine) {
         Ret::default()
     });
 }
+
+/// `_getptd`'s FLS getter slot and index, and the thread data block it answers: zeroed words in the
+/// pad page, so a locale update reads a block instead of making and initializing a new one each call.
+const FLS_GET_VALUE_POINTER: u32 = 0x0126_fe04;
+const FLS_INDEX: u32 = 0x011c_1cbc;
+const PTD: u32 = ARENA + OBJECTS * OBJECT + 0x8000;
+const FLS_GET_VALUE: u32 = CODE + 0x4000;
+/// The critical sections of the CRT's lock table (one for every entry).
+const LOCKS_SECTION: u32 = PTD + 0x800;
+const LOCK_TABLE: u32 = 0x011c_28a8;
 
 /// The exe's words the native code reads in place (the manager singleton, the menus by class, the
 /// controls object, the renderer and camera values) set per seed, so each branch is reached: the
@@ -404,6 +553,19 @@ fn known_words(e: &mut Engine, seed: u32) {
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     // The float -1.0 the notes' list box saves for no highlight and no scroll bar (`.rdata`).
     e.mem.set_f32(0x0101_2054, -1.0);
+    // The object the save/load code gets its reference map from: none, so a lookup's map is null
+    // and its walks read the zero page instead of a random object's words.
+    e.mem.set_u32(0x011d_df38, 0);
+    // The CRT's thread data: its FLS index and getter answer the zeroed block at [`PTD`], so a
+    // locale update (`_LocaleUpdate`) reads it instead of making one and setting it up again.
+    e.mem.set_u32(FLS_INDEX, 0);
+    e.mem.set_u32(FLS_GET_VALUE_POINTER, FLS_GET_VALUE);
+    // The CRT's lock table: every entry has its section, so a lock (the heap's 0xA in a malloc)
+    // enters it instead of allocating one under that same lock (which would recurse forever).
+    for entry in 0..0x24 {
+        e.mem.set_u32(LOCK_TABLE + 8 * entry, LOCKS_SECTION);
+        e.mem.set_u32(LOCK_TABLE + 8 * entry + 4, 1);
+    }
 }
 
 /// The manager singleton (`004b7210`'s word), the menus by class (`00a09030`'s data pointer and
@@ -447,6 +609,15 @@ pub enum Arg {
     Object,
     /// Small numbers (a group, an index, a page, a healing option, a key): 0 to 5, 10 and -1.
     Small,
+    /// The roulette menu's click ids: place, remove, spin, raise, lower, close, and two outside.
+    BetClick,
+    /// Roulette bet amounts, one in each of the raise and lower steps' ranges.
+    Bet,
+    /// A small element count: 0 to 5 (a loop over it runs a few times).
+    Count,
+    /// The repair services menu's click, enter and leave ids: the repair button (0x11), repair
+    /// all (0xe) and close (0xf).
+    RepairServicesId,
     /// The fade object's six groups.
     Group,
     /// Two active effects of the status effect world (objects 50 and 51).
@@ -468,10 +639,18 @@ pub enum Arg {
     Key,
     /// The stats menu's page steps: back (4) and on (3).
     PageKey,
+    /// The quantity menu's gamepad button codes: down and up by the quarter step (13, 14), by
+    /// the tenth step (15, 16), the accept (10) and one no case takes (0).
+    GamepadCode,
     /// The map menu world's menu (object 255, `MapMenu::pMe` there).
     MapMenu,
     /// The map menu's enter and leave ids: -1, 14, 15, 0x17, 0x18, 0x19, 0 and 0x16.
     MapId,
+    /// The lock pick menu's click ids: the sweet-spot widths up and down (3, 5, 6, 8), the force
+    /// (9), close (10), and ids no case takes (0, 1).
+    LockClickId,
+    /// The repair menu's click ids: the repair (0xe), play sound (0xc), 0, 1 and a menu id.
+    RepairId,
 }
 
 const PTRS: [u32; 3] = [ARENA + 3 * OBJECT, ARENA + 40 * OBJECT, 0];
@@ -503,6 +682,11 @@ const LIST_NODES: [u32; 5] = [
 const CODES: [u32; 3] = [CODE + 0x40, 0, CODE + 0x84];
 const OBJECTS_ONE: [u32; 1] = [ARENA + 3 * OBJECT];
 const SMALL: [u32; 8] = [0, 1, 2, 3, 4, 5, 0xa, 0xffff_ffff];
+const BET_CLICKS: [u32; 8] = [3, 4, 5, 6, 7, 8, 9, 2];
+const BETS: [u32; 7] = [1, 9, 0x14, 0x30, 0x64, 0x190, 0x300];
+const COUNTS: [u32; 6] = [0, 1, 2, 3, 4, 5];
+/// The repair services menu's ids its click, enter and leave act on.
+const REPAIR_SERVICES_IDS: [u32; 3] = [0x11, 0xe, 0xf];
 const GROUPS: [u32; 6] = [0, 1, 2, 3, 4, 5];
 const EFFECTS: [u32; 2] = [ARENA + 50 * OBJECT, ARENA + 51 * OBJECT];
 const STATS_IDS: [u32; 9] = [0x1c, 0x1d, 0x1e, 0x35, 0x37, 0x39, 0x1b, 0x36, 0];
@@ -510,8 +694,11 @@ const CLICK_IDS: [u32; 10] = [6, 2, 0x1d, 9, 5, 0x31, 0x3b, 0x3c, 0xffff_ffff, 7
 const STATS_TILES: [u32; 3] = [0, ARENA + 116 * OBJECT, ARENA + 107 * OBJECT];
 const KEYS: [u32; 10] = [1, 0xd, 4, 3, 0xb, 2, 9, 0xc, 0xe, 0x20];
 const PAGE_KEYS: [u32; 2] = [4, 3];
+const GAMEPAD_CODES: [u32; 6] = [13, 14, 15, 16, 10, 0];
 const MAP_MENUS: [u32; 1] = [ARENA + 255 * OBJECT];
 const MAP_IDS: [u32; 8] = [0xffff_ffff, 14, 15, 0x17, 0x18, 0x19, 0, 0x16];
+const LOCK_CLICK_IDS: [u32; 8] = [3, 5, 6, 8, 9, 10, 0, 1];
+const REPAIR_IDS: [u32; 5] = [0xe, 0, 1, 0x3eb, 0x43d];
 const ACTOR_VALUES: [u32; 11] = [0x10, 0xc, 0x18, 0x36, 0x14, 0x17, 0x19, 0x1e, 0x1f, 5, 0x20];
 const TILE_IDS: [u32; 13] = [
     0xffff_ffff,
@@ -544,14 +731,21 @@ fn values(arg: Arg) -> &'static [u32] {
         Arg::Code => &CODES,
         Arg::Object => &OBJECTS_ONE,
         Arg::Small => &SMALL,
+        Arg::BetClick => &BET_CLICKS,
+        Arg::Bet => &BETS,
+        Arg::Count => &COUNTS,
+        Arg::RepairServicesId => &REPAIR_SERVICES_IDS,
         Arg::ActorValue => &ACTOR_VALUES,
         Arg::StatsId => &STATS_IDS,
         Arg::ClickId => &CLICK_IDS,
         Arg::StatsTile => &STATS_TILES,
         Arg::Key => &KEYS,
         Arg::PageKey => &PAGE_KEYS,
+        Arg::GamepadCode => &GAMEPAD_CODES,
         Arg::MapMenu => &MAP_MENUS,
         Arg::MapId => &MAP_IDS,
+        Arg::LockClickId => &LOCK_CLICK_IDS,
+        Arg::RepairId => &REPAIR_IDS,
         Arg::Group => &GROUPS,
         Arg::Effect => &EFFECTS,
     }
@@ -565,6 +759,15 @@ static INDEX: [u32; 24] = [
 /// The other families' typed functions the family calls through `typed_call!`: by address in these
 /// tests (their stand-ins answer), each family's own tests run them.
 const OTHER_FAMILIES: &[u32] = &[
+    0x0040_fbe0,
+    0x0043_d450,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0041_6870,
+    0x0068_15c0,
+    0x0072_6070,
+    0x007a_f430,
+    0x0055_9450,
     0x0070_0320,
     0x00ec_62c0,
     0x006b_3eb0,
@@ -588,6 +791,7 @@ const OTHER_FAMILIES: &[u32] = &[
     0x0047_e040,
     0x0047_e0e0,
     0x0040_4010,
+    0x0040_ebd0,
     0x00a0_1290,
     0x0040_1460,
     0x0044_1110,
@@ -620,7 +824,29 @@ const OTHER_FAMILIES: &[u32] = &[
     0x00a0_13d0,
     0x00a0_1440,
     0x00a5_9c60,
+    0x0072_6070,
+    0x0045_cd60,
+    0x0043_d450,
+    0x0055_9450,
+    0x0068_15c0,
+    0x0082_56d0,
     0x00ec_68e4,
+    0x0044_0d80,
+    0x0044_ddc0,
+    0x0045_c670,
+    0x0045_0b80,
+    0x004a_0fd0,
+    0x0055_9450,
+    0x0063_3c90,
+    0x0066_b0d0,
+    0x0068_15c0,
+    0x0072_6070,
+    0x007a_f430,
+    0x0082_56d0,
+    0x0084_e3a0,
+    0x0087_7a30,
+    0x00ed_5abb,
+    0x0040_8820,
 ];
 
 /// The world's settings for a Diff of the family.
@@ -638,6 +864,15 @@ pub trait InArena {
         callees: &'static [u32],
         plain: &[u32],
         without: &'static [u32],
+    ) -> Diff;
+    /// [`InArena::in_arena`] with the family left off: its functions run as their translations
+    /// on both sides, for a test whose call tree reaches a native whose translation logs a call
+    /// the native makes differently (the direct run's calls of family members).
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
     ) -> Diff;
     /// [`InArena::in_arena`] with one more input that is no argument: each of `extra`'s values in
     /// turn, which `put` writes into the world once it is built (a queue's words, say), so a
@@ -660,11 +895,47 @@ pub trait InArena {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff;
+    /// [`InArena::in_arena`] without the in-place call lists: for a native whose own address is
+    /// one of them (the top-level call would be dropped from the translation's side only).
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff;
+    /// [`InArena::in_arena`] with `after` run on the built world, given the case's argument
+    /// words: to put sane values in the fields of the object a case passes.
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
+    /// [`InArena::in_arena_after`] with no stand-in at `without`'s addresses, as
+    /// [`InArena::in_arena_without`].
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff;
 }
 
 impl InArena for Diff {
     fn in_arena(self, args: &'static [Arg], callees: &'static [u32], plain: &[u32]) -> Diff {
         self.in_arena_without(args, callees, plain, &[])
+    }
+
+    fn in_arena_of_translations(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, true, None, false)
     }
 
     fn in_arena_without(
@@ -674,7 +945,7 @@ impl InArena for Diff {
         plain: &[u32],
         without: &'static [u32],
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, None)
+        arena_diff(self, args, callees, plain, without, None, true, None, true)
     }
 
     fn in_arena_and(
@@ -685,7 +956,17 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, &[], Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            &[],
+            Some((extra, put)),
+            true,
+            None,
+            true,
+        )
     }
 
     fn in_arena_without_and(
@@ -697,7 +978,67 @@ impl InArena for Diff {
         extra: &'static [u32],
         put: fn(&mut Engine, u32),
     ) -> Diff {
-        arena_diff(self, args, callees, plain, without, Some((extra, put)))
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            Some((extra, put)),
+            true,
+            None,
+            true,
+        )
+    }
+
+    fn in_arena_unignored(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+    ) -> Diff {
+        arena_diff(self, args, callees, plain, &[], None, false, None, true)
+    }
+
+    fn in_arena_after(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            &[],
+            None,
+            true,
+            Some(after),
+            true,
+        )
+    }
+
+    fn in_arena_after_without(
+        self,
+        args: &'static [Arg],
+        callees: &'static [u32],
+        plain: &[u32],
+        without: &'static [u32],
+        after: fn(&mut Engine, &[u32]),
+    ) -> Diff {
+        arena_diff(
+            self,
+            args,
+            callees,
+            plain,
+            without,
+            None,
+            true,
+            Some(after),
+            true,
+        )
     }
 }
 
@@ -712,24 +1053,37 @@ fn arena_diff(
     plain: &[u32],
     without: &'static [u32],
     extra: Option<Extra>,
+    ignoring: bool,
+    after: Option<fn(&mut Engine, &[u32])>,
+    family: bool,
 ) -> Diff {
     let mut inputs = vec![Input::Of(SEEDS)];
     inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
     if let Some((list, _)) = extra {
         inputs.push(Input::Of(list));
     }
-    diff.family(&engine_typed::interface::INTERFACE)
-        .translation_calls_plainly(plain)
-        .ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
-        .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
-        .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
-        .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
-        .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
-        .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
-        .ignore_calls(without)
+    let diff = if family {
+        diff.family_with_doubles(&engine_typed::interface::INTERFACE)
+    } else {
+        diff
+    };
+    let diff = diff.translation_calls_plainly(plain);
+    let diff = if ignoring {
+        diff.ignore_calls(engine_typed::interface::interface_cpp::in_place::ADDRESSES)
+            .ignore_calls(engine_typed::interface::interface_cpp_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager::IN_PLACE)
+            .ignore_calls(engine_typed::interface::menu_manager_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::item_list_box::IN_PLACE)
+            .ignore_calls(engine_typed::interface::small_units::IN_PLACE)
+            .ignore_calls(engine_typed::interface::stats_menu::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p2::IN_PLACE)
+            .ignore_calls(engine_typed::interface::map_menu_p3::IN_PLACE)
+            .ignore_calls(engine_typed::interface::interface_ranges::IN_PLACE)
+            .ignore_calls(engine_typed::interface::roulette_menu::IN_PLACE)
+    } else {
+        diff
+    };
+    diff.ignore_calls(without)
         .goes_by_address(OTHER_FAMILIES)
         .inputs(&inputs)
         .max_cases(24)
@@ -739,9 +1093,14 @@ fn arena_diff(
             if let Some((_, put)) = extra {
                 put(e, case.word(1 + args.len()));
             }
-            args.iter()
+            let words: Vec<u32> = args
+                .iter()
                 .enumerate()
                 .map(|(i, a)| values(*a)[case.word(i + 1) as usize])
-                .collect()
+                .collect();
+            if let Some(after) = after {
+                after(e, &words);
+            }
+            words
         })
 }

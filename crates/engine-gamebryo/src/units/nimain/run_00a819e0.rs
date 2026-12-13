@@ -129,8 +129,8 @@ pub fn fn_00a81a80(e: &mut Engine) {
         }
     }
     if !pending {
-        pending =
-            fn_00a81a40(e, Ptr::new(object), 2) != 0 || fn_00a81a40(e, Ptr::new(object), 3) != 0;
+        pending = e.call(0x00a8_1a40, &args![object, 2u32]).u32() != 0
+            || e.call(0x00a8_1a40, &args![object, 3u32]).u32() != 0;
     }
     if pending {
         e.vcall(object, 0xa0, &args![1u32, object + 0x19c, 0u32, 0u32]);
@@ -317,19 +317,32 @@ mod held_object_tests {
         e.mem.set_u32(object + 0x24, 4);
         e.mem.set_u32(object + 0x1c, 0);
         e.call(0x00a8_1a80, &args![]);
-        assert_eq!(calls(&mut e), vec![(HELD_OBJECT_FINISH, vec![])]);
+        assert_eq!(
+            calls(&mut e),
+            vec![
+                (0x00a8_1a40, vec![object, 2]),
+                (0x00a8_1a40, vec![object, 3]),
+                (HELD_OBJECT_FINISH, vec![]),
+            ]
+        );
         assert_eq!(e.mem.u8(object + BUSY), 0);
-        // Any ring with entries: the object's slot +0xa0.
+        // Any ring with entries: the object's slot +0xa0. Rings 2 and 3 are counted by
+        // address, so their calls show too (the count stops at the first with entries).
         for head_at in [0x10u32, 0x20, 0x30, 0x40] {
             let (mut e, object) = engine();
             e.mem.set_u8(object + BUSY, 1);
             e.mem.set_u32(object + head_at, 1);
             e.mem.set_u32(object + head_at + 4, 2);
             e.call(0x00a8_1a80, &args![]);
-            assert_eq!(
-                calls(&mut e),
-                vec![(0x0300_10a0, vec![object, 1, object + 0x19c, 0, 0])]
-            );
+            let mut expected = Vec::new();
+            if head_at >= 0x30 {
+                expected.push((0x00a8_1a40, vec![object, 2]));
+            }
+            if head_at >= 0x40 {
+                expected.push((0x00a8_1a40, vec![object, 3]));
+            }
+            expected.push((0x0300_10a0, vec![object, 1, object + 0x19c, 0, 0]));
+            assert_eq!(calls(&mut e), expected);
             assert_eq!(e.mem.u8(object + BUSY), 0);
         }
         // No object: nothing.

@@ -214,7 +214,8 @@ pub fn sun_damage_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let caster = e.mem.u32(base + CASTER);
         let spell = e.mem.u32(base + SPELL);
         let effect = e.mem.u32(base + EFFECT);
-        fn_00829a70(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0082_9a70, &args![block, caster, spell, effect])
+            .u32()
     };
     e.vcall(base, SLOT_COPY_DATA, &args![copy]);
     let glow = x87_quiet_bits(e.mem.u32(base + GLOW_EFFECT));
@@ -257,7 +258,7 @@ pub fn sun_damage_effect_update(e: &mut Engine, this: Ptr, seconds: f32) {
     if e.call(REFERENCE_IS_INTERIOR, &args![reference]).bool()
         && (cell == 0 || !e.call(CELL_FLAG_80, &args![cell]).bool())
     {
-        fn_00829e00(e, this, 0);
+        e.call(0x0082_9e00, &args![this, 0u32]);
         if reference == player {
             let value = e.call(SETTING_VALUE, &args![SETTING_011D1944]).u32();
             let restart = x87_quiet_bits(e.mem.u32(value));
@@ -265,10 +266,10 @@ pub fn sun_damage_effect_update(e: &mut Engine, this: Ptr, seconds: f32) {
         }
         return;
     }
-    let damage = x87_store32(fn_0082a1b0(e, this));
+    let damage = x87_store32(e.call(0x0082_a1b0, &args![this]).f64());
     let threshold: f64 = e.global(DAMAGE_THRESHOLD);
     let above = x87_load32(damage) > threshold;
-    fn_00829e00(e, this, u8::from(above));
+    e.call(0x0082_9e00, &args![this, u8::from(above)]);
     if reference != player {
         return;
     }
@@ -412,7 +413,8 @@ pub fn fn_0082a0d0(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if block == 0 {
         return 0;
     }
-    fn_00829a70(e, Ptr::new(block), caster, spell, effect).addr()
+    e.call(0x0082_9a70, &args![block, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 0082a150 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -429,7 +431,7 @@ pub fn sun_damage_effect_is_causing_damage(e: &mut Engine, this: Ptr) -> bool {
     if e.call(ACTIVE_EFFECT_TARGET, &args![this]).u32() != player_target {
         return false;
     }
-    let damage = fn_0082a1b0(e, this);
+    let damage = e.call(0x0082_a1b0, &args![this]).f64();
     let threshold: f64 = e.global(DAMAGE_THRESHOLD);
     damage > threshold
 }

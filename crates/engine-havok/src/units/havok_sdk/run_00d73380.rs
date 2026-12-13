@@ -36,7 +36,7 @@ pub fn fn_00d73390(e: &mut Engine, source: u32, decomposition: u32) {
             e.mem.set_u32(matrix + 0x30 + offset, word);
         }
         e.call(SET_BOTTOM_ROW, &args![matrix]);
-        fn_00d73380(e, matrix, decomposition);
+        e.call(0x00d7_3380, &args![matrix, decomposition]);
     });
 }
 
@@ -67,7 +67,7 @@ pub fn fn_00d73410(e: &mut Engine, this: Ptr) -> Ptr {
     for offset in [0u32, 4, 8, 0xc] {
         e.mem.set_u32(this.addr().wrapping_add(offset), 0);
     }
-    fn_00d73400(e, this);
+    e.call(0x00d7_3400, &args![this]).u32();
     this
 }
 

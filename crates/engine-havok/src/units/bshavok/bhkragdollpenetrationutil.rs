@@ -510,7 +510,7 @@ pub fn bs_simple_array_constrained_system_scalar_deleting_destructor(
     this: Ptr,
     flags: u8,
 ) -> Ptr {
-    fn_00ca0d40(e, this);
+    e.call(0x00ca_0d40, &args![this]);
     if flags & 1 != 0 {
         e.call(HEAP_FREE, &args![HEAP_SINGLETON, this]);
     }
@@ -1240,7 +1240,7 @@ pub fn fn_00ca1f00(e: &mut Engine, this: Ptr, node: u32, list_a: u32, list_b: u3
             if holder != 0 {
                 let body = dynamic_cast(e, holder, NODE_BODY_TYPE);
                 if body != 0 && e.vcall(body, 0x94, &args![]).u32() != 0 {
-                    fn_00ca11e0(e, this, body, list_a, list_b);
+                    e.call(0x00ca_11e0, &args![this, body, list_a, list_b]);
                 }
             }
         }
@@ -1313,7 +1313,7 @@ pub fn fn_00ca2020(e: &mut Engine, this: Ptr<ConstrainedSystem>) {
         e.vcall(phantom, 0, &args![1u32]);
     }
     e.mem.set_u32(tls, saved);
-    fn_00ca1fb0(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x00ca_1fb0, &args![Ptr::<()>::new(this.addr() + 0x14)]);
 }
 
 // Translated from 00ca20e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1325,7 +1325,7 @@ pub fn bhk_ragdoll_penetration_util_clear(e: &mut Engine, this: Ptr<BhkRagdollPe
     while index < e.get(this, BhkRagdollPenetrationUtil::iActiveSystemsSize) {
         let system = system_at(e, this, index);
         if !system.is_null() {
-            fn_00ca2020(e, system);
+            e.call(0x00ca_2020, &args![system]);
             e.call(HEAP_FREE, &args![HEAP_SINGLETON, system]);
         }
         index += 1;
@@ -1349,7 +1349,7 @@ pub fn bhk_ragdoll_penetration_util_clear(e: &mut Engine, this: Ptr<BhkRagdollPe
 /// finally installs the `hkaRagdollRaycastInterface` vtable.
 pub fn fn_00ca2140(e: &mut Engine, this: Ptr<BhkRagdollPenetrationUtil>) {
     e.set(this, BhkRagdollPenetrationUtil::vtable, UTIL_VTABLE);
-    bhk_ragdoll_penetration_util_clear(e, this);
+    e.call(0x00ca_20e0, &args![this]);
     let array = this.addr() + 4;
     let buffer = e.get(this, BhkRagdollPenetrationUtil::pActiveSystems);
     e.mem.set_u32(array, SYSTEM_ARRAY_VTABLE);
@@ -1720,7 +1720,7 @@ pub fn bhk_ragdoll_penetration_util_scalar_deleting_destructor(
     this: Ptr<BhkRagdollPenetrationUtil>,
     flags: u8,
 ) -> Ptr<BhkRagdollPenetrationUtil> {
-    fn_00ca2140(e, this);
+    e.call(0x00ca_2140, &args![this]);
     if flags & 1 != 0 && !this.is_null() {
         let distance = u32::from(e.mem.u8(this.addr() - 1));
         e.call(HEAP_FREE, &args![HEAP_SINGLETON, this.addr() - distance]);

@@ -294,10 +294,10 @@ trait LoaderCase {
 
 impl LoaderCase for Diff {
     fn loader_case(self) -> Diff {
-        self.family(&CELL_REFS)
-            .family(&LOCKFREE)
+        self.family_with_doubles(&CELL_REFS)
+            .family_with_doubles(&LOCKFREE)
             .family(&leaf::LEAVES)
-            .family(&CRT)
+            .family_with_doubles(&CRT)
             .goes_by_address(BY_ADDRESS)
     }
 

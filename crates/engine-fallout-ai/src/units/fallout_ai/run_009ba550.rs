@@ -136,7 +136,7 @@ pub fn hk_hinge_constraint_cinfo_construct(
     e: &mut Engine,
     this: Ptr<HkConstraintCinfo>,
 ) -> Ptr<HkConstraintCinfo> {
-    hk_constraint_cinfo_construct(e, this);
+    e.call(0x009ba570, &args![this]);
     e.set(
         this,
         HkConstraintCinfo::vfptr,
@@ -175,7 +175,7 @@ pub fn hk_constraint_cinfo_scalar_deleting_destructor(
     this: Ptr<HkConstraintCinfo>,
     flags: u32,
 ) -> Ptr<HkConstraintCinfo> {
-    hk_constraint_cinfo_destruct(e, this);
+    e.call(0x009ba5f0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -193,7 +193,7 @@ pub fn hk_constraint_cinfo_destruct(e: &mut Engine, this: Ptr<HkConstraintCinfo>
 // Translated from 009ba610 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `hkHingeConstraintCinfo` destructor: runs the base destructor body.
 pub fn hk_hinge_constraint_cinfo_destruct(e: &mut Engine, this: Ptr<HkConstraintCinfo>) {
-    hk_constraint_cinfo_destruct(e, this);
+    e.call(0x009ba5f0, &args![this]);
 }
 
 // Translated from 009ba630 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -205,7 +205,7 @@ pub fn hk_hinge_constraint_cinfo_scalar_deleting_destructor(
     this: Ptr<HkConstraintCinfo>,
     flags: u32,
 ) -> Ptr<HkConstraintCinfo> {
-    hk_hinge_constraint_cinfo_destruct(e, this);
+    e.call(0x009ba610, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -412,7 +412,7 @@ pub fn missile_projectile_finish_load_game(
     if e.vcall(this.addr(), 0x1d0, &args![]).u32() == 0 {
         e.set(this, MissileProjectile::bWaitingToInitialize3D, true);
     } else {
-        fn_009babe0(e, this);
+        e.call(0x009b_abe0, &args![this]);
     }
 }
 
@@ -460,7 +460,7 @@ pub fn fn_009babe0(e: &mut Engine, this: Ptr<MissileProjectile>) {
         }
     }
     if e.get(this, MissileProjectile::eImpactResult) == 4 {
-        fn_009ba660(e, this);
+        e.call(0x009b_a660, &args![this]);
     }
 }
 

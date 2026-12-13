@@ -198,7 +198,7 @@ fn draw_contact_side(e: &mut Engine, holder: u32, scale: u32, rows: u32, point: 
 // Translation incomplete: 008070d0 - the FS:[0] exception frame and the /GS stack cookie check (00ec408c) are not translated
 pub fn fn_008070d0(e: &mut Engine, this: Ptr, contact: u32) {
     let first = e.mem.u32(contact.wrapping_add(0x20));
-    let object = fn_00807730(e, this, first);
+    let object = e.call(0x0080_7730, &args![this, first]).u32();
     let mut caster = e
         .call(
             DYNAMIC_CAST,
@@ -218,7 +218,7 @@ pub fn fn_008070d0(e: &mut Engine, this: Ptr, contact: u32) {
         return;
     }
     let second = e.mem.u32(contact.wrapping_add(0x48));
-    let hit = fn_00807730(e, this, second);
+    let hit = e.call(0x0080_7730, &args![this, second]).u32();
     let actor = if hit != 0 && e.vcall(hit, 0x100, &[]).bool() {
         hit
     } else {
@@ -336,7 +336,7 @@ pub fn fn_00807790(e: &mut Engine, this: Ptr, first: u32, world: u32, third: u32
     e.mem.set_u32(base.wrapping_add(0x14), third);
     e.mem.set_u8(base.wrapping_add(0x18), 0);
     let world = e.mem.u32(base.wrapping_add(0x10));
-    fn_008078b0(e, Ptr::new(world), base);
+    e.call(0x0080_78b0, &args![Ptr::<()>::new(world), base]);
     let second_base = if base != 0 { base.wrapping_add(4) } else { 0 };
     let world = e.mem.u32(base.wrapping_add(0x10));
     e.call(ADD_LISTENER_006C1DA0, &args![world, second_base]);
@@ -363,7 +363,7 @@ pub fn fn_008078b0(e: &mut Engine, this: Ptr, listener: u32) {
 /// (`00807910`) and frees `this` (`00401030`) when bit 0 is set. Returns
 /// `this`.
 pub fn fn_008078e0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00807910(e, this);
+    e.call(0x0080_7910, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

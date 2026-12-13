@@ -77,8 +77,8 @@ pub fn fn_00807c20(e: &mut Engine, block: u32) {
 /// Unnamed in the engine map (`thiscall`, plain `RET`): initialises the two array headers
 /// at `this` and `this + 8` (`00807d10`) and returns `this`.
 pub fn fn_00807c50(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00807d10(e, this);
-    fn_00807d10(e, this.byte_add(8));
+    e.call(0x0080_7d10, &args![this]);
+    e.call(0x0080_7d10, &args![this.byte_add(8)]);
     this
 }
 
@@ -121,9 +121,9 @@ pub fn fn_00807d10(e: &mut Engine, this: Ptr) -> Ptr {
 /// cleans 0xC bytes), so it is passed there.
 pub fn fn_00807d60(e: &mut Engine, this: Ptr) {
     if e.mem.u16(this.addr() + 6) & 0x8000 == 0 {
-        let capacity = fn_00807da0(e, this);
+        let capacity = e.call(0x0080_7da0, &args![this]).u32();
         let data = e.mem.u32(this.addr());
-        fn_00807dc0(e, data, capacity, 0x18);
+        e.call(0x0080_7dc0, &args![data, capacity, 0x18u32]);
     }
 }
 

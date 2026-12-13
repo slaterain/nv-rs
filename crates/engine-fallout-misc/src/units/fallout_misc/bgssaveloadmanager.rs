@@ -476,11 +476,11 @@ fn show_error_box(e: &mut Engine, text: u32) {
 /// `pFileName` (+0) and `iDeviceID` (+0x34), and passes the singleton
 /// manager (`[0x011de134]`) as `this` to `00850360` and `00851620`.
 pub fn bgssaveloadmanager_remove_save_game(e: &mut Engine, entry: Ptr) {
-    let manager = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
-    let file_name = Ptr::new(e.mem.u32(entry.addr() + FILE_ENTRY_FILE_NAME));
+    let manager: Ptr = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
+    let file_name: Ptr = Ptr::new(e.mem.u32(entry.addr() + FILE_ENTRY_FILE_NAME));
     let device_id = e.mem.u32(entry.addr() + FILE_ENTRY_DEVICE_ID);
-    fn_00850360(e, manager, file_name, device_id);
-    fn_00851620(e, manager.cast(), entry);
+    e.call(0x0085_0360, &args![manager, file_name, device_id]);
+    e.call(0x0085_1620, &args![manager, entry]);
 }
 
 // Translated from 00847dd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -515,7 +515,7 @@ pub fn bgssaveloadmanager_close_save_file(
         let path = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, file));
         copy_string(e, file_name, PATH_SIZE, path);
         if !file.is_null() {
-            fn_00850330(e, file, 1);
+            e.call(0x0085_0330, &args![file, 1u32]);
         }
         if rotate {
             e.call(CONTENT_CLOSE, &args![this, file_name, temp_name, rotate]);
@@ -593,13 +593,13 @@ pub fn bgssaveloadmanager_save_game(
     engine_core::draw_thread::save_or_load(e, 0x0085_03b0);
     // The "cell borders in steps" row: cells a grid shift left pending come up before the save.
     engine_fallout_cell::units::fallout_shared::tes::grid_steps_finish(e);
-    let is_autosave = fn_00851a20(e, this, name);
-    let is_quicksave = fn_00851a60(e, this, name);
-    let is_system_save = fn_00851b00(e, this, name);
+    let is_autosave = e.call(0x0085_1a20, &args![this, name]).bool();
+    let is_quicksave = e.call(0x0085_1a60, &args![this, name]).bool();
+    let is_system_save = e.call(0x0085_1b00, &args![this, name]).bool();
     let quiet =
         is_autosave || e.get(this, BGSSaveLoadManager::cQueuedForceSave) != 0 || is_system_save;
 
-    if !fn_00850fe0(e, this, is_autosave) {
+    if !e.call(0x0085_0fe0, &args![this, is_autosave]).bool() {
         if !quiet {
             show_notice(e, SETTING_VALUE, MESSAGE_SETTING_CANNOT_SAVE, ICON_SAD, 0);
         }
@@ -607,8 +607,8 @@ pub fn bgssaveloadmanager_save_game(
     }
 
     if e.get(this, BGSSaveLoadManager::iCurrentSaveGameNumber) == 0 {
-        fn_00851330(e, this);
-        fn_00851540(e, this);
+        e.call(0x0085_1330, &args![this]);
+        e.call(0x0085_1540, &args![this]);
     }
 
     e.with_stack(3 * PATH_SIZE + 0x40, |e, base| {
@@ -618,7 +618,10 @@ pub fn bgssaveloadmanager_save_game(
 
         let mut name = name;
         if name.is_null() {
-            bgssaveloadmanager_generate_save_file_name(e, this, Ptr::new(generated), false, false);
+            e.call(
+                0x0085_17c0,
+                &args![this, Ptr::<()>::new(generated), false, false],
+            );
             name = Ptr::new(generated);
         }
         copy_string(e, name_copy, PATH_SIZE, name.addr());
@@ -626,7 +629,7 @@ pub fn bgssaveloadmanager_save_game(
         e.call(GAME_CLEANUP_EXPIRED_DATA, &args![game]);
         let history = e.call(GAME_HISTORY, &args![game]).u32();
         let history_size = e.call(HISTORY_SIZE, &args![history]).u32();
-        fn_00850ba0(e, this);
+        e.call(0x0085_0ba0, &args![this]);
 
         let open_file = e.get(this, BGSSaveLoadManager::pSaveLoadFile);
         let file = if !open_file.is_null() {
@@ -636,7 +639,7 @@ pub fn bgssaveloadmanager_save_game(
                 .ptr::<()>()
         };
         if file.is_null() {
-            fn_00850bf0(e, this);
+            e.call(0x0085_0bf0, &args![this]);
             return false;
         }
 
@@ -654,7 +657,7 @@ pub fn bgssaveloadmanager_save_game(
                 1,
             );
         }
-        fn_00850ea0(e, this, file);
+        e.call(0x0085_0ea0, &args![this, file]);
         e.call(GAME_SAVE, &args![game, file]);
         if e.call(GAME_FLAG_IS_SET, &args![game]).bool() {
             e.call(GAME_SET_FLAG, &args![game, 0u32]);
@@ -665,14 +668,14 @@ pub fn bgssaveloadmanager_save_game(
                 ICON_SAD,
                 0,
             );
-            fn_00850bf0(e, this);
+            e.call(0x0085_0bf0, &args![this]);
             return false;
         }
-        fn_00850bf0(e, this);
+        e.call(0x0085_0bf0, &args![this]);
 
         let open_file = e.get(this, BGSSaveLoadManager::pSaveLoadFile);
         if file != open_file {
-            bgssaveloadmanager_close_save_file(e, this, file, true);
+            e.call(0x0085_0100, &args![this, file, true]);
         }
         if dump_statistics {
             e.call(CONTENT_CLOSE, &args![this, name, statistics, 0u32]);
@@ -684,7 +687,10 @@ pub fn bgssaveloadmanager_save_game(
         let open_file = e.get(this, BGSSaveLoadManager::pSaveLoadFile);
         if file != open_file && !e.get(this, BGSSaveLoadManager::pSaveGameList).is_null() {
             let number = e.get(this, BGSSaveLoadManager::iCurrentSaveGameNumber);
-            fn_00851680(e, this, Ptr::new(name_copy), device_id, number);
+            e.call(
+                0x0085_1680,
+                &args![this, Ptr::<()>::new(name_copy), device_id, number],
+            );
         }
         if !is_quicksave && !is_autosave {
             let number = e.get(this, BGSSaveLoadManager::iCurrentSaveGameNumber);
@@ -694,7 +700,10 @@ pub fn bgssaveloadmanager_save_game(
                 number.wrapping_add(1),
             );
         }
-        fn_00851250(e, this, Ptr::new(name_copy), device_id as i32);
+        e.call(
+            0x0085_1250,
+            &args![this, Ptr::<()>::new(name_copy), device_id as i32],
+        );
         true
     })
 }
@@ -708,7 +717,10 @@ pub fn fn_00850720(e: &mut Engine) {
         let manager: Ptr<BGSSaveLoadManager> = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
         let device_id: u32 = e.global(RETRY_DEVICE_ID);
         let flag: u8 = e.global(RETRY_FLAG);
-        fn_00850760(e, manager, Ptr::new(RETRY_NAME), device_id, flag, 1);
+        e.call(
+            0x0085_0760,
+            &args![manager, Ptr::<()>::new(RETRY_NAME), device_id, flag, 1u32],
+        );
     }
 }
 
@@ -751,14 +763,14 @@ pub fn fn_00850760(
                 quiet_load = 1;
             }
             if e.call(SAVE_FILE_IS_OPEN, &args![file]).bool()
-                && bgssaveloadmanager_load_game_header(e, this, file)
+                && e.call(0x0085_0ed0, &args![this, file]).bool()
             {
                 e.set(this, BGSSaveLoadManager::bStartMenuLoading, true);
                 let game = e.global::<u32>(SAVE_LOAD_GAME);
                 loaded = e.call(GAME_LOAD, &args![game, file, quiet_load]).bool();
                 e.set(this, BGSSaveLoadManager::bStartMenuLoading, false);
                 if loaded {
-                    fn_00850d60(e, this);
+                    e.call(0x0085_0d60, &args![this]);
                 } else {
                     copy_string(e, RETRY_NAME, PATH_SIZE, name.addr());
                     e.set_global(RETRY_DEVICE_ID, device_id);
@@ -792,7 +804,7 @@ pub fn fn_00850760(
             }
             let open_file = e.get(this, BGSSaveLoadManager::pSaveLoadFile);
             if file != open_file {
-                bgssaveloadmanager_close_save_file(e, this, file, false);
+                e.call(0x0085_0100, &args![this, file, false]);
             }
             if loaded && do_stats != 0 {
                 e.call(CONTENT_CLOSE, &args![this, name, statistics, 0u32]);
@@ -805,7 +817,10 @@ pub fn fn_00850760(
                 e.call(CONSOLE_REFRESH, &args![manager, interface]);
             }
             if loaded {
-                fn_00851250(e, this, Ptr::new(name_copy), device_id as i32);
+                e.call(
+                    0x0085_1250,
+                    &args![this, Ptr::<()>::new(name_copy), device_id as i32],
+                );
             }
         }
         let main = e.global::<u32>(MAIN);
@@ -824,7 +839,10 @@ pub fn fn_008509a0(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
         ICON_NEUTRAL,
         0,
     );
-    bgssaveloadmanager_save_game(e, this, Ptr::new(QUICKSAVE_NAME), u32::MAX, false);
+    e.call(
+        0x0085_03b0,
+        &args![this, Ptr::<()>::new(QUICKSAVE_NAME), u32::MAX, false],
+    );
 }
 
 // Translated from 008509f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -839,7 +857,11 @@ pub fn fn_008509f0(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) -> bool {
         ICON_NEUTRAL,
         0,
     );
-    fn_00850760(e, this, Ptr::new(QUICKSAVE_NAME), u32::MAX, 0, 1)
+    e.call(
+        0x0085_0760,
+        &args![this, Ptr::<()>::new(QUICKSAVE_NAME), u32::MAX, 0u32, 1u32],
+    )
+    .bool()
 }
 
 /// Hands the frame time (`00453850`, in ST0) to `Sky::Update`, running on the
@@ -858,7 +880,10 @@ pub fn fn_00850a40(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
     e.set(this, BGSSaveLoadManager::cQueuedAutosave, 0);
     e.set(this, BGSSaveLoadManager::bhandledCorrupt, false);
     update_sky_for_save(e);
-    bgssaveloadmanager_save_game(e, this, Ptr::new(AUTOSAVE_NAME), u32::MAX, false);
+    e.call(
+        0x0085_03b0,
+        &args![this, Ptr::<()>::new(AUTOSAVE_NAME), u32::MAX, false],
+    );
 }
 
 // Translated from 00850a90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -871,12 +896,12 @@ pub fn fn_00850a90(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
     e.set(this, BGSSaveLoadManager::bhandledCorrupt, false);
     update_sky_for_save(e);
     e.with_stack(PATH_SIZE, |e, name| {
-        fn_00850b40(e, name);
+        e.call(0x0085_0b40, &args![name]);
         let stored = this.at(BGSSaveLoadManager::SystemSaveName);
         if e.call(BSSTRING_LENGTH, &args![stored]).u32() == 0 {
             e.call(BSSTRING_SET, &args![stored, name, 0u32]);
         }
-        bgssaveloadmanager_save_game(e, this, name, u32::MAX, false);
+        e.call(0x0085_03b0, &args![this, name, u32::MAX, false]);
     });
 }
 
@@ -901,7 +926,7 @@ pub fn fn_00850b40(e: &mut Engine, buffer: Ptr) {
         e.mem.set_u8(buffer.addr() + SYSTEM_NAME_LIMIT, 0);
     }
     let manager = e.global::<u32>(MANAGER_INSTANCE);
-    bgssaveloadmanager_scrub_file_name(e, Ptr::new(manager), buffer);
+    e.call(0x0085_18d0, &args![Ptr::<()>::new(manager), buffer]);
 }
 
 // Translated from 00850ba0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1120,7 +1145,7 @@ pub fn fn_00850fe0(
                     return false;
                 }
             } else if menu == 0x3e9 {
-                if fn_008510e0(e) > 0 {
+                if e.call(0x0085_10e0, &args![]).u32() > 0 {
                     return false;
                 }
             } else if menu != 0 && menu != 3 {
@@ -1249,12 +1274,16 @@ pub fn bgssaveloadmanager_load_most_recent_save_game(
     e: &mut Engine,
     this: Ptr<BGSSaveLoadManager>,
 ) -> bool {
-    if !fn_00851230(e, this) {
+    if !e.call(0x0085_1230, &args![this]).bool() {
         return false;
     }
     let name = e.get(this, BGSSaveLoadManager::pMostRecentSaveGame);
     let device_id = e.get(this, BGSSaveLoadManager::iMostRecentSaveGameDeviceID);
-    fn_00850760(e, this, name, device_id as u32, 0, 1)
+    e.call(
+        0x0085_0760,
+        &args![this, name, device_id as u32, 0u32, 1u32],
+    )
+    .bool()
 }
 
 // Translated from 00851330 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1265,7 +1294,7 @@ pub fn bgssaveloadmanager_load_most_recent_save_game(
 /// The C++ exception frame is not translated.
 pub fn fn_00851330(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
     if !e.get(this, BGSSaveLoadManager::pSaveGameList).is_null() {
-        fn_00851540(e, this);
+        e.call(0x0085_1540, &args![this]);
     }
     let node = e.call(ALLOCATE, &args![8u32]).u32();
     let list = if node != 0 {
@@ -1288,12 +1317,14 @@ pub fn fn_00851330(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
         }
         loop {
             if e.mem.u32(find_data + FIND_DATA_FILE_SIZE_LOW) != 0 {
-                fn_00851680(
-                    e,
-                    this,
-                    Ptr::new(find_data + FIND_DATA_FILE_NAME),
-                    u32::MAX,
-                    0,
+                e.call(
+                    0x0085_1680,
+                    &args![
+                        this,
+                        Ptr::<()>::new(find_data + FIND_DATA_FILE_NAME),
+                        u32::MAX,
+                        0u32
+                    ],
                 );
             }
             if e.call(FIND_NEXT_FILE, &args![handle, find_data]).u32() == 0 {
@@ -1331,7 +1362,7 @@ pub fn fn_00851540(e: &mut Engine, this: Ptr<BGSSaveLoadManager>) {
         let head = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let entry = e.mem.u32(head);
         if entry != 0 {
-            fn_008515f0(e, Ptr::new(entry), 1);
+            e.call(0x0085_15f0, &args![Ptr::<()>::new(entry), 1u32]);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
@@ -1374,7 +1405,7 @@ pub fn fn_00851620(e: &mut Engine, this: Ptr<BGSSaveLoadManager>, entry: Ptr) {
         e.mem.u32(slot.addr())
     });
     if removed != 0 {
-        fn_008515f0(e, Ptr::new(removed), 1);
+        e.call(0x0085_15f0, &args![Ptr::<()>::new(removed), 1u32]);
     }
     let list = e.get(this, BGSSaveLoadManager::pSaveGameList);
     let count = e.call(LIST_COUNT, &args![list]).u32();
@@ -1445,8 +1476,11 @@ pub fn bgssaveloadmanager_generate_save_file_name(
         let play_time = location + PATH_SIZE;
         let player = e.global::<u32>(PLAYER);
         let player_name = e.call(PLAYER_NAME, &args![player]).u32();
-        bgssaveloadmanager_get_player_location_name(e, this, Ptr::new(location));
-        bgssaveloadmanager_get_play_time_string(e, this, Ptr::new(play_time), long_hours);
+        e.call(0x0085_1b40, &args![this, Ptr::<()>::new(location)]);
+        e.call(
+            0x0085_1bf0,
+            &args![this, Ptr::<()>::new(play_time), long_hours],
+        );
         let prefix_setting = if alternate_prefix {
             NAME_PREFIX_ALTERNATE
         } else {
@@ -1471,7 +1505,7 @@ pub fn bgssaveloadmanager_generate_save_file_name(
             if string_length(e, buffer.addr()) > PATH_SIZE - 5 {
                 e.mem.set_u8(buffer.addr() + PATH_SIZE - 5, 0);
             }
-            bgssaveloadmanager_scrub_file_name(e, this, buffer);
+            e.call(0x0085_18d0, &args![this, buffer]);
         }
     });
 }
@@ -1566,10 +1600,10 @@ pub fn fn_00851a60(e: &mut Engine, _unused_this: Ptr<BGSSaveLoadManager>, name: 
 /// Whether `name` is a name the player chose: not a generated name and not an
 /// autosave, quicksave or system save name.
 pub fn fn_00851aa0(e: &mut Engine, this: Ptr<BGSSaveLoadManager>, name: Ptr) -> bool {
-    !(bgssaveloadmanager_is_save_file_name_generated(e, this, name)
-        || fn_00851a20(e, this, name)
-        || fn_00851a60(e, this, name)
-        || fn_00851b00(e, this, name))
+    !(e.call(0x0085_1980, &args![this, name]).bool()
+        || e.call(0x0085_1a20, &args![this, name]).bool()
+        || e.call(0x0085_1a60, &args![this, name]).bool()
+        || e.call(0x0085_1b00, &args![this, name]).bool())
 }
 
 // Translated from 00851b00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1634,7 +1668,7 @@ pub fn bgssaveloadmanager_get_play_time_string(
 /// The player's play time: brings the accumulated milliseconds (`+0x790`) up
 /// to date with `00851cd0` and returns them.
 pub fn fn_00851cb0(e: &mut Engine, this: Ptr) -> u32 {
-    fn_00851cd0(e, this);
+    e.call(0x00851cd0, &args![this]);
     e.mem.u32(this.addr() + PLAY_TIME_ACCUMULATED)
 }
 
@@ -1646,7 +1680,7 @@ pub fn fn_00851cd0(e: &mut Engine, this: Ptr) {
     let since = now.wrapping_sub(e.mem.u32(this.addr() + PLAY_TIME_MARK));
     let total = since.wrapping_add(e.mem.u32(this.addr() + PLAY_TIME_ACCUMULATED));
     e.mem.set_u32(this.addr() + PLAY_TIME_ACCUMULATED, total);
-    fn_00851d10(e, this);
+    e.call(0x00851d10, &args![this]);
 }
 
 // Translated from 00851d10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1701,8 +1735,8 @@ pub fn bgssaveloadmanager_update_queued_saves(e: &mut Engine, this: Ptr<BGSSaveL
         if autosave > 1 {
             e.set(this, BGSSaveLoadManager::cQueuedAutosave, autosave - 1);
         } else if !queued_save_blocked(e) {
-            let manager = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
-            fn_00850a40(e, manager);
+            let manager: Ptr = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
+            e.call(0x0085_0a40, &args![manager]);
         }
         return;
     }
@@ -1711,8 +1745,11 @@ pub fn bgssaveloadmanager_update_queued_saves(e: &mut Engine, this: Ptr<BGSSaveL
         if forced > 1 {
             e.set(this, BGSSaveLoadManager::cQueuedForceSave, forced - 1);
         } else if !queued_save_blocked(e) {
-            let manager = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
-            bgssaveloadmanager_save_game(e, manager, Ptr::new(0), u32::MAX, false);
+            let manager: Ptr = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
+            e.call(
+                0x0085_03b0,
+                &args![manager, Ptr::<()>::new(0), u32::MAX, false],
+            );
             e.set(this, BGSSaveLoadManager::cQueuedForceSave, 0);
         }
         return;
@@ -1722,8 +1759,8 @@ pub fn bgssaveloadmanager_update_queued_saves(e: &mut Engine, this: Ptr<BGSSaveL
         if system > 1 {
             e.set(this, BGSSaveLoadManager::cQueuedSystemSave, system - 1);
         } else if !queued_save_blocked(e) {
-            let manager = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
-            fn_00850a90(e, manager);
+            let manager: Ptr = Ptr::new(e.global::<u32>(MANAGER_INSTANCE));
+            e.call(0x0085_0a90, &args![manager]);
         }
     }
 }
@@ -2009,15 +2046,15 @@ fn copy_one_save(e: &mut Engine, this: Ptr<BGSSaveLoadManager>, at: &CopyPlaces)
     e.call(BUFFER_SET_CALLBACK, &args![buffer, COPY_DONE_CALLBACK]);
 
     if entry != 0 {
-        fn_008515f0(e, Ptr::new(entry), 1);
+        e.call(0x0085_15f0, &args![Ptr::<()>::new(entry), 1u32]);
     }
     e.call(SET_WORD_AT_20, &args![this, save_file]);
     let utility = e.call(SYSTEM_UTILITY_INSTANCE, &args![]).u32();
-    let operations = fn_00851f50(e, utility);
+    let operations = e.call(0x0085_1f50, &args![utility]).u32();
     e.vcall(operations, 0x20, &args![buffer]);
     loop {
         let utility = e.call(SYSTEM_UTILITY_INSTANCE, &args![]).u32();
-        let operations = fn_00851f50(e, utility);
+        let operations = e.call(0x0085_1f50, &args![utility]).u32();
         if e.call(GAME_DATA_BUSY, &args![operations]).u32() & 0xff != 1 {
             break;
         }

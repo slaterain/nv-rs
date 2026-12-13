@@ -180,7 +180,7 @@ pub fn menu_topic_manager_constructor(
 /// The exception frame (`FS:[0]`) is not translated.
 // Translation incomplete: 0083e1d0 - the FS:[0] exception frame (unwinding on a throw) is not translated
 pub fn menu_topic_manager_destructor(e: &mut Engine, this: Ptr<MenuTopicManager>) {
-    menu_topic_manager_clear_data(e, this);
+    e.call(0x0083_e230, &args![this]);
     e.call(LIST_DESTRUCTOR, &args![this.addr() + 4]);
 }
 
@@ -202,7 +202,7 @@ pub fn menu_topic_manager_clear_data(e: &mut Engine, this: Ptr<MenuTopicManager>
         let last = typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, lists))
             .into_ret()
             .u8();
-        menu_topic_manager_clear_topic_list(e, this, list, last);
+        e.call(0x0083_e2d0, &args![this, list, last]);
         e.call(TOPIC_LIST_CLEAR, &args![list]);
         if list != 0 {
             e.call(TOPIC_LIST_DELETE, &args![list, 1u32]);
@@ -237,7 +237,7 @@ pub fn menu_topic_manager_clear_topic_list(
         if e.mem.u8(topic + 0x24) == 0 {
             let topic = node_item(e, node);
             if topic != 0 {
-                fn_00425ff0(e, Ptr::new(topic), 1);
+                e.call(0x0042_5ff0, &args![topic, 1u32]);
             }
         }
         e.call(LIST_REMOVE_HEAD, &args![node]);
@@ -259,7 +259,7 @@ pub fn menu_topic_manager_first_topic(
     this: Ptr<MenuTopicManager>,
     skip_first: u8,
 ) -> bool {
-    let first = fn_0083f260(e, this);
+    let first = e.call(0x0083_f260, &args![this]).u32();
     e.set(this, MenuTopicManager::pCurrentTopic, first);
     if skip_first != 0 && e.get(this, MenuTopicManager::pCurrentTopic) != 0 {
         let current = e.get(this, MenuTopicManager::pCurrentTopic);
@@ -287,7 +287,7 @@ pub fn menu_topic_manager_next_topic(e: &mut Engine, this: Ptr<MenuTopicManager>
 /// when there is one, and answers whether it holds a topic (false without a node).
 pub fn fn_0083e430(e: &mut Engine, this: Ptr<MenuTopicManager>, index: i32) -> bool {
     let mut count = 0i32;
-    let mut node = fn_0083f260(e, this);
+    let mut node = e.call(0x0083_f260, &args![this]).u32();
     if node != 0 {
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
@@ -319,7 +319,7 @@ pub fn menu_topic_manager_get_current_topic(e: &mut Engine, this: Ptr<MenuTopicM
 /// `MenuTopicManager::GetGreeting` (engine map; `thiscall`): the topic of the shown list's
 /// first node.
 pub fn menu_topic_manager_get_greeting(e: &mut Engine, this: Ptr<MenuTopicManager>) -> u32 {
-    let first = fn_0083f260(e, this);
+    let first = e.call(0x0083_f260, &args![this]).u32();
     node_item(e, first)
 }
 
@@ -331,7 +331,7 @@ pub fn fn_0083e510(e: &mut Engine) {
     if manager == 0 {
         return;
     }
-    fn_0083e560(e, Ptr::new(manager), 1);
+    e.call(0x0083_e560, &args![manager, 1u32]);
     e.mem.set_u32(MANAGER_SINGLETON, 0);
 }
 
@@ -344,7 +344,7 @@ pub fn fn_0083e560(
     this: Ptr<MenuTopicManager>,
     flags: u32,
 ) -> Ptr<MenuTopicManager> {
-    menu_topic_manager_destructor(e, this);
+    e.call(0x0083_e1d0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -362,7 +362,7 @@ pub fn fn_0083e590(e: &mut Engine) -> u32 {
     if e.mem.u32(MANAGER_SINGLETON) == 0 {
         let block = e.call(ALLOCATE, &args![0x18u32]).u32();
         let manager = if block != 0 {
-            menu_topic_manager_constructor(e, Ptr::new(block)).addr()
+            e.call(0x0083_e1a0, &args![block]).u32()
         } else {
             0
         };
@@ -394,7 +394,7 @@ pub fn menu_topic_manager_initialize(
     speaker: u32,
     topic: u32,
 ) -> bool {
-    menu_topic_manager_clear_data(e, this);
+    e.call(0x0083_e230, &args![this]);
     e.with_stack(0xc, |e, locals| {
         let list_slot = locals.addr();
         let found = locals.addr() + 4;
@@ -439,7 +439,7 @@ pub fn menu_topic_manager_initialize(
                 let object = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, greeting));
                 e.call(SET_VALUE_00965250, &args![object, value]);
                 e.call(MENU_TOPIC_KEEP_0083E0C0, &args![greeting]);
-                let shown = fn_0083f260(e, this);
+                let shown = e.call(0x0083_f260, &args![this]).u32();
                 e.call(LIST_ADD, &args![shown, greeting_slot]);
             }
         }
@@ -455,7 +455,7 @@ pub fn menu_topic_manager_initialize(
             let name = e.call(REFERENCE_NAME_0055D520, &args![speaker]).u32();
             e.call(REPORT_005B5E40, &args![6u32, NO_GREETING_FORMAT, name]);
         }
-        menu_topic_manager_first_topic(e, this, 0);
+        e.call(0x0083_e370, &args![this, 0u32]);
         greeting != 0 && {
             let info = e.call(WORD_18, &args![greeting]).u32();
             info != 0 && {
@@ -471,11 +471,11 @@ pub fn menu_topic_manager_initialize(
 /// script (`TESTopicInfo::RunResult` with 0 and the speaker) of the current topic's info,
 /// unless that info has bit 0x40 of its byte +0x25 ([`fn_0083ec10`]).
 pub fn menu_topic_manager_process_current_topic(e: &mut Engine, this: Ptr<MenuTopicManager>) {
-    let topic = menu_topic_manager_get_current_topic(e, this);
+    let topic = e.call(0x0083_e4c0, &args![this]).u32();
     let mut info = 0;
     if topic != 0 {
         let candidate = e.call(WORD_18, &args![topic]).u32();
-        if !fn_0083ec10(e, Ptr::new(candidate)) {
+        if !e.call(0x0083_ec10, &args![candidate]).bool() {
             info = e.call(WORD_18, &args![topic]).u32();
         }
     }
@@ -504,7 +504,7 @@ pub fn fn_0083ec10(e: &mut Engine, this: Ptr) -> bool {
 /// ([`menu_topic_manager_fill_topic_list`] with 0, that answer and the topic's word +4),
 /// and `bSpeechChallengeLoss` is cleared when set.
 pub fn menu_topic_manager_load_next_topic_list(e: &mut Engine, this: Ptr<MenuTopicManager>) {
-    let topic = menu_topic_manager_get_current_topic(e, this);
+    let topic = e.call(0x0083_e4c0, &args![this]).u32();
     if topic != 0 && e.call(WORD_18, &args![topic]).u32() != 0 {
         let info = e.call(WORD_18, &args![topic]).u32();
         e.call(ADD_TOPIC_LIST, &args![info]);
@@ -531,9 +531,9 @@ pub fn menu_topic_manager_load_next_topic_list(e: &mut Engine, this: Ptr<MenuTop
     };
     let word = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, topic));
     if list != 0 {
-        let shown = fn_0083f260(e, this);
-        menu_topic_manager_clear_topic_list(e, this, shown, 0);
-        menu_topic_manager_fill_topic_list(e, this, list, 0, from_info, word);
+        let shown = e.call(0x0083_f260, &args![this]).u32();
+        e.call(0x0083_e2d0, &args![this, shown, 0u32]);
+        e.call(0x0083_ed50, &args![this, list, 0u32, from_info, word]);
     }
     if e.get(this, MenuTopicManager::bSpeechChallengeLoss) != 0 {
         e.set(this, MenuTopicManager::bSpeechChallengeLoss, 0);
@@ -543,9 +543,9 @@ pub fn menu_topic_manager_load_next_topic_list(e: &mut Engine, this: Ptr<MenuTop
 /// Adds the menu topic in the word at `slot` to the shown list unless it is there already
 /// (`005f65d0`, `00905820`).
 fn add_unless_listed(e: &mut Engine, this: Ptr<MenuTopicManager>, slot: u32) {
-    let shown = fn_0083f260(e, this);
+    let shown = e.call(0x0083_f260, &args![this]).u32();
     if e.call(LIST_CONTAINS, &args![shown, slot]).u8() == 0 {
-        let shown = fn_0083f260(e, this);
+        let shown = e.call(0x0083_f260, &args![this]).u32();
         e.call(LIST_ADD, &args![shown, slot]);
     }
 }
@@ -614,7 +614,7 @@ pub fn menu_topic_manager_fill_topic_list(
             } else if e.call(TOPIC_TEST_0083DE60, &args![topic]).u8() != 0 {
                 continue;
             }
-            let kind = fn_0083f0d0(e, Ptr::new(topic));
+            let kind = e.call(0x0083_f0d0, &args![topic]).u32();
             let player = e.mem.u32(PLAYER);
             let value = e.vcall(player.wrapping_add(0xa4), 8, &args![9u32]).i32();
             let limit = e.call(SETTING_0043D4D0, &args![SETTING_011D0DC8]).u32();
@@ -682,16 +682,16 @@ pub fn menu_topic_manager_fill_topic_list(
             let added = make && {
                 let made = e.mem.u32(made_slot);
                 e.call(MENU_TOPIC_KEEP_0083E0C0, &args![made]).u8() != 0 && {
-                    let shown = fn_0083f260(e, this);
+                    let shown = e.call(0x0083_f260, &args![this]).u32();
                     e.call(LIST_CONTAINS, &args![shown, made_slot]).u8() == 0
                 }
             };
             if added {
-                let shown = fn_0083f260(e, this);
+                let shown = e.call(0x0083_f260, &args![this]).u32();
                 e.call(LIST_ADD, &args![shown, made_slot]);
             } else if e.mem.u32(made_slot) != 0 {
                 let made = e.mem.u32(made_slot);
-                fn_00425ff0(e, Ptr::new(made), 1);
+                e.call(0x0042_5ff0, &args![made, 1u32]);
                 e.mem.set_u32(made_slot, 0);
             }
             let made = e.mem.u32(made_slot);
@@ -708,7 +708,7 @@ pub fn menu_topic_manager_fill_topic_list(
         }
     });
     if keep_order == 0 {
-        let shown = fn_0083f260(e, this);
+        let shown = e.call(0x0083_f260, &args![this]).u32();
         e.call(TOPIC_LIST_SORT, &args![shown, 0x0083_f110u32]);
     }
 }
@@ -1089,15 +1089,15 @@ pub fn menu_topic_manager_do_speech_challenge_check(
                 e.call(SPEAKER_INFO_00935920, &args![held, info]);
             }
             e.mem.set_u32(argument_at, topic);
-            let shown = fn_0083f260(e, this);
+            let shown = e.call(0x0083_f260, &args![this]).u32();
             e.call(LIST_REMOVE_00905330, &args![shown, argument_at]);
         }
-        let greeting = menu_topic_manager_get_greeting(e, this);
+        let greeting = e.call(0x0083_e4f0, &args![this]).u32();
         e.mem.set_u32(greeting_at, greeting);
         e.call(LIST_ADD, &args![list, greeting_at]);
         e.call(LIST_ADD, &args![list, topic_at]);
-        fn_0083f1a0(e, this, list);
-        menu_topic_manager_first_topic(e, this, 1);
+        e.call(0x0083_f1a0, &args![this, list]);
+        e.call(0x0083_e370, &args![this, 1u32]);
     });
     if e.vcall(speaker(e), SPEAKER_IS_ACTOR_SLOT, &args![]).u8() != 0 {
         let value = e
@@ -1124,7 +1124,7 @@ pub fn menu_topic_manager_pop_topic_list(e: &mut Engine, this: Ptr<MenuTopicMana
         let list = node_item(e, lists);
         if list != 0 {
             e.call(LIST_REMOVE_HEAD, &args![lists]);
-            menu_topic_manager_clear_topic_list(e, this, list, 0);
+            e.call(0x0083_e2d0, &args![this, list, 0u32]);
             e.call(TOPIC_LIST_CLEAR, &args![list]);
             if list != 0 {
                 e.call(TOPIC_LIST_DELETE, &args![list, 1u32]);
@@ -1760,11 +1760,12 @@ mod tests {
             };
             assert_eq!(called(&e, RUN_RESULT), expected, "{flags:x}");
         }
-        // No current topic: nothing.
+        // No current topic: nothing run (the current topic is asked, the flag test is not).
         let mut e = list_engine();
         let this = e.mem.alloc(0x18);
         e.call(0x0083_ebb0, &[this]);
-        assert_eq!(e.call_log.as_ref().unwrap().len(), 1);
+        assert!(called(&e, RUN_RESULT).is_empty());
+        assert!(called(&e, 0x0083_ec10).is_empty());
     }
 
     #[test]

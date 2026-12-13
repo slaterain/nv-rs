@@ -376,7 +376,7 @@ pub fn bhk_character_proxy_init(e: &mut Engine, this: Ptr<BhkCharacterProxy>, ci
     let heap = allocator(e);
     let block = e.vcall(heap, 4, &args![PROXY_SIZE]).u32();
     e.mem.set_u16(block + 4, PROXY_SIZE as u16);
-    let proxy = ahkp_character_proxy_construct(e, Ptr::new(block), cinfo);
+    let proxy = e.call(0x00ca_bec0, &args![block, cinfo]).u32();
     set_message_enabled(e, true);
     e.vcall(this.addr(), 0x8c, &args![proxy]);
     e.call(REMOVE_REFERENCE, &args![proxy]);
@@ -427,7 +427,7 @@ pub fn bhk_character_proxy_link(e: &mut Engine, this: Ptr<BhkCharacterProxy>, li
             }
         }
     } else {
-        fn_00cac410(e, this);
+        e.call(0x00ca_c410, &args![this]);
     }
     if hk_object != 0 {
         let owner_pointer = if linked as u8 != 0 { this.addr() } else { 0 };
@@ -493,7 +493,7 @@ pub fn bhk_character_proxy_kill_cinfo(e: &mut Engine, this: Ptr<BhkCharacterProx
 pub fn fn_00cac680(e: &mut Engine, this: Ptr<BhkCharacterProxy>) -> u32 {
     e.vcall(this.addr(), 0x98, &args![]);
     let hk_object = e.get(this, BhkCharacterProxy::phkObject);
-    fn_00cac150(e, Ptr::new(hk_object.addr()));
+    e.call(0x00ca_c150, &args![hk_object]);
     e.vcall(this.addr(), 0x98, &args![]);
     e.vcall(this.addr() + 0x10, 8, &args![]).u32()
 }

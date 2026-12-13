@@ -509,7 +509,10 @@ impl One {
     fn type3(&mut self, e: &mut Engine) {
         let (s, entry, state) = (self.s, self.rb.write, self.state);
         e.mem.set_u32(s + 0x428, 0);
-        hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x420), Ptr::new(self.ctx()));
+        e.call(
+            0x00da_4920,
+            &args![Ptr::<()>::new(s + 0x420), Ptr::<()>::new(self.ctx())],
+        );
         self.fetch_body(e);
         copy_float(e, state + 0x3030, s + 0x1c);
         let cursor = e.mem.u32(state);
@@ -576,11 +579,9 @@ impl One {
                 if e.mem.u8(s + 0x1a) == 0 {
                     let transformed = e.mem.u8(s + 0x18);
                     e.mem.set_u8(s + 0x1a, u8::from(transformed == 0));
-                    hk_agent1n_machine_init_input_at_time(
-                        e,
-                        Ptr::new(ctx),
-                        Ptr::new(s + 0x4a0),
-                        Ptr::new(s + 0x300),
+                    e.call(
+                        0x00da_49b0,
+                        &args![ctx, Ptr::<()>::new(s + 0x4a0), Ptr::<()>::new(s + 0x300),],
                     );
                 }
                 self.fetch_body(e);
@@ -631,7 +632,7 @@ impl One {
         let (s, entry, state) = (self.s, self.rb.write, self.state);
         let ctx = self.ctx();
         e.mem.set_u32(s + 0x188, 0);
-        hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x180), Ptr::new(ctx));
+        e.call(0x00da_4920, &args![Ptr::<()>::new(s + 0x180), ctx]);
         let time = e.mem.f32(entry + 0xc);
         let mut collision_input = e.mem.u32(s + 0x18c);
         let mut pending: Option<f32> = None;
@@ -644,11 +645,13 @@ impl One {
                 if e.mem.u8(s + 0x19) == 0 {
                     let transformed = e.mem.u8(s + 0x18);
                     e.mem.set_u8(s + 0x19, u8::from(transformed == 0));
-                    hk_agent1n_machine_init_input_at_time(
-                        e,
-                        Ptr::new(s + 0x180),
-                        Ptr::new(s + 0x200),
-                        Ptr::new(s + 0x2a0),
+                    e.call(
+                        0x00da_49b0,
+                        &args![
+                            Ptr::<()>::new(s + 0x180),
+                            Ptr::<()>::new(s + 0x200),
+                            Ptr::<()>::new(s + 0x2a0),
+                        ],
                     );
                     let record = e.mem.u32(s + 0x184);
                     copy_words(e, record, s + 0x210, 2);
@@ -845,7 +848,7 @@ impl One {
         if e.mem.u32(record + 0x16f0) == 2 {
             agent_input = s + 0x3a0;
             flipped = 1;
-            hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x3a0), Ptr::new(ctx));
+            e.call(0x00da_4920, &args![Ptr::<()>::new(s + 0x3a0), ctx]);
         }
         let changed = e.mem.u8(s + 0x1b);
         let end = if e.mem.u32(record + 0x16d8) != 0 {
@@ -1066,7 +1069,10 @@ impl Many {
     fn type3(&mut self, e: &mut Engine) {
         let (s, entry, state) = (self.s, self.rb.write, self.state);
         e.mem.set_u32(s + 0x4a8, 0);
-        hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x4a0), Ptr::new(self.ctx()));
+        e.call(
+            0x00da_4920,
+            &args![Ptr::<()>::new(s + 0x4a0), Ptr::<()>::new(self.ctx())],
+        );
         self.refresh(e);
         copy_float(e, state + 0x3030, s + 0x14);
         let cursor = e.mem.u32(state);
@@ -1129,11 +1135,9 @@ impl Many {
                 if e.mem.u8(s + 0x2d) == 0 {
                     let transformed = e.mem.u8(s + 0x2e);
                     e.mem.set_u8(s + 0x2d, u8::from(transformed == 0));
-                    hk_agent1n_machine_init_input_at_time(
-                        e,
-                        Ptr::new(ctx),
-                        Ptr::new(s + 0x3c0),
-                        Ptr::new(s + 0x360),
+                    e.call(
+                        0x00da_49b0,
+                        &args![ctx, Ptr::<()>::new(s + 0x3c0), Ptr::<()>::new(s + 0x360),],
                     );
                 }
                 self.refresh(e);
@@ -1184,7 +1188,7 @@ impl Many {
         let (s, entry, state) = (self.s, self.rb.write, self.state);
         let ctx = self.ctx();
         e.mem.set_u32(s + 0x128, 0);
-        hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x120), Ptr::new(ctx));
+        e.call(0x00da_4920, &args![Ptr::<()>::new(s + 0x120), ctx]);
         let time = e.mem.f32(entry + 0xc);
         let mut collision_input = e.mem.u32(s + 0x12c);
         let mut pending: Option<f32> = None;
@@ -1197,11 +1201,13 @@ impl Many {
                 if e.mem.u8(s + 0x2f) == 0 {
                     let transformed = e.mem.u8(s + 0x2e);
                     e.mem.set_u8(s + 0x2f, u8::from(transformed == 0));
-                    hk_agent1n_machine_init_input_at_time(
-                        e,
-                        Ptr::new(s + 0x120),
-                        Ptr::new(s + 0x220),
-                        Ptr::new(s + 0x300),
+                    e.call(
+                        0x00da_49b0,
+                        &args![
+                            Ptr::<()>::new(s + 0x120),
+                            Ptr::<()>::new(s + 0x220),
+                            Ptr::<()>::new(s + 0x300),
+                        ],
                     );
                     let record = e.mem.u32(s + 0x124);
                     copy_words(e, record, s + 0x230, 2);
@@ -1414,7 +1420,7 @@ impl Many {
         if e.mem.u32(record + 0x16f0) == 2 {
             agent_input = s + 0x520;
             flipped = 1;
-            hk_agent1n_machine_flip_input(e, Ptr::new(s + 0x520), Ptr::new(ctx));
+            e.call(0x00da_4920, &args![Ptr::<()>::new(s + 0x520), ctx]);
         }
         let changed = e.mem.u8(s + 0x1f);
         let end = if e.mem.u32(record + 0x16d8) != 0 {

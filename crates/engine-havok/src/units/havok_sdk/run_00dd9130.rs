@@ -183,12 +183,14 @@ pub fn fn_00dd92f0(e: &mut Engine, this: u32, index: u32, argument: u32) -> u32 
 pub fn fn_00dd9330(e: &mut Engine, this: u32, name: u32, argument: u32) -> u32 {
     let section = e.mem.u32(this + 0x18);
     e.call(ENTER_CRITICAL_SECTION, &args![section]);
-    let index = fn_00dd9270(e, this, name);
+    let index = e.call(0x00dd_9270, &args![this, name]).i32();
     if index < 0 {
         e.call(LEAVE_CRITICAL_SECTION, &args![section]);
         return 0;
     }
-    let result = fn_00dd92f0(e, this, index as u32, argument);
+    let result = e
+        .call(0x00dd_92f0, &args![this, index as u32, argument])
+        .u32();
     e.call(LEAVE_CRITICAL_SECTION, &args![section]);
     result
 }

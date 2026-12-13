@@ -231,16 +231,12 @@ pub fn hk_orient_hinged_body_action_clone(
         let gain = f32::from_bits(x87_quiet_bits(e.mem.u32(this + 0x50)));
         let damping = f32::from_bits(x87_quiet_bits(e.mem.u32(this + 0x54)));
         let world = e.mem.u32(this + 0x10);
-        result = hk_orient_hinged_body_action_hk_orient_hinged_body_action(
-            e,
-            block,
-            owner,
-            this + 0x20,
-            this + 0x30,
-            gain,
-            damping,
-            world,
-        );
+        result = e
+            .call(
+                0x00d2_acf0,
+                &args![block, owner, this + 0x20, this + 0x30, gain, damping, world,],
+            )
+            .u32();
         let reference = load_vec(e, this + 0x40);
         store_vec(e, result + 0x40, reference);
     }

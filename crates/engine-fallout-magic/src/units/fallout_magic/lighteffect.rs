@@ -177,7 +177,7 @@ pub fn fn_0080e610(e: &mut Engine, this: Ptr, caster: u32, spell: u32, effect: u
 /// destructor ([`fn_0080e6d0`]), then `operator delete` (`00401030`) when bit 0
 /// of the flags is set. Returns `this`.
 pub fn light_effect_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0080e6d0(e, this);
+    e.call(0x0080_e6d0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -205,7 +205,8 @@ pub fn light_effect_copy(e: &mut Engine, this: Ptr<ActiveEffect>) -> u32 {
         let caster = e.get(this, ActiveEffect::pCaster);
         let spell = e.get(this, ActiveEffect::pSpell);
         let effect = e.get(this, ActiveEffect::pEffect);
-        fn_0080e610(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0080_e610, &args![block, caster, spell, effect])
+            .u32()
     } else {
         0
     };
@@ -243,7 +244,7 @@ pub fn light_effect_start(e: &mut Engine, this: Ptr) {
         } else {
             0
         };
-        light_effect_attach_best_light_effect(e, target);
+        e.call(0x0080_ee50, &args![target]);
     }
 }
 
@@ -274,7 +275,7 @@ pub fn light_effect_update(e: &mut Engine, this: Ptr, _unused_1: f32) {
 /// then lets the best remaining light effect of the target actor take the light
 /// ([`light_effect_attach_best_light_effect`] on `actor + 0x94`).
 pub fn light_effect_finish(e: &mut Engine, this: Ptr) {
-    light_effect_detach_light(e, this);
+    e.call(0x0080_ed60, &args![this]);
     let actor = target_actor(e, this);
     if actor != 0 {
         let target = if actor != 0 {
@@ -282,7 +283,7 @@ pub fn light_effect_finish(e: &mut Engine, this: Ptr) {
         } else {
             0
         };
-        light_effect_attach_best_light_effect(e, target);
+        e.call(0x0080_ee50, &args![target]);
     }
 }
 
@@ -362,7 +363,7 @@ pub fn light_effect_attach_light(e: &mut Engine, this: Ptr) {
             leaf::point3_new(e, diffuse, red, green, blue)
         );
         let scale = x87_quiet_bits(e.mem.u32(COLOR_SCALE));
-        fn_0080ed20(e, diffuse, f32::from_bits(scale));
+        e.call(0x0080_ed20, &args![diffuse, f32::from_bits(scale)]);
         let current = light(e, this);
         e.call(LIGHT_SET_DIFFUSE, &args![current, diffuse]);
     });
@@ -505,18 +506,18 @@ pub fn light_effect_attach_best_light_effect(e: &mut Engine, target: u32) {
                 };
                 if replaces {
                     if best != 0 {
-                        light_effect_detach_light(e, Ptr::new(best));
+                        e.call(0x0080_ed60, &args![best]);
                     }
                     best = candidate;
                 } else {
-                    light_effect_detach_light(e, Ptr::new(candidate));
+                    e.call(0x0080_ed60, &args![candidate]);
                 }
             }
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
     if best != 0 {
-        light_effect_attach_light(e, Ptr::new(best));
+        e.call(0x0080_e970, &args![best]);
     }
 }
 
@@ -527,7 +528,8 @@ pub fn light_effect_attach_best_light_effect(e: &mut Engine, target: u32) {
 pub fn fn_0080ef50(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 {
     let block = e.call(ALLOCATE, &args![0x4cu32]).u32();
     if block != 0 {
-        fn_0080e610(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0080_e610, &args![block, caster, spell, effect])
+            .u32()
     } else {
         0
     }
@@ -554,7 +556,7 @@ pub fn light_effect_finish_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
 /// argument, then [`light_effect_detach_light`].
 pub fn light_effect_revert(e: &mut Engine, this: Ptr, actor: u32) {
     e.call(BASE_REVERT, &args![this, actor]);
-    light_effect_detach_light(e, this);
+    e.call(0x0080_ed60, &args![this]);
 }
 
 /// This unit's translated functions, by exe address.

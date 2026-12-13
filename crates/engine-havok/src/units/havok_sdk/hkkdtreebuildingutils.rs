@@ -259,15 +259,17 @@ pub fn hk_kd_tree_building_utils_build_tree_ov2(e: &mut Engine, buffers: Ptr, jo
         let leaf_data = e.mem.u32(j + 0x1c);
         let context_word = e.mem.u32(j + 4);
         let nodes = e.mem.u32(j);
-        hk_kd_tree_building_utils_build_tree(
-            e,
-            buffers,
-            nodes,
-            leaf_data,
-            context_word,
-            count as u32,
-            counter,
-            Ptr::new(j + 0xc),
+        e.call(
+            0x00d9_d880,
+            &args![
+                buffers,
+                nodes,
+                leaf_data,
+                context_word,
+                count as u32,
+                counter,
+                Ptr::<()>::new(j + 0xc),
+            ],
         );
     }
 }
@@ -339,7 +341,7 @@ pub fn hk_kd_tree_building_utils_build_tree_distributed(e: &mut Engine, source: 
         e.mem.set_u32(f + 0x28, data_a);
         e.mem.set_u32(f + 0x2c, data_b);
         let primitives = e.vcall(source.addr(), 0xc, &args![]).i32();
-        hk_kd_tree_building_utils_project_primitives(e, source, 0, primitives, Ptr::new(data_a));
+        e.call(0x00d9_dab0, &args![source, 0, primitives, data_a]);
         // The root entry's low and high bounds (the key halves at +0x3a and +0x42 are padding).
         for offset in [0x34, 0x36, 0x38] {
             e.mem.set_u16(f + offset, 0);
@@ -354,15 +356,17 @@ pub fn hk_kd_tree_building_utils_build_tree_distributed(e: &mut Engine, source: 
             let leaf_data = e.mem.u32(t + 0x1c);
             let root = e.mem.u32(t);
             let built = e.vcall(source.addr(), 0xc, &args![]).u32();
-            hk_kd_tree_building_utils_build_tree(
-                e,
-                Ptr::new(f + 0x28),
-                root,
-                leaf_data,
-                first,
-                built,
-                counter,
-                Ptr::new(t + 0xc),
+            e.call(
+                0x00d9_d880,
+                &args![
+                    Ptr::<()>::new(f + 0x28),
+                    root,
+                    leaf_data,
+                    first,
+                    built,
+                    counter,
+                    Ptr::<()>::new(t + 0xc),
+                ],
             );
             free_scratch_entries(e, data_b, capacity_b);
         } else {
@@ -457,12 +461,14 @@ fn build_in_four_parts(
         e.call(WRITER_FLUSH, &args![f + 0x234]);
     }
     let primitives = e.vcall(source.addr(), 0xc, &args![]).i32();
-    hk_kd_tree_building_utils_complete_distributed_build(
-        e,
-        tree,
-        primitives,
-        Ptr::new(f + 0x94),
-        Ptr::new(f + 0x54),
+    e.call(
+        0x00d9_d950,
+        &args![
+            tree,
+            primitives,
+            Ptr::<()>::new(f + 0x94),
+            Ptr::<()>::new(f + 0x54),
+        ],
     );
     free_scratch_entries(e, data_b, capacity_b);
 }

@@ -119,7 +119,7 @@ fn new_capsule(e: &mut Engine) -> Ptr {
     if block == 0 {
         Ptr::NULL
     } else {
-        bs_multi_bound_capsule_bs_multi_bound_capsule(e, Ptr::new(block))
+        e.call(0x00c6_0d50, &args![block]).ptr()
     }
 }
 
@@ -130,7 +130,7 @@ fn new_capsule(e: &mut Engine) -> Ptr {
 /// (`CopyMembers` runs on a null clone too). Returns the clone.
 pub fn bs_multi_bound_capsule_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let clone = new_capsule(e);
-    bs_multi_bound_capsule_copy_members(e, this, clone, cloning);
+    e.call(0x00c6_0e00, &args![this, clone, cloning]);
     clone
 }
 

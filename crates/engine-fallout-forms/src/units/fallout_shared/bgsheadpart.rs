@@ -119,7 +119,7 @@ pub fn fn_005e7530(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                     e.call(GET_CHUNK_WORD, &args![file, id]);
                     e.mem.u32(id.addr())
                 });
-                fn_005e7790(e, this, id);
+                e.call(0x005e_7790, &args![this, id]);
             }
             _ => {}
         }

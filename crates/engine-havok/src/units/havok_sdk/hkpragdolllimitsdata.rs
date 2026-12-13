@@ -169,7 +169,7 @@ pub fn hkp_ragdoll_limits_data_construct(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(me + 0x9c, minus_hundred);
     e.mem.set_f32(me + 0xa0, 1.0);
     e.mem.set_u32(me + 0xa4, damping);
-    fn_00d4f270(e, this, 1);
+    e.call(0x00d4_f270, &args![this, 1u32]);
     let motor_low = load_float_bits(e, MOTOR_LOW);
     e.mem.set_u32(me + 0xb0, motor_low);
     e.mem.set_u8(me + 0xac, 1);

@@ -4,9 +4,7 @@
 //! The `fire...` functions walk one of the world's listener arrays (`hkArray`: data pointer,
 //! `i32` size) from the last entry to the first, call a virtual method of every non-null
 //! listener inside a pair of profiling records, and finally remove the null entries the
-//! listeners left behind (`00d00370`, which takes the array in ESI: translated as a plain
-//! Rust function and not registered, like the other register-argument pieces of the
-//! `hkpworld.cpp` unit). The profiling records are those of `hkpworld.rs`.
+//! listeners left behind. The adapters pass the register-held array as an explicit pointer. The profiling records are those of `hkpworld.rs`.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -44,7 +42,7 @@ const FLUSH_PENDING_OPERATIONS: u32 = 0x00c9_1120;
 const FLUSH_PENDING_BODY_OPERATIONS: u32 = 0x00c9_1140;
 
 // Translated from 00d00320 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00d00320 - takes EAX (the array) as a register input, which has no uniform-ABI form; translated as a Rust function with it as the parameter and not registered.
+// The adapter passes the array from EAX as its first argument.
 /// `worldCallbackUtil_cleanupNullPointers` (Xbox PDB): removes the null entries of the small
 /// array at `array` (data pointer, then a `u16` size at +4), keeping the order of the others,
 /// going from the last entry to the first.
@@ -73,7 +71,7 @@ pub fn world_callback_util_cleanup_null_pointers(e: &mut Engine, array: Ptr) {
 }
 
 // Translated from 00d00370 (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00d00370 - takes ESI (the array) as a register input, which has no uniform-ABI form; translated as a Rust function with it as the parameter and not registered.
+// The adapter passes the array from ESI as its first argument.
 /// `worldCallbackUtil_cleanupNullPointers_ov2` (Xbox PDB): removes the null entries of the
 /// `hkArray` at `array` (data pointer, `i32` size at +4), keeping the order of the others,
 /// going from the last entry to the first.
@@ -126,7 +124,7 @@ fn fire_listeners(
             profile_record(e, PROFILE_END);
         }
     }
-    world_callback_util_cleanup_null_pointers_ov2(e, Ptr::new(array));
+    e.call(0x00d0_0370, &args![array]);
 }
 
 // Translated from 00d003c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -319,7 +317,7 @@ pub fn hkp_world_callback_util_fire_island_activated(
                     profile_record(e, PROFILE_END);
                 }
             }
-            world_callback_util_cleanup_null_pointers(e, Ptr::new(listeners));
+            e.call(0x00d0_0320, &args![listeners]);
         }
         entity_index += 1;
     }
@@ -396,7 +394,7 @@ fn fire_listeners_with_args(
             profile_record(e, PROFILE_END);
         }
     }
-    world_callback_util_cleanup_null_pointers_ov2(e, Ptr::new(array));
+    e.call(0x00d0_0370, &args![array]);
 }
 
 // Translated from 00d00640 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -600,7 +598,7 @@ pub fn hkp_world_callback_util_fire_island_deactivated(
                     profile_record(e, PROFILE_END);
                 }
             }
-            world_callback_util_cleanup_null_pointers(e, Ptr::new(listeners));
+            e.call(0x00d0_0320, &args![listeners]);
         }
         entity_index += 1;
     }
@@ -652,7 +650,7 @@ pub fn hkp_world_callback_util_fire_post_simulation_callback(e: &mut Engine, wor
             }
         }
     }
-    world_callback_util_cleanup_null_pointers_ov2(e, Ptr::new(array));
+    e.call(0x00d0_0370, &args![array]);
 }
 
 // Translated from 00d01440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -802,6 +800,11 @@ pub fn hkp_world_callback_util_fire_contact_point_added(
 /// This unit's translated functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00d00320, world_callback_util_cleanup_null_pointers(Ptr)),
+        entry!(
+            0x00d00370,
+            world_callback_util_cleanup_null_pointers_ov2(Ptr)
+        ),
         entry!(
             0x00d003c0,
             hkp_world_callback_util_fire_action_added(Ptr<HkpWorld>, u32)

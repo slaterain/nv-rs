@@ -288,13 +288,16 @@ pub fn fn_00e488a0(
 ) -> u32 {
     let second = e.vcall(object, 0x10, &args![argument]).u32();
     let first = e.mem.u32(holder.wrapping_add(0x20));
-    fn_00e48830(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0x10)),
-        out,
-        first,
-        second,
-    );
+    e.call(
+        0x00e4_8830,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0x10)),
+            out,
+            first,
+            second,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -342,13 +345,16 @@ pub fn fn_00e48a80(e: &mut Engine, this: Ptr) {
 pub fn fn_00e48ab0(e: &mut Engine, this: Ptr, out: u32, first: u32, second: u32) -> u32 {
     let first_value = e.mem.u32(first.wrapping_add(0x1c));
     let second_value = e.mem.u32(second.wrapping_add(0x1c));
-    fn_00e48830(
-        e,
-        Ptr::new(this.addr().wrapping_sub(8)),
-        out,
-        first_value,
-        second_value,
-    );
+    e.call(
+        0x00e4_8830,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(8)),
+            out,
+            first_value,
+            second_value,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -379,13 +385,16 @@ pub fn fn_00e48ae0(
     if second == u32::MAX {
         second = chain_root_value(e, second_node);
     }
-    fn_00e48830(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0xc)),
-        out,
-        first,
-        second,
-    );
+    e.call(
+        0x00e4_8830,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0xc)),
+            out,
+            first,
+            second,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -396,13 +405,16 @@ pub fn fn_00e48ae0(
 pub fn fn_00e48b60(e: &mut Engine, this: Ptr, out: u32, first: u32, second: u32) -> u32 {
     let first_value = e.mem.u32(first.wrapping_add(0x24));
     let second_value = e.mem.u32(second.wrapping_add(0x1c));
-    fn_00e48830(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0x14)),
-        out,
-        first_value,
-        second_value,
-    );
+    e.call(
+        0x00e4_8830,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0x14)),
+            out,
+            first_value,
+            second_value,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -489,13 +501,16 @@ pub fn fn_00e48b90(
             e.mem.set_u8(out, 1);
         }
         ChainResult::Value(first) => {
-            fn_00e48830(
-                e,
-                Ptr::new(this.addr().wrapping_sub(0xc)),
-                out,
-                first,
-                second,
-            );
+            e.call(
+                0x00e4_8830,
+                &args![
+                    Ptr::<()>::new(this.addr().wrapping_sub(0xc)),
+                    out,
+                    first,
+                    second,
+                ],
+            )
+            .u32();
         }
     }
     out

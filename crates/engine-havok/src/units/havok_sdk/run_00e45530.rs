@@ -57,13 +57,16 @@ pub fn fn_00e455f0(e: &mut Engine, this: Ptr, out: u32, layers: u32, against: u3
 pub fn fn_00e45890(e: &mut Engine, this: Ptr, out: u32, first: u32, second: u32) -> u32 {
     let first_mask = e.mem.u32(first.wrapping_add(0x1c));
     let second_mask = e.mem.u32(second.wrapping_add(0x1c));
-    fn_00e455f0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(8)),
-        out,
-        first_mask,
-        second_mask,
-    );
+    e.call(
+        0x00e4_55f0,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(8)),
+            out,
+            first_mask,
+            second_mask,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -93,13 +96,16 @@ pub fn fn_00e458c0(
         root = parent;
     }
     let layers = e.mem.u32(root.wrapping_add(0x1c));
-    fn_00e455f0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0xc)),
-        out,
-        layers,
-        against,
-    );
+    e.call(
+        0x00e4_55f0,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0xc)),
+            out,
+            layers,
+            against,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -123,13 +129,16 @@ pub fn fn_00e45910(
 ) -> u32 {
     let layers = e.vcall(first_object, 0x10, &args![first_argument]).u32();
     let against = e.vcall(second_object, 0x10, &args![second_argument]).u32();
-    fn_00e455f0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0xc)),
-        out,
-        layers,
-        against,
-    );
+    e.call(
+        0x00e4_55f0,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0xc)),
+            out,
+            layers,
+            against,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -149,13 +158,16 @@ pub fn fn_00e45950(
 ) -> u32 {
     let against = e.vcall(object, 0x10, &args![argument]).u32();
     let layers = e.mem.u32(holder.wrapping_add(0x20));
-    fn_00e455f0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0x10)),
-        out,
-        layers,
-        against,
-    );
+    e.call(
+        0x00e4_55f0,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0x10)),
+            out,
+            layers,
+            against,
+        ],
+    )
+    .u32();
     out
 }
 
@@ -166,13 +178,16 @@ pub fn fn_00e45950(
 pub fn fn_00e45990(e: &mut Engine, this: Ptr, out: u32, first: u32, second: u32) -> u32 {
     let first_mask = e.mem.u32(first.wrapping_add(0x24));
     let second_mask = e.mem.u32(second.wrapping_add(0x1c));
-    fn_00e455f0(
-        e,
-        Ptr::new(this.addr().wrapping_sub(0x14)),
-        out,
-        first_mask,
-        second_mask,
-    );
+    e.call(
+        0x00e4_55f0,
+        &args![
+            Ptr::<()>::new(this.addr().wrapping_sub(0x14)),
+            out,
+            first_mask,
+            second_mask,
+        ],
+    )
+    .u32();
     out
 }
 

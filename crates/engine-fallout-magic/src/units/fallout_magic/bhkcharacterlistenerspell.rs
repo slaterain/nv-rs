@@ -72,7 +72,7 @@ const PLAYER_POINTER: u32 = 0x011d_ea3c;
 /// (`bhk_character_proxy_get_hk_linear_velocity`) through `004a3f10` on `entry + 0x10`,
 /// then the vector `005532a0` builds in `block` from (0, 0, 0, 1) on `entry`.
 fn store_velocity_and_unit_w(e: &mut Engine, this: Ptr, entry: u32, block: u32) {
-    let velocity = bhk_character_proxy_get_hk_linear_velocity(e, this);
+    let velocity = e.call(0x0080_7080, &args![this]).u32();
     e.call(SET_004A3F10, &args![entry.wrapping_add(0x10), velocity]);
     let vector = e
         .call(

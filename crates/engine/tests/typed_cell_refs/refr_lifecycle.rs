@@ -508,7 +508,7 @@ trait LifecycleCase {
 
 impl LifecycleCase for Diff {
     fn lifecycle_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
             .goes_by_address(BY_ADDRESS)
             .ignore_calls(IN_PLACE)

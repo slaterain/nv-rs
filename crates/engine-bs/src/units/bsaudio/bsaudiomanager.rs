@@ -848,7 +848,7 @@ fn default_message_vector(e: &Engine) -> (f32, f32, f32) {
 /// three words, a null smart pointer and the default vector.
 fn queue_plain(e: &mut Engine, this: Ptr<BSAudioManager>, kind: u32, a: u32, b: u32, c: u32) {
     let (x, y, z) = default_message_vector(e);
-    fn_00adb1a0(e, this, kind, a, b, c, 0, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, kind, a, b, c, 0, x, y, z]);
 }
 
 /// The `float * 1000` then truncate that several wrappers do inline
@@ -892,7 +892,7 @@ pub fn bs_audio_manager_q_instance(e: &mut Engine) -> Ptr<BSAudioManager> {
     let guard = e.mem.u32(MANAGER_BUILT_GUARD);
     if guard & 1 == 0 {
         e.mem.set_u32(MANAGER_BUILT_GUARD, guard | 1);
-        fn_00ad90e0(e, Ptr::new(MANAGER_INSTANCE));
+        e.call(0x00ad_90e0, &args![Ptr::<()>::new(MANAGER_INSTANCE)]);
         e.call(ATEXIT, &[MANAGER_EXIT_THUNK]);
     }
     Ptr::new(MANAGER_INSTANCE)
@@ -1064,7 +1064,7 @@ pub fn bs_audio_manager_initialize(e: &mut Engine, this: Ptr<BSAudioManager>) {
     e.set(this, BSAudioManager::pPauseEntries, block);
     let entries = e.get(this, BSAudioManager::iPauseListSize);
     e.call(MEMSET, &[block, 0, entries << 3]);
-    fn_00ad9da0(e, this);
+    e.call(0x00ad_9da0, &args![this]);
     for _ in 0..0x100 {
         let raw = e.call(ALLOCATE, &[MEMORY_MANAGER, 0x20]).u32();
         let message = if raw != 0 {
@@ -1119,7 +1119,7 @@ pub fn bs_audio_manager_shutdown(e: &mut Engine, this: Ptr<BSAudioManager>) {
     let audio = e.global::<u32>(AUDIO_GLOBAL);
     if e.mem.u8(audio + 6) == 0 {
         for _ in 0..3 {
-            bs_audio_manager_update(e, this, 0);
+            e.call(0x00ad_a1d0, &args![this, 0]);
         }
     }
     for list in [this.addr() + 0x0c, this.addr() + 0x18] {
@@ -1142,7 +1142,7 @@ pub fn bs_audio_manager_shutdown(e: &mut Engine, this: Ptr<BSAudioManager>) {
         let id = e.mem.u32(sound + SOUND_ID);
         e.call(MAP_REMOVE, &[sounds.addr(), id]);
         let id = e.mem.u32(sound + SOUND_ID);
-        bs_audio_manager_set_voice_state(e, this, id, Ptr::NULL);
+        e.call(0x00ad_a5d0, &args![this, id, Ptr::<()>::NULL]);
         if sound != 0 {
             e.vcall(sound, 0, &[1]);
         }
@@ -1303,10 +1303,10 @@ pub fn bs_audio_manager_update(e: &mut Engine, this: Ptr<BSAudioManager>, _unuse
         }
         e.set(this, BSAudioManager::bPrecacheCompleted, true);
     }
-    bs_audio_manager_synch_voice_states(e, this);
+    e.call(0x00ad_a330, &args![this]);
     let audio = e.global::<u32>(AUDIO_GLOBAL);
     if e.mem.u8(audio + 6) == 0 {
-        let manager = bs_audio_manager_q_instance(e);
+        let manager: Ptr<BSAudioManager> = e.call(0x00ad_9060, &args![]).ptr();
         e.call(MANAGER_PROCESS, &[manager.addr()]);
     }
 }
@@ -1713,7 +1713,7 @@ pub fn fn_00adb1a0(
         in_audio_context(e, |e| {
             let section = this.addr() + 0xac;
             enter_section(e, section);
-            let message = fn_00adad60(e, this);
+            let message = e.call(0x00ad_ad60, &args![this]).ptr::<BSSoundMessage>();
             if !message.is_null() {
                 // The smart-pointer temporary built from the argument.
                 e.with_stack(4, |e, temporary| {
@@ -1756,7 +1756,7 @@ fn append_message(e: &mut Engine, this: Ptr<BSAudioManager>, message: Ptr<BSSoun
 /// queues message 0x2d (when `flag` is set) and message 1 for it. Always
 /// true.
 pub fn bs_audio_manager_play(e: &mut Engine, this: Ptr<BSAudioManager>, id: u32, flag: u8) -> bool {
-    if bs_audio_manager_is_playing(e, this, id) {
+    if e.call(0x00ad_c910, &args![this, id]).bool() {
         return true;
     }
     if flag != 0 {
@@ -1778,7 +1778,7 @@ pub fn bs_audio_manager_play_after(
     delay: u32,
     _unused_3: u32,
 ) -> bool {
-    if bs_audio_manager_is_playing(e, this, id) {
+    if e.call(0x00ad_c910, &args![this, id]).bool() {
         return true;
     }
     let delay = delay.min(10000);
@@ -1818,7 +1818,10 @@ pub fn bs_audio_manager_stop_moving_sounds(
     let (x, y, z) = default_message_vector(e);
     add_reference(e, object);
     let milliseconds = scaled_milliseconds_ftol(e, seconds);
-    fn_00adb1a0(e, this, 0x29, 0, milliseconds, value, object, x, y, z);
+    e.call(
+        0x00ad_b1a0,
+        &args![this, 0x29, 0, milliseconds, value, object, x, y, z],
+    );
 }
 
 // Translated from 00adb720 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1887,7 +1890,7 @@ fn queue_with_vector(
     id: u32,
     (x, y, z): (f32, f32, f32),
 ) {
-    fn_00adb1a0(e, this, kind, id, 0, 0, 0, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, kind, id, 0, 0, 0, x, y, z]);
 }
 
 // Translated from 00adb970 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1963,7 +1966,7 @@ pub fn fn_00adbb30(
     in_audio_context(e, |e| {
         let section = this.addr() + 0xac;
         enter_section(e, section);
-        let message = fn_00adad60(e, this);
+        let message = e.call(0x00ad_ad60, &args![this]).ptr::<BSSoundMessage>();
         let (x, y, z) = default_message_vector(e);
         // Locals: the null smart pointer that is assigned into the local
         // message, and the local message itself.
@@ -2082,7 +2085,7 @@ pub fn bs_audio_manager_set_object_to_follow(
 ) {
     let (x, y, z) = default_message_vector(e);
     add_reference(e, object);
-    fn_00adb1a0(e, this, 0x27, id, 0, 0, object, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, 0x27, id, 0, 0, object, x, y, z]);
 }
 
 // Translated from 00adc260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2145,7 +2148,10 @@ pub fn bs_audio_manager_fade_out(
     value: u32,
     time: u32,
 ) {
-    fn_00adb1a0(e, this, 0x09, id, 0, value, 0, time as f32, 0.0, 0.0);
+    e.call(
+        0x00ad_b1a0,
+        &args![this, 0x09, id, 0, value, 0, time as f32, 0.0f32, 0.0f32],
+    );
 }
 
 // Translated from 00adc5f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2160,7 +2166,7 @@ pub fn fn_00adc5f0(e: &mut Engine, this: Ptr<BSAudioManager>, id: u32, value: u3
 /// then message 0x0b with `value` as the third word (unnamed in the engine
 /// map).
 pub fn fn_00adc670(e: &mut Engine, this: Ptr<BSAudioManager>, id: u32, value: u32) {
-    if bs_audio_manager_is_playing(e, this, id) {
+    if e.call(0x00ad_c910, &args![this, id]).bool() {
         return;
     }
     queue_plain(e, this, 0x07, id, 0, 0);
@@ -2535,7 +2541,7 @@ pub fn bs_audio_manager_precache(e: &mut Engine, this: Ptr<BSAudioManager>, name
         name,
         flags,
         |e, buffer, _, extra| {
-            bs_audio_manager_precache_ov3(e, this, buffer, flags, extra);
+            e.call(0x00ad_d6f0, &args![this, buffer, flags, extra]);
         },
     );
 }
@@ -2557,7 +2563,7 @@ pub fn bs_audio_manager_precache_ov2(
         name,
         flags,
         |e, buffer, written, extra| {
-            bs_audio_manager_precache_ov3(e, this, buffer, flags | written, extra);
+            e.call(0x00ad_d6f0, &args![this, buffer, flags | written, extra]);
         },
     );
 }
@@ -2596,7 +2602,7 @@ pub fn bs_audio_manager_precache_ov3(
         e.call(STRCPY_S, &[buffer, 0x104, name]);
         e.vcall(audio, AUDIO_SLOT_FIX_SOUND_PATH, &[buffer]);
         let hash = e.call(SOUND_NAME_HASH, &[buffer]).u32();
-        if bs_audio_manager_is_in_cache(e, this, hash, 1) {
+        if e.call(0x00ad_d480, &args![this, hash, 1]).bool() {
             return;
         }
         let sound = e
@@ -2627,7 +2633,7 @@ pub fn bs_audio_manager_precache_ov3(
         }
         let settings = e.mem.u32(out);
         e.mem.set_u32(sound + SOUND_MODIFIER_FLAGS, settings);
-        fn_00add960(e, this, sound);
+        e.call(0x00ad_d960, &args![this, sound]);
     });
 }
 
@@ -2649,7 +2655,7 @@ pub fn fn_00add960(e: &mut Engine, this: Ptr<BSAudioManager>, sound: u32) {
         || e.mem.u32(sound + SOUND_TYPE_FLAGS) & 0x10000 != 0
         || {
             let hash = e.mem.u32(sound + SOUND_HASH);
-            bs_audio_manager_is_in_cache(e, this, hash, 0)
+            e.call(0x00ad_d480, &args![this, hash, 0]).bool()
         };
     if discard {
         if sound != 0 {
@@ -2704,10 +2710,10 @@ pub fn bs_audio_manager_process(e: &mut Engine, this: Ptr<BSAudioManager>) {
     e.call(SYNCH_TIMER_UPDATE, &[audio + 0x14]);
     let section = this.addr() + 0xf4;
     if e.call(IMPORT_TRY_ENTER_CRITICAL_SECTION, &[section]).u32() != 0 {
-        let manager = bs_audio_manager_q_instance(e);
-        bs_audio_manager_process_messages(e, manager);
-        let manager = bs_audio_manager_q_instance(e);
-        fn_00adddd0(e, manager);
+        let manager: Ptr<BSAudioManager> = e.call(0x00ad_9060, &args![]).ptr();
+        e.call(0x00ad_dc70, &args![manager.addr()]);
+        let manager: Ptr<BSAudioManager> = e.call(0x00ad_9060, &args![]).ptr();
+        e.call(0x00ad_ddd0, &args![manager.addr()]);
         leave_section(e, section);
     }
 }
@@ -2725,7 +2731,7 @@ pub fn bs_audio_manager_process_messages(e: &mut Engine, this: Ptr<BSAudioManage
     let list = this.addr() + 0x0c + index.wrapping_mul(0x0c);
     while e.mem.u32(list + 8) != 0 && e.mem.u32(list) != 0 && e.mem.u32(list + 4) != 0 {
         let message = e.call(LIST_REMOVE_HEAD, &[list]).u32();
-        if fn_00adf080(e, this, Ptr::new(message)) {
+        if e.call(0x00ad_f080, &args![this, message]).bool() {
             return;
         }
         e.call(MESSAGE_STACK_PUSH, &[this.addr() + 0x44, message]);
@@ -2748,7 +2754,7 @@ pub fn bs_audio_manager_process_messages(e: &mut Engine, this: Ptr<BSAudioManage
         if message == 0 {
             break;
         }
-        bs_audio_manager_free_message(e, this, Ptr::new(message));
+        e.call(0x00ad_ad80, &args![this, Ptr::<()>::new(message)]);
     }
     leave_section(e, section);
 }
@@ -2803,7 +2809,7 @@ pub fn fn_00adddd0(e: &mut Engine, this: Ptr<BSAudioManager>) {
             update_sound(e, this, sound, speed, object_slot);
         }
         e.set(this, BSAudioManager::bListenerMoved, false);
-        fn_00adea90(e, this);
+        e.call(0x00ad_ea90, &args![this]);
         let listener = e.mem.u32(audio + AUDIO_LISTENER);
         e.vcall(listener, LISTENER_SLOT_AFTER_UPDATE, &[]);
         let ticks = e.call(IMPORT_GET_TICK_COUNT, &[]).u32();
@@ -2826,7 +2832,7 @@ fn update_sound(
     let id = e.mem.u32(sound + SOUND_ID);
     if state(e) & 1 != 0 && state(e) & 0x800 == 0 && state(e) & 0x100 != 0 {
         e.vcall(sound, SOUND_SLOT_PREPARE, &[]);
-        fn_00adcd80(e, this, sound);
+        e.call(0x00ad_cd80, &args![this, sound]);
         if state(e) & 0x800 != 0
             && state(e) & 0x100 != 0
             && e.mem.u32(sound + SOUND_QUEUED_MESSAGES + 8) != 0
@@ -2876,7 +2882,7 @@ fn update_sound(
         return;
     }
     if state(e) & 0x800 != 0 {
-        bs_audio_manager_set_voice_state(e, this, id, Ptr::new(sound));
+        e.call(0x00ad_a5d0, &args![this, id, Ptr::<()>::new(sound)]);
     }
     let distance = e.mem.f32(sound + SOUND_DISTANCE_TO_LISTENER);
     let maximum = e.mem.f32(sound + SOUND_MAX_DISTANCE);
@@ -2944,12 +2950,12 @@ fn replay_queued_messages(e: &mut Engine, this: Ptr<BSAudioManager>, sound: u32)
             let message = e.mem.u32(node + 8);
             node = e.mem.u32(node);
             if message != 0 && e.mem.u32(message) == 0x1e {
-                fn_00adf080(e, this, Ptr::new(message));
+                e.call(0x00ad_f080, &args![this, message]);
             }
         }
         while e.mem.u32(list + 8) != 0 {
             let message = e.call(LIST_REMOVE_HEAD, &[list]).u32();
-            fn_00adf080(e, this, Ptr::new(message));
+            e.call(0x00ad_f080, &args![this, message]);
             bs_audio_manager_free_queue_message(e, this, Ptr::new(message));
         }
         e.call(LIST_CLEAR, &[list]);
@@ -2970,7 +2976,10 @@ fn finish_sound(e: &mut Engine, this: Ptr<BSAudioManager>, sound: u32, id: u32, 
         e.call(callback, &[context, prepared]);
     }
     e.call(MAP_REMOVE, &[this.addr() + 0x54, id]);
-    fn_00ae7e60(e, this.at(BSAudioManager::MovingRefrList), id, object_slot);
+    e.call(
+        0x00ae_7e60,
+        &args![this.at(BSAudioManager::MovingRefrList), id, object_slot],
+    );
     e.call(MAP_REMOVE, &[this.addr() + 0x84, id]);
     let object = e.mem.u32(object_slot);
     if object != 0 {
@@ -2981,10 +2990,10 @@ fn finish_sound(e: &mut Engine, this: Ptr<BSAudioManager>, sound: u32, id: u32, 
         let queue = sound + SOUND_QUEUED_MESSAGES;
         while e.mem.u32(queue + 8) != 0 {
             let message = e.call(LIST_REMOVE_HEAD, &[queue]).u32();
-            bs_audio_manager_free_queue_message(e, this, Ptr::new(message));
+            e.call(0x00ad_afa0, &args![this, Ptr::<()>::new(message)]);
         }
     }
-    bs_audio_manager_set_voice_state(e, this, id, Ptr::NULL);
+    e.call(0x00ad_a5d0, &args![this, id, Ptr::<()>::NULL]);
     e.vcall(sound, SOUND_SLOT_DESTRUCTOR, &[1]);
 }
 
@@ -3020,7 +3029,10 @@ pub fn fn_00adea90(e: &mut Engine, this: Ptr<BSAudioManager>) {
         let mut position = map_first_item(e, moving);
         while position != 0 {
             e.mem.set_u32(position_slot, position);
-            fn_00ae7ee0(e, moving, position_slot, key_slot, object_slot);
+            e.call(
+                0x00ae_7ee0,
+                &args![moving, position_slot, key_slot, object_slot],
+            );
             position = e.mem.u32(position_slot);
             let key = e.mem.u32(key_slot);
             let (_, sound) = map_get(e, sounds, key, 0);
@@ -3050,7 +3062,10 @@ pub fn fn_00adea90(e: &mut Engine, this: Ptr<BSAudioManager>) {
             } else if object == 0 {
                 let id = e.mem.u32(sound + SOUND_ID);
                 let fade_x = x87_quiet(e.global::<f32>(FADE_MESSAGE_X));
-                fn_00adb1a0(e, this, 9, id, 0, 0x3e8, 0, fade_x, 0.0, 0.0);
+                e.call(
+                    0x00ad_b1a0,
+                    &args![this, 9, id, 0, 0x3e8, 0, fade_x, 0.0f32, 0.0f32],
+                );
                 e.call(MAP_REMOVE, &[moving.addr(), key]);
                 release_followed_object(e, object_slot, object);
             }
@@ -3083,7 +3098,7 @@ pub fn bs_audio_manager_position_listener(
     y: f32,
     z: f32,
 ) {
-    fn_00adb1a0(e, this, 0x38, 0, 0, 0, 0, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, 0x38, 0, 0, 0, 0, x, y, z]);
 }
 
 // Translated from 00adeff0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3188,7 +3203,7 @@ pub fn bs_audio_manager_get_sound_handle_by_name(
         if e.mem.u8(buffer) == 0 {
             set_invalid_handle(e, result);
         } else {
-            bs_audio_manager_get_sound_handle_by_filename(e, this, result, buffer, flags, extra);
+            e.call(0x00ae_5a50, &args![this, result, buffer, flags, extra]);
         }
     });
     if !found {
@@ -3226,7 +3241,7 @@ pub fn bs_audio_manager_get_sound_handle_by_numeric_id(
             flags &= !2;
         }
         flags = apply_written_sound_flags(written, flags);
-        bs_audio_manager_get_sound_handle_by_filename(e, this, result, buffer, flags, extra);
+        e.call(0x00ae_5a50, &args![this, result, buffer, flags, extra]);
     });
     if !found {
         set_invalid_handle(e, result);
@@ -3466,7 +3481,7 @@ pub fn bs_audio_manager_get_debug_string(
         0
     };
     let mut filter = 0xffff_ffffu32;
-    bs_audio_manager_synch_voice_states(e, this);
+    e.call(0x00ad_a330, &args![this]);
     let mut only_stopped = false;
     if page < 99 {
         let text = e.call(ALLOCATE, &[MEMORY_MANAGER, 0x104]).u32();
@@ -3615,7 +3630,7 @@ pub fn bs_audio_manager_get_debug_string(
             counter += 1;
         }
         leave_section(e, section);
-        bs_simple_list_audio_debug_string_sort(e, Ptr::new(list), DEBUG_LINE_COMPARE);
+        e.call(0x00ae_81e0, &args![list, DEBUG_LINE_COMPARE]);
         e.call(DEBUG_SOUND_INFO_DESTRUCTOR, &[info]);
     });
     list
@@ -3632,7 +3647,7 @@ pub fn bs_audio_manager_set_audio_cache_size_in_k(
     size_in_k: u32,
 ) {
     if size_in_k == 0 {
-        fn_00ae6ca0(e, this, 0);
+        e.call(0x00ae_6ca0, &args![this, 0]);
     }
     if size_in_k < 0x1000 {
         e.mem.set_u32(AUDIO_CACHE_SIZE_SETTING, size_in_k);
@@ -3654,7 +3669,7 @@ pub fn fn_00ae6c60(e: &mut Engine, _this: Ptr<BSAudioManager>) -> u32 {
 pub fn fn_00ae6ca0(e: &mut Engine, this: Ptr<BSAudioManager>, enabled: u8) {
     e.mem.set_u8(CACHE_ENABLED_SETTING, enabled);
     if enabled == 0 {
-        fn_00adcd80(e, this, 0);
+        e.call(0x00ad_cd80, &args![this, 0]);
     }
 }
 
@@ -3734,7 +3749,7 @@ pub fn bs_audio_manager_remove_load_task(e: &mut Engine, this: Ptr<BSAudioManage
     enter_section(e, section);
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), task);
-        fn_00ae8150(e, this.addr() + 0x124, slot.addr());
+        e.call(0x00ae_8150, &args![this.addr() + 0x124, slot.addr()]);
     });
     leave_section(e, section);
 }
@@ -3789,8 +3804,8 @@ pub fn audio_load_task_run(e: &mut Engine, this: Ptr<AudioLoadTask>) {
     if e.mem.u32(sound + SOUND_HASH) == 0 && e.mem.u32(sound + SOUND_DIRECTORY_HASH) != 0 {
         e.call(SOUND_CALCULATE_HASHES, &[sound, 1]);
         let hash = e.mem.u32(sound + SOUND_HASH);
-        let manager = bs_audio_manager_q_instance(e);
-        if bs_audio_manager_is_in_cache(e, manager, hash, 0) {
+        let manager = e.call(0x00ad_9060, &args![]).ptr::<BSAudioManager>();
+        if e.call(0x00ad_d480, &args![manager, hash, 0]).bool() {
             if !cache_flag {
                 let mut state = e.mem.u32(sound + SOUND_STATE_FLAGS);
                 state &= !0x200;
@@ -3819,7 +3834,7 @@ pub fn audio_load_task_run(e: &mut Engine, this: Ptr<AudioLoadTask>) {
         e.mem.set_u32(LAST_CACHED_HASH, hash);
         let now = e.call(IMPORT_GET_TICK_COUNT, &[]).u32();
         e.mem.set_u32(LAST_CACHED_TICK, now);
-        let manager = bs_audio_manager_q_instance(e);
+        let manager = e.call(0x00ad_9060, &args![]).ptr::<BSAudioManager>();
         queue_plain(e, manager, 0x33, 0, 0, sound);
     } else {
         e.vcall(sound, SOUND_SLOT_DESTRUCTOR, &[1]);
@@ -3831,8 +3846,8 @@ pub fn audio_load_task_run(e: &mut Engine, this: Ptr<AudioLoadTask>) {
 /// load list (`RemoveLoadTask` on the singleton). The sound pointer is
 /// copied onto itself.
 pub fn audio_load_task_finish(e: &mut Engine, this: Ptr<AudioLoadTask>) {
-    let manager = bs_audio_manager_q_instance(e);
-    bs_audio_manager_remove_load_task(e, manager, this.addr());
+    let manager = e.call(0x00ad_9060, &args![]).ptr::<BSAudioManager>();
+    e.call(0x00ae_6f10, &args![manager, this.addr()]);
 }
 
 // Translated from 00ae7390 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3845,8 +3860,8 @@ pub fn audio_load_task_cancel(
     _unused_1: u32,
     _unused_2: u32,
 ) {
-    let manager = bs_audio_manager_q_instance(e);
-    bs_audio_manager_remove_load_task(e, manager, this.addr());
+    let manager = e.call(0x00ad_9060, &args![]).ptr::<BSAudioManager>();
+    e.call(0x00ae_6f10, &args![manager, this.addr()]);
     let sound = e.get(this, AudioLoadTask::pSound);
     if sound == 0 {
         return;
@@ -3897,8 +3912,8 @@ pub fn bs_audio_manager_thread_thread_proc(e: &mut Engine, this: Ptr<BSAudioMana
     e.set(this, BSAudioManagerThread::m_bSuspended, false);
     loop {
         if e.mem.u32(LOAD_QUEUE_GLOBAL) != 0 {
-            let manager = bs_audio_manager_q_instance(e);
-            bs_audio_manager_process(e, manager);
+            let manager = e.call(0x00ad_9060, &args![]).ptr::<BSAudioManager>();
+            e.call(0x00ad_dc00, &args![manager]);
         }
         e.call(IMPORT_SLEEP, &[1]);
     }
@@ -3999,7 +4014,7 @@ pub fn bs_audio_manager_scalar_deleting_destructor(
     this: Ptr<BSAudioManager>,
     flags: u32,
 ) -> Ptr<BSAudioManager> {
-    fn_00ad93f0(e, this);
+    e.call(0x00ad_93f0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &[MEMORY_MANAGER, this.addr()]);
     }
@@ -4036,7 +4051,7 @@ pub fn bs_audio_manager_thread_scalar_deleting_destructor(
     this: Ptr<BSAudioManagerThread>,
     flags: u32,
 ) -> Ptr<BSAudioManagerThread> {
-    fn_00ae78a0(e, this);
+    e.call(0x00ae_78a0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &[MEMORY_MANAGER, this.addr()]);
     }
@@ -4158,7 +4173,7 @@ pub fn audio_load_task_scalar_deleting_destructor(
     this: Ptr<AudioLoadTask>,
     flags: u32,
 ) -> Ptr<AudioLoadTask> {
-    fn_00ae7020(e, this);
+    e.call(0x00ae_7020, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &[MEMORY_MANAGER, this.addr()]);
     }
@@ -4365,8 +4380,8 @@ pub fn bs_simple_list_audio_debug_string_sort(
             e.mem.set_u32(array.addr() + index * 4, element);
             node = e.mem.u32(node + 4);
         }
-        fn_00ae8550(e, Ptr::new(head), array.addr(), compare, count);
-        fn_00ae83e0(e, Ptr::new(head));
+        e.call(0x00ae_8550, &args![head, array.addr(), compare, count]);
+        e.call(0x00ae_83e0, &args![head]);
         let mut current = head;
         let mut previous = 0;
         for index in 0..count {
@@ -4420,7 +4435,7 @@ pub fn fn_00ae83e0(e: &mut Engine, this: Ptr<BSSimpleList>) {
         }
         let after = e.mem.u32(follower + 4);
         e.mem.set_u32(follower + 4, 0);
-        fn_00ae83e0(e, Ptr::new(follower));
+        e.call(0x00ae_83e0, &args![follower]);
         e.call(DEALLOCATE, &[MEMORY_MANAGER, follower]);
         e.set(this, BSSimpleList::m_pkNext, after);
     }
@@ -4956,8 +4971,8 @@ fn queue_on_sound(
     sound: u32,
     message: Ptr<BSSoundMessage>,
 ) {
-    let copy = fn_00adaf80(e, this);
-    fn_00ae7990(e, copy, message);
+    let copy = e.call(0x00ad_af80, &args![this]).ptr::<BSSoundMessage>();
+    e.call(0x00ae_7990, &args![copy, message]);
     list_append_pointer(e, sound + SOUND_QUEUED_MESSAGES, copy.addr());
 }
 
@@ -4986,7 +5001,7 @@ fn clear_state_bits(e: &mut Engine, sound: u32, bits: u32) {
 /// `SetVoiceState(id, sound)` with the sound's own id.
 fn set_voice_state_of(e: &mut Engine, this: Ptr<BSAudioManager>, sound: u32) {
     let id = e.mem.u32(sound + SOUND_ID);
-    bs_audio_manager_set_voice_state(e, this, id, Ptr::new(sound));
+    e.call(0x00ad_a5d0, &args![this, id, sound]);
 }
 
 /// `SetVolume` (sound slot 0x3c) with the sound's current volume
@@ -5026,7 +5041,9 @@ fn message_add_sound_to_list(
     if type_flags & 0x10000 == 0 {
         let directory_hash = e.mem.u32(sound + SOUND_DIRECTORY_HASH);
         let hash = e.mem.u32(sound + SOUND_HASH);
-        cached = fn_00add1e0(e, this, hash, directory_hash, type_flags);
+        cached = e
+            .call(0x00ad_d1e0, &args![this, hash, directory_hash, type_flags])
+            .u32();
     }
     if cached == 0 {
         if e.mem.u8(sound + SOUND_FILENAME) == 0 {
@@ -5053,12 +5070,12 @@ fn message_add_sound_to_list(
         if directory == e.mem.u32(cached + SOUND_DIRECTORY_HASH)
             && e.mem.u32(cached + SOUND_DIRECTORY_HASH) != 0
         {
-            fn_00add960(e, this, sound);
+            e.call(0x00ad_d960, &args![this, sound]);
         }
     }
     e.mem.set_u32(cached + SOUND_ID, id);
     e.call(MAP_SET_VALUE, &[this.addr() + 0x54, id, cached]);
-    bs_audio_manager_set_voice_state(e, this, id, Ptr::new(cached));
+    e.call(0x00ad_a5d0, &args![this, id, cached]);
 }
 
 /// Message 0x26 (`MDELETE_SOUND`): the sound gets state bit 0x10 and loses
@@ -5116,7 +5133,7 @@ fn message_register_moving_sound(
     let object_slot = slots;
     let old_slot = slots + 4;
     e.call(SMART_POINTER_ASSIGN, &[object_slot, message.addr() + 0x10]);
-    if fn_00ae7e60(e, moving, id, old_slot) {
+    if e.call(0x00ae_7e60, &args![moving, id, old_slot]).bool() {
         e.call(MAP_REMOVE, &[moving.addr(), id]);
         let old = e.mem.u32(old_slot);
         if old != 0 && e.mem.u32(old + 4) == 1 {
@@ -5126,7 +5143,7 @@ fn message_register_moving_sound(
     }
     let object = e.mem.u32(object_slot);
     add_reference(e, object);
-    fn_00ae7cc0(e, moving, id, object);
+    e.call(0x00ae_7cc0, &args![moving, id, object]);
     e.with_stack(4, |e, empty| {
         e.call(SMART_POINTER_ASSIGN, &[message.addr() + 0x10, empty.addr()]);
         e.call(SMART_POINTER_DESTRUCTOR, &[empty.addr()]);
@@ -5271,7 +5288,7 @@ fn start_ready_sound(
     } else {
         e.vcall(sound, SOUND_SLOT_PLAY, &[0]);
     }
-    let paused_by_table = fn_00ae6d30(e, this, kind(e));
+    let paused_by_table = e.call(0x00ae_6d30, &args![this, kind(e)]).bool();
     if paused_by_table && kind(e) & 0x40_0000 == 0 && kind(e) & 0x2000 == 0 && kind(e) & 0x1000 == 0
     {
         e.vcall(sound, SOUND_SLOT_PAUSE, &[]);
@@ -5403,7 +5420,7 @@ fn requeue_fade(
     let x = e.get(message, BSSoundMessage::vector3_x);
     let y = e.get(message, BSSoundMessage::vector3_y);
     let z = e.get(message, BSSoundMessage::vector3_z);
-    fn_00adb1a0(e, this, kind, id, start, end, 0, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, kind, id, start, end, 0, x, y, z]);
 }
 
 /// Message 9 (`MFADE_OUT`): `iData` is the start time (0 means now, and
@@ -5493,7 +5510,7 @@ fn requeue_fade_by_message_id(
     let x = e.get(message, BSSoundMessage::vector3_x);
     let y = e.get(message, BSSoundMessage::vector3_y);
     let z = e.get(message, BSSoundMessage::vector3_z);
-    fn_00adb1a0(e, this, kind, id, start, end, 0, x, y, z);
+    e.call(0x00ad_b1a0, &args![this, kind, id, start, end, 0, x, y, z]);
 }
 
 /// The low 32 bits of `message.vector_x` times 100, truncated (the target
@@ -5676,17 +5693,19 @@ fn message_dialogue_fade(
             } else {
                 12
             };
-            fn_00adb1a0(
-                e,
-                this,
-                message_kind,
-                id,
-                now,
-                now.wrapping_add(milliseconds),
-                0,
-                decibels,
-                0.0,
-                0.0,
+            e.call(
+                0x00ad_b1a0,
+                &args![
+                    this,
+                    message_kind,
+                    id,
+                    now,
+                    now.wrapping_add(milliseconds),
+                    0,
+                    decibels,
+                    0.0f32,
+                    0.0f32
+                ],
             );
         }
     });
@@ -5771,8 +5790,8 @@ fn queue_on_sound_inline(
     sound: u32,
     message: Ptr<BSSoundMessage>,
 ) {
-    let copy = fn_00adaf80(e, this);
-    fn_00ae7990(e, copy, message);
+    let copy = e.call(0x00ad_af80, &args![this]).ptr::<BSSoundMessage>();
+    e.call(0x00ae_7990, &args![copy, message]);
     let list = sound + SOUND_QUEUED_MESSAGES;
     let node = e.call(LIST_NEW_NODE, &[list + 8]).u32();
     e.mem.set_u32(node + 8, copy.addr());
@@ -5872,7 +5891,7 @@ fn message_pause_all_of_type(
     message: Ptr<BSSoundMessage>,
 ) {
     let mask = e.get(message, BSSoundMessage::iData);
-    fn_00ae6de0(e, this, mask, 0);
+    e.call(0x00ae_6de0, &args![this, mask, 0]);
     for_each_sound(e, this, |e, _key, sound| {
         let kind = e.mem.u32(sound + SOUND_TYPE_FLAGS);
         if !e.vcall(sound, SOUND_SLOT_IS_PLAYING, &[]).bool()
@@ -5916,7 +5935,7 @@ fn message_unpause_all_of_type(
             sound_environment_step(e, sound, 0);
         }
     });
-    fn_00ae6e60(e, this, mask, 0);
+    e.call(0x00ae_6e60, &args![this, mask, 0]);
 }
 
 /// Message 28 (`MPAUSE_ALL_OFTYPE_EXACT`): the mask in `iData` goes into the
@@ -5930,7 +5949,7 @@ fn message_pause_all_of_type_exact(
     message: Ptr<BSSoundMessage>,
 ) {
     let mask = e.get(message, BSSoundMessage::iData);
-    fn_00ae6de0(e, this, mask, 1);
+    e.call(0x00ae_6de0, &args![this, mask, 1]);
     for_each_sound(e, this, |e, _key, sound| {
         let kind = e.mem.u32(sound + SOUND_TYPE_FLAGS);
         let state = e.mem.u32(sound + SOUND_STATE_FLAGS);
@@ -5983,7 +6002,7 @@ fn message_unpause_all_of_type_exact(
             sound_environment_step(e, sound, 0);
         }
     });
-    fn_00ae6e60(e, this, mask, 1);
+    e.call(0x00ae_6e60, &args![this, mask, 1]);
 }
 
 /// Message 30 (`MSET_POS`): a ready sound moves its emitter to the message's
@@ -6007,7 +6026,7 @@ fn message_set_position(e: &mut Engine, this: Ptr<BSAudioManager>, message: Ptr<
         let waiting = e.mem.u32(node + 8);
         node = e.mem.u32(node);
         if waiting != 0 && e.mem.u32(waiting) == 0x1e {
-            fn_00ae7990(e, Ptr::new(waiting), message);
+            e.call(0x00ae_7990, &args![waiting, message]);
             replaced = true;
         }
     }
@@ -6040,7 +6059,10 @@ fn message_set_beam_end(e: &mut Engine, this: Ptr<BSAudioManager>, message: Ptr<
         let id = e.get(message, BSSoundMessage::iID);
         let data = e.get(message, BSSoundMessage::iData);
         let pointer_data = e.get(message, BSSoundMessage::pData);
-        fn_00adb1a0(e, this, 0x1f, id, data, pointer_data, object, x, y, z);
+        e.call(
+            0x00ad_b1a0,
+            &args![this, 0x1f, id, data, pointer_data, object, x, y, z],
+        );
         e.with_stack(4, |e, empty| {
             e.call(SMART_POINTER_ASSIGN, &[message.addr() + 0x10, empty.addr()]);
         });
@@ -6124,8 +6146,9 @@ fn message_set_attenuation_curve(
         e.vcall(sound, SOUND_SLOT_SET_ATTENUATION_CURVE, &words);
     } else {
         let id = e.get(message, BSSoundMessage::iID);
-        fn_00adbb30(
-            e, this, id, curve[0], curve[1], curve[2], curve[3], curve[4],
+        e.call(
+            0x00ad_bb30,
+            &args![this, id, curve[0], curve[1], curve[2], curve[3], curve[4]],
         );
     }
 }
@@ -6144,7 +6167,10 @@ fn message_purge_moving_sounds(e: &mut Engine, this: Ptr<BSAudioManager>) {
     while position != 0 {
         let key = e.with_stack(8, |e, words| {
             e.mem.set_u32(words.addr(), position);
-            fn_00ae7ee0(e, moving, words.addr(), words.addr() + 4, object_slot);
+            e.call(
+                0x00ae_7ee0,
+                &args![moving, words.addr(), words.addr() + 4, object_slot],
+            );
             position = e.mem.u32(words.addr());
             e.mem.u32(words.addr() + 4)
         });
@@ -6189,7 +6215,10 @@ fn message_stop_moving_sounds(
     while position != 0 {
         let key = e.with_stack(8, |e, words| {
             e.mem.set_u32(words.addr(), position);
-            fn_00ae7ee0(e, moving, words.addr(), words.addr() + 4, object_slot);
+            e.call(
+                0x00ae_7ee0,
+                &args![moving, words.addr(), words.addr() + 4, object_slot],
+            );
             position = e.mem.u32(words.addr());
             e.mem.u32(words.addr() + 4)
         });
@@ -6243,7 +6272,7 @@ fn message_add_sound_to_cache(
 ) {
     let sound = e.get(message, BSSoundMessage::pData);
     if sound != 0 {
-        fn_00adcd80(e, this, sound);
+        e.call(0x00ad_cd80, &args![this, sound]);
         e.vcall(sound, SOUND_SLOT_DESTRUCTOR, &[1]);
     }
 }
@@ -6279,7 +6308,7 @@ fn message_terminate_thread(
         let audio = e.global::<u32>(AUDIO_GLOBAL);
         e.mem.set_u8(audio + 6, 0);
         let thread = e.get(this, BSAudioManager::pUpdateThread);
-        fn_00ae7ac0(e, Ptr::new(thread));
+        e.call(0x00ae_7ac0, &args![thread]);
     }
 }
 
@@ -6301,7 +6330,7 @@ fn message_suspend_thread(
         let section = this.addr() + 0xf4;
         leave_section(e, section);
         let thread = e.get(this, BSAudioManager::pUpdateThread);
-        fn_00ae7a50(e, Ptr::new(thread));
+        e.call(0x00ae_7a50, &args![thread]);
         enter_section(e, section);
         true
     } else {

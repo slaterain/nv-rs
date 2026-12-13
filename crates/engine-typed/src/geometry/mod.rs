@@ -45,10 +45,17 @@ pub mod dismember;
 pub mod layout;
 pub mod lifecycle;
 pub mod morph;
+pub mod nimain_image;
+pub mod nimain_lifecycle;
+pub mod nimain_objects;
+pub mod nimain_texture;
+pub mod nimain_transform;
 pub mod pack;
 pub mod packed_agd;
 pub mod pick;
+pub mod pixel_format;
 pub mod tangent;
+pub mod vectors;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(23);
@@ -149,5 +156,114 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a7_f6e0, packed_agd::load_binary(Ptr<PackedAdditionalGeometryData>, Ptr)),
         entry!(0x00a7_f740, packed_agd::create_object() -> Ptr<PackedAdditionalGeometryData>),
         entry!(0x00a7_f780, packed_agd::get_viewer_strings(Ptr<PackedAdditionalGeometryData>, Ptr<NiTArray>)),
+        // The four-float value's arithmetic and comparisons.
+        entry!(0x00a6_db70, vectors::add(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00a6_dba0, vectors::subtract(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00a9_26b0, vectors::unequal(Ptr, Ptr) -> u32),
+        // The objects that are only a constructor, a destructor or a factory.
+        entry!(0x00a6_f000, nimain_objects::palette_create() -> u32),
+        entry!(0x00a6_fae0, nimain_objects::av_object_construct(Ptr) -> u32),
+        entry!(0x00a7_1ce0, nimain_objects::tri_strips_create() -> u32),
+        entry!(0x00a7_44a0, nimain_objects::tri_shape_construct(Ptr) -> Ptr),
+        entry!(0x00a7_44c0, nimain_objects::tri_shape_copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a7_44d0, nimain_objects::tri_shape_create_object() -> Ptr),
+        // An NiPixelFormat's setter and its stream load and save.
+        entry!(0x00a7_c9f0, pixel_format::set_from_masks(Ptr, u32, u8, Ptr)),
+        entry!(0x00a7_ced0, pixel_format::load(Ptr, Ptr)),
+        entry!(0x00a7_d1a0, pixel_format::save(Ptr, Ptr)),
+        // The NiMain start-up and shut-down objects and the small global-state steps.
+        entry!(0x00a7_e930, nimain_lifecycle::build_object()),
+        entry!(0x00a7_e940, nimain_lifecycle::free_object()),
+        entry!(0x00a7_f810, nimain_lifecycle::instance_construct(Ptr) -> Ptr),
+        entry!(0x00a7_f820, nimain_lifecycle::instance_destruct(Ptr)),
+        entry!(0x00a8_f060, nimain_lifecycle::free_buffer_pair(Ptr)),
+        entry!(0x00a8_f080, nimain_lifecycle::store_buffer_pair(Ptr, u32, u32)),
+        entry!(0x00a8_f730, nimain_lifecycle::destroy_held_object()),
+        entry!(0x00a8_f750, nimain_lifecycle::flag_object() -> u32),
+        entry!(0x00a8_f810, nimain_lifecycle::material_destruct(Ptr)),
+        entry!(0x00a8_fa50, nimain_lifecycle::table_object_build()),
+        entry!(0x00a8_fd80, nimain_lifecycle::material_library_create()),
+        entry!(0x00a8_fdb0, nimain_lifecycle::material_library_destruct(Ptr)),
+        entry!(0x00a8_fe20, nimain_lifecycle::material_lookup(Ptr) -> u32),
+        entry!(0x00a8_ff30, nimain_lifecycle::material_library_clear()),
+        entry!(0x00a9_3c00, nimain_lifecycle::copy_two_fields(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_8ac0, nimain_lifecycle::growth_size(u32) -> u32),
+        entry!(0x00a8_19e0, nimain_lifecycle::release_interface_object()),
+        entry!(0x00a8_1a20, nimain_lifecycle::start_interface_object()),
+        entry!(0x00a8_1a40, nimain_lifecycle::ring_count(Ptr, u32) -> u32),
+        entry!(0x00a8_1a80, nimain_lifecycle::flush_interface_object()),
+        entry!(0x00a8_a620, nimain_lifecycle::pool_block_construct(Ptr, u32) -> Ptr),
+        entry!(0x00a8_a200, nimain_lifecycle::free_first_chain()),
+        entry!(0x00a8_a240, nimain_lifecycle::free_second_chain()),
+        entry!(0x00a8_a280, nimain_lifecycle::shutdown_module()),
+        entry!(0x00a8_a670, nimain_lifecycle::pool_block_free(Ptr)),
+        entry!(0x00a8_a680, nimain_lifecycle::lines_data_construct(Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a8_a700, nimain_lifecycle::lines_data_create() -> Ptr),
+        entry!(0x00a7_5dc0, nimain_objects::tri_strips_data_construct(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a7_5e20, nimain_objects::tri_strips_data_default(Ptr) -> Ptr),
+        entry!(0x00a8_0fa0, nimain_objects::collision_object_construct(Ptr) -> Ptr),
+        entry!(0x00a8_0fc0, nimain_objects::collision_object_destruct(Ptr)),
+        entry!(0x00a8_77a0, nimain_objects::screen_elements_create() -> Ptr),
+        entry!(0x00a8_9740, nimain_objects::tri_based_geom_construct(Ptr) -> Ptr),
+        entry!(0x00a8_9760, nimain_objects::tri_based_geom_destruct(Ptr)),
+        entry!(0x00a8_a920, nimain_objects::tri_based_geom_data_construct(Ptr, u32, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a8_a990, nimain_objects::tri_based_geom_data_destruct(Ptr)),
+        entry!(0x00a8_ff50, nimain_objects::screen_element_construct(Ptr) -> Ptr),
+        entry!(0x00a9_1fe0, nimain_objects::vector_extra_data_create() -> Ptr),
+        // More NiMain objects: light copies and creation, the shade property, skin partitions,
+        // sort comparisons, a transform's save and the frustum planes' set.
+        entry!(0x00a7_1ec0, nimain_objects::light_copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a7_d670, nimain_objects::point_light_construct(Ptr) -> Ptr),
+        entry!(0x00a7_d6a0, nimain_objects::point_light_copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a7_d6e0, nimain_objects::point_light_create() -> Ptr),
+        entry!(0x00a8_14e0, nimain_objects::shade_property_create() -> Ptr),
+        entry!(0x00a8_1520, nimain_objects::shade_property_build()),
+        entry!(0x00a8_1590, nimain_objects::shade_property_release()),
+        entry!(0x00a8_1ba0, nimain_objects::partition_construct(Ptr) -> Ptr),
+        entry!(0x00a8_1bd0, nimain_objects::partition_destruct(Ptr)),
+        entry!(0x00a8_1b30, nimain_objects::compare_floats(Ptr, Ptr) -> i32),
+        entry!(0x00a8_1b80, nimain_objects::compare_halfwords(Ptr, Ptr) -> i32),
+        entry!(0x00a8_6cd0, nimain_objects::transform_save(Ptr, Ptr)),
+        entry!(0x00a7_55d0, nimain_objects::frustum_planes_set(Ptr, Ptr)),
+        // The texture transform, the point transforms and the CPU probe.
+        entry!(0x00a8_8cd0, nimain_transform::matrix_update(Ptr)),
+        entry!(0x00a8_8eb0, nimain_transform::transform_construct(Ptr, Ptr, f32, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00a8_8f00, nimain_transform::transform_load(Ptr, Ptr)),
+        entry!(0x00a8_8c60, nimain_transform::transform_differs(Ptr, Ptr) -> u32),
+        entry!(0x00a8_8f80, nimain_transform::transform_save(Ptr, Ptr)),
+        entry!(0x00a7_4cb0, nimain_transform::rotate_points(u16, Ptr, Ptr, Ptr)),
+        entry!(0x00a7_4bc0, nimain_transform::transform_points(u16, Ptr, Ptr, Ptr)),
+        entry!(0x00a7_4880, nimain_transform::rotate_points_interleaved(u16, Ptr, Ptr, Ptr)),
+        entry!(0x00a7_4900, nimain_transform::transform_points_scaled(u16, Ptr, Ptr, Ptr)),
+        entry!(0x00a7_4a10, nimain_transform::probe_processor()),
+        entry!(0x00a7_4d80, nimain_transform::set_second_callback(u32)),
+        entry!(0x00a7_4d90, nimain_transform::set_first_callback(u32)),
+        entry!(0x00a7_4da0, nimain_transform::install_transform_callbacks()),
+        // The texture codec's decoders and its nibble table.
+        entry!(0x00a8_b4b0, nimain_texture::explicit_alpha_block(Ptr, u32)),
+        entry!(0x00a8_bab0, nimain_texture::colour_block(Ptr, Ptr)),
+        entry!(0x00a8_bd20, nimain_texture::nibble_table(Ptr) -> Ptr),
+        // The TGA and BMP image readers.
+        entry!(0x00a8_d750, nimain_image::tga_reader_construct(Ptr) -> Ptr),
+        entry!(0x00a8_e410, nimain_image::bmp_reader_construct(Ptr) -> Ptr),
+        entry!(0x00a8_e480, nimain_image::image_reader_destruct(Ptr, u32) -> Ptr),
+        entry!(0x00a8_d850, nimain_image::tga_reader_destruct(Ptr, u32) -> Ptr),
+        entry!(0x00a8_d460, nimain_image::unpack_4bit_mapped(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d4a0, nimain_image::unpack_8bit_mapped(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d4e0, nimain_image::unpack_8bit_grey(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d520, nimain_image::unpack_16bit_true(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d590, nimain_image::unpack_16bit_mapped(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d600, nimain_image::unpack_16bit_mapped_32(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d670, nimain_image::unpack_24bit_true(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d6c0, nimain_image::unpack_32bit_true(Ptr, Ptr, Ptr)),
+        entry!(0x00a8_d710, nimain_image::tga_extension(Ptr, Ptr) -> u32),
+        entry!(0x00a8_e3f0, nimain_image::bmp_extension(Ptr, Ptr) -> u32),
+        entry!(0x00a8_d8b0, nimain_image::stream_read_plain(Ptr, Ptr, u32)),
+        entry!(0x00a8_d8e0, nimain_image::run_length_row(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00a8_da50, nimain_image::colour_map(Ptr, Ptr)),
+        entry!(0x00a8_dce0, nimain_image::tga_read_header(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00a8_e120, nimain_image::tga_read_file(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00a8_e4b0, nimain_image::bmp_read_header(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00a8_e810, nimain_image::bmp_read_file(Ptr, Ptr, Ptr) -> Ptr),
     ]
 }

@@ -46,7 +46,7 @@ pub fn fn_008cffa0(e: &mut Engine, this: Ptr) -> u8 {
     }
     e.call(EMPTY_00A29680, &args![this]);
     let answer = e.with_stack(4, |e, local| {
-        let filled = fn_008cfff0(e, Ptr::new(object), local);
+        let filled = e.call(0x008c_fff0, &args![object, local]).u32();
         e.call(BYTE_OF_005609F0, &args![filled]).u8()
     });
     e.call(EMPTY_00A29680, &args![this]);
@@ -193,7 +193,7 @@ pub fn fn_008cfbc0(
         if e.call(0x0043_b300, &args![0x0126_7e64u32, object]).bool() {
             own_transform = false;
             let distance_object = object;
-            if fn_008cffa0(e, Ptr::new(body)) != 0 {
+            if e.call(0x008c_ffa0, &args![body]).u8() != 0 {
                 let traveled = e.call(0x004a_7bd0, &args![distance_object]).f64();
                 // `FCOMP 1.0; TEST AH,0x44; JP`: anything but exactly 1.
                 if traveled != 1.0 {
@@ -238,17 +238,22 @@ pub fn fn_008cfbc0(
         let mut index = 0u32;
         while index < e.call(0x0043_b480, &args![children]).u32() {
             let child = e.call(0x0043_b4a0, &args![children, index]).u32();
-            let found = fn_008cfbc0(
-                e,
-                Ptr::new(child),
-                origin_x,
-                origin_y,
-                origin_z,
-                direction_x,
-                direction_y,
-                direction_z,
-                distance,
-                skip_1,
+            let found = Ptr::new(
+                e.call(
+                    0x008c_fbc0,
+                    &args![
+                        child,
+                        origin_x,
+                        origin_y,
+                        origin_z,
+                        direction_x,
+                        direction_y,
+                        direction_z,
+                        distance,
+                        u32::from(skip_1),
+                    ],
+                )
+                .u32(),
             );
             if !found.is_null() {
                 return found;
@@ -286,7 +291,7 @@ pub fn fn_008d0020(
     direction_z: u32,
     body: Ptr,
 ) {
-    if body.is_null() || fn_008d0200(e, this) != 0 {
+    if body.is_null() || e.call(0x008d_0200, &args![this]).u8() != 0 {
         return;
     }
     let lock = e.vcall(body.addr(), 0x98, &[]).u32();
@@ -311,7 +316,7 @@ pub fn fn_008d0020(
             {
                 e.mem.set_u32(point + 4 * i as u32, word);
             }
-            let mut speed = fn_008d01e0(e, this).to_bits();
+            let mut speed = e.call(0x008d_01e0, &args![this]).f32().to_bits();
             let filter = local(0x14);
             e.call(BODY_GET_FILTER, &args![body, filter]);
             let setting = match e.call(FILTER_LOW_BITS, &args![filter]).u32() {
@@ -349,7 +354,7 @@ pub fn fn_008d0020(
             e.call(0x0048_3710, &args![lock]);
         });
     }
-    fn_008d0220(e, this, 1);
+    e.call(0x008d_0220, &args![this, 1u32]);
 }
 
 // Translated from 008d0200 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -740,10 +745,13 @@ mod n028_tests {
         );
         assert_eq!(calls_to(&e, 0x0048_3710), vec![vec![0x1100], vec![0x1100]]);
         assert_eq!(e.mem.u8(this + POST_FORCE), 1);
-        // Pushed already: nothing more.
+        // Pushed already: only the flag test runs.
         e.call_log = Some(vec![]);
         e.call(0x008d_0020, &words);
-        assert_eq!(e.call_log.as_ref().unwrap().len(), 1);
+        assert_eq!(
+            e.call_log.as_ref().unwrap().clone(),
+            vec![(0x008d_0020, words.to_vec()), (0x008d_0200, vec![this])]
+        );
     }
 
     #[test]

@@ -766,14 +766,18 @@ fn manifold_contacts(e: &mut Engine, frame: &CapsuleTriangle, either: u32, local
         store(e, pair, from);
         let to = load(e, vertex(frame.triangle, second));
         store(e, pair + 0x10, to);
-        let status = hk_collide_capsule_util_manifold_caps_vs_caps(
-            e,
-            frame.capsule,
-            frame.capsule_radius,
-            Ptr::new(pair),
-            frame.triangle_radius,
-            Ptr::new(out),
-        );
+        let status = e
+            .call(
+                0x00cd_58b0,
+                &args![
+                    frame.capsule,
+                    frame.capsule_radius,
+                    pair,
+                    frame.triangle_radius,
+                    out,
+                ],
+            )
+            .u32();
         if frame.features != 0 {
             let kind = if status & 0xc != 0 { 1 } else { 2 };
             for slot in 0..3 {

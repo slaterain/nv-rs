@@ -557,7 +557,9 @@ pub fn fn_00d44de0(e: &mut Engine, body_a: u32, body_b: u32, input: u32, collect
         FLIPPED_PENETRATIONS_VTABLE,
         false,
         collector,
-        |e, record| fn_00d449f0(e, body_b, body_a, input, record),
+        |e, record| {
+            e.call(0x00d4_49f0, &args![body_b, body_a, input, record]);
+        },
     );
 }
 
@@ -567,7 +569,7 @@ pub fn fn_00d44de0(e: &mut Engine, body_a: u32, body_b: u32, input: u32, collect
 /// `{vtable 010ce7fc, float 0x7f7fffee, +8 = output}` in place of the output.
 pub fn fn_00d44e20(e: &mut Engine, body_a: u32, body_b: u32, input: u32, output: u32) {
     with_flipped_record(e, FLIPPED_CLOSEST_VTABLE, true, output, |e, record| {
-        fn_00d445e0(e, body_b, body_a, input, record)
+        e.call(0x00d4_45e0, &args![body_b, body_a, input, record]);
     });
 }
 
@@ -626,7 +628,7 @@ pub fn fn_00d44e60(
 ) {
     e.with_stack(0xd0, |e, frame| {
         let (copy, first, second) = flip_cast_records(e, frame.addr(), input, output, early_out);
-        fn_00d447f0(e, body_b, body_a, copy, first, second);
+        e.call(0x00d4_47f0, &args![body_b, body_a, copy, first, second]);
     });
 }
 
@@ -648,7 +650,9 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_get_penetrations(
         FLIPPED_PENETRATIONS_VTABLE,
         false,
         collector,
-        |e, record| hkp_multi_sphere_agent_get_penetrations(e, this, body_b, body_a, input, record),
+        |e, record| {
+            e.call(0x00d4_4900, &args![this, body_b, body_a, input, record]);
+        },
     );
 }
 
@@ -665,7 +669,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_get_closest_points(
     output: u32,
 ) {
     with_flipped_record(e, FLIPPED_CLOSEST_VTABLE, true, output, |e, record| {
-        hkp_multi_sphere_agent_get_closest_points(e, this, body_b, body_a, input, record)
+        e.call(0x00d4_44f0, &args![this, body_b, body_a, input, record]);
     });
 }
 
@@ -693,7 +697,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_sphere_process_collision(
 ) {
     let saved = e.mem.f32(result + 0x3030);
     let first_point = e.mem.u32(result);
-    hkp_multi_sphere_agent_process_collision(e, this, body_b, body_a, input, result);
+    e.call(0x00d4_43e0, &args![this, body_b, body_a, input, result]);
     flip_contacts(e, result, first_point, saved);
 }
 
@@ -800,7 +804,10 @@ pub fn hkp_symmetric_agent_multi_sphere_linear_cast(
 ) {
     e.with_stack(0xd0, |e, frame| {
         let (copy, first, second) = flip_cast_records(e, frame.addr(), input, output, early_out);
-        hkp_multi_sphere_agent_linear_cast(e, this, body_b, body_a, copy, first, second);
+        e.call(
+            0x00d4_46f0,
+            &args![this, body_b, body_a, copy, first, second],
+        );
     });
 }
 

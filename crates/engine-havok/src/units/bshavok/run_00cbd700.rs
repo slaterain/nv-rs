@@ -90,7 +90,7 @@ pub fn fn_00cbd7a0(e: &mut Engine, item: u32, holder: u32) {
     let count = e.mem.i32(holder + 0x14);
     if count < limit {
         let slot = e.mem.u32(holder + 0xc);
-        fn_00cbd700(e, item, slot);
+        e.call(0x00cb_d700, &args![item, slot]);
         let counted = e.mem.u32(holder + 0x14).wrapping_add(1);
         e.mem.set_u32(holder + 0x14, counted);
         let next = e.mem.u32(holder + 0xc).wrapping_add(RECORD_SIZE);
@@ -101,7 +101,7 @@ pub fn fn_00cbd7a0(e: &mut Engine, item: u32, holder: u32) {
     let end = base.wrapping_add((count as u32).wrapping_mul(RECORD_SIZE));
     let mut best = largest_record(e, base, end);
     if e.mem.f32(best + 0x1c) > e.mem.f32(item + 0x1c) {
-        fn_00cbd700(e, item, best);
+        e.call(0x00cb_d700, &args![item, best]);
         let base = e.mem.u32(holder + 8);
         best = largest_record(e, base, end);
     }

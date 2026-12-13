@@ -238,7 +238,7 @@ pub fn fn_00802cb0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 /// `AbsorbEffect::scalar deleting destructor` (engine map, `RET 4`: flags): the destructor,
 /// then `operator delete` with flag 1. Returns `this`.
 pub fn absorb_effect_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    absorb_effect_destructor(e, this);
+    e.call(0x0080_2e20, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -275,7 +275,8 @@ pub fn absorb_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let first = e.mem.u32(base.wrapping_add(0x28));
         let second = e.mem.u32(base.wrapping_add(8));
         let third = e.mem.u32(base.wrapping_add(0xc));
-        fn_00802cb0(e, Ptr::new(block), first, second, third).addr()
+        e.call(0x0080_2cb0, &args![block, first, second, third])
+            .u32()
     } else {
         0
     };
@@ -292,7 +293,8 @@ pub fn fn_00802ff0(e: &mut Engine, first: u32, second: u32, third: u32) -> u32 {
     if block == 0 {
         return 0;
     }
-    fn_00802cb0(e, Ptr::new(block), first, second, third).addr()
+    e.call(0x0080_2cb0, &args![block, first, second, third])
+        .u32()
 }
 
 /// Whether the magnitude (+0x20) equals the `double` 0.0 (`FCOMP`; unordered is unequal).
@@ -315,7 +317,7 @@ pub fn absorb_effect_start(e: &mut Engine, this: Ptr) {
         e.vcall(this.addr(), 0x64, &args![caster, value, 0xffff_ffffu32]);
     }
     e.call(SHOW_ATTRIBUTE_REDUCTION_MESSAGE, &args![this]);
-    absorb_effect_start3_d(e, this);
+    e.call(0x0080_34c0, &args![this]);
 }
 
 // Translated from 00803120 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -383,7 +385,10 @@ pub fn absorb_effect_update(e: &mut Engine, this: Ptr, elapsed: f32) {
         e.call(DISPEL, &args![this, 0u32]);
     }
     if !e.call(IS_ENDING, &args![this]).bool() {
-        absorb_effect_update3_d(e, this, f32::from_bits(x87_quiet_bits(elapsed_bits)));
+        e.call(
+            0x0080_3b70,
+            &args![this, f32::from_bits(x87_quiet_bits(elapsed_bits))],
+        );
     }
 }
 
@@ -529,9 +534,15 @@ pub fn absorb_effect_start3_d(e: &mut Engine, this: Ptr) {
         let value = setting_bits(e, setting);
         let bolt = member(e, this, 0x58);
         match setter {
-            0x0080_3b30 => fn_00803b30(e, Ptr::new(bolt), f32::from_bits(value)),
-            0x0080_3b50 => fn_00803b50(e, Ptr::new(bolt), f32::from_bits(value)),
-            0x0080_3a90 => fn_00803a90(e, Ptr::new(bolt), f32::from_bits(value)),
+            0x0080_3b30 => {
+                e.call(0x0080_3b30, &args![bolt, f32::from_bits(value)]);
+            }
+            0x0080_3b50 => {
+                e.call(0x0080_3b50, &args![bolt, f32::from_bits(value)]);
+            }
+            0x0080_3a90 => {
+                e.call(0x0080_3a90, &args![bolt, f32::from_bits(value)]);
+            }
             _ => {
                 e.call(setter, &args![bolt, value]);
             }
@@ -540,7 +551,7 @@ pub fn absorb_effect_start3_d(e: &mut Engine, this: Ptr) {
     let at = e.call(SETTING_WORD, &args![0x011d_1c64u32]).u32();
     let word = e.mem.u32(at);
     let bolt = member(e, this, 0x58);
-    fn_00803a70(e, Ptr::new(bolt), word);
+    e.call(0x0080_3a70, &args![bolt, word]);
     e.with_stack(0x20, |e, colors| {
         let [a, b, c, d] = color_from(
             e,
@@ -548,15 +559,15 @@ pub fn absorb_effect_start3_d(e: &mut Engine, this: Ptr) {
             [0x011d_18b4, 0x011d_1570, 0x011d_1c94],
         );
         let bolt = member(e, this, 0x58);
-        fn_00803ab0(e, Ptr::new(bolt), a, b, c, d);
+        e.call(0x0080_3ab0, &args![bolt, a, b, c, d]);
         let [a, b, c, d] = color_from(e, colors.addr(), [0x011d_1818, 0x011d_1830, 0x011d_16a4]);
         let bolt = member(e, this, 0x58);
-        fn_00803ae0(e, Ptr::new(bolt), a, b, c, d);
+        e.call(0x0080_3ae0, &args![bolt, a, b, c, d]);
     });
     let bolt = member(e, this, 0x58);
-    fn_00803b10(e, Ptr::new(bolt), 0);
+    e.call(0x0080_3b10, &args![bolt, 0u32]);
     let bolt = member(e, this, 0x58);
-    fn_00803a50(e, Ptr::new(bolt), 1);
+    e.call(0x0080_3a50, &args![bolt, 1u32]);
     let bolt = member(e, this, 0x58);
     e.call(BOLT_READY, &args![bolt]);
 }
@@ -679,7 +690,7 @@ pub fn absorb_effect_update3_d(e: &mut Engine, this: Ptr, elapsed: f32) {
 /// `ValueModifierEffect::FinishInitLoadGame` with the word, then `Start3D`.
 pub fn absorb_effect_finish_init_load_game(e: &mut Engine, this: Ptr, argument: u32) {
     e.call(BASE_FINISH_INIT_LOAD_GAME, &args![this, argument]);
-    absorb_effect_start3_d(e, this);
+    e.call(0x0080_34c0, &args![this]);
 }
 /// This unit's translated functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
