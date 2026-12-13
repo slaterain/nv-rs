@@ -1083,7 +1083,6 @@ args![0xa, 0xb, input, 0x88].to_vec()
             0x00d2_e6d0,
             utility_ops::hkpbvtreestreamagent::registration_for_the_types_8_and_0x12(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1113,7 +1112,6 @@ args![0xa, 0xb, input, 0x88].to_vec()
             0x00d2_e760,
             utility_ops::hkpbvtreestreamagent::registration_for_the_types_8_and_0x18(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1143,7 +1141,6 @@ args![0xa, 0xb, input, 0x88].to_vec()
             0x00d2_e8e0,
             utility_ops::hkpbvtreestreamagent::registration_for_the_types_8_and_0x16(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1532,7 +1529,6 @@ args![entry].to_vec()
                 Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1551,6 +1547,7 @@ args![entry].to_vec()
             });
             args![dispatcher].to_vec()
         })
+        .goes_by_address(&[0x00d3_6270])
         .run()
         .assert_same();
     }
@@ -1621,7 +1618,7 @@ args![entry].to_vec()
 
     #[test]
     fn registration_adds_the_symmetric_then_the_direct_entry() {
-        Diff::new(entry!(0x00d3_dc40, utility_ops::hkpspheretriangleagent::registration_adds_the_symmetric_then_the_direct_entry(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_dc40, utility_ops::hkpspheretriangleagent::registration_adds_the_symmetric_then_the_direct_entry(Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 let registrar_at: u32 = 0x00cf_bbe0;
 
 
@@ -1638,7 +1635,7 @@ let registrar_at: u32 = 0x00cf_bbe0;
 
         let _seen = registrar(e, registrar_at);
 args![0xd15bu32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d3_dc10,0x00d3_dbe0]).run().assert_same();
     }
 
     #[test]
@@ -1647,7 +1644,6 @@ args![0xd15bu32].to_vec()
             0x00d3_dca0,
             utility_ops::hkpspheretriangleagent::the_other_registration_adds_the_same_entries(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1667,6 +1663,7 @@ args![0xd15bu32].to_vec()
             let _seen = registrar(e, registrar_at);
             args![0xd15bu32].to_vec()
         })
+        .goes_by_address(&[0x00d3_dc10, 0x00d3_dbe0])
         .run()
         .assert_same();
     }
@@ -1678,13 +1675,13 @@ mod hkpspherecapsuleagent {
     const HALF_F32: u32 = 0x0101_6248;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{utility_ops, HAVOK};
+    use engine_typed::havok::utility_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bbe0;
     #[test]
     fn registration_adds_the_symmetric_then_the_direct_entry() {
-        Diff::new(entry!(0x00d3_ef70, utility_ops::hkpspherecapsuleagent::registration_adds_the_symmetric_then_the_direct_entry(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_ef70, utility_ops::hkpspherecapsuleagent::registration_adds_the_symmetric_then_the_direct_entry(Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

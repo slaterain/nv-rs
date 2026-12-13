@@ -118,7 +118,7 @@ mod hkarraystreamwriter {
 mod hkleakdetectallocator {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{manifold_ops, HAVOK};
+    use engine_typed::havok::manifold_ops;
 
     #[test]
     fn hk_leak_detect_allocator_buf_free() {
@@ -126,7 +126,6 @@ mod hkleakdetectallocator {
             0x00d5_f2b0,
             manifold_ops::hkleakdetectallocator::hk_leak_detect_allocator_buf_free(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

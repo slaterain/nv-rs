@@ -2257,7 +2257,7 @@ mod hkpworldconstraintutil {
 mod hkpconvexlistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{agent_ops, HAVOK};
+    use engine_typed::havok::agent_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MEMORY_ROUTER: u32 = 0x00c8_5750;
@@ -2815,7 +2815,6 @@ args![this, body_a, body_b, pair, 9u32].to_vec()
             0x00d3_46b0,
             agent_ops::hkpconvexlistagent::registration_hands_the_three_tables_to_the_registry(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -6268,7 +6267,6 @@ args![f.body_b, f.body_a, f.input, 0x77u32].to_vec()
             0x00d4_5f80,
             agent_ops::hkpbvagent::registration_hands_the_dispatcher_both_entries(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

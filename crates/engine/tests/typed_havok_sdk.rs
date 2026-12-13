@@ -8383,7 +8383,7 @@ args![this, 0xfeu32].to_vec()
 mod support_92_registers_the_three_groups {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -8393,7 +8393,6 @@ mod support_92_registers_the_three_groups {
             0x00d2_dc70,
             sdk::support_92_registers_the_three_groups::registers_the_three_groups(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8459,7 +8458,6 @@ args![this, 0x55u32].to_vec()
             0x00d2_f2c0,
             sdk::hkpmoppagent::three_entries_are_registered_with_their_types(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8945,7 +8943,7 @@ args![this, 3u32].to_vec()
 mod hkpmultispheretriangleagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bbe0;
@@ -8956,7 +8954,6 @@ mod hkpmultispheretriangleagent {
             0x00d3_89f0,
             sdk::hkpmultispheretriangleagent::registration_makes_two_records(u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9013,7 +9010,7 @@ args![0u32, record, 0xabcd_7777u32].to_vec()
 mod support_92_registers_the_group {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
 
     #[test]
     fn registers_the_group() {
@@ -9021,7 +9018,6 @@ mod support_92_registers_the_group {
             0x00d3_9840,
             sdk::support_92_registers_the_group::registers_the_group(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9115,7 +9111,6 @@ args![this, 0x77u32].to_vec()
             0x00d3_cef0,
             sdk::hkpsphereboxagent::registry_entries_are_the_agent_function_tables(u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9214,7 +9209,6 @@ mod support_93_registers_the_group_twice {
             0x00d4_1710,
             sdk::support_93_registers_the_group_twice::registers_the_group_twice(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9268,7 +9262,7 @@ args![0u32, record, 0x1_0007u32].to_vec()
 mod support_93_a_non_zero_flag_builds_the_large_agent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const GSKF_AGENT_CONSTRUCT: u32 = 0x00da_cbd0;
@@ -9324,7 +9318,6 @@ args![5u32, 6u32, 7u32, 9u32].to_vec()
             0x00d4_1fd0,
             sdk::support_93_a_non_zero_flag_builds_the_large_agent::registers_the_record(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9384,7 +9377,6 @@ args![this, first_chain[0], second_chain[0], 0x9999u32].to_vec()
             0x00d4_2960,
             sdk::support_93_finds_the_ends_of_both_chains::registers_the_record_twice(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9410,7 +9402,7 @@ args![this, first_chain[0], second_chain[0], 0x9999u32].to_vec()
 mod support_93_registers_the_two_records {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -9420,7 +9412,6 @@ mod support_93_registers_the_two_records {
             0x00d4_4310,
             sdk::support_93_registers_the_two_records::registers_the_two_records(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9446,7 +9437,7 @@ mod support_93_registers_the_two_records {
 mod hkpmultisphereagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bbe0;
@@ -9456,7 +9447,6 @@ mod hkpmultisphereagent {
             0x00d4_4d50,
             sdk::hkpmultisphereagent::registration_makes_two_records(u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -14431,7 +14421,7 @@ args![input, header, out].to_vec()
 
     #[test]
     fn default_registration_builds_the_function_table_and_registers_it_for_all_types() {
-        Diff::new(entry!(0x00d9_23b0, sdk::support_96_calls_slot_1c_of_the_held_object::default_registration_builds_the_function_table_and_registers_it_for_all_types(u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d9_23b0, sdk::support_96_calls_slot_1c_of_the_held_object::default_registration_builds_the_function_table_and_registers_it_for_all_types(u32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

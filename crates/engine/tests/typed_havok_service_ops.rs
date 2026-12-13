@@ -10751,7 +10751,7 @@ args![pool, info].to_vec()
 mod hkpconvexlistagent3 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bd60;
@@ -10761,7 +10761,6 @@ mod hkpconvexlistagent3 {
             0x00d3_31a0,
             service_ops::hkpconvexlistagent3::register_convex_list_agent(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10776,6 +10775,7 @@ mod hkpconvexlistagent3 {
             let dispatcher = e.mem.alloc(0x20);
             args![dispatcher].to_vec()
         })
+        .goes_by_address(&[0x00d3_3140])
         .run()
         .assert_same();
     }
@@ -10828,7 +10828,7 @@ mod support_92_registers_a_prepared_record {
 mod hkplistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const LINEAR_CAST_BODY: u32 = 0x00d3_4810;
@@ -10926,7 +10926,6 @@ args![1u32, 2u32, input, 0x88u32].to_vec()
             0x00d3_6c60,
             service_ops::hkplistagent::the_registration_fills_two_records_and_registers_both(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -10943,6 +10942,7 @@ args![1u32, 2u32, input, 0x88u32].to_vec()
             });
             args![0x4000u32].to_vec()
         })
+        .goes_by_address(&[0x00d3_6c30, 0x00d3_6bb0])
         .run()
         .assert_same();
     }
@@ -11261,7 +11261,7 @@ args![this, cuboid, sphere, close, out].to_vec()
 mod support_92_registers_the_record {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
 
     #[test]
     fn registers_the_record() {
@@ -11269,7 +11269,6 @@ mod support_92_registers_the_record {
             0x00d3_fd00,
             service_ops::support_92_registers_the_record::registers_the_record(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11289,6 +11288,7 @@ mod support_92_registers_the_record {
             let queue = e.mem.alloc(0x10);
             args![queue].to_vec()
         })
+        .goes_by_address(&[0x00d3_fce0])
         .run()
         .assert_same();
     }
@@ -11297,7 +11297,7 @@ mod support_92_registers_the_record {
 mod support_93_registers_the_record {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
 
     #[test]
     fn registers_the_record() {
@@ -11305,7 +11305,6 @@ mod support_93_registers_the_record {
             0x00d4_0130,
             service_ops::support_93_registers_the_record::registers_the_record(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11324,6 +11323,7 @@ mod support_93_registers_the_record {
             let queue = e.mem.alloc(0x10);
             args![queue].to_vec()
         })
+        .goes_by_address(&[0x00d4_00f0])
         .run()
         .assert_same();
     }
@@ -11332,7 +11332,7 @@ mod support_93_registers_the_record {
 mod support_93_registers_the_record_group_74 {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
 
     #[test]
     fn registers_the_record() {
@@ -11340,7 +11340,6 @@ mod support_93_registers_the_record_group_74 {
             0x00d4_0910,
             service_ops::support_93_registers_the_record_group_74::registers_the_record(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -11359,6 +11358,7 @@ mod support_93_registers_the_record_group_74 {
             let queue = e.mem.alloc(0x10);
             args![queue].to_vec()
         })
+        .goes_by_address(&[0x00d4_08e0])
         .run()
         .assert_same();
     }
@@ -11367,11 +11367,11 @@ mod support_93_registers_the_record_group_74 {
 mod support_93_registers_the_record_with_the_two_numbers {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
 
     #[test]
     fn registers_the_record_with_the_two_numbers() {
-        Diff::new(entry!(0x00d4_1f00, service_ops::support_93_registers_the_record_with_the_two_numbers::registers_the_record_with_the_two_numbers(Ptr, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d4_1f00, service_ops::support_93_registers_the_record_with_the_two_numbers::registers_the_record_with_the_two_numbers(Ptr, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<u32>::new()));
@@ -11386,7 +11386,7 @@ mod support_93_registers_the_record_with_the_two_numbers {
         });
         let queue = e.mem.alloc(0x10);
 args![queue, 6u32, 9u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00d4_1ec0]).run().assert_same();
     }
 }
 
@@ -15924,13 +15924,13 @@ mod hkbsdsocket {
 mod support_98_the_agent_is_registered_with_the_table_minus_one_and_nine {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bd60;
     #[test]
     fn the_agent_is_registered_with_the_table_minus_one_and_nine() {
-        Diff::new(entry!(0x00da_7020, service_ops::support_98_the_agent_is_registered_with_the_table_minus_one_and_nine::the_agent_is_registered_with_the_table_minus_one_and_nine(u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00da_7020, service_ops::support_98_the_agent_is_registered_with_the_table_minus_one_and_nine::the_agent_is_registered_with_the_table_minus_one_and_nine(u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -15942,7 +15942,7 @@ mod support_98_the_agent_is_registered_with_the_table_minus_one_and_nine {
             Ret::default()
         });
 args![0x9000u32].to_vec()
-}).run().assert_same();
+}).goes_by_address(&[0x00da_6fd0]).run().assert_same();
     }
 }
 
@@ -16024,7 +16024,7 @@ mod hkpgsk {
 mod hkpgskfagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{service_ops, HAVOK};
+    use engine_typed::havok::service_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bbe0;
@@ -16034,7 +16034,6 @@ mod hkpgskfagent {
             0x00da_cca0,
             service_ops::hkpgskfagent::registers_the_entry_for_the_convex_shape_types(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -16054,6 +16053,7 @@ mod hkpgskfagent {
             });
             args![0x5000u32].to_vec()
         })
+        .goes_by_address(&[0x00da_cc70])
         .run()
         .assert_same();
     }

@@ -18694,7 +18694,7 @@ mod support_92_prepares_the_object {
 mod hkplistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const UPDATE_FILTER_ENTRIES: u32 = 0x00da_48e0;
@@ -18844,7 +18844,6 @@ mod hkplistagent {
             0x00d3_6bb0,
             dispatch_ops::hkplistagent::the_registration_fills_two_records_and_registers_both(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -18906,7 +18905,6 @@ mod hkplistagent {
                 Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

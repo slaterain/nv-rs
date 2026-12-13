@@ -52,6 +52,7 @@
 //! NaN payloads aside). Floats the exe only moves through the x87 are quieted as `FLD`/`FSTP`
 //! quiets them.
 
+use self::formatted_text_ops::hkstringptr::format_string;
 use self::link_ops::mopp_container::child_container;
 use self::simulation_records_ops::random_sample::advance_sample;
 use self::streaming_ops::forwarded_words::{
@@ -83,6 +84,8 @@ macro_rules! at_precision {
 pub mod agent_ops;
 pub mod agent_tracks_ops;
 pub mod agents;
+pub mod allocation_checks_ops;
+pub mod animation_contacts_ops;
 pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
@@ -109,6 +112,7 @@ pub mod dispatch_ops;
 pub mod extent_ops;
 pub mod fields;
 pub mod filter;
+pub mod formatted_text_ops;
 pub mod forward_ops;
 pub mod generic_constraints_ops;
 pub mod geometry_ops;
@@ -143,6 +147,7 @@ pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
 pub mod hkpworld_l;
+pub mod hull_order_ops;
 pub mod island_split_ops;
 pub mod island_state_ops;
 pub mod job_queue_ops;
@@ -164,6 +169,7 @@ pub mod member_access;
 pub mod monitoring_ops;
 pub mod mopp;
 pub mod motion;
+pub mod motion_freeze_ops;
 pub mod movement_ops;
 pub mod native_data_ops;
 pub mod numeric_ops;
@@ -172,6 +178,7 @@ pub mod object_ops;
 pub mod objects;
 pub mod packed_samples_ops;
 pub mod packfile_records_ops;
+pub mod pair_tables_ops;
 pub mod patching_ops;
 pub mod path_display_ops;
 pub mod plane_intersections_ops;
@@ -185,6 +192,7 @@ pub mod reference_frame_ops;
 pub mod reflection;
 pub mod registry;
 pub mod request_ops;
+pub mod saved_contacts_ops;
 pub mod scalar;
 pub mod scene_ops;
 pub mod sdk;
@@ -6704,6 +6712,27 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dd_58d0, shape_bounds_ops::hkpmoppcachedshapemediator::hkp_mopp_cached_shape_mediator_find_extents(Ptr, u32, i32, Ptr, i32, Ptr, Ptr)),
         entry!(0x00cf_4fb0, list_bounds_ops::hkplistshape::merge_child_bounds(Ptr<list_bounds_ops::layouts::HkpListShape>, Ptr)),
         entry!(0x00cf_5590, list_bounds_ops::hkplistshape::hkp_list_shape_get_aabb_impl(Ptr<list_bounds_ops::layouts::HkpListShape>, Ptr, f32, Ptr)),
+        entry!(0x00d1_fb00, animation_contacts_ops::hkadetectragdollpenetration::hka_detect_ragdoll_penetration_detect_penetration(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00e4_0ec0, animation_contacts_ops::hkafootstepanalysisinfo::append_footstep_analysis(Ptr, u32, f32, f32, f32, u32, u32, u32, u32, u32) -> u32),
+        (0x00cb_0c70, format_string as AbiFn),
+        entry!(0x00cf_1d50, motion_freeze_ops::hkswepttransformutil::hk_swept_transform_util_freeze_motion_state(f32, u32)),
+        entry!(0x00d7_a420, hull_order_ops::hkgpconvexhull::sort_node_pointers(u32, i32, i32, Ptr)),
+        entry!(0x00d7_aaf0, hull_order_ops::hkgpconvexhull::sort_by_distance(u32, i32, i32, Ptr)),
+        entry!(0x00d7_af90, hull_order_ops::hkgpconvexhull::sort_grid_records(u32, i32, i32, u32)),
+        entry!(0x00d7_b160, hull_order_ops::hkgpconvexhull::sort_weights(u32, i32, i32, u32)),
+        entry!(0x00d7_b270, hull_order_ops::hkgpconvexhull::sort_scores(u32, i32, i32, u32)),
+        entry!(0x00d7_b330, hull_order_ops::hkgpconvexhull::contains_hull_point(Ptr<hull_order_ops::layouts::HkgpConvexHullImpl>, Ptr, u8, f32) -> bool),
+        entry!(0x00d5_f0a0, allocation_checks_ops::hkleakdetectallocator::hk_leak_detect_allocator_checked_alloc(Ptr, u32, u32) -> u32),
+        entry!(0x00d5_f150, allocation_checks_ops::hkleakdetectallocator::hk_leak_detect_allocator_checked_free(Ptr, u32, u32, u32)),
+        entry!(0x00dd_84c0, allocation_checks_ops::hklargeblockallocator::hk_large_block_allocator_alloc(Ptr, u32) -> u32),
+        entry!(0x00dd_8910, allocation_checks_ops::hklargeblockallocator::hk_large_block_allocator_is_valid_alloc(Ptr, Ptr, u32) -> u32),
+        entry!(0x00dc_d550, saved_contacts_ops::hkpsavecontactpointsutil::hkp_save_contact_points_util_serialize_entry(Ptr, u8, Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00dc_d720, saved_contacts_ops::hkpsavecontactpointsutil::hkp_save_contact_points_util_serialize_collision_entry(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00dc_e180, saved_contacts_ops::hkpsavecontactpointsutil::hkp_save_contact_points_util_deserialize_collision_entry(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00dc_ea10, saved_contacts_ops::hkpsavecontactpointsutil::hkp_save_contact_points_util_load_contact_points_internal(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00cf_bbe0, pair_tables_ops::hkpcollisiondispatcher::register_pair_tables(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32)),
+        entry!(0x00cf_bcc0, pair_tables_ops::hkpcollisiondispatcher::register_legacy_pair(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32)),
+        entry!(0x00cf_bd60, pair_tables_ops::hkpcollisiondispatcher::register_symmetric_pair(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32) -> u32),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

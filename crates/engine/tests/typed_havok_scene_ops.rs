@@ -7980,7 +7980,7 @@ args![w.agent, w.body_a, w.body_b, w.input, COLLECTOR].to_vec()
 mod hkptransformagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{scene_ops, HAVOK};
+    use engine_typed::havok::scene_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const REGISTER_AGENT: u32 = 0x00cf_bbe0;
@@ -7994,7 +7994,6 @@ mod hkptransformagent {
             0x00d4_3120,
             scene_ops::hkptransformagent::registration_hands_the_dispatcher_both_entries(Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -17749,7 +17748,6 @@ args![source, 0x99u32, track].to_vec()
                 Ptr, Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
