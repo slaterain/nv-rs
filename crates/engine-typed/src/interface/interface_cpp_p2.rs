@@ -9,7 +9,7 @@
 use super::interface_cpp::in_place::{self, manager, ready_manager};
 use super::interface_cpp::{fn_007027b0, fn_00703960, fn_00703fe0, fn_007058c0};
 use crate::game_update;
-use crate::{crt, dispatch, multibound};
+use crate::{crt, dispatch, forms, multibound};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::Ptr;
@@ -1713,10 +1713,8 @@ const ARMOR_SETTING_C: u32 = 0x0118_a640;
 const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
 /// `TESObjectWEAP::GetFormWeight` (Xbox PDB), on the weapon: a flag.
 const WEAPON_GET_WEIGHT: u32 = 0x004b_e380;
-/// `00645380` (weapon damage, `cdecl`, 13 words) and
-/// `CombatFormulas::CalcWeaponDamageForDisplay` (Xbox PDB, `cdecl`).
+/// `00645380` (weapon damage, `cdecl`, 13 words).
 const CALC_WEAPON_DAMAGE: u32 = 0x0064_5380;
-const CALC_WEAPON_DAMAGE_FOR_DISPLAY: u32 = 0x0064_50f0;
 /// `TESObjectWEAP::GetNumProjectiles`, `GetCurrentAmmo`,
 /// `GetFormClipRounds` and `GetAmmoRegenRate` (Xbox PDB), on the weapon.
 const WEAPON_GET_NUM_PROJECTILES: u32 = 0x0052_5b20;
@@ -2404,11 +2402,13 @@ fn populate_item_stats(e: &mut Engine, frame: u32, item: u32, display: u32) {
                 )
                 .f32();
             let damage_for_display = if condition > 0.0 || condition.is_nan() {
-                e.call(
-                    CALC_WEAPON_DAMAGE_FOR_DISPLAY,
-                    &args![weapon, condition, item, saved_ammo],
+                typed_call!(
+                    forms::FAMILY,
+                    0x0064_50f0,
+                    forms::combat_formulas::calc_weapon_damage_for_display(
+                        e, weapon, condition, item, saved_ammo
+                    )
                 )
-                .f32()
             } else {
                 0.0
             };

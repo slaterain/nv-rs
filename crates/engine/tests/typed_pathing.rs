@@ -1266,6 +1266,9 @@ impl Common for Diff {
             // The queues' lock-free callees (the thread interface, the compare-and-swap and the
             // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
             .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
+            // The request's float at +0xc4 (`00644a50`, the forms family's) stands in; its own test
+            // runs it.
+            .goes_by_address(&[0x0064_4a50])
             .max_calls(MAX_CALLS)
     }
 
@@ -22073,7 +22076,6 @@ fn rc_ins(e: &mut Engine) {
         0x0059_ce80, // the filter's mark with 3
         0x0055_3380, // the aligned free
         0x004a_3f70, // the pick data's filter
-        0x0050_0a20, // the pick data's cache
         0x0059_ceb0, // the pick data's collector
         0x0062_a2b0, // the pick result's reset
         0x0062_a290, // the collector's reset
@@ -22309,12 +22311,14 @@ fn rc_build_path() {
         .common()
         .goes_by_address(&[0x00ec_7230])
         .by(base)
-        // The min/max, scale, Havok vector, filter store, array clear, holder, ftol: by address.
+        // The min/max, scale, Havok vector, filter and cache stores, array clear, holder, ftol: by
+        // address.
         .goes_by_address(&[
             0x0040_4010,
             0x0040_ebd0,
             0x0045_bb20,
             0x004a_3e00,
+            0x0050_0a20,
             0x008c_71b0,
             0x0084_54f0,
             0x0042_fb00,
@@ -22451,7 +22455,7 @@ fn rc_init_ray_casts() {
         raycast::init_ray_casts(Ptr<raycast::PathingSearchRayCast>) -> bool
     ))
     .common()
-    .goes_by_address(&[0x008c_71b0, 0x004a_3e00])
+    .goes_by_address(&[0x008c_71b0, 0x004a_3e00, 0x0050_0a20])
     .plain(0x006e_6c00)
     .inputs(&[
         Input::Word,
@@ -55495,6 +55499,7 @@ fn smoother_link_grow() {
     Diff::new(entry!(0x006b_4590, smoother_pov::link_grow(Ptr, u32, u32)))
         .common()
         .plain(0x006b_4590)
+        .goes_by_address(&[0x004a_9b50])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[1, 3, 8]),
@@ -55551,6 +55556,7 @@ fn smoother_link_set_size() {
     ))
     .common()
     .plain(0x006b_4450)
+    .goes_by_address(&[0x004a_9b50])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2, 3, 5, 8]),

@@ -569,6 +569,9 @@ impl TargetFamilies for Diff {
             .family(&process::PROCESS)
             // The allocator and the form lookup: their families' own tests run them.
             .goes_by_address(&[0x0040_1000, 0x0040_1030, 0x0048_39c0])
+            // The item's float at +0xc4 (`00644a50`, the forms family's) stands in; its own test
+            // runs it.
+            .goes_by_address(&[0x0064_4a50])
     }
 
     fn target(self) -> Diff {

@@ -34,7 +34,7 @@
 //! loaded exactly and stored as an `f32`; the karma read as an actor value is made an integer by
 //! `_ftol2`, the C runtime family's.
 
-use super::{actor_base_data, ai_form, attributes, debug_string, tesform, FAMILY};
+use super::{actor_base_data, ai_form, attributes, combat_formulas, debug_string, tesform, FAMILY};
 use crate::crt;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop, x87_add, x87_quiet, x87_store32};
@@ -136,7 +136,6 @@ const TYPE_TES_OBJECT_WEAP: u32 = 0x0118_3998;
 const TYPE_TES_OBJECT_CLOT: u32 = 0x0118_6fcc;
 const TYPE_TES_OBJECT_ARMO: u32 = 0x0118_3a34;
 const GET_FORM_HEALTH: u32 = 0x0048_73d0;
-const CALC_WEAPON_DAMAGE: u32 = 0x0064_4ce0;
 const CLOTHING_RATING: u32 = 0x0064_7cf0;
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const ARMOR_BASE_RATING: u32 = 0x004b_e060;
@@ -597,13 +596,13 @@ pub fn get_desirability(e: &mut Engine, this: u32, form: u32) -> f32 {
                 } else {
                     at(this, OWNER_TO_BASE)
                 };
-                let one = 1.0f32.to_bits();
-                let damage = e
-                    .call(
-                        CALC_WEAPON_DAMAGE,
-                        &args![owner, weapon, one, one, 0u32, 0u32, 0u32, 0u32],
+                let damage = f64::from(typed_call!(
+                    FAMILY,
+                    0x0064_4ce0,
+                    combat_formulas::calc_weapon_damage(
+                        e, owner, weapon, 1.0, 1.0, 0, false, 0, false
                     )
-                    .f64();
+                ));
                 return stored(damage);
             }
         }

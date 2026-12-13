@@ -243,17 +243,17 @@ pub fn fn_005e96b0(e: &mut Engine, this: Ptr, header: Ptr) {
 /// [`fn_005e9bd0`]), 2 an entry point entry (0x14 bytes, [`fn_005e9f60`]);
 /// null for any other type or when the allocation fails.
 pub fn fn_005e96e0(e: &mut Engine, entry_type: u32) -> Ptr {
-    let (size, construct): (u32, fn(&mut Engine, Ptr) -> Ptr) = match entry_type {
-        0 => (0x10, fn_005e9800),
-        1 => (0xc, fn_005e9bd0),
-        2 => (0x14, fn_005e9f60),
+    let (size, construct): (u32, u32) = match entry_type {
+        0 => (0x10, 0x005e_9800),
+        1 => (0xc, 0x005e_9bd0),
+        2 => (0x14, 0x005e_9f60),
         _ => return Ptr::NULL,
     };
     let block = e.call(OPERATOR_NEW, &args![size]).u32();
     if block == 0 {
         return Ptr::NULL;
     }
-    construct(e, Ptr::new(block))
+    Ptr::new(e.call(construct, &args![block]).u32())
 }
 
 // Translated from 005e9800 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -261,7 +261,7 @@ pub fn fn_005e96e0(e: &mut Engine, entry_type: u32) -> Ptr {
 /// base ([`fn_005e9530`]), the vtable, the quest +0x8 = null and the stage
 /// byte +0xC = 0. Returns `this`.
 pub fn fn_005e9800(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_005e9530(e, this);
+    e.call(0x005e_9530, &args![this]);
     e.mem.set_u32(this.addr(), QUEST_PERK_ENTRY_VTABLE);
     e.mem.set_u32(this.addr() + 8, 0);
     e.mem.set_u8(this.addr() + 0xc, 0);
@@ -315,7 +315,7 @@ pub fn bgs_quest_perk_entry_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
 /// `BGSAbilityPerkEntry` constructor (its vtable `01046c44`, by RTTI): the
 /// base, the vtable, the ability +0x8 = null. Returns `this`.
 pub fn fn_005e9bd0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_005e9530(e, this);
+    e.call(0x005e_9530, &args![this]);
     e.mem.set_u32(this.addr(), ABILITY_PERK_ENTRY_VTABLE);
     e.mem.set_u32(this.addr() + 8, 0);
     this
@@ -389,7 +389,7 @@ pub fn bgs_ability_perk_entry_apply_perk_entry(
 /// the base, the vtable, the function data +0xC and the conditions +0x10
 /// null, the bytes +0xA and +0x9 = 0. Returns `this`.
 pub fn fn_005e9f60(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_005e9530(e, this);
+    e.call(0x005e_9530, &args![this]);
     let base = this.addr();
     e.mem.set_u32(base, ENTRY_POINT_PERK_ENTRY_VTABLE);
     e.mem.set_u32(base + 0xc, 0);
@@ -413,7 +413,7 @@ pub fn bgs_entry_point_perk_entry_get_function(e: &mut Engine, this: Ptr) -> u8 
 /// CRT destructors.)
 pub fn fn_005ea000(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), ENTRY_POINT_PERK_ENTRY_VTABLE);
-    bgs_entry_point_perk_entry_clear_data(e, this);
+    e.call(0x005e_a230, &args![this]);
     e.call(0x005e_9590, &args![this]);
 }
 
@@ -504,7 +504,7 @@ pub fn bgs_entry_point_perk_entry_clear_data(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let conditions = e.mem.u32(base + 0x10);
     if conditions != 0 {
-        fn_005ea2c0(e, Ptr::new(conditions), 3);
+        e.call(0x005e_a2c0, &args![conditions, 3u32]);
     }
     let data = e.mem.u32(base + 0xc);
     if data != 0 {
@@ -685,7 +685,7 @@ pub fn fn_005eabb0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base + 0x18, 0x0104_6eac);
     e.mem.set_u32(base + 0x24, 0x0104_6e94);
     e.mem.set_u32(base + 0x2c, 0x0104_6e74);
-    fn_005eaca0(e, this);
+    e.call(0x005e_aca0, &args![this]);
     e.call(0x0046_ffb0, &args![base + 0x48]);
     e.call(0x0068_08b0, &args![base + 0x40]);
     e.call(0x0040_2c40, &args![base + 0x2c]);
@@ -805,15 +805,15 @@ pub fn bgs_perk_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                 let added = e.with_stack(4, |e, header| {
                     e.call(GET_CHUNK_DATA, &args![file, header, size]);
                     let kind = u32::from(e.mem.u8(header.addr()));
-                    let entry = fn_005e96e0(e, kind);
+                    let entry: Ptr = Ptr::new(e.call(0x005e_96e0, &args![kind]).u32());
                     if entry.is_null() {
                         return false;
                     }
-                    fn_005e96b0(e, entry, header);
+                    e.call(0x005e_96b0, &args![entry, header]);
                     if !e.vcall(entry.addr(), 0x2c, &args![file]).bool() {
                         return false;
                     }
-                    fn_005eb410(e, this, entry);
+                    e.call(0x005e_b410, &args![this, entry]);
                     true
                 });
                 if !added {
@@ -928,7 +928,7 @@ pub fn fn_005eb5e0(e: &mut Engine, this: Ptr) -> u8 {
             }
             let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(slot);
-            if item != 0 && fn_005eb680(e, Ptr::new(item)) == 0x46 {
+            if item != 0 && e.call(0x005e_b680, &args![item]).u32() == 0x46 {
                 let player = e.mem.u32(PLAYER);
                 result = e
                     .call(0x0068_1600, &args![item, player, 0u32, out_byte])
@@ -1152,7 +1152,7 @@ pub fn bgs_perk_build_description_string(e: &mut Engine, this: Ptr, buffer: Ptr,
         let mut listed = false;
         let mut index = 0u32;
         while item != 0 {
-            if fn_005eb680(e, Ptr::new(item)) == 0x1ef {
+            if e.call(0x005e_b680, &args![item]).u32() == 0x1ef {
                 let data = e.call(CONDITION_DATA, &args![item]).u32();
                 let actor_value = e.mem.u32(data + 4);
                 let mut comparison = 0x0102_0770u32;
@@ -1205,7 +1205,7 @@ pub fn bgs_perk_build_description_string(e: &mut Engine, this: Ptr, buffer: Ptr,
                     }
                     e.call(STRING_APPEND, &args![buffer, size, work]);
                 }
-            } else if fn_005eb680(e, Ptr::new(item)) == 0x1c1 {
+            } else if e.call(0x005e_b680, &args![item]).u32() == 0x1c1 {
                 listed = true;
                 first_separator(e, index);
                 let data = e.call(CONDITION_DATA, &args![item]).u32();
@@ -1336,14 +1336,14 @@ fn save_swapped_block(e: &mut Engine, signature: u32, data: u32, size: u32) {
 }
 
 /// The start of the entries' `Duplicate`s: a new entry of `size` bytes
-/// (`00401000`, built by `construct`; a failed allocation leaves it null as
-/// the exe does).
-fn new_entry(e: &mut Engine, size: u32, construct: fn(&mut Engine, Ptr) -> Ptr) -> u32 {
+/// (`00401000`, built by the constructor at `construct`; a failed
+/// allocation leaves it null as the exe does).
+fn new_entry(e: &mut Engine, size: u32, construct: u32) -> u32 {
     let block = e.call(OPERATOR_NEW, &args![size]).u32();
     if block == 0 {
         0
     } else {
-        construct(e, Ptr::new(block)).addr()
+        e.call(construct, &args![block]).u32()
     }
 }
 
@@ -1392,7 +1392,7 @@ pub fn fn_005e9690(e: &mut Engine, _this: Ptr) {
 /// (`fn_005e9800`) with this one's quest (+8) and stage (+0xC), then its
 /// vtable slot 0x20 with `this`; returns it.
 pub fn bgs_quest_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
-    let copy = new_entry(e, 0x10, fn_005e9800);
+    let copy = new_entry(e, 0x10, 0x005e_9800);
     let quest = e.mem.u32(this.addr() + 8);
     e.mem.set_u32(copy.wrapping_add(8), quest);
     let stage = e.mem.u8(this.addr() + 0xc);
@@ -1407,7 +1407,7 @@ pub fn bgs_quest_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
 /// or the quests (+8) or stages (+0xC) differ.
 pub fn bgs_quest_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     let source = cast_entry(e, other, TYPE_QUEST_PERK_ENTRY);
-    if source == 0 || bgs_perk_entry_compare(e, this, other) {
+    if source == 0 || e.call(0x005e_95e0, &args![this, other]).bool() {
         return true;
     }
     e.mem.u32(this.addr() + 8) != e.mem.u32(source + 8)
@@ -1420,7 +1420,7 @@ pub fn bgs_quest_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr) -> bo
 /// write (swapped by `00503210` around it when `00401500` says so) and put
 /// back, then `PRKF`.
 pub fn bgs_quest_perk_entry_save(e: &mut Engine, this: Ptr) {
-    fn_005e9620(e, this, 0);
+    e.call(0x005e_9620, &args![this, 0u32]);
     let base = this.addr();
     let quest = e.mem.u32(base + 8);
     if e.mem.u32(base + 8) != 0 {
@@ -1435,7 +1435,7 @@ pub fn bgs_quest_perk_entry_save(e: &mut Engine, this: Ptr) {
         e.call(SWAP_QUEST_DATA, &args![base + 8]);
     }
     e.mem.set_u32(base + 8, quest);
-    fn_005e9690(e, this);
+    e.call(0x005e_9690, &args![this]);
 }
 
 // Translated from 005e9ba0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1461,7 +1461,7 @@ pub fn bgs_quest_perk_entry_apply_perk_entry(
 /// (`fn_005e9bd0`) with this one's ability (+8), then its vtable slot 0x20
 /// with `this`; returns it.
 pub fn bgs_ability_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
-    let copy = new_entry(e, 0xc, fn_005e9bd0);
+    let copy = new_entry(e, 0xc, 0x005e_9bd0);
     let ability = e.mem.u32(this.addr() + 8);
     e.mem.set_u32(copy.wrapping_add(8), ability);
     e.vcall(copy, 0x20, &args![this]);
@@ -1474,7 +1474,7 @@ pub fn bgs_ability_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
 /// says so, or the abilities (+8) differ.
 pub fn bgs_ability_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     let source = cast_entry(e, other, TYPE_ABILITY_PERK_ENTRY);
-    if source == 0 || bgs_perk_entry_compare(e, this, other) {
+    if source == 0 || e.call(0x005e_95e0, &args![this, other]).bool() {
         return true;
     }
     e.mem.u32(this.addr() + 8) != e.mem.u32(source + 8)
@@ -1484,13 +1484,13 @@ pub fn bgs_ability_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr) -> 
 /// `BGSAbilityPerkEntry::Save` (Xbox PDB): the header (type 1), the
 /// ability's form id as a one-word `DATA` when there is one, then `PRKF`.
 pub fn bgs_ability_perk_entry_save(e: &mut Engine, this: Ptr) {
-    fn_005e9620(e, this, 1);
+    e.call(0x005e_9620, &args![this, 1u32]);
     let ability = e.mem.u32(this.addr() + 8);
     if ability != 0 {
         let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, ability));
         e.call(ADD_CHUNK_WORD, &args![CHUNK_DATA, id]);
     }
-    fn_005e9690(e, this);
+    e.call(0x005e_9690, &args![this]);
 }
 
 // Translated from 005e9f20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1524,7 +1524,7 @@ pub fn bgs_ability_perk_entry_remove_perk_entry(
 /// `this`. Returns it.
 pub fn bgs_entry_point_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
-    let copy = new_entry(e, 0x14, fn_005e9f60);
+    let copy = new_entry(e, 0x14, 0x005e_9f60);
     for field in [8u32, 9, 0xa] {
         let byte = e.mem.u8(base + field);
         e.mem.set_u8(copy.wrapping_add(field), byte);
@@ -1576,7 +1576,7 @@ pub fn bgs_entry_point_perk_entry_duplicate(e: &mut Engine, this: Ptr) -> u32 {
 /// conditions differs (`00680b70`); false otherwise.
 pub fn bgs_entry_point_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
     let source = cast_entry(e, other, TYPE_ENTRY_POINT_PERK_ENTRY);
-    if source == 0 || bgs_perk_entry_compare(e, this, other) {
+    if source == 0 || e.call(0x005e_95e0, &args![this, other]).bool() {
         return true;
     }
     let base = this.addr();
@@ -1615,7 +1615,7 @@ pub fn bgs_entry_point_perk_entry_compare(e: &mut Engine, this: Ptr, other: Ptr)
 /// index and the condition's `Save`; the function data's slot 0x10 when
 /// there is one; then `PRKF`.
 pub fn bgs_entry_point_perk_entry_save(e: &mut Engine, this: Ptr) {
-    fn_005e9620(e, this, 2);
+    e.call(0x005e_9620, &args![this, 2u32]);
     let base = this.addr();
     save_swapped_block(e, CHUNK_DATA, base + 8, 3);
     let mut index = 0u8;
@@ -1632,7 +1632,7 @@ pub fn bgs_entry_point_perk_entry_save(e: &mut Engine, this: Ptr) {
     if data != 0 {
         e.vcall(data, 0x10, &[]);
     }
-    fn_005e9690(e, this);
+    e.call(0x005e_9690, &args![this]);
 }
 
 // Translated from 005eaa80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1818,7 +1818,7 @@ pub fn fn_005eb800(e: &mut Engine, this: Ptr, actor: u32, flag: u8) {
                 let player = e.mem.u32(PLAYER);
                 if e.call(PLAYER_COUNT_5A4910, &args![player]).i32() > 0 {
                     let player = e.mem.u32(PLAYER);
-                    let mut item_node = fn_005eb7e0(e, Ptr::new(player));
+                    let mut item_node = e.call(0x005e_b7e0, &args![player]).u32();
                     while item_node != 0 {
                         let item_slot =
                             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, item_node));
@@ -2371,6 +2371,8 @@ mod b028_tests {
         assert_eq!(
             log[1..],
             [
+                (0x005e_a230, vec![this]),
+                (0x005e_a2c0, vec![block + 4, 3]),
                 (0x00ec_5fce, vec![block + 4, 8, 2, 0x0068_08b0]),
                 (OPERATOR_DELETE, vec![block]),
                 (0x0090_0000, vec![data, 1]),

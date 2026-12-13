@@ -29,6 +29,7 @@ const NATIVES_BY_ADDRESS: &[u32] = &[
     0x0046_ffb0,
     0x0047_02f0,
     0x0047_0470,
+    0x005e_b7e0,
 ];
 
 /// Every address the native code calls by address (and the translations call): a logging stand-in
@@ -6727,6 +6728,13 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0048_4e03, "forms"),
         (0x0048_6903, "forms"),
         (0x0050_ef46, "forms"),
+        (0x005e_b79b, "forms"),
+        (0x0061_cd16, "forms"),
+        (0x0061_ceee, "forms"),
+        (0x0061_d041, "forms"),
+        (0x0061_da92, "forms"),
+        (0x0061_e086, "forms"),
+        (0x0061_f184, "forms"),
         (0x0067_0c30, "forms"),
         (0x0077_04ae, "hud"),
         (0x0077_0b0e, "hud"),
@@ -10716,6 +10724,7 @@ fn map_menu_toggle_notes_challenge_mode_diff() {
         interface::map_menu_p2::map_menu_toggle_notes_challenge_mode(Ptr, u8)
     ))
     .in_map_menu(&[Arg::MapMenu, Arg::Byte], &[0, 6, 3], 4000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11698,6 +11707,7 @@ fn map_menu_do_wheel_move_diff() {
         &[8, 9, 0, 1, 3],
         2000,
     )
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11714,6 +11724,7 @@ fn map_menu_zoom_map_diff() {
     ))
     .in_map_world(&[Arg::MapMenu, Arg::Byte, Arg::F32], &[8, 9, 1, 2, 7], 2000)
     .max_cases(128)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11737,6 +11748,7 @@ fn map_menu_update_local_map_diff() {
         interface::map_menu_p3::map_menu_update_local_map(Ptr)
     ))
     .in_map_world(&[Arg::MapMenu], &[8, 0, 7, 10], 3000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11760,6 +11772,7 @@ fn map_menu_update_companion_markers_diff() {
         interface::map_menu_p3::map_menu_update_companion_markers(Ptr)
     ))
     .in_map_world(&[Arg::MapMenu], &[8, 9, 0, 1, 7], 2000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

@@ -327,18 +327,18 @@ fn reference_form_id(e: &mut Engine, reference: u32) -> u32 {
 /// `n` (`u16`), 12 bytes each if `0049ec60` is non-zero, 16 if `004a8050`,
 /// 12 if `004a8030`, 8 if `004a8070`.
 fn geometry_memory_estimate(e: &mut Engine, data: Ptr) -> u32 {
-    let count = fn_004a8090(e, data) & 0xffff;
+    let count = e.call(0x004a_8090, &args![data]).u32() & 0xffff;
     let mut total = 0u32;
     if e.call(0x0049_ec60, &args![data]).u32() != 0 {
         total = total.wrapping_add(count.wrapping_mul(12));
     }
-    if fn_004a8050(e, data) != 0 {
+    if e.call(0x004a_8050, &args![data]).u32() != 0 {
         total = total.wrapping_add(count << 4);
     }
-    if fn_004a8030(e, data) != 0 {
+    if e.call(0x004a_8030, &args![data]).u32() != 0 {
         total = total.wrapping_add(count.wrapping_mul(12));
     }
-    if fn_004a8070(e, data) != 0 {
+    if e.call(0x004a_8070, &args![data]).u32() != 0 {
         total = total.wrapping_add(count.wrapping_mul(8));
     }
     total
@@ -390,7 +390,7 @@ pub fn bgs_scene_info_scalar_deleting_destructor(
     this: Ptr<BGSSceneInfo>,
     flags: u32,
 ) -> Ptr<BGSSceneInfo> {
-    fn_004a7cd0(e, this);
+    e.call(0x004a_7cd0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -424,8 +424,9 @@ pub fn fn_004a7cf0(e: &mut Engine, this: Ptr<BGSSceneInfo>, index: i32) -> u32 {
 /// of each object whose model has geometry data to `counter_2c`
 /// (`this + 0x30`).
 ///
-/// Two `NiTMap`s with 0x25 buckets are built on the stack and destroyed at
-/// the end (the exception frame is not translated). The compiler kept two
+/// Two `NiTMap`s with 0x25 buckets are built on the stack (with the found
+/// flag, at the exe's offsets) and destroyed at the end (the exception frame
+/// is not translated). The compiler kept two
 /// dead stores (a counter of references not yet in the cell map and a flag
 /// after the final lookup of `cell`); only the lookups remain.
 pub fn fn_004a7d20(e: &mut Engine, this: Ptr<BGSSceneInfo>, cell: u32) {
@@ -433,74 +434,75 @@ pub fn fn_004a7d20(e: &mut Engine, this: Ptr<BGSSceneInfo>, cell: u32) {
     let holder = e.call(0x0070_ec90, &args![tes]).u32();
     let cell_list = e.call(0x005a_8080, &args![holder]).u32();
 
-    let cell_map = Ptr::<NiTMap>::new(e.mem.alloc(0x10));
-    fn_004a9600(e, cell_map, TEMPORARY_MAP_BUCKETS);
-    let reference_map = e.mem.alloc(0x10);
-    e.call(
-        REFERENCE_FLAG_MAP_CONSTRUCT,
-        &args![reference_map, TEMPORARY_MAP_BUCKETS],
-    );
-    let flag = e.mem.alloc(4);
+    // The exe's frame from `ebp-0x48`: the found flag at `ebp-0x45`, the
+    // cell map at `ebp-0x38`, the reference map at `ebp-0x20`.
+    e.with_stack(0x38, |e, frame| {
+        let flag = frame.addr() + 3;
+        let cell_map = Ptr::<NiTMap>::new(frame.addr() + 0x10);
+        e.call(0x004a_9600, &args![cell_map, TEMPORARY_MAP_BUCKETS]);
+        let reference_map = frame.addr() + 0x28;
+        e.call(
+            REFERENCE_FLAG_MAP_CONSTRUCT,
+            &args![reference_map, TEMPORARY_MAP_BUCKETS],
+        );
 
-    let mut node = pointer_in_slot(e, Ptr::new(cell_list));
-    while node != 0 {
-        let next = e.call(LIST_NEXT_NODE, &args![cell_list, node]).u32();
-        let slot = e.call(LIST_ELEMENT_SLOT, &args![cell_list, node]).u32();
-        let owner = e.mem.u32(slot);
-        if owner != 0 {
-            let owner_list = owner + 0x24;
-            let mut inner = pointer_in_slot(e, Ptr::new(owner_list));
-            while inner != 0 {
-                let inner_next = e.call(LIST_NEXT_NODE, &args![owner_list, inner]).u32();
-                let slot = e.call(LIST_ELEMENT_SLOT, &args![owner_list, inner]).u32();
-                let reference = e.mem.u32(slot);
+        let mut node = pointer_in_slot(e, Ptr::new(cell_list));
+        while node != 0 {
+            let next = e.call(LIST_NEXT_NODE, &args![cell_list, node]).u32();
+            let slot = e.call(LIST_ELEMENT_SLOT, &args![cell_list, node]).u32();
+            let owner = e.mem.u32(slot);
+            if owner != 0 {
+                let owner_list = owner + 0x24;
+                let mut inner = pointer_in_slot(e, Ptr::new(owner_list));
+                while inner != 0 {
+                    let inner_next = e.call(LIST_NEXT_NODE, &args![owner_list, inner]).u32();
+                    let slot = e.call(LIST_ELEMENT_SLOT, &args![owner_list, inner]).u32();
+                    let reference = e.mem.u32(slot);
 
-                let parent = e.call(0x008d_6f30, &args![reference]).u32();
-                e.call(MAP_GET_AT, &args![cell_map, parent, flag]);
-                let seen = e
-                    .call(MAP_GET_AT, &args![reference_map, reference, flag])
-                    .bool();
-                if !seen && e.call(0x008d_6f30, &args![reference]).u32() == cell {
-                    let count = e.mem.u32(this.addr() + 0x24).wrapping_add(1);
-                    e.mem.set_u32(this.addr() + 0x24, count);
-                    e.call(MAP_SET_AT, &args![reference_map, reference, 1u32]);
+                    let parent = e.call(0x008d_6f30, &args![reference]).u32();
+                    e.call(MAP_GET_AT, &args![cell_map, parent, flag]);
+                    let seen = e
+                        .call(MAP_GET_AT, &args![reference_map, reference, flag])
+                        .bool();
+                    if !seen && e.call(0x008d_6f30, &args![reference]).u32() == cell {
+                        let count = e.mem.u32(this.addr() + 0x24).wrapping_add(1);
+                        e.mem.set_u32(this.addr() + 0x24, count);
+                        e.call(MAP_SET_AT, &args![reference_map, reference, 1u32]);
+                    }
+                    let parent = e.call(0x008d_6f30, &args![reference]).u32();
+                    e.call(MAP_SET_AT, &args![cell_map, parent, 1u32]);
+                    inner = inner_next;
                 }
-                let parent = e.call(0x008d_6f30, &args![reference]).u32();
-                e.call(MAP_SET_AT, &args![cell_map, parent, 1u32]);
-                inner = inner_next;
+                e.call(MAP_GET_AT, &args![cell_map, cell, flag]);
             }
-            e.call(MAP_GET_AT, &args![cell_map, cell, flag]);
+            e.call(MAP_REMOVE_ALL, &args![cell_map]);
+            node = next;
         }
-        e.call(MAP_REMOVE_ALL, &args![cell_map]);
-        node = next;
-    }
 
-    let mut object_node = e.call(0x0054_5710, &args![cell]).u32();
-    while object_node != 0 {
-        let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, object_node));
-        let form = e.mem.u32(slot);
-        if form == 0 {
-            break;
-        }
-        let owner_object = e.vcall(form, SLOT_FORM_OWNER_OBJECT, &[]).u32();
-        if owner_object != 0 && e.vcall(owner_object, SLOT_AS_REFERENCE_NODE, &[]).u32() != 0 {
-            let model = e.call(0x0043_b4a0, &args![owner_object, 0u32]).u32();
-            let geometry_data = e.vcall(model, SLOT_GEOMETRY_DATA, &[]).u32();
-            if geometry_data != 0 {
-                let estimate = geometry_memory_estimate(e, Ptr::new(geometry_data));
-                let total = e.mem.u32(this.addr() + 0x30).wrapping_add(estimate);
-                e.mem.set_u32(this.addr() + 0x30, total);
+        let mut object_node = e.call(0x0054_5710, &args![cell]).u32();
+        while object_node != 0 {
+            let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, object_node));
+            let form = e.mem.u32(slot);
+            if form == 0 {
+                break;
             }
+            let owner_object = e.vcall(form, SLOT_FORM_OWNER_OBJECT, &[]).u32();
+            if owner_object != 0 && e.vcall(owner_object, SLOT_AS_REFERENCE_NODE, &[]).u32() != 0 {
+                let model = e.call(0x0043_b4a0, &args![owner_object, 0u32]).u32();
+                let geometry_data = e.vcall(model, SLOT_GEOMETRY_DATA, &[]).u32();
+                if geometry_data != 0 {
+                    let estimate = geometry_memory_estimate(e, Ptr::new(geometry_data));
+                    let total = e.mem.u32(this.addr() + 0x30).wrapping_add(estimate);
+                    e.mem.set_u32(this.addr() + 0x30, total);
+                }
+            }
+            object_node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, object_node));
         }
-        object_node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, object_node));
-    }
 
-    e.call(MAP_REMOVE_ALL, &args![reference_map]);
-    e.call(REFERENCE_FLAG_MAP_DESTROY, &args![reference_map]);
-    fn_004a9970(e, cell_map);
-    e.mem.free(flag);
-    e.mem.free(reference_map);
-    e.mem.free(cell_map.addr());
+        e.call(MAP_REMOVE_ALL, &args![reference_map]);
+        e.call(REFERENCE_FLAG_MAP_DESTROY, &args![reference_map]);
+        e.call(0x004a_9970, &args![cell_map]);
+    });
 }
 
 // Translated from 004a8030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -548,52 +550,52 @@ pub fn fn_004a8090(e: &mut Engine, this: Ptr) -> u32 {
 pub fn bgs_scene_info_collect_scene_data_from_addon_nodes(e: &mut Engine, this: Ptr<BGSSceneInfo>) {
     let handler = e.global::<u32>(DATA_HANDLER);
     let count = e.call(0x0045_a120, &args![handler]).u32();
-    for index in 0..count {
-        let entry = e.mem.alloc(SCENE_DATA_SIZE);
-        e.call(SCENE_DATA_CLEAR, &args![entry]);
-        fn_004a9690(e, SCENE_DATA_ADDON_NODES, index, Ptr::new(entry));
-        e.mem.free(entry);
+    // The exe's frame from `ebp-0x160`: the path, then the entry at
+    // `ebp-0x48`.
+    e.with_stack(0x158, |e, frame| {
+        let path = frame.addr();
+        let entry = frame.addr() + 0x118;
+        for index in 0..count {
+            e.call(SCENE_DATA_CLEAR, &args![entry]);
+            e.call(0x004a_9690, &args![SCENE_DATA_ADDON_NODES, index, entry]);
 
-        let handler = e.global::<u32>(DATA_HANDLER);
-        let addon = e.call(0x0046_17e0, &args![handler, index]).u32();
-        if addon == 0 {
-            continue;
-        }
-        let name_holder = addon + 0x30;
-        if e.call(0x0048_cee0, &args![name_holder]).u32() == 0 {
-            continue;
-        }
-        let path = e.mem.alloc(0x104);
-        e.call(STRING_COPY, &args![path, 0x104u32, MESHES_PREFIX]);
-        let file_name = e.vcall(name_holder, 0x14, &[]).u32();
-        e.call(STRING_APPEND, &args![path, 0x104u32, file_name]);
-        let loader = e.global::<u32>(MODEL_LOADER);
-        let model = e
-            .call(
-                0x0044_7080,
-                &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
-            )
-            .u32();
-        if model != 0 {
-            if !e.call(0x00c5_11f0, &args![model]).bool() {
-                let element = fn_004a95b0(e, SCENE_DATA_ADDON_NODES, index);
-                let root = e
-                    .call(0x0065_3270, &args![TYPE_ADDON_MODEL_ROOT, model])
-                    .u32();
-                bgs_scene_info_collect_scene_data_recursive(
-                    e,
-                    this,
-                    Ptr::new(root),
-                    element.cast(),
-                    false,
-                    Ptr::NULL,
-                );
+            let handler = e.global::<u32>(DATA_HANDLER);
+            let addon = e.call(0x0046_17e0, &args![handler, index]).u32();
+            if addon == 0 {
+                continue;
             }
+            let name_holder = addon + 0x30;
+            if e.call(0x0048_cee0, &args![name_holder]).u32() == 0 {
+                continue;
+            }
+            e.call(STRING_COPY, &args![path, 0x104u32, MESHES_PREFIX]);
+            let file_name = e.vcall(name_holder, 0x14, &[]).u32();
+            e.call(STRING_APPEND, &args![path, 0x104u32, file_name]);
             let loader = e.global::<u32>(MODEL_LOADER);
-            e.call(0x0045_a5e0, &args![loader, path]);
+            let model = e
+                .call(
+                    0x0044_7080,
+                    &args![loader, path, 0u32, 1u32, 0u32, 0u32, 0u32],
+                )
+                .u32();
+            if model != 0 {
+                if !e.call(0x00c5_11f0, &args![model]).bool() {
+                    let element = e
+                        .call(0x004a_95b0, &args![SCENE_DATA_ADDON_NODES, index])
+                        .u32();
+                    let root = e
+                        .call(0x0065_3270, &args![TYPE_ADDON_MODEL_ROOT, model])
+                        .u32();
+                    e.call(
+                        0x004a_82d0,
+                        &args![this, Ptr::<()>::new(root), element, false, 0u32],
+                    );
+                }
+                let loader = e.global::<u32>(MODEL_LOADER);
+                e.call(0x0045_a5e0, &args![loader, path]);
+            }
         }
-        e.mem.free(path);
-    }
+    });
 }
 
 // Translated from 004a8230 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -619,19 +621,12 @@ pub fn bgs_scene_info_collect_scene_data_from_node(
             leaf::word_at_8(e, SCENE_DATA_ADDON_NODES)
         ) == 0
     {
-        bgs_scene_info_collect_scene_data_from_addon_nodes(e, this);
+        e.call(0x004a_80c0, &args![this]);
     }
     let data = this.byte_add(4);
     e.call(MEMSET, &args![data, 0u32, SCENE_DATA_SIZE]);
-    bgs_scene_info_collect_scene_data_recursive(
-        e,
-        this,
-        node,
-        data.cast(),
-        descend_anyway,
-        Ptr::NULL,
-    );
-    if fn_004a82c0(e) {
+    e.call(0x004a_82d0, &args![this, node, data, descend_anyway, 0u32]);
+    if e.call(0x004a_82c0, &args![]).bool() {
         e.call(MAP_REMOVE_ALL, &args![TEXTURE_TRACKER]);
     }
 }
@@ -722,8 +717,10 @@ pub fn bgs_scene_info_collect_scene_data_recursive(
                 {
                     for slot in 0..16u32 {
                         if slot > 3 {
-                            let element = fn_004a95b0(e, SCENE_DATA_ADDON_NODES, index as u32);
-                            let added = e.mem.u32(element.addr() + slot * 4);
+                            let element = e
+                                .call(0x004a_95b0, &args![SCENE_DATA_ADDON_NODES, index as u32])
+                                .u32();
+                            let added = e.mem.u32(element + slot * 4);
                             let total = e.mem.u32(data.addr() + slot * 4).wrapping_add(added);
                             e.mem.set_u32(data.addr() + slot * 4, total);
                         }
@@ -788,7 +785,7 @@ pub fn bgs_scene_info_collect_scene_data_recursive(
                             0
                         };
                         if model != 0 {
-                            let sum = fn_004a9240(e, Ptr::new(model));
+                            let sum = e.call(0x004a_9240, &args![model]).u32();
                             bump(e, data, SceneInfoDataStruct::counter_3c, sum);
                         }
                     }
@@ -800,13 +797,9 @@ pub fn bgs_scene_info_collect_scene_data_recursive(
             let children = e.call(0x0043_b480, &args![as_node]).u32();
             for child_index in 0..children {
                 let child = e.call(0x0043_b4a0, &args![as_node, child_index]).u32();
-                bgs_scene_info_collect_scene_data_recursive(
-                    e,
-                    this,
-                    Ptr::new(child),
-                    data_param,
-                    false,
-                    Ptr::new(as_node),
+                e.call(
+                    0x004a_82d0,
+                    &args![this, Ptr::<()>::new(child), data_param, false, as_node],
                 );
             }
         } else {
@@ -827,7 +820,7 @@ pub fn bgs_scene_info_collect_scene_data_recursive(
             let actor_object = e.call(0x0065_3270, &args![TYPE_ACTOR_OBJECT, node]).u32();
             if actor_object != 0 {
                 bump(e, data, SceneInfoDataStruct::counter_14, 1);
-                let value = u32::from(fn_004a8ab0(e, Ptr::new(actor_object)));
+                let value = u32::from(e.call(0x004a_8ab0, &args![actor_object]).u16());
                 bump(e, data, SceneInfoDataStruct::counter_10, value);
             }
         }
@@ -870,17 +863,16 @@ fn collect_geometry(e: &mut Engine, data: Ptr<SceneInfoDataStruct>, geometry: u3
         }
     }
 
-    // The same property, kept only if its word at +0x1c is 8 to 12: its
-    // active lights are counted per light.
-    let lit = if property == 0 {
-        0
+    // The same property, kept only if its word at +0x1c is 8 to 12 (the
+    // exe reads the word again for the upper bound): its active lights are
+    // counted per light.
+    let lit = if property != 0
+        && e.call(0x0044_1110, &args![property]).i32() >= 8
+        && e.call(0x0044_1110, &args![property]).i32() <= 0x0c
+    {
+        property
     } else {
-        let range = e.call(0x0044_1110, &args![property]).i32();
-        if (8..=0x0c).contains(&range) {
-            property
-        } else {
-            0
-        }
+        0
     };
     if lit != 0 {
         e.call(0x00b7_0790, &args![lit]);
@@ -981,8 +973,8 @@ pub fn fn_004a9100(e: &mut Engine) -> u32 {
 /// memory budget [`fn_004a9100`] if `actor_budget`, else the area budget
 /// [`fn_004a9050`]) as `"%.2f%% (<amount> / %.2f MB)"`, where the amount is
 /// in bytes up to 1024, in KB up to 1048576 and in MB above (the budget is
-/// always shown in MB). x87 `float` stores are modelled by rounding the
-/// intermediate results to `f32`.
+/// always shown in MB). The arithmetic is the exe's x87 code under the
+/// thread's control word: each result stored as a `float` is rounded there.
 pub fn bgs_scene_info_build_m_number_string(
     e: &mut Engine,
     value: f32,
@@ -990,21 +982,31 @@ pub fn bgs_scene_info_build_m_number_string(
     actor_budget: bool,
 ) {
     let budget = if actor_budget {
-        fn_004a9100(e)
+        e.call(0x004a_9100, &args![]).u32()
     } else {
-        fn_004a9050(e) as u32
+        e.call(0x004a_9050, &args![]).i32() as u32
     };
-    // `FILD` of the unsigned budget, stored as a `float`.
-    let mut budget_bytes = budget as f32;
+    // `FILD` of the budget zero-extended to 64 bits, stored as a `float`.
+    let budget_bytes = x87_store32(f64::from(budget));
     let hundred: f64 = e.global(HUNDRED);
     let megabyte: f64 = e.global(MEGABYTE);
     let kilobyte: f64 = e.global(KILOBYTE);
-    let percent = ((value as f64 * hundred) / budget_bytes as f64) as f32;
-    budget_bytes = (budget_bytes as f64 / megabyte) as f32;
-    let (format, shown) = if value as f64 > megabyte {
-        (FORMAT_MEGABYTES, (value as f64 / megabyte) as f32)
-    } else if value as f64 > kilobyte {
-        (FORMAT_KILOBYTES, (value as f64 / kilobyte) as f32)
+    let value = value.to_bits();
+    let percent = x87_store32(x87_div(
+        x87_mul(x87_load32(value), hundred),
+        x87_m32(budget_bytes),
+    ));
+    let budget_megabytes = x87_store32(x87_div(x87_load32(budget_bytes), megabyte));
+    let (format, shown) = if x87_load32(value) > megabyte {
+        (
+            FORMAT_MEGABYTES,
+            x87_store32(x87_div(x87_load32(value), megabyte)),
+        )
+    } else if x87_load32(value) > kilobyte {
+        (
+            FORMAT_KILOBYTES,
+            x87_store32(x87_div(x87_load32(value), kilobyte)),
+        )
     } else {
         (FORMAT_BYTES, value)
     };
@@ -1013,9 +1015,9 @@ pub fn bgs_scene_info_build_m_number_string(
         &args![
             text,
             format,
-            percent as f64,
-            shown as f64,
-            budget_bytes as f64
+            x87_load32(percent),
+            x87_load32(shown),
+            x87_load32(budget_megabytes)
         ],
     );
 }
@@ -1047,7 +1049,7 @@ pub fn fn_004a9240(e: &mut Engine, object: Ptr) -> u32 {
                     if child == 0 {
                         break;
                     }
-                    total = total.wrapping_add(fn_004a9240(e, Ptr::new(child)));
+                    total = total.wrapping_add(e.call(0x004a_9240, &args![child]).u32());
                     position = e.vcall(container, 0x0c, &args![position]).u32() as i32;
                 }
             });
@@ -1072,7 +1074,7 @@ pub fn fn_004a95b0(e: &mut Engine, this: Ptr<BSSimpleArray>, index: u32) -> Ptr 
 /// Constructor of `NiTMap<NiTexture *, TEX_USER_DATA *>`: the base
 /// constructor [`fn_004a97e0`], then the vtable `0101ecec`. Returns `this`.
 pub fn fn_004a95d0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004a97e0(e, this, buckets);
+    e.call(0x004a_97e0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), TEXTURE_USER_DATA_MAP_VTABLE);
     this
 }
@@ -1081,7 +1083,7 @@ pub fn fn_004a95d0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 /// Constructor of `NiTMap<TESObjectCELL *, bool>`: the base constructor
 /// [`fn_004a98e0`], then the vtable `0101ed0c`. Returns `this`.
 pub fn fn_004a9600(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004a98e0(e, this, buckets);
+    e.call(0x004a_98e0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), CELL_FLAG_MAP_VTABLE);
     this
 }
@@ -1109,7 +1111,7 @@ pub fn ni_t_map_tes_object_cell_p_bool_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004a9970(e, this);
+    e.call(0x004a_9970, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1124,7 +1126,7 @@ pub fn ni_t_map_tes_object_cell_p_bool_scalar_deleting_destructor(
 pub fn fn_004a9690(e: &mut Engine, this: Ptr<BSSimpleArray>, index: u32, element: Ptr) {
     let size = e.get(this, BSSimpleArray::iSize);
     if index == size {
-        fn_004a9a60(e, this, element);
+        e.call(0x004a_9a60, &args![this, element]);
         return;
     }
     if e.call(ARRAY_IS_FULL, &args![this]).bool() {
@@ -1133,16 +1135,21 @@ pub fn fn_004a9690(e: &mut Engine, this: Ptr<BSSimpleArray>, index: u32, element
             .vcall(this.addr(), SLOT_ARRAY_ALLOCATE, &args![capacity])
             .u32();
         let old_buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_004a9b50(e, this, new_buffer, old_buffer, index);
-        fn_004a9ab0(e, this, element_address(new_buffer, index), 1);
+        e.call(0x004a_9b50, &args![this, new_buffer, old_buffer, index]);
+        e.call(
+            0x004a_9ab0,
+            &args![this, element_address(new_buffer, index), 1u32],
+        );
         let size = e.get(this, BSSimpleArray::iSize);
         let old_buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_004a9b50(
-            e,
-            this,
-            element_address(new_buffer, index + 1),
-            element_address(old_buffer, index),
-            size.wrapping_sub(index),
+        e.call(
+            0x004a_9b50,
+            &args![
+                this,
+                element_address(new_buffer, index + 1),
+                element_address(old_buffer, index),
+                size.wrapping_sub(index)
+            ],
         );
         e.call(ARRAY_FREE_BUFFER, &args![this]);
         e.set(this, BSSimpleArray::pBuffer, new_buffer);
@@ -1150,15 +1157,20 @@ pub fn fn_004a9690(e: &mut Engine, this: Ptr<BSSimpleArray>, index: u32, element
     } else {
         let size = e.get(this, BSSimpleArray::iSize);
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_004a9b50(
-            e,
-            this,
-            element_address(buffer, index + 1),
-            element_address(buffer, index),
-            size.wrapping_sub(index),
+        e.call(
+            0x004a_9b50,
+            &args![
+                this,
+                element_address(buffer, index + 1),
+                element_address(buffer, index),
+                size.wrapping_sub(index)
+            ],
         );
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_004a9ab0(e, this, element_address(buffer, index), 1);
+        e.call(
+            0x004a_9ab0,
+            &args![this, element_address(buffer, index), 1u32],
+        );
     }
     let size = e.get(this, BSSimpleArray::iSize).wrapping_add(1);
     e.set(this, BSSimpleArray::iSize, size);
@@ -1232,7 +1244,10 @@ pub fn ni_t_map_base_tes_object_cell_p_bool_scalar_deleting_destructor(
 pub fn fn_004a9a60(e: &mut Engine, this: Ptr<BSSimpleArray>, element: Ptr) -> u32 {
     let index = e.call(ARRAY_APPEND_SLOT, &args![this]).u32();
     let buffer = e.get(this, BSSimpleArray::pBuffer);
-    fn_004a9ab0(e, this, element_address(buffer, index), 1);
+    e.call(
+        0x004a_9ab0,
+        &args![this, element_address(buffer, index), 1u32],
+    );
     let buffer = e.get(this, BSSimpleArray::pBuffer);
     let bytes = e.mem.bytes(element.addr(), SCENE_DATA_SIZE);
     e.mem.write(element_address(buffer, index), &bytes);
@@ -1301,7 +1316,7 @@ pub fn fn_004a9b50(
 /// Constructor of `NiTMap<NiTexture *, bool>`: the base constructor
 /// [`fn_004a9c50`], then the vtable `0101ed6c`. Returns `this`.
 pub fn fn_004a9bf0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004a9c50(e, this, buckets);
+    e.call(0x004a_9c50, &args![this, buckets]);
     e.mem.set_u32(this.addr(), TEXTURE_FLAG_MAP_VTABLE);
     this
 }
@@ -1315,7 +1330,7 @@ pub fn ni_t_map_ni_texture_p_bool_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004a9cc0(e, this);
+    e.call(0x004a_9cc0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1335,7 +1350,7 @@ pub fn fn_004a9c50(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 pub fn fn_004a9cc0(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), TEXTURE_FLAG_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_004a9d20(e, this);
+    e.call(0x004a_9d20, &args![this]);
 }
 
 // Translated from 004a9d20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1359,7 +1374,7 @@ pub fn ni_t_map_base_ni_texture_p_bool_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004a9d20(e, this);
+    e.call(0x004a_9d20, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1383,7 +1398,7 @@ pub fn bs_simple_array_scene_info_data_struct_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_004a9de0(e, this);
+    e.call(0x004a_9de0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1417,7 +1432,7 @@ pub fn fn_004a9e00(e: &mut Engine, this: Ptr<BSSimpleArray>, reserve: u32, size:
     }
     if size != 0 {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        fn_004a9ab0(e, this, buffer, size);
+        e.call(0x004a_9ab0, &args![this, buffer, size]);
         e.set(this, BSSimpleArray::iSize, size);
     }
 }
@@ -1426,7 +1441,7 @@ pub fn fn_004a9e00(e: &mut Engine, this: Ptr<BSSimpleArray>, reserve: u32, size:
 /// Constructor of `NiTMap<TESActorBase *, bool>`: the base constructor
 /// [`fn_004a9ef0`], then the vtable `0101edc0`. Returns `this`.
 pub fn fn_004a9e90(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004a9ef0(e, this, buckets);
+    e.call(0x004a_9ef0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), ACTOR_FLAG_MAP_VTABLE);
     this
 }
@@ -1440,7 +1455,7 @@ pub fn ni_t_map_tes_actor_base_p_bool_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004a9f60(e, this);
+    e.call(0x004a_9f60, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1461,7 +1476,7 @@ pub fn fn_004a9ef0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 pub fn fn_004a9f60(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), ACTOR_FLAG_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_004a9fc0(e, this);
+    e.call(0x004a_9fc0, &args![this]);
 }
 
 // Translated from 004a9fc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1481,7 +1496,7 @@ pub fn ni_t_map_base_tes_actor_base_p_bool_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004a9fc0(e, this);
+    e.call(0x004a_9fc0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1490,7 +1505,7 @@ pub fn ni_t_map_base_tes_actor_base_p_bool_scalar_deleting_destructor(
 /// Constructor of `NiTMap<int, int>`: the base constructor
 /// [`fn_004aa080`], then the vtable `0101ee00`. Returns `this`.
 pub fn fn_004aa020(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004aa080(e, this, buckets);
+    e.call(0x004a_a080, &args![this, buckets]);
     e.mem.set_u32(this.addr(), INT_MAP_VTABLE);
     this
 }
@@ -1504,7 +1519,7 @@ pub fn ni_t_map_int_int_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004aa0f0(e, this);
+    e.call(0x004a_a0f0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1525,7 +1540,7 @@ pub fn fn_004aa080(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 pub fn fn_004aa0f0(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), INT_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_004aa150(e, this);
+    e.call(0x004a_a150, &args![this]);
 }
 
 // Translated from 004aa150 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1545,7 +1560,7 @@ pub fn ni_t_map_base_int_int_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004aa150(e, this);
+    e.call(0x004a_a150, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1554,7 +1569,7 @@ pub fn ni_t_map_base_int_int_scalar_deleting_destructor(
 /// Constructor of `NiTMap<ShadowSceneLight *, int>`: the base constructor
 /// [`fn_004aa210`], then the vtable `0101ee40`. Returns `this`.
 pub fn fn_004aa1b0(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMap> {
-    fn_004aa210(e, this, buckets);
+    e.call(0x004a_a210, &args![this, buckets]);
     e.mem.set_u32(this.addr(), LIGHT_INT_MAP_VTABLE);
     this
 }
@@ -1568,7 +1583,7 @@ pub fn ni_t_map_shadow_scene_light_p_int_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004aa280(e, this);
+    e.call(0x004a_a280, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -1589,7 +1604,7 @@ pub fn fn_004aa210(e: &mut Engine, this: Ptr<NiTMap>, buckets: u32) -> Ptr<NiTMa
 pub fn fn_004aa280(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), LIGHT_INT_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_004aa2e0(e, this);
+    e.call(0x004a_a2e0, &args![this]);
 }
 
 // Translated from 004aa2e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1609,7 +1624,7 @@ pub fn ni_t_map_base_shadow_scene_light_p_int_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_004aa2e0(e, this);
+    e.call(0x004a_a2e0, &args![this]);
     delete_if_flagged(e, this.cast(), flags);
     this
 }
@@ -2460,8 +2475,8 @@ mod tests {
         assert_eq!(*inserted.borrow(), vec![(ANIMATED_3D_LIST, 0x1234_5678)]);
         // Two children plus this call each end with the TES call.
         assert_eq!(calls_to(&e, 0x0045_a1c0).len(), 3);
-        let top_level = calls_to(&e, 0x004a_82d0);
-        assert_eq!(top_level.len(), 1, "the children are direct calls");
+        let walks = calls_to(&e, 0x004a_82d0);
+        assert_eq!(walks.len(), 3, "this call and the two children");
     }
 
     #[test]
@@ -2607,6 +2622,24 @@ mod tests {
         assert_eq!(e.mem.u32(info.addr() + 4 + 0x38), 0);
         assert!(calls_to(&e, 0x004a_2020).is_empty());
         assert!(calls_to(&e, 0x00b7_0590).is_empty());
+    }
+
+    #[test]
+    fn the_lit_range_reads_the_property_word_again_for_its_upper_bound() {
+        // The visited test reads the word once; the range 8 to 12 reads it
+        // twice when the lower bound holds, once when it doesn't.
+        for (word, reads) in [(9u32, 3usize), (5, 2)] {
+            let mut e = recursion_engine();
+            let info: Ptr<BGSSceneInfo> = e.new_object();
+            let geometry = object_with(&mut e, &[(SLOT_GEOMETRY_DATA, 0)]);
+            let node = object_with(&mut e, &[(SLOT_AS_NODE, 0), (SLOT_AS_GEOMETRY, geometry)]);
+            let property = object_with(&mut e, &[(SLOT_VISIT, 0)]);
+            e.register_double(0x00a5_9d30, move |_, _| eax(property));
+            e.register_double(0x0044_1110, move |_, _| eax(word));
+            e.call_log = Some(vec![]);
+            collect(&mut e, info, node, false);
+            assert_eq!(calls_to(&e, 0x0044_1110).len(), reads, "word {word}");
+        }
     }
 
     #[test]
@@ -2784,6 +2817,25 @@ mod tests {
         assert_eq!(call.2, [50.0, 1.5, 3.0]);
     }
 
+    #[test]
+    fn m_number_string_rounds_each_x87_step_to_the_control_words_precision() {
+        // 672.6868... * 100 / 3: at 24-bit precision the product is rounded
+        // before the divide, which moves the stored float one step down.
+        let value = f32::from_bits(0x4428_2bf5);
+        for (word, percent) in [
+            (engine_core::x87::DEFAULT_CONTROL_WORD, 22422.89453125),
+            (0x007f, 22422.892578125),
+        ] {
+            let mut e = budget_engine(0);
+            e.mem.set_u32(SETTING_ACTOR_MEMORY_BUDGET + 4, 3);
+            let calls = capture_format(&mut e);
+            engine_core::x87::set_control_word(word);
+            e.call(0x004a_9120, &args![value, Ptr::<()>::new(0x5000), true]);
+            engine_core::x87::set_control_word(engine_core::x87::DEFAULT_CONTROL_WORD);
+            assert_eq!(calls.borrow()[0].2[0], percent, "control word {word:#06x}");
+        }
+    }
+
     // ---- Model score ---------------------------------------------------
 
     /// A leaf object whose kind word (the pointer at +0xc) is `kind`.
@@ -2955,7 +3007,13 @@ mod tests {
         let called: Vec<u32> = e.call_log.as_ref().unwrap().iter().map(|c| c.0).collect();
         assert_eq!(
             called,
-            vec![0x004a_9cc0, MAP_REMOVE_ALL, MAP_REMOVE_ALL, DEALLOCATE]
+            vec![
+                0x004a_9cc0,
+                MAP_REMOVE_ALL,
+                0x004a_9d20,
+                MAP_REMOVE_ALL,
+                DEALLOCATE
+            ]
         );
     }
 

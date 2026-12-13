@@ -20,9 +20,10 @@
 //! getters and setters, a value's actions cleared, a node's child and controller, an array's
 //! construction and a cast are the dispatch family's; the pathing locations' constructor and
 //! assignment, the points' length, sum and root, the teleport paths' arrays and the array's shrink
-//! test the pathing family's; the larger float the drawing family's; a text's length and a form by
-//! id the forms family's; the TES object's world space the multibound family's; the player's map
-//! marker the HUD family's; a reference's seen data and a colour's constructor the extra data
+//! test the pathing family's; the larger float the drawing family's; a text's length, a form by id
+//! and the player's teammate list (`005eb7e0`) the forms family's; the TES object's world space the
+//! multibound family's; the player's map marker the HUD family's; a reference's seen data and a
+//! colour's constructor the extra data
 //! family's; a node's update the scene family's; `_ftol2` and `_stricmp` the C runtime's; the
 //! `Interface::` functions, the list boxes' and this file's own are this family's (all through
 //! `typed_call!`). Done in place ([`IN_PLACE`] and the other files' lists): the interface manager,
@@ -355,7 +356,6 @@ const TARGET_LOCAL_REFERENCE: u32 = 0x005c_bb70;
 const VALUE_ADD_ACTION_TILE: u32 = 0x00a0_9130;
 const VALUE_ADD_ACTION_FLOAT: u32 = 0x00a0_9080;
 const VALUE_CALCULATE: u32 = 0x00a0_9410;
-const PLAYER_COMPANIONS: u32 = 0x005e_b7e0;
 const PLAYER_BUILD_PATH_TO_TARGET: u32 = 0x0095_2d60;
 const TELEPORT_PATH_CONSTRUCT: u32 = 0x006f_48b0;
 const TELEPORT_PATH_DESTRUCT: u32 = 0x006f_4930;
@@ -2893,7 +2893,11 @@ fn follow_marker(e: &mut Engine, label: u32, marker: u32) {
 pub fn map_menu_update_companion_markers(e: &mut Engine, this: Ptr) {
     let at = this.addr();
     let player = e.mem.u32(PLAYER);
-    let mut node = e.call(PLAYER_COMPANIONS, &args![player]).u32();
+    let mut node = typed_call!(
+        forms::FAMILY,
+        0x005e_b7e0,
+        forms::perk::teammate_list(e, player)
+    );
     while node != 0 {
         let companion = item(e, node);
         e.with_stack(0x38, |e, path| {
