@@ -32,8 +32,8 @@ mod hkphavoksnapshot {
 mod hkplistshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::variant_ops;
     use engine_typed::havok::variant_ops::layouts::HkpListShape;
-    use engine_typed::havok::{variant_ops, HAVOK};
 
     #[test]
     fn hkp_list_shape_recalc_aabb_extents() {
@@ -41,7 +41,6 @@ mod hkplistshape {
             0x00cf_5420,
             variant_ops::hkplistshape::hkp_list_shape_recalc_aabb_extents(Ptr<HkpListShape>)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -1448,12 +1448,12 @@ args![indices,
 mod hkpconvexlistagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{geometry_ops, HAVOK};
+    use engine_typed::havok::geometry_ops;
 
     const NEGATE_XYZ: u32 = 0x010c_4c00;
     #[test]
     fn hkp_symmetric_agent_linear_cast_convex_list_process_collision() {
-        Diff::new(entry!(0x00d3_4c10, geometry_ops::hkpconvexlistagent::hkp_symmetric_agent_linear_cast_convex_list_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d3_4c10, geometry_ops::hkpconvexlistagent::hkp_symmetric_agent_linear_cast_convex_list_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         e.map(0x0100_0000, 0x0030_0000); let cases = [
             (1.0f32.to_bits(), 1.0f32.to_bits(), false),

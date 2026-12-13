@@ -276,7 +276,6 @@ mod bhkshape {
     #[test]
     fn bhk_shape_calc_mass() {
         Diff::new(entry!(0x00c8_4e80, object_ops::bhkshape::bhk_shape_calc_mass(Ptr, Ptr) -> bool))
-            .family(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

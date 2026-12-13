@@ -95,6 +95,7 @@ pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
 pub mod chain_jacobian_ops;
+pub mod class_layout_ops;
 pub mod collection_ops;
 pub mod computation_ops;
 pub mod contact_callbacks_ops;
@@ -151,6 +152,8 @@ pub mod keyframe;
 pub mod keyframe_limits_ops;
 pub mod lifetime;
 pub mod link_ops;
+pub mod list_agents_ops;
+pub mod list_bounds_ops;
 pub mod listener_ops;
 pub mod look_at_ops;
 pub mod manifold_ops;
@@ -187,6 +190,8 @@ pub mod scene_ops;
 pub mod sdk;
 pub mod service_ops;
 pub mod shape_actions;
+pub mod shape_bounds_ops;
+pub mod shape_mass_ops;
 pub mod shapes;
 pub mod simulation_records_ops;
 pub mod simulation_steps_ops;
@@ -6680,6 +6685,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e5_1660, packed_samples_ops::hkaexpandreal::hk_expand_real(Ptr, Ptr, Ptr, u32)),
         entry!(0x00e5_1a60, packed_samples_ops::hkablockdecode::hk_block_decode(u32, Ptr, Ptr, u32) -> u32),
         entry!(0x00e5_92a0, packed_samples_ops::hkadelta::hk_inverse_delta_transform(Ptr, u32)),
+        entry!(0x00d3_3dd0, list_agents_ops::hkpconvexlistagent::create_convex_list_agent(Ptr, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d3_3f40, list_agents_ops::hkpconvexlistagent::hkp_convex_list_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_43f0, list_agents_ops::hkpconvexlistagent::create_symmetric_list_agent(Ptr, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00d3_4510, list_agents_ops::hkpconvexlistagent::select_list_agent_twice(Ptr, Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00dc_1690, class_layout_ops::hkstructurelayout::compute_member_size(Ptr, Ptr, u32) -> u32),
+        entry!(0x00dc_1850, class_layout_ops::hkstructurelayout::get_layout_alignment(Ptr, u32, i32) -> i32),
+        entry!(0x00dc_1960, class_layout_ops::hkstructurelayout::retarget_class_inplace(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00ce_eca0, shape_mass_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_capsule_volume_mass_properties(Ptr, Ptr, f32, f32, Ptr) -> u32),
+        entry!(0x00ce_f6d0, shape_mass_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_cylinder_volume_mass_properties(Ptr, Ptr, f32, f32, Ptr) -> u32),
+        entry!(0x00ce_ff00, shape_mass_ops::hkpinertiatensorcomputer::compute_recursive_shape_volume_mass_properties(Ptr, Ptr, f32, Ptr)),
+        entry!(0x00cf_0690, shape_mass_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_compute_shape_volume_mass_properties(Ptr, f32, Ptr)),
+        entry!(0x00cf_07a0, shape_mass_ops::hkpinertiatensorcomputer::hkp_inertia_tensor_computer_set_shape_volume_mass_properties(Ptr, f32, Ptr)),
+        entry!(0x00dd_5210, shape_bounds_ops::hkpmoppshapemediator::hkp_mopp_shape_mediator_get_primitives(Ptr, Ptr)),
+        entry!(0x00dd_52d0, shape_bounds_ops::hkpmoppshapemediator::hkp_mopp_shape_mediator_project_primitives(Ptr, Ptr, u32, Ptr, i32, Ptr, Ptr)),
+        entry!(0x00dd_5440, shape_bounds_ops::hkpmoppshapemediator::hkp_mopp_shape_mediator_find_extents(Ptr, Ptr, u32, Ptr, i32, Ptr, Ptr)),
+        entry!(0x00dd_5670, shape_bounds_ops::hkpmoppcachedshapemediator::hkp_mopp_cached_shape_mediator_project_primitives(Ptr, u32, i32, Ptr, i32, Ptr, Ptr)),
+        entry!(0x00dd_58d0, shape_bounds_ops::hkpmoppcachedshapemediator::hkp_mopp_cached_shape_mediator_find_extents(Ptr, u32, i32, Ptr, i32, Ptr, Ptr)),
+        entry!(0x00cf_4fb0, list_bounds_ops::hkplistshape::merge_child_bounds(Ptr<list_bounds_ops::layouts::HkpListShape>, Ptr)),
+        entry!(0x00cf_5590, list_bounds_ops::hkplistshape::hkp_list_shape_get_aabb_impl(Ptr<list_bounds_ops::layouts::HkpListShape>, Ptr, f32, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),
@@ -8306,4 +8330,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_2950, hkpworld_e::add_island_phantoms(u32, u32)),
         entry!(0x00c9_29e0, hkpworld_e::create_physics_system(Ptr) -> Ptr),
     ]
+}
+
+/// Loading a signaling float sets the quiet bit while retaining the sign and payload.
+fn quiet_bits(bits: u32) -> u32 {
+    if f32::from_bits(bits).is_nan() {
+        bits | 0x0040_0000
+    } else {
+        bits
+    }
+}
+
+fn quiet(value: f32) -> f32 {
+    f32::from_bits(quiet_bits(value.to_bits()))
 }
