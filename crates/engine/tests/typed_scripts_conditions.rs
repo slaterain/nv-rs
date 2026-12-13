@@ -332,7 +332,8 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&scripts::SCRIPTS).family(&leaf::LEAVES)
+        self.family_with_doubles(&scripts::SCRIPTS)
+            .family(&leaf::LEAVES)
     }
 }
 

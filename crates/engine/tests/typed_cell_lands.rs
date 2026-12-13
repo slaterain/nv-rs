@@ -602,7 +602,7 @@ fn fn_00534080_returns_the_cell_corner_y() {
 #[test]
 fn fn_005340b0_reads_the_parent_world_space() {
     Diff::new(entry!(0x0053_40b0, tesland::fn_005340b0(u32) -> u32))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -626,7 +626,7 @@ fn tes_object_land_set_cell_stores_the_cell_and_the_flag() {
         0x0053_40e0,
         tesland::tes_object_land_set_cell(u32, u32)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1784,7 +1784,7 @@ fn fn_00539010_sets_the_form_flag_and_marks_the_cell() {
 #[test]
 fn fn_00539060_decides_whether_a_form_is_saved() {
     Diff::new(entry!(0x0053_9060, tesland::fn_00539060(u32, u32) -> u8))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, case| {
@@ -1989,7 +1989,7 @@ fn fn_00538c00_builds_a_mopp_object() {
         0x0053_8c00,
         tesland::fn_00538c00(u32, u32, u32, u32) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -2396,7 +2396,7 @@ fn tes_object_land_load_reads_the_record() {
         0x0053_4ad0,
         tesland::tes_object_land_load(u32, u32) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -2487,7 +2487,7 @@ fn tes_object_land_load_vertices_into_arrays_reads_the_chunks() {
         0x0053_5d00,
         tesland::tes_object_land_load_vertices_into_arrays(u32) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0040_b460])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])

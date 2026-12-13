@@ -124,7 +124,7 @@ fn scalar_deleting_destructor_deletes_only_with_bit_0() {
         0x0080_7eb0,
         effect::bound_item_effect_scalar_deleting_destructor(Ptr<BoundItemEffect>, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -188,7 +188,7 @@ fn copy_copies_items_and_queues_the_cached_models() {
         0x0080_82c0,
         effect::bound_item_effect_copy(Ptr<BoundItemEffect>) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         let this = rig(e);
@@ -228,7 +228,7 @@ fn fn_008085f0_allocates_and_constructs() {
         0x0080_85f0,
         effect::fn_008085f0(u32, u32, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Word, Input::Word, Input::Flag])
     .max_cases(32)
     .setup(|e, case| {
@@ -296,7 +296,7 @@ fn update_waits_for_the_appear_time_then_summons() {
         0x0080_8800,
         effect::bound_item_effect_update(Ptr<BoundItemEffect>, u32)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::F32, Input::F32])
     .max_cases(64)
@@ -321,7 +321,7 @@ fn update_keeps_the_weapon_set_up_and_dispels_for_the_player() {
         0x0080_8800,
         effect::bound_item_effect_update(Ptr<BoundItemEffect>, u32)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         let this = rig(e);
@@ -354,7 +354,7 @@ fn update_sets_up_a_worn_armor() {
         0x0080_8800,
         effect::bound_item_effect_update(Ptr<BoundItemEffect>, u32)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         let this = rig(e);
@@ -474,7 +474,7 @@ fn finish_gives_the_displaced_weapon_back() {
         0x0080_91a0,
         effect::bound_item_effect_finish(Ptr<BoundItemEffect>)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         let this = rig(e);

@@ -94,7 +94,7 @@ fn flame_scalar_deleting_destructor() {
         0x009b_3130,
         run_009b30b0::flame_scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stub(e, &[0x009b_c470, RELEASE]);
@@ -130,7 +130,7 @@ fn flame_construct() {
     const PROJECTILE_CONSTRUCT: u32 = 0x009b_bc70;
     const SET_KIND: u32 = 0x004f_15a0;
     Diff::new(entry!(0x009b_3160, run_009b30b0::flame_construct(Ptr, u8) -> Ptr))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .inputs(&[Input::Of(&[0, 1, 0x101])])
         .setup(|e, case| {
             stub(e, &[PROJECTILE_CONSTRUCT, SET_KIND]);
@@ -150,7 +150,7 @@ fn flame_construct_with() {
         0x009b_31f0,
         run_009b30b0::flame_construct_with(Ptr, u32, u32, u32, u32, u32, u32, f32, f32) -> Ptr
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::F32, Input::F32])
     .setup(|e, case| {
         stub(e, &[PROJECTILE_CONSTRUCT_WITH, SET_KIND]);
@@ -177,7 +177,7 @@ fn flame_set_flags() {
     const SET_FLAG: u32 = 0x005d_e0a0;
     const PROJECTILE_INITIALIZE: u32 = 0x009b_da10;
     Diff::new(entry!(0x009b_32b0, run_009b30b0::flame_set_flags(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .setup(|e, _| {
             stub(e, &[SET_FLAG, PROJECTILE_INITIALIZE]);
             vec![e.mem.alloc(4)]
@@ -257,7 +257,7 @@ fn flame_clear_impacts() {
     const PROJECTILE_CLEAR_IMPACTS: u32 = 0x009c_2ff0;
     const RELEASE: u32 = 0x0040_1030;
     Diff::new(entry!(0x009b_3400, run_009b30b0::flame_clear_impacts(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             e.register(LIST_REMOVE_HEAD, |e, a| {

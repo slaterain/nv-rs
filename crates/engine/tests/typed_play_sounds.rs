@@ -214,7 +214,7 @@ fn play_sounds() {
             e.register(0x0050_8100, |_, _| st0(5.0));
             vec![sequence, if case.word(0) & 1 != 0 { actor } else { 0 }]
         })
-        .family(&animation::ANIMATION)
+        .family_with_doubles(&animation::ANIMATION)
         .goes_by_address(BY_ADDRESS)
         .run()
         .assert_same();

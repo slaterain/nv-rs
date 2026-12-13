@@ -132,7 +132,7 @@ fn find_targets_in_area_walks_the_reference_list() {
             Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, f32
         )
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, case| {

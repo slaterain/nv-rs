@@ -108,7 +108,7 @@ fn constructor_sets_the_vtable() {
 #[test]
 fn copy_builds_a_chameleon_effect() {
     Diff::new(entry!(0x0080_ad20, effect::chameleon_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             rig(e, 50.0, 1);
@@ -160,7 +160,7 @@ fn fn_0080b040_allocates_and_constructs() {
         0x0080_b040,
         effect::fn_0080b040(u32, u32, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Word, Input::Word, Input::Flag])
     .max_cases(32)
     .setup(|e, case| {

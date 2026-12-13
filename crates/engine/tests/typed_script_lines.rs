@@ -425,8 +425,8 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&script_lines::SCRIPT_LINES)
-            .family(&scripts::SCRIPTS)
+        self.family_with_doubles(&script_lines::SCRIPT_LINES)
+            .family_with_doubles(&scripts::SCRIPTS)
             .goes_by_address(&crt_members())
             .family(&leaf::LEAVES)
             .allow_nan_payloads()

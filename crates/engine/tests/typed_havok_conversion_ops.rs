@@ -1051,7 +1051,7 @@ mod bhkragdollconstraint {
             0x00cc_6ef0,
             conversion_ops::bhkragdollconstraint::hk_ragdoll_constraint_cinfo_save_binary(Ptr, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1090,7 +1090,7 @@ mod bhkragdollconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

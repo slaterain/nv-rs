@@ -768,7 +768,7 @@ fn fn_00455200_unloads_the_exterior_buffer() {
         0x0045_5200,
         tes::fn_00455200(Ptr<tes::TES>, u8, Ptr) -> i32
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .translation_calls_plainly(&[0x0045_11e0])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -1051,7 +1051,7 @@ fn fn_00452580_follows_the_position_across_the_grid() {
         0x0045_2580,
         tes::tes_update_current_grid_cell(Ptr<tes::TES>, Ptr, u8) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .goes_by_address(&[0x0055_9450])
     .translation_calls_plainly(&[0x0045_1900, 0x0045_15a0, 0x0045_23c0])
     .goes_by_address(&[0x008d_8520])
@@ -1086,7 +1086,7 @@ fn fn_00452ed0_tests_all_cells_loaded() {
         0x0045_2ed0,
         tes::tes_all_cells_in_grid_loaded(Ptr<tes::TES>) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let this = grid_world(e);
@@ -1127,7 +1127,7 @@ fn fn_00452ed0_tests_all_cells_loaded() {
 #[test]
 fn fn_00452ff0_loads_the_grid_array() {
     Diff::new(entry!(0x0045_2ff0, tes::tes_grid_array_load(Ptr<tes::TES>)))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .goes_by_address(&[0x0055_9450])
         .translation_calls_plainly(&[
             0x0045_1010,
@@ -1161,7 +1161,7 @@ fn fn_00452ff0_loads_the_grid_array() {
 #[test]
 fn fn_00453550_updates_the_world() {
     Diff::new(entry!(0x0045_3550, tes::fn_00453550(Ptr<tes::TES>, f32)))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .inputs(&[Input::F32])
         .setup(|e, case| {
             let this = grid_world(e);
@@ -1689,7 +1689,7 @@ fn fn_00453dc0_switches_the_loaded_cell() {
         0x0045_3dc0,
         tes::fn_00453dc0(Ptr<tes::TES>, Ptr, Ptr)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .goes_by_address(&[0x0055_9450])
     .translation_calls_plainly(&[
         0x0045_1010,
@@ -1724,7 +1724,7 @@ fn fn_00453dc0_switches_the_loaded_cell() {
 #[test]
 fn fn_00454450_leaves_the_interior() {
     Diff::new(entry!(0x0045_4450, tes::fn_00454450(Ptr<tes::TES>, Ptr)))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .translation_calls_plainly(&[0x0045_1900, 0x0045_1010, 0x0045_1590, 0x0045_1cf0])
         .goes_by_address(&[
             0x008d_8520,

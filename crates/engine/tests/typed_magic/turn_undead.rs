@@ -135,7 +135,7 @@ fn check_deleted_caster_dispels() {
         0x0080_ba50,
         turn::turn_undead_check_deleted(Ptr, u32) -> bool
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Of(&[7, 8])])
     .setup(|e, c| {
         quiet(e, &[0x0080_6200, 0x0080_4210]);
@@ -152,7 +152,7 @@ fn constructor_and_factory() {
         0x0082_b370,
         turn::turn_undead_construct(Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
     .inputs(&[
         Input::Word,
@@ -168,7 +168,7 @@ fn constructor_and_factory() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0082_b6d0, turn::turn_undead_make(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[
             Input::Word,
@@ -183,7 +183,7 @@ fn constructor_and_factory() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_b6d0, turn::turn_undead_make(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[
             Input::Word,
@@ -229,7 +229,7 @@ fn check_target_needs_a_turnable_actor() {
         0x0082_b460,
         turn::turn_undead_check_target(Ptr, u32) -> bool
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19,
@@ -249,7 +249,7 @@ fn check_target_needs_a_turnable_actor() {
 fn start_turns_with_target_and_caster() {
     let scenarios: &'static [u32] = &[0x8, 0x0, 0x8 | 0x1];
     Diff::new(entry!(0x0082_b530, turn::turn_undead_start(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(scenarios)])
         .setup(|e, c| {
@@ -264,7 +264,7 @@ fn start_turns_with_target_and_caster() {
 fn finish_releases_a_turned_target() {
     let scenarios: &'static [u32] = &[0x8 | 0x4, 0x0, 0x8];
     Diff::new(entry!(0x0082_b5e0, turn::turn_undead_finish(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(scenarios)])
         .setup(|e, c| {
@@ -292,13 +292,13 @@ fn save_and_load_the_turned_byte() {
         vec![e.mem.alloc(0x50), 9]
     };
     Diff::new(entry!(0x0082_b750, turn::turn_undead_save_game(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_b780, turn::turn_undead_load_game(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(setup)
         .run()

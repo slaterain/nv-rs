@@ -436,7 +436,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&scripts::SCRIPTS)
+        self.family_with_doubles(&scripts::SCRIPTS)
             .goes_by_address(&crt_members())
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
@@ -3970,7 +3970,7 @@ fn scripts_stage_data_construct_zeroes_two_bytes() {
 #[test]
 fn scripts_stage_cleanup_clears_the_list_and_the_member() {
     Diff::new(entry!(0x0060f260, quest_records::stage_cleanup(Ptr<_>)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -4021,7 +4021,7 @@ fn scripts_stage_clear_item_list_deletes_every_item() {
         0x0060f3a0,
         quest_records::stage_clear_item_list(Ptr<_>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -4043,7 +4043,7 @@ fn scripts_stage_item_deleting_destructor_frees_on_bit_0() {
         0x0060f410,
         quest_records::stage_item_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 1]), Input::Word])
     .setup(|e, case| {
         destructor_doubles(e);
@@ -4060,7 +4060,7 @@ fn scripts_stage_item_destructor_destroys_its_parts() {
         0x0060f5f0,
         quest_records::stage_item_destructor(Ptr<_>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         destructor_doubles(e);
@@ -5213,7 +5213,7 @@ fn scripts_stage_item_load_reads_each_chunk_kind() {
         0x0060f6a0,
         quest_stages::stage_item_load(Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .setup(|e, case| {
         let kind = case.word(0);
@@ -5252,7 +5252,7 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
         0x0060fa10,
         quest_stages::stage_item_init_item(Ptr<_>, Ptr<_>, Ptr<_>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 2, 3])])
     .setup(|e, case| {
@@ -5302,7 +5302,7 @@ fn scripts_stage_item_set_done_logs_and_runs() {
         0x0060fb60,
         quest_stages::stage_item_set_done(Ptr<_>, u8)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 5]), Input::Flag])
     .setup(|e, case| {
@@ -5457,7 +5457,7 @@ fn scripts_quest_set_failed_sets_and_clears_the_bit() {
         0x0060caf0,
         quest_data::tes_quest_set_failed(Ptr<_>, u8)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Flag, Input::Of(&[0, 2, 0x40, 0x42])])
     .setup(|e, case| {
         let quest_data = quest_world(e, 0x7400_0048);
@@ -5475,7 +5475,7 @@ fn scripts_quest_set_failed_sets_and_clears_the_bit() {
 #[test]
 fn scripts_quest_init_item_runs_the_components() {
     Diff::new(entry!(0x0060cba0, quest_data::quest_init_item(Ptr<_>)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
@@ -5516,7 +5516,7 @@ fn scripts_quest_data_bit_4() {
         0x0060cd00,
         quest_data::quest_set_data_bit_4(Ptr<_>, u8)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 0x10, 0xff]), Input::Flag])
     .setup(|e, case| {
         let quest_data = quest_world(e, 0x7400_0048);
@@ -5530,7 +5530,7 @@ fn scripts_quest_data_bit_4() {
 #[test]
 fn scripts_quest_saves_its_components_and_lists() {
     Diff::new(entry!(0x0060cd60, quest_data::tes_quest_save(Ptr<_>)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -5590,7 +5590,7 @@ fn scripts_quest_load_reads_each_chunk_kind() {
         0x0060ceb0,
         quest_data::quest_load(Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
@@ -5713,7 +5713,7 @@ fn scripts_quest_stage_queries() {
         0x0060d5e0,
         quest_data::quest_data_bit_3(Ptr<_>) -> bool
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 8, 0xff])])
     .setup(|e, case| {
         let quest_data = quest_world(e, 0x7400_0048);
@@ -5726,7 +5726,7 @@ fn scripts_quest_stage_queries() {
         0x0060d700,
         quest_data::tes_quest_current_stage(Ptr<_>) -> u8
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Word])
     .setup(|e, case| {
         let quest_data = quest_world(e, 0x7400_0048);
@@ -5739,7 +5739,7 @@ fn scripts_quest_stage_queries() {
         0x0060d600,
         quest_data::tes_quest_stage_done_byte(Ptr<_>, u8) -> u8
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[10, 20, 30, 40, 50]), Input::Word])
     .setup(|e, case| {
@@ -5755,7 +5755,7 @@ fn scripts_quest_stage_queries() {
         0x0060d670,
         quest_data::tes_quest_raise_current_stage(Ptr<_>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 5, 25])])
     .setup(|e, case| {
@@ -5776,7 +5776,7 @@ fn scripts_quest_set_stage_done_marks_the_stage() {
         0x0060d510,
         quest_data::tes_quest_set_stage_done(Ptr<_>, u8) -> bool
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[10, 20, 99]), Input::Of(&[0, 2, 0x0a])])
     .setup(|e, case| {
@@ -5853,7 +5853,7 @@ fn scripts_quest_stage_item_constructs() {
         0x0060f520,
         quest_data::quest_stage_item_construct(Ptr<_>) -> Ptr<_>
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -5879,7 +5879,7 @@ fn scripts_stage_init_items_runs_each_item() {
         0x0060f320,
         quest_data::stage_init_items(Ptr<_>, Ptr<_>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -6353,7 +6353,7 @@ fn scripts_show_text_box_parses_and_shows() {
         0x005b4550,
         messages::show_text_box(script_args::ScriptArgs) -> bool
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case| {
         e.map(0x011d_e000, 0x1000);

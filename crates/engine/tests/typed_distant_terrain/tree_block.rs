@@ -514,8 +514,8 @@ fn deleting_tree_type_array_releases_types_and_buffer_before_free() {
 }
 
 fn map_constructor_fixture(diff: Diff, allocs: Rc<Cell<[u32; 3]>>) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&crt::CRT)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 7])])
         .setup(move |e, case| {
             let size = case.word(0);
@@ -686,9 +686,9 @@ fn map_destructor_fixture(
     deleting: bool,
     seen: Rc<Cell<[u32; 3]>>,
 ) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&draw_f::DRAW_F)
-        .family(&dispatch::DISPATCH)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&draw_f::DRAW_F)
+        .family_with_doubles(&dispatch::DISPATCH)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 3])])
         .setup(move |e, case| {
             World::new(e);
@@ -946,8 +946,8 @@ fn delete_group_map_base_matches_translation() {
 }
 
 fn array_constructor_fixture(diff: Diff) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&pathing::PATHING)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&pathing::PATHING)
         .setup(|e, _| vec![storage(e, SimpleArray::SIZE)])
 }
 
@@ -980,10 +980,10 @@ fn array_destructor_fixture(
     deleting: bool,
     seen: Rc<Cell<u32>>,
 ) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&draw_f::DRAW_F)
-        .family(&dispatch::DISPATCH)
-        .family(&pathing::PATHING)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&draw_f::DRAW_F)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 1, 2, 3])])
         .setup(move |e, case| {
             World::new(e);
@@ -1090,8 +1090,8 @@ fn delete_instance_array_matches_translation() {
 }
 
 fn instance_initialization_fixture(diff: Diff, init: bool, reached: Rc<Cell<[u32; 3]>>) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&pathing::PATHING)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 1, 4])])
         .setup(move |e, case| {
             let size = case.word(0);
@@ -1160,9 +1160,9 @@ fn init_instance_array_matches_translation() {
 }
 
 fn instance_capacity_fixture(diff: Diff, direct_resize: bool) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&pathing::PATHING)
-        .family(&crt::CRT)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&pathing::PATHING)
+        .family_with_doubles(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(move |e, case| {
             let (size, capacity, new_capacity) = [
@@ -1437,8 +1437,8 @@ fn constructs_load_task_and_passes_the_relative_file_path_to_base() {
 }
 
 fn task_destructor_fixture(diff: Diff, deleting: bool, reached: Rc<Cell<[u32; 2]>>) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&draw_f::DRAW_F)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&draw_f::DRAW_F)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(move |e, case| {
             let this = storage(e, BGSDistantTreeBlockLoadTask::SIZE);
@@ -1640,11 +1640,11 @@ fn describes_tree_load_task_with_distinct_signed_coordinates() {
 }
 
 fn finish_task_fixture(diff: Diff, task: bool, seen: Rc<Cell<u32>>) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
         .family(&leaf::LEAVES)
-        .family(&cell_refs::CELL_REFS)
-        .family(&dispatch::DISPATCH)
-        .family(&game_update::GAME_UPDATE)
+        .family_with_doubles(&cell_refs::CELL_REFS)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&game_update::GAME_UPDATE)
         .inputs(&[Input::Flag, Input::Flag, Input::Flag])
         .setup(move |e, case| {
             let world = World::new(e);
@@ -1815,16 +1815,16 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
 }
 
 fn tree_io_diff(diff: Diff) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&draw_f::DRAW_F)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&draw_f::DRAW_F)
         .family(&leaf::LEAVES)
-        .family(&ai::AI)
-        .family(&animation::ANIMATION)
-        .family(&crt::CRT)
-        .family(&dispatch::DISPATCH)
-        .family(&pathing::PATHING)
-        .family(&scene::SCENE)
-        .family(&engine_typed::save::SAVE)
+        .family_with_doubles(&ai::AI)
+        .family_with_doubles(&animation::ANIMATION)
+        .family_with_doubles(&crt::CRT)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&pathing::PATHING)
+        .family_with_doubles(&scene::SCENE)
+        .family_with_doubles(&engine_typed::save::SAVE)
         .local_at(0x0040_4eb0, 0, 4)
         .local_at(0x0040_4f00, 0, 4)
         .local_at(0x0040_4ee0, 0, 4)
@@ -2350,10 +2350,10 @@ fn constructs_group_with_empty_geometry_and_instances() {
 }
 
 fn group_destructor_fixture(diff: Diff, deleting: bool, seen: Rc<Cell<[u32; 2]>>) -> Diff {
-    diff.family(&DISTANT_TERRAIN)
-        .family(&draw_f::DRAW_F)
-        .family(&dispatch::DISPATCH)
-        .family(&pathing::PATHING)
+    diff.family_with_doubles(&DISTANT_TERRAIN)
+        .family_with_doubles(&draw_f::DRAW_F)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 4])])
         .setup(move |e, case| {
             World::new(e);
@@ -2511,8 +2511,8 @@ fn shader_property(e: &mut Engine, this: u32, count: u32) {
 
 fn bound_diff(diff: Diff) -> Diff {
     tree_io_diff(diff)
-        .family(&culling::CULLING)
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&culling::CULLING)
+        .family_with_doubles(&scripts::SCRIPTS)
         .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
         .local_at(0x0062_40d0, 0, 16)

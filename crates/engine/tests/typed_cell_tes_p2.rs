@@ -594,7 +594,7 @@ fn fn_00457d70_runs_the_loading_menu_paths() {
         0x0045_7d70,
         tes_p2::fn_00457d70(Ptr<TES>, u8, Ptr, u8) -> bool
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1]),
@@ -1186,7 +1186,7 @@ fn tes_init_models_to_load_walks_the_grid() {
         0x0045_7be0,
         tes_p2::tes_init_models_to_load(Ptr<TES>, u32)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, case| {
         e.map(CONTROL, 0x1000);
@@ -2897,7 +2897,7 @@ fn tes_preload_addon_nodes_loads_the_models() {
         0x0045_9f10,
         tes_p2::tes_preload_addon_nodes(Ptr<TES>)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .goes_by_address(&[0x0055_9450, 0x0040_b460])
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {

@@ -350,7 +350,7 @@ fn references_after_load() {
         0x0054_bcf0,
         cell_refs::references_after_load(u32, u8)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
     // The model loader's queue runs as itself: its other families' calls by address, its in-place
@@ -446,7 +446,7 @@ fn the_seeds_reach_every_branch() {
 #[test]
 fn init_action_list() {
     Diff::new(entry!(0x005a_c190, cell_refs::init_action_list(u32, u32)))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .inputs(&[Input::Of(&[0x0600_0000, 0]), Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             stand_ins(e);
@@ -1387,7 +1387,7 @@ trait CountDownCase {
 
 impl CountDownCase for Diff {
     fn count_down_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .goes_by_address(&[0x0040_19a0])
             .inputs(&[Input::Of(&[0, 1, 5, 0x8000_0000, 0x8000_0001])])
             .setup(|e, case| {
@@ -1840,7 +1840,7 @@ fn tes_load_reference() {
         0x0045_1ef0,
         cell_refs::scene::load_reference(u32, u32, u32, u32, u8)
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
     // The walk's node child count and child (the dispatch family's), on JIP's node.
@@ -2892,7 +2892,7 @@ const SCRIPT_INLINED: &[u32] = &[0x0040_1170, 0x005d_43c0];
 #[test]
 fn reference_init_script() {
     Diff::new(entry!(0x0056_5730, cell_refs::script::init_script(u32)))
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .family(&leaf::LEAVES)
         // The extra data lookup (the dispatch family's) on its translation.
         .goes_by_address(&[0x0041_0220])
@@ -2911,7 +2911,7 @@ fn the_script_of_a_form() {
         0x0048_26d0,
         cell_refs::script::form_script(u32) -> u32
     ))
-    .family(&CELL_REFS)
+    .family_with_doubles(&CELL_REFS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -3314,10 +3314,10 @@ trait ExtraListCase {
 
 impl ExtraListCase for Diff {
     fn extra_list_case(self) -> Diff {
-        self.family(&CELL_REFS)
-            .family(&engine_typed::dispatch::DISPATCH)
+        self.family_with_doubles(&CELL_REFS)
+            .family_with_doubles(&engine_typed::dispatch::DISPATCH)
             .family(&leaf::LEAVES)
-            .family(&engine_typed::crt::CRT)
+            .family_with_doubles(&engine_typed::crt::CRT)
     }
 }
 
@@ -3372,8 +3372,8 @@ trait ExtraConstructor {
 
 impl ExtraConstructor for Diff {
     fn on_junk(self) -> Diff {
-        self.family(&CELL_REFS)
-            .family(&engine_typed::crt::CRT)
+        self.family_with_doubles(&CELL_REFS)
+            .family_with_doubles(&engine_typed::crt::CRT)
             .setup(|e, _| vec![junk(e, 0x20)])
     }
 }
@@ -3528,7 +3528,7 @@ trait ExtraDeleter {
 
 impl ExtraDeleter for Diff {
     fn junk_deleted(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .goes_by_address(&REF_LIST_DROPS)
             .inputs(&[Input::Of(FLAGS_WORDS)])
             .setup(|e, case| {
@@ -4160,7 +4160,7 @@ trait ExtraDataCase {
 impl ExtraDataCase for Diff {
     fn extra_data_case(self) -> Diff {
         self.extra_list_case()
-            .family(&EXTRA_DATA)
+            .family_with_doubles(&EXTRA_DATA)
             .ignore_calls(XD_IN_PLACE)
             .goes_by_address(XT_BY_ADDRESS)
     }
@@ -4169,7 +4169,7 @@ impl ExtraDataCase for Diff {
     fn extra_data_case_but(self, own: u32) -> Diff {
         let others: Vec<u32> = XD_IN_PLACE.iter().copied().filter(|&a| a != own).collect();
         self.extra_list_case()
-            .family(&EXTRA_DATA)
+            .family_with_doubles(&EXTRA_DATA)
             .ignore_calls(&others)
             .goes_by_address(XT_BY_ADDRESS)
     }
@@ -5073,6 +5073,7 @@ fn xd_set_lock_ptr() {
 fn xd_set_teleport() {
     Diff::new(entry!(0x0041_9120, extra_data::access::set_teleport(u32, u32) -> u32))
         .xd_setter(0x2b, XD_VALUES)
+        .goes_by_address(&[0x0066_65a0])
         .run()
         .assert_same();
 }
@@ -5719,6 +5720,7 @@ fn xd_plane_set_linked() {
 fn xd_teleport_data_delete() {
     Diff::new(entry!(0x0041_9220, extra_data::access::teleport_data_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .goes_by_address(&[0x0066_65a0])
         .run()
         .assert_same();
 }
@@ -5801,6 +5803,7 @@ fn xd_add_extra_copy() {
         }
         vec![w.list, extra]
     })
+    .goes_by_address(&[0x0047_0470, 0x0066_65a0])
     .run()
     .assert_same();
 }
@@ -6175,7 +6178,7 @@ const XF_FORMS: &[u32] = &[
 impl XfCase for Diff {
     fn xf_case(self) -> Diff {
         self.extra_data_case()
-            .family(&engine_typed::pathing::PATHING)
+            .family_with_doubles(&engine_typed::pathing::PATHING)
             .ignore_calls(XF_IN_PLACE)
             .goes_by_address(XF_FORMS)
     }
@@ -6714,6 +6717,7 @@ fn xf_init_item() {
     .xf_case()
     .inputs(&[Input::Of(XF_LIST_SEEDS)])
     .setup(|e, case| xf_list_world(e, case.word(0)))
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -8262,6 +8266,7 @@ fn xe_remove_player_crime_list() {
         extra_data::packages::remove_player_crime_list(u32, u32)
     ))
     .xe_crimes()
+    .goes_by_address(&[0x0047_02f0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -10214,6 +10219,7 @@ fn xp_room_compare() {
 fn xp_room_extra_delete() {
     Diff::new(entry!(0x0042_0600, extra_data::rooms::room_extra_delete(u32, u32) -> u32))
         .xp_drop(2, true)
+        .goes_by_address(&[0x0046_ffb0])
         .run()
         .assert_same();
 }
@@ -10222,6 +10228,7 @@ fn xp_room_extra_delete() {
 fn xp_room_extra_drop() {
     Diff::new(entry!(0x0042_0630, extra_data::rooms::room_extra_drop(u32)))
         .xp_drop(2, false)
+        .goes_by_address(&[0x0046_ffb0])
         .run()
         .assert_same();
 }
@@ -10230,6 +10237,7 @@ fn xp_room_extra_drop() {
 fn xp_room_drop_data() {
     Diff::new(entry!(0x0042_0690, extra_data::rooms::room_drop_data(u32)))
         .xp_drop(2, false)
+        .goes_by_address(&[0x0046_ffb0])
         .run()
         .assert_same();
 }
@@ -10238,6 +10246,7 @@ fn xp_room_drop_data() {
 fn xp_room_data_delete() {
     Diff::new(entry!(0x0042_06e0, extra_data::rooms::room_data_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .goes_by_address(&[0x0046_ffb0])
         .run()
         .assert_same();
 }
@@ -10246,6 +10255,7 @@ fn xp_room_data_delete() {
 fn xp_room_data_drop() {
     Diff::new(entry!(0x0042_0710, extra_data::rooms::room_data_drop(u32)))
         .xd_on_pattern(0x20, 0x0042_0710)
+        .goes_by_address(&[0x0046_ffb0])
         .run()
         .assert_same();
 }
@@ -11454,6 +11464,7 @@ fn xq_teleport_extra_new() {
 fn xq_teleport_extra_delete() {
     Diff::new(entry!(0x0042_c5b0, extra_data::classes::teleport_extra_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .goes_by_address(&[0x0066_65a0])
         .run()
         .assert_same();
 }
@@ -12744,6 +12755,7 @@ fn xs_save_game_buffered() {
         extra_data::buffered::save_game_buffered(u32, u32)
     ))
     .xs_buffered()
+    .goes_by_address(&[0x0082_54c0])
     .run()
     .assert_same();
 }
@@ -12777,6 +12789,7 @@ fn xs_fix_up_loaded() {
         };
         vec![list, buffer, form]
     })
+    .goes_by_address(&[0x0082_5550])
     .run()
     .assert_same();
 }
@@ -12896,6 +12909,7 @@ fn xs_save_game_buffered_jip_arm() {
         let [list, _, buffer] = xs_jip_world(e, case.word(0), true);
         vec![list, buffer]
     })
+    .goes_by_address(&[0x0082_54c0])
     .run()
     .assert_same();
 }
@@ -15418,7 +15432,7 @@ impl XoShapes for Diff {
     /// The families an objects function reaches, with what it does in place (but its own address).
     fn xo_case(self, own: u32) -> Diff {
         self.extra_data_case_but(own)
-            .family(&engine_typed::multibound::MULTIBOUND)
+            .family_with_doubles(&engine_typed::multibound::MULTIBOUND)
     }
 
     /// A constructor: a block of `n` bytes of a pattern, the words of `args` after it, in worlds whose
@@ -16197,6 +16211,7 @@ fn xo_follower_delete() {
         extra_data::objects::follower_delete(u32, u32) -> u32
     ))
     .xo_drop(0x0043_0e70, 0x10, &[0xc], true)
+    .goes_by_address(&[0x0047_02f0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -16205,6 +16220,7 @@ fn xo_follower_delete() {
 fn xo_follower_drop() {
     Diff::new(entry!(0x0043_0ea0, extra_data::objects::follower_drop(u32)))
         .xo_drop(0x0043_0ea0, 0x10, &[0xc], false)
+        .goes_by_address(&[0x0047_02f0, 0x0047_0470])
         .run()
         .assert_same();
 }
@@ -16265,6 +16281,7 @@ fn xo_teleport_new() {
 fn xo_teleport_drop() {
     Diff::new(entry!(0x0043_1260, extra_data::objects::teleport_drop(u32)))
         .xo_drop(0x0043_1260, 0x10, &[0xc], false)
+        .goes_by_address(&[0x0066_65a0])
         .run()
         .assert_same();
 }
@@ -17672,6 +17689,7 @@ fn xr_enable_children_delete() {
         extra_data::object_refs::enable_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3410, 0x38, 0, true)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -17683,6 +17701,7 @@ fn xr_enable_children_drop() {
         extra_data::object_refs::enable_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3440, 0x38, 0, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -17727,6 +17746,7 @@ fn xr_linked_children_delete() {
         extra_data::object_refs::linked_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_35a0, 0x52, 0, true)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -17738,6 +17758,7 @@ fn xr_linked_children_drop() {
         extra_data::object_refs::linked_children_drop(u32)
     ))
     .xr_list_drop(0x0043_35d0, 0x52, 0, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -17793,6 +17814,7 @@ fn xr_activate_children_delete() {
         extra_data::object_refs::activate_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3800, 0x54, 8, true)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17804,6 +17826,7 @@ fn xr_activate_children_drop() {
         extra_data::object_refs::activate_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3830, 0x54, 8, false)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17826,6 +17849,7 @@ fn xr_activate_ref_delete() {
         extra_data::object_refs::activate_ref_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3940, 0x53, 8, true)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17837,6 +17861,7 @@ fn xr_activate_ref_drop() {
         extra_data::object_refs::activate_ref_drop(u32)
     ))
     .xr_list_drop(0x0043_3970, 0x53, 8, false)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17892,6 +17917,7 @@ fn xr_decal_delete() {
         extra_data::object_refs::decal_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3d10, 0x57, 0x1c, true)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17903,6 +17929,7 @@ fn xr_decal_drop() {
         extra_data::object_refs::decal_drop(u32)
     ))
     .xr_list_drop(0x0043_3d40, 0x57, 0x1c, false)
+    .goes_by_address(&[0x0046_ffb0])
     .run()
     .assert_same();
 }
@@ -17936,6 +17963,7 @@ fn xr_lit_water_init_item() {
         extra_data::object_refs::lit_water_init_item(u32, u32)
     ))
     .xr_init_item(0x0043_4050, 0x5d, 0)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -17991,6 +18019,7 @@ fn xr_reflected_drop() {
         extra_data::object_refs::reflected_drop(u32)
     ))
     .xr_list_drop(0x0043_4560, 0x5a, 8, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18035,6 +18064,7 @@ fn xr_water_light_drop() {
         extra_data::object_refs::water_light_drop(u32)
     ))
     .xr_list_drop(0x0043_4950, 0x5c, 0, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18057,6 +18087,7 @@ fn xr_water_light_copy() {
         extra_data::object_refs::water_light_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4a70, 0x5c, 0)
+    .goes_by_address(&[0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18068,6 +18099,7 @@ fn xr_reflector_drop() {
         extra_data::object_refs::reflector_drop(u32)
     ))
     .xr_list_drop(0x0043_4af0, 0x5b, 8, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18112,6 +18144,7 @@ fn xr_lit_water_drop() {
         extra_data::object_refs::lit_water_drop(u32)
     ))
     .xr_list_drop(0x0043_4dc0, 0x5d, 0, false)
+    .goes_by_address(&[0x0046_ffb0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18134,6 +18167,7 @@ fn xr_lit_water_copy() {
         extra_data::object_refs::lit_water_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4ee0, 0x5d, 0)
+    .goes_by_address(&[0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18156,6 +18190,7 @@ fn xr_water_clear() {
         extra_data::object_refs::water_clear(u32)
     ))
     .xr_list_method(0x0043_4fa0, 0x5c, 0, false)
+    .goes_by_address(&[0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18439,6 +18474,7 @@ fn xr_run_once_delete() {
     .xo_case(0x0043_30b0)
     .inputs(&[Input::Of(XR_SEEDS), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0)), case.word(1)])
+    .goes_by_address(&[0x0047_02f0, 0x0047_0470])
     .run()
     .assert_same();
 }
@@ -18452,6 +18488,7 @@ fn xr_run_once_drop() {
     .xo_case(0x0043_30e0)
     .inputs(&[Input::Of(&EXTRA_SEEDS[..8])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0))])
+    .goes_by_address(&[0x0047_02f0, 0x0047_0470])
     .run()
     .assert_same();
 }

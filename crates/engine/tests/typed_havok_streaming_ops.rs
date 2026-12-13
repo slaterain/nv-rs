@@ -441,7 +441,7 @@ mod hkpbvtreestreamagent {
             0x00d2_e970,
             streaming_ops::hkpbvtreestreamagent::static_reversed_penetrations(Ptr, Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -465,7 +465,7 @@ mod hkpbvtreestreamagent {
             0x00d2_e9b0,
             streaming_ops::hkpbvtreestreamagent::static_reversed_closest_points(Ptr, Ptr, Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

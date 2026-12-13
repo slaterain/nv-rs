@@ -603,6 +603,12 @@ const PLAYER: u32 = 0x011d_ea3c;
 
 /// The typed callees of families this test does not run, so they stand in on both sides.
 const BY_ADDRESS: &[u32] = &[
+    0x0056_4db0,
+    0x0047_02f0,
+    0x0047_0470,
+    0x0056_7790,
+    0x0056_add0,
+    0x0056_ae10,
     0x0067_4d70, // the forms family's package functions: the created flag, the creation, the second
     // location
     0x0067_0b90,
@@ -2159,10 +2165,10 @@ trait InWorld {
 
 impl InWorld for Diff {
     fn in_world(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
-        self.family(&AI)
+        self.family_with_doubles(&AI)
             .family(&leaf::LEAVES)
-            .family(&AI_QUERIES)
-            .family(&CRT)
+            .family_with_doubles(&AI_QUERIES)
+            .family_with_doubles(&CRT)
             .ignore_calls(IN_PLACE)
             .goes_by_address(BY_ADDRESS)
             .inputs(&[Input::Of(seeds)])
@@ -3384,10 +3390,10 @@ trait InWorld5 {
 
 impl InWorld5 for Diff {
     fn in_world_5(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
-        self.family(&AI)
+        self.family_with_doubles(&AI)
             .family(&leaf::LEAVES)
-            .family(&AI_QUERIES)
-            .family(&CRT)
+            .family_with_doubles(&AI_QUERIES)
+            .family_with_doubles(&CRT)
             .ignore_calls(IN_PLACE)
             .ignore_calls(IN_PLACE_5)
             .goes_by_address(BY_ADDRESS)
@@ -4021,10 +4027,10 @@ trait InWorld6 {
 
 impl InWorld6 for Diff {
     fn in_world_6(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
-        self.family(&AI)
+        self.family_with_doubles(&AI)
             .family(&leaf::LEAVES)
-            .family(&AI_QUERIES)
-            .family(&CRT)
+            .family_with_doubles(&AI_QUERIES)
+            .family_with_doubles(&CRT)
             .ignore_calls(IN_PLACE)
             .ignore_calls(IN_PLACE_5)
             .ignore_calls(IN_PLACE_6)

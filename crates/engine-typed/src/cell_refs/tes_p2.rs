@@ -649,6 +649,8 @@ pub fn fn_00458620(e: &mut Engine, out: Ptr, vector: Ptr) -> Ptr {
                 fn_00458700(e, vector, lane_copy, lane as i32)
             );
             let value = typed_call!(FAMILY, 0x0045_86d0, fn_004586d0(e, broadcast));
+            // The preceding float return goes through ST0, quieting a signalling NaN.
+            let value = engine_core::x87::x87_quiet(value);
             let scaled = typed_call!(FAMILY, 0x0045_87d0, fn_004587d0(e, value));
             e.mem.set_f32(out.addr() + 4 * lane, scaled);
         }

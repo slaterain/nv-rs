@@ -633,7 +633,7 @@ mod bhkworld {
     #[test]
     fn bhk_world_assign_collision_group() {
         Diff::new(entry!(0x00c6_6f10, dispatch_ops::bhkworld::bhk_world_assign_collision_group(Ptr, Ptr) -> bool))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2285,7 +2285,7 @@ mod bhkutilfunctions {
     #[test]
     fn ray_test_keeps_the_nearest_hit() {
         Diff::new(entry!(0x00c7_fcc0, dispatch_ops::bhkutilfunctions::ray_test_keeps_the_nearest_hit(Ptr, u32, Ptr, u32) -> bool))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -2725,7 +2725,7 @@ mod bhkmousespringaction {
             0x00c8_6d20,
             dispatch_ops::bhkmousespringaction::bhk_mouse_spring_action_copy_cinfo(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3979,7 +3979,7 @@ mod bhkrigidbody {
             )
                 -> Ptr<BhkRigidBodyCinfo>
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7665,7 +7665,7 @@ mod bhkorienthingedbodyaction {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -9316,7 +9316,7 @@ mod bhkmotoraction {
             0x00cc_3320,
             dispatch_ops::bhkmotoraction::copies_the_vector_and_the_two_floats(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

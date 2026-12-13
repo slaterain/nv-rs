@@ -1565,7 +1565,7 @@ mod hkpbvtreestreamagent {
                 Ptr, Ptr, Ptr, Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1587,7 +1587,7 @@ mod hkpbvtreestreamagent {
                 Ptr, Ptr, Ptr, Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1609,7 +1609,7 @@ mod hkpbvtreestreamagent {
                 Ptr, Ptr, Ptr, Ptr, u32, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

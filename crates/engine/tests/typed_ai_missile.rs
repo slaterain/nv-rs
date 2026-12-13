@@ -157,7 +157,7 @@ fn missile_save() {
         0x009b_aaa0,
         run_009ba550::missile_projectile_save_game(Ptr<MissileProjectile>, Ptr)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         stub(e, &[0x009c_4ff0, 0x0086_5e50]);
         vec![e.new_object::<MissileProjectile>().addr(), 0x4000]
@@ -172,7 +172,7 @@ fn missile_load() {
         0x009b_aad0,
         run_009ba550::missile_projectile_load_game(Ptr<MissileProjectile>, Ptr)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         stub(e, &[0x009c_52f0, 0x0086_4980]);
         vec![e.new_object::<MissileProjectile>().addr(), 0x4000]
@@ -188,7 +188,7 @@ fn missile_init_load_game() {
         0x009b_ab00,
         run_009ba550::missile_projectile_init_load_game(Ptr<MissileProjectile>, u32)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         e.register(BASE, |_, _| Ret::default());
         vec![e.new_object::<MissileProjectile>().addr(), 0x77]
@@ -204,7 +204,7 @@ fn missile_finish_load_game() {
         0x009b_ab20,
         run_009ba550::missile_projectile_finish_load_game(Ptr<MissileProjectile>, u32)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         e.register(BASE, |_, _| Ret::default());
@@ -227,7 +227,7 @@ fn missile_revert() {
         0x009b_ab70,
         run_009ba550::missile_projectile_revert(Ptr<MissileProjectile>, u32)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         e.register(BASE, |_, _| Ret::default());
         let this = e.new_object::<MissileProjectile>();

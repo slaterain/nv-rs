@@ -755,7 +755,7 @@ fn controller_rig(e: &mut Engine, word: u32) -> u32 {
 #[test]
 fn controller_setup_reuses_or_builds_one() {
     Diff::new(entry!(0x0080_feb0, projectile::fn_0080feb0(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[
             0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,

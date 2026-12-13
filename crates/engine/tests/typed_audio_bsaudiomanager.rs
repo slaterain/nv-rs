@@ -1859,7 +1859,6 @@ fn bsaudiomanager_00addc70() {
     ))
     .family(&audio::AUDIO)
     // ProcessMessage is a translation: it runs on both sides.
-    .translation_calls_plainly(&[0x00ad_f080])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, c| {
         world(e);
@@ -1900,7 +1899,6 @@ fn bsaudiomanager_00adddd0() {
     ))
     .family(&audio::AUDIO)
     // The moving-reference getter and the moving sounds are translations: both sides run them.
-    .translation_calls_plainly(&[0x00ae_7ee0, 0x00ae_7e60])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
         Input::Of(&[0, 0x901, 0x10001, 0x2010, 0x2810, 0x10, 0x800]),
@@ -1965,7 +1963,6 @@ fn bsaudiomanager_00adea90() {
     ))
     .family(&audio::AUDIO)
     // The moving-reference getter is a translation: both sides run it.
-    .translation_calls_plainly(&[0x00ae_7ee0])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
         let this = queue_world(e);

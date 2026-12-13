@@ -556,24 +556,24 @@ trait TargetFamilies {
 
 impl TargetFamilies for Diff {
     fn near_target(self) -> Diff {
-        self.family(&magic::MAGIC)
+        self.family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
-            .family(&ai::AI)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&animation::ANIMATION)
-            .family(&dispatch::DISPATCH)
-            .family(&extra_data::EXTRA_DATA)
-            .family(&game_update::GAME_UPDATE)
-            .family(&multibound::MULTIBOUND)
-            .family(&process::PROCESS)
+            .family_with_doubles(&scene::SCENE)
+            .family_with_doubles(&ai::AI)
+            .family_with_doubles(&ai_queries::AI_QUERIES)
+            .family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&extra_data::EXTRA_DATA)
+            .family_with_doubles(&game_update::GAME_UPDATE)
+            .family_with_doubles(&multibound::MULTIBOUND)
+            .family_with_doubles(&process::PROCESS)
             // The allocator and the form lookup: their families' own tests run them.
             .goes_by_address(&[0x0040_1000, 0x0040_1030, 0x0048_39c0])
     }
 
     fn target(self) -> Diff {
         self.near_target()
-            .family(&interface::INTERFACE)
+            .family_with_doubles(&interface::INTERFACE)
             .ignore_calls(IN_PLACE)
     }
 

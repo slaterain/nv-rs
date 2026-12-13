@@ -798,6 +798,8 @@ mod references_map_tests {
                 .family(&engine_typed::game_update::GAME_UPDATE)
                 .family(&engine_typed::interface::INTERFACE)
                 .family(&engine_typed::scene::SCENE)
+                // The translated deleting destructor calls its array destructor in Rust.
+                .translation_calls_plainly(&[0x0043_8690])
                 .ignore_calls(&IN_PLACE)
         }
 
@@ -1380,6 +1382,7 @@ mod references_map_tests {
         .family(&engine_typed::cell_refs::CELL_REFS)
         // `LoadChangedReference` is load_changed_reference's own test, direct.
         .goes_by_address(&[0x00852e40])
+        .translation_calls_plainly(&[0x0043_8690])
         .over_without_save(
             &[
                 Input::Flag,

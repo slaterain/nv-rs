@@ -250,7 +250,7 @@ mod bhkworld {
             0x00c6_62d0,
             sdk::bhkworld::runs_the_off_or_on_step_on_the_blend_object(Ptr, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -346,7 +346,7 @@ mod bhknicollisionobject {
     }
     #[test]
     fn world_object_flag_call_needs_a_collision_object_with_a_world_object() {
-        Diff::new(entry!(0x00c6_c0e0, sdk::bhknicollisionobject::world_object_flag_call_needs_a_collision_object_with_a_world_object(Ptr, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c6_c0e0, sdk::bhknicollisionobject::world_object_flag_call_needs_a_collision_object_with_a_world_object(Ptr, u32))).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(OBJECT_COUNT, 0x20);
@@ -3369,7 +3369,7 @@ mod bhkdashpotaction {
             0x00cc_3c50,
             sdk::bhkdashpotaction::bhk_dashpot_action_save_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3408,7 +3408,7 @@ mod bhkprismaticconstraint {
             0x00cc_5080,
             sdk::bhkprismaticconstraint::the_thunk_forwards_both_words(Ptr, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -5259,7 +5259,7 @@ args![phantom, out, 0x33u32].to_vec()
             0x00cf_2a60,
             sdk::hkpaabbphantom::hkp_aabb_phantom_remove_overlapping_collidable(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -7003,7 +7003,7 @@ args![this, result, 0x300u32].to_vec()
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8440,7 +8440,7 @@ mod hkpmoppagent {
     const VCALL_THIS: u32 = 0x7777_0000;
     #[test]
     fn the_constructor_runs_the_base_constructor_and_sets_the_vtable() {
-        Diff::new(entry!(0x00d2_f220, sdk::hkpmoppagent::the_constructor_runs_the_base_constructor_and_sets_the_vtable(Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_f220, sdk::hkpmoppagent::the_constructor_runs_the_base_constructor_and_sets_the_vtable(Ptr, u32) -> Ptr)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -8482,7 +8482,7 @@ args![this, 0x55u32].to_vec()
 
     #[test]
     fn hkp_symmetric_agent_linear_cast_mopp_agent_update_shape_collection_filter() {
-        Diff::new(entry!(0x00d2_f3d0, sdk::hkpmoppagent::hkp_symmetric_agent_linear_cast_mopp_agent_update_shape_collection_filter(u32, u32, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_f3d0, sdk::hkpmoppagent::hkp_symmetric_agent_linear_cast_mopp_agent_update_shape_collection_filter(u32, u32, u32, u32, u32))).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -8501,7 +8501,7 @@ args![VCALL_THIS, 1u32, 2u32, 3u32, 4u32].to_vec()
                 u32, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8538,7 +8538,7 @@ mod support_92_copies_the_float_through_the_x87_stack {
     const LARGE_FLOAT: u32 = 0x0104_da48;
     #[test]
     fn copies_the_float_through_the_x87_stack() {
-        Diff::new(entry!(0x00d2_f460, sdk::support_92_copies_the_float_through_the_x87_stack::copies_the_float_through_the_x87_stack(Ptr, u32, u32, Ptr, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_f460, sdk::support_92_copies_the_float_through_the_x87_stack::copies_the_float_through_the_x87_stack(Ptr, u32, u32, Ptr, u32, u32))).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

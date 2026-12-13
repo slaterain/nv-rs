@@ -1063,7 +1063,7 @@ fn arena_diff(
         inputs.push(Input::Of(list));
     }
     let diff = if family {
-        diff.family(&engine_typed::interface::INTERFACE)
+        diff.family_with_doubles(&engine_typed::interface::INTERFACE)
     } else {
         diff
     };

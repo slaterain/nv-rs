@@ -190,6 +190,7 @@ pub mod units {
         for family in crate::FAMILIES {
             engine_core::typed::provide(family);
         }
+        engine_core::units::crt::fdiv::install(&crate::crt::fdiv::NATIVE);
         crate::render::stream::note_head_check();
     }
 }

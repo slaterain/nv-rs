@@ -243,7 +243,7 @@ impl Hk for Diff {
     }
 
     fn hk(self) -> Diff {
-        self.family(&havok::HAVOK)
+        self.family_with_doubles(&havok::HAVOK)
             .allow_nan_payloads()
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
@@ -4599,6 +4599,7 @@ fn havok_body_set_position_and_rotation() {
         vec![body, 0x0bad_000b, 0x0bad_000c]
     })
     .goes_by_address(&[0x00c8_63e0])
+    .family_with_doubles(&havok::HAVOK)
     .run()
     .assert_same();
 }
@@ -23357,7 +23358,7 @@ fn havok_env_camera_character_proxy_position() {
         camera_caster::character_proxy_hk_position(u32) -> u32
     ))
     .hk()
-    .family(&dispatch::DISPATCH)
+    .family_with_doubles(&dispatch::DISPATCH)
     .family(&leaf::LEAVES)
     .translation_calls_plainly(&[0x0062_0b80])
     .inputs(&[Input::Of(&[0, 1])])

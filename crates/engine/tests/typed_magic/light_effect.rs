@@ -109,7 +109,7 @@ fn deleting_destructor_frees_the_block_when_asked() {
         0x0080_e6a0,
         effect::light_effect_scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         e.register(POINTER_DESTRUCT, ok);
@@ -124,7 +124,7 @@ fn deleting_destructor_frees_the_block_when_asked() {
 #[test]
 fn copy_constructs_in_a_new_block() {
     Diff::new(entry!(0x0080_e730, effect::light_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let made = case.word(0) != 0;
@@ -372,7 +372,7 @@ fn attach_best_keeps_the_strictly_greatest_magnitude() {
 #[test]
 fn create_constructs_or_answers_null() {
     Diff::new(entry!(0x0080_ef50, effect::fn_0080ef50(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
         .max_cases(16)
         .setup(|e, case| {
@@ -539,7 +539,7 @@ fn attach_rig(e: &mut Engine, scenario: u32, is_player: bool) -> u32 {
 #[test]
 fn attach_light_builds_places_and_attaches_the_light() {
     Diff::new(entry!(0x0080_e970, effect::light_effect_attach_light(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),

@@ -44,7 +44,7 @@ fn scalar_deleting_destructor_deletes_only_with_bit_0() {
         0x0080_cd60,
         effect::detect_life_effect_scalar_deleting_destructor(Ptr, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         let this = e.mem.alloc(0x4c);

@@ -192,7 +192,7 @@ fn update_adds_time_and_checks_an_actor_target() {
         0x0080_bdd0,
         effect::concussion_effect_update(Ptr<ConcussionEffect>, u32)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::F32, Input::F32, Input::Flag])
     .max_cases(32)

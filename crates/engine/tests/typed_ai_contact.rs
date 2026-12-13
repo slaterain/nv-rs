@@ -28,7 +28,7 @@ fn stub(e: &mut Engine, addrs: &[u32]) {
 fn thunk() {
     const TARGET: u32 = 0x008d_1130;
     Diff::new(entry!(0x009c_6a20, run_009c6490::forward_deleting_destructor(Ptr, u32) -> u32))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .setup(|e, _| {
             e.register(TARGET, |_, a| ret(a[0]));
             vec![0x2000, 1]
@@ -44,7 +44,7 @@ fn vats_object_construct() {
     const MEMBER_CONSTRUCTOR_B: u32 = 0x0066_b0d0;
     const CLEARED_GLOBAL: u32 = 0x011f_21b8;
     Diff::new(entry!(0x009c_6a30, run_009c6490::construct(Ptr) -> Ptr))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .setup(|e, _| {
             e.map(CLEARED_GLOBAL & !0xfff, 0x1000);
             e.mem.set_u32(CLEARED_GLOBAL, 0x55);

@@ -167,7 +167,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&GAME_UPDATE)
+        self.family_with_doubles(&GAME_UPDATE)
             .family(&leaf::LEAVES)
             .ignore_calls(IN_PLACE)
     }
@@ -268,7 +268,7 @@ fn tes_node_updates() {
     // The grid's side 0 keeps its walk out; the cell's node stands in as none.
     Diff::new(entry!(0x0045_3900, tes_helpers::node_updates(Ptr)))
         .common()
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .ignore_calls(&[0x0084_e3a0])
         .inputs(&[Input::Of(SEEDS), Input::Flag])
         .setup(|e, case| {
@@ -332,9 +332,9 @@ fn tes_reset() {
     ];
     Diff::new(entry!(0x0045_39a0, tes_helpers::reset(Ptr, u8, u8)))
         .common()
-        .family(&draw::DRAW)
-        .family(&dispatch::DISPATCH)
-        .family(&scene::SCENE)
+        .family_with_doubles(&draw::DRAW)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&scene::SCENE)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0, 1, 0x100]),
@@ -369,7 +369,7 @@ fn tes_strnicmp() {
     ];
     Diff::new(entry!(0x0045_64f0, tes_helpers::strnicmp(Ptr, Ptr, u32) -> i32))
         .common()
-        .family(&crt::CRT)
+        .family_with_doubles(&crt::CRT)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 2, 3, 5, 6, 0x7fff_ffff]),
@@ -647,9 +647,9 @@ fn tes_show_kind() {
         tes_helpers::show_kind(Ptr, i32, u8, u8)
     ))
     .common()
-    .family(&multibound::MULTIBOUND)
-    .family(&dispatch::DISPATCH)
-    .family(&scene::SCENE)
+    .family_with_doubles(&multibound::MULTIBOUND)
+    .family_with_doubles(&dispatch::DISPATCH)
+    .family_with_doubles(&scene::SCENE)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(&[0, 1, 2]),
@@ -754,7 +754,7 @@ fn tes_set_kind_flag() {
 fn tes_grid_cell() {
     Diff::new(entry!(0x0045_7050, tes_helpers::grid_cell(Ptr, u32, u32) -> u32))
         .common()
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 2, 3, 0xffff_ffff])])
         .setup(|e, case| {
             world(e, 0);

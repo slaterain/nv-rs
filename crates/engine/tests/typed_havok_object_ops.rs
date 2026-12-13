@@ -829,7 +829,7 @@ mod weaponobject {
     #[test]
     fn weapon_object_create_clone() {
         Diff::new(entry!(0x00c8_8760, object_ops::weaponobject::weapon_object_create_clone(u32, u32) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -924,7 +924,7 @@ mod support_21_copies_the_two_words_of_the_inner_object {
     #[test]
     fn copies_the_two_words_of_the_inner_object() {
         Diff::new(entry!(0x00c8_a800, object_ops::support_21_copies_the_two_words_of_the_inner_object::copies_the_two_words_of_the_inner_object(u32, u32)))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1558,7 +1558,7 @@ mod bhkrigidbody {
                 u32,
             ) -> u8
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2810,7 +2810,7 @@ mod bhksimpleshapephantom {
     #[test]
     fn constructs_the_wrapper_in_a_new_block() {
         Diff::new(entry!(0x00c9_ef30, object_ops::bhksimpleshapephantom::constructs_the_wrapper_in_a_new_block() -> Ptr))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -3109,7 +3109,7 @@ mod bhkphantom {
             0x00c9_f480,
             object_ops::bhkphantom::bhk_phantom_get_viewer_strings(Ptr<BhkPhantom>, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3324,7 +3324,7 @@ mod bhksphereshape {
                 Ptr,
             ) -> Ptr
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3385,7 +3385,7 @@ mod bhksphereshape {
             0x00ca_0ac0,
             object_ops::bhksphereshape::bhk_sphere_shape_get_viewer_strings(Ptr, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3967,7 +3967,7 @@ mod bhklimitedhingeconstraint {
             0x00ca_a1b0,
             object_ops::bhklimitedhingeconstraint::set_entity_b_forwards_both_words(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4168,7 +4168,7 @@ mod bhklimitedhingeconstraint {
     #[test]
     fn load_binary_reads_the_blocks_and_defaults_a_zero_friction() {
         Diff::new(entry!(0x00ca_a6a0, object_ops::bhklimitedhingeconstraint::load_binary_reads_the_blocks_and_defaults_a_zero_friction(Ptr, u32)))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4192,7 +4192,7 @@ mod bhklimitedhingeconstraint {
     #[test]
     fn save_binary_writes_the_blocks_and_the_active_byte_only_with_a_motor() {
         Diff::new(entry!(0x00ca_a840, object_ops::bhklimitedhingeconstraint::save_binary_writes_the_blocks_and_the_active_byte_only_with_a_motor(Ptr, u32)))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -5890,7 +5890,7 @@ mod bhkspcollisionobject {
     #[test]
     fn bhk_sp_collision_object_is_equal() {
         Diff::new(entry!(0x00cb_7630, object_ops::bhkspcollisionobject::bhk_sp_collision_object_is_equal(Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8198,7 +8198,7 @@ mod bhkdashpotaction {
             0x00cc_3bd0,
             object_ops::bhkdashpotaction::bhk_dashpot_action_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -8494,7 +8494,7 @@ mod bhkragdolllimitsconstraint {
     #[test]
     fn hk_ragdoll_limits_constraint_cinfo_clone_data() {
         Diff::new(entry!(0x00cc_5f30, object_ops::bhkragdolllimitsconstraint::hk_ragdoll_limits_constraint_cinfo_clone_data(Ptr, Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8590,7 +8590,7 @@ mod bhkragdolllimitsconstraint {
     #[test]
     fn bhk_ragdoll_limits_constraint_create_cinfo() {
         Diff::new(entry!(0x00cc_6310, object_ops::bhkragdolllimitsconstraint::bhk_ragdoll_limits_constraint_create_cinfo(Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -8616,7 +8616,7 @@ mod bhkragdolllimitsconstraint {
     #[test]
     fn hk_ragdoll_limits_constraint_cinfo_get_viewer_strings() {
         Diff::new(entry!(0x00cc_6540, object_ops::bhkragdolllimitsconstraint::hk_ragdoll_limits_constraint_cinfo_get_viewer_strings(Ptr, Ptr)))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

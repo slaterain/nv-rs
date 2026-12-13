@@ -1206,7 +1206,7 @@ mod support_92_builds_the_record_and_calls {
                 Ptr, u32, u32, u32, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -889,7 +889,7 @@ fn scripts_quest_walkers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x005d_4280, commands::script_complete_all_quest_stages(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .translation_calls_plainly(&[0x005d_43c0])
         .inputs(&[Input::Flag, Input::Flag])

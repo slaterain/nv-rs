@@ -595,7 +595,7 @@ const CUT_TYPED: &[u32] = &[
 #[test]
 fn cut_limb_paths() {
     Diff::new(entry!(0x009b_90b0, run_009b88e0::cut_limb(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .goes_by_address(CUT_TYPED)
         .ignore_calls(&[0x0043_0830])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -624,7 +624,7 @@ fn cut_limb_paths() {
 #[test]
 fn cut_limb_cuts() {
     Diff::new(entry!(0x009b_90b0, run_009b88e0::cut_limb(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .goes_by_address(CUT_TYPED)
         .ignore_calls(&[0x0043_0830])
         .setup(|e, _| {

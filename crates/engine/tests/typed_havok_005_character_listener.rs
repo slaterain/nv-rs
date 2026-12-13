@@ -233,7 +233,7 @@ mod character_listener {
             0x00c6_ca30,
             cl::bhk_character_listener_character_interaction_callback(u32, u32, u32, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1, 2, 3])])
         .setup(|e, c| {
             let scenario = c.word(0);

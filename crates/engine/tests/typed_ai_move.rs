@@ -841,8 +841,6 @@ const IN_PLACE: &[u32] = &[
     0x005f_36f0,
     0x0062_1270,
     0x0062_1240,
-    0x0062_9670,
-    0x0062_9650,
     0x0088_b0c0,
     0x0088_b0a0,
     0x008a_5170,
@@ -866,7 +864,6 @@ const IN_PLACE: &[u32] = &[
     0x0093_04a0,
     0x0093_04b0,
     0x0093_04d0,
-    0x0093_0540,
     0x0093_0570,
     0x0093_05a0,
     0x0093_05d0,
@@ -931,19 +928,19 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&AI)
+        self.family_with_doubles(&AI)
             .family(&leaf::LEAVES)
-            .family(&DISTANT_TERRAIN)
+            .family_with_doubles(&DISTANT_TERRAIN)
             .goes_by_address(BY_ADDRESS)
             .ignore_calls(IN_PLACE)
             .max_calls(8000)
             .stack_bytes(0x40)
     }
     fn plain(self) -> Diff {
-        self.family(&AI)
+        self.family_with_doubles(&AI)
             .family(&leaf::LEAVES)
             .goes_by_address(BY_ADDRESS)
-            .ignore_calls(&[0x0062_1270, 0x0062_9670, 0x0055_9450])
+            .ignore_calls(&[0x0062_1270, 0x0055_9450])
             .max_calls(8000)
     }
 }

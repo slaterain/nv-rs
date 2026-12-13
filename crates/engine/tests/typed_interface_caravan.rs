@@ -286,6 +286,9 @@ const PLAIN: &[u32] = &[
 /// The other families' typed functions this unit's code reaches through `typed_call!`: they go
 /// by address in these tests (their stand-ins answer), and their own families' tests run them.
 const OTHER_FAMILIES: &[u32] = &[
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x0082_56d0,
     0x0040_36b0,
     0x0040_fbe0,
     0x0043_d410,
@@ -565,7 +568,7 @@ impl InCaravanArena for Diff {
         inputs.extend(args.iter().map(|a| Input::Of(&INDEX[..values(*a).len()])));
         inputs.push(Input::Of(extra));
         let plain: Vec<u32> = PLAIN.iter().copied().filter(|a| *a != addr).collect();
-        self.family(&interface::INTERFACE)
+        self.family_with_doubles(&interface::INTERFACE)
             .ignore_calls(IGNORED_IN_PLACE)
             .translation_calls_plainly(&plain)
             .goes_by_address(OTHER_FAMILIES)
@@ -1520,7 +1523,7 @@ fn caravan_update_betting_ui() {
         &[Arg::Ptr, Arg::Int, Arg::Int],
         &[0, 1, 2, 3],
         put_caravan,
-        400,
+        4000,
     )
     .run()
     .assert_same();

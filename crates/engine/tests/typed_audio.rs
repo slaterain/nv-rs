@@ -687,7 +687,7 @@ fn volume_world(e: &mut Engine, base: f64, master: f64) {
 #[test]
 fn audio_0082fec0() {
     Diff::new(entry!(0x0082fec0, audio::media::fn_0082fec0(i32, f32) -> f32))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .inputs(&[Input::Of(&[0, 7, 8]), Input::F32])
         .setup(|e, c| {
             world(e);
@@ -701,7 +701,7 @@ fn audio_0082fec0() {
 #[test]
 fn audio_008304f0() {
     Diff::new(entry!(0x008304f0, audio::media::fn_008304f0()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             world(e);
@@ -766,7 +766,7 @@ fn audio_00831e20() {
 #[test]
 fn audio_0082fb70() {
     Diff::new(entry!(0x0082fb70, audio::media::fn_0082fb70()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .inputs(&[Input::Of(&[
             0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
             24, 25, 26, 27, 28, 29, 30, 31,
@@ -834,7 +834,7 @@ fn audio_008300c0() {
         0x008300c0,
         audio::media::fn_008300c0(i32, Ptr, u32, u8, u8, f32, u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31,
@@ -893,7 +893,7 @@ fn audio_00830b30() {
         0x00830b30,
         audio::media::fallout_audio_media_thread_proc(Ptr) -> u32
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         world(e);

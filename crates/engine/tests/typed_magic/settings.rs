@@ -475,7 +475,7 @@ trait Settings {
 
 impl Settings for Diff {
     fn settings(self) -> Diff {
-        self.family(&magic::MAGIC)
+        self.family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
             .goes_by_address(FORMS_BY_ADDRESS)
             .max_calls(2_000)
@@ -494,8 +494,8 @@ impl Settings for Diff {
     }
     fn settle(self, at: u32) -> Diff {
         self.settings()
-            .family(&animation::ANIMATION)
-            .family(&pathing::PATHING)
+            .family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&pathing::PATHING)
             .goes_by_address(&[0x00ec_62c0, 0x00ec_6cde])
             .inputs(&[Input::Of(COUNTS), Input::Flag])
             .setup(move |e, c| {

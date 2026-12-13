@@ -481,7 +481,7 @@ mod bhkrigidbody {
             0x00c8_d170,
             callback_ops::bhkrigidbody::bhk_rigid_body_set_position(Ptr<BhkRigidBody>, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -506,7 +506,7 @@ mod bhkrigidbody {
             0x00c8_d1a0,
             callback_ops::bhkrigidbody::bhk_rigid_body_set_rotation(Ptr<BhkRigidBody>, Ptr)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

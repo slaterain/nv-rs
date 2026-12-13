@@ -92,7 +92,7 @@ fn rig(e: &mut Engine, count: i32, tests: &'static [u32]) -> (u32, u32) {
 #[test]
 fn fn_00806f20_stores_velocity_for_untested_entries_except_kind_0x1e() {
     Diff::new(entry!(0x0080_6f20, listener::fn_00806f20(Ptr, u32, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .setup(|e, _| {
             let (source, table) = rig(e, 3, &[0, 0, 0]);
             vec![0x1000, source, table]
@@ -104,7 +104,7 @@ fn fn_00806f20_stores_velocity_for_untested_entries_except_kind_0x1e() {
 #[test]
 fn fn_00806f20_stops_at_the_players_entry() {
     Diff::new(entry!(0x0080_6f20, listener::fn_00806f20(Ptr, u32, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .setup(|e, _| {
             let (source, table) = rig(e, 4, &[1, 1, 1, 1]);
             vec![0x1000, source, table]

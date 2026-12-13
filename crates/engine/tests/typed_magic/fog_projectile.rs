@@ -60,7 +60,7 @@ fn add_target_pair() {
         fog_projectile::add_target_pair(Ptr, u32, u32) -> bool
     ))
     .family(&leaf::LEAVES)
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[
         Input::Flag,
         Input::Flag,

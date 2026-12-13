@@ -85,7 +85,7 @@ fn constructor_sets_the_vtable() {
 #[test]
 fn copy_builds_a_darkness_effect() {
     Diff::new(entry!(0x0080_c4c0, effect::darkness_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let _ = rig(e, 0.0);
@@ -137,7 +137,7 @@ fn fn_0080c730_allocates_and_constructs() {
         0x0080_c730,
         effect::fn_0080c730(u32, u32, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Word, Input::Word, Input::Flag])
     .max_cases(32)
     .setup(|e, case| {

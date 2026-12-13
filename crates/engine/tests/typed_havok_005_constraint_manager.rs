@@ -108,7 +108,7 @@ mod constraint_manager {
             0x00cf_4840,
             cm::bhk_constraint_manager_get_info(u32) -> Ptr
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 3, 4, 5, 11, 14, 0xffff_ffff])])
         .setup(|e, c| {
             let thread = e.tls();
@@ -140,7 +140,7 @@ mod constraint_manager {
             0x00cf_4a30,
             cm::bhk_constraint_manager_clone(Ptr, Ptr) -> Ptr
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 4])])
         .setup(|e, c| {
             let thread = e.tls();
@@ -171,7 +171,7 @@ mod constraint_manager {
             0x00cf_4af0,
             cm::bhk_constraint_manager_load_binary(Ptr) -> Ptr
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 5])])
         .setup(|e, c| {
             let thread = e.tls();

@@ -35,7 +35,7 @@ fn deleting_destructor_deletes_and_frees() {
         ) -> u32
     ))
     .inputs(&[Input::Of(&[0, 1]), Input::Flag])
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .setup(|e, case| {
         let this = e.mem.alloc(0x4c);
         e.mem

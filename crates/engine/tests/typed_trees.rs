@@ -193,7 +193,7 @@ trait Trees {
 
 impl Trees for Diff {
     fn trees(self) -> Diff {
-        tree_families(self.family(&crt::CRT))
+        tree_families(self.family_with_doubles(&crt::CRT))
     }
 
     fn trees_crt_by_address(self) -> Diff {
@@ -207,19 +207,21 @@ impl Trees for Diff {
 
 /// The families of [`Trees::trees`] but the crt family.
 fn tree_families(d: Diff) -> Diff {
-    d.family(&scene::SCENE)
-        .family(&speedtree::SPEEDTREE)
-        .family(&havok::HAVOK)
-        .family(&dispatch::DISPATCH)
-        .family(&animation::ANIMATION)
-        .family(&game_update::GAME_UPDATE)
-        .family(&collision::COLLISION)
-        .family(&multibound::MULTIBOUND)
-        .family(&extra_data::EXTRA_DATA)
-        .family(&forms::FORMS)
-        .family(&facegen::FACEGEN)
-        .family(&magic::MAGIC)
-        .family(&draw_f::DRAW_F)
+    d.family_with_doubles(&scene::SCENE)
+        // The translated collision filter constructor calls its bit packer directly.
+        .translation_calls_plainly(&[0x0062_22c0])
+        .family_with_doubles(&speedtree::SPEEDTREE)
+        .family_with_doubles(&havok::HAVOK)
+        .family_with_doubles(&dispatch::DISPATCH)
+        .family_with_doubles(&animation::ANIMATION)
+        .family_with_doubles(&game_update::GAME_UPDATE)
+        .family_with_doubles(&collision::COLLISION)
+        .family_with_doubles(&multibound::MULTIBOUND)
+        .family_with_doubles(&extra_data::EXTRA_DATA)
+        .family_with_doubles(&forms::FORMS)
+        .family_with_doubles(&facegen::FACEGEN)
+        .family_with_doubles(&magic::MAGIC)
+        .family_with_doubles(&draw_f::DRAW_F)
         .family(&leaf::LEAVES)
         // The cast inside `NiDynamicCast`. (`atan2`'s translation calls its dispatcher, `00ed60eb`, by
         // address, so it needs no listing.)

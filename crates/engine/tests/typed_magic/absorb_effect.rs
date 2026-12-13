@@ -175,7 +175,7 @@ fn scalar_deleting_destructor_deletes_with_flag_one() {
         0x0080_2df0,
         effect::absorb_effect_scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -208,7 +208,7 @@ fn destructor_stops_the_bolt_and_gives_the_node_back() {
 #[test]
 fn copy_builds_a_new_effect_from_three_words() {
     Diff::new(entry!(0x0080_2f40, effect::absorb_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .setup(|e, _| {
             pointers(e);
             e.register(0x0082_ba60, ok);
@@ -229,7 +229,7 @@ fn create_allocates_and_constructs() {
         0x0080_2ff0,
         effect::fn_00802ff0(u32, u32, u32) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Word, Input::Word, Input::Word])
     .max_cases(64)
     .setup(|e, case| {
@@ -306,7 +306,7 @@ fn update_doubles(e: &mut Engine, caster: u32, target: u32) {
 #[test]
 fn update_drains_and_dispels_out_of_reach() {
     Diff::new(entry!(0x0080_3120, effect::absorb_effect_update(Ptr, f32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::F32, Input::Flag])
         .max_cases(64)
@@ -332,7 +332,7 @@ fn update_drains_and_dispels_out_of_reach() {
 #[test]
 fn update_dispels_without_live_actors_and_skips_the_drain_when_detrimental() {
     Diff::new(entry!(0x0080_3120, effect::absorb_effect_update(Ptr, f32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::F32, Input::Flag])
         .max_cases(64)

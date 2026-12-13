@@ -123,7 +123,7 @@ fn non_actor_caster_deleting_destructor_drops_it() {
             0x0082_5aa0,
             non_actor::non_actor_magic_caster_deleting_destructor(Ptr, u32) -> Ptr
         ))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(move |e, c| {
             caster_world(e, flag);
@@ -139,7 +139,7 @@ fn non_actor_caster_deleting_destructor_drops_it() {
         0x0082_5b60,
         non_actor::non_actor_magic_caster_destroy(Ptr)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[])
     .setup(|e, _| {
         caster_world(e, 0);
@@ -153,7 +153,7 @@ fn non_actor_caster_deleting_destructor_drops_it() {
         0x0082_5c20,
         non_actor::drop_caster_from_holders(Ptr)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[])
     .setup(|e, _| {
         caster_world(e, 0);

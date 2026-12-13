@@ -126,7 +126,7 @@ fn command_copy_allocates_constructs_and_copies_data() {
 #[test]
 fn command_start_puts_the_actor_under_command() {
     Diff::new(entry!(0x0080_b660, effect::command_effect_start(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             let rig = rig(e, 0, 0x2700, 0, 0);
@@ -139,7 +139,7 @@ fn command_start_puts_the_actor_under_command() {
 #[test]
 fn command_update_dispels_a_busy_actor_or_keeps_the_command() {
     Diff::new(entry!(0x0080_b6f0, effect::command_effect_update(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -153,7 +153,7 @@ fn command_update_dispels_a_busy_actor_or_keeps_the_command() {
 #[test]
 fn command_finish_releases_the_actor() {
     Diff::new(entry!(0x0080_b7c0, effect::command_effect_finish(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             let rig = rig(e, 0, 0, 0, 0);

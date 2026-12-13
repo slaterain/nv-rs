@@ -287,7 +287,7 @@ fn station(e: &mut Engine, reference: u32, flags: u32) -> u32 {
 #[test]
 fn radio_00832010() {
     Diff::new(entry!(0x00832010, audio::radio::fallout_radio_shutdown()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -300,7 +300,7 @@ fn radio_00832010() {
 #[test]
 fn radio_00832160() {
     Diff::new(entry!(0x00832160, audio::radio::fn_00832160(Ptr, u32) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -316,7 +316,7 @@ fn radio_00832160() {
 #[test]
 fn radio_00832190() {
     Diff::new(entry!(0x00832190, audio::radio::fn_00832190(Ptr, u32) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -331,7 +331,7 @@ fn radio_00832190() {
 #[test]
 fn radio_008321c0() {
     Diff::new(entry!(0x008321c0, audio::radio::fn_008321c0(Ptr)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -345,7 +345,7 @@ fn radio_008321c0() {
 #[test]
 fn radio_008321e0() {
     Diff::new(entry!(0x008321e0, audio::radio::fn_008321e0(Ptr)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -359,7 +359,7 @@ fn radio_008321e0() {
 #[test]
 fn radio_00832240() {
     Diff::new(entry!(0x00832240, audio::radio::fn_00832240(u32, u32) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x5000]), Input::Flag])
         .setup(|e, c| {
@@ -376,7 +376,7 @@ fn radio_00832240() {
 #[test]
 fn radio_00832420() {
     Diff::new(entry!(0x00832420, audio::radio::fn_00832420(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 0x100, 0x101, 0xffff_ffff])])
         .setup(|e, c| {
@@ -390,7 +390,7 @@ fn radio_00832420() {
 #[test]
 fn radio_00832440() {
     Diff::new(entry!(0x00832440, audio::radio::fn_00832440(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -404,7 +404,7 @@ fn radio_00832440() {
 #[test]
 fn radio_00832490() {
     Diff::new(entry!(0x00832490, audio::radio::fn_00832490(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x100, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -421,7 +421,7 @@ fn radio_008324e0() {
         0x008324e0,
         audio::radio::fallout_radio_pipboy_radio_enable(u32) -> u8
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .ignore_calls(&[0x0083_0ad0])
@@ -439,7 +439,7 @@ fn radio_008324e0() {
 #[test]
 fn radio_008325a0() {
     Diff::new(entry!(0x008325a0, audio::radio::fn_008325a0(u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 0x1234_5678])])
         .setup(|e, c| {
@@ -453,7 +453,7 @@ fn radio_008325a0() {
 #[test]
 fn radio_008325b0() {
     Diff::new(entry!(0x008325b0, audio::radio::fn_008325b0(u32, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1]), Input::Flag])
         .setup(|e, c| {
@@ -472,7 +472,7 @@ fn radio_008325b0() {
 #[test]
 fn radio_008327d0() {
     Diff::new(entry!(0x008327d0, audio::radio::fn_008327d0(Ptr) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -486,7 +486,7 @@ fn radio_008327d0() {
 #[test]
 fn radio_00832830() {
     Diff::new(entry!(0x00832830, audio::radio::fn_00832830(u32) -> u32))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x6000, 0x6001])])
         .setup(|e, c| {
@@ -509,7 +509,7 @@ fn radio_00832930() {
         0x00832930,
         audio::radio::fallout_radio_get_active_receiver(u32) -> u32
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 0x5001, 0x5002])])
     .setup(|e, c| {
@@ -531,7 +531,7 @@ fn radio_008329a0() {
         0x008329a0,
         audio::radio::fallout_radio_clear_inactive_receivers(u8)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -564,7 +564,7 @@ fn radio_008329a0() {
 #[test]
 fn radio_00832ad0() {
     Diff::new(entry!(0x00832ad0, audio::radio::fallout_radio_update(u8) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -588,7 +588,7 @@ fn radio_00832ad0() {
 #[test]
 fn radio_00832c40() {
     Diff::new(entry!(0x00832c40, audio::radio::fn_00832c40()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
@@ -607,7 +607,7 @@ fn radio_00832c40() {
 #[test]
 fn radio_00832c80() {
     Diff::new(entry!(0x00832c80, audio::radio::fn_00832c80()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -621,7 +621,7 @@ fn radio_00832c80() {
 #[test]
 fn radio_00832cb0() {
     Diff::new(entry!(0x00832cb0, audio::radio::fn_00832cb0(u32, u32) -> u32))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
@@ -648,7 +648,7 @@ fn radio_00832cb0() {
 #[test]
 fn radio_00833040() {
     Diff::new(entry!(0x00833040, audio::radio::fn_00833040(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x20, 0x21, 0xffff_ffff])])
         .setup(|e, c| {
@@ -662,7 +662,7 @@ fn radio_00833040() {
 #[test]
 fn radio_00833060() {
     Diff::new(entry!(0x00833060, audio::radio::fn_00833060(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 2, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -676,7 +676,7 @@ fn radio_00833060() {
 #[test]
 fn radio_008330b0() {
     Diff::new(entry!(0x008330b0, audio::radio::fn_008330b0(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x10, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -690,7 +690,7 @@ fn radio_008330b0() {
 #[test]
 fn radio_00833100() {
     Diff::new(entry!(0x00833100, audio::radio::fn_00833100(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x20, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -704,7 +704,7 @@ fn radio_00833100() {
 #[test]
 fn radio_00833150() {
     Diff::new(entry!(0x00833150, audio::radio::fn_00833150(Ptr) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -718,7 +718,7 @@ fn radio_00833150() {
 #[test]
 fn radio_00833170() {
     Diff::new(entry!(0x00833170, audio::radio::fn_00833170(Ptr) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -739,7 +739,7 @@ fn radio_008331c0() {
         0x008331c0,
         audio::radio::fallout_radio_pipboy_update(u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -758,7 +758,7 @@ fn radio_008331c0() {
 #[test]
 fn radio_00833bc0() {
     Diff::new(entry!(0x00833bc0, audio::radio::fn_00833bc0(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 4, 0x14, 0xffff_ffff])])
         .setup(|e, c| {
@@ -772,7 +772,7 @@ fn radio_00833bc0() {
 #[test]
 fn radio_00833be0() {
     Diff::new(entry!(0x00833be0, audio::radio::fn_00833be0(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x10, 0x14, 0xffff_ffff])])
         .setup(|e, c| {
@@ -786,7 +786,7 @@ fn radio_00833be0() {
 #[test]
 fn radio_00833c00() {
     Diff::new(entry!(0x00833c00, audio::radio::fn_00833c00(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x80, 0x84, 0xffff_ffff])])
         .setup(|e, c| {
@@ -800,7 +800,7 @@ fn radio_00833c00() {
 #[test]
 fn radio_00833c20() {
     Diff::new(entry!(0x00833c20, audio::radio::fn_00833c20(Ptr) -> u32))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x42, 0xff])])
         .setup(|e, c| {
@@ -816,7 +816,7 @@ fn radio_00833c20() {
 #[test]
 fn radio_00833c40() {
     Diff::new(entry!(0x00833c40, audio::radio::fn_00833c40(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 8, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -830,7 +830,7 @@ fn radio_00833c40() {
 #[test]
 fn radio_00833c90() {
     Diff::new(entry!(0x00833c90, audio::radio::fn_00833c90(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x40, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -844,7 +844,7 @@ fn radio_00833c90() {
 #[test]
 fn radio_00833ce0() {
     Diff::new(entry!(0x00833ce0, audio::radio::fn_00833ce0() -> u8))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x5a, 0x1ff])])
         .setup(|e, c| {
@@ -859,7 +859,7 @@ fn radio_00833ce0() {
 #[test]
 fn radio_00833cf0() {
     Diff::new(entry!(0x00833cf0, audio::radio::fn_00833cf0() -> u8))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x207, 0xffff_ffff])])
         .setup(|e, c| {
@@ -877,7 +877,7 @@ fn radio_00833d00() {
         0x00833d00,
         audio::radio::fallout_radio_update_stations(u8)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
@@ -918,7 +918,7 @@ fn radio_00833d00() {
 #[test]
 fn radio_00834210() {
     Diff::new(entry!(0x00834210, audio::radio::fn_00834210(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 4, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -932,7 +932,7 @@ fn radio_00834210() {
 #[test]
 fn radio_00834260() {
     Diff::new(entry!(0x00834260, audio::radio::fn_00834260(u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -967,7 +967,7 @@ fn object_with_vtable(e: &mut Engine, size: u32, base: u32) -> u32 {
 #[test]
 fn radio_00835650() {
     Diff::new(entry!(0x00835650, audio::radio::fn_00835650(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff])])
         .setup(|e, c| {
@@ -981,7 +981,7 @@ fn radio_00835650() {
 #[test]
 fn radio_00835670() {
     Diff::new(entry!(0x00835670, audio::radio::fn_00835670(Ptr) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 8, 0x12, 0xffff_ffff])])
         .setup(|e, c| {
@@ -995,7 +995,7 @@ fn radio_00835670() {
 #[test]
 fn radio_00835690() {
     Diff::new(entry!(0x00835690, audio::radio::fn_00835690(Ptr, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x80, 0xffff_ffff]), Input::Flag])
         .setup(|e, c| {
@@ -1009,7 +1009,7 @@ fn radio_00835690() {
 #[test]
 fn radio_008356e0() {
     Diff::new(entry!(0x008356e0, audio::radio::fn_008356e0(u32, u32) -> u32))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x6000]), Input::Of(&[0, 0x4000])])
         .setup(|e, c| {
@@ -1025,7 +1025,7 @@ fn radio_008356e0() {
 #[test]
 fn radio_008357e0() {
     Diff::new(entry!(0x008357e0, audio::radio::fn_008357e0(u32, u8)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1]), Input::Flag])
         .setup(|e, c| {
@@ -1043,7 +1043,7 @@ fn radio_00835810() {
         0x00835810,
         audio::radio::fallout_radio_enable_npc_radio(u32, u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1]), Input::Flag])
     .setup(|e, c| {
@@ -1067,7 +1067,7 @@ fn radio_00835980() {
         0x00835980,
         audio::radio::fallout_radio_disable_npc_radio(u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -1089,7 +1089,7 @@ fn radio_00835980() {
 #[test]
 fn radio_008359e0() {
     Diff::new(entry!(0x008359e0, audio::radio::fn_008359e0(u32, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, c| {
@@ -1106,7 +1106,7 @@ fn radio_008359e0() {
 #[test]
 fn radio_00835b90() {
     Diff::new(entry!(0x00835b90, audio::radio::fn_00835b90(u32) -> u8))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1130,7 +1130,7 @@ fn radio_00835be0() {
         0x00835be0,
         audio::radio::fallout_radio_start_radio_conversation(u32, u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 0x8080])])
     .setup(|e, c| {
@@ -1151,7 +1151,7 @@ fn radio_00835be0() {
 #[test]
 fn radio_00835f10() {
     Diff::new(entry!(0x00835f10, audio::radio::fn_00835f10(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1167,7 +1167,7 @@ fn radio_00835f10() {
 #[test]
 fn radio_00835f80() {
     Diff::new(entry!(0x00835f80, audio::radio::fn_00835f80(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1181,7 +1181,7 @@ fn radio_00835f80() {
 #[test]
 fn radio_00835fe0() {
     Diff::new(entry!(0x00835fe0, audio::radio::fn_00835fe0(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 0x500])])
         .setup(|e, c| {
@@ -1197,7 +1197,7 @@ fn radio_00835fe0() {
 #[test]
 fn radio_00836030() {
     Diff::new(entry!(0x00836030, audio::radio::fn_00836030(Ptr)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1223,7 +1223,7 @@ fn radio_00836030() {
 #[test]
 fn radio_00836110() {
     Diff::new(entry!(0x00836110, audio::radio::fn_00836110(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
@@ -1247,7 +1247,7 @@ fn radio_00836110() {
 #[test]
 fn radio_00836240() {
     Diff::new(entry!(0x00836240, audio::radio::fn_00836240(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1276,7 +1276,7 @@ fn radio_00836240() {
 #[test]
 fn radio_008363a0() {
     Diff::new(entry!(0x008363a0, audio::radio::fn_008363a0(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1301,7 +1301,7 @@ fn radio_008363a0() {
 #[test]
 fn radio_00836470() {
     Diff::new(entry!(0x00836470, audio::radio::fn_00836470(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1328,7 +1328,7 @@ fn radio_00836470() {
 #[test]
 fn radio_00836600() {
     Diff::new(entry!(0x00836600, audio::radio::fn_00836600(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1342,7 +1342,7 @@ fn radio_00836600() {
 #[test]
 fn radio_00836630() {
     Diff::new(entry!(0x00836630, audio::radio::fn_00836630(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1356,7 +1356,7 @@ fn radio_00836630() {
 #[test]
 fn radio_00836660() {
     Diff::new(entry!(0x00836660, audio::radio::fn_00836660(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1370,7 +1370,7 @@ fn radio_00836660() {
 #[test]
 fn radio_008366c0() {
     Diff::new(entry!(0x008366c0, audio::radio::fn_008366c0(Ptr, u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1385,7 +1385,7 @@ fn radio_008366c0() {
 #[test]
 fn radio_008366e0() {
     Diff::new(entry!(0x008366e0, audio::radio::fn_008366e0(u32)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1405,7 +1405,7 @@ fn radio_008368b0() {
         0x008368b0,
         audio::radio::fallout_radio_load_game(u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         world(e);
@@ -1423,7 +1423,7 @@ fn radio_00836af0() {
         0x00836af0,
         audio::radio::fallout_radio_init_load_game(u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .setup(|e, _| {
         world(e);
@@ -1441,7 +1441,7 @@ fn radio_00836e20() {
         0x00836e20,
         audio::radio::fallout_radio_finish_load_game(u32)
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .ignore_calls(&[0x0083_0ad0])
     .setup(|e, _| {
@@ -1455,7 +1455,7 @@ fn radio_00836e20() {
 #[test]
 fn radio_00836ef0() {
     Diff::new(entry!(0x00836ef0, audio::radio::fallout_radio_revert()))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1468,7 +1468,7 @@ fn radio_00836ef0() {
 #[test]
 fn radio_00837060() {
     Diff::new(entry!(0x00837060, audio::radio::fn_00837060(u32, u32) -> bool))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 0x8080])])
         .setup(|e, c| {
@@ -1495,7 +1495,7 @@ fn radio_00837060() {
 #[test]
 fn radio_00837250() {
     Diff::new(entry!(0x00837250, audio::radio::fn_00837250(Ptr, u32) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1522,7 +1522,7 @@ fn radio_00837290() {
         0x00837290,
         audio::radio::radio_conv_task_scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&audio::AUDIO)
+    .family_with_doubles(&audio::AUDIO)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -1537,7 +1537,7 @@ fn radio_00837290() {
 #[test]
 fn radio_008372c0() {
     Diff::new(entry!(0x008372c0, audio::radio::fn_008372c0(Ptr)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);
@@ -1551,7 +1551,7 @@ fn radio_008372c0() {
 #[test]
 fn radio_008372e0() {
     Diff::new(entry!(0x008372e0, audio::radio::radio_conv_task_run(Ptr)))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
@@ -1592,7 +1592,7 @@ fn radio_008373a0() {
 #[test]
 fn radio_008373d0() {
     Diff::new(entry!(0x008373d0, audio::radio::fn_008373d0(Ptr) -> Ptr))
-        .family(&audio::AUDIO)
+        .family_with_doubles(&audio::AUDIO)
         .family(&leaf::LEAVES)
         .setup(|e, _| {
             world(e);

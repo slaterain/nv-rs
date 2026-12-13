@@ -415,7 +415,7 @@ fn contact() {
     ];
     Diff::new(entry!(0x0080_70d0, telekinesis::contact(Ptr, u32)))
         .family(&leaf::LEAVES)
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Of(MASKS)])
         .setup(|e, c| {
             let bits = c.word(1);
@@ -695,7 +695,7 @@ fn effect(e: &mut Engine) -> u32 {
 #[test]
 fn copy_data_forwards() {
     Diff::new(entry!(0x0082_a650, tk::tk_copy_data(Ptr, Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(|e, _| {
             world(e);
@@ -708,7 +708,7 @@ fn copy_data_forwards() {
 #[test]
 fn object_word_getters() {
     Diff::new(entry!(0x0082_aee0, tk::tk_object_word_18(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -722,7 +722,7 @@ fn object_word_getters() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_aeb0, tk::tk_object_word_18_passed(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(|e, _| {
             world(e);
@@ -738,7 +738,7 @@ fn constructor_destructors_and_factory() {
         0x0082_a460,
         tk::tk_construct(Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
     .inputs(&[
         Input::Word,
@@ -757,7 +757,7 @@ fn constructor_destructors_and_factory() {
     .run()
     .assert_same();
     Diff::new(entry!(0x0082_a540, tk::tk_destroy(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(|e, _| {
             world(e);
@@ -767,7 +767,7 @@ fn constructor_destructors_and_factory() {
         .assert_same();
     for words in [&[0u32][..], &[1], &[3]] {
         Diff::new(entry!(0x0082_a510, tk::tk_deleting_destructor(Ptr, u32) -> Ptr))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Of(words)])
             .setup(|e, c| {
                 world(e);
@@ -777,7 +777,7 @@ fn constructor_destructors_and_factory() {
             .assert_same();
     }
     Diff::new(entry!(0x0082_b110, tk::tk_make(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[
             Input::Word,
@@ -796,7 +796,7 @@ fn constructor_destructors_and_factory() {
 #[test]
 fn copy_makes_a_new_effect_and_fills_it() {
     Diff::new(entry!(0x0082_a5a0, tk::tk_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[])
         .setup(|e, _| {
@@ -819,7 +819,7 @@ fn copy_makes_a_new_effect_and_fills_it() {
 fn start_takes_the_interface_reference() {
     for reference in [true, false] {
         Diff::new(entry!(0x0082_a670, tk::tk_start(Ptr)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
             .inputs(&[])
             .setup(move |e, _| {
@@ -850,7 +850,7 @@ fn create_spring_with_and_without_an_object() {
     // 256 a hit shader (its slot +0xc4 false: deleted), 512 that slot true (added).
     let words: &'static [u32] = &[0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 768, 896, 928];
     Diff::new(entry!(0x0082_a6a0, tk::tk_create_spring(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
@@ -903,7 +903,7 @@ fn create_spring_with_and_without_an_object() {
 #[test]
 fn small_helpers() {
     Diff::new(entry!(0x0082_aa90, tk::tk_player_slot_634(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[])
         .setup(|e, _| {
@@ -914,7 +914,7 @@ fn small_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_aa50, tk::tk_offset_to_object(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[])
         .setup(|e, _| {
             world(e);
@@ -923,7 +923,7 @@ fn small_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_aab0, tk::tk_store_player_float(Ptr, f32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Word, Input::F32])
         .setup(|e, c| {
             world(e);
@@ -933,7 +933,7 @@ fn small_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_af20, tk::tk_word_63c(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Word])
         .setup(|e, c| {
             let object = e.mem.alloc(0x700);
@@ -943,7 +943,7 @@ fn small_helpers() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_af40, tk::tk_float_644(Ptr) -> f32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Word])
         .setup(|e, c| {
             let object = e.mem.alloc(0x700);
@@ -960,7 +960,7 @@ fn update_follows_the_controls_and_the_countdown() {
     // 0x1234), 4 control 4 is down, 8 control 6 is down, 16 the velocity starts at 10.
     let words: &'static [u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 31];
     Diff::new(entry!(0x0082_aad0, tk::tk_update(Ptr, f32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words), Input::F32])
         .setup(|e, c| {
@@ -1011,7 +1011,7 @@ fn update_follows_the_controls_and_the_countdown() {
 fn finish_lets_go_and_ends_the_hit_effect() {
     let words: &'static [u32] = &[0, 1, 2, 3];
     Diff::new(entry!(0x0082_af60, tk::tk_finish(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
@@ -1026,7 +1026,7 @@ fn finish_lets_go_and_ends_the_hit_effect() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_afa0, tk::tk_let_go(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(words)])
         .setup(|e, c| {
@@ -1051,21 +1051,21 @@ fn save_load_and_finish_init() {
         vec![this, 9]
     };
     Diff::new(entry!(0x0082_b190, tk::tk_get_save_size(Ptr, u32) -> u16))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_b200, tk::tk_save_game(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[])
         .setup(setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_b290, tk::tk_load_game(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[])
         .setup(setup)
@@ -1073,7 +1073,7 @@ fn save_load_and_finish_init() {
         .assert_same();
     for id in [0u32, 1] {
         Diff::new(entry!(0x0082_b300, tk::tk_finish_init_load_game(Ptr, u32)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[])
             .setup(move |e, _| {
                 world(e);

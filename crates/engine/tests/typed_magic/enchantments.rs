@@ -63,12 +63,12 @@ trait Families {
 
 impl Families for Diff {
     fn ench(self) -> Diff {
-        self.family(&magic::MAGIC)
-            .family(&forms::FORMS)
-            .family(&ai::AI)
-            .family(&draw::DRAW)
+        self.family_with_doubles(&magic::MAGIC)
+            .family_with_doubles(&forms::FORMS)
+            .family_with_doubles(&ai::AI)
+            .family_with_doubles(&draw::DRAW)
             .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
+            .family_with_doubles(&scene::SCENE)
     }
     fn form_life(self) -> Diff {
         self.ench().ignore_calls(FORMS_IN_PLACE)

@@ -1536,7 +1536,7 @@ fn object_deleting_destructor_ov28() {
 #[test]
 fn object_deleting_destructor_ov29() {
     Diff::new(entry!(0x00d6_a1f0, lifetime::object_deleting_destructor_ov29(Ptr, u8) -> Ptr))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00d6_a0a0]))
         .run()
@@ -5300,7 +5300,7 @@ fn object_delete_from_offset_44_ov7() {
 #[test]
 fn object_delete_from_offset_8_ov16() {
     Diff::new(entry!(0x00d6_a1b0, lifetime::object_delete_from_offset_8_ov16(Ptr, u32) -> u32))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00d6_a0a0]))
         .run()
@@ -5310,7 +5310,7 @@ fn object_delete_from_offset_8_ov16() {
 #[test]
 fn object_delete_from_offset_40_ov9() {
     Diff::new(entry!(0x00d6_a1c0, lifetime::object_delete_from_offset_40_ov9(Ptr, u32) -> u32))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00d6_a0a0]))
         .run()
@@ -5320,7 +5320,7 @@ fn object_delete_from_offset_40_ov9() {
 #[test]
 fn object_delete_from_offset_44_ov8() {
     Diff::new(entry!(0x00d6_a1d0, lifetime::object_delete_from_offset_44_ov8(Ptr, u32) -> u32))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00d6_a0a0]))
         .run()
@@ -5330,7 +5330,7 @@ fn object_delete_from_offset_44_ov8() {
 #[test]
 fn object_delete_from_offset_32_ov13() {
     Diff::new(entry!(0x00d6_a1e0, lifetime::object_delete_from_offset_32_ov13(Ptr, u32) -> u32))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .inputs(MODES)
         .setup(|e, c| lifetime_args(e, c.word(0), &[0x00d6_a0a0]))
         .run()
@@ -5629,7 +5629,7 @@ fn bhk_ragdoll_share_data_scalar_deleting_destructor() {
 
 #[test]
 fn bhk_ball_and_socket_constraint_scalar_deleting_destructor() {
-    Diff::new(entry!(0x00cb_9b60, lifetime::bhk_ball_and_socket_constraint_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family(&HAVOK).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00cc_9640,0x00aa_1460])).run().assert_same();
+    Diff::new(entry!(0x00cb_9b60, lifetime::bhk_ball_and_socket_constraint_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family_with_doubles(&HAVOK).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00cc_9640,0x00aa_1460])).run().assert_same();
 }
 
 #[test]
@@ -5670,7 +5670,7 @@ fn bhk_ref_object_scalar_deleting_destructor() {
 
 #[test]
 fn bhk_binary_action_scalar_deleting_destructor() {
-    Diff::new(entry!(0x00c8_a7e0, lifetime::bhk_binary_action_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family(&HAVOK).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00c8_a720,0x00aa_1460])).run().assert_same();
+    Diff::new(entry!(0x00c8_a7e0, lifetime::bhk_binary_action_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family_with_doubles(&HAVOK).inputs(MODES).setup(|e,c|lifetime_args(e,c.word(0),&[0x00c8_a720,0x00aa_1460])).run().assert_same();
 }
 
 #[test]

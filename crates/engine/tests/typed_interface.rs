@@ -122,6 +122,7 @@ const CALLEES: &[u32] = &[
     0x0045_cec0,
     0x0046_9880,
     0x0046_f310,
+    0x0046_f640, // TESDataHandler::RemoveItemBarterContainer
     0x0046_ffb0,
     0x0047_02f0,
     0x0047_0470,

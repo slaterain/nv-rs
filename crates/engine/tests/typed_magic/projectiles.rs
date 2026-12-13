@@ -150,7 +150,7 @@ fn magic_bolt_projectile_construct() {
         0x0081_17d0,
         projectiles::magic_bolt_projectile_construct(Ptr) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, c| {

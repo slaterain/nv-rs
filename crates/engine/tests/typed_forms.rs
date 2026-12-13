@@ -853,9 +853,9 @@ fn data(e: &mut Engine, size: u32) -> u32 {
 /// typed calls go by address to the doubles on both sides (both families, like this one, run on
 /// every thread).
 fn forms_cases(d: Diff) -> Diff {
-    d.family(&FORMS)
+    d.family_with_doubles(&FORMS)
         .family(&leaf::LEAVES)
-        .family(&CRT)
+        .family_with_doubles(&CRT)
         .goes_by_address(&[0x0085_3130, 0x0084_4700])
         .ignore_calls(IN_PLACE)
 }
@@ -2819,7 +2819,7 @@ fn actor_cases(d: Diff) -> Diff {
     // `00410220`, the dispatch family's) and the template walk's extra data getters (`00418520`,
     // `004121b0`) are doubles here, so their typed calls go by address.
     d.forms()
-        .family(&CELL_REFS)
+        .family_with_doubles(&CELL_REFS)
         .ignore_calls(ABD_IN_PLACE)
         .goes_by_address(&[
             0x0042_16d0,
@@ -6800,7 +6800,7 @@ fn ob_cases_but(d: Diff, own: u32) -> Diff {
         .filter(|a| *a != own)
         .collect();
     d.forms()
-        .family(&PATHING)
+        .family_with_doubles(&PATHING)
         .ignore_calls(OB_IN_PLACE)
         .ignore_calls(&others)
         .goes_by_address(OB_BY_ADDRESS)
@@ -12053,10 +12053,10 @@ trait PlCases {
 impl PlCases for Diff {
     fn pl(self) -> Diff {
         self.pf()
-            .family(&PATHING)
+            .family_with_doubles(&PATHING)
             .translation_calls_plainly(&[0x0040_19d0])
             .ignore_calls(&[0x00ec_6054])
-            .family(&CELL_REFS)
+            .family_with_doubles(&CELL_REFS)
             .ignore_calls(PL_IN_PLACE)
             .goes_by_address(PL_BY_ADDRESS)
     }
@@ -15205,6 +15205,7 @@ fn av_deleting_destructor() {
         e.register(0x0040_2c40, |_, _| Ret::default());
         vec![f, case.word(0)]
     })
+    .family_with_doubles(&engine_typed::scene::SCENE)
     .run()
     .assert_same();
 }
@@ -15219,6 +15220,7 @@ fn av_destructor() {
             e.register(0x0040_2c40, |_, _| Ret::default());
             vec![f]
         })
+        .family_with_doubles(&engine_typed::scene::SCENE)
         .run()
         .assert_same();
 }

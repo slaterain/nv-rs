@@ -772,6 +772,7 @@ fn blackjack_create_diff() {
         put_blackjack,
         5000,
     )
+    .family_with_doubles(&engine_typed::scene::SCENE)
     .run()
     .assert_same();
 }

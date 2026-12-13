@@ -532,13 +532,13 @@ trait InitHavokCase {
 
 impl InitHavokCase for Diff {
     fn init_havok_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&dispatch::DISPATCH)
-            .family(&distant_terrain::DISTANT_TERRAIN)
-            .family(&havok::HAVOK)
-            .family(&facegen::FACEGEN)
+            .family_with_doubles(&ai_queries::AI_QUERIES)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&distant_terrain::DISTANT_TERRAIN)
+            .family_with_doubles(&havok::HAVOK)
+            .family_with_doubles(&facegen::FACEGEN)
             // The extra data lookup (the scene family's) and the quaternion (the collision family's,
             // tested with its node below) stand in.
             .goes_by_address(&[NODE_GET_EXTRA_DATA, QUATERNION_FROM_ROTATION])

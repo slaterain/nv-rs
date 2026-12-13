@@ -148,7 +148,7 @@ mod collision_object {
     #[test]
     fn factory_allocates_and_constructs_or_answers_zero() {
         Diff::new(entry!(0x00c6_5830, co::fn_00c65830() -> Ptr))
-            .family(&engine_typed::havok::HAVOK)
+            .family_with_doubles(&engine_typed::havok::HAVOK)
             .inputs(&[Input::Of(&[0u32, 1])])
             .setup(|e, c| {
                 let block = e.mem.alloc(0x14);
@@ -210,7 +210,7 @@ mod collision_object {
             0x00c6_59d0,
             co::bhk_collision_object_create_clone(Ptr<co::BhkCollisionObject>, Ptr) -> Ptr
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1]), Input::Word])
         .setup(|e, c| {
             let block = e.mem.alloc(0x14);

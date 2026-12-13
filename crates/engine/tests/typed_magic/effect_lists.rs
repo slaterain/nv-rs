@@ -506,9 +506,9 @@ trait MagicFamilies {
 
 impl MagicFamilies for Diff {
     fn magic(self) -> Diff {
-        self.family(&magic::MAGIC)
+        self.family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
+            .family_with_doubles(&scene::SCENE)
     }
 }
 

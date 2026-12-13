@@ -170,7 +170,7 @@ mod char_controller_shape {
                 Ptr<cs::HkConvexVerticesShapeCinfo>,
             )
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, _| {
             let thread = e.tls();
@@ -197,7 +197,7 @@ mod char_controller_shape {
                 Ptr<cs::HkConvexVerticesShapeCinfo>,
             ) -> Ptr
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, _| {
             let thread = e.tls();

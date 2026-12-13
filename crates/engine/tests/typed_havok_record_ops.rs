@@ -303,7 +303,7 @@ mod bhkworld {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -414,7 +414,7 @@ mod bhkworld {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1120,7 +1120,7 @@ mod bhkrigidbody {
                 Ptr<BhkRigidBody>,
             ) -> bool
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1173,7 +1173,7 @@ mod bhkrigidbody {
                 u32,
             ) -> u32
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3139,7 +3139,7 @@ mod bhkorienthingedbodyaction {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3206,7 +3206,7 @@ mod bhkorienthingedbodyaction {
     #[test]
     fn bhk_orient_hinged_body_action_get_viewer_strings() {
         Diff::new(entry!(0x00cb_89c0, record_ops::bhkorienthingedbodyaction::bhk_orient_hinged_body_action_get_viewer_strings(Ptr<BhkOrientHingedBodyAction>, Ptr)))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -3320,7 +3320,7 @@ mod bhkliquidaction {
             0x00cb_c650,
             record_ops::bhkliquidaction::bhk_liquid_action_load_binary(Ptr<BhkLiquidAction>, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3380,7 +3380,7 @@ mod bhkliquidaction {
                 Ptr,
             ) -> u32
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3504,7 +3504,7 @@ mod bhkprismaticconstraint {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3601,7 +3601,7 @@ mod bhkprismaticconstraint {
             )
                 -> Ptr
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -97,7 +97,7 @@ fn constructor_runs_the_base_and_sets_the_vtable() {
 #[test]
 fn copy_constructs_in_a_new_block() {
     Diff::new(entry!(0x0080_e060, effect::invisibility_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let made = case.word(0) != 0;
@@ -117,7 +117,7 @@ fn copy_constructs_in_a_new_block() {
 #[test]
 fn create_constructs_or_answers_null() {
     Diff::new(entry!(0x0080_e4c0, effect::fn_0080e4c0(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
         .max_cases(16)
         .setup(|e, case| {

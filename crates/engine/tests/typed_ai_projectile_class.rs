@@ -45,7 +45,7 @@ fn deleting_destructor() {
         0x009b_7a20,
         run_009b7a20::deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stub(
@@ -73,7 +73,7 @@ fn construct_with() {
         0x009b_7af0,
         run_009b7a20::construct_with(Ptr, u32, u32, u32, u32, u32, u32, f32, f32) -> Ptr
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::F32, Input::F32])
     .setup(|e, case| {
         stub(e, &[BASE_CONSTRUCTOR, SET_KIND]);
@@ -101,7 +101,7 @@ fn construct() {
     const PROJECTILE_CONSTRUCT: u32 = 0x009bbc70;
     const SET_KIND: u32 = 0x004f_15a0;
     Diff::new(entry!(0x009b_7a50, run_009b7a20::construct(Ptr, u8) -> Ptr))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .inputs(&[Input::Of(&[0, 1, 0x301])])
         .setup(|e, case| {
             stub(e, &[PROJECTILE_CONSTRUCT, SET_KIND]);
@@ -119,7 +119,7 @@ fn destruct() {
     const GET_NODE: u32 = 0x0043fcd0;
     const BASE_DESTRUCTOR: u32 = 0x009bc470;
     Diff::new(entry!(0x009b_7bc0, run_009b7a20::destruct(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .inputs(&[Input::Of(&[0, 0x101])])
         .setup(|e, case| {
             let flag = case.word(0);
@@ -223,7 +223,7 @@ fn set_nine_flags() {
 fn set_nine_flags_diff() {
     const STATE_OWNER: u32 = 0x011f_2250;
     Diff::new(entry!(0x009b_7cc0, run_009b7a20::set_nine_flags(Ptr)))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 4])])
         .setup(|e, case| {

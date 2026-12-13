@@ -122,7 +122,7 @@ fn constructor_and_factory() {
         0x0082_7740,
         script::script_construct(Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
     .inputs(&[
         Input::Word,
@@ -139,7 +139,7 @@ fn constructor_and_factory() {
     .assert_same();
     for allocation in [true, false] {
         Diff::new(entry!(0x0082_7a40, script::script_make(u32, u32, u32) -> u32))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
             .inputs(&[
                 Input::Word,
@@ -165,7 +165,7 @@ fn constructor_and_factory() {
 fn destructor_and_deleting_destructor() {
     for (locals, words) in [(true, &[1u32][..]), (false, &[1]), (true, &[0])] {
         Diff::new(entry!(0x0082_77c0, script::script_deleting_destructor(Ptr, u32) -> Ptr))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Of(words)])
             .setup(move |e, c| {
                 world(e, locals, 0x50);
@@ -175,7 +175,7 @@ fn destructor_and_deleting_destructor() {
             .assert_same();
     }
     Diff::new(entry!(0x0082_77f0, script::script_destroy(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e, c.word(0) != 0, 0x50);
@@ -188,7 +188,7 @@ fn destructor_and_deleting_destructor() {
 #[test]
 fn copy_constructs_a_copy_and_lets_it_take_the_data() {
     Diff::new(entry!(0x0082_7880, script::script_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .goes_by_address(&[0x0068_15c0, 0x0082_56d0])
         .inputs(&[Input::Flag])
         .setup(|e, _c| {
@@ -211,7 +211,7 @@ fn copy_constructs_a_copy_and_lets_it_take_the_data() {
 #[test]
 fn copy_data_copies_the_script_and_its_variables() {
     Diff::new(entry!(0x0082_7930, script::script_copy_data(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, c| {
@@ -251,7 +251,7 @@ fn copy_data_copies_the_script_and_its_variables() {
 #[test]
 fn start_and_update_run_the_script_blocks() {
     Diff::new(entry!(0x0082_7ac0, script::script_start(Ptr)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e, false, 0x50);
@@ -260,7 +260,7 @@ fn start_and_update_run_the_script_blocks() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0082_7bd0, script::script_update(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word])
         .setup(|e, c| {
             world(e, false, 0x50);
@@ -274,7 +274,7 @@ fn start_and_update_run_the_script_blocks() {
 fn finish_runs_the_script_and_deletes_the_locals() {
     for (locals, flag) in [(true, 0u32), (false, 0), (true, 1)] {
         Diff::new(entry!(0x0082_7b20, script::script_finish(Ptr)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[])
             .setup(move |e, _| {
                 world(e, locals, 0x50);
@@ -294,25 +294,25 @@ fn save_size_save_and_load_by_version() {
             vec![effect(e, c.word(0) != 0), 9]
         };
         Diff::new(entry!(0x0082_7c20, script::script_get_save_size(Ptr, u32) -> u16))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Flag])
             .setup(setup)
             .run()
             .assert_same();
         Diff::new(entry!(0x0082_7ca0, script::script_save_game(Ptr, u32)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Flag])
             .setup(setup)
             .run()
             .assert_same();
         Diff::new(entry!(0x0082_7d30, script::script_load_game(Ptr, u32)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Flag])
             .setup(setup)
             .run()
             .assert_same();
         Diff::new(entry!(0x0082_7de0, script::script_revert(Ptr, u32)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[Input::Flag])
             .setup(setup)
             .run()
@@ -323,7 +323,7 @@ fn save_size_save_and_load_by_version() {
 #[test]
 fn buffered_save_and_load() {
     Diff::new(entry!(0x0082_7e10, script::script_save_game_ov2(Ptr, u32)))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e, c.word(0) != 0, 0x50);
@@ -333,7 +333,7 @@ fn buffered_save_and_load() {
         .assert_same();
     for (locals, flag) in [(true, true), (false, true), (true, false)] {
         Diff::new(entry!(0x0082_7e60, script::script_load_game_ov2(Ptr, u32)))
-            .family(&magic::MAGIC)
+            .family_with_doubles(&magic::MAGIC)
             .inputs(&[])
             .setup(move |e, _| {
                 world(e, locals, 0x50);

@@ -1124,7 +1124,7 @@ mod bsrangenode_cases {
                 0x00c4_50d0,
                 bsrangenode::bs_range_node_constructor(Ptr<BSRangeNode>) -> Ptr<BSRangeNode>
             ))
-            .family(&SCENE)
+            .family_with_doubles(&SCENE)
             .setup(|e, _| {
                 e.register(BS_NI_NODE_CONSTRUCTOR, |_, _| Ret::default());
                 let this = e.new_object::<BSRangeNode>();
@@ -1157,7 +1157,7 @@ mod bsrangenode_cases {
                 0x00c4_51b0,
                 bsrangenode::bs_range_node_copy_members(Ptr<BSRangeNode>, Ptr<BSRangeNode>, Ptr)
             ))
-            .family(&SCENE)
+            .family_with_doubles(&SCENE)
             .setup(|e, _| {
                 e.register(BASE_COPY_MEMBERS, |_, _| Ret::default());
                 e.map(RANGE_CHANGED_CALLBACK, 4);
@@ -1233,7 +1233,7 @@ mod bsrangenode_cases {
                 0x00c4_5120,
                 bsrangenode::bs_range_node_create_clone(Ptr<BSRangeNode>, Ptr) -> Ptr<BSRangeNode>
             ))
-            .family(&SCENE)
+            .family_with_doubles(&SCENE)
             .setup(|e, _| {
                 let log = Log::default();
                 logged(e, &log, BS_NI_NODE_CONSTRUCTOR, 0);
@@ -1251,7 +1251,7 @@ mod bsrangenode_cases {
         #[test]
         fn fn_00c45440_matches() {
             Diff::new(entry!(0x00c4_5440,bsrangenode::fn_00c45440() -> Ptr<BSRangeNode>))
-                .family(&SCENE)
+                .family_with_doubles(&SCENE)
                 .setup(|e, _| {
                     let log = Log::default();
                     logged(e, &log, BS_NI_NODE_CONSTRUCTOR, 0);

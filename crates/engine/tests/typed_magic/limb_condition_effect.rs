@@ -51,7 +51,7 @@ fn constructor_sets_the_vtable_and_the_body_part() {
 #[test]
 fn copy_constructs_and_copies_data() {
     Diff::new(entry!(0x0080_f0a0, effect::limb_condition_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let made = case.word(0) != 0;
@@ -96,7 +96,7 @@ fn copy_data_copies_the_body_part_into_limb_effects_only() {
 #[test]
 fn create_constructs_or_answers_null() {
     Diff::new(entry!(0x0080_f1a0, effect::fn_0080f1a0(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
         .max_cases(16)
         .setup(|e, case| {

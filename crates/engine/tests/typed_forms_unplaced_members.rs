@@ -434,7 +434,7 @@ trait Leveled {
 
 impl Leveled for Diff {
     fn leveled(self) -> Diff {
-        self.family(&FORMS)
+        self.family_with_doubles(&FORMS)
             .family(&leaf::LEAVES)
             .goes_by_address(BY_ADDRESS)
             .inputs(&[Input::Of(SEEDS)])
@@ -468,7 +468,7 @@ trait OnObject {
 
 impl OnObject for Diff {
     fn on_object(self) -> Diff {
-        self.family(&FORMS)
+        self.family_with_doubles(&FORMS)
             .family(&leaf::LEAVES)
             .inputs(&[Input::Of(OBJECT_WORDS)])
             .setup(object)
@@ -649,7 +649,7 @@ fn save_leveled_list() {
         0x0048_8c50,
         unplaced_members::save_leveled_list(u32, u32)
     ))
-    .family(&FORMS)
+    .family_with_doubles(&FORMS)
     .family(&leaf::LEAVES)
     .goes_by_address(BY_ADDRESS)
     .inputs(&[Input::Of(SEEDS), Input::Of(BUFFER_FLAG_WORDS)])

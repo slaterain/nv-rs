@@ -397,13 +397,13 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&multibound::MULTIBOUND)
-            .family(&DISTANT_TERRAIN)
+        self.family_with_doubles(&multibound::MULTIBOUND)
+            .family_with_doubles(&DISTANT_TERRAIN)
             .goes_by_address(crate::SCENE_HELPERS)
-            .family(&dispatch::DISPATCH)
-            .family(&draw::DRAW)
-            .family(&pathing::PATHING)
-            .family(&culling::CULLING)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&draw::DRAW)
+            .family_with_doubles(&pathing::PATHING)
+            .family_with_doubles(&culling::CULLING)
             .family(&leaf::LEAVES)
             .max_calls(MAX_CALLS)
     }
@@ -1377,7 +1377,7 @@ fn obb_vtable(e: &mut Engine, q_type: u32, check_bound: u32, get_ni_bound: u32) 
 fn multibound_obb_members() {
     // LinkObject reaches the sphere file's shared body and the scene's empty.
     Diff::new(entry!(0x00c3_6430, obb::link_object(Ptr, Ptr)))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 0x1000])])
         .setup(|e, case| {
             e.register(0x00a8_9af0, |_, _| Ret::default());
@@ -1388,7 +1388,7 @@ fn multibound_obb_members() {
         .assert_same();
     // The constructor runs the AABB constructor and sets the OBB vtable.
     Diff::new(entry!(0x00c3_6310, obb::construct(Ptr) -> Ptr))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             e.register(0x00c3_7ec0, |_, _| Ret::default());
@@ -1398,7 +1398,7 @@ fn multibound_obb_members() {
         .assert_same();
     // CreateClone allocates, constructs and copies.
     Diff::new(entry!(0x00c3_6330, obb::create_clone(Ptr, Ptr) -> Ptr))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 0x77])])
         .setup(|e, case| {
             e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
@@ -1412,7 +1412,7 @@ fn multibound_obb_members() {
         .assert_same();
     // CopyMembers moves the nine axis words after the AABB part.
     Diff::new(entry!(0x00c3_63c0, obb::copy_members(Ptr, Ptr, Ptr)))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             e.register(0x00c3_7f70, |_, _| Ret::default());
@@ -1439,7 +1439,7 @@ fn multibound_obb_members() {
         .assert_same();
     // The streaming slots.
     Diff::new(entry!(0x00c3_6400, obb::load_binary(Ptr, Ptr)))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 0x100])])
         .setup(|e, case| {
             for callee in [0x00c3_7fc0, 0x00c3_8050, 0x00a5_9a30, 0x00a5_9a90] {
@@ -1450,7 +1450,7 @@ fn multibound_obb_members() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00c3_6480, obb::save_binary(Ptr, Ptr)))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 0x100])])
         .setup(|e, case| {
             for callee in [0x00c3_7fc0, 0x00c3_8050, 0x00a5_9a30, 0x00a5_9a90] {
@@ -1462,7 +1462,7 @@ fn multibound_obb_members() {
         .assert_same();
     // RegisterStreamables normalizes the shape's byte.
     Diff::new(entry!(0x00c3_6450, obb::register_streamables(Ptr, Ptr) -> bool))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             let answer = [0u32, 1, 0x100][case.word(0) as usize];
@@ -1473,7 +1473,7 @@ fn multibound_obb_members() {
         .assert_same();
     // IsEqual tests the matrix only after the box.
     Diff::new(entry!(0x00c3_64b0, obb::is_equal(Ptr, Ptr) -> bool))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             let box_equal = case.word(0) != 0;
@@ -1494,7 +1494,7 @@ fn multibound_obb_members() {
         .assert_same();
     // The factory.
     Diff::new(entry!(0x00c3_6500, obb::create() -> Ptr))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             e.register(0x00c3_7ec0, |_, _| Ret::default());
@@ -1513,7 +1513,7 @@ fn multibound_obb_members() {
         .assert_same();
     // GetViewerStrings adds the type and the axis strings.
     Diff::new(entry!(0x00c3_6580, obb::get_viewer_strings(Ptr, Ptr)))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             e.map(0x0120_2000, 0x1000);
@@ -1528,7 +1528,7 @@ fn multibound_obb_members() {
         .assert_same();
     // QType is 2.
     Diff::new(entry!(0x00c3_65e0, obb::q_type(Ptr) -> u32))
-        .family(&multibound::MULTIBOUND)
+        .family_with_doubles(&multibound::MULTIBOUND)
         .inputs(&[Input::Flag])
         .setup(|e, _| vec![block(e, 0x48, &[])])
         .run()

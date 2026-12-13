@@ -107,6 +107,32 @@ const PAGES: &[u32] = &[
     0x011f_9000,
 ];
 
+trait FrondFixture {
+    fn frond_fixture(self) -> Diff;
+}
+
+impl FrondFixture for Diff {
+    fn frond_fixture(self) -> Diff {
+        self.family_with_doubles(&SPEEDTREE)
+            .family_with_doubles(&engine_typed::forms::FORMS)
+            .family_with_doubles(&engine_typed::scene::SCENE)
+            .family_with_doubles(&engine_typed::crt::CRT)
+            .family(&leaf::LEAVES)
+            // As in the frond tests, Forms implements the string and vector
+            // helpers in place. The comparison still checks all writes.
+            .ignore_calls(&[
+                0x0044_abf0,
+                0x0044_a970,
+                0x0044_a9d0,
+                0x0044_a880,
+                0x0044_a8c0,
+                0x0044_ab90,
+                0x0044_a7b0,
+                0x0044_a7d0,
+            ])
+    }
+}
+
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
@@ -599,7 +625,7 @@ fn vector_assign_range(e: &mut Engine, a: &[u32]) -> Ret {
         source += 4;
         to += 4;
     }
-    Ret::default()
+    ret(to)
 }
 
 fn vector_construct_range(e: &mut Engine, a: &[u32]) -> Ret {
@@ -706,7 +732,7 @@ fn guide_copy_construct(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn frondengine_level_and_enabled() {
     Diff::new(entry!(0x00b1_8300, frondengine::level(Ptr) -> u32))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
         .setup(|e, c| {
             init_world(e);
@@ -717,7 +743,7 @@ fn frondengine_level_and_enabled() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_8320, frondengine::enabled(Ptr) -> u8))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 0xff])])
         .setup(|e, c| {
             init_world(e);
@@ -733,7 +759,7 @@ fn frondengine_level_and_enabled() {
 fn frondengine_vec3_construct_and_store() {
     let args = inputs(&[&[Input::Flag], &[Input::F32, Input::F32, Input::F32]]);
     Diff::new(entry!(0x00b1_ada0, frondengine::construct_vec3(Ptr, f32, f32, f32) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&args)
         .setup(|e, c| {
             init_world(e);
@@ -745,7 +771,7 @@ fn frondengine_vec3_construct_and_store() {
         0x00b1_add0,
         frondengine::set_vec3(Ptr, f32, f32, f32)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&args)
     .setup(|e, c| {
         init_world(e);
@@ -763,7 +789,7 @@ fn frondengine_vec3_construct_and_store() {
 #[test]
 fn frondengine_rotate_about_x() {
     Diff::new(entry!(0x00b1_ae00, frondengine::rotate_x(Ptr, f32)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag, Input::F32])
         .float_sweep(16)
         .setup(|e, c| {
@@ -782,7 +808,7 @@ fn frondengine_rotate_about_x() {
 #[test]
 fn frondengine_texture_construct() {
     Diff::new(entry!(0x00b1_d100, frondengine::construct_texture(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -795,7 +821,7 @@ fn frondengine_texture_construct() {
 #[test]
 fn frondengine_guide_construct_and_destroy() {
     Diff::new(entry!(0x00b1_8970, frondengine::construct_guide(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -804,7 +830,7 @@ fn frondengine_guide_construct_and_destroy() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_89f0, frondengine::destroy_guide(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -820,7 +846,7 @@ fn frondengine_guide_construct_and_destroy() {
 #[test]
 fn frondengine_vertex_construct() {
     Diff::new(entry!(0x00b1_8b20, frondengine::construct_vertex(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -847,7 +873,7 @@ fn guide_of(tag: u32) -> [u32; 14] {
 #[test]
 fn frondengine_spline_assign() {
     Diff::new(entry!(0x00b1_c7a0, frondengine::assign_spline(Ptr, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             init_world(e);
@@ -895,7 +921,7 @@ fn frondengine_spline_assign() {
 #[test]
 fn frondengine_iterator_construct() {
     Diff::new(entry!(0x00b4_2980, frondengine::construct_guide_iterator(Ptr, u32, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             init_world(e);
@@ -918,7 +944,7 @@ fn frondengine_iterator_construct() {
 #[test]
 fn frondengine_iterator_difference() {
     Diff::new(entry!(0x00b1_ff00, frondengine::guide_iterator_distance(Ptr, Ptr) -> i32))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             init_world(e);
@@ -945,7 +971,7 @@ fn frondengine_copy_vec_elements() {
     Diff::new(
         entry!(0x00b2_3e80, frondengine::copy_point_range(u32, u32, u32, u32, u32, u32) -> u32),
     )
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         init_world(e);
@@ -1020,7 +1046,7 @@ fn guide_value(e: &mut Engine, tag: u32) -> u32 {
 #[test]
 fn frondengine_cvec_vector_assign() {
     Diff::new(entry!(0x00b1_d130, frondengine::assign_point_vector(Ptr, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             init_world(e);
@@ -1060,7 +1086,7 @@ fn frondengine_cvec_vector_assign() {
 #[test]
 fn frondengine_float_vector_assign() {
     Diff::new(entry!(0x00b1_d5d0, frondengine::assign_float_vector(Ptr, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             init_world(e);
@@ -1100,7 +1126,7 @@ fn frondengine_float_vector_assign() {
 #[test]
 fn frondengine_guide_vector_construct_and_destroy() {
     Diff::new(entry!(0x00b1_d8a0, frondengine::construct_guide_vector(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1109,7 +1135,7 @@ fn frondengine_guide_vector_construct_and_destroy() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_da90, frondengine::destroy_guide_vector(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1124,7 +1150,7 @@ fn frondengine_guide_vector_construct_and_destroy() {
 #[test]
 fn frondengine_vertex_vector_push_back() {
     Diff::new(entry!(0x00b1_d980, frondengine::push_vertex(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1146,7 +1172,7 @@ fn frondengine_vertex_vector_push_back() {
 #[test]
 fn frondengine_checked_vector_at() {
     Diff::new(entry!(0x00b1_db00, frondengine::guide_at(Ptr, u32) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             init_world(e);
@@ -1161,7 +1187,7 @@ fn frondengine_checked_vector_at() {
 #[test]
 fn frondengine_guide_vector_push_back() {
     Diff::new(entry!(0x00b1_db40, frondengine::push_guide(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1183,7 +1209,7 @@ fn frondengine_guide_vector_push_back() {
 #[test]
 fn frondengine_guide_vector_insert_one() {
     Diff::new(entry!(0x00b1_dc50, frondengine::insert_guide(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1200,7 +1226,7 @@ fn frondengine_guide_vector_insert_one() {
 #[test]
 fn frondengine_guide_vector_erase_one() {
     Diff::new(entry!(0x00b1_dd80, frondengine::erase_guide(Ptr, Ptr, u32, u32) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             init_world(e);
@@ -1216,7 +1242,7 @@ fn frondengine_guide_vector_erase_one() {
 #[test]
 fn frondengine_guide_vector_clear() {
     Diff::new(entry!(0x00b1_de20, frondengine::clear_guides(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1235,7 +1261,7 @@ fn frondengine_guide_vector_clear() {
 #[test]
 fn frondengine_guide_lod_vector_construct_and_destroy() {
     Diff::new(entry!(0x00b1_df10, frondengine::destroy_lod_vector(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1252,7 +1278,7 @@ fn frondengine_guide_lod_vector_construct_and_destroy() {
 #[test]
 fn frondengine_guide_lod_vector_push_back() {
     Diff::new(entry!(0x00b1_df80, frondengine::push_lod(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1276,7 +1302,7 @@ fn frondengine_guide_lod_vector_push_back() {
 #[test]
 fn frondengine_texture_vector_construct_and_destroy() {
     Diff::new(entry!(0x00b1_e090, frondengine::construct_texture_vector(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1288,7 +1314,7 @@ fn frondengine_texture_vector_construct_and_destroy() {
         0x00b1_e170,
         frondengine::destroy_texture_vector(Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Flag])
     .setup(|e, _| {
         init_world(e);
@@ -1305,7 +1331,7 @@ fn frondengine_texture_vector_construct_and_destroy() {
 #[test]
 fn frondengine_texture_vector_push_back_and_clear() {
     Diff::new(entry!(0x00b1_e1e0, frondengine::push_texture(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1325,7 +1351,7 @@ fn frondengine_texture_vector_push_back_and_clear() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_e2f0, frondengine::clear_textures(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1345,8 +1371,7 @@ fn frondengine_float_vector_vector_push_back() {
         0x00b1_e640,
         frondengine::push_float_vector(Ptr, Ptr)
     ))
-    .family(&SPEEDTREE)
-    .family(&leaf::LEAVES)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         init_world(e);
@@ -1370,7 +1395,7 @@ fn frondengine_float_vector_vector_push_back() {
 #[test]
 fn frondengine_vertex_vector_insert_one() {
     Diff::new(entry!(0x00b1_e840, frondengine::insert_vertex(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1387,7 +1412,7 @@ fn frondengine_vertex_vector_insert_one() {
 #[test]
 fn frondengine_guide_vector_erase_range() {
     Diff::new(entry!(0x00b1_ea20, frondengine::erase_guides(Ptr, Ptr, u32, u32, u32, u32) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1410,7 +1435,7 @@ fn frondengine_guide_vector_insert_n() {
         0x00b1_ecf0,
         frondengine::insert_guide_copies(Ptr, u32, u32, u32, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         init_world(e);
@@ -1446,7 +1471,7 @@ fn frondengine_guide_vector_insert_n() {
 #[test]
 fn frondengine_guide_lod_vector_insert_one() {
     Diff::new(entry!(0x00b1_f460, frondengine::insert_lod(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1471,7 +1496,7 @@ fn frondengine_guide_lod_vector_insert_one() {
 #[test]
 fn frondengine_guide_lod_vector_tidy() {
     Diff::new(entry!(0x00b1_f650, frondengine::tidy_lod_vector(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1492,7 +1517,7 @@ fn frondengine_guide_lod_vector_tidy() {
 #[test]
 fn frondengine_texture_vector_insert_one_and_erase_range() {
     Diff::new(entry!(0x00b1_f6d0, frondengine::insert_texture(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1515,7 +1540,7 @@ fn frondengine_texture_vector_insert_one_and_erase_range() {
     Diff::new(
         entry!(0x00b1_f800, frondengine::erase_textures(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
     )
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         init_world(e);
@@ -1537,7 +1562,7 @@ fn frondengine_texture_vector_insert_one_and_erase_range() {
 #[test]
 fn frondengine_texture_vector_reserve_and_tidy() {
     Diff::new(entry!(0x00b1_f920, frondengine::reserve_textures(Ptr, u32) -> bool))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             init_world(e);
@@ -1552,7 +1577,7 @@ fn frondengine_texture_vector_reserve_and_tidy() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_f9e0, frondengine::tidy_texture_vector(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
             init_world(e);
@@ -1727,7 +1752,7 @@ fn guide_with_vertices(e: &mut Engine, tags: &[u32]) -> u32 {
 #[test]
 fn frondengine_engine_construct() {
     Diff::new(entry!(0x00b1_7fd0, frondengine::construct(Ptr) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1743,7 +1768,7 @@ fn frondengine_engine_construct() {
 #[test]
 fn frondengine_engine_destroy() {
     Diff::new(entry!(0x00b1_81b0, frondengine::destruct(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1773,7 +1798,7 @@ fn fill_guide_vertices(e: &mut Engine, guide: u32, tags: &[u32]) {
 #[test]
 fn frondengine_engine_parse() {
     Diff::new(entry!(0x00b1_8340, frondengine::parse(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .goes_by_address(&[0x00ec_6370, 0x0044_a4c0, 0x0044_a730, 0x0044_a580])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .expect_stops(|c| c.word(0) == 2)
@@ -1844,7 +1869,7 @@ fn frondengine_engine_parse() {
 #[test]
 fn frondengine_idv_format_string() {
     Diff::new(entry!(0x00b1_8860, frondengine::format_string(Ptr, Ptr, frondengine::FormatArguments) -> Ptr))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag, Input::Of(&[0x010a_558c, 0x010a_55ac])])
         .setup(|e, c| {
             init_world(e);
@@ -1858,7 +1883,7 @@ fn frondengine_idv_format_string() {
 #[test]
 fn frondengine_begin_guide() {
     Diff::new(entry!(0x00b1_88d0, frondengine::begin_guide(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             init_world(e);
@@ -1878,7 +1903,7 @@ fn frondengine_add_point() {
             Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, f32, u32
         )
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         init_world(e);
@@ -1907,7 +1932,7 @@ fn frondengine_add_point() {
 #[test]
 fn frondengine_end_guide() {
     Diff::new(entry!(0x00b1_8b70, frondengine::end_guide(Ptr, f32)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .goes_by_address(&[0x00ec_62c0])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
@@ -1937,7 +1962,7 @@ fn frondengine_end_guide() {
 #[test]
 fn frondengine_set_profile() {
     Diff::new(entry!(0x00b1_8f60, frondengine::set_profile(Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             init_world(e);
@@ -1959,7 +1984,7 @@ fn frondengine_write_strips() {
         0x00b1_aed0,
         frondengine::add_blade_strips(Ptr, u16, u32, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         init_world(e);
@@ -1981,7 +2006,7 @@ fn frondengine_write_cross_strips() {
         0x00b1_b960,
         frondengine::add_cross_section_strip(Ptr, u32, u32, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         init_world(e);
@@ -2006,7 +2031,7 @@ fn frondengine_build_profile() {
         0x00b1_be50,
         frondengine::build_profile(Ptr, Ptr, Ptr, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .goes_by_address(&[0x00ec_6054, 0x00ed_2795, 0x00ed_5ae4, 0x00ed_5abb])
     .inputs(&[Input::Of(&[2, 3, 5])])
     .setup(|e, c| {
@@ -2047,7 +2072,7 @@ fn frondengine_set_texture_coordinates() {
         0x00b1_c6d0,
         frondengine::set_texture_coords(Ptr, Ptr, u8, Ptr, u8)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         init_world(e);
@@ -2065,7 +2090,7 @@ fn frondengine_set_texture_coordinates() {
 #[test]
 fn frondengine_build_guide_lods() {
     Diff::new(entry!(0x00b1_c850, frondengine::build_guide_lods(Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .goes_by_address(&[0x00ec_62c0])
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, c| {
@@ -2093,7 +2118,7 @@ fn frondengine_build_guide_lods() {
 #[test]
 fn frondengine_compute() {
     Diff::new(entry!(0x00b1_8fd0, frondengine::compute(Ptr, Ptr, Ptr)))
-        .family(&SPEEDTREE)
+        .frond_fixture()
         .goes_by_address(&[
             0x0044_a4c0,
             0x0044_a730,
@@ -2149,7 +2174,7 @@ fn frondengine_write_guide_blades() {
         0x00b1_9ad0,
         frondengine::build_blade_geometry(Ptr, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .goes_by_address(&[
         0x00ec_6054,
         0x00ec_62c0,
@@ -2186,7 +2211,7 @@ fn frondengine_write_guide_cross_section() {
         0x00b1_b000,
         frondengine::build_cross_section_geometry(Ptr, Ptr)
     ))
-    .family(&SPEEDTREE)
+    .frond_fixture()
     .goes_by_address(&[0x00ec_6054, 0x00ec_62c0, 0x0068_15c0])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {

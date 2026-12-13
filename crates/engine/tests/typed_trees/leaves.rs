@@ -461,6 +461,7 @@ pub(super) const LEAVES_LOCALS: &[(u32, usize, u32)] = &[
     (BOX_SHAPE_CONSTRUCT, 1, 0x10),
     // The spheres.
     (0x0062_99a0, 0, 0),
+    (0x0062_9a80, 0, 0), // the embedded array header is output only
     (0x0066_d9b0, 0, 0xc),
     (0x0066_d9b0, 1, 0x10),
     (0x004a_4840, 1, 0xc),

@@ -53,7 +53,7 @@ fn constructor_sets_the_vtable_and_clears_started() {
 #[test]
 fn copy_carries_the_started_byte_and_copies_data() {
     Diff::new(entry!(0x0080_dbf0, effect::frenzy_effect_copy(Ptr) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
             let made = case.word(0) != 0;
@@ -174,7 +174,7 @@ fn finish_calms_the_actors_around_the_target() {
 #[test]
 fn create_allocates_and_constructs() {
     Diff::new(entry!(0x0080_df10, effect::fn_0080df10(u32, u32, u32) -> u32))
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
         .max_cases(16)
         .setup(|e, case| {

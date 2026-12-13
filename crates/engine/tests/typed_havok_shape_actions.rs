@@ -121,7 +121,7 @@ mod bhkmousespringaction {
             0x00c8_6e80,
             shape_actions::bhkmousespringaction::bhk_mouse_spring_action_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -590,7 +590,7 @@ mod bhkmalleableconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -840,7 +840,7 @@ mod bhkspringaction {
             0x00cc_2d20,
             shape_actions::bhkspringaction::bhk_spring_action_copy_members(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -871,7 +871,7 @@ mod bhkspringaction {
             0x00cc_2dc0,
             shape_actions::bhkspringaction::bhk_spring_action_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -942,7 +942,7 @@ mod bhkmotoraction {
             0x00cc_3440,
             shape_actions::bhkmotoraction::bhk_motor_action_load_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1087,7 +1087,7 @@ mod bhkstiffspringconstraint {
     #[test]
     fn bhk_stiff_spring_constraint_create_cinfo() {
         Diff::new(entry!(0x00cc_5c70, shape_actions::bhkstiffspringconstraint::bhk_stiff_spring_constraint_create_cinfo(Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1116,7 +1116,7 @@ mod bhkstiffspringconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1198,7 +1198,7 @@ mod bhkmoppbvtreeshape {
             0x00cc_9cd0,
             shape_actions::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_link_object(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1216,7 +1216,7 @@ mod bhkmoppbvtreeshape {
     #[test]
     fn bhk_mopp_bv_tree_shape_register_streamables() {
         Diff::new(entry!(0x00cc_9ce0, shape_actions::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_register_streamables(Ptr, u32) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -1270,7 +1270,7 @@ mod bhkmoppbvtreeshape {
             0x00cc_9df0,
             shape_actions::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_copy_cinfo(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1559,7 +1559,7 @@ mod bhkpointtopathconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1585,7 +1585,7 @@ mod bhkpointtopathconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

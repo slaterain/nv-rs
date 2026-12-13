@@ -423,7 +423,8 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&scripts::SCRIPTS).family(&leaf::LEAVES)
+        self.family_with_doubles(&scripts::SCRIPTS)
+            .family(&leaf::LEAVES)
     }
 }
 
@@ -434,8 +435,8 @@ trait WithReaders {
 
 impl WithReaders for Diff {
     fn with_readers(self) -> Diff {
-        self.family(&game_update::GAME_UPDATE)
-            .family(&dispatch::DISPATCH)
+        self.family_with_doubles(&game_update::GAME_UPDATE)
+            .family_with_doubles(&dispatch::DISPATCH)
     }
 }
 
@@ -2320,7 +2321,7 @@ fn script_get_vats_target_height_condition_function_is_the_translation() {
         conditions::script_get_vats_target_height_condition_function(u32, u32, u32, Ptr<_>) -> bool
     ))
     .common()
-    .family(&dispatch::DISPATCH)
+    .family_with_doubles(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         world(e);

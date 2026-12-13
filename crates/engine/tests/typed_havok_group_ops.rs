@@ -168,7 +168,7 @@ mod bhkentity {
             0x00c9_d4f0,
             group_ops::bhkentity::bhk_entity_load_binary(Ptr<BhkEntity>, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -204,7 +204,7 @@ mod bhkentity {
             0x00c9_d530,
             group_ops::bhkentity::bhk_entity_save_binary(Ptr<BhkEntity>, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1028,7 +1028,7 @@ mod bhkorienthingedbodyaction {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -1065,7 +1065,7 @@ mod bhkorienthingedbodyaction {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2090,7 +2090,7 @@ mod bhkprismaticconstraint {
                 Ptr,
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

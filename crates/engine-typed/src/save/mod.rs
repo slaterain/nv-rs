@@ -298,6 +298,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0084_d3f0, global_data::fn_0084d3f0(Ptr)),
         entry!(0x0084_d450, global_data::fn_0084d450(Ptr)),
     ];
+    all.extend(calendar::funcs());
     all.extend(header::funcs());
     all.extend(history::funcs());
     all.extend(initial_data::funcs());

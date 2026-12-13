@@ -87,21 +87,21 @@ trait TerrainNodeDiff {
 
 impl TerrainNodeDiff for Diff {
     fn with_node_families(self) -> Diff {
-        self.family(&DISTANT_TERRAIN)
-            .family(&engine_typed::draw_f::DRAW_F)
+        self.family_with_doubles(&DISTANT_TERRAIN)
+            .family_with_doubles(&engine_typed::draw_f::DRAW_F)
             .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
-            .family(&pathing::PATHING)
-            .family(&ai::AI)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&dispatch::DISPATCH)
-            .family(&forms::FORMS)
-            .family(&game_update::GAME_UPDATE)
-            .family(&multibound::MULTIBOUND)
-            .family(&animation::ANIMATION)
-            .family(&cell_refs::CELL_REFS)
-            .family(&crt::CRT)
-            .family(&draw::DRAW)
+            .family_with_doubles(&scene::SCENE)
+            .family_with_doubles(&pathing::PATHING)
+            .family_with_doubles(&ai::AI)
+            .family_with_doubles(&ai_queries::AI_QUERIES)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&forms::FORMS)
+            .family_with_doubles(&game_update::GAME_UPDATE)
+            .family_with_doubles(&multibound::MULTIBOUND)
+            .family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&cell_refs::CELL_REFS)
+            .family_with_doubles(&crt::CRT)
+            .family_with_doubles(&draw::DRAW)
     }
 
     fn with_node_cases(

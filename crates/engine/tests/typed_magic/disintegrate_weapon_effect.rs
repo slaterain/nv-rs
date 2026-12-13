@@ -39,7 +39,7 @@ fn copy_constructs_and_copies_through_active_effect() {
         0x0080_d710,
         effect::disintegrate_weapon_effect_copy(Ptr) -> u32
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .inputs(&[Input::Flag])
     .expect_stops(|case| case.word(0) == 0)
     .setup(|e, case| {

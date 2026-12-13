@@ -388,7 +388,7 @@ fn scripts_quest_enable_and_stage() {
         0x0060_c9c0,
         quest::fn_0060c9c0(Ptr<quest::TESQuest>, u8)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 0xfe, 0xff])])
     .setup(|e, case| {
         let quest = quest_world(e);
@@ -402,7 +402,7 @@ fn scripts_quest_enable_and_stage() {
         0x0060_c740,
         quest::fn_0060c740(Ptr<quest::TESQuest>)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 1, 2, 0xfe, 0xff]), Input::Of(&[0, 9])])
     .setup(|e, case| {
         let quest = quest_world(e);
@@ -441,7 +441,7 @@ fn scripts_quest_construct() {
         0x0060_c4b0,
         quest::fn_0060c4b0(Ptr<quest::TESQuest>) -> Ptr<quest::TESQuest>
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .inputs(&[Input::Of(&[0, 0x1234, 0xffff_ffff])])
     .setup(|e, case| {
         let quest = quest_world(e);
@@ -456,7 +456,7 @@ fn scripts_quest_construct() {
 #[test]
 fn scripts_quest_clear() {
     Diff::new(entry!(0x0060_c760, quest::fn_0060c760(Ptr)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -480,7 +480,7 @@ fn scripts_quest_clear() {
 #[test]
 fn scripts_quest_destructor() {
     Diff::new(entry!(0x0060_c660, quest::fn_0060c660(Ptr)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -497,7 +497,7 @@ fn scripts_quest_destructor() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0060_c840, quest::fn_0060c840(Ptr, u32) -> Ptr))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             e.register(0x0060_f260, |_, _| ret(0));
@@ -507,7 +507,7 @@ fn scripts_quest_destructor() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0060_c630, quest::fn_0060c630(Ptr, u32) -> Ptr))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -529,7 +529,7 @@ fn scripts_quest_destructor() {
 #[test]
 fn scripts_quest_lists() {
     Diff::new(entry!(0x0060_c7d0, quest::fn_0060c7d0(Ptr)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag, Input::Of(&[0x5000, 0x5001])])
         .setup(|e, case| {
@@ -542,7 +542,7 @@ fn scripts_quest_lists() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0060_c870, quest::fn_0060c870(Ptr)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
@@ -557,7 +557,7 @@ fn scripts_quest_lists() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0060_c8e0, quest::fn_0060c8e0(Ptr, u32) -> u32))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0x33, 0x34, 0x35])])
         .setup(|e, case| {
@@ -575,7 +575,7 @@ fn scripts_quest_lists() {
         0x0060_c950,
         quest::fn_0060c950(Ptr<quest::TESQuest>, u32)
     ))
-    .family(&scripts::SCRIPTS)
+    .family_with_doubles(&scripts::SCRIPTS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -596,7 +596,7 @@ fn scripts_quest_lists() {
 #[test]
 fn scripts_quest_change_flag() {
     Diff::new(entry!(0x0060_ca30, quest::fn_0060ca30(Ptr, u8)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3, 0xfd, 0xff])])
         .setup(|e, case| {
             let quest = quest_world(e);
@@ -607,7 +607,7 @@ fn scripts_quest_change_flag() {
         .run()
         .assert_same();
     Diff::new(entry!(0x0060_cad0, quest::fn_0060cad0(u32)))
-        .family(&scripts::SCRIPTS)
+        .family_with_doubles(&scripts::SCRIPTS)
         .inputs(&[Input::Of(&[0, 0x1b, 0xffff_ffff])])
         .setup(|e, case| {
             e.register(0x004d_5e10, |_, _| ret(0));

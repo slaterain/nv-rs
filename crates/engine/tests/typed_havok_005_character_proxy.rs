@@ -140,7 +140,7 @@ mod character_proxy {
                 Ptr,
             ) -> Ptr<cp::AhkpCharacterProxy>
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, _| {
             e.register(HKP_CHARACTER_PROXY_CONSTRUCT, nothing);
@@ -162,7 +162,7 @@ mod character_proxy {
             0x00ca_bff0,
             cp::bhk_character_proxy_load_binary(Ptr<cp::BhkCharacterProxy>, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, _| {
             e.register(STREAM_BEFORE_LOAD, nothing);
@@ -183,7 +183,7 @@ mod character_proxy {
             0x00ca_c030,
             cp::bhk_character_proxy_link_object(Ptr<cp::BhkCharacterProxy>, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, c| {
             e.register(SERIALIZABLE_LINK_OBJECT, nothing);
@@ -232,7 +232,7 @@ mod character_proxy {
             0x00ca_c0b0,
             cp::bhk_character_proxy_save_binary(Ptr<cp::BhkCharacterProxy>, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, c| {
             let (this, _, _, _) = proxy_with_phantom(e);
@@ -258,7 +258,7 @@ mod character_proxy {
             )
                 -> Ptr<cp::AhkpCharacterProxy>
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, c| {
             install_heap(e);
@@ -277,7 +277,7 @@ mod character_proxy {
             0x00ca_c150,
             cp::fn_00cac150(Ptr<cp::AhkpCharacterProxy>)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Word])
         .setup(|e, _| {
             e.register(ENTITY_REMOVE_LISTENER, nothing);
@@ -391,7 +391,7 @@ mod character_proxy {
             0x00ca_c4b0,
             cp::bhk_character_proxy_link(Ptr<cp::BhkCharacterProxy>, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, _| {
             let (this, hk, _, _) = proxy_with_phantom(e);
@@ -411,7 +411,7 @@ mod character_proxy {
             0x00ca_c520,
             cp::bhk_character_proxy_create_cinfo(Ptr<cp::BhkCharacterProxy>, Ptr) -> u32
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, c| {
             install_heap(e);
@@ -491,7 +491,7 @@ mod character_proxy {
             0x00ca_c6b0,
             cp::bhk_character_proxy_get_viewer_strings(Ptr<cp::BhkCharacterProxy>, u32)
         ))
-        .family(&engine_typed::havok::HAVOK)
+        .family_with_doubles(&engine_typed::havok::HAVOK)
         .inputs(&[Input::Of(&[0u32, 1])])
         .setup(|e, c| {
             let thread = e.tls();

@@ -1174,7 +1174,7 @@ mod bsmultiboundaabb_cases {
                 )
                     -> Ptr<BSMultiBoundAABB>
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this: Ptr<BSMultiBoundAABB> = e.new_object();
@@ -1188,7 +1188,7 @@ mod bsmultiboundaabb_cases {
         #[test]
         fn fn_00c381a0_matches() {
             Diff::new(entry!(0x00c3_81a0,bsmultiboundaabb::fn_00c381a0() -> Ptr<BSMultiBoundAABB>))
-                .family(&MULTIBOUND)
+                .family_with_doubles(&MULTIBOUND)
                 .setup(|e, _| {
                     engine(e);
 
@@ -1208,7 +1208,7 @@ mod bsmultiboundaabb_cases {
                 )
                     -> Ptr<BSMultiBoundAABB>
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let centers = Rc::new(RefCell::new(vec![]));
@@ -1239,7 +1239,7 @@ mod bsmultiboundaabb_cases {
                     u32,
                 )
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let seen = Rc::new(RefCell::new(vec![]));
@@ -1270,7 +1270,7 @@ mod bsmultiboundaabb_cases {
                 0x00c3_7fc0,
                 bsmultiboundaabb::bs_multi_bound_aabb_load_binary(Ptr<BSMultiBoundAABB>, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 for address in [
@@ -1295,7 +1295,7 @@ mod bsmultiboundaabb_cases {
                 0x00c3_8050,
                 bsmultiboundaabb::bs_multi_bound_aabb_save_binary(Ptr<BSMultiBoundAABB>, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 for address in [
@@ -1325,7 +1325,7 @@ mod bsmultiboundaabb_cases {
                     Ptr<BSMultiBoundAABB>,
                 ) -> bool
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let base = Rc::new(RefCell::new(true));
@@ -1348,7 +1348,7 @@ mod bsmultiboundaabb_cases {
                     Ptr,
                 )
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 e.map(TYPE_NAME_WORD, 4);
@@ -1376,7 +1376,7 @@ mod bsmultiboundaabb_cases {
                 0x00c3_82a0,
                 bsmultiboundaabb::bs_multi_bound_aabb_q_type(Ptr<BSMultiBoundAABB>) -> bool
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [0.0; 3], [0.0; 3]);
@@ -1395,7 +1395,7 @@ mod bsmultiboundaabb_cases {
                     Ptr,
                 ) -> u32
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [0.0; 3], [1.0, 1.0, 1.0]);
@@ -1415,7 +1415,7 @@ mod bsmultiboundaabb_cases {
                     Ptr,
                 ) -> u32
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [0.0; 3], [1.0, 1.0, 1.0]);
@@ -1432,7 +1432,7 @@ mod bsmultiboundaabb_cases {
                 0x00c3_89e0,
                 bsmultiboundaabb::bs_multi_bound_aabb_get_ni_bound(Ptr<BSMultiBoundAABB>, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 e.register(POINT_LENGTH, |_, _a| Ret {
@@ -1456,7 +1456,7 @@ mod bsmultiboundaabb_cases {
                     Ptr,
                 ) -> bool
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]);
@@ -1485,7 +1485,7 @@ mod bsmultiboundaabb_cases {
                     f32,
                 ) -> bool
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [0.0; 3], [1.0, 1.0, 1.0]);
@@ -1509,7 +1509,7 @@ mod bsmultiboundaabb_cases {
                     u32,
                 )
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 engine(e);
                 let this = aabb(e, [10.0, 20.0, 30.0], [1.0, 2.0, 3.0]);
@@ -1583,7 +1583,7 @@ mod bsmultiboundcapsule_cases {
                 0x00c6_0ec0,
                 bsmultiboundcapsule::fn_00c60ec0(Ptr, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 e.register(LINK_OBJECT_TARGET_00C4FA10, |_, _| Ret::default());
 
@@ -1622,7 +1622,7 @@ mod bsmultiboundcapsule_cases {
 
         #[test]
         fn bs_multi_bound_capsule_create_clone_matches() {
-            Diff::new(entry!(0x00c6_0d70,bsmultiboundcapsule::bs_multi_bound_capsule_create_clone(Ptr, Ptr) -> Ptr)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_0d70,bsmultiboundcapsule::bs_multi_bound_capsule_create_clone(Ptr, Ptr) -> Ptr)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_CONSTRUCT, nothing);
         e.register(SHAPE_COPY_MEMBERS, nothing);
@@ -1639,7 +1639,7 @@ args![this, 0x66u32].to_vec()
         #[test]
         fn fn_00c610a0_matches() {
             Diff::new(entry!(0x00c6_10a0,bsmultiboundcapsule::fn_00c610a0() -> Ptr))
-                .family(&MULTIBOUND)
+                .family_with_doubles(&MULTIBOUND)
                 .setup(|e, _| {
                     e.register(SHAPE_CONSTRUCT, nothing);
                     e.register(SHAPE_COPY_MEMBERS, nothing);
@@ -1659,7 +1659,7 @@ args![this, 0x66u32].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_scalar_deleting_destructor_matches() {
-            Diff::new(entry!(0x00c6_1280,bsmultiboundcapsule::bs_multi_bound_capsule_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_1280,bsmultiboundcapsule::bs_multi_bound_capsule_scalar_deleting_destructor(Ptr, u32) -> Ptr)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_CONSTRUCT, nothing);
         e.register(SHAPE_COPY_MEMBERS, nothing);
@@ -1685,7 +1685,7 @@ args![this, 0u32].to_vec()
                 0x00c6_0e70,
                 bsmultiboundcapsule::bs_multi_bound_capsule_load_binary(Ptr, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 for address in [
                     SHAPE_LOAD_BINARY,
@@ -1711,7 +1711,7 @@ args![this, 0u32].to_vec()
                 0x00c6_0f10,
                 bsmultiboundcapsule::bs_multi_bound_capsule_save_binary(Ptr, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 for address in [
                     SHAPE_LOAD_BINARY,
@@ -1735,7 +1735,7 @@ args![this, 0u32].to_vec()
         #[test]
         fn fn_00c60ee0_matches() {
             Diff::new(entry!(0x00c6_0ee0,bsmultiboundcapsule::fn_00c60ee0(Ptr, Ptr) -> bool))
-                .family(&MULTIBOUND)
+                .family_with_doubles(&MULTIBOUND)
                 .setup(|e, _| {
                     for address in [
                         SHAPE_LOAD_BINARY,
@@ -1760,7 +1760,7 @@ args![this, 0u32].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_is_equal_matches() {
-            Diff::new(entry!(0x00c6_0f60,bsmultiboundcapsule::bs_multi_bound_capsule_is_equal(Ptr, Ptr) -> bool)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_0f60,bsmultiboundcapsule::bs_multi_bound_capsule_is_equal(Ptr, Ptr) -> bool)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_IS_EQUAL, |_, _| 1u32.into_ret());
         let a = capsule(e, [1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 7.0);
@@ -1775,7 +1775,7 @@ args![a, b].to_vec()
                 0x00c6_1120,
                 bsmultiboundcapsule::bs_multi_bound_capsule_get_viewer_strings(Ptr, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
                 e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1797,7 +1797,7 @@ args![a, b].to_vec()
             Diff::new(
                 entry!(0x00c6_11d0,bsmultiboundcapsule::bs_multi_bound_capsule_q_type(Ptr) -> u32),
             )
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
                 e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1818,7 +1818,7 @@ args![a, b].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_check_bound_matches() {
-            Diff::new(entry!(0x00c6_11e0,bsmultiboundcapsule::bs_multi_bound_capsule_check_bound(Ptr, Ptr) -> u32)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_11e0,bsmultiboundcapsule::bs_multi_bound_capsule_check_bound(Ptr, Ptr) -> u32)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
         e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1837,7 +1837,7 @@ args![this, 0x10u32].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_within_frustum_matches() {
-            Diff::new(entry!(0x00c6_1230,bsmultiboundcapsule::bs_multi_bound_capsule_within_frustum(Ptr, Ptr) -> bool)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_1230,bsmultiboundcapsule::bs_multi_bound_capsule_within_frustum(Ptr, Ptr) -> bool)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
         e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1856,7 +1856,7 @@ args![this, 0x10u32].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_completely_within_frustum_matches() {
-            Diff::new(entry!(0x00c6_1240,bsmultiboundcapsule::bs_multi_bound_capsule_completely_within_frustum(Ptr, Ptr) -> bool)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_1240,bsmultiboundcapsule::bs_multi_bound_capsule_completely_within_frustum(Ptr, Ptr) -> bool)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
         e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1879,7 +1879,7 @@ args![this, 0x10u32].to_vec()
                 0x00c6_1250,
                 bsmultiboundcapsule::bs_multi_bound_capsule_get_ni_bound(Ptr, Ptr)
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
                 e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1906,7 +1906,7 @@ args![this, 0x10u32].to_vec()
                     Ptr, Ptr, Ptr, u32, u32, u32, u32
                 )
             ))
-            .family(&MULTIBOUND)
+            .family_with_doubles(&MULTIBOUND)
             .setup(|e, _| {
                 e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
                 e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -1928,7 +1928,7 @@ args![this, 0x10u32].to_vec()
 
         #[test]
         fn bs_multi_bound_capsule_check_bound_ov2_matches() {
-            Diff::new(entry!(0x00c6_11f0,bsmultiboundcapsule::bs_multi_bound_capsule_check_bound_ov2(Ptr, Ptr) -> u32)).family(&MULTIBOUND).setup(|e,_|{
+            Diff::new(entry!(0x00c6_11f0,bsmultiboundcapsule::bs_multi_bound_capsule_check_bound_ov2(Ptr, Ptr) -> u32)).family_with_doubles(&MULTIBOUND).setup(|e,_|{
 
         e.register(SHAPE_GET_VIEWER_STRINGS, nothing);
         e.register(GET_VIEWER_STRING, |_, a| a[0].into_ret());
@@ -2058,7 +2058,7 @@ mod edges {
             0x00c3_5fe0,
             bsmultibound::bs_multi_bound_copy_members(Ptr<BSMultiBound>, Ptr<BSMultiBound>, u32)
         ))
-        .family(&MULTIBOUND)
+        .family_with_doubles(&MULTIBOUND)
         .setup(|e, _| {
             let (a, b) = bounds(e);
             vec![a, b, 0x1234]
@@ -2068,7 +2068,7 @@ mod edges {
     }
     #[test]
     fn bs_multi_bound_capsule_bs_multi_bound_capsule_direct() {
-        Diff::new(entry!(0x00c6_0d50,bsmultiboundcapsule::bs_multi_bound_capsule_bs_multi_bound_capsule(Ptr) -> Ptr)).family(&MULTIBOUND).setup(|e,_|{let (a,_)=bounds(e);vec![a]}).run().assert_same();
+        Diff::new(entry!(0x00c6_0d50,bsmultiboundcapsule::bs_multi_bound_capsule_bs_multi_bound_capsule(Ptr) -> Ptr)).family_with_doubles(&MULTIBOUND).setup(|e,_|{let (a,_)=bounds(e);vec![a]}).run().assert_same();
     }
     #[test]
     fn bs_multi_bound_capsule_copy_members_direct() {
@@ -2076,7 +2076,7 @@ mod edges {
             0x00c6_0e00,
             bsmultiboundcapsule::bs_multi_bound_capsule_copy_members(Ptr, Ptr, Ptr)
         ))
-        .family(&MULTIBOUND)
+        .family_with_doubles(&MULTIBOUND)
         .setup(|e, _| {
             let (a, b) = bounds(e);
             vec![a, b, 0x1234]
@@ -2093,8 +2093,8 @@ mod edges {
                 Ptr,
             ) -> bool
         ))
-        .family(&MULTIBOUND)
-        .family(&LEAVES)
+        .family_with_doubles(&MULTIBOUND)
+        .family_with_doubles(&LEAVES)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             let (a, b) = bounds(e);

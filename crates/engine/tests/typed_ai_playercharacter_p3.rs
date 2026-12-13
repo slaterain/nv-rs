@@ -499,7 +499,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&AI).family(&leaf::LEAVES)
+        self.family_with_doubles(&AI).family(&leaf::LEAVES)
     }
 }
 

@@ -586,7 +586,7 @@ mod hkpbvtreestreamagent {
             0x00d2_e9f0,
             request_ops::hkpbvtreestreamagent::cast(Ptr, Ptr, Ptr, u32, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -631,7 +631,7 @@ mod hkpbvtreestreamagent {
             0x00d2_ef30,
             request_ops::hkpbvtreestreamagent::cast_ov2(Ptr, Ptr, Ptr, Ptr, u32, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

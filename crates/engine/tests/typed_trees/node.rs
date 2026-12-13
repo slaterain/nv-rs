@@ -53,11 +53,11 @@ pub(super) trait Nodes {
 impl Nodes for Diff {
     fn nodes(self) -> Diff {
         self.trees()
-            .family(&pathing::PATHING)
-            .family(&ai::AI)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&cell_refs::CELL_REFS)
-            .family(&setup::SETUP)
+            .family_with_doubles(&pathing::PATHING)
+            .family_with_doubles(&ai::AI)
+            .family_with_doubles(&ai_queries::AI_QUERIES)
+            .family_with_doubles(&cell_refs::CELL_REFS)
+            .family_with_doubles(&setup::SETUP)
     }
 
     fn locals(self, words: &[(u32, usize, u32)]) -> Diff {

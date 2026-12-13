@@ -14,7 +14,7 @@ mod bhkragdollcontroller {
     #[test]
     fn bhk_ragdoll_controller_cast_ray() {
         Diff::new(entry!(0x00c7_7460, ragdoll_pose_ops::bhkragdollcontroller::bhk_ragdoll_controller_cast_ray(Ptr, u32, u32, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

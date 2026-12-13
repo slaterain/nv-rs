@@ -1200,12 +1200,47 @@ impl Common for Diff {
 
     fn common(self) -> Diff {
         AS_PLAY.with(|p| p.set(false));
-        self.family(&pathing::PATHING)
+        self.family_with_doubles(&pathing::PATHING)
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
             // The array clear the pathing family's typed calls reach is in the dispatch family.
             .goes_by_address(&[0x0084_54f0])
+            // Cross-family calls use the installed translation or the fixture. Their own suites exercise direct dispatch.
+            .goes_by_address(&[
+                0x0042_f5d0,
+                0x0044_91c0,
+                0x0045_38a0,
+                0x0045_38c0,
+                0x0045_3980,
+                0x0045_cbc0,
+                0x0046_ffb0,
+                0x0047_0470,
+                0x0049_f1c0,
+                0x0049_f1f0,
+                0x004b_0460,
+                0x0054_db50,
+                0x0054_dc00,
+                0x0054_ddd0,
+                0x0056_7400,
+                0x0063_3c90,
+                0x006e_5cc0,
+                0x006f_60c0,
+                0x006f_6d10,
+                0x006f_9790,
+                0x006f_9eb0,
+                0x006f_a820,
+                0x0076_1540,
+                0x00a6_1cd0,
+                0x00aa_13e0,
+                0x00aa_1460,
+                0x00b0_0a00,
+                0x00b0_0a80,
+                0x00b0_0ae0,
+                0x00b0_0b40,
+                0x00b0_0bc0,
+                0x00b0_0c20,
+            ])
             .max_calls(MAX_CALLS)
     }
 
@@ -3691,6 +3726,7 @@ fn task_group_initialize() {
             e.register_double(0x00b0_0ae0, move |_, _| ret(start));
             vec![task]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0a80, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -3706,6 +3742,7 @@ fn task_group_destroy() {
             e.register(0x00b0_0c20, |_, _| ret(0));
             vec![0x4567]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
         .run()
         .assert_same();
 }
@@ -6733,6 +6770,7 @@ fn ssl_scalar_deleting_destructor() {
         e.register(0x00fd_f1c4, |_, _| Ret::default());
         vec![safe_straight_line(e, 0x1234), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -6979,6 +7017,7 @@ fn los_request_new() {
             e.mem.set_u32(t + 0xc4, case.word(0));
             vec![t]
         })
+        .goes_by_address(&[0x0049_f1c0])
         .run()
         .assert_same();
 }
@@ -6998,6 +7037,7 @@ fn los_request_scalar_deleting_destructor() {
         los_request_external_stubs(e);
         vec![los_request(e, 0, 0), case.word(0)]
     })
+    .goes_by_address(&[0x0049_f1f0, 0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -7011,6 +7051,7 @@ fn los_request_destructor() {
             los_request_stubs(e);
             vec![los_request(e, 0, 0)]
         })
+        .goes_by_address(&[0x0049_f1f0])
         .run()
         .assert_same();
 }
@@ -7034,6 +7075,7 @@ fn los_request_copy_new() {
         point_at(e, source + 0xc8, [case.word(2), case.word(3), ONE]);
         vec![los_request(e, 0, 0), source]
     })
+    .goes_by_address(&[0x0049_f1c0])
     .run()
     .assert_same();
 }
@@ -7104,7 +7146,7 @@ fn los_request_save_game() {
 fn los_request_load_game() {
     Diff::new(entry!(0x006e_5c00, los_request::load_game(Ptr<_>, Ptr)))
         .by(los_common)
-        .goes_by_address(&[0x0084_54f0])
+        .goes_by_address(&[0x0084_54f0, 0x0069_cea0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
@@ -7142,6 +7184,7 @@ fn cover_scalar_deleting_destructor() {
         e.map(0x011f_4000, 0x1000);
         vec![cover_request(e), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -14953,6 +14996,7 @@ fn pause_control_pause() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(&[0x0045_38a0, 0x0045_38c0])
         .run()
         .assert_same();
 }
@@ -14983,6 +15027,7 @@ fn pause_control_resume() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(&[0x0045_38a0, 0x0045_38c0])
         .run()
         .assert_same();
 }
@@ -15016,6 +15061,7 @@ fn delete_from_secondary_base() {
             e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
             vec![w.mesh + 0x1c, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -16367,7 +16413,7 @@ impl Reached for Diff {
             0x0042_f8a0,
             0x0042_f9c0,
         ])
-        .family(&engine_typed::scene::SCENE)
+        .family_with_doubles(&engine_typed::scene::SCENE)
     }
 }
 
@@ -16613,6 +16659,7 @@ fn bounds_offset() {
             let (b, p) = swept_bounds(e, case);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16634,6 +16681,7 @@ fn bounds_offset_fixed() {
             let (b, p) = fixed_bounds(e, case.word(0), case.word(1) != 0);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16724,6 +16772,7 @@ fn bounds_save() {
             let b = bounds_at(e, [ONE, TWO, 0], [TEN, TEN, FOUR], case.word(1) != 0);
             vec![b, e.mem.alloc(0x80)]
         })
+        .goes_by_address(&[0x0040_1050, 0x0040_1460])
         .run()
         .assert_same();
 }
@@ -17938,7 +17987,7 @@ fn array_clear_sized() {
 fn sl_point_search_new() {
     Diff::new(entry!(0x006a_c0e0, search::sl_point_search_new(Ptr) -> Ptr))
         .common()
-        .family(&engine_typed::crt::CRT)
+        .family_with_doubles(&engine_typed::crt::CRT)
         .plain(0x006a_c0e0)
         .inputs(&[Input::Word])
         .setup(|e, _| {
@@ -24587,12 +24636,12 @@ fn sol_cpts() -> (Vec<[u32; 3]>, Vec<[u32; 3]>) {
 
 /// The families a `solution` test reaches beyond `common`'s: the CRT's truncation.
 fn sol_crt(d: Diff) -> Diff {
-    d.family(&engine_typed::crt::CRT)
+    d.family_with_doubles(&engine_typed::crt::CRT)
 }
 
 /// The families for the destructor tests: the dispatch family's array clear and ref-object drop.
 fn sol_dispatch(d: Diff) -> Diff {
-    d.family(&engine_typed::dispatch::DISPATCH)
+    d.family_with_doubles(&engine_typed::dispatch::DISPATCH)
 }
 
 #[test]
@@ -25595,7 +25644,7 @@ fn sol_virtual_set_size() {
         solution::virtual_set_size(Ptr<_>, u32, bool)
     ))
     .common()
-    .family(&engine_typed::crt::CRT)
+    .family_with_doubles(&engine_typed::crt::CRT)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 5, 8]),
         Input::Flag,
@@ -31106,7 +31155,7 @@ fn fn_006d0b10() {
 fn fn_006d0b80() {
     Diff::new(entry!(0x006d_0b80, pathfind_dispatch::fn_006d0b80(Ptr<_>)))
         .common()
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .plain(0x006d_0b80)
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -31445,7 +31494,7 @@ fn fn_006d1520_append_virtual_node() {
         pathfind_solvers_c::append_virtual_node(Ptr, Ptr, u32, u32) -> u32
     ))
     .common()
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .plain(0x006d_1520)
     .inputs(&inputs(&[&P3, &[Input::Word]]))
     .max_cases(64)
@@ -31686,7 +31735,7 @@ fn fn_006d2c80_covered_move() {
         pathfind_solvers::fn_006d2c80(Ptr<_>, Ptr<_>) -> bool
     ))
     .common()
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .plain(0x006d_2c80)
     // The node slots' and queue's `memset` (CRT) go by address: the CRT family is not named
     // here (its `sqrt` is stood in), and the memset tests run it directly.
@@ -32155,7 +32204,7 @@ fn cover_random_point_33c0() {
             0x006d_33c0,
             pathfind_cover::fn_006d33c0(Ptr<_>, Ptr<_>)
         ))
-        .family(&engine_typed::extra_data::EXTRA_DATA)
+        .family_with_doubles(&engine_typed::extra_data::EXTRA_DATA)
         .common()
         .by(base)
         .plain(0x006d_33c0)
@@ -32996,7 +33045,7 @@ fn pathfind_paths_solver_method_5340() {
     ))
     .common()
     .plain(0x006d_5340)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -33021,7 +33070,7 @@ fn pathfind_paths_solver_method_53b0() {
     ))
     .common()
     .plain(0x006d_53b0)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -33041,7 +33090,7 @@ fn pathfind_paths_solver_method_5420() {
     ))
     .common()
     .plain(0x006d_5420)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Word; 8])
     .setup(|e, case| {
         paths_stand_ins(e);
@@ -43207,7 +43256,7 @@ fn loc_new_at_cell() {
     .plain(0x006d_ce60)
     .translation_calls_plainly(&[0x006d_d280])
     .by(loc_cell_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
@@ -44271,7 +44320,7 @@ fn obt_add_operation() {
     .translation_calls_plainly(&[0x006c_8860, 0x006c_7d70, 0x006c_8810])
     .plain(0x006c_7a30)
     .by(loc_mesh_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0x10, 0x11, 0x20, 0x21, 0x30, 0x40, 0x50, 0])])
     .setup(|e, case| {
         stand_ins(e);
@@ -44304,7 +44353,7 @@ fn obt_operation_new() {
     .common()
     .plain(0x006c_7d70)
     .by(loc_mesh_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0x10, 0x21, 0x40])])
     .setup(|e, case| {
         stand_ins(e);
@@ -44327,7 +44376,7 @@ fn obt_operation_dtor() {
         .common()
         .plain(0x006c_7e00)
         .by(loc_mesh_branch)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             stand_ins(e);
@@ -44351,7 +44400,7 @@ fn obt_compare_operations() {
     .common()
     .plain(0x006c_7e60)
     .by(loc_mesh_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, case| {
         stand_ins(e);
@@ -44392,7 +44441,7 @@ fn obt_sort_operations() {
         .common()
         .translation_calls_plainly(&[0x006c_8980])
         .plain(0x006c_8150)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Flag])
         .setup(|e, _| {
             stand_ins(e);
@@ -44424,7 +44473,7 @@ fn obt_process() {
         .translation_calls_plainly(&[0x006c_8150, 0x0069_67c0])
         .plain(0x006c_8170)
         .by(loc_mesh_branch)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
@@ -44495,7 +44544,7 @@ fn obt_finish() {
         .common()
         .goes_by_address(&[0x0048_5c10])
         .plain(0x006c_85e0)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, case| {
             stand_ins(e);
@@ -44543,7 +44592,7 @@ fn obt_array_push_operation() {
     .translation_calls_plainly(&[0x006c_89e0])
     .plain(0x006c_8810)
     .by(loc_mesh_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
@@ -44571,7 +44620,7 @@ fn obt_array_remove() {
         .common()
         .goes_by_address(&[0x00ec_7230])
         .plain(0x006c_8860)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2]), Input::Flag])
         .setup(|e, case| {
             stand_ins(e);
@@ -44631,7 +44680,7 @@ fn obt_operation_assign() {
     .common()
     .plain(0x006c_89e0)
     .by(loc_mesh_branch)
-    .family(&EXTRA_DATA)
+    .family_with_doubles(&EXTRA_DATA)
     .inputs(&[Input::Flag])
     .setup(|e, _| {
         stand_ins(e);
@@ -44651,7 +44700,7 @@ fn obt_array_clear() {
     Diff::new(entry!(0x006c_8a30, obstacle::array_clear(Ptr, bool)))
         .common()
         .plain(0x006c_8a30)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
             stand_ins(e);
@@ -44677,7 +44726,7 @@ fn obt_array_init() {
         .common()
         .plain(0x006c_8c70)
         .by(loc_mesh_branch)
-        .family(&EXTRA_DATA)
+        .family_with_doubles(&EXTRA_DATA)
         .inputs(&[Input::Of(&[0, 4, 8]), Input::Of(&[0, 2])])
         .setup(|e, case| {
             stand_ins(e);

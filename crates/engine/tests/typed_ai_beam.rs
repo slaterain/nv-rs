@@ -39,7 +39,7 @@ fn beam_impact() {
         0x009a_b9c0,
         run_009ab9c0::beam_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         let allowed = case.word(0) == 0;
@@ -70,7 +70,7 @@ fn forward_first() {
         0x009a_bef0,
         run_009ab9c0::forward_projectile_first(Ptr, Ptr)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         e.register(0x009c_5870, |_, _| Ret::default());
         vec![0x1000, 0x2000]
@@ -85,7 +85,7 @@ fn forward_second() {
         0x009a_bf10,
         run_009ab9c0::forward_projectile_second(Ptr, Ptr)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .setup(|e, _| {
         e.register(0x009c_58e0, |_, _| Ret::default());
         vec![0x1000, 0x2000]

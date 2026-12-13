@@ -38,7 +38,7 @@ trait Cases {
 
 impl Cases for Diff {
     fn cases(self) -> Diff {
-        self.family(&FORMS).family(&leaf::LEAVES)
+        self.family_with_doubles(&FORMS).family(&leaf::LEAVES)
     }
 }
 

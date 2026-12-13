@@ -807,21 +807,21 @@ trait PictureCase {
 impl PictureCase for Diff {
     /// The families whose typed calls go direct in every picture test.
     fn picture_families(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
             // The game update family's cell grid reads the cell's exterior data in place where its
             // translation asks `005445d0`.
             .ignore_calls(&[0x0054_45d0])
-            .family(&dispatch::DISPATCH)
-            .family(&animation::ANIMATION)
-            .family(&ai::AI)
-            .family(&game_update::GAME_UPDATE)
-            .family(&multibound::MULTIBOUND)
-            .family(&render::RENDER)
-            .family(&shader::SHADER)
-            .family(&extra_data::EXTRA_DATA)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&scripts::SCRIPTS)
+            .family_with_doubles(&dispatch::DISPATCH)
+            .family_with_doubles(&animation::ANIMATION)
+            .family_with_doubles(&ai::AI)
+            .family_with_doubles(&game_update::GAME_UPDATE)
+            .family_with_doubles(&multibound::MULTIBOUND)
+            .family_with_doubles(&render::RENDER)
+            .family_with_doubles(&shader::SHADER)
+            .family_with_doubles(&extra_data::EXTRA_DATA)
+            .family_with_doubles(&ai_queries::AI_QUERIES)
+            .family_with_doubles(&scripts::SCRIPTS)
     }
 
     /// The pictures and their callers: the scene family's node constructor and updates run as
@@ -1156,10 +1156,10 @@ trait SmallCase {
 
 impl SmallCase for Diff {
     fn small_case(self) -> Diff {
-        self.family(&CELL_REFS)
+        self.family_with_doubles(&CELL_REFS)
             .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
-            .family(&dispatch::DISPATCH)
+            .family_with_doubles(&scene::SCENE)
+            .family_with_doubles(&dispatch::DISPATCH)
     }
 }
 

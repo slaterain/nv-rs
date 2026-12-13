@@ -2127,7 +2127,7 @@ mod weaponobject {
 
     #[test]
     fn weapon_object_weapon_object() {
-        Diff::new(entry!(0x00c8_94d0, link_ops::weaponobject::weapon_object_weapon_object(u32, u32, u32, u32, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c8_94d0, link_ops::weaponobject::weapon_object_weapon_object(u32, u32, u32, u32, u32, u32) -> u32)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
 
@@ -2481,7 +2481,7 @@ mod bhkrigidbody {
             0x00c8_dd10,
             link_ops::bhkrigidbody::bhk_rigid_body_set_motion_type(Ptr<BhkRigidBody>, i32) -> bool
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -2626,7 +2626,7 @@ mod bhkrigidbody {
             )
                 -> Ptr<BhkRigidBodyCinfo>
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

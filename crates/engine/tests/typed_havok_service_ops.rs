@@ -1474,7 +1474,7 @@ args![target].to_vec()
 
     #[test]
     fn nearest_hit_wrapper_is_answered_by_the_wrapper_function() {
-        Diff::new(entry!(0x00c8_06b0, service_ops::bhkutilfunctions::nearest_hit_wrapper_is_answered_by_the_wrapper_function(Ptr, u32, u32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c8_06b0, service_ops::bhkutilfunctions::nearest_hit_wrapper_is_answered_by_the_wrapper_function(Ptr, u32, u32) -> u32)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_2000, 0x1000);
@@ -1491,7 +1491,7 @@ args![node, probe, 0u32].to_vec()
 
     #[test]
     fn constraint_enabling_leaves_owned_and_other_constraints_alone() {
-        Diff::new(entry!(0x00c8_0700, service_ops::bhkutilfunctions::constraint_enabling_leaves_owned_and_other_constraints_alone(Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c8_0700, service_ops::bhkutilfunctions::constraint_enabling_leaves_owned_and_other_constraints_alone(Ptr))).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0101_2000, 0x1000);
@@ -1630,7 +1630,7 @@ mod bhkmousespringaction {
     const STRINGS_SET_AT: u32 = 0x0096_ae90;
     #[test]
     fn bhk_mouse_spring_action_create_cinfo() {
-        Diff::new(entry!(0x00c8_7100, service_ops::bhkmousespringaction::bhk_mouse_spring_action_create_cinfo(Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00c8_7100, service_ops::bhkmousespringaction::bhk_mouse_spring_action_create_cinfo(Ptr, Ptr) -> u32)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -3033,7 +3033,7 @@ mod bhkshapephantom {
                 Ptr, Ptr
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4574,7 +4574,7 @@ args![this, 0x7000u32].to_vec()
 
     #[test]
     fn bhk_orient_hinged_body_action_create_cinfo() {
-        Diff::new(entry!(0x00cb_87e0, service_ops::bhkorienthingedbodyaction::bhk_orient_hinged_body_action_create_cinfo(Ptr<BhkOrientHingedBodyAction>, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cb_87e0, service_ops::bhkorienthingedbodyaction::bhk_orient_hinged_body_action_create_cinfo(Ptr<BhkOrientHingedBodyAction>, Ptr) -> Ptr)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(SERIALIZABLE_COUNT, 4);
@@ -5565,7 +5565,7 @@ mod bhkmotoraction {
     pub(crate) const POOL_ALLOCATE: u32 = 0x00aa_3e40;
     #[test]
     fn bhk_motor_action_create_cinfo() {
-        Diff::new(entry!(0x00cc_3630, service_ops::bhkmotoraction::bhk_motor_action_create_cinfo(Ptr, Ptr) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cc_3630, service_ops::bhkmotoraction::bhk_motor_action_create_cinfo(Ptr, Ptr) -> u32)).family_with_doubles(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

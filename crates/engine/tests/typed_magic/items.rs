@@ -315,13 +315,13 @@ trait Items {
 
 impl Items for Diff {
     fn items(self) -> Diff {
-        self.family(&magic::MAGIC)
+        self.family_with_doubles(&magic::MAGIC)
             .family(&leaf::LEAVES)
-            .family(&setup::SETUP)
-            .family(&cell_refs::CELL_REFS)
-            .family(&crt::CRT)
-            .family(&scripts::SCRIPTS)
-            .family(&scene::SCENE)
+            .family_with_doubles(&setup::SETUP)
+            .family_with_doubles(&cell_refs::CELL_REFS)
+            .family_with_doubles(&crt::CRT)
+            .family_with_doubles(&scripts::SCRIPTS)
+            .family_with_doubles(&scene::SCENE)
             .goes_by_address(&FORMS_BY_ADDRESS)
     }
 }

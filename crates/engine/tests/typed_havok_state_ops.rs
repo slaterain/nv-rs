@@ -722,7 +722,7 @@ mod bhkmousespringaction {
             0x00c8_6f10,
             state_ops::bhkmousespringaction::bhk_mouse_spring_action_save_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3509,7 +3509,7 @@ mod bhkliquidaction {
             0x00cb_c6a0,
             state_ops::bhkliquidaction::bhk_liquid_action_save_binary(Ptr<BhkLiquidAction>, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3777,7 +3777,7 @@ mod bhkspringaction {
             0x00cc_2e50,
             state_ops::bhkspringaction::bhk_spring_action_save_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -3866,7 +3866,7 @@ mod bhkmotoraction {
             0x00cc_34a0,
             state_ops::bhkmotoraction::bhk_motor_action_save_binary(Ptr, u32)
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4064,7 +4064,7 @@ mod bhkstiffspringconstraint {
                 Ptr, u32
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -4124,7 +4124,7 @@ mod bhkragdollconstraint {
     #[test]
     fn bhk_ragdoll_constraint_create_cinfo() {
         Diff::new(entry!(0x00cc_6ab0, state_ops::bhkragdollconstraint::bhk_ragdoll_constraint_create_cinfo(Ptr, Ptr) -> Ptr))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -4237,7 +4237,7 @@ mod bhkmoppbvtreeshape {
     #[test]
     fn bhk_mopp_bv_tree_shape_is_equal() {
         Diff::new(entry!(0x00cc_9cf0, state_ops::bhkmoppbvtreeshape::bhk_mopp_bv_tree_shape_is_equal(Ptr, u32) -> u32))
-            .family(&HAVOK)
+            .family_with_doubles(&HAVOK)
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -6377,7 +6377,7 @@ mod hkpmoppagent {
                 u32, u32, u32, u32, Ptr
             )
         ))
-        .family(&HAVOK)
+        .family_with_doubles(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

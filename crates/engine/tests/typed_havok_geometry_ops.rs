@@ -2424,7 +2424,7 @@ mod hkpcylindershape {
     }
     #[test]
     fn hkp_cylinder_shape_cast_ray_impl() {
-        Diff::new(entry!(0x00d5_7d50, geometry_ops::hkpcylindershape::hkp_cylinder_shape_cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr)).family(&HAVOK).goes_by_address(&[0x00ed_2808,0x00ed_2795]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d5_7d50, geometry_ops::hkpcylindershape::hkp_cylinder_shape_cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr)).family_with_doubles(&HAVOK).goes_by_address(&[0x00ed_2808,0x00ed_2795]).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

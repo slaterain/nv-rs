@@ -3078,7 +3078,7 @@ fn hit_ground_record_records_and_casts() {
         0x008c_c740,
         run_008caa70::hit_ground_record(Ptr, Ptr, Ptr)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&KINDS), Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -3546,7 +3546,7 @@ fn process_world(e: &mut Engine, level: u32) -> u32 {
 #[test]
 fn move_to_high_replaces_the_process() {
     Diff::new(entry!(0x008c_f7a0, run_008ce180::move_to_high(Ptr) -> bool))
-        .family(&AI)
+        .family_with_doubles(&AI)
         .family(&leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
@@ -3571,7 +3571,7 @@ fn move_to_middle_high_replaces_the_process() {
         0x008c_f8f0,
         run_008ce180::move_to_middle_high(Ptr) -> bool
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -3624,7 +3624,7 @@ fn init_load_game_resolves_the_saved_ids() {
         0x008c_f2c0,
         run_008ce180::init_load_game(Ptr, u32, u32)
     ))
-    .family(&AI)
+    .family_with_doubles(&AI)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Word, Input::Word])
     .max_cases(16)

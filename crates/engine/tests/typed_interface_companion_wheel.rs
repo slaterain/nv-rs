@@ -410,7 +410,7 @@ fn wheel_diff(
     // The function under test is the one call the entry makes; the translation's plain calls of
     // the rest of the batch are what the typed version logs.
     let plain: Vec<u32> = PLAIN.iter().copied().filter(|a| *a != addr).collect();
-    diff.family(&interface::INTERFACE)
+    diff.family_with_doubles(&interface::INTERFACE)
         .translation_calls_plainly(&plain)
         .goes_by_address(OTHER_FAMILIES)
         .ignore_calls(INTERFACE_CPP_IN_PLACE_IN_PLACE)

@@ -87,14 +87,6 @@ fn copy3(e: &mut Engine, destination: u32, source: u32) {
     }
 }
 
-/// `00629670` on `controller + 0x410`: the mask set when `set`, cleared otherwise.
-fn set_controller_flags(e: &mut Engine, controller: u32, mask: u32, set: bool) {
-    let at = controller.wrapping_add(0x414);
-    let flags = e.mem.u32(at);
-    e.mem
-        .set_u32(at, if set { flags | mask } else { flags & !mask });
-}
-
 /// The actor's slot 0x4b4 (an immobile base form; false in place for `0047c850`).
 fn base_immobile(e: &mut Engine, actor: u32) -> bool {
     match slot_target(e, actor, 0x4b4) {
@@ -684,13 +676,13 @@ pub fn bip_step(e: &mut Engine, this: Ptr, vector: u32) -> bool {
 // Typed from 00886c80
 /// The controller's flag 0x1000 set (`flag` not 0) or cleared.
 pub fn set_flag_1000(e: &mut Engine, this: Ptr, flag: u8) {
-    set_controller_flags(e, this.addr(), 0x1000, flag != 0);
+    super::mobile_object::set_controller_flags(e, this.addr(), 0x1000, flag != 0);
 }
 
 // Typed from 008879d0
 /// The controller's flag 0x40000 set (`flag` not 0) or cleared.
 pub fn set_flag_40000(e: &mut Engine, this: Ptr, flag: u8) {
-    set_controller_flags(e, this.addr(), 0x40000, flag != 0);
+    super::mobile_object::set_controller_flags(e, this.addr(), 0x40000, flag != 0);
 }
 
 // Typed from 00887a10

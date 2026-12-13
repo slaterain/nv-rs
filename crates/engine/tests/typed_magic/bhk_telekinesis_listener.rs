@@ -69,7 +69,7 @@ fn remove_finishes_each_listener_and_restarts_at_one() {
         0x0080_7ac0,
         listener::bhk_telekinesis_listener_remove_telekinesis_listeners(u32)
     ))
-    .family(&magic::MAGIC)
+    .family_with_doubles(&magic::MAGIC)
     .setup(|e, _| {
         let owner = e.mem.alloc(0x220);
         let array = e.mem.alloc(0x10);

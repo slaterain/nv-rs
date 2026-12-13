@@ -4205,7 +4205,8 @@ fn wait_world(e: &mut Engine, seed: u32, flags: u32) -> u32 {
     }
     pw_standins!(
         e, 0x0095_3c80 Z, 0x0088_5520 Z, 0x0097_64a0 Z, 0x005c_0880 Z, 0x0054_44c0 Z,
-        0x0094_4360 One, 0x0050_98e0 Z,
+        // The controller setter shares the magic family but the fixture supplies no proxy.
+        0x0094_4360 One, 0x0050_98e0 Z, 0x0080_fb00 Z,
     );
     pw_slots!(e, 0x448 Z);
     // The process's slot 0x764 answers 0.0.
@@ -4245,7 +4246,7 @@ const PW_DETRIMENTAL: u32 = 4;
 fn game_update_player_update_waits() {
     Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
         .players()
-        .family(&magic::MAGIC)
+        .family_with_doubles(&magic::MAGIC)
         // The getters of the list and the effect: their families' own tests run them.
         .goes_by_address(&[
             0x0082_56d0,
