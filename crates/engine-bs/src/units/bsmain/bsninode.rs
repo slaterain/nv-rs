@@ -262,7 +262,7 @@ pub fn fn_00c5f680(e: &mut Engine, this: Node, source: Ptr, check_animated: bool
                     != 0);
         if animated {
             take_apart = false;
-            fn_00c5fb80(e, source, ANIM_SUFFIX);
+            e.call(0x00c5_fb80, &args![source, ANIM_SUFFIX]);
         }
     }
 
@@ -340,7 +340,7 @@ pub fn fn_00c5f680(e: &mut Engine, this: Node, source: Ptr, check_animated: bool
                 release(e, object);
             });
         }
-        bs_ni_node_reparent_skin_instances(e, this, this.cast(), this.cast());
+        e.call(0x00c5_f5a0, &args![this, this, this]);
     } else {
         e.call(NI_NODE_ATTACH_CHILD, &args![this, source, 1u32]);
     }
@@ -371,9 +371,9 @@ pub fn bs_ni_node_create_clone(e: &mut Engine, this: Node, clone_process: u32) -
     let clone = if block == 0 {
         Ptr::NULL
     } else {
-        bs_ni_node_bs_ni_node(e, Ptr::new(block))
+        e.call(0x00c5_f570, &args![block]).ptr::<BSNiNode>()
     };
-    fn_00c5fb60(e, this, clone, clone_process);
+    e.call(0x00c5_fb60, &args![this, clone, clone_process]);
     e.vcall(clone.addr(), SLOT_AFTER_CLONE, &args![]);
     clone
 }
@@ -411,7 +411,7 @@ pub fn fn_00c5fb80(e: &mut Engine, object: Ptr, suffix: u32) {
 /// body and, when bit 0 of `flags` is set, frees the 0xAC bytes. Returns
 /// `this`.
 pub fn bs_ni_node_scalar_deleting_destructor(e: &mut Engine, this: Node, flags: u32) -> Node {
-    fn_00c5faa0(e, this);
+    e.call(0x00c5_faa0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_SIZED, &args![this, BS_NI_NODE_SIZE]);
     }

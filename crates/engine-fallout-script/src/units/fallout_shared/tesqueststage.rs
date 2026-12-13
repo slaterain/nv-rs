@@ -381,12 +381,16 @@ pub fn fn_0060fb60(e: &mut Engine, this: Ptr<TESQuestStageItem>, force: u8) {
         0
     };
     e.set(this, TESQuestStageItem::m_pLogDate, Ptr::new(date));
-    if fn_0060fd70(e, this) && e.get(this, TESQuestStageItem::m_pOwner) != Ptr::NULL {
+    if e.call(0x0060_fd70, &args![this]).bool()
+        && e.get(this, TESQuestStageItem::m_pOwner) != Ptr::NULL
+    {
         let owner = e.get(this, TESQuestStageItem::m_pOwner);
         e.call(QUEST_SET_COMPLETED, &args![owner, 1u32]);
         clear_active_quest_if_owner(e, this);
     }
-    if fn_0060fd90(e, this) && e.get(this, TESQuestStageItem::m_pOwner) != Ptr::NULL {
+    if e.call(0x0060_fd90, &args![this]).bool()
+        && e.get(this, TESQuestStageItem::m_pOwner) != Ptr::NULL
+    {
         let owner = e.get(this, TESQuestStageItem::m_pOwner);
         e.call(QUEST_SET_FAILED, &args![owner, 1u32]);
         clear_active_quest_if_owner(e, this);

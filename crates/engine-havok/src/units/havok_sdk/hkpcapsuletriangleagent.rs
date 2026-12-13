@@ -20,7 +20,7 @@ use crate::units::havok_sdk::hkpbvagent::{
     with_flip_collector,
 };
 use crate::units::havok_sdk::hkpcapsulecapsuleagent::{
-    cleanup_agent, load_matrix, radius_bits, store_ends, transform_point, world_ends,
+    load_matrix, radius_bits, store_ends, transform_point, world_ends,
 };
 use crate::units::havok_sdk::hkpsphereshape::{copy_vec, load_vec, store_vec};
 use crate::units::havok_sdk::run_00cf5070::profile_record;
@@ -249,7 +249,7 @@ fn penetrations(
 /// `0xFFFF` back to the contact manager (`[this + 8]`, slot `0x14`, with the id and `param`),
 /// then runs the agent's deleting destructor (slot 0, argument 1).
 pub fn hkp_capsule_triangle_agent_cleanup(e: &mut Engine, this: Ptr, param: u32) {
-    cleanup_agent(e, this.addr(), param);
+    e.call(0x00d3_b3d0, &args![this.addr(), param]);
 }
 
 // Translated from 00d399f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -422,9 +422,9 @@ pub fn fn_00d3ab90(e: &mut Engine, entry: Ptr) {
 /// they are zero.
 fn register_entries(e: &mut Engine, dispatcher: Ptr, register: u32) {
     e.with_stack(0x14, |e, entry| {
-        fn_00d3ab90(e, entry);
+        e.call(0x00d3_ab90, &args![entry.addr()]);
         e.call(register, &args![dispatcher, entry, 3u32, 5u32]);
-        fn_00d3ab60(e, entry);
+        e.call(0x00d3_ab60, &args![entry.addr()]);
         e.call(register, &args![dispatcher, entry, 5u32, 3u32]);
     });
 }
@@ -579,7 +579,16 @@ pub fn hkp_symmetric_agent_linear_cast_capsule_triangle_agent_get_penetrations(
     output: u32,
 ) {
     with_flip_body_collector(e, output, |e, flip| {
-        hkp_capsule_triangle_agent_get_penetrations(e, this, body_b, body_a, input, Ptr::new(flip));
+        e.call(
+            0x00d3_a620,
+            &args![
+                this.addr(),
+                body_b.addr(),
+                body_a.addr(),
+                input.addr(),
+                flip
+            ],
+        );
     });
 }
 
@@ -589,7 +598,10 @@ pub fn hkp_symmetric_agent_linear_cast_capsule_triangle_agent_get_penetrations(
 /// caller's word `output`.
 pub fn fn_00d3b1a0(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_body_collector(e, output, |e, flip| {
-        fn_00d3a8c0(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(
+            0x00d3_a8c0,
+            &args![body_b.addr(), body_a.addr(), input.addr(), flip],
+        );
     });
 }
 
@@ -607,13 +619,15 @@ pub fn hkp_symmetric_agent_linear_cast_capsule_triangle_agent_get_closest_points
     output: u32,
 ) {
     with_flip_collector(e, output, |e, flip| {
-        hkp_capsule_triangle_agent_get_closest_points(
-            e,
-            this,
-            body_b,
-            body_a,
-            input,
-            Ptr::new(flip),
+        e.call(
+            0x00d3_9ef0,
+            &args![
+                this.addr(),
+                body_b.addr(),
+                body_a.addr(),
+                input.addr(),
+                flip
+            ],
         );
     });
 }
@@ -624,7 +638,10 @@ pub fn hkp_symmetric_agent_linear_cast_capsule_triangle_agent_get_closest_points
 /// word `output`.
 pub fn fn_00d3b220(e: &mut Engine, body_a: Ptr, body_b: Ptr, input: Ptr, output: u32) {
     with_flip_collector(e, output, |e, flip| {
-        fn_00d3a280(e, body_b, body_a, input, Ptr::new(flip));
+        e.call(
+            0x00d3_a280,
+            &args![body_b.addr(), body_a.addr(), input.addr(), flip],
+        );
     });
 }
 
@@ -641,7 +658,16 @@ pub fn hkp_symmetric_agent_linear_cast_capsule_triangle_agent_process_collision(
     output: Ptr,
 ) {
     symmetric_process_collision(e, output.addr(), |e| {
-        hkp_capsule_triangle_agent_process_collision(e, this, body_b, body_a, input, output);
+        e.call(
+            0x00d3_ad70,
+            &args![
+                this.addr(),
+                body_b.addr(),
+                body_a.addr(),
+                input.addr(),
+                output.addr()
+            ],
+        );
     });
 }
 

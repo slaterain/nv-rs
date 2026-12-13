@@ -435,10 +435,10 @@ pub fn fn_009b36f0(e: &mut Engine, this: Ptr) -> bool {
                 e.call(FILTER_SET_GROUP, &args![filter, key]);
             }
         }
-        if fn_009b3cb0(e, this) != 0 {
-            let ignored = fn_009b3cb0(e, this);
+        if e.call(0x009b_3cb0, &args![this]).u32() != 0 {
+            let ignored = e.call(0x009b_3cb0, &args![this]).u32();
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, ignored)) != 0 {
-                let ignored = fn_009b3cb0(e, this);
+                let ignored = e.call(0x009b_3cb0, &args![this]).u32();
                 let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, ignored));
                 e.call(RAY_SET_IGNORED, &args![ray, count]);
             }
@@ -632,7 +632,7 @@ pub fn fn_009b3da0(e: &mut Engine, node: u32) -> f32 {
     let mut index = 0u32;
     while index < e.call(CHILD_COUNT, &args![children]).u32() {
         let child = e.call(CHILD_AT, &args![children, index]).u32();
-        let child_size = x87_store32(f64::from(fn_009b3da0(e, child)));
+        let child_size = x87_store32(f64::from(e.call(0x009b_3da0, &args![child]).f32()));
         // `FCOMPP` of the size against the child's, `TEST AH,0x5; JP`: taken when C0
         // alone is set (the size is below).
         if x87_load32(size) < x87_load32(child_size) {
@@ -842,9 +842,11 @@ pub fn fn_009b41b0(e: &mut Engine, this: Ptr, time: f32) {
             }
         }
     }
-    if e.call(HAS_FLAG, &args![this, 0x400u32]).u8() != 0 && fn_009b4440(e, this) != 0 {
+    if e.call(HAS_FLAG, &args![this, 0x400u32]).u8() != 0
+        && e.call(0x009b_4440, &args![this]).u32() != 0
+    {
         e.call(PROJECTILE_DETACH, &args![this]);
-        let attached = fn_009b4440(e, this);
+        let attached = e.call(0x009b_4440, &args![this]).u32();
         let position = e.vcall(attached, 0x1f4, &[]).u32();
         e.call(SET_LOCATION_ON_REFERENCE, &args![this, position]);
     }
@@ -908,7 +910,7 @@ pub fn fn_009b4460(
                         let f = x87_quiet_bits(factor);
                         e.call(VECTOR_SET, &args![vector, f, f, f, 0.0f32.to_bits()]);
                         let other = e.call(BODY_VECTOR, &args![body]).u32();
-                        fn_009b4670(e, Ptr::new(vector), other);
+                        e.call(0x009b_4670, &args![vector, other]);
                         e.call(BODY_SET_VECTOR, &args![body, vector]);
                     }
                 });
@@ -949,7 +951,7 @@ pub fn fn_009b4460(
         let zero = f64::from_bits(e.mem.u64(ZERO));
         // `TEST AH,0x44; JP`: on only when C3 alone is set (equal to 0.0).
         if e.call(AGE, &args![this]).f64() == zero {
-            fn_009b4740(e, this);
+            e.call(0x009b_4740, &args![this]);
             e.mem.set_u8(p + 0x90, 1);
         }
     }

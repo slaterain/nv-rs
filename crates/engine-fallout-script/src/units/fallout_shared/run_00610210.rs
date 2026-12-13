@@ -234,7 +234,7 @@ pub fn fn_006104c0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(race + 0x24, 0x0104_b48c);
     e.mem.set_u32(race + 0x2c, 0x0104_b46c);
     e.mem.set_u32(race + 0x40, 0x0104_b458);
-    fn_00610ac0(e, this);
+    e.call(0x0061_0ac0, &args![this]);
     e.call(0x0060_13a0, &args![race + 0x514]);
     e.call(0x0040_37d0, &args![race + 0x50c]);
     let arrays: [(u32, u32, u32, u32); 7] = [
@@ -264,7 +264,7 @@ pub fn fn_006104c0(e: &mut Engine, this: Ptr) {
 /// runs `fn_006104c0` on `this`, then frees `this` with `00401030` when
 /// bit 0 of `flags` is set. Returns `this`. `__thiscall`, `RET 4`.
 pub fn fn_00610470(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006104c0(e, this);
+    e.call(0x0061_04c0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }

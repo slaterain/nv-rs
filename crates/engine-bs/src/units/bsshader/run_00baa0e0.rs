@@ -84,7 +84,7 @@ pub fn fn_00baa180(e: &mut Engine, this: Ptr) {
 /// `00baa160` builds, `thiscall`, one word: `00baa180`, then the memory freed when bit 0 of
 /// `flags` is set. Answers `this`.
 pub fn fn_00baa220(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00baa180(e, this);
+    e.call(0x00ba_a180, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_DEALLOCATE_00AA4060, &args![MEMORY_MANAGER, this]);
     }
@@ -220,7 +220,7 @@ const FREE_SIZED_00AA1460: u32 = 0x00aa_1460;
 /// destructor, `thiscall`, one word: `00baa0e0`, then the 0x60-byte free (`00aa1460`) when bit
 /// 0 of `flags` is set. Answers `this`.
 pub fn fn_00baa140(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00baa0e0(e, this);
+    e.call(0x00ba_a0e0, &args![this]);
     if flags as u8 & 1 != 0 {
         e.call(FREE_SIZED_00AA1460, &args![this, 0x60u32]);
     }

@@ -331,7 +331,7 @@ pub fn fn_0060cba0(e: &mut Engine, this: Ptr<TESQuest>) {
     let mut node = e.call(STAGE_LIST, &args![this]).u32();
     while node != 0 && !node_is_empty(e, node) {
         let stage = node_item(e, node);
-        fn_0060f320(e, Ptr::new(stage), this);
+        e.call(0x0060_f320, &args![Ptr::<()>::new(stage), this]);
         node = node_next(e, node);
     }
     let mut node = e.call(OBJECTIVE_LIST, &args![this]).u32();
@@ -341,7 +341,7 @@ pub fn fn_0060cba0(e: &mut Engine, this: Ptr<TESQuest>) {
         node = node_next(e, node);
     }
     let enabled = e.call(QUEST_FLAG_ENABLED, &args![this]).u8();
-    fn_0060cd00(e, this, enabled);
+    e.call(0x0060_cd00, &args![this, u32::from(enabled)]);
     e.call(SET_FORM_FLAG_CHANGED, &args![this, 1u32]);
 }
 
@@ -374,11 +374,11 @@ pub fn tes_quest_save(e: &mut Engine, this: Ptr<TESQuest>) {
     e.call(FULL_NAME_SAVE, &args![base + FULL_NAME]);
     e.call(ICON_SAVE, &args![base + ICON, CHUNK_ICON]);
     if e.call(SAVE_SWAP_FLAG, &args![]).bool() {
-        fn_0060ce80(e, quest_data(this));
+        e.call(0x0060_ce80, &args![quest_data(this)]);
     }
     e.call(SAVE_DATA, &args![this, base + DATA, 8u32]);
     if e.call(SAVE_SWAP_FLAG, &args![]).bool() {
-        fn_0060ce80(e, quest_data(this));
+        e.call(0x0060_ce80, &args![quest_data(this)]);
     }
     let conditions = e.call(CONDITION_LIST, &args![this]).u32();
     if conditions != 0 {
@@ -519,12 +519,14 @@ pub fn fn_0060ceb0(e: &mut Engine, this: Ptr<TESQuest>, file: Ptr) -> bool {
             CHUNK_INDX => {
                 let memory = e.call(OPERATOR_NEW, &args![0x0cu32]).u32();
                 let stage = if memory != 0 {
-                    fn_0060f210(e, Ptr::new(memory)).addr()
+                    e.call(0x0060_f210, &args![Ptr::<()>::new(memory)])
+                        .ptr::<()>()
+                        .addr()
                 } else {
                     0
                 };
                 e.mem.set_u32(stage_cell, stage);
-                fn_0060f440(e, Ptr::new(stage), file);
+                e.call(0x0060_f440, &args![Ptr::<()>::new(stage), file]);
                 let list = e.call(STAGE_LIST, &args![this]).u32();
                 e.call(LIST_INSERT, &args![list, stage_cell]);
             }
@@ -532,13 +534,18 @@ pub fn fn_0060ceb0(e: &mut Engine, this: Ptr<TESQuest>, file: Ptr) -> bool {
                 if e.mem.u32(stage_cell) != 0 {
                     let memory = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
                     let item = if memory != 0 {
-                        fn_0060f520(e, Ptr::new(memory)).addr()
+                        e.call(0x0060_f520, &args![Ptr::<()>::new(memory)])
+                            .ptr::<()>()
+                            .addr()
                     } else {
                         0
                     };
                     e.mem.set_u32(item_cell, item);
                     e.call(STAGE_ITEM_LOAD, &args![item, file]);
-                    fn_0060d4b0(e, Ptr::new(item), stage_item_index);
+                    e.call(
+                        0x0060_d4b0,
+                        &args![Ptr::<()>::new(item), u32::from(stage_item_index)],
+                    );
                     stage_item_index = stage_item_index.wrapping_add(1);
                     let stage = e.mem.u32(stage_cell);
                     let items = e.call(STAGE_ITEM_LIST, &args![stage]).u32();
@@ -558,7 +565,7 @@ pub fn fn_0060ceb0(e: &mut Engine, this: Ptr<TESQuest>, file: Ptr) -> bool {
             CHUNK_CNAM => {
                 let item = e.mem.u32(item_cell);
                 if item != 0 {
-                    fn_0060d490(e, Ptr::new(item), 1);
+                    e.call(0x0060_d490, &args![Ptr::<()>::new(item), 1u32]);
                 }
             }
             CHUNK_CTDA => {
@@ -580,7 +587,7 @@ pub fn fn_0060ceb0(e: &mut Engine, this: Ptr<TESQuest>, file: Ptr) -> bool {
         }
     }
     if e.call(FILE_SWAP_FLAG, &args![file]).bool() {
-        fn_0060ce80(e, quest_data(this));
+        e.call(0x0060_ce80, &args![quest_data(this)]);
     }
     for buffer in buffers {
         e.mem.free(buffer);
@@ -649,7 +656,9 @@ pub fn tes_quest_set_stage_done(e: &mut Engine, this: Ptr<TESQuest>, stage: u8) 
     while node != 0 && !node_is_empty(e, node) {
         let item = node_item(e, node);
         if e.call(READ_BYTE_0, &args![item]).u8() == stage {
-            if !e.call(QUEST_FLAG_2, &args![this]).bool() || fn_0060d5e0(e, this) {
+            if !e.call(QUEST_FLAG_2, &args![this]).bool()
+                || e.call(0x0060_d5e0, &args![this]).bool()
+            {
                 e.call(SET_ENABLED, &args![this, 1u32]);
             }
             if e.get(this, TESQuest::cCurrentStage) < stage {
@@ -1271,9 +1280,11 @@ mod tests {
                 FULL_NAME_SAVE,
                 ICON_SAVE,
                 SAVE_SWAP_FLAG,
+                0x0060_ce80,
                 SWAP_FLOAT,
                 SAVE_DATA,
                 SAVE_SWAP_FLAG,
+                0x0060_ce80,
                 SWAP_FLOAT,
                 CONDITION_LIST,
                 CONDITION_LIST,

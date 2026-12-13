@@ -211,7 +211,7 @@ pub fn fn_00479510(e: &mut Engine, equip_type: i32) -> u32 {
 /// the default menu icon of `equip_type` (`00408da0` on the icon's string at +0x18), or
 /// the empty string `01011584` when there is no icon.
 pub fn bgs_equip_type_get_equip_type_icon_filename(e: &mut Engine, equip_type: i32) -> u32 {
-    let icon = fn_00479510(e, equip_type);
+    let icon = e.call(0x0047_9510, &args![equip_type]).u32();
     if icon == 0 {
         return EMPTY_STRING;
     }

@@ -35,9 +35,9 @@ const ROUTER_OBJECT: u32 = 0x0068_15c0;
 /// (`005e0b50`) through `00537e90`, and returns the value. The second
 /// argument word is not read.
 pub fn fn_005e0ad0(e: &mut Engine, this: Ptr, size: u32, _unused_2: u32) -> u32 {
-    fn_005e0b10(e, this);
+    e.call(0x005e_0b10, &args![this]);
     let value = e.call(MEMBER_VALUE, &args![this]).u32();
-    let end = fn_005e0b50(e, value, size);
+    let end = e.call(0x005e_0b50, &args![value, size]).u32();
     e.call(STORE_TARGET_00537E90, &args![this, end]);
     value
 }
@@ -54,7 +54,7 @@ pub fn fn_005e0b10(e: &mut Engine, this: Ptr) -> u32 {
         )
         .u32();
     let first = e.call(MEMBER_VALUE, &args![this]).u32();
-    fn_005e0b40(e, first, second)
+    e.call(0x005e_0b40, &args![first, second]).u32()
 }
 
 // Translated from 005e0b40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -77,7 +77,7 @@ pub fn fn_005e0b50(_e: &mut Engine, a: u32, b: u32) -> u32 {
 pub fn fn_005e0b60(e: &mut Engine, block: Ptr) -> Ptr {
     let router = e.call(THREAD_ROUTER, &args![]).u32();
     let object = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, router));
-    fn_005e0b80(e, Ptr::new(object), block)
+    e.call(0x005e_0b80, &args![object, block]).ptr()
 }
 
 /// This unit's translated functions, by exe address.

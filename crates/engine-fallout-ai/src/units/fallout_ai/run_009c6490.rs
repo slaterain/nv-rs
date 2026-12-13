@@ -144,7 +144,7 @@ pub fn fn_009c6490(e: &mut Engine, this: Ptr, _unused_1: u32, hit: u32) {
         return;
     }
     let collidable_word = e.mem.u32(hit + 0x48);
-    let target = fn_009c69e0(e, collidable_word);
+    let target = e.call(0x009c_69e0, &args![collidable_word]).u32();
     e.with_stack(0x580, |e, frame| {
         let base = frame.addr() + 0x580;
         let at = |offset: u32| base - offset;

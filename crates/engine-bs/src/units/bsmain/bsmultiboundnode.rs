@@ -183,11 +183,11 @@ pub fn fn_00c46a40(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 pub fn bs_multi_bound_node_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let block = e.call(ALLOCATE, &args![0xb4u32]).u32();
     let clone = if block != 0 {
-        bs_multi_bound_node_bs_multi_bound_node(e, Ptr::new(block))
+        e.call(0x00c4_6970, &args![block]).ptr()
     } else {
         Ptr::NULL
     };
-    bs_multi_bound_node_copy_members(e, this, clone, cloning);
+    e.call(0x00c4_6c30, &args![this, clone, cloning]);
     clone
 }
 
@@ -429,7 +429,7 @@ pub fn fn_00c46df0(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::NULL;
     }
-    bs_multi_bound_node_bs_multi_bound_node(e, Ptr::new(block))
+    e.call(0x00c4_6970, &args![block]).ptr()
 }
 
 // Translated from 00c46ca0 (decompiled, FalloutNV.exe 1.4.0.525)

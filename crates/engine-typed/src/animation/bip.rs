@@ -2,9 +2,10 @@
 //! small tests and setters they make on the controller, the transform and the bone.
 
 use super::{bone, transform, FAMILY};
-use crate::{dispatch, pathing};
+use crate::{dispatch, game_update, multibound, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
 /// The `NiRTTI` records of `NiMultiTargetTransformController` (`011f36bc`) and
@@ -31,6 +32,8 @@ const TARGET_COUNT: u32 = 0x3c;
 /// `FLT_MAX` (`01023900`, a float) and `2.0` (`01011590`, a double).
 const LARGEST: u32 = 0x0102_3900;
 const TWO: u32 = 0x0101_1590;
+/// The TLS word the bip update keeps its state in (+0x2c0).
+const TLS_UPDATE_STATE: u32 = 0x2c0;
 
 // Typed from 004f0040
 /// `BSBipNode::UpdateAllButBip` (`thiscall(node, time)`): for each of the node's controllers (the
@@ -293,4 +296,101 @@ pub fn to_rotation(e: &mut Engine, this: Ptr, matrix: Ptr) {
             bone::set_column(e, matrix, column, c0, c1, c2)
         );
     }
+}
+
+// Typed from 004f0020
+/// `cdecl(state)`: stores `state` in the thread's TLS block at +0x2c0.
+pub fn set_update_state(e: &mut Engine, state: u32) {
+    let at = e.tls().wrapping_add(TLS_UPDATE_STATE);
+    e.mem.set_u32(at, state);
+}
+
+// Typed from 004f00e0
+/// `thiscall(this, point)`: copies the three words of `point` to `this + 0x8c`.
+pub fn copy_bip_point(e: &mut Engine, this: Ptr, point: Ptr) {
+    for i in 0..3u32 {
+        let value = e.mem.u32(point.addr().wrapping_add(4 * i));
+        e.mem.set_u32(this.addr().wrapping_add(0x8c + 4 * i), value);
+    }
+}
+
+// Typed from 004f0110
+/// `thiscall(this, matrix)`: copies the nine words of `matrix` to `this + 0x2c`.
+pub fn copy_bip_matrix(e: &mut Engine, this: Ptr, matrix: Ptr) {
+    for i in 0..9u32 {
+        let value = e.mem.u32(matrix.addr().wrapping_add(4 * i));
+        e.mem.set_u32(this.addr().wrapping_add(0x2c + 4 * i), value);
+    }
+}
+
+// Typed from 004efe80
+/// `BSBipNode::UpdateBipOnly` (`thiscall(node, time, update)`, `RET 8`): the thread's update state
+/// 3; walks the controllers until the first that is neither a `NiMultiTargetTransformController`
+/// nor a `BSMultiTargetTreadTransfController` and updates (slot +0x94) only that one with update
+/// data for `time`; then with a node, updates its object controllers (with properties) with update
+/// data for `time` (second word 1); the state goes back to 0.
+pub fn update_bip_only(e: &mut Engine, this: Ptr, time: f32, node: Ptr) {
+    typed_call!(FAMILY, 0x004f_0020, set_update_state(e, 3));
+    let time_bits = x87_quiet_bits(time.to_bits());
+    let mut controller = typed_call!(
+        dispatch::FAMILY,
+        0x0043_b230,
+        dispatch::scene::first_controller(e, this.cast())
+    )
+    .addr();
+    while controller != 0 {
+        let multi = typed_call!(
+            multibound::FAMILY,
+            0x0045_bad0,
+            multibound::getters::is_exactly(e, MULTI_TARGET_TRANSFORM_RTTI, Ptr::new(controller))
+        );
+        let tread = typed_call!(
+            multibound::FAMILY,
+            0x0045_bad0,
+            multibound::getters::is_exactly(e, TREAD_TRANSFORM_RTTI, Ptr::new(controller))
+        );
+        if !multi && !tread {
+            e.with_stack(0xc, |e, data| {
+                typed_call!(
+                    game_update::FAMILY,
+                    0x0043_d410,
+                    game_update::frame::update_data_new(
+                        e,
+                        data.addr(),
+                        f32::from_bits(time_bits),
+                        0,
+                        0
+                    )
+                );
+                e.vcall(controller, SLOT_UPDATE, &args![data.addr()]);
+            });
+            break;
+        }
+        controller = typed_call!(
+            dispatch::FAMILY,
+            0x004a_8a90,
+            dispatch::scene::next_controller(e, Ptr::new(controller))
+        );
+    }
+    if !node.is_null() {
+        e.with_stack(0xc, |e, data| {
+            typed_call!(
+                game_update::FAMILY,
+                0x0043_d410,
+                game_update::frame::update_data_new(
+                    e,
+                    data.addr(),
+                    f32::from_bits(time_bits),
+                    1,
+                    0
+                )
+            );
+            typed_call!(
+                dispatch::FAMILY,
+                0x004e_ff50,
+                dispatch::scene::update_object_controllers(e, node.cast(), data, 1)
+            );
+        });
+    }
+    typed_call!(FAMILY, 0x004f_0020, set_update_state(e, 0));
 }

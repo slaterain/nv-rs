@@ -579,7 +579,7 @@ pub fn lock_pick_menu_attach_tile_by_id(e: &mut Engine, this: Ptr, id: i32, tile
 /// destructor (`0078e0f0`) and, when bit 0 of the flags is set, frees the
 /// object. Answers `this`.
 pub fn lock_pick_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0078e0f0(e, this);
+    e.call(0x0078e0f0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -680,7 +680,7 @@ fn create_contents(e: &mut Engine, root: u32, target: u32, level: u32, flag: u32
     let menu = me(e);
     e.call(MENU_SET_MENU_TILE, &args![menu, root, 0u32]);
     let menu = me(e);
-    if !fn_0078e090(e, Ptr::new(menu)) {
+    if !e.call(0x0078e090, &args![menu]).bool() {
         e.call(PRINT_MESSAGE, &args![CREATION_FAILED_MESSAGE]);
         return 0;
     }
@@ -1255,7 +1255,7 @@ pub fn lock_pick_menu_do_idle(e: &mut Engine, this: Ptr) {
 
 /// Whether the lock pick tutorial (`00790290`'s message) was seen.
 fn tutorial_seen(e: &mut Engine) -> bool {
-    let message = fn_00790290(e);
+    let message = e.call(0x00790290, &args![]).u32();
     let interface = e.call(INTERFACE_OBJECT, &args![]).u32();
     e.call(
         TUTORIAL_SEEN,
@@ -1401,7 +1401,7 @@ fn idle_ready(e: &mut Engine, idle: &Idle) {
     let base = idle.base;
     if e.call(TUTORIAL_FLAG_5D4A40, &args![]).bool() && !tutorial_seen(e) {
         let class = fn_0078e080(e);
-        let message = fn_00790290(e);
+        let message = e.call(0x00790290, &args![]).u32();
         let interface = e.call(INTERFACE_OBJECT, &args![]).u32();
         let shown = e
             .call(
@@ -1428,7 +1428,7 @@ fn idle_ready(e: &mut Engine, idle: &Idle) {
         } else if e.call(USING_GAMEPAD, &args![]).bool() {
             false
         } else {
-            fn_00791540(e, Ptr::new(base), 1)
+            e.call(0x00791540, &args![base, 1u32]).bool()
         };
         if start {
             play_sound(e, START_SOUND, 0x121);
@@ -1464,7 +1464,7 @@ fn keeps_turning(e: &mut Engine, idle: &Idle) -> bool {
     if e.call(USING_GAMEPAD, &args![]).bool() {
         return true;
     }
-    fn_00791540(e, Ptr::new(idle.base), 0)
+    e.call(0x00791540, &args![idle.base, 0u32]).bool()
 }
 
 /// State 3: the lock turns while the player turns it.
@@ -1642,7 +1642,7 @@ fn open_lock(e: &mut Engine, base: u32) {
         let player = the_player(e);
         e.mem.set_u8(player + 0x20c, 0);
     }
-    fn_0078e0d0(e);
+    e.call(0x0078_e0d0, &args![]);
 }
 
 /// State 4: the pick bends while the player keeps turning.
@@ -1788,7 +1788,7 @@ fn bending_input(e: &mut Engine, idle: &Idle) -> bool {
     if e.call(USING_GAMEPAD, &args![]).bool() {
         return true;
     }
-    fn_00791540(e, Ptr::new(idle.base), 0)
+    e.call(0x00791540, &args![idle.base, 0u32]).bool()
 }
 
 /// State 5: the pick's break animation.
@@ -2553,7 +2553,9 @@ pub fn lock_pick_menu_do_click(e: &mut Engine, this: Ptr, id: u32, _tile: u32) {
             });
         }
         9 => lock_pick_menu_force(e, base),
-        10 => fn_0078e0d0(e),
+        10 => {
+            e.call(0x0078_e0d0, &args![]);
+        }
         _ => {}
     }
 }
@@ -2612,7 +2614,7 @@ fn lock_pick_menu_force(e: &mut Engine, base: u32) {
             SHOW_MESSAGE,
             &args![text, 0u32, FORCE_FAIL_ICON, FORCE_FAIL_SOUND, seconds, 0u32],
         );
-        fn_0078e0d0(e);
+        e.call(0x0078_e0d0, &args![]);
     });
 }
 

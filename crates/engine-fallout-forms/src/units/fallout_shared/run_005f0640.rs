@@ -60,7 +60,7 @@ pub fn fn_005f0ac0(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) -> u32 
 /// Then deletes the list itself when there is one (`004702f0` with 1; the
 /// slot is read without a bounds check) and clears the slot.
 pub fn fn_005f0860(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) {
-    let list = fn_005f0ac0(e, this, kind);
+    let list = e.call(0x005f_0ac0, &args![this, kind]).u32();
     while list != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
         let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
         let sound = e.mem.u32(item);
@@ -81,7 +81,7 @@ pub fn fn_005f0860(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) {
 pub fn fn_005f0820(e: &mut Engine, this: Ptr<CreatureSounds>) {
     let mut kind: i8 = 0;
     while i32::from(kind) < SOUND_TYPE_COUNT {
-        fn_005f0860(e, this, i32::from(kind));
+        e.call(0x005f_0860, &args![this, i32::from(kind)]);
         kind = kind.wrapping_add(1);
     }
 }
@@ -114,7 +114,7 @@ pub fn fn_005f0900(
         };
         e.mem.set_u32(list_slot(this, kind), list);
     }
-    let mut node = fn_005f0ac0(e, this, kind);
+    let mut node = e.call(0x005f_0ac0, &args![this, kind]).u32();
     let mut previous = 0;
     while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
         let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
@@ -146,7 +146,7 @@ pub fn fn_005f0900(
 /// pointer or null.
 pub fn fn_005f0a30(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) -> u32 {
     let mut picked = 0;
-    let mut node = fn_005f0ac0(e, this, kind);
+    let mut node = e.call(0x005f_0ac0, &args![this, kind]).u32();
     while node != 0
         && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
         && picked == 0
@@ -172,19 +172,19 @@ pub fn fn_005f0a30(e: &mut Engine, this: Ptr<CreatureSounds>, kind: i32) -> u32 
 /// (`00401000`) filled from the item ([`fn_005f07f0`]) and added to this
 /// one's list ([`fn_005f0900`]).
 pub fn fn_005f0640(e: &mut Engine, this: Ptr<CreatureSounds>, other: u32) {
-    fn_005f0820(e, this);
+    e.call(0x005f_0820, &args![this]);
     if other == 0 {
         return;
     }
     let mut kind: i8 = 0;
     while i32::from(kind) < SOUND_TYPE_COUNT {
-        let mut node = fn_005f0ac0(e, Ptr::new(other), i32::from(kind));
+        let mut node = e.call(0x005f_0ac0, &args![other, i32::from(kind)]).u32();
         while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
             let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let sound = e.mem.u32(item);
             let block = e.call(ALLOCATE_BLOCK, &args![8u32]).u32();
-            fn_005f07f0(e, Ptr::new(block), Ptr::new(sound));
-            fn_005f0900(e, this, Ptr::new(block), i32::from(kind));
+            e.call(0x005f_07f0, &args![block, sound]);
+            e.call(0x005f_0900, &args![this, block, i32::from(kind)]);
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
         }
         kind = kind.wrapping_add(1);
@@ -204,8 +204,8 @@ pub fn fn_005f06f0(e: &mut Engine, this: Ptr<CreatureSounds>, other: u32) -> boo
     }
     let mut kind: i8 = 0;
     while i32::from(kind) < SOUND_TYPE_COUNT {
-        let mut mine = fn_005f0ac0(e, this, i32::from(kind));
-        let mut theirs = fn_005f0ac0(e, Ptr::new(other), i32::from(kind));
+        let mut mine = e.call(0x005f_0ac0, &args![this, i32::from(kind)]).u32();
+        let mut theirs = e.call(0x005f_0ac0, &args![other, i32::from(kind)]).u32();
         while mine != 0
             && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, mine))
             && theirs != 0

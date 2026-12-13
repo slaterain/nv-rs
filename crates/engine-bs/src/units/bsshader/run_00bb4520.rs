@@ -1064,7 +1064,7 @@ pub fn fn_00bb45d0(e: &mut Engine) -> u32 {
     if block == 0 {
         return 0;
     }
-    fn_00bb4520(e, Ptr::new(block));
+    e.call(0x00bb_4520, &args![block]);
     block
 }
 

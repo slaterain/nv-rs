@@ -97,7 +97,7 @@ pub fn fn_00827740(e: &mut Engine, this: Ptr, caster: u32, spell: u32, effect: u
 /// destructor (`008277f0`) and, when bit 0 of the flags is set, frees the
 /// object. Answers `this`.
 pub fn script_effect_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008277f0(e, this);
+    e.call(0x0082_77f0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -134,7 +134,8 @@ pub fn script_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let caster = e.mem.u32(base + 0x28);
         let spell = e.mem.u32(base + 0x8);
         let effect = e.mem.u32(base + 0xc);
-        fn_00827740(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0082_7740, &args![block, caster, spell, effect])
+            .u32()
     } else {
         0
     };
@@ -206,7 +207,8 @@ pub fn fn_00827a40(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 
     if block == 0 {
         return 0;
     }
-    fn_00827740(e, Ptr::new(block), caster, spell, effect).addr()
+    e.call(0x0082_7740, &args![block, caster, spell, effect])
+        .u32()
 }
 
 // Translated from 00827ac0 (decompiled, FalloutNV.exe 1.4.0.525)

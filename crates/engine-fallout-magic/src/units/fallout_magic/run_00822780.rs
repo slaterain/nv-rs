@@ -47,7 +47,7 @@ pub fn fn_00822860(e: &mut Engine, this: Ptr, size: u32, used: u32) {
     }
     if used != 0 {
         let block = e.mem.u32(base + 4);
-        fn_00822780(e, this, block, used);
+        e.call(0x0082_2780, &args![this, block, used]);
         e.mem.set_u32(base + 8, used);
     }
 }
@@ -64,7 +64,13 @@ const FREE_00401030: u32 = 0x0040_1030;
 /// `block + index * 4` with 0 (destroy without freeing).
 pub fn fn_00822820(e: &mut Engine, _this: Ptr, block: u32, count: u32) {
     for index in 0..count {
-        fn_008228f0(e, Ptr::new(block.wrapping_add(index.wrapping_mul(4))), 0);
+        e.call(
+            0x0082_28f0,
+            &args![
+                Ptr::<()>::new(block.wrapping_add(index.wrapping_mul(4))),
+                0u32
+            ],
+        );
     }
 }
 

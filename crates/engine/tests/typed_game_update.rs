@@ -18,8 +18,8 @@ use engine_core::prelude::*;
 use engine_core::real_threads::registered_behind_lock;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::game_update::{
-    self, aim, cell_frame, cells, changes, controls, frame, image_space, player, player_steps,
-    readers, script_blocks, scripts,
+    self, aim, cell_frame, cells, changes, controls, frame, grid_array, grid_cell_array,
+    image_space, player, player_steps, readers, script_blocks, scripts,
 };
 use engine_typed::magic;
 
@@ -1256,11 +1256,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 267);
+    assert_eq!(funcs.len(), 293);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 267);
+    assert_eq!(addrs.len(), 293);
     // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
     // it): every caller goes by address and no family registers it.
     assert!(!addrs.contains(&0x0045_5490));
@@ -7717,4 +7717,648 @@ fn game_update_cell_frame_reach() {
         swapped_source,
         "no world swapped the loaded data before the sources' walk"
     );
+}
+
+// ---- The grid array (`GridArray`) -------------------------------------------------------------
+
+/// The `GridArray` vtable (0x24 bytes: the slots below 0x20 are the ones the exe calls), the
+/// stand-in of each slot, and the stand-ins of `operator delete` and `abs`.
+const GRID_VTABLE: u32 = 0x00ff_5000;
+const GRID_SLOT_FN: u32 = 0x00ff_6000;
+
+/// The grid's vtable and the stand-ins its members call: each slot folds its slot number, its
+/// object and its words into the hash; `operator delete` and `abs` fold theirs (`abs` answers the
+/// absolute value as the CRT's does).
+fn grid_world(e: &mut Engine) {
+    fn slot_body<const SLOT: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+        fold(e, HASH, SLOT ^ a[0], a);
+        ret(0)
+    }
+    let mut slots = vec![0u32; 0x24 / 4];
+    macro_rules! grid_slots {
+        ($($slot:expr),* $(,)?) => {$(
+            slots[$slot / 4] = GRID_SLOT_FN + $slot;
+            e.register(GRID_SLOT_FN + $slot, slot_body::<$slot>);
+        )*};
+    }
+    grid_slots!(0x08, 0x14, 0x18, 0x1c, 0x20);
+    e.put_vtable(GRID_VTABLE, &slots);
+    // The destructor stores the exe's vtable before it calls through it: its slots 8 and 0x1c
+    // hold the same stand-ins there.
+    let mut real = vec![0u32; 0x28 / 4];
+    real[0x08 / 4] = GRID_SLOT_FN + 0x08;
+    real[0x1c / 4] = GRID_SLOT_FN + 0x1c;
+    e.put_vtable(0x0102_0698, &real);
+    e.register(0x0040_1030, |e, a| {
+        fold(e, HASH, 0x1030, a);
+        ret(0)
+    });
+    e.register(0x00ec_7d40, |e, a| {
+        fold(e, HASH, 0x7d40, a);
+        ret((a[0] as i32).wrapping_abs() as u32)
+    });
+}
+
+/// A `GridArray`-shaped object: its vtable, the centre (10, -3) and `dimension`.
+fn grid_array_object(e: &mut Engine, dimension: u32) -> u32 {
+    let g = e.mem.alloc(0x10);
+    e.mem.set_u32(g, GRID_VTABLE);
+    e.mem.set_i32(g + 4, 10);
+    e.mem.set_i32(g + 8, -3);
+    e.mem.set_u32(g + 0xc, dimension);
+    g
+}
+
+/// The moves of the shift's loops: none, one to three either way (as words).
+const GRID_MOVES: &[u32] = &[0, 1, 2, 3, u32::MAX, u32::MAX - 1, u32::MAX - 2];
+/// The sides the shift and detach run with: empty, one, and small enough for the loops.
+const GRID_SIDES: &[u32] = &[0, 1, 2, 3, 4];
+
+#[test]
+fn grid_array_init_and_destructor() {
+    Diff::new(entry!(0x004b_9e70, grid_array::grid_array_init(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            world(e);
+            grid_world(e);
+            vec![grid_array_object(e, case.word(0) % 4)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x004b_9e50,
+        grid_array::grid_array_destructor_body(u32)
+    ))
+    .common()
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        world(e);
+        grid_world(e);
+        vec![grid_array_object(e, case.word(0) % 4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_array_scalar_deleting_destructor_frees_on_bit_zero() {
+    Diff::new(entry!(
+        0x004b_9e20,
+        grid_array::grid_array_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Word, Input::Flag])
+    .setup(|e, case| {
+        world(e);
+        grid_world(e);
+        vec![grid_array_object(e, case.word(0) % 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_array_detach_all_visits_every_cell() {
+    Diff::new(entry!(
+        0x004b_9e90,
+        grid_array::grid_array_detach_all_call(u32)
+    ))
+    .common()
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        world(e);
+        grid_world(e);
+        vec![grid_array_object(e, case.word(0) % 4)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x004b_9eb0, grid_array::grid_array_detach_all(u32)))
+        .common()
+        .inputs(&[Input::Of(GRID_SIDES)])
+        .setup(|e, case| {
+            world(e);
+            grid_world(e);
+            vec![grid_array_object(e, case.word(0))]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grid_array_set_center_shifts_by_the_difference() {
+    Diff::new(entry!(
+        0x004b_9f10,
+        grid_array::grid_array_set_center(u32, i32, i32) -> bool
+    ))
+    .common()
+    .translation_calls_plainly(&[0x0072_6070, 0x0044_ddc0])
+    .goes_by_address(&[0x0072_6070, 0x0044_ddc0])
+    .max_cases(3 * 5 * 5)
+    .inputs(&[
+        Input::Of(&[1, 2, 3]),
+        Input::Of(&[10, 11, 9, 0, u32::MAX]),
+        Input::Of(&[u32::MAX - 2, u32::MAX, 0, 1, -3i32 as u32]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        grid_world(e);
+        vec![
+            grid_array_object(e, case.word(0)),
+            case.word(1),
+            case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_array_shift_moves_one_step_at_a_time() {
+    Diff::new(entry!(
+        0x004b_9f70,
+        grid_array::grid_array_shift(u32, i32, i32)
+    ))
+    .common()
+    .max_cases(GRID_SIDES.len() * GRID_MOVES.len() * GRID_MOVES.len())
+    .inputs(&[
+        Input::Of(GRID_SIDES),
+        Input::Of(GRID_MOVES),
+        Input::Of(GRID_MOVES),
+    ])
+    .setup(|e, case| {
+        world(e);
+        grid_world(e);
+        vec![
+            grid_array_object(e, case.word(0)),
+            case.word(1),
+            case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- The grid cell array (`GridCellArray`) ----------------------------------------------------
+
+/// What the grid members' translations call as plain Rust functions: the slot getter, the side
+/// getter, and (per test) the family members they call directly.
+const GRID_PLAIN: &[u32] = &[0x004b_a490, 0x0084_e3a0, 0x0072_6070, 0x0044_ddc0];
+
+/// The grid members' Diff: the common world, with the plain calls of the translations declared.
+trait GridDiff {
+    fn grid_common(self) -> Diff;
+}
+
+impl GridDiff for Diff {
+    fn grid_common(self) -> Diff {
+        self.common()
+            .translation_calls_plainly(GRID_PLAIN)
+            .goes_by_address(GRID_PLAIN)
+    }
+}
+
+/// A stand-in for a call of the grid tests: folds the address it is registered at and its words
+/// into the hash, and answers 0.
+fn grid_call<const ADDR: u32>(e: &mut Engine, a: &[u32]) -> Ret {
+    fold(e, HASH, ADDR, a);
+    ret(0)
+}
+
+/// The singleton the two singleton passes ask for, and its flag byte.
+const GRID_SINGLETON: u32 = CONFIG + 0x40;
+
+/// The world of the grid cell array's members: the common world and grid vtable, the stand-ins of
+/// the functions they call, and the pages of the globals they touch.
+fn grid_cell_world(e: &mut Engine) {
+    world(e);
+    grid_world(e);
+    e.map(0x0118_9000, 0x1000);
+    macro_rules! calls {
+        ($($addr:literal),* $(,)?) => {$(
+            e.register($addr, grid_call::<$addr>);
+        )*};
+    }
+    calls!(
+        0x0054_1c00,
+        0x0054_1b80,
+        0x0055_46a0,
+        0x0055_2bd0,
+        0x0055_2970,
+        0x0053_74f0,
+        0x0055_35f0,
+        0x0054_00e0,
+        0x0053_fa40,
+        0x0055_4960,
+        0x0055_49d0,
+        0x0045_1570,
+        0x004a_0ea0,
+        0x00b6_da10,
+        0x0045_cec0,
+        0x0066_b0d0,
+        0x0040_4eb0,
+        0x0040_4ee0,
+    );
+    // A cell's land (from its own word), the singleton (from its word), and the flag at +0x61d.
+    e.register(0x0054_6fb0, |e, a| {
+        fold(e, HASH, 0x54_6fb0, a);
+        ret(e.mem.u32(a[0] + 0x30))
+    });
+    e.register(0x0045_1010, |e, _| ret(e.mem.u32(GRID_SINGLETON)));
+    e.register(0x0042_26e0, |e, a| {
+        ret(if a[0] == 0 {
+            0
+        } else {
+            e.mem.u8(a[0] + 0x61d) as u32
+        })
+    });
+}
+
+/// A `GridCellArray` of `side` x `side` slots holding `cells` (0 is an empty slot), with the array
+/// vtable of [`grid_world`] (its `ClearItem` stand-in) and a rendered texture pointer.
+fn grid_cell_array(e: &mut Engine, side: u32, cells: &[u32]) -> u32 {
+    let g = grid(e, side, cells);
+    e.mem.set_u32(g, GRID_VTABLE);
+    let texture = e.mem.alloc(0x10);
+    e.mem.set_u32(g + 0x24, texture);
+    g
+}
+
+/// A cell for the grid walks: a loaded cell (state 6) with a land pointer at +0x30.
+fn grid_cell(e: &mut Engine, land: u32) -> u32 {
+    let c = cell(e, true, true, &[], &[]);
+    e.mem.set_u32(c + 0x30, land);
+    c
+}
+
+/// A grid of `side` x `side` slots, every other one filled with a cell whose land is set.
+fn filled_grid(e: &mut Engine, side: u32) -> u32 {
+    let cells: Vec<u32> = (0..side * side)
+        .map(|i| {
+            if i % 2 == 0 {
+                grid_cell(e, if i % 4 == 0 { 0x20_0000 + i } else { 0 })
+            } else {
+                0
+            }
+        })
+        .collect();
+    grid_cell_array(e, side, &cells)
+}
+
+/// The sides and coordinates the grid members are run with.
+const GRID_SIDES_AND_COORDS: &[u32] = &[0, 1, 2, 3, u32::MAX];
+
+#[test]
+fn grid_cell_array_destructor_chain() {
+    Diff::new(entry!(
+        0x004b_a3d0,
+        grid_cell_array::grid_cell_array_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .grid_common()
+    .translation_calls_plainly(&[0x004b_a400, 0x004b_a600, 0x004b_aec0, 0x0055_9450])
+    .goes_by_address(&[0x0055_9450])
+    .inputs(&[Input::Of(GRID_SIDES_AND_COORDS), Input::Flag])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        vec![filled_grid(e, case.word(0) % 4), case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x004b_a400,
+        grid_cell_array::grid_cell_array_destructor_body(u32)
+    ))
+    .grid_common()
+    .translation_calls_plainly(&[0x004b_a600, 0x004b_aec0, 0x0055_9450])
+    .goes_by_address(&[0x0055_9450])
+    .inputs(&[Input::Of(GRID_SIDES_AND_COORDS)])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let grid = filled_grid(e, case.word(0) % 4);
+        let texture = if case.word(0) & 4 != 0 {
+            let texture = e.mem.alloc(0x10);
+            e.mem.set_u32(texture, 0xabc);
+            texture
+        } else {
+            0
+        };
+        e.mem.set_u32(grid + 0x24, texture);
+        vec![grid]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_slot_stores() {
+    Diff::new(entry!(
+        0x004b_a4e0,
+        grid_cell_array::fn_004ba4e0(u32, u32, u32, u32)
+    ))
+    .grid_common()
+    .max_cases(4 * 4 * 3)
+    .inputs(&[
+        Input::Of(&[2, 3]),
+        Input::Of(GRID_SIDES_AND_COORDS),
+        Input::Of(GRID_SIDES_AND_COORDS),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let cells: Vec<u32> = (0..9).map(|_| e.mem.alloc(0x10)).collect();
+        let grid = grid_cell_array(e, case.word(0), &cells);
+        let holder = match case.word(3) {
+            0 => 0,
+            n => {
+                let h = e.mem.alloc(4);
+                e.mem.set_u32(h, 0x100 * n);
+                h
+            }
+        };
+        vec![grid, case.word(1), case.word(2), holder]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x004b_a550,
+        grid_cell_array::grid_cell_array_set(u32, u32, u32, u32)
+    ))
+    .grid_common()
+    .max_cases(4 * 4 * 2)
+    .inputs(&[
+        Input::Of(&[2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let cells: Vec<u32> = (0..9).map(|_| e.mem.alloc(0x10)).collect();
+        let grid = grid_cell_array(e, case.word(0), &cells);
+        let cell = if case.word(3) != 0 { 0x1234 } else { 0 };
+        vec![grid, case.word(1), case.word(2), cell]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_get_attached_tests_filled_slots() {
+    Diff::new(entry!(
+        0x004b_a5a0,
+        grid_cell_array::grid_cell_array_get_attached(u32, u32, u32) -> bool
+    ))
+    .grid_common()
+    .max_cases(4 * 4)
+    .inputs(&[Input::Of(&[2]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let cells: Vec<u32> = (0..4)
+            .map(|i| {
+                let c = cell(e, i % 2 == 0, true, &[], &[]);
+                e.mem.set_u8(c + 0x26, if i % 3 == 0 { 6 } else { 5 });
+                c
+            })
+            .collect();
+        vec![
+            grid_cell_array(e, case.word(0), &cells),
+            case.word(1),
+            case.word(2),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_init_and_kill_all() {
+    Diff::new(entry!(
+        0x004b_a5e0,
+        grid_cell_array::grid_cell_array_init(u32)
+    ))
+    .grid_common()
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let _ = case;
+        vec![grid_cell_array(e, 2, &[0, 0, 0, 0])]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x004b_a600,
+        grid_cell_array::grid_cell_array_kill_all(u32)
+    ))
+    .grid_common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let owner = e.mem.alloc(0x700);
+        e.mem.set_u8(owner + 0x61d, case.word(0) as u8);
+        e.mem.set_u32(0x011c_3f2c, owner);
+        vec![grid_cell_array(e, 2, &[0, 0, 0, 0])]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_set_center_stores_the_world_centre() {
+    Diff::new(entry!(
+        0x004b_a630,
+        grid_cell_array::grid_cell_array_set_center(u32, i32, i32) -> bool
+    ))
+    .grid_common()
+    .inputs(&[
+        Input::Of(&[1, 2, 3]),
+        Input::Of(&[0, 1, u32::MAX]),
+        Input::Of(&[0, 2, u32::MAX]),
+    ])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = grid_cell_array(e, 2, &[0, 0, 0, 0]);
+        e.mem.set_i32(g + 4, 1);
+        e.mem.set_i32(g + 8, 2);
+        vec![g, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_clear_move_and_swap() {
+    Diff::new(entry!(
+        0x004b_a700,
+        grid_cell_array::grid_cell_array_clear_item(u32, u32, u32)
+    ))
+    .grid_common()
+    .max_cases(3 * 4 * 4)
+    .inputs(&[Input::Of(&[2]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = filled_grid(e, case.word(0));
+        e.mem.set_u8(g + 0x20, 1);
+        vec![g, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x004b_a740,
+        grid_cell_array::grid_cell_array_move_item(u32, u32, u32, u32, u32)
+    ))
+    .grid_common()
+    .translation_calls_plainly(&[0x004b_a4e0])
+    .goes_by_address(&[0x004b_a4e0])
+    .max_cases(3 * 4 * 4 * 2)
+    .inputs(&[
+        Input::Of(&[2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = filled_grid(e, case.word(0));
+        vec![g, case.word(1), case.word(2), case.word(3), case.word(4)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x004b_a770,
+        grid_cell_array::grid_cell_array_swap_item(u32, u32, u32, u32, u32)
+    ))
+    .grid_common()
+    .translation_calls_plainly(&[0x004b_a4e0])
+    .goes_by_address(&[0x004b_a4e0])
+    .max_cases(3 * 4 * 4)
+    .inputs(&[
+        Input::Of(&[2]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[1]),
+    ])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = filled_grid(e, case.word(0));
+        vec![g, case.word(1), case.word(2), case.word(3), case.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn grid_cell_array_walks() {
+    Diff::new(entry!(0x004b_a7d0, grid_cell_array::fn_004ba7d0(u32)))
+        .grid_common()
+        .inputs(&[Input::Of(&[2, 3]), Input::Flag])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            let g = filled_grid(e, case.word(0));
+            e.mem.set_u8(g + 0x20, case.word(1) as u8);
+            vec![g]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_a8d0, grid_cell_array::fn_004ba8d0(u32)))
+        .grid_common()
+        .inputs(&[Input::Of(&[2, 3])])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            vec![filled_grid(e, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x004b_a960,
+        grid_cell_array::grid_cell_array_attach_to_world(u32, u32, u32, u32)
+    ))
+    .grid_common()
+    .max_cases(3 * 4 * 4)
+    .inputs(&[Input::Of(&[2]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = filled_grid(e, case.word(0));
+        vec![g, 0x0800_0000, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x004b_aca0, grid_cell_array::fn_004baca0(u32, u8)))
+        .grid_common()
+        .inputs(&[Input::Of(&[2, 3]), Input::Flag])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            vec![filled_grid(e, case.word(0)), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_ad40, grid_cell_array::fn_004bad40(u32)))
+        .grid_common()
+        .translation_calls_plainly(&[0x004b_ae00])
+        .goes_by_address(&[0x004b_ae00])
+        .inputs(&[Input::Of(&[2, 3]), Input::Flag])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            let singleton = e.mem.alloc(0x20);
+            e.mem.set_u32(
+                GRID_SINGLETON,
+                if case.word(1) != 0 { singleton } else { 0 },
+            );
+            e.mem.set_u8(singleton + 0x16, case.word(1) as u8);
+            vec![filled_grid(e, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_ae00, grid_cell_array::fn_004bae00(u32) -> u8))
+        .grid_common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            let object = e.mem.alloc(0x20);
+            e.mem.set_u16(object + 0x16, case.word(0) as u16);
+            vec![object]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x004b_ae20, grid_cell_array::fn_004bae20(u32, u8)))
+        .grid_common()
+        .inputs(&[Input::Of(&[2, 3]), Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            grid_cell_world(e);
+            e.mem.set_u32(
+                GRID_SINGLETON,
+                if case.word(2) != 0 { 0x0900_0000 } else { 0 },
+            );
+            vec![filled_grid(e, case.word(0)), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn grid_cell_array_clear_canopy_shadow_mask_texture() {
+    Diff::new(entry!(
+        0x004b_aec0,
+        grid_cell_array::grid_cell_array_clear_canopy_shadow_mask_texture(u32)
+    ))
+    .grid_common()
+    .translation_calls_plainly(&[0x0055_9450])
+    .goes_by_address(&[0x0055_9450])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        grid_cell_world(e);
+        let g = grid_cell_array(e, 2, &[0, 0, 0, 0]);
+        let texture = if case.word(0) != 0 {
+            let texture = e.mem.alloc(0x10);
+            e.mem.set_u32(texture, 0xabc);
+            texture
+        } else {
+            0
+        };
+        e.mem.set_u32(g + 0x24, texture);
+        vec![g]
+    })
+    .run()
+    .assert_same();
 }

@@ -219,6 +219,23 @@ pub fn long_ray(
     });
 }
 
+/// The vtable of `hkpMoppModifier` (confirmed through its RTTI locator) and the block release
+/// (`00401030`, cdecl: the block).
+const MOPP_MODIFIER_VTABLE: u32 = 0x010e_8894;
+const RELEASE_BLOCK: u32 = 0x0040_1030;
+
+// Typed from 00e00910
+/// `hkpMoppModifier::_scalar_deleting_destructor_` (Xbox PDB name): sets the vtable of
+/// `hkpMoppModifier` and, when bit 0 of `flags` (a byte) is set, releases the block through
+/// `00401030`. Answers `this`.
+pub fn mopp_modifier_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u8) -> Ptr {
+    e.mem.set_u32(this.addr(), MOPP_MODIFIER_VTABLE);
+    if flags & 1 != 0 {
+        e.call(RELEASE_BLOCK, &args![this]);
+    }
+    this
+}
+
 // Typed from 00d54720
 /// `hkpMoppBvTreeShape::castRayWithCollectorImpl` (Xbox PDB; `thiscall(this, &input, &body,
 /// collector)`): between the `TtrcMopp` and end profiling records, [`long_ray`] against the child's

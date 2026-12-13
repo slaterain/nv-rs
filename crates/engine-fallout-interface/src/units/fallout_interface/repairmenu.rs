@@ -135,7 +135,7 @@ pub fn repair_menu_attach_tile_by_id(e: &mut Engine, this: Ptr, id: i32, tile: u
 /// destructor and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
 pub fn repair_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_007b5770(e, this);
+    e.call(0x007b_5770, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -154,7 +154,7 @@ pub fn repair_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: 
 /// deleted (when it has a tile) and the result is 0.
 pub fn repair_menu_create(e: &mut Engine) -> u32 {
     let interface = e.call(INTERFACE_SINGLETON, &args![]).u32();
-    let class = fn_007b5720(e);
+    let class = e.call(0x007b_5720, &args![]).u32();
     let old = e.call(TILE_GET_MENU_BY_CLASS, &args![class]).u32();
     if old != 0 {
         e.vcall(old, 0, &args![1u32]);
@@ -165,7 +165,7 @@ pub fn repair_menu_create(e: &mut Engine) -> u32 {
     e.set_global(REPAIR_MENU, menu);
     if me(e) != 0 {
         let class = e.vcall(me(e), 0x34, &args![]).u32();
-        if class == fn_007b5720(e) {
+        if class == e.call(0x007b_5720, &args![]).u32() {
             return finish_create(e, root);
         }
     }
@@ -182,7 +182,7 @@ fn finish_create(e: &mut Engine, root: u32) -> u32 {
     e.call(MENU_SET_MENU_TILE, &args![menu, root, 0u32]);
     let menu = me(e);
     e.call(SET_BYTE_AT_0X1C, &args![menu]);
-    if !fn_007b5730(e, Ptr::new(me(e))) {
+    if !e.call(0x007b_5730, &args![me(e)]).bool() {
         e.call(PRINT_MESSAGE, &args![MISSING_TILE_MESSAGE]);
         return 0;
     }
@@ -1548,7 +1548,7 @@ pub fn repair_menu_init_repair_menu(e: &mut Engine, item: u32) {
     e.vcall(menu, 0x10, &args![0xeu32, highlighted]);
     if item != 0 {
         e.call(INTERFACE_007044C0, &args![1u32, 0u32, 0u32]);
-        let class = fn_007b5720(e);
+        let class = e.call(0x007b_5720, &args![]).u32();
         let manager = e.call(INTERFACE_SINGLETON, &args![]).u32() + 0x4d4;
         e.call(
             TUTORIAL_SHOW_MESSAGE,

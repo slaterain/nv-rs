@@ -74,7 +74,7 @@ pub fn fn_0080cec0(e: &mut Engine) {
 /// fails, first finishing the reference's shader hit effect (`00974a50`) when `flag` is
 /// set.
 pub fn fn_0080ced0(e: &mut Engine, reference: u32, flag: u8) -> bool {
-    let shader = fn_0080d0d0(e);
+    let shader = e.call(0x0080_d0d0, &args![]).u32();
     let player: u32 = e.global(PLAYER);
     if shader == 0
         || reference == 0
