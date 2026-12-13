@@ -282,7 +282,11 @@ pub fn hkp_havok_snapshot_save_under_root_level(
             e.call(CLASS_GET_NAME, &args![variant_class]).u32()
         };
         e.call(STRING_PTR_ASSIGN, &args![element + 4, class_name]);
-        fn_00cc0b50(e, out, array, TAGFILE_CLASS, tag, flag as u8, last, 0);
+        e.call(
+            0x00cc_0b50,
+            &args![out, array, TAGFILE_CLASS, tag, flag as u8, last, 0],
+        )
+        .ptr::<()>();
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let allocator = e.mem.u32(router + 0x10);
         let count = e.mem.i32(array + 4);

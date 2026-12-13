@@ -58,6 +58,9 @@ use self::streaming_ops::forwarded_words::{
     forward_handler_arguments, forward_handler_slot_seventeen, forward_handler_slot_sixteen,
     forward_inner_arguments, forward_with_process_id, print_formatted_arguments, supporting_vertex,
 };
+use self::text_replace_ops::formatting::{
+    append_six_strings, format_into_array, format_string_buffer,
+};
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
@@ -179,16 +182,19 @@ pub mod shape_actions;
 pub mod shapes;
 pub mod simulation_records_ops;
 pub mod skeleton_map_ops;
+pub mod snapshot_io_ops;
 pub mod solver;
 pub mod solver_tasks_ops;
 pub mod spatial_ops;
 pub mod state_ops;
 pub mod streaming_ops;
 pub mod sweep_ops;
+pub mod text_replace_ops;
 pub mod thread_cache_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
 pub mod triangle_contact_ops;
+pub mod triangle_display_ops;
 pub mod triangle_ops;
 pub mod type_info_103;
 pub mod type_info_104;
@@ -6626,6 +6632,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cd_b6f0, simulation_records_ops::hkaragdollrigidbodycontroller::release_ragdoll_arrays(Ptr)),
         entry!(0x00d6_1700, simulation_records_ops::support_94_matches_string_suffix::matches_string_suffix(Ptr, u32) -> bool),
         (0x00e6_2ac0, advance_sample as AbiFn),
+        (0x00cb_0f60, format_into_array as AbiFn),
+        (0x00d6_1d00, format_string_buffer as AbiFn),
+        (0x00d6_1e30, append_six_strings as AbiFn),
         entry!(0x00d9_6870, simulation_records_ops::support_97_write_simulation_job::write_simulation_job(u32, u32, u32) -> u32),
         entry!(0x00cb_1750, job_results_ops::support_90_report_map_error::report_map_error(u32)),
         entry!(0x00df_8800, job_results_ops::support_102_wrap_job_array::wrap_job_array(u32, u32) -> u32),
@@ -6639,6 +6648,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00da_4aa0, agent_tracks_ops::hkpagent1nmachineprocess::hk_agent1n_machine_process(Ptr, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00da_5b80, agent_tracks_ops::hkpagent1nmachineprocess::hk_agent_nm_machine_process(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00ce_0290, look_at_ops::hkalookatiksolver::hka_look_at_ik_solver_solve(Ptr, Ptr, Ptr, f32, Ptr, Ptr) -> Ptr),
+        entry!(0x00cc_0b50, snapshot_io_ops::hkphavoksnapshot::write_tag_file(Ptr, u32, u32, u32, u8, u32, u32) -> Ptr),
+        entry!(0x00cc_0d60, snapshot_io_ops::hkphavoksnapshot::hkp_havok_snapshot_save(Ptr, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00d6_2780, triangle_display_ops::support_94_draw_triangle_normals::draw_triangle_normals(Ptr, u32)),
+        entry!(0x00d6_2190, text_replace_ops::support_94_replace_text_in_buffer::replace_text_in_buffer(u32, u32, u32, u32) -> u32),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

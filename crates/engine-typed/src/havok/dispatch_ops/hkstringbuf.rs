@@ -29,10 +29,10 @@ fn store_text(e: &mut Engine, this: Ptr<HkStringBuf>, text: Ptr, length: i32) {
     e.call(MEM_CPY, &args![data, text, length]);
 }
 const MEM_CPY: u32 = 0x00cb_1260;
-fn capacity(e: &Engine, this: Ptr<HkStringBuf>) -> i32 {
+pub(crate) fn capacity(e: &Engine, this: Ptr<HkStringBuf>) -> i32 {
     (e.get(this, HkStringBuf::m_capacityAndFlags) & CAPACITY_MASK) as i32
 }
-fn reserve_for(e: &mut Engine, allocator: u32, this: Ptr<HkStringBuf>, wanted: i32) {
+pub(crate) fn reserve_for(e: &mut Engine, allocator: u32, this: Ptr<HkStringBuf>, wanted: i32) {
     let current = capacity(e, this);
     if current < wanted {
         let doubled = current.wrapping_add(current);
@@ -44,7 +44,7 @@ fn reserve_for(e: &mut Engine, allocator: u32, this: Ptr<HkStringBuf>, wanted: i
         );
     }
 }
-fn temp_allocator(e: &mut Engine) -> u32 {
+pub(crate) fn temp_allocator(e: &mut Engine) -> u32 {
     let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
     e.mem.u32(router + 0xc)
 }

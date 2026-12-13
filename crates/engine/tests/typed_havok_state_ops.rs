@@ -9787,7 +9787,7 @@ mod hkpackfilewriter {
     #[test]
     fn hkp_packfile_writer_get_current_version() {
         Diff::new(entry!(0x00db_da20, state_ops::hkpackfilewriter::hkp_packfile_writer_get_current_version(u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
