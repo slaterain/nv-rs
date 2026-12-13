@@ -39,6 +39,10 @@
 //! its type bitmap, the thread's cache, the extra data lock and JIP's head site, the extra data's
 //! delete and the reference lists' destructors standing in; its constructors run on junk.
 
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
+
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
@@ -18764,6 +18768,7 @@ fn xd_cell_world(e: &mut Engine) {
 /// target types finds at the object itself, and one no cast finds. Answers the two vtables that
 /// carry them.
 fn xd_cell_rtti(e: &mut Engine) -> (u32, u32) {
+    const XD_RTTI: u32 = 0x0340_0000;
     /// `BSExtraData`'s RTTI type descriptor.
     const BS_EXTRA_DATA_TYPE: u32 = 0x0118_3b2c;
     let types = [
