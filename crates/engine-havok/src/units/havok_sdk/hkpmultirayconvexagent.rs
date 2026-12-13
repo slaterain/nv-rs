@@ -568,7 +568,7 @@ pub fn hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_process_collision(
     let o = output.addr();
     let before = x87_quiet(e.mem.f32(o + 0x3030));
     let mut at = e.mem.u32(o);
-    hkp_multi_ray_convex_agent_process_collision(e, this, a1, a0, a2, output);
+    e.call(0x00d3_78e0, &args![this, a1, a0, a2, output]);
     while at < e.mem.u32(o) {
         let position = load_vec(e, at);
         let normal = load_vec(e, at + 0x10);

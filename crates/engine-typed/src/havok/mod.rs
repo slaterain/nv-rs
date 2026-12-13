@@ -109,6 +109,7 @@ pub mod covariance_ops;
 pub mod dictionary_ops;
 pub mod dispatch_memory_ops;
 pub mod dispatch_ops;
+pub mod display_shapes_ops;
 pub mod extent_ops;
 pub mod fields;
 pub mod filter;
@@ -186,6 +187,7 @@ pub mod predictive_contacts_ops;
 pub mod proxy_motion_ops;
 pub mod query_ops;
 pub mod ragdoll_pose_ops;
+pub mod ray_contacts_ops;
 pub mod record_ops;
 pub mod records;
 pub mod reference_frame_ops;
@@ -210,11 +212,15 @@ pub mod solver_tasks_ops;
 pub mod spatial_ops;
 pub mod state_ops;
 pub mod streaming_ops;
+pub mod strip_transforms_ops;
+pub mod support_search_ops;
 pub mod sweep_ops;
 pub mod text_replace_ops;
 pub mod thread_cache_ops;
+pub mod threaded_steps_ops;
 pub mod traversal_ops;
 pub mod tree_ops;
+pub mod tree_partitions_ops;
 pub mod triangle_contact_ops;
 pub mod triangle_display_ops;
 pub mod triangle_ops;
@@ -6733,6 +6739,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cf_bbe0, pair_tables_ops::hkpcollisiondispatcher::register_pair_tables(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32)),
         entry!(0x00cf_bcc0, pair_tables_ops::hkpcollisiondispatcher::register_legacy_pair(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32)),
         entry!(0x00cf_bd60, pair_tables_ops::hkpcollisiondispatcher::register_symmetric_pair(Ptr<pair_tables_ops::layouts::HkpCollisionDispatcher>, Ptr, i32, i32) -> u32),
+        entry!(0x00c8_92c0, strip_transforms_ops::weaponobject::weapon_object_init(u32, u32, u32, u32, u32, u32)),
+        entry!(0x00ca_35f5, strip_transforms_ops::hkpackednitristripsshape::advance_strip_part(Ptr<strip_transforms_ops::layouts::HkPackedNiTriStripsData>, u32, u32) -> u32),
+        entry!(0x00ca_4120, strip_transforms_ops::support_21_transform_strip_bounds::transform_strip_bounds(u32, u32)),
+        entry!(0x00d3_78e0, ray_contacts_ops::hkpmultirayconvexagent::hkp_multi_ray_convex_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_7c10, ray_contacts_ops::hkpmultirayconvexagent::hkp_symmetric_agent_linear_cast_multi_ray_convex_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d3_8b00, ray_contacts_ops::hkpmultispheretriangleagent::hkp_multi_sphere_triangle_agent_process_collision(Ptr, u32, u32, u32, u32)),
+        entry!(0x00e3_c680, ray_contacts_ops::hkpmultirayshape::initialize_ray_shape(Ptr, Ptr, i32, f32) -> Ptr),
+        entry!(0x00d0_22b0, threaded_steps_ops::hkpmultithreadedsimulation::step_begin_st(Ptr, u32, u32) -> u32),
+        entry!(0x00d0_3290, threaded_steps_ops::hkpmultithreadedsimulation::finish_mt_step(Ptr, u32, u32) -> u32),
+        entry!(0x00dd_fd10, display_shapes_ops::hkpshapedisplaybuilder::hkp_shape_display_builder_build_shape_display(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00de_3520, display_shapes_ops::hkpconvexradiusbuilder::hkp_convex_radius_builder_build_shape_display(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00e2_baf0, support_search_ops::support_113_transpose_vertex_pairs::transpose_vertex_pairs(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00e2_d550, support_search_ops::support_113_transpose_vertex_pairs::walk_support_faces(Ptr, Ptr) -> Ptr),
+        entry!(0x00e2_da40, support_search_ops::support_113_transpose_vertex_pairs::update_best_support(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00e2_db70, support_search_ops::support_113_transpose_vertex_pairs::refine_support_direction(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00df_37b0, tree_partitions_ops::hkkdtreebuilder::hk_kd_tree_builder_split_tree_building(u32, u32, i32, i32, u32, u32, u32)),
+        entry!(0x00df_4ec0, tree_partitions_ops::hkkdtreebuilder::split_tree_entries(u32, i32, i32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00df_56a0, tree_partitions_ops::hkkdtreebuilder::hk_kd_tree_builder_build_tree_recursive(u32, u32, u32, u32, u32) -> i32),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

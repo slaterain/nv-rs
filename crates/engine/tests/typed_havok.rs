@@ -9337,7 +9337,7 @@ fn havok_finish_mt_step() {
         0x00c9_1c00,
         hkpworld_e::finish_mt_step(Ptr, u32, u32) -> u32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&[
         Input::Of(&[0, 0x1234]),
         Input::Of(&[0, 1, 2]),

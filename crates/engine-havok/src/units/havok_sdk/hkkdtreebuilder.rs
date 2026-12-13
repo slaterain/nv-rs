@@ -802,17 +802,21 @@ pub fn hk_kd_tree_builder_build_tree_recursive(
         let data_second = base + 0x28;
         let child_first = base + 0x30;
         let child_second = base + 0x80;
-        let result = fn_00df4ec0(
-            e,
-            tree,
-            start,
-            end,
-            split,
-            total,
-            buffers,
-            range + 0x20,
-            range + 0x40,
-        );
+        let result = e
+            .call(
+                0x00df_4ec0,
+                &args![
+                    tree,
+                    start,
+                    end,
+                    split,
+                    total,
+                    buffers,
+                    range + 0x20,
+                    range + 0x40,
+                ],
+            )
+            .u32();
         if result == 1 {
             let source = e.mem.u32(tree);
             let added = e
