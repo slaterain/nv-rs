@@ -561,15 +561,17 @@ pub fn fn_00d23ca0(
 /// The wrapper `00d23f50` uses for `00d23ca0` with the first three entries' planes: no sort,
 /// `point` and `out` as given.
 fn solve_three(e: &mut Engine, context: u32, planes: [u32; 3], point: u32, out: u32) {
-    fn_00d23ca0(
-        e,
-        ptr(context),
-        ptr(planes[0]),
-        ptr(planes[1]),
-        ptr(planes[2]),
-        0,
-        ptr(point),
-        ptr(out),
+    e.call(
+        0x00d2_3ca0,
+        &args![
+            ptr(context),
+            ptr(planes[0]),
+            ptr(planes[1]),
+            ptr(planes[2]),
+            0,
+            ptr(point),
+            ptr(out),
+        ],
     );
 }
 
@@ -672,15 +674,17 @@ pub fn fn_00d23f50(e: &mut Engine, context: Ptr) {
                         entry_word(e, ctx, 1, 1),
                         entry_word(e, ctx, 2, 1),
                     );
-                    fn_00d23ca0(
-                        e,
-                        context,
-                        ptr(first),
-                        ptr(second),
-                        ptr(third),
-                        1,
-                        ptr(input + 0x10),
-                        ptr(output + 0x10),
+                    e.call(
+                        0x00d2_3ca0,
+                        &args![
+                            context,
+                            ptr(first),
+                            ptr(second),
+                            ptr(third),
+                            1,
+                            ptr(input + 0x10),
+                            ptr(output + 0x10),
+                        ],
                     );
                     return;
                 };

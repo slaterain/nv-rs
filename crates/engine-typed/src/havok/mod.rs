@@ -90,6 +90,7 @@ pub mod bounds;
 pub mod box_axes_ops;
 pub mod box_query_ops;
 pub mod box_refresh_ops;
+pub mod broad_phase_job_ops;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
@@ -165,6 +166,9 @@ pub mod object_ops;
 pub mod objects;
 pub mod packfile_records_ops;
 pub mod patching_ops;
+pub mod path_display_ops;
+pub mod plane_intersections_ops;
+pub mod predictive_contacts_ops;
 pub mod proxy_motion_ops;
 pub mod query_ops;
 pub mod ragdoll_pose_ops;
@@ -214,6 +218,7 @@ pub mod vertex_match_ops;
 pub mod viewer_ops;
 pub mod world;
 pub mod world_ops;
+pub mod world_queries_ops;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -6652,6 +6657,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cc_0d60, snapshot_io_ops::hkphavoksnapshot::hkp_havok_snapshot_save(Ptr, u32, u32, u32, u32, u32) -> Ptr),
         entry!(0x00d6_2780, triangle_display_ops::support_94_draw_triangle_normals::draw_triangle_normals(Ptr, u32)),
         entry!(0x00d6_2190, text_replace_ops::support_94_replace_text_in_buffer::replace_text_in_buffer(u32, u32, u32, u32) -> u32),
+        entry!(0x00d2_31b0, plane_intersections_ops::support_92_closest_line_points::closest_line_points(Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00d2_34e0, plane_intersections_ops::support_92_closest_line_points::project_onto_plane(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00d2_3ca0, plane_intersections_ops::support_92_closest_line_points::intersect_three_planes(Ptr, Ptr, Ptr, Ptr, u32, Ptr, Ptr)),
+        entry!(0x00de_7020, path_display_ops::hkppointtopathdrawer::hkp_point_to_path_drawer_draw_constraint(Ptr, u32, u32, u32, u32)),
+        entry!(0x00df_6b50, world_queries_ops::hkpcpuworldgetclosestpointsjob::hk_cpu_world_get_closest_points_job(u32, Ptr) -> u32),
+        entry!(0x00df_7340, world_queries_ops::hkpcpuworldlinearcastjob::hk_cpu_world_linear_cast_job(u32, Ptr) -> u32),
+        entry!(0x00d9_3ba0, broad_phase_job_ops::hkpcpubroadphasejob::hk_cpu_broad_phase_job(Ptr, u32, Ptr) -> u32),
+        entry!(0x00d4_0d80, predictive_contacts_ops::hkppredgskcylinderagent3::pred_gsk_cylinder_agent3_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00d4_2020, predictive_contacts_ops::hkppredgskfagent::pred_gskf_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),
