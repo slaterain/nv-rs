@@ -1438,9 +1438,12 @@ pub fn hk_gsk_get_closest_point(
                     {
                         let mut w = vec![ecx];
                         w.extend(stk.iter().rev().take(6));
-                        let r = hk_gsk_process_edge_triangle(
-                            e, w[0], w[1], w[2], w[3], w[4], w[5] as u8, w[6],
-                        );
+                        let r = e
+                            .call(
+                                0x00e4_bbe0,
+                                &args![w[0], w[1], w[2], w[3], w[4], w[5] as u8, w[6],],
+                            )
+                            .u32();
                         eax = r;
                     }
                     stk.truncate(stk.len() - 6);
@@ -3889,8 +3892,12 @@ pub fn hk_gsk_get_closest_point(
                     {
                         let mut w = vec![ecx];
                         w.extend(stk.iter().rev().take(6));
-                        let r =
-                            hk_gsk_handle_penetration(e, w[0], w[1], w[2], w[3], w[4], w[5], w[6]);
+                        let r = e
+                            .call(
+                                0x00e4_c230,
+                                &args![w[0], w[1], w[2], w[3], w[4], w[5], w[6]],
+                            )
+                            .u32();
                         eax = r;
                     }
                     stk.truncate(stk.len() - 6);

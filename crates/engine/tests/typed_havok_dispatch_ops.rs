@@ -28469,7 +28469,7 @@ mod hkpgskfagent {
 mod support_98_a_segment_entry_that_passes_writes_its_output_record {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{dispatch_ops, HAVOK};
+    use engine_typed::havok::dispatch_ops;
     type Vec4 = [f32; 4];
     const MANIFOLD_REMOVE_POINT: u32 = 0x00da_e220;
     const SIGN_BITS: u32 = 0x010c_44d0;
@@ -28530,7 +28530,7 @@ mod support_98_a_segment_entry_that_passes_writes_its_output_record {
     #[test]
     fn a_segment_entry_that_passes_writes_its_output_record() {
         Diff::new(entry!(0x00da_e3a0, dispatch_ops::support_98_a_segment_entry_that_passes_writes_its_output_record::a_segment_entry_that_passes_writes_its_output_record(u32, u32, u32, u32, u32)))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

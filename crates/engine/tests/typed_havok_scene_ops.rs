@@ -17042,7 +17042,7 @@ mod hkpgskfagent {
     const TLS_GET_VALUE: u32 = 0x00fd_f044;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{scene_ops, HAVOK};
+    use engine_typed::havok::scene_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const GSK_MANIFOLD_CLEANUP: u32 = 0x00da_d640;
@@ -17251,7 +17251,6 @@ args![11u32, 22u32, 33u32, 44u32].to_vec()
             0x00da_e340,
             scene_ops::hkpgskfagent::hkp_gskf_agent_remove_point(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -103,8 +103,10 @@ pub mod collection_ops;
 pub mod computation_ops;
 pub mod contact_callbacks_ops;
 pub mod contact_event_ops;
+pub mod contact_features_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
+pub mod convex_pairs_ops;
 pub mod covariance_ops;
 pub mod dictionary_ops;
 pub mod dispatch_memory_ops;
@@ -157,6 +159,7 @@ pub mod joint_chain_ops;
 pub mod keyframe;
 pub mod keyframe_limits_ops;
 pub mod lifetime;
+pub mod linear_queries_ops;
 pub mod link_ops;
 pub mod list_agents_ops;
 pub mod list_bounds_ops;
@@ -203,9 +206,11 @@ pub mod shape_actions;
 pub mod shape_bounds_ops;
 pub mod shape_mass_ops;
 pub mod shapes;
+pub mod simplex_contacts_ops;
 pub mod simulation_records_ops;
 pub mod simulation_steps_ops;
 pub mod skeleton_map_ops;
+pub mod snapshot_encoding_ops;
 pub mod snapshot_io_ops;
 pub mod solver;
 pub mod solver_tasks_ops;
@@ -6757,6 +6762,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00df_37b0, tree_partitions_ops::hkkdtreebuilder::hk_kd_tree_builder_split_tree_building(u32, u32, i32, i32, u32, u32, u32)),
         entry!(0x00df_4ec0, tree_partitions_ops::hkkdtreebuilder::split_tree_entries(u32, i32, i32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00df_56a0, tree_partitions_ops::hkkdtreebuilder::hk_kd_tree_builder_build_tree_recursive(u32, u32, u32, u32, u32) -> i32),
+        entry!(0x00d3_2cd0, convex_pairs_ops::hkpconvexlistagent3::process(Ptr, u32, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00dd_dcd0, convex_pairs_ops::hkpmeshweldingutility::hkp_mesh_welding_utility_compute_welding_info_multi_shape(Ptr, Ptr, u32, Ptr, u32)),
+        entry!(0x00dd_ed60, convex_pairs_ops::hkpmeshweldingutility::default_welding_angle(Ptr) -> f32),
+        entry!(0x00df_aba0, convex_pairs_ops::hkpconvexpenetrationutil::hk_calc_multi_penetration_depth(Ptr, Ptr, Ptr, i32, Ptr, Ptr) -> u32),
+        entry!(0x00cd_7850, contact_features_ops::hkpcollidetriangleutil::hkp_collide_triangle_util_closest_point_triangle(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00d3_51c0, contact_features_ops::hkpcollectioncollectionagent3::hk_collection_bv_tree_agent3_extract_cached_aabbs_or_recalculate(Ptr, u32, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00da_e220, contact_features_ops::hkpgskmanifoldutil::hkgsk_manifold_remove_point(Ptr)),
+        entry!(0x00e4_6bf0, contact_features_ops::hkpconstrainedsystemfilterclass::non_entity_collidable(Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00e4_bbe0, simplex_contacts_ops::hkgsk::hk_gsk_process_edge_triangle(u32, u32, u32, u32, u32, u8, u32) -> u32),
+        entry!(0x00e4_c230, simplex_contacts_ops::hkgsk::hk_gsk_handle_penetration(u32, u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00da_f540, linear_queries_ops::hkpiterativelinearcastagent::hkp_iterative_linear_cast_agent_linear_cast(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00da_f8e0, linear_queries_ops::hkpiterativelinearcastagent::hkp_iterative_linear_cast_agent_static_linear_cast(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00cc_0bc0, snapshot_encoding_ops::hkphavoksnapshot::hkp_havok_snapshot_save_under_root_level(Ptr, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00e5_20b0, snapshot_encoding_ops::support_116_pack_nibbles::pack_nibbles(u32, u32)),
+        entry!(0x00e5_2190, snapshot_encoding_ops::support_116_pack_nibbles::pack_quaternion(u32, u32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

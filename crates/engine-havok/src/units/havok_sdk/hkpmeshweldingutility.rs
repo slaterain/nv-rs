@@ -833,7 +833,9 @@ pub fn hkp_mesh_welding_utility_compute_welding_info_multi_shape(
                         instance += 1;
                         instance_count = e.mem.u32(instances.addr() + 4) as i32;
                     }
-                    let angle = fn_00dded60(e, Ptr::new(f + FRAME_RECORDS));
+                    let angle = e
+                        .call(0x00dd_ed60, &args![Ptr::<()>::new(f + FRAME_RECORDS)])
+                        .f32();
                     let bucket = e.call(0x00dd_ce10, &args![angle]).u32();
                     welding = e.call(SET_FIELD, &args![welding, edge, bucket]).u32() & 0xffff;
                     let router = e.call(MEMORY_ROUTER, &args![]).u32();

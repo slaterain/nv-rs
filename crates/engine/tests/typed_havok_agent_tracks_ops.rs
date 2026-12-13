@@ -4,7 +4,7 @@ use engine as _;
 mod hkpagent1nmachine {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{agent_tracks_ops, HAVOK};
+    use engine_typed::havok::agent_tracks_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CALC_MULTI_PENETRATION_DEPTH: u32 = 0x00df_aba0;
@@ -167,7 +167,6 @@ mod hkpagent1nmachine {
             0x00da_3930,
             agent_tracks_ops::hkpagent1nmachine::hk_agent1n_machine_weld(Ptr, Ptr, Ptr)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -4,12 +4,12 @@ use engine as _;
 mod hkphavoksnapshot {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{variant_ops, HAVOK};
+    use engine_typed::havok::variant_ops;
 
     #[test]
     fn save_physics_data_snapshot() {
         Diff::new(entry!(0x00cc_0d30, variant_ops::hkphavoksnapshot::save_physics_data_snapshot(Ptr, u32, u32, u32, u32) -> Ptr))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

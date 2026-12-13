@@ -609,14 +609,12 @@ pub fn hkp_collection_collection_agent3_process(
             let count = at_least_cached_boxes(e, first, listed);
             let boxes = take_from_stack(e, box_buffer_size(count));
             let contact = e.mem.u32(agent + 8);
-            let count = hk_collection_bv_tree_agent3_extract_cached_aabbs_or_recalculate(
-                e,
-                Ptr::new(first),
-                contact,
-                Ptr::new(first_source),
-                Ptr::new(input),
-                Ptr::new(boxes),
-            ) as i32;
+            let count = e
+                .call(
+                    0x00d3_51c0,
+                    &args![first, contact, first_source, input, boxes,],
+                )
+                .u32() as i32;
             (first, second, second_source, boxes, count)
         } else {
             profile_record(e, LABEL_ST_QUERY_TREE);
@@ -680,14 +678,9 @@ pub fn hkp_collection_collection_agent3_process(
             let listed = e.vcall(other_source, 4, &args![]).i32();
             let wanted = at_least_cached_boxes(e, other, listed);
             let boxes = take_from_stack(e, box_buffer_size(wanted));
-            let count = hk_collection_bv_tree_agent3_extract_cached_aabbs_or_recalculate(
-                e,
-                Ptr::new(other),
-                0,
-                Ptr::new(other_source),
-                Ptr::new(input),
-                Ptr::new(boxes),
-            ) as i32;
+            let count = e
+                .call(0x00d3_51c0, &args![other, 0, other_source, input, boxes,])
+                .u32() as i32;
             (boxes, count)
         } else {
             (take_from_stack(e, 0x80), 0)

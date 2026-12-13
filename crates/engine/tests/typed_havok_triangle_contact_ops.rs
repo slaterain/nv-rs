@@ -37,12 +37,12 @@ mod hkpheightfieldagent {
 mod hkpspheretriangleagent {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{triangle_contact_ops, HAVOK};
+    use engine_typed::havok::triangle_contact_ops;
 
     #[test]
     fn find_triangle_contact() {
         Diff::new(entry!(0x00d3_d520, triangle_contact_ops::hkpspheretriangleagent::find_triangle_contact(Ptr, Ptr, Ptr, Ptr, Ptr) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
