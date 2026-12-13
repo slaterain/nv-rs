@@ -1266,6 +1266,9 @@ impl Common for Diff {
             // The queues' lock-free callees (the thread interface, the compare-and-swap and the
             // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
             .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
+            // The request's float at +0xc4 (`00644a50`, the forms family's) stands in; its own test
+            // runs it.
+            .goes_by_address(&[0x0064_4a50])
             .max_calls(MAX_CALLS)
     }
 

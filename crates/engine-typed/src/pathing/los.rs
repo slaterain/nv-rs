@@ -8,7 +8,7 @@
 use super::layout::{NavMesh, PathingLocation, Point2, SearchLocation, SimpleArray};
 use super::{copy_point, FAMILY};
 use crate::culling::layout::NiPoint3;
-use crate::extra_data;
+use crate::{extra_data, forms};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -135,8 +135,6 @@ const NORMALIZE: u32 = 0x004a_0c10;
 const MAX: u32 = 0x0040_4010;
 /// `BSSimpleArray<BGSBodyPart*,1024>::AddUninitialized` (`007cb2e0`, `RET 4`).
 const ARRAY_PUSH: u32 = 0x007c_b2e0;
-/// `00644a50`: the request's distance (ST0).
-const REQUEST_DISTANCE: u32 = 0x0064_4a50;
 /// `00413f40`: returns `this + 8`.
 const PLUS_EIGHT: u32 = 0x0041_3f40;
 /// `0.0` (double, `01012060`).
@@ -737,9 +735,17 @@ pub fn los_is_goal_node(e: &mut Engine, this: Ptr, node: Ptr) -> bool {
                     super::point::length_xy_squared(e, Ptr::<NiPoint3>::new(ebp - 0x18))
                 ));
                 let request = e.mem.u32(base + CURRENT_REQUEST);
-                let first = e.call(REQUEST_DISTANCE, &args![request]).f64();
+                let first = f64::from(typed_call!(
+                    forms::FAMILY,
+                    0x0064_4a50,
+                    forms::combat_formulas::dodge_during_attack_mult(e, request)
+                ));
                 let request = e.mem.u32(base + CURRENT_REQUEST);
-                let second = e.call(REQUEST_DISTANCE, &args![request]).f64();
+                let second = f64::from(typed_call!(
+                    forms::FAMILY,
+                    0x0064_4a50,
+                    forms::combat_formulas::dodge_during_attack_mult(e, request)
+                ));
                 if x87_mul(second, first) > horizontal {
                     if e.mem.u32(base + FIRST_IGNORED_GOAL) == 0 {
                         e.mem.set_u32(base + FIRST_IGNORED_GOAL, node.addr());
