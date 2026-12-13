@@ -91,7 +91,7 @@ const SEEN_DATA_CONSTRUCT: u32 = 0x0087_9940;
 /// map): runs the destructor body `008799a0`, frees `this` (`00401030`) when
 /// `flags & 1`, returns `this`.
 pub fn seen_data_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008799a0(e, this);
+    e.call(0x0087_99a0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -155,17 +155,17 @@ pub fn fn_00879ad0(e: &mut Engine, this: Ptr, position: u32, origin: u32) -> boo
         let mut count = 0i32;
         let mut bit = 0u32;
         while bit < e.global::<u32>(BIT_COUNT) {
-            if seen_data_is_seen_bit_true_ov2(e, this, bit) {
+            if e.call(0x0087_99f0, &args![this, bit]).bool() {
                 count = count.wrapping_add(1);
             } else {
                 typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, point));
-                fn_00879bd0(e, bit, point);
+                e.call(0x0087_9bd0, &args![bit, point]);
                 e.call(POINT_ADD, &args![point, origin]);
                 e.call(POINT_SUBTRACT, &args![point, difference, position]);
                 let length = e.call(POINT_LENGTH, &args![difference]).f64();
-                let seen_distance = fn_00879bb0(e) as f64;
+                let seen_distance = f64::from(e.call(0x0087_9bb0, &[]).f32());
                 if seen_distance > length {
-                    fn_00879a40(e, this, bit, 1);
+                    e.call(0x0087_9a40, &args![this, bit, 1u32]);
                     count = count.wrapping_add(1);
                 }
             }
@@ -303,7 +303,7 @@ pub fn int_seen_data_scalar_deleting_destructor(
     this: Ptr<IntSeenData>,
     flags: u32,
 ) -> Ptr<IntSeenData> {
-    fn_0087a170(e, this);
+    e.call(0x0087_a170, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -322,7 +322,7 @@ pub fn fn_0087a170(e: &mut Engine, this: Ptr<IntSeenData>) {
     if next != 0 {
         e.vcall(next, 0, &args![1u32]);
     }
-    fn_008799a0(e, this.cast());
+    e.call(0x0087_99a0, &args![this.addr()]);
 }
 
 // Translated from 0087a4e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -377,7 +377,8 @@ const TWO_DOUBLE: u32 = 0x0101_1590;
 /// `SeenData::IsSeenBitTrue` (Xbox PDB; `thiscall`, `RET 8`: x, y): bit
 /// `y * 16 + x` (`008799f0`).
 pub fn seen_data_is_seen_bit_true(e: &mut Engine, this: Ptr, x: u32, y: u32) -> bool {
-    seen_data_is_seen_bit_true_ov2(e, this, (y << 4).wrapping_add(x))
+    e.call(0x0087_99f0, &args![this, (y << 4).wrapping_add(x)])
+        .bool()
 }
 
 // Translated from 00879d90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -457,9 +458,9 @@ pub fn seen_data_draw_seen_data(e: &mut Engine, this: Ptr, node: u32, origin: u3
         let half = x87_store32(x87_div(x87_load32(size), two));
         let mut bit = 0u32;
         while bit < e.global::<u32>(BIT_COUNT) {
-            if seen_data_is_seen_bit_true_ov2(e, this, bit) {
+            if e.call(0x0087_99f0, &args![this, bit]).bool() {
                 typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, point));
-                fn_00879bd0(e, bit, point);
+                e.call(0x0087_9bd0, &args![bit, point]);
                 e.call(POINT_ADD, &args![point, origin]);
                 let size = x87_quiet_bits(e.global::<u32>(BIT_SQUARE_SIZE));
                 let rectangle = e.call(MAKE_RECTANGLE, &args![size, color, 1u32]).u32();
@@ -540,7 +541,10 @@ pub fn int_seen_data_draw_seen_data(
             0x0041_6870,
             leaf::point3_new(e, corner, x, y, z)
         );
-        seen_data_draw_seen_data(e, this.cast(), node, corner.addr(), u32::from(flag));
+        e.call(
+            0x0087_9f20,
+            &args![this.addr(), node, corner.addr(), u32::from(flag)],
+        );
     });
     let next = e.get(this, IntSeenData::pNextSection);
     if next != 0 {
@@ -554,7 +558,7 @@ pub fn int_seen_data_draw_seen_data(
 /// two section bytes, and the next section's size (vtable `+8` with 1);
 /// 16-bit arithmetic.
 pub fn int_seen_data_get_save_size(e: &mut Engine, this: Ptr<IntSeenData>, nested: u8) -> u16 {
-    let mut size = fn_0087a030(e, this.cast(), 0);
+    let mut size = e.call(0x0087_a030, &args![this.addr(), 0u32]).u16();
     if nested == 0 {
         size = size.wrapping_add(2);
     }
@@ -610,7 +614,7 @@ fn new_section(e: &mut Engine) -> u32 {
     if block == 0 {
         return 0;
     }
-    fn_0087a100(e, Ptr::new(block), 0, 0).addr()
+    e.call(0x0087_a100, &args![block, 0u32, 0u32]).u32()
 }
 
 // Translated from 0087a3e0 (decompiled, FalloutNV.exe 1.4.0.525)

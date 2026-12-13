@@ -262,11 +262,11 @@ pub fn bhk_angular_dashpot_action_create_cinfo(e: &mut Engine, this: Ptr, create
         let cinfo = if block == 0 {
             0
         } else {
-            fn_00cc4500(e, Ptr::new(block)).addr()
+            e.call(0x00cc4500, &args![block]).u32()
         };
         e.mem.set_u32(this.addr() + 0xc, cinfo);
         if e.mem.u32(this.addr() + 8) != 0 {
-            bhk_angular_dashpot_action_copy_cinfo(e, this, Ptr::new(cinfo));
+            e.call(0x00cc4220, &args![this, cinfo]);
         }
     }
     let cinfo = e.mem.u32(this.addr() + 0xc);

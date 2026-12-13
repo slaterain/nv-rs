@@ -749,8 +749,8 @@ fn form_cast(e: &mut Engine, form: u32, target: u32) -> u32 {
 /// The cell coordinates of the land `(x, y)`, evaluated y first as the
 /// message calls do.
 fn cell_coordinates(e: &mut Engine, this: Ptr<TESObjectLAND>) -> (i32, i32) {
-    let y = fn_00534010(e, this);
-    let x = fn_00533fd0(e, this);
+    let y = e.call(0x00534010, &args![this]).i32();
+    let x = e.call(0x00533fd0, &args![this]).i32();
     (x, y)
 }
 
@@ -767,7 +767,7 @@ pub fn tes_object_land_tes_object_land(
     this: Ptr<TESObjectLAND>,
 ) -> Ptr<TESObjectLAND> {
     e.call(FORM_CONSTRUCT, &args![this]);
-    fn_00533240(e, this.byte_add(CHILD_CELL_OFFSET));
+    e.call(0x00533240, &args![this.byte_add(CHILD_CELL_OFFSET)]);
     e.mem.set_u32(this.addr(), LAND_VTABLE);
     e.mem
         .set_u32(this.addr() + CHILD_CELL_OFFSET, CHILD_CELL_VTABLE);
@@ -776,7 +776,7 @@ pub fn tes_object_land_tes_object_land(
         &args![this.byte_add(TESObjectLAND::spQueuedTextures.off), 0u32],
     );
     if e.global::<u8>(STATICS_DEFINED) == 0 {
-        tes_object_land_initialize_statics(e);
+        e.call(0x00533420, &args![]);
     }
     e.call(
         MEMORY_SET,
@@ -810,7 +810,7 @@ pub fn tes_object_land_scalar_deleting_destructor(
     this: Ptr<TESObjectLAND>,
     flags: u32,
 ) -> Ptr<TESObjectLAND> {
-    tes_object_land_destructor(e, this);
+    e.call(0x00533260, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -836,7 +836,7 @@ pub fn tes_object_land_destructor(e: &mut Engine, this: Ptr<TESObjectLAND>) {
     e.mem.set_u32(this.addr(), LAND_VTABLE);
     e.mem
         .set_u32(this.addr() + CHILD_CELL_OFFSET, CHILD_CELL_VTABLE);
-    tes_object_land_un_load_vertices(e, this);
+    e.call(0x00536d80, &args![this]);
     let in_use = e.global::<u32>(LANDS_IN_USE).wrapping_sub(1);
     e.set_global(LANDS_IN_USE, in_use);
     if in_use == 0 {
@@ -961,13 +961,13 @@ pub fn tes_object_land_initialize_statics(e: &mut Engine) {
             0x0055_9450,
             leaf::word_at_0(e, DEFAULT_TEXTURING_PROPERTY)
         );
-        fn_00533fb0(e, Ptr::new(property), 2);
+        e.call(0x00533fb0, &args![property, 2u16]);
         let property = typed_call!(
             leaf::FAMILY,
             0x0055_9450,
             leaf::word_at_0(e, DEFAULT_TEXTURING_PROPERTY)
         );
-        fn_00533f40(e, Ptr::new(property), Ptr::new(map));
+        e.call(0x00533f40, &args![property, map]);
 
         // The triangle list of a quadrant: 16 x 16 cells, six indices each.
         let triangles = e.call(ALLOCATE, &args![0xc00u32]).u32();
@@ -1144,14 +1144,14 @@ pub fn fn_00534010(e: &mut Engine, this: Ptr<TESObjectLAND>) -> i32 {
 /// The world X of the land's cell corner: the cell X times 4096, returned
 /// in `ST0` (the `FILD` of an integer, so an exact `f64`).
 pub fn fn_00534050(e: &mut Engine, this: Ptr<TESObjectLAND>) -> f64 {
-    let x = fn_00533fd0(e, this);
+    let x = e.call(0x00533fd0, &args![this]).i32();
     x.wrapping_shl(12) as f64
 }
 
 // Translated from 00534080 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The world Y of the land's cell corner, like [`fn_00534050`].
 pub fn fn_00534080(e: &mut Engine, this: Ptr<TESObjectLAND>) -> f64 {
-    let y = fn_00534010(e, this);
+    let y = e.call(0x00534010, &args![this]).i32();
     y.wrapping_shl(12) as f64
 }
 
@@ -1180,10 +1180,10 @@ pub fn tes_object_land_set_cell(e: &mut Engine, this: Ptr<TESObjectLAND>, cell: 
             .u32()
             != 0
     {
-        fn_00534160(e, this, true);
+        e.call(0x00534160, &args![this, true]);
         return;
     }
-    fn_00534160(e, this, false);
+    e.call(0x00534160, &args![this, false]);
 }
 
 /// Sets or clears `bit` in the land's flags.
@@ -1331,7 +1331,7 @@ pub fn fn_00534390(e: &mut Engine, this: Ptr<TESObjectLAND>, block: u32, index: 
             } else {
                 let geometry_data = e.call(GEOMETRY_GET_DATA, &args![geometry]).u32();
                 found = e.with_stack(12, |e, lock| {
-                    fn_00534550(e, lock);
+                    e.call(0x00534550, &args![lock]);
                     let owner = e.call(GEOMETRY_DATA_GET_OWNER, &args![geometry_data]).u32();
                     if owner != 0
                         && e.vcall(owner, OWNER_CAN_LOCK_SLOT, &[]).bool()
@@ -1339,7 +1339,7 @@ pub fn fn_00534390(e: &mut Engine, this: Ptr<TESObjectLAND>, block: u32, index: 
                             .bool()
                     {
                         e.call(GEOMETRY_DATA_LOCK_POSITIONS, &args![geometry_data, lock]);
-                        fn_00534570(e, lock, index, out);
+                        e.call(0x00534570, &args![lock, index, out]);
                         e.call(GEOMETRY_DATA_END, &args![geometry_data]);
                         true
                     } else {
@@ -1411,7 +1411,7 @@ pub fn fn_005345c0(e: &mut Engine, this: Ptr<TESObjectLAND>, block: u32, index: 
             } else {
                 let geometry_data = e.call(GEOMETRY_GET_DATA, &args![geometry]).u32();
                 found = e.with_stack(12, |e, lock| {
-                    fn_00534550(e, lock);
+                    e.call(0x00534550, &args![lock]);
                     let owner = e.call(GEOMETRY_DATA_GET_OWNER, &args![geometry_data]).u32();
                     if owner != 0
                         && e.vcall(owner, OWNER_CAN_LOCK_SLOT, &[]).bool()
@@ -1419,7 +1419,7 @@ pub fn fn_005345c0(e: &mut Engine, this: Ptr<TESObjectLAND>, block: u32, index: 
                             .bool()
                     {
                         e.call(GEOMETRY_DATA_LOCK_COLORS, &args![geometry_data, lock]);
-                        fn_00534780(e, lock, index, out);
+                        e.call(0x00534780, &args![lock, index, out]);
                         e.call(GEOMETRY_DATA_END, &args![geometry_data]);
                         true
                     } else {
@@ -1489,7 +1489,7 @@ pub fn fn_005348c0(e: &mut Engine, this: Ptr<TESObjectLAND>, form: Ptr) {
     let source = Ptr::<TESObjectLAND>::new(source);
     let was_loaded = e.call(LAND_IS_LOADED, &args![source]).bool();
     if !was_loaded {
-        tes_object_land_load_vertices(e, source, false);
+        e.call(0x00535b90, &args![source, false]);
     }
     let cell = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, source))
         .into_ret()
@@ -1552,7 +1552,7 @@ pub fn fn_005348c0(e: &mut Engine, this: Ptr<TESObjectLAND>, form: Ptr) {
         ],
     );
     if !was_loaded {
-        tes_object_land_un_load_vertices(e, source);
+        e.call(0x00536d80, &args![source]);
     }
     e.call(LAND_SET_LOADED, &args![this, 1u32]);
 }
@@ -1775,7 +1775,7 @@ fn read_additional_texture_chunk(
         e.call(MEMORY_SET, &args![record, 0u32, 8u32]);
         e.call(FILE_GET_CHUNK_DATA, &args![file, record, 8u32]);
         if file_needs_swap(e, file) {
-            fn_00535a60(e, Ptr::new(record));
+            e.call(0x00535a60, &args![record]);
         }
         let quadrant = e.mem.u8(record + 4) as u32;
         if e.mem.u16(record + 6) > 5 {
@@ -1789,7 +1789,7 @@ fn read_additional_texture_chunk(
             state.warned = true;
         }
         let texture = if e.mem.u32(record) == 0 {
-            fn_00535ae0(e).addr()
+            e.call(0x00535ae0, &args![]).u32()
         } else {
             e.call(FORM_ADD_COMPILE_INDEX, &args![record, file]);
             let id = e.mem.u32(record);
@@ -1835,7 +1835,7 @@ fn read_base_texture_chunk(
         e.call(MEMORY_SET, &args![record, 0u32, 8u32]);
         e.call(FILE_GET_CHUNK_DATA, &args![file, record, 8u32]);
         if file_needs_swap(e, file) {
-            fn_00535a60(e, Ptr::new(record));
+            e.call(0x00535a60, &args![record]);
         }
         e.call(FORM_ADD_COMPILE_INDEX, &args![record, file]);
         let id = e.mem.u32(record);
@@ -1881,7 +1881,7 @@ fn read_vertex_texture_chunk(
             for i in 0..size >> 3 {
                 let entry = entries.wrapping_add(8 * i);
                 if file_needs_swap(e, file) {
-                    fn_00535aa0(e, Ptr::new(entry));
+                    e.call(0x00535aa0, &args![entry]);
                 }
                 if scale_opacity {
                     let one: f64 = e.global(F64_ONE);
@@ -1941,7 +1941,7 @@ fn read_mopp_chunk(e: &mut Engine, this: Ptr<TESObjectLAND>, file: Ptr) {
     let new = e.get(data, LoadedLandData::pMoppCode);
     if !new.is_null() {
         e.call(HAVOK_ADD_REFERENCE, &args![new]);
-        fn_005341a0(e, this, true);
+        e.call(0x005341a0, &args![this, true]);
     }
     e.call(DEALLOCATE, &args![code]);
 }
@@ -1970,8 +1970,8 @@ pub fn tes_object_land_load(e: &mut Engine, this: Ptr<TESObjectLAND>, file: Ptr)
         e.call(FORM_LOAD, &args![this, file]);
         let mut state = ChunkState::new();
         let active = e.call(FILE_GET_ACTIVE, &args![file]).bool();
-        let load_geometry =
-            (active || e.call(LOADING_MASTER_FILE, &[]).bool()) && !fn_00534140(e, this);
+        let load_geometry = (active || e.call(LOADING_MASTER_FILE, &[]).bool())
+            && !e.call(0x00534140, &args![this]).bool();
         if load_geometry {
             e.call(LAND_ALLOCATE_DATA, &args![this, 0u32]);
         }
@@ -1979,7 +1979,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: Ptr<TESObjectLAND>, file: Ptr)
             let chunk = e.call(FILE_GET_CHUNK, &args![file]).u32();
             match chunk {
                 CHUNK_DATA => {
-                    let from_world_space = fn_00534140(e, this);
+                    let from_world_space = e.call(0x00534140, &args![this]).bool();
                     e.call(
                         FILE_GET_CHUNK_DATA,
                         &args![file, this.byte_add(TESObjectLAND::Data.off), 4u32],
@@ -1988,7 +1988,7 @@ pub fn tes_object_land_load(e: &mut Engine, this: Ptr<TESObjectLAND>, file: Ptr)
                         e.call(SWAP_WORD, &args![this.byte_add(TESObjectLAND::Data.off)]);
                     }
                     e.call(LAND_SET_LOADED, &args![this, 0u32]);
-                    fn_00534160(e, this, from_world_space);
+                    e.call(0x00534160, &args![this, from_world_space]);
                 }
                 CHUNK_HEIGHTS => {
                     if load_geometry && flag(e, this, FLAG_HEIGHTS) {
@@ -2109,10 +2109,10 @@ pub fn tes_object_land_get_world_offset_for_block(
     e.with_stack(12, |e, local| {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, local));
         let offset: f64 = e.global(F64_2048);
-        let x = (fn_00534050(e, this) + offset) as f32;
+        let x = (e.call(0x00534050, &args![this]).f64() + offset) as f32;
         e.mem.set_f32(local.addr(), x);
         let offset: f64 = e.global(F64_2048);
-        let y = (fn_00534080(e, this) + offset) as f32;
+        let y = (e.call(0x00534080, &args![this]).f64() + offset) as f32;
         e.mem.set_f32(local.addr() + 4, y);
         let z = e.call(LAND_BASE_HEIGHT, &args![this]).f32();
         e.mem.set_f32(local.addr() + 8, z);
@@ -2144,27 +2144,27 @@ pub fn tes_object_land_load_vertices(
         if e.call(LAND_IS_LOADED, &args![this]).bool() {
             let data = loaded_data(e, this);
             if e.get(data, LoadedLandData::ppMesh).is_null() && build_meshes {
-                fn_005374f0(e, this);
+                e.call(0x005374f0, &args![this]);
             }
             return true;
         }
-        if !fn_00534140(e, this) {
+        if !e.call(0x00534140, &args![this]).bool() {
             let flags = e.get(this, TESObjectLAND::Data);
             let has_file = flags & (FLAG_HEIGHTS | FLAG_COLORS | FLAG_TEXTURES) != 0
                 && e.call(FORM_GET_FILE, &args![this, 0xffff_ffffu32]).u32() != 0;
             if !has_file {
                 e.call(LAND_ALLOCATE_DATA, &args![this, 0u32]);
                 if build_meshes {
-                    fn_005374f0(e, this);
+                    e.call(0x005374f0, &args![this]);
                 }
                 return true;
             }
         }
         e.call(LAND_ALLOCATE_DATA, &args![this, 0u32]);
-        let loaded = tes_object_land_load_vertices_into_arrays(e, this);
+        let loaded = e.call(0x00535d00, &args![this]).bool();
         e.call(LAND_SET_LOADED, &args![this, 1u32]);
         if build_meshes {
-            fn_005374f0(e, this);
+            e.call(0x005374f0, &args![this]);
         }
         loaded
     })
@@ -2190,7 +2190,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
     let mut failed = false;
     let file;
     let offset;
-    if !fn_00534140(e, this) {
+    if !e.call(0x00534140, &args![this]).bool() {
         let flags = e.get(this, TESObjectLAND::Data);
         if flags & (FLAG_HEIGHTS | FLAG_COLORS | FLAG_TEXTURES) == 0 {
             return true;
@@ -2209,13 +2209,13 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
             e.call(FILE_RECORD_OFFSET, &args![file]).u32()
         };
     } else {
-        let world_space = fn_005340b0(e, this);
+        let world_space = e.call(0x005340b0, &args![this]).ptr::<()>();
         if world_space.is_null() {
             return true;
         }
         let found = e.with_stack(8, |e, found_at| {
-            let y = fn_00534010(e, this);
-            let x = fn_00533fd0(e, this);
+            let y = e.call(0x00534010, &args![this]).i32();
+            let x = e.call(0x00533fd0, &args![this]).i32();
             let found = e
                 .call(
                     WORLD_SPACE_FIND_LAND_DATA,
@@ -2260,7 +2260,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
         let chunk = e.call(FILE_GET_CHUNK, &args![file]).u32();
         match chunk {
             CHUNK_DATA => {
-                if fn_00534140(e, this) {
+                if e.call(0x00534140, &args![this]).bool() {
                     e.with_stack(4, |e, value| {
                         e.call(FILE_GET_CHUNK_DATA, &args![file, value, 4u32]);
                         if file_needs_swap(e, file) {
@@ -2428,7 +2428,7 @@ pub fn tes_object_land_un_load_vertices(e: &mut Engine, this: Ptr<TESObjectLAND>
     }
     let data = loaded_data(e, this);
     if !data.is_null() {
-        fn_00537100(e, data, 1);
+        e.call(0x00537100, &args![data, 1]);
     }
     e.set(this, TESObjectLAND::pLoadedData, Ptr::NULL);
     true
@@ -2438,7 +2438,7 @@ pub fn tes_object_land_un_load_vertices(e: &mut Engine, this: Ptr<TESObjectLAND>
 /// `LoadedLandData`'s scalar deleting destructor: runs [`fn_00537130`] and
 /// frees the block when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_00537100(e: &mut Engine, this: Ptr<LoadedLandData>, flags: u32) -> Ptr<LoadedLandData> {
-    fn_00537130(e, this);
+    e.call(0x00537130, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -2530,7 +2530,7 @@ pub fn tes_object_land_make_land_tri_strips(
         .u32()
     };
     e.with_stack(12, |e, offset| {
-        tes_object_land_get_world_offset_for_block(e, this, offset, block);
+        e.call(0x00535b30, &args![this, offset, block]);
         e.call(NODE_SET_TRANSLATE, &args![strips, offset]);
     });
     e.with_stack(0x104, |e, name| {
@@ -2591,7 +2591,7 @@ pub fn fn_005374f0(e: &mut Engine, this: Ptr<TESObjectLAND>) {
             let mut highest = f32::from_bits(extents[1]);
             let meshes = e.get(data, LoadedLandData::ppMesh);
             for quadrant in 0..QUADRANTS {
-                let node = fn_00535af0(e, this, quadrant as i32).addr();
+                let node = e.call(0x00535af0, &args![this, quadrant as i32]).u32();
                 e.mem.set_u32(meshes.addr() + 4 * quadrant, node);
                 if element(e, meshes, quadrant) == 0 {
                     continue;
@@ -2608,8 +2608,7 @@ pub fn fn_005374f0(e: &mut Engine, this: Ptr<TESObjectLAND>) {
                 );
                 let node = element(e, meshes, quadrant);
                 e.call(NODE_ATTACH_PROPERTY, &args![node, property]);
-                let tri_strips =
-                    tes_object_land_make_land_tri_strips(e, this, quadrant as u8).addr();
+                let tri_strips = e.call(0x005371b0, &args![this, quadrant as u8]).u32();
                 e.mem.set_u32(strips + 4 * quadrant, tri_strips);
                 let node = element(e, meshes, quadrant);
                 e.vcall(node, NODE_ATTACH_CHILD_SLOT, &args![0u32, tri_strips]);
@@ -2639,9 +2638,9 @@ pub fn fn_005374f0(e: &mut Engine, this: Ptr<TESObjectLAND>) {
                     );
                     e.call(ROOT_SET_LOCAL_TRANSLATE, &args![root, point]);
                 });
-                let corner_x = fn_00534050(e, this) + e.global::<f64>(F64_1024);
+                let corner_x = e.call(0x00534050, &args![this]).f64() + e.global::<f64>(F64_1024);
                 let x = (corner_x + ((quadrant % 2) << 11) as f64) as f32;
-                let corner_y = fn_00534080(e, this) + e.global::<f64>(F64_1024);
+                let corner_y = e.call(0x00534080, &args![this]).f64() + e.global::<f64>(F64_1024);
                 let y = (corner_y + ((quadrant / 2) << 11) as f64) as f32;
                 let z = ((low as f64 + high as f64) / e.global::<f64>(F64_TWO)) as f32;
                 e.with_stack(12, |e, translation| {
@@ -2729,7 +2728,7 @@ pub fn fn_005374f0(e: &mut Engine, this: Ptr<TESObjectLAND>) {
         return;
     }
     let mut hide_all = false;
-    if fn_00534140(e, this) {
+    if e.call(0x00534140, &args![this]).bool() {
         let cell = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
         hide_all = !e.call(CELL_REFERENCE_LIST_CHECK, &args![cell]).bool();
     }
@@ -2797,7 +2796,7 @@ pub fn fn_00537b50(e: &mut Engine, this: Ptr) -> bool {
 /// Constructor of the local `fn_005374f0` keeps: runs `00537bb0`, then
 /// sets +8 to 0 and +0xc to 1.0. Returns `this`.
 pub fn fn_00537b80(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00537bb0(e, this);
+    e.call(0x00537bb0, &args![this]);
     e.mem.set_u32(this.addr() + 8, 0);
     e.mem.set_f32(this.addr() + 0xc, 1.0);
     this
@@ -2893,7 +2892,7 @@ pub fn bs_packed_additional_geometry_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00537d40(e, this);
+    e.call(0x00537d40, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_FREE, &args![this, 0x34u32]);
     }
@@ -2997,7 +2996,7 @@ pub fn fn_00537eb0(e: &mut Engine, this: Ptr<TESObjectLAND>) {
 /// bytes after the 33 x 33 steps of `VHGT`, the byte at +5 of a `BTXT` or
 /// `ATXT` record and the 2 bytes at +2 of a `VTXT` entry) are written as 0.
 pub fn tes_object_land_save(e: &mut Engine, this: Ptr<TESObjectLAND>) {
-    if !fn_00539460(e, this) {
+    if !e.call(0x00539460, &args![this]).bool() {
         return;
     }
     let data = loaded_data(e, this);
@@ -3008,7 +3007,7 @@ pub fn tes_object_land_save(e: &mut Engine, this: Ptr<TESObjectLAND>) {
     if e.get(this, TESObjectLAND::Data) & FLAG_LOADED == 0 && !has_arrays {
         return;
     }
-    if !fn_005341e0(e, this) {
+    if !e.call(0x005341e0, &args![this]).bool() {
         e.call(LAND_LOAD_FOR_SAVE, &args![this]);
     }
     e.call(FORM_START, &args![this]);
@@ -3163,11 +3162,11 @@ fn save_texture_record(e: &mut Engine, tag: u32, form_id: u32, quadrant: u32, la
         e.mem.set_u8(record.addr() + 4, quadrant as u8);
         e.mem.set_u16(record.addr() + 6, layer);
         if is_big_endian(e) {
-            fn_00535a60(e, record);
+            e.call(0x00535a60, &args![record]);
         }
         e.call(FORM_ADD_CHUNK_DATA, &args![tag, record, 8u32]);
         if is_big_endian(e) {
-            fn_00535a60(e, record);
+            e.call(0x00535a60, &args![record]);
         }
     });
 }
@@ -3184,7 +3183,7 @@ fn save_textures(e: &mut Engine, this: Ptr<TESObjectLAND>) {
     for quadrant in 0..QUADRANTS {
         let texture = data_slot(e, this, LoadedLandData::pDefQuadTexture.off, quadrant);
         if texture != 0 {
-            let default_texture = fn_00535ae0(e).addr();
+            let default_texture = e.call(0x00535ae0, &args![]).u32();
             if texture != default_texture {
                 let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, texture));
                 save_texture_record(e, CHUNK_BASE_TEXTURE, form_id, quadrant, 0xffff);
@@ -3199,7 +3198,7 @@ fn save_textures(e: &mut Engine, this: Ptr<TESObjectLAND>) {
             if texture == 0 {
                 continue;
             }
-            let default_texture = fn_00535ae0(e).addr();
+            let default_texture = e.call(0x00535ae0, &args![]).u32();
             let form_id = if texture == default_texture {
                 0
             } else {
@@ -3229,7 +3228,7 @@ fn save_textures(e: &mut Engine, this: Ptr<TESObjectLAND>) {
                 }
                 if is_big_endian(e) {
                     for i in 0..count {
-                        fn_00535aa0(e, buffer.byte_add(8 * i));
+                        e.call(0x00535aa0, &args![buffer.byte_add(8 * i)]);
                     }
                 }
                 e.call(
@@ -3238,7 +3237,7 @@ fn save_textures(e: &mut Engine, this: Ptr<TESObjectLAND>) {
                 );
                 if is_big_endian(e) {
                     for i in 0..count {
-                        fn_00535aa0(e, buffer.byte_add(8 * i));
+                        e.call(0x00535aa0, &args![buffer.byte_add(8 * i)]);
                     }
                 }
             });
@@ -3261,7 +3260,7 @@ pub fn fn_00538c00(e: &mut Engine, _unused_0: Ptr, data: u32, size: u32, out: Pt
         let object = if memory == 0 {
             0
         } else {
-            fn_00538d70(e, Ptr::new(memory)).addr()
+            e.call(0x00538d70, &args![memory]).u32()
         };
         e.mem.set_u32(out.addr(), object);
         if size > 0x10 {
@@ -3293,7 +3292,7 @@ pub fn fn_00538c00(e: &mut Engine, _unused_0: Ptr, data: u32, size: u32, out: Pt
 /// +0x2c finished with 2. Returns `this`. (The unwinding frame is not
 /// translated.)
 pub fn fn_00538d70(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00538ef0(e, this);
+    e.call(0x00538ef0, &args![this]);
     e.mem.set_u32(this.addr(), HAVOK_MOPP_CODE_VTABLE);
     e.call(MOPP_MEMBER_CONSTRUCT_A, &args![this.byte_add(0x10)]);
     e.call(MOPP_MEMBER_CONSTRUCT_B, &args![this.byte_add(0x20)]);
@@ -3304,7 +3303,7 @@ pub fn fn_00538d70(e: &mut Engine, this: Ptr) -> Ptr {
         0x0068_15c0,
         leaf::same_word(e, this.byte_add(0x2c))
     );
-    fn_00538f40(e, this.byte_add(0x10));
+    e.call(0x00538f40, &args![this.byte_add(0x10)]);
     e.call(MOPP_MEMBER_FINISH, &args![this.byte_add(0x2c), 2u32]);
     this
 }
@@ -3314,7 +3313,7 @@ pub fn fn_00538d70(e: &mut Engine, this: Ptr) -> Ptr {
 /// runs `fn_00538e30`.
 pub fn fn_00538e10(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), HAVOK_REFERENCED_OBJECT_VTABLE);
-    fn_00538e30(e, this);
+    e.call(0x00538e30, &args![this]);
 }
 
 // Translated from 00538e30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3328,7 +3327,7 @@ pub fn fn_00538e30(e: &mut Engine, this: Ptr) {
 /// body `fn_00538e30`, then the allocator's free when bit 0 of `flags` is
 /// set. Returns `this`.
 pub fn hk_base_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00538e30(e, this);
+    e.call(0x00538e30, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -3340,9 +3339,9 @@ pub fn hk_base_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flag
 /// `0102e378`): the destructor body `fn_00538e10`, then the Havok free
 /// `fn_00538eb0` when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_00538e80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00538e10(e, this);
+    e.call(0x00538e10, &args![this]);
     if flags & 1 != 0 {
-        fn_00538eb0(e, this);
+        e.call(0x00538eb0, &args![this]);
     }
     this
 }
@@ -3363,7 +3362,7 @@ pub fn fn_00538eb0(e: &mut Engine, object: Ptr) {
 /// `fn_00538f20`, the vtable `0102e378` and the 16-bit word at +6 (the
 /// reference count) set to 1. Returns `this`.
 pub fn fn_00538ef0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00538f20(e, this);
+    e.call(0x00538f20, &args![this]);
     e.mem.set_u32(this.addr(), HAVOK_REFERENCED_OBJECT_VTABLE);
     e.mem.set_u16(this.addr() + 6, 1);
     this
@@ -3389,9 +3388,9 @@ pub fn fn_00538f40(e: &mut Engine, this: Ptr) {
 /// `fn_00538fb0`, then the Havok free `fn_00538eb0` when bit 0 of `flags`
 /// is set. Returns `this`.
 pub fn hkp_mopp_code_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00538fb0(e, this);
+    e.call(0x00538fb0, &args![this]);
     if flags & 1 != 0 {
-        fn_00538eb0(e, this);
+        e.call(0x00538eb0, &args![this]);
     }
     this
 }
@@ -3404,7 +3403,7 @@ pub fn hkp_mopp_code_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags
 pub fn fn_00538fb0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), HAVOK_MOPP_CODE_VTABLE);
     e.call(MOPP_ARRAY_DESTRUCT, &args![this.byte_add(0x20)]);
-    fn_00538e10(e, this);
+    e.call(0x00538e10, &args![this]);
 }
 
 // Translated from 00539010 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3672,7 +3671,7 @@ pub fn fn_00539500(e: &mut Engine, this: Ptr<TESObjectLAND>, source: Ptr<TESObje
             data.addr() + LoadedLandData::ppPercentArrays.off + slot,
             percent,
         );
-        let default_texture = fn_00535ae0(e).addr();
+        let default_texture = e.call(0x00535ae0, &args![]).u32();
         e.mem.set_u32(
             data.addr() + LoadedLandData::pDefQuadTexture.off + slot,
             default_texture,
@@ -3741,7 +3740,7 @@ pub fn fn_00539960(e: &mut Engine, this: Ptr<TESObjectLAND>) -> bool {
                 }
             }
         }
-        fn_005394c0(e, this, true);
+        e.call(0x005394c0, &args![this, true]);
         for quadrant in 0..QUADRANTS {
             build_quadrant_material(e, data, meshes, quadrant);
         }
@@ -3797,7 +3796,7 @@ fn build_quadrant_material(e: &mut Engine, data: Ptr<LoadedLandData>, meshes: Pt
         let set = e.call(OBJECT_FIELD_0X18, &args![texture]).u32();
         e.call(TEXTURE_SET_AS_SHADER_SET, &args![set]).u32()
     } else {
-        let default_texture = fn_00535ae0(e).addr();
+        let default_texture = e.call(0x00535ae0, &args![]).u32();
         let set = e.call(OBJECT_FIELD_0X18, &args![default_texture]).u32();
         e.call(TEXTURE_SET_AS_SHADER_SET, &args![set]).u32()
     };
@@ -4125,8 +4124,8 @@ fn sum_f32(a: f32, b: f32) -> f32 {
 /// the `NiPoint3` constructor.
 fn cell_centre_vector(e: &mut Engine, this: Ptr<TESObjectLAND>) -> Vec<u32> {
     let two_thousand = e.global::<f64>(F64_2048);
-    let y = (fn_00534080(e, this) + two_thousand) as f32;
-    let x = (fn_00534050(e, this) + two_thousand) as f32;
+    let y = (e.call(0x00534080, &args![this]).f64() + two_thousand) as f32;
+    let x = (e.call(0x00534050, &args![this]).f64() + two_thousand) as f32;
     ni_point3(e, x, y, 0.0)
 }
 
@@ -4340,12 +4339,12 @@ pub fn tes_object_land_update_mesh(
 ) {
     let data = loaded_data(e, this);
     if e.get(data, LoadedLandData::ppMesh).is_null() {
-        fn_00539500(e, this, Ptr::NULL);
-        fn_005374f0(e, this);
+        e.call(0x00539500, &args![this, 0u32]);
+        e.call(0x005374f0, &args![this]);
         return;
     }
     for quadrant in 0..4i32 {
-        let mesh = fn_00535af0(e, this, quadrant).addr();
+        let mesh = e.call(0x00535af0, &args![this, quadrant]).u32();
         if mesh == 0 {
             continue;
         }
@@ -4384,7 +4383,7 @@ fn update_mesh_materials(e: &mut Engine, data: Ptr<LoadedLandData>, mesh: u32, q
     }
     let vertex_count = e.call(TRI_STRIPS_VERTEX_COUNT, &args![geometry]).u16();
     let positions = e.call(GEOMETRY_GET_POSITIONS, &args![geometry]).u32();
-    let bound = fn_00537b10(e, Ptr::new(geometry)).addr();
+    let bound = e.call(0x00537b10, &args![geometry]).u32();
     e.call(
         BOUND_COMPUTE_FROM_DATA,
         &args![bound, vertex_count as u32, positions],
@@ -4420,7 +4419,7 @@ fn update_mesh_materials(e: &mut Engine, data: Ptr<LoadedLandData>, mesh: u32, q
         let set = e.call(OBJECT_FIELD_0X18, &args![texture]).u32();
         e.call(TEXTURE_SET_AS_SHADER_SET, &args![set]).u32()
     } else {
-        let default_texture = fn_00535ae0(e).addr();
+        let default_texture = e.call(0x00535ae0, &args![]).u32();
         let set = e.call(OBJECT_FIELD_0X18, &args![default_texture]).u32();
         e.call(TEXTURE_SET_AS_SHADER_SET, &args![set]).u32()
     };
@@ -4953,13 +4952,13 @@ pub fn fn_0053b450(
         let mut x: f32 = e.global(F32_4096);
         let mut y: f32 = e.global(F32_4096);
         let column = if cell_x.is_null() {
-            fn_00533fd0(e, this)
+            e.call(0x00533fd0, &args![this]).i32()
         } else {
             e.mem.i32(cell_x.addr())
         };
         x = (column as f64 * x as f64) as f32;
         let row = if cell_y.is_null() {
-            fn_00534010(e, this)
+            e.call(0x00534010, &args![this]).i32()
         } else {
             e.mem.i32(cell_y.addr())
         };
@@ -5011,8 +5010,8 @@ pub fn tes_object_land_get_coord_data(
     recurse: bool,
 ) -> bool {
     let cell_size = e.global::<f64>(F64_4096);
-    let corner_x = (fn_00533fd0(e, this) as f64 * cell_size) as f32;
-    let corner_y = (fn_00534010(e, this) as f64 * cell_size) as f32;
+    let corner_x = (e.call(0x00533fd0, &args![this]).i32() as f64 * cell_size) as f32;
+    let corner_y = (e.call(0x00534010, &args![this]).i32() as f64 * cell_size) as f32;
     let data = loaded_data(e, this);
     if data.is_null() {
         return false;
@@ -5119,7 +5118,7 @@ pub fn tes_object_land_get_coord_data(
                         .i32(out.addr() + CoordData::TriangleVertex2.off + 4 * candidate);
                     let distance = e.with_stack(12, |e, vertex| {
                         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vertex));
-                        fn_00534240(e, this, quadrant as u32, index, vertex);
+                        e.call(0x00534240, &args![this, quadrant as u32, index, vertex]);
                         let vertex_x = e.mem.f32(vertex.addr());
                         let vertex_y = e.mem.f32(vertex.addr() + 4);
                         let centre_x = e.mem.f32(centre.addr());
@@ -5148,7 +5147,10 @@ pub fn tes_object_land_get_coord_data(
         let nearest_vertex = e.get(out, CoordData::NearestVertex);
         e.with_stack(12, |e, vertex| {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vertex));
-            fn_00534240(e, this, quadrant as u32, nearest_vertex, vertex);
+            e.call(
+                0x00534240,
+                &args![this, quadrant as u32, nearest_vertex, vertex],
+            );
             e.with_stack(12, |e, sum| {
                 let result = e.call(NI_POINT3_ADD, &args![centre, sum, vertex]).u32();
                 copy_words(e, result, out.addr() + CoordData::VertexPositionX.off, 3);
@@ -5468,7 +5470,7 @@ pub fn fn_0053caf0(
                 Ptr::NULL,
                 Ptr::NULL,
             );
-            fn_00534240(e, this, quadrant as u32, nearest, vertex);
+            e.call(0x00534240, &args![this, quadrant as u32, nearest, vertex]);
             e.with_stack(12, |e, centre| {
                 typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, centre));
                 let words = cell_centre_vector(e, this);
@@ -5478,7 +5480,10 @@ pub fn fn_0053caf0(
                     e.mem.set_u32(position.addr() + 8, 0);
                     let same = e.call(NI_POINT3_SAME_XY, &args![position, grid]).bool();
                     if same {
-                        fn_00534390(e, this, quadrant as u32, nearest, out_position);
+                        e.call(
+                            0x00534390,
+                            &args![this, quadrant as u32, nearest, out_position],
+                        );
                         copy_words(e, out_position.addr(), out_normal.addr(), 3);
                         return;
                     }
@@ -5528,7 +5533,7 @@ fn triangle_normal(
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
         }
         for (vector, index) in [a, b, c].into_iter().zip(indices) {
-            fn_00534390(e, this, quadrant as u32, index, Ptr::new(vector));
+            e.call(0x00534390, &args![this, quadrant as u32, index, vector]);
         }
         let one_minus_u = (1.0 - u as f64) as f32;
         let one_minus_v = (1.0 - v as f64) as f32;
@@ -5575,11 +5580,23 @@ fn triangle_normal(
         for vector in [edge_a, other_a, edge_b, other_b] {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
         }
-        fn_00534240(e, this, quadrant as u32, indices[0], Ptr::new(edge_a));
-        fn_00534240(e, this, quadrant as u32, indices[1], Ptr::new(other_a));
+        e.call(
+            0x00534240,
+            &args![this, quadrant as u32, indices[0], edge_a],
+        );
+        e.call(
+            0x00534240,
+            &args![this, quadrant as u32, indices[1], other_a],
+        );
         e.call(NI_POINT3_SUBTRACT_IN_PLACE, &args![edge_a, other_a]);
-        fn_00534240(e, this, quadrant as u32, indices[0], Ptr::new(edge_b));
-        fn_00534240(e, this, quadrant as u32, indices[2], Ptr::new(other_b));
+        e.call(
+            0x00534240,
+            &args![this, quadrant as u32, indices[0], edge_b],
+        );
+        e.call(
+            0x00534240,
+            &args![this, quadrant as u32, indices[2], other_b],
+        );
         e.call(NI_POINT3_SUBTRACT_IN_PLACE, &args![edge_b, other_b]);
         let target = Ptr::new(slot(13));
         let cross = if odd != second {
@@ -5695,9 +5712,9 @@ pub fn fn_0053d330(
     }
     for (index, (dx, dy)) in NEIGHBOUR_OFFSETS.into_iter().enumerate() {
         let index = index as u32;
-        let world_space = fn_005340b0(e, this).addr();
-        let y = fn_00534010(e, this).wrapping_add(dy);
-        let x = fn_00533fd0(e, this).wrapping_add(dx);
+        let world_space = e.call(0x005340b0, &args![this]).u32();
+        let y = e.call(0x00534010, &args![this]).i32().wrapping_add(dy);
+        let x = e.call(0x00533fd0, &args![this]).i32().wrapping_add(dx);
         let handler = e.global::<u32>(DATA_HANDLER);
         let cell = e
             .call(TES_GET_CELL, &args![handler, x, y, world_space, 0u32])
@@ -5716,7 +5733,7 @@ pub fn fn_0053d330(
             if !has_vertex_arrays(e, Ptr::new(land)) && load_missing && !loaded.is_null() {
                 let land = e.call(CELL_GET_LAND, &args![cell]).u32();
                 e.mem.set_u32(slot, land);
-                tes_object_land_load_vertices(e, Ptr::new(land), false);
+                e.call(0x00535b90, &args![land, false]);
                 e.mem.set_u8(loaded.addr() + index, 1);
                 continue;
             }
@@ -5734,7 +5751,7 @@ pub fn fn_0053d330(
 /// all eight neighbours exist, sets flag 0x10 (`fn_00534200`). Nothing
 /// when the vertices are not loaded.
 pub fn fn_0053d8f0(e: &mut Engine, this: Ptr<TESObjectLAND>, lands: Ptr, bounds: Ptr) {
-    if !fn_005394a0(e, this) {
+    if !e.call(0x005394a0, &args![this]).bool() {
         return;
     }
     e.with_stack(0x20, |e, local| {
@@ -5769,7 +5786,7 @@ pub fn fn_0053d8f0(e: &mut Engine, this: Ptr<TESObjectLAND>, lands: Ptr, bounds:
             }
             let all_present = (0..8).all(|index| e.mem.u32(lands.addr() + 4 * index) != 0);
             if all_present {
-                fn_00534200(e, this, true);
+                e.call(0x00534200, &args![this, true]);
             }
         });
     });
@@ -5813,7 +5830,7 @@ pub fn fn_0053da60(e: &mut Engine, this: Ptr<TESObjectLAND>, bounds: Ptr, vertex
 /// are unloaded again. Returns true. (The stack probe and security cookie
 /// of the 0x1b1d8-byte frame are not translated.)
 pub fn fn_0053db20(e: &mut Engine, this: Ptr<TESObjectLAND>) -> bool {
-    if !fn_005394a0(e, this) || fn_00534140(e, this) {
+    if !e.call(0x005394a0, &args![this]).bool() || e.call(0x00534140, &args![this]).bool() {
         return false;
     }
     e.with_stack(8, |e, loaded| {
@@ -5871,7 +5888,7 @@ pub fn fn_0053db20(e: &mut Engine, this: Ptr<TESObjectLAND>) -> bool {
                         e.call(MEMORY_COPY, &args![target, source, 0xd8cu32]);
                     }
                     if e.mem.u8(loaded.addr() + neighbour) != 0 {
-                        tes_object_land_un_load_vertices(e, Ptr::new(land));
+                        e.call(0x00536d80, &args![land]);
                     }
                 }
             });
@@ -5902,7 +5919,7 @@ pub fn fn_0053df00(e: &mut Engine, this: Ptr<TESObjectLAND>) -> u32 {
 /// normalized (`NiPoint3::UnitizeVectors`, Xbox PDB). Nothing when the
 /// vertices are not loaded.
 pub fn fn_0053df30(e: &mut Engine, this: Ptr<TESObjectLAND>, bounds: Ptr) {
-    if !fn_005394a0(e, this) {
+    if !e.call(0x005394a0, &args![this]).bool() {
         return;
     }
     let data = loaded_data(e, this);
@@ -6352,11 +6369,11 @@ pub fn fn_0053f1e0(
         }
         let quadrant = e.get(info, CoordData::Quadrant) as u32;
         let vertex_a = e.get(info, CoordData::TriangleVertex2);
-        fn_00534240(e, this, quadrant, vertex_a, first);
+        e.call(0x00534240, &args![this, quadrant, vertex_a, first]);
         let vertex_b = e.get(info, CoordData::TriangleVertex0);
-        fn_00534240(e, this, quadrant, vertex_b, second);
+        e.call(0x00534240, &args![this, quadrant, vertex_b, second]);
         let vertex_c = e.get(info, CoordData::TriangleVertex1);
-        fn_00534240(e, this, quadrant, vertex_c, third);
+        e.call(0x00534240, &args![this, quadrant, vertex_c, third]);
         // 0053f24f: the heights are copied through the x87 stack (`FLD dword;
         // FSTP dword`); every step below runs on the stack in exe order,
         // rounded to the control word's precision, and only the slopes and
@@ -6419,7 +6436,7 @@ pub fn fn_0053f390(e: &mut Engine, this: Ptr<TESObjectLAND>, out: Ptr, quadrant:
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vertex));
         if quadrant < 0x10 {
             for index in 0..QUADRANT_VERTICES as i32 {
-                fn_00534240(e, this, quadrant as u32, index, vertex);
+                e.call(0x00534240, &args![this, quadrant as u32, index, vertex]);
                 let height = e.mem.f32(vertex.addr() + 8);
                 if height < low {
                     low = height;
@@ -6541,7 +6558,7 @@ pub fn fn_0053f570(e: &mut Engine, this: Ptr<TESObjectLAND>, position: Ptr, out:
                 CoordData::TriangleVertex1,
             ]) {
                 let vertex = e.get(info, field);
-                fn_005345c0(e, this, quadrant, vertex, color);
+                e.call(0x005345c0, &args![this, quadrant, vertex, color]);
             }
             let [c1, c2, c3] = colors;
             let odd = e.get(info, CoordData::OddBlock) != 0;
@@ -6590,7 +6607,7 @@ pub fn fn_0053fa10(
 ) -> bool {
     let quadrant = e.get(info, CoordData::Quadrant) as u32;
     let vertex = e.get(info, CoordData::NearestVertex);
-    fn_005345c0(e, this, quadrant, vertex, out);
+    e.call(0x005345c0, &args![this, quadrant, vertex, out]);
     true
 }
 
@@ -6637,8 +6654,8 @@ pub fn fn_0053fa40(e: &mut Engine, this: Ptr<TESObjectLAND>, build: bool) {
         let height = frame.byte_add(0x30);
         let relative = frame.byte_add(0x40);
         let update_data = frame.byte_add(0x50);
-        let corner_y = fn_00534080(e, this) as f32;
-        let corner_x = fn_00534050(e, this) as f32;
+        let corner_y = e.call(0x00534080, &args![this]).f64() as f32;
+        let corner_x = e.call(0x00534050, &args![this]).f64() as f32;
         typed_call!(
             leaf::FAMILY,
             0x0041_6870,
@@ -6720,7 +6737,7 @@ pub fn fn_0053fa40(e: &mut Engine, this: Ptr<TESObjectLAND>, build: bool) {
         } else {
             e.call(TEXTURING_PROPERTY_CONSTRUCT, &args![memory]).u32()
         };
-        fn_00533f40(e, Ptr::new(texturing), Ptr::NULL);
+        e.call(0x00533f40, &args![texturing, 0u32]);
         e.call(TEXTURING_PROPERTY_AFTER_MAP, &args![texturing, 0u32, 0u32]);
         let border = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
         e.call(NODE_ATTACH_PROPERTY, &args![border, texturing]);
@@ -7155,7 +7172,7 @@ pub fn fn_00540a40(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// (by the RTTI of its vtable): [`fn_00537ce0`] (the array destructor body),
 /// then the block is freed when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_00540a70(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00537ce0(e, this);
+    e.call(0x00537ce0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -7756,17 +7773,18 @@ mod tests {
             addresses,
             vec![
                 FORM_CONSTRUCT,
+                0x0053_3240, // fn_00533240
                 NI_POINTER_SLOT_CONSTRUCT,
                 MEMORY_SET,
                 FORM_SET_FORM_TYPE
             ]
         );
         assert_eq!(
-            log[1].1,
+            log[2].1,
             vec![this.addr() + 0x24, 0],
             "the queued textures slot"
         );
-        assert_eq!(log[3].1, vec![this.addr(), 0x42]);
+        assert_eq!(log[4].1, vec![this.addr(), 0x42]);
         assert_eq!(e.mem.u32(this.addr()), LAND_VTABLE);
         assert_eq!(e.mem.u32(this.addr() + 0x18), CHILD_CELL_VTABLE);
         assert_eq!(e.get(this, TESObjectLAND::Data), 0);
@@ -7819,6 +7837,7 @@ mod tests {
         assert_eq!(
             called(&mut e),
             vec![
+                0x0053_6d80, // tes_object_land_un_load_vertices
                 LAND_SET_LOADED,
                 LAND_RELEASE_BORDER,
                 FORM_BASE_DESTRUCT,
@@ -8430,11 +8449,13 @@ mod tests {
                 GEOMETRY_GET_MODEL_DATA,
                 GEOMETRY_GET_NORMALS,
                 GEOMETRY_GET_DATA,
+                0x0053_4550, // fn_00534550
                 LOCK_CONSTRUCT,
                 GEOMETRY_DATA_GET_OWNER,
                 0x00aa_0010,
                 GEOMETRY_DATA_BEGIN,
                 GEOMETRY_DATA_LOCK_POSITIONS,
+                0x0053_4570, // fn_00534570
                 LOCK_CHECK_INDEX,
                 GEOMETRY_DATA_END
             ]
@@ -9259,7 +9280,10 @@ mod tests {
         e.register(LAND_IS_LOADED, |_, _| ret(0));
         start_log(&mut e);
         assert_eq!(e.call(0x0053_5d00, &args![this]).u32() & 0xff, 1);
-        assert_eq!(called(&mut e), vec![LAND_IS_LOADED]);
+        assert_eq!(
+            called(&mut e),
+            vec![LAND_IS_LOADED, 0x0053_4140] // fn_00534140
+        );
         // A land of the world space's land file without a world space.
         e.register(CELL_GET_WORLD_SPACE, |_, _| ret(0));
         e.set(this, TESObjectLAND::Data, 0x400);
@@ -9294,6 +9318,7 @@ mod tests {
             addresses,
             vec![
                 LAND_IS_LOADED,
+                0x0053_4140, // fn_00534140
                 FORM_GET_FILE,
                 FILE_GET_THREAD_SAFE_FILE,
                 FILE_FIND_FORM,
@@ -9307,9 +9332,9 @@ mod tests {
                 DISABLE_WARNINGS
             ]
         );
-        assert_eq!(log[1].1, vec![this.addr(), 0xffff_ffff]);
-        assert_eq!(log[4].1, vec![0]);
-        assert_eq!(log[11].1, vec![1]);
+        assert_eq!(log[2].1, vec![this.addr(), 0xffff_ffff]);
+        assert_eq!(log[5].1, vec![0]);
+        assert_eq!(log[12].1, vec![1]);
         assert_eq!(
             *messages.borrow(),
             vec![vec![
@@ -9473,13 +9498,15 @@ mod tests {
                 SCOPE_GUARD_ENTER,
                 LOADING_MENU_VISIBLE,
                 LAND_IS_LOADED,
+                0x0053_4140, // fn_00534140
                 LAND_ALLOCATE_DATA,
+                0x0053_74f0, // fn_005374f0
                 CELL_GET_3D,
                 SCOPE_GUARD_LEAVE
             ]
         );
         assert_eq!(log[0].1[4], 0x455);
-        assert_eq!(log[3].1, vec![this.addr(), 0]);
+        assert_eq!(log[4].1, vec![this.addr(), 0]);
         // Without the mesh request nothing is built.
         start_log(&mut e);
         e.call(0x0053_5b90, &args![this, 0u32]);
@@ -9554,10 +9581,15 @@ mod tests {
                 SCOPE_GUARD_ENTER,
                 LOADING_MENU_VISIBLE,
                 LAND_IS_LOADED,
+                0x0053_4140, // fn_00534140
                 LAND_ALLOCATE_DATA,
+                0x0053_5d00, // tes_object_land_load_vertices_into_arrays
                 LAND_IS_LOADED,
+                0x0053_4140, // fn_00534140
+                0x0053_40b0, // fn_005340b0
                 CELL_GET_WORLD_SPACE,
                 LAND_SET_LOADED,
+                0x0053_74f0, // fn_005374f0
                 CELL_GET_3D,
                 SCOPE_GUARD_LEAVE
             ]
@@ -10219,7 +10251,10 @@ mod tests {
         assert_eq!(e.call(0x0053_7b80, &args![object]).u32(), object);
         assert_eq!(
             end_log(&mut e),
-            vec![(BASE_CONSTRUCT_004B5020, vec![object])]
+            vec![
+                (0x0053_7bb0, vec![object]),
+                (BASE_CONSTRUCT_004B5020, vec![object])
+            ]
         );
         assert_eq!(e.mem.u32(object + 4), 0);
         assert_eq!(e.mem.u32(object + 8), 0);
@@ -10317,6 +10352,7 @@ mod tests {
         assert_eq!(
             end_log(&mut e),
             vec![
+                (0x0053_7d40, vec![object]),
                 (ADDITIONAL_GEOMETRY_DATA_DESTRUCT, vec![object]),
                 (NI_FREE, vec![object, 0x34]),
             ]
@@ -10324,7 +10360,10 @@ mod tests {
         assert_eq!(e.mem.u32(object), PACKED_ADDITIONAL_GEOMETRY_DATA_VTABLE);
         start_log(&mut e);
         e.call(0x0053_7d10, &args![object, 0u32]);
-        assert_eq!(called(&mut e), vec![ADDITIONAL_GEOMETRY_DATA_DESTRUCT]);
+        assert_eq!(
+            called(&mut e),
+            vec![0x0053_7d40, ADDITIONAL_GEOMETRY_DATA_DESTRUCT]
+        );
     }
 
     /// A land with loaded data whose four meshes (all but `missing`) are
@@ -10728,12 +10767,12 @@ mod tests {
         e.set(this, TESObjectLAND::Data, 0x10);
         start_log(&mut e);
         e.call(0x0053_8110, &args![this]);
-        assert!(called(&mut e).is_empty());
+        assert_eq!(called(&mut e), vec![0x0053_9460]);
         // Heights, but neither the loaded bit nor the arrays.
         e.set(this, TESObjectLAND::Data, 0x1);
         start_log(&mut e);
         e.call(0x0053_8110, &args![this]);
-        assert!(called(&mut e).is_empty());
+        assert_eq!(called(&mut e), vec![0x0053_9460]);
         assert!(chunks.borrow().is_empty());
     }
 
@@ -10852,9 +10891,12 @@ mod tests {
         assert_eq!(
             log,
             vec![
+                (0x0053_8ef0, vec![object]),
+                (0x0053_8f20, vec![object]),
                 (MOPP_MEMBER_CONSTRUCT_A, vec![object + 0x10]),
                 (MOPP_MEMBER_CONSTRUCT_B, vec![object + 0x20]),
                 (NI_POINT3_DEFAULT_CONSTRUCT, vec![object + 0x2c]),
+                (0x0053_8f40, vec![object + 0x10]),
                 (MOPP_MEMBER_FINISH, vec![object + 0x2c, 2]),
             ]
         );
@@ -10865,7 +10907,10 @@ mod tests {
         // The destructor goes back through the base classes.
         start_log(&mut e);
         e.call(0x0053_8fb0, &args![object]);
-        assert_eq!(called(&mut e), vec![MOPP_ARRAY_DESTRUCT]);
+        assert_eq!(
+            called(&mut e),
+            vec![MOPP_ARRAY_DESTRUCT, 0x0053_8e10, 0x0053_8e30]
+        );
         assert_eq!(e.mem.u32(object), HAVOK_BASE_OBJECT_VTABLE);
     }
 
@@ -10892,11 +10937,14 @@ mod tests {
         let object = dirty_object(&mut e, 0x10);
         start_log(&mut e);
         assert_eq!(e.call(0x0053_8e50, &args![object, 0u32]).u32(), object);
-        assert!(called(&mut e).is_empty());
+        assert_eq!(called(&mut e), vec![0x0053_8e30]);
         assert_eq!(e.mem.u32(object), HAVOK_BASE_OBJECT_VTABLE);
         start_log(&mut e);
         e.call(0x0053_8e50, &args![object, 1u32]);
-        assert_eq!(end_log(&mut e), vec![(DEALLOCATE, vec![object])]);
+        assert_eq!(
+            end_log(&mut e),
+            vec![(0x0053_8e30, vec![object]), (DEALLOCATE, vec![object])]
+        );
     }
 
     #[test]
@@ -11841,17 +11889,21 @@ mod tests {
         assert_eq!(
             addresses,
             vec![
+                0x0053_5af0,
                 CELL_GET_NODE,
+                0x0053_5af0,
                 CELL_GET_NODE,
                 UPDATE_DATA_CONSTRUCT,
                 NODE_UPDATE,
+                0x0053_5af0,
                 CELL_GET_NODE,
+                0x0053_5af0,
                 CELL_GET_NODE
             ]
         );
-        assert_eq!(log[3].1[0], node);
+        assert_eq!(log[5].1[0], node);
         // The update data is constructed with zero time.
-        assert_eq!(log[2].1[1..], [0, 0, 0]);
+        assert_eq!(log[4].1[1..], [0, 0, 0]);
     }
 
     #[test]
@@ -11863,7 +11915,7 @@ mod tests {
         assert!(e.get(data, LoadedLandData::ppMesh).is_null());
         start_log(&mut e);
         e.call(0x0053_a090, &args![this, 1u32, 0u32]);
-        assert!(called(&mut e).is_empty());
+        assert_eq!(called(&mut e), vec![0x0053_9500, 0x0053_74f0]);
     }
 
     // ---- Coordinate records, default height --------------------------------------------------
@@ -13553,7 +13605,7 @@ mod tests {
         );
         start_log(&mut e);
         assert_eq!(e.call(0x0053_db20, &args![this]).u32() & 0xff, 0);
-        assert!(called(&mut e).is_empty());
+        assert_eq!(called(&mut e), vec![0x0053_94a0, 0x0053_4140]);
     }
 
     #[test]
@@ -14589,7 +14641,7 @@ mod tests {
         e.call(0x0054_0a70, &args![array, 3u32]);
         assert_eq!(
             called(&mut e),
-            vec![MEMBER_DESTRUCT, RELEASE_TABLE, DEALLOCATE]
+            vec![0x0053_7ce0, MEMBER_DESTRUCT, RELEASE_TABLE, DEALLOCATE]
         );
     }
 

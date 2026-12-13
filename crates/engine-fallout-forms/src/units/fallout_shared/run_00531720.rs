@@ -214,7 +214,7 @@ pub fn fn_00532f60(e: &mut Engine, this: Ptr, answer: Ptr, scale: u32) -> Ptr {
 /// `scale * value` operator, `00532f60` on `value` (the float copied through the x87
 /// stack). Answers `answer`.
 pub fn fn_00532f40(e: &mut Engine, answer: Ptr, scale: u32, value: Ptr) -> Ptr {
-    fn_00532f60(e, value, answer, x87_quiet_bits(scale));
+    e.call(0x0053_2f60, &args![value, answer, x87_quiet_bits(scale)]);
     answer
 }
 
@@ -437,7 +437,8 @@ pub fn fn_00533000(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr, flag: Ptr
         return 0;
     }
     let object = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, member));
-    fn_00533060(e, Ptr::new(object), first, second, flag)
+    e.call(0x0053_3060, &args![object, first, second, flag])
+        .u32()
 }
 
 // Translated from 00533060 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -531,11 +532,11 @@ pub fn fn_00532220(
 ) {
     let mut first = first;
     if first == 0 {
-        first = fn_00532ff0(e);
+        first = e.call(0x0053_2ff0, &args![]).u32();
     }
     let mut second = second;
     if second == 0 {
-        second = fn_00532ff0(e);
+        second = e.call(0x0053_2ff0, &args![]).u32();
     }
     e.with_stack(0x170, |e, base| {
         let base = base.addr();
@@ -598,26 +599,26 @@ pub fn fn_00532220(
             e.vcall(first + offset, 0x90, &args![t, 0u32, mine_color]);
             let t = x87_quiet_bits(e.mem.u32(t_at));
             e.vcall(second + offset, 0x90, &args![t, 0u32, their_color]);
-            let difference = fn_00532ec0(
-                e,
-                Ptr::new(their_color),
-                Ptr::new(slot(temporaries[0])),
-                Ptr::new(mine_color),
-            );
-            let scaled_difference = fn_00532f40(
-                e,
-                Ptr::new(slot(temporaries[1])),
-                x87_quiet_bits(position),
-                difference,
-            );
-            let sum = fn_00532e40(
-                e,
-                Ptr::new(mine_color),
-                Ptr::new(slot(temporaries[2])),
-                scaled_difference,
-            );
+            let difference = e
+                .call(
+                    0x0053_2ec0,
+                    &args![their_color, slot(temporaries[0]), mine_color],
+                )
+                .u32();
+            let scaled_difference = e
+                .call(
+                    0x0053_2f40,
+                    &args![slot(temporaries[1]), x87_quiet_bits(position), difference],
+                )
+                .u32();
+            let sum = e
+                .call(
+                    0x0053_2e40,
+                    &args![mine_color, slot(temporaries[2]), scaled_difference],
+                )
+                .u32();
             for word in 0..4 {
-                let value = e.mem.u32(sum.addr() + 4 * word);
+                let value = e.mem.u32(sum + 4 * word);
                 e.mem.set_u32(color + 4 * word, value);
             }
             let alpha = slot(0x14);
@@ -701,12 +702,12 @@ pub fn fn_00532220(
                 &args![their_point, slot(0x128), mine_point],
             )
             .u32();
-        let scaled_difference = fn_00532fd0(
-            e,
-            Ptr::new(slot(0x130)),
-            x87_quiet_bits(position),
-            Ptr::new(difference),
-        );
+        let scaled_difference = e
+            .call(
+                0x0053_2fd0,
+                &args![slot(0x130), x87_quiet_bits(position), difference],
+            )
+            .u32();
         let sum = e
             .call(
                 POINT2_ADD,
@@ -771,12 +772,12 @@ pub fn fn_00532220(
         let difference = e
             .call(POINT2_SUBTRACT, &args![their_pair, slot(0x150), mine_pair])
             .u32();
-        let scaled_difference = fn_00532fd0(
-            e,
-            Ptr::new(slot(0x158)),
-            x87_quiet_bits(position),
-            Ptr::new(difference),
-        );
+        let scaled_difference = e
+            .call(
+                0x0053_2fd0,
+                &args![slot(0x158), x87_quiet_bits(position), difference],
+            )
+            .u32();
         let sum = e
             .call(
                 POINT2_ADD,

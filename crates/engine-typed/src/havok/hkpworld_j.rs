@@ -180,11 +180,16 @@ fn phantom_operations_locked(e: &Engine, this: u32) -> bool {
 }
 
 /// Builds an operation record on a 0x20-byte stack frame and hands it to the pending queue.
-fn queue_operation(e: &mut Engine, this: u32, kind: u8, fill: impl FnOnce(&mut Engine, u32)) {
+fn queue_operation(
+    e: &mut Engine,
+    this: u32,
+    kind: u8,
+    store_fields: impl FnOnce(&mut Engine, u32),
+) {
     e.with_stack(0x20, |e, operation| {
         let operation = operation.addr();
         e.mem.set_u8(operation, kind);
-        fill(e, operation);
+        store_fields(e, operation);
         e.call(ENQUEUE_OPERATION, &args![this, operation]);
     });
 }

@@ -123,7 +123,8 @@ pub fn chameleon_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
         let item = e.mem.u32(base + 0xc);
         let spell = e.mem.u32(base + 8);
         let caster = e.mem.u32(base + 0x28);
-        fn_0080acf0(e, Ptr::new(block), caster, spell, item)
+        e.call(0x0080_acf0, &args![block, caster, spell, item])
+            .u32()
     };
     e.vcall(this.addr(), 0x44, &args![copy]);
     copy
@@ -184,7 +185,8 @@ pub fn fn_0080b040(e: &mut Engine, caster: u32, spell: u32, item: u32) -> u32 {
     if block == 0 {
         0
     } else {
-        fn_0080acf0(e, Ptr::new(block), caster, spell, item)
+        e.call(0x0080_acf0, &args![block, caster, spell, item])
+            .u32()
     }
 }
 

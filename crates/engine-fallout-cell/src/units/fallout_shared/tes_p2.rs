@@ -175,7 +175,7 @@ pub fn make_new_geom_data(e: &mut Engine, node: Ptr) {
                     if ni_pointer_get(e, held) != 0 {
                         let object = ni_pointer_get(e, held);
                         let mut copied = false;
-                        if fn_00457b80(e, Ptr::new(object)) == 0 {
+                        if e.call(0x0045_7b80, &args![object]).u16() == 0 {
                             let object = ni_pointer_get(e, held);
                             if typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, object))
                                 != 0
@@ -203,7 +203,7 @@ pub fn make_new_geom_data(e: &mut Engine, node: Ptr) {
                     while count != 0 {
                         count -= 1;
                         let child = e.call(0x0043_b4a0, &args![children, count]).u32();
-                        make_new_geom_data(e, Ptr::new(child));
+                        e.call(0x0045_7a00, &args![child]);
                     }
                 }
             }
@@ -232,7 +232,7 @@ pub fn tes_create_deep_copy_same_textures(
     let mut copy = Ptr::NULL;
     if !node.is_null() {
         copy = e.call(0x00a5_d2c0, &args![node, clone_argument]).ptr();
-        make_new_geom_data(e, copy);
+        e.call(0x0045_7a00, &args![copy]);
     }
     copy
 }
@@ -293,7 +293,7 @@ pub fn tes_init_models_to_load(e: &mut Engine, this: Ptr<TES>, mode: u32) {
     }
     if counted != 0 {
         let world_space = e.get(this, TES::pWorldSpace);
-        fn_00457d70(e, this, 1, world_space, 0);
+        e.call(0x0045_7d70, &args![this, 1u32, world_space, 0u32]);
     }
 }
 
@@ -318,7 +318,9 @@ pub fn tes_init_models_to_load(e: &mut Engine, this: Ptr<TES>, mode: u32) {
 /// switched ([`fn_00458010`], its slot `0x30`, [`fn_00457ff0`]).
 pub fn fn_00457d70(e: &mut Engine, this: Ptr<TES>, show: u8, form: Ptr, force_close: u8) -> bool {
     if show == 0 {
-        if !fn_004580e0(e) || (fn_004580e0(e) && force_close != 0) {
+        if !e.call(0x0045_80e0, &args![]).bool()
+            || (e.call(0x0045_80e0, &args![]).bool() && force_close != 0)
+        {
             close_loading_menu(e);
         } else {
             if e.global::<u32>(LOADING_MENU_DEADLINE) == 0 {
@@ -333,8 +335,8 @@ pub fn fn_00457d70(e: &mut Engine, this: Ptr<TES>, show: u8, form: Ptr, force_cl
         return false;
     }
 
-    if e.call(0x0070_5e80, &[]).bool() && !fn_00458140(e) {
-        fn_00458180(e, form);
+    if e.call(0x0070_5e80, &[]).bool() && !e.call(0x0045_8140, &args![]).bool() {
+        e.call(0x0045_8180, &args![form]);
         return false;
     }
     if e.call(0x0045_1530, &args![this]).bool() {
@@ -370,12 +372,12 @@ pub fn fn_00457d70(e: &mut Engine, this: Ptr<TES>, show: u8, form: Ptr, force_cl
         }
     }
     e.call(0x0070_5e00, &args![form, force_close as u32]);
-    let menu_state = e.call(0x00af_f100, &[]).ptr();
-    fn_00458010(e, menu_state);
+    let menu_state = e.call(0x00af_f100, &[]).ptr::<()>();
+    e.call(0x0045_8010, &args![menu_state]);
     let object = e.call(0x00af_f100, &[]).u32();
     e.vcall(object, 0x30, &[]);
-    let menu_state = e.call(0x00af_f100, &[]).ptr();
-    fn_00457ff0(e, menu_state);
+    let menu_state = e.call(0x00af_f100, &[]).ptr::<()>();
+    e.call(0x0045_7ff0, &args![menu_state]);
     true
 }
 
@@ -383,9 +385,9 @@ pub fn fn_00457d70(e: &mut Engine, this: Ptr<TES>, show: u8, form: Ptr, force_cl
 /// [`fn_00457d70`].
 fn close_loading_menu(e: &mut Engine) {
     e.set_global(LOADING_MENU_DEADLINE, 0u32);
-    fn_00458060(e, 0);
+    e.call(0x0045_8060, &args![0u32]);
     e.call(0x0070_5e30, &[]);
-    if fn_00458030(e) != 0x18 {
+    if e.call(0x0045_8030, &args![]).u32() != 0x18 {
         e.call(0x0077_1700, &args![2u32]);
     }
 }
@@ -429,7 +431,7 @@ pub fn fn_00458030(e: &mut Engine) -> u32 {
 pub fn fn_00458060(e: &mut Engine, set: u8) {
     let menu: u32 = e.global(LOADING_MENU);
     if menu != 0 {
-        fn_00458080(e, Ptr::new(menu), 10, set);
+        e.call(0x0045_8080, &args![menu, 10u32, u32::from(set)]);
     }
 }
 
@@ -451,7 +453,7 @@ pub fn fn_00458080(e: &mut Engine, this: Ptr, bit: u32, set: u8) {
 /// Bit 10 of the loading menu's state word; false without a loading menu.
 pub fn fn_004580e0(e: &mut Engine) -> bool {
     let menu: u32 = e.global(LOADING_MENU);
-    menu != 0 && fn_00458110(e, Ptr::new(menu), 10)
+    menu != 0 && e.call(0x0045_8110, &args![menu, 10u32]).bool()
 }
 
 // Translated from 00458110 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -465,7 +467,7 @@ pub fn fn_00458110(e: &mut Engine, this: Ptr, bit: u32) -> bool {
 /// Bit 3 of the loading menu's state word; false without a loading menu.
 pub fn fn_00458140(e: &mut Engine) -> bool {
     let menu: u32 = e.global(LOADING_MENU);
-    menu != 0 && fn_00458110(e, Ptr::new(menu), 3)
+    menu != 0 && e.call(0x0045_8110, &args![menu, 3u32]).bool()
 }
 
 // Translated from 00458180 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -474,7 +476,7 @@ pub fn fn_00458140(e: &mut Engine) -> bool {
 pub fn fn_00458180(e: &mut Engine, form: Ptr) {
     let menu: u32 = e.global(LOADING_MENU);
     if menu != 0 && !form.is_null() && e.mem.u32(menu + 0x1e8) == 0 {
-        fn_004581c0(e, 1);
+        e.call(0x0045_81c0, &args![1u32]);
         e.call(0x0078_8ab0, &args![menu, form]);
     }
 }
@@ -485,7 +487,7 @@ pub fn fn_00458180(e: &mut Engine, form: Ptr) {
 pub fn fn_004581c0(e: &mut Engine, set: u8) {
     let menu: u32 = e.global(LOADING_MENU);
     if menu != 0 {
-        fn_00458080(e, Ptr::new(menu), 3, set);
+        e.call(0x0045_8080, &args![menu, 3u32, u32::from(set)]);
     }
 }
 
@@ -545,7 +547,7 @@ pub fn tes_set_world_space(e: &mut Engine, this: Ptr<TES>, world_space: Ptr) {
         }
     }
     e.set(this, TES::pWorldSpace, world_space);
-    let extra = fn_00458400(e, world_space);
+    let extra = e.call(0x0045_8400, &args![world_space]).u32();
     if extra != 0 {
         e.call(0x0052_6270, &args![extra]);
     }
@@ -580,7 +582,7 @@ pub fn tes_set_world_space(e: &mut Engine, this: Ptr<TES>, world_space: Ptr) {
         e.call(0x0052_d3b0, &args![water, 0u32]);
     }
     let known = e.call(0x0058_62e0, &args![world_space]).bool();
-    fn_004583f0(e, !known as u8);
+    e.call(0x0045_83f0, &args![u8::from(!known)]);
 }
 
 // Translated from 004583f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -599,7 +601,7 @@ pub fn fn_00458400(e: &mut Engine, this: Ptr) -> u32 {
 // Translated from 00458420 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TES::Pick` (Xbox PDB): [`tes_pick_ov2`] with the cell-based pick enabled.
 pub fn tes_pick(e: &mut Engine, this: Ptr<TES>, pick: Ptr) -> u32 {
-    tes_pick_ov2(e, this, pick, 1)
+    e.call(0x0045_8440, &args![this, pick, 1u32]).u32()
 }
 
 // Translated from 00458440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -609,7 +611,7 @@ pub fn tes_pick(e: &mut Engine, this: Ptr<TES>, pick: Ptr) -> u32 {
 /// `TESObjectCELL::Pick` (`00553ee0`); 0 when there is no such cell.
 pub fn tes_pick_ov2(e: &mut Engine, this: Ptr<TES>, pick: Ptr, by_cell: u8) -> u32 {
     if by_cell == 0 {
-        return tes_pick_ni(e, this, pick);
+        return e.call(0x0045_84d0, &args![this, pick]).u32();
     }
     let mut cell = e.call(GET_INTERIOR_CELL, &args![this]).u32();
     if cell == 0 {
@@ -651,8 +653,8 @@ pub fn tes_pick_ni(e: &mut Engine, this: Ptr<TES>, pick: Ptr) -> u32 {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, direction));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, origin));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, end));
-        fn_004585f0(e, pick, origin);
-        fn_004587f0(e, pick, end);
+        e.call(0x0045_85f0, &args![pick, origin]);
+        e.call(0x0045_87f0, &args![pick, end]);
         let delta = e.call(0x0043_9ef0, &args![end, difference, origin]).u32();
         for word in 0..3 {
             let value = e.mem.u32(delta + 4 * word);
@@ -682,8 +684,8 @@ pub fn tes_pick_ni(e: &mut Engine, this: Ptr<TES>, pick: Ptr) -> u32 {
 pub fn fn_004585f0(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let vector = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, this))
         .into_ret()
-        .ptr();
-    fn_00458620(e, out, vector)
+        .ptr::<()>();
+    e.call(0x0045_8620, &args![out, vector]).ptr()
 }
 
 // Translated from 00458620 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -694,9 +696,11 @@ pub fn fn_00458620(e: &mut Engine, out: Ptr, vector: Ptr) -> Ptr {
     e.with_stack(0x30, |e, temporaries| {
         for lane in 0..3u32 {
             let lane_copy = temporaries.byte_add(16 * lane);
-            let broadcast = fn_00458700(e, vector, lane_copy, lane as i32);
-            let value = fn_004586d0(e, broadcast);
-            let scaled = fn_004587d0(e, value);
+            let broadcast = e
+                .call(0x0045_8700, &args![vector, lane_copy, lane as i32])
+                .ptr::<()>();
+            let value = e.call(0x0045_86d0, &args![broadcast]).f32();
+            let scaled = e.call(0x0045_87d0, &args![value]).f32();
             e.mem.set_f32(out.addr() + 4 * lane, scaled);
         }
     });
@@ -747,15 +751,15 @@ pub fn fn_004587d0(e: &mut Engine, value: f32) -> f32 {
 /// Like [`fn_004585f0`] for `m_to` (`this + 0x10`, after [`fn_00458820`] has
 /// completed it from the length). Returns `out`.
 pub fn fn_004587f0(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
-    let to = fn_00458820(e, this);
-    fn_00458620(e, out, to)
+    let to = e.call(0x0045_8820, &args![this]).ptr::<()>();
+    e.call(0x0045_8620, &args![out, to]).ptr()
 }
 
 // Translated from 00458820 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Runs `bhkPickData::CalcTo` on the pick data and returns the address of its
 /// `m_to` vector (`+0x10`).
 pub fn fn_00458820(e: &mut Engine, this: Ptr) -> Ptr {
-    bhk_pick_data_calc_to(e, this);
+    e.call(0x0045_8840, &args![this]);
     this.byte_add(0x10)
 }
 
@@ -764,8 +768,11 @@ pub fn fn_00458820(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`+0x90`) is not (nearly) zero ([`fn_004588d0`]), sets `m_to` (`+0x10`) to
 /// `m_from` (`+0x00`) plus `hkLength`.
 pub fn bhk_pick_data_calc_to(e: &mut Engine, this: Ptr) {
-    if fn_004588d0(e, this) {
-        fn_00458880(e, this.byte_add(0x10), this, this.byte_add(0x90));
+    if e.call(0x0045_88d0, &args![this]).bool() {
+        e.call(
+            0x0045_8880,
+            &args![this.byte_add(0x10), this, this.byte_add(0x90)],
+        );
     }
 }
 
@@ -786,8 +793,9 @@ pub fn fn_00458880(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr) {
 /// in lanes x, y and z ([`fn_00458900`]).
 pub fn fn_004588d0(e: &mut Engine, this: Ptr) -> bool {
     let epsilon: f32 = e.global(PICK_EPSILON);
-    let zero = e.call(0x0045_8b20, &[]).ptr();
-    !fn_00458900(e, this.byte_add(0x90), zero, epsilon)
+    let zero = e.call(0x0045_8b20, &[]).ptr::<()>();
+    !e.call(0x0045_8900, &args![this.byte_add(0x90), zero, epsilon])
+        .bool()
 }
 
 // Translated from 00458900 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -802,12 +810,14 @@ pub fn fn_00458900(e: &mut Engine, this: Ptr, other: Ptr, tolerance: f32) -> boo
         let limit = block.byte_add(16);
         let flags = block.byte_add(32);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, difference));
-        fn_00458a10(e, difference, this, other);
-        fn_00458ad0(e, difference, difference);
+        e.call(0x0045_8a10, &args![difference, this, other]);
+        e.call(0x0045_8ad0, &args![difference, difference]);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, limit));
-        fn_004589c0(e, limit, tolerance);
-        let flags = fn_00458a60(e, difference, flags, limit);
-        fn_00458990(e, flags, 7)
+        e.call(0x0045_89c0, &args![limit, tolerance]);
+        let flags = e
+            .call(0x0045_8a60, &args![difference, flags, limit])
+            .ptr::<()>();
+        e.call(0x0045_8990, &args![flags, 7u32]).bool()
     })
 }
 
@@ -1132,7 +1142,7 @@ pub fn tes_add_temp_debug_object(e: &mut Engine, this: Ptr<TES>, node: Ptr, valu
     let temp_node = if memory == 0 {
         0
     } else {
-        fn_00458ef0(e, Ptr::new(memory), value).addr()
+        e.call(0x0045_8ef0, &args![memory, value]).u32()
     };
     e.vcall(temp_node, 0xdc, &args![node, 1u32]);
     let parent = e.call(TES_DEBUG_PARENT, &args![this]).u32();
@@ -1161,7 +1171,7 @@ pub fn bs_temp_node_get_rtti(_e: &mut Engine, _this: Ptr) -> Ptr {
 /// destructor and, when bit 0 of `flags` is set, frees the 0xB0-byte
 /// object. Returns `this`.
 pub fn bs_temp_node_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00458f70(e, this);
+    e.call(0x0045_8f70, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_OPERATOR_DELETE, &args![this, 0xb0u32]);
     }
@@ -1527,7 +1537,7 @@ pub fn fn_00459750(e: &mut Engine, this: Ptr<TES>) {
 /// Empties the `TES::DeadCount` list (`fn_00458f90`) and sets `iSaveGridX`
 /// and `iSaveGridY` (`+0x48`, `+0x4C`) to `0x7fffffff`.
 pub fn fn_00459840(e: &mut Engine, this: Ptr<TES>) {
-    fn_00458f90(e, this);
+    e.call(0x0045_8f90, &args![this]);
     e.set(this, TES::iSaveGridX, 0x7fff_ffff);
     e.set(this, TES::iSaveGridY, 0x7fff_ffff);
 }
@@ -1631,7 +1641,7 @@ pub fn tes_run_cell_test(e: &mut Engine, this: Ptr<TES>, mode: u32) {
     while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
         let world_space = list_node_item(e, node);
         if world_space != 0 {
-            tes_set_world_space(e, this, Ptr::new(world_space));
+            e.call(0x0045_8200, &args![this, world_space]);
             let left = world_space_bound_in_cells(e, 0x0045_65f0, world_space);
             let bottom = world_space_bound_in_cells(e, 0x0081_2870, world_space);
             let right = world_space_bound_in_cells(e, 0x009b_88a0, world_space);
@@ -1655,7 +1665,7 @@ pub fn tes_run_cell_test(e: &mut Engine, this: Ptr<TES>, mode: u32) {
                             .u32();
                     }
                     if cell != 0 {
-                        tes_test_cell(e, this, Ptr::new(cell), mode, start);
+                        e.call(0x0045_9d20, &args![this, Ptr::<()>::new(cell), mode, start]);
                     }
                     y = y.wrapping_add(grids_to_load(e) as i32);
                 }
@@ -1674,7 +1684,7 @@ pub fn tes_run_cell_test(e: &mut Engine, this: Ptr<TES>, mode: u32) {
         let cell = e
             .call(DATA_HANDLER_INTERIOR_AT, &args![handler, index])
             .u32();
-        tes_test_cell(e, this, Ptr::new(cell), mode, start);
+        e.call(0x0045_9d20, &args![this, Ptr::<()>::new(cell), mode, start]);
         index += 1;
     }
     e.set(this, TES::bRunningCellTests2, false);
@@ -1772,7 +1782,7 @@ pub fn tes_preload_addon_nodes(e: &mut Engine, this: Ptr<TES>) {
         );
         store_new_queued_file(e, slot);
         let handler: u32 = e.global(DATA_HANDLER);
-        let count = fn_0045a120(e, Ptr::new(handler));
+        let count = e.call(0x0045_a120, &args![Ptr::<()>::new(handler)]).u32();
         let mut index = 0u32;
         while index < count {
             let handler: u32 = e.global(DATA_HANDLER);
@@ -1794,10 +1804,13 @@ pub fn tes_preload_addon_nodes(e: &mut Engine, this: Ptr<TES>) {
                         e.call(0x0040_30d0, &args![model, first]);
                         let second = e.call(0x0059_e300, &args![node]).u32();
                         e.call(0x0070_5b10, &args![model, second]);
-                        let word = fn_0045a1a0(e, Ptr::new(node));
-                        fn_0045a140(e, Ptr::new(model), word);
-                        let root = fn_0045a190(e);
-                        fn_0045a160(e, Ptr::new(root), Ptr::new(model));
+                        let word = e.call(0x0045_a1a0, &args![Ptr::<()>::new(node)]).u16();
+                        e.call(0x0045_a140, &args![Ptr::<()>::new(model), word]);
+                        let root = e.call(0x0045_a190, &args![]).u32();
+                        e.call(
+                            0x0045_a160,
+                            &args![Ptr::<()>::new(root), Ptr::<()>::new(model)],
+                        );
                     }
                     let name = e.vcall(node + 0x30, 0x14, &args![]).u32();
                     let model_loader: u32 = e.global(MODEL_LOADER);
@@ -1887,7 +1900,7 @@ pub fn tes_preload_forms(e: &mut Engine, this: Ptr<TES>) {
         );
         store_new_queued_file(e, slot);
         let handler: u32 = e.global(DATA_HANDLER);
-        let mut node = fn_0045a330(e, Ptr::new(handler));
+        let mut node = e.call(0x0045_a330, &args![Ptr::<()>::new(handler)]).u32();
         while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
             let entry = list_node_item(e, node);
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -1991,7 +2004,7 @@ pub fn fn_0045a520(e: &mut Engine, this: Ptr<TES>) {
         if e.mem.i8(text) != 0 {
             let name = setting_text(e, setting);
             let model_loader: u32 = e.global(MODEL_LOADER);
-            fn_0045a5e0(e, Ptr::new(model_loader), name);
+            e.call(0x0045_a5e0, &args![Ptr::<()>::new(model_loader), name]);
         }
     }
     e.call(NI_POINTER_ASSIGN, &args![this.addr() + 0xa8, 0u32]);
@@ -2024,7 +2037,7 @@ pub fn fn_0045a600(e: &mut Engine, this: Ptr<TES>) {
             return;
         }
         let handler: u32 = e.global(DATA_HANDLER);
-        let mut node = fn_0045a730(e, Ptr::new(handler));
+        let mut node = e.call(0x0045_a730, &args![Ptr::<()>::new(handler)]).u32();
         while node != 0 && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node)) {
             let entry = list_node_item(e, node);
             if e.call(0x0058_0080, &args![entry]).u32() != 0 {
@@ -2191,7 +2204,7 @@ pub fn tes_setup_temporary_particle_cache(e: &mut Engine, this: Ptr<TES>) {
                         &args![model_loader, name, 0u32, 1u32, 0u32, 0u32, 0u32],
                     )
                     .u32();
-                tes_add_temporary_particle_object_to_cache(e, this, model);
+                e.call(0x0045_a9a0, &args![this, model]);
             }
         }
         e.call(SCOPE_GUARD_DTOR, &args![guard]);
@@ -2221,7 +2234,7 @@ pub fn tes_add_temporary_particle_object_to_cache(e: &mut Engine, this: Ptr<TES>
     }
     let block = e.call(OPERATOR_NEW, &args![0xcu32]).u32();
     let entry = if block != 0 {
-        fn_0045ab30(e, Ptr::new(block)).addr()
+        e.call(0x0045_ab30, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     };
@@ -2318,7 +2331,7 @@ pub fn fn_0045ac80(e: &mut Engine, this: Ptr<TES>) {
     while node != 0 {
         let next = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, node));
         if node != 0 {
-            fn_0045ae20(e, Ptr::new(node), 1);
+            e.call(0x0045_ae20, &args![Ptr::<()>::new(node), 1u32]);
         }
         node = next;
     }
@@ -2328,7 +2341,7 @@ pub fn fn_0045ac80(e: &mut Engine, this: Ptr<TES>) {
         if e.mem.i8(text) != 0 {
             let name = setting_text(e, setting);
             let model_loader: u32 = e.global(MODEL_LOADER);
-            fn_0045a5e0(e, Ptr::new(model_loader), name);
+            e.call(0x0045_a5e0, &args![Ptr::<()>::new(model_loader), name]);
         }
     }
 }
@@ -2338,7 +2351,7 @@ pub fn fn_0045ac80(e: &mut Engine, this: Ptr<TES>) {
 /// (`fn_0045ae50`) and, when bit 0 of `flags` is set, frees it. Returns
 /// `this`.
 pub fn fn_0045ae20(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0045ae50(e, this);
+    e.call(0x0045_ae50, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -3142,7 +3155,7 @@ pub fn fn_0045c4c0(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_0045c4e0(e: &mut Engine, this: Ptr, value: u32) {
     let current = e.mem.u32(this.addr().wrapping_add(0xcc));
     if current != 0 && current != value {
-        fn_0045c520(e, this);
+        e.call(0x0045_c520, &args![this]);
     }
     e.mem.set_u32(this.addr().wrapping_add(0xcc), value);
 }
@@ -3153,7 +3166,7 @@ pub fn fn_0045c4e0(e: &mut Engine, this: Ptr, value: u32) {
 pub fn fn_0045c520(e: &mut Engine, this: Ptr) {
     let object = e.mem.u32(this.addr().wrapping_add(0xcc));
     if object != 0 {
-        fn_0045c5f0(e, Ptr::new(object), 1);
+        e.call(0x0045_c5f0, &args![Ptr::<()>::new(object), 1u32]);
     }
     e.mem.set_u32(this.addr().wrapping_add(0xcc), 0);
 }

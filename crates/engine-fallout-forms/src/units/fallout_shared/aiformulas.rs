@@ -128,13 +128,11 @@ pub fn ai_formulas_av_derive_skill(e: &mut Engine, owner: u32, index: u32, use_v
                 (other_value, skill)
             };
             let base = f32::from_bits(x87_quiet_bits(e.mem.u32(result)));
-            let value = ai_formulas_calculate_derived_skill_value(
-                e,
-                base,
-                f32::from_bits(other_value),
-                f32::from_bits(skill),
+            let value = e.call(
+                0x0064_3c20,
+                &args![base, f32::from_bits(other_value), f32::from_bits(skill)],
             );
-            e.mem.set_u32(result, x87_store32(f64::from(value)));
+            e.mem.set_u32(result, x87_store32(value.f64()));
         }
         let object = e.vcall(owner, 0x24, &args![]).u32();
         if object != 0
@@ -339,7 +337,7 @@ pub fn ai_formulas_get_follow_radius_fudge_for_multiple_followers(
         return f32::from_bits(answer);
     }
     e.with_stack(0x10, |e, array| {
-        fn_006442b0(e, array, count);
+        e.call(0x0064_42b0, &args![array, count]);
         let mut index = 0u32;
         for_each_follower(e, list, |e, follower, package| {
             let element = e.call(ARRAY_ELEMENT, &args![array, index]).u32();
@@ -390,7 +388,7 @@ pub fn ai_formulas_get_follow_radius_fudge_for_multiple_followers(
             }
             index += 1;
         }
-        fn_006442e0(e, array);
+        e.call(0x0064_42e0, &args![array]);
     });
     f32::from_bits(answer)
 }
@@ -410,9 +408,9 @@ pub fn fn_006442b0(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// addresses) [`fn_00644350`] gives: 1 when `first` goes before `second`,
 /// -1 when `second` goes before `first`, else 0.
 pub fn fn_00644300(e: &mut Engine, first: Ptr, second: Ptr) -> i32 {
-    if fn_00644350(e, first, second) {
+    if e.call(0x0064_4350, &args![first, second]).bool() {
         1
-    } else if fn_00644350(e, second, first) {
+    } else if e.call(0x0064_4350, &args![second, first]).bool() {
         -1
     } else {
         0
@@ -439,7 +437,7 @@ pub fn fn_00644350(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// map): [`fn_006442e0`], then frees `this` (`00401030`) when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn fn_006443d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006442e0(e, this);
+    e.call(0x0064_42e0, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }

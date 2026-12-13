@@ -1320,7 +1320,10 @@ pub(crate) fn get_los_player_case(e: &mut Engine, player: Ptr, target: Ptr, resu
         let filter = e.mem.u32(filter_target);
         // The ray-hit collector built for collision layer 0x25 and the filter.
         e.call(0x0062_a190, &args![collector, 0x25u32, filter]);
-        fn_0059ceb0(e, Ptr::new(pick_data), Ptr::new(collector));
+        e.call(
+            0x0059_ceb0,
+            &args![Ptr::<()>::new(pick_data), Ptr::<()>::new(collector)],
+        );
 
         let position = e.vcall(target.addr(), VSLOT_GET_POSITION, &args![]).u32();
         for i in 0..3 {
@@ -1332,7 +1335,7 @@ pub(crate) fn get_los_player_case(e: &mut Engine, player: Ptr, target: Ptr, resu
         e.call(0x008c_71b0, &args![filter_info, 0u32]);
         e.call(0x004a_39f0, &args![filter_info, 0x25u32]);
         let high_bits = e.call(0x004a_3a20, &args![filter_bits]).u32();
-        fn_0059ce80(e, Ptr::new(filter_info), high_bits);
+        e.call(0x0059_ce80, &args![Ptr::<()>::new(filter_info), high_bits]);
         let info = e.mem.u32(filter_info);
         e.call(0x004a_3f70, &args![pick_data, info]);
 
@@ -1378,7 +1381,7 @@ pub(crate) fn get_los_player_case(e: &mut Engine, player: Ptr, target: Ptr, resu
                 .u8();
             set_result(e, result, seen as f64);
         }
-        fn_0059cee0(e, Ptr::new(collector));
+        e.call(0x0059_cee0, &args![Ptr::<()>::new(collector)]);
     });
 }
 
@@ -1448,7 +1451,7 @@ pub fn fn_0059ceb0(e: &mut Engine, this: Ptr, collector: Ptr) {
 // Translated from 0059cee0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Destructor of the ray-hit collector `GetLOS` builds (calls `0059cf00`).
 pub fn fn_0059cee0(e: &mut Engine, this: Ptr) {
-    fn_0059cf00(e, this);
+    e.call(0x0059_cf00, &args![this]);
 }
 
 // Translated from 0059cf00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1464,7 +1467,7 @@ pub fn fn_0059cf00(e: &mut Engine, this: Ptr) {
 /// The collector's scalar deleting destructor: destroys it, and frees the
 /// memory when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_0059cf20(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0059cf00(e, this);
+    e.call(0x0059_cf00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1710,8 +1713,9 @@ pub fn fn_0059d3a0(
     _param2: u32,
     result: Ptr,
 ) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_same_faction_condition_function(e, reference, player, 0, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_d400, &args![reference, player, 0u32, result])
+        .bool()
 }
 
 // Translated from 0059d3c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1724,8 +1728,9 @@ pub fn fn_0059d3c0(
     _param2: u32,
     result: Ptr,
 ) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_same_race_condition_function(e, reference, player, 0, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_d540, &args![reference, player, 0u32, result])
+        .bool()
 }
 
 // Translated from 0059d3e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1738,8 +1743,9 @@ pub fn fn_0059d3e0(
     _param2: u32,
     result: Ptr,
 ) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_same_sex_condition_function(e, reference, player, 0, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_d610, &args![reference, player, 0u32, result])
+        .bool()
 }
 
 // Translated from 0059d400 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2363,7 +2369,7 @@ pub fn fn_0059e1a0(e: &mut Engine, _reference: Ptr, form: Ptr, variable: u32, re
             }
         }
     } else if form_type == FORM_TYPE_QUEST {
-        locals = Ptr::new(fn_0059e300(e, form));
+        locals = e.call(0x0059_e300, &args![form]).ptr();
     }
     if !locals.is_null() && e.mem.u32(locals.addr()) != 0 {
         let value = e
@@ -2412,7 +2418,7 @@ pub fn script_get_quest_completed_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    if !quest.is_null() && fn_0059e400(e, quest) {
+    if !quest.is_null() && e.call(0x0059_e400, &args![quest]).bool() {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {
@@ -2634,7 +2640,7 @@ pub fn script_get_is_raining_condition_function(
     result: Ptr,
 ) -> bool {
     let sky = e.call(SKY_GET_INSTANCE, &args![]).ptr::<()>();
-    let raining = fn_0059e950(e, sky);
+    let raining = e.call(0x0059_e950, &args![sky]).bool();
     set_result(e, result, if raining { 1.0 } else { 0.0 });
     if trace_enabled(e) {
         // "GetIsRaining >> %0.2f"
@@ -2701,7 +2707,7 @@ pub fn script_get_is_snowing_condition_function(
     result: Ptr,
 ) -> bool {
     let sky = e.call(SKY_GET_INSTANCE, &args![]).ptr::<()>();
-    let snowing = fn_0059ea80(e, sky);
+    let snowing = e.call(0x0059_ea80, &args![sky]).bool();
     set_result(e, result, if snowing { 1.0 } else { 0.0 });
     if trace_enabled(e) {
         // "GetIsSnowing >> %0.2f"
@@ -3051,7 +3057,7 @@ pub fn script_get_is_creature_type_condition_function(
     set_result(e, result, 0.0);
     let creature = base_form_of_type(e, reference, FORM_TYPE_CREATURE);
     if !creature.is_null() {
-        let kind = fn_0059f3a0(e, creature) as i8 as i32 as u32;
+        let kind = e.call(0x0059_f3a0, &args![creature]).u8() as i8 as i32 as u32;
         if kind == creature_type {
             set_result(e, result, 1.0);
         }
@@ -3264,24 +3270,27 @@ pub fn script_get_in_faction_condition_function(
 /// `GetIsClass` with the player as the reference (the reference argument
 /// is ignored).
 pub fn fn_0059f730(e: &mut Engine, _reference: u32, class: Ptr, param2: u32, result: Ptr) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_get_is_class_condition_function(e, player, class, param2, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_f180, &args![player, class, param2, result])
+        .bool()
 }
 
 // Translated from 0059f750 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `GetIsRace` with the player as the reference (the reference argument
 /// is ignored).
 pub fn fn_0059f750(e: &mut Engine, _reference: u32, race: Ptr, param2: u32, result: Ptr) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_get_is_race_condition_function(e, player, race, param2, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_f240, &args![player, race, param2, result])
+        .bool()
 }
 
 // Translated from 0059f770 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `GetIsSex` with the player as the reference (the reference argument
 /// is ignored).
 pub fn fn_0059f770(e: &mut Engine, _reference: u32, sex: u32, param2: u32, result: Ptr) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_get_is_sex_condition_function(e, player, sex, param2, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_f3c0, &args![player, sex, param2, result])
+        .bool()
 }
 
 // Translated from 0059f790 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3294,8 +3303,9 @@ pub fn fn_0059f790(
     param2: u32,
     result: Ptr,
 ) -> bool {
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    script_get_in_faction_condition_function(e, player, faction, param2, result)
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    e.call(0x0059_f630, &args![player, faction, param2, result])
+        .bool()
 }
 
 // Translated from 0059f7b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3722,7 +3732,7 @@ pub fn script_get_random_percent_condition_function(
     _param2: u32,
     result: Ptr,
 ) -> bool {
-    let value = fn_005a00a0(e, 100);
+    let value = e.call(0x005a_00a0, &args![100u32]).u32();
     set_result(e, result, value as f64);
     if trace_enabled(e) {
         // "GetRandomPercent >> %0.2f"
@@ -4016,7 +4026,7 @@ pub fn script_is_facing_up_condition_function(
     let actor = actor_of(e, reference);
     if !actor.is_null() {
         let key = e.call(REF_GET_NODE_KEY, &args![actor]).u32();
-        let suffix = fn_005a07f0(e);
+        let suffix = e.call(0x005a_07f0, &args![]).u32();
         let mut node = e
             .call(REF_FIND_NODE, &args![actor, key, suffix])
             .ptr::<()>();
@@ -4057,7 +4067,7 @@ pub fn script_is_left_up_condition_function(
     let actor = actor_of(e, reference);
     if !actor.is_null() {
         let key = e.call(REF_GET_NODE_KEY, &args![actor]).u32();
-        let suffix = fn_005a07f0(e);
+        let suffix = e.call(0x005a_07f0, &args![]).u32();
         let node = e
             .call(REF_FIND_NODE, &args![actor, key, suffix])
             .ptr::<()>();
@@ -4864,7 +4874,7 @@ pub fn script_is_swimming_condition_function(
 ) -> bool {
     set_result(e, result, 0.0);
     let actor = actor_of(e, reference);
-    if !actor.is_null() && fn_005a2030(e, actor) != 0 {
+    if !actor.is_null() && e.call(0x005a_2030, &args![actor]).u8() != 0 {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {
@@ -4891,8 +4901,8 @@ pub fn script_get_amount_stolen_sold_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    let player = Ptr::new(e.global::<u32>(PLAYER));
-    let amount = fn_005a20b0(e, player) as i32;
+    let player: Ptr = Ptr::new(e.global::<u32>(PLAYER));
+    let amount = e.call(0x005a_20b0, &args![player]).u32() as i32;
     set_result(e, result, amount as f64);
     if trace_enabled(e) {
         // "Amount stolen the player sold >> %0.2f"
@@ -4947,7 +4957,7 @@ pub fn script_get_pc_faction_murder_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    if !faction.is_null() && fn_005a21d0(e, faction) {
+    if !faction.is_null() && e.call(0x005a_21d0, &args![faction]).bool() {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {
@@ -4980,7 +4990,7 @@ pub fn script_get_player_enemyof_faction_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    if !faction.is_null() && fn_005a2270(e, faction) {
+    if !faction.is_null() && e.call(0x005a_2270, &args![faction]).bool() {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {
@@ -5013,7 +5023,7 @@ pub fn script_get_pc_faction_attack_condition_function(
     result: Ptr,
 ) -> bool {
     set_result(e, result, 0.0);
-    if !faction.is_null() && fn_005a2310(e, faction) {
+    if !faction.is_null() && e.call(0x005a_2310, &args![faction]).bool() {
         set_result(e, result, 1.0);
     }
     if trace_enabled(e) {

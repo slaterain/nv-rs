@@ -569,8 +569,8 @@ pub fn nav_mesh_render_nav_mesh_render(
         );
         pointer_construct(e, this + 0x1e8, 0);
         pointer_construct(e, this + 0x1ec, 0);
-        fn_006a6290(e, Ptr::new(this + NAV_MESH_NODES), MAP_HASH_SIZE);
-        fn_006a62c0(e, Ptr::new(this + NAV_MESH_CELL_MAP), MAP_HASH_SIZE);
+        e.call(0x006a6290, &args![this + NAV_MESH_NODES, MAP_HASH_SIZE]);
+        e.call(0x006a62c0, &args![this + NAV_MESH_CELL_MAP, MAP_HASH_SIZE]);
         e.mem.set_u8(this + 0x210, 0);
 
         for (index, components) in STYLE_COLOURS.iter().enumerate() {
@@ -659,7 +659,7 @@ pub fn nav_mesh_render_init_sdm(e: &mut Engine) {
     let render = if memory == 0 {
         0
     } else {
-        nav_mesh_render_nav_mesh_render(e, Ptr::new(memory)).addr()
+        e.call(0x006a2a20, &args![memory]).u32()
     };
     e.set_global(THE_RENDER, render);
 }
@@ -671,7 +671,7 @@ pub fn nav_mesh_render_init_sdm(e: &mut Engine) {
 pub fn fn_006a29a0(e: &mut Engine) {
     let render: u32 = e.global(THE_RENDER);
     if render != 0 {
-        fn_006a29f0(e, Ptr::new(render), 1);
+        e.call(0x006a29f0, &args![render, 1u32]);
     }
     e.set_global(THE_RENDER, 0u32);
 }
@@ -680,7 +680,7 @@ pub fn fn_006a29a0(e: &mut Engine) {
 /// The scalar deleting destructor of `NavMeshRender` (unnamed in the map):
 /// the destructor body, then `operator delete` when bit 0 of `flags` is set.
 pub fn fn_006a29f0(e: &mut Engine, this: Ptr<NavMeshRender>, flags: u32) -> Ptr<NavMeshRender> {
-    fn_006a3580(e, this);
+    e.call(0x006a3580, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -698,8 +698,8 @@ pub fn fn_006a3580(e: &mut Engine, this: Ptr<NavMeshRender>) {
         pointer_assign(e, this + TRIANGLE_MATERIALS + 4 * index, 0);
         pointer_assign(e, this + VERT_POINTS + 4 * index, 0);
     }
-    fn_006a6550(e, Ptr::new(this + NAV_MESH_CELL_MAP));
-    fn_006a6450(e, Ptr::new(this + NAV_MESH_NODES));
+    e.call(0x006a6550, &args![this + NAV_MESH_CELL_MAP]);
+    e.call(0x006a6450, &args![this + NAV_MESH_NODES]);
     pointer_destroy(e, this + 0x1ec);
     pointer_destroy(e, this + 0x1e8);
     for base in [TRIANGLE_MATERIALS, EDGE_AND_VERTEX_MATERIALS, VERT_POINTS] {
@@ -848,7 +848,7 @@ pub fn fn_006a61b0(e: &mut Engine, this: Ptr<NavMeshRender>) {
 /// `(grid - 1) / 2` cells around it, through the world space), and switches
 /// the drawing on again.
 pub fn fn_006a5ca0(e: &mut Engine, this: Ptr<NavMeshRender>) {
-    nav_mesh_render_set_draw(e, this, 0);
+    e.call(0x006a36e0, &args![this, 0u8]);
     let tes: u32 = e.global(TES_SINGLETON);
     let cell = e.call(TES_GET_CURRENT_CELL, &args![tes]).u32();
     if cell != 0 {
@@ -866,17 +866,17 @@ pub fn fn_006a5ca0(e: &mut Engine, this: Ptr<NavMeshRender>) {
                     let grid_cell = e
                         .call(WORLD_SPACE_CELL_BY_GRID, &args![world_space, x, y])
                         .u32();
-                    nav_mesh_render_add_draw_only_nav_meshes(e, this, Ptr::new(grid_cell), false);
+                    e.call(0x006a37a0, &args![this, grid_cell, false]);
                     y = y.wrapping_add(1);
                 }
                 x = x.wrapping_add(1);
             }
         } else {
             let render = e.call(THE_RENDER_GETTER, &args![]).u32();
-            nav_mesh_render_add_draw_only_nav_meshes(e, Ptr::new(render), Ptr::new(cell), false);
+            e.call(0x006a37a0, &args![render, cell, false]);
         }
     }
-    nav_mesh_render_set_draw(e, this, 1);
+    e.call(0x006a36e0, &args![this, 1u8]);
 }
 
 // ---------------------------------------------------------------------------
@@ -948,12 +948,12 @@ pub fn fn_006a5da0(e: &mut Engine, _this: Ptr<NavMeshRender>, triangle: Ptr) -> 
     } else if e.call(TRIANGLE_HAS_FLAG_0X40, &args![triangle]).bool() {
         style = if e.call(TRIANGLE_HAS_FLAG_0X400, &args![triangle]).bool() {
             5
-        } else if fn_006a5ec0(e, triangle) {
+        } else if e.call(0x006a5ec0, &args![triangle]).bool() {
             8
         } else {
             13
         };
-    } else if fn_006a5ec0(e, triangle) {
+    } else if e.call(0x006a5ec0, &args![triangle]).bool() {
         style = 7;
     } else if e.call(TRIANGLE_HAS_FLAG_0X10, &args![triangle]).bool() {
         style = 14;
@@ -1014,7 +1014,7 @@ pub fn fn_006a64e0(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
 /// The `NiTMap<NavMesh *, NiPointer<NiNode>>` constructor (unnamed in the
 /// map): the base constructor, then the `NiTMap` vtable.
 pub fn fn_006a6290(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
-    fn_006a6370(e, this, hash_size);
+    e.call(0x006a6370, &args![this, hash_size]);
     e.mem.set_u32(this.addr(), VTABLE_NAV_MESH_NODE_MAP);
     this
 }
@@ -1023,7 +1023,7 @@ pub fn fn_006a6290(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
 /// The `NiTMap<TESObjectCELL *, NiPointer<NiNode>>` constructor (unnamed in
 /// the map).
 pub fn fn_006a62c0(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
-    fn_006a64e0(e, this, hash_size);
+    e.call(0x006a64e0, &args![this, hash_size]);
     e.mem.set_u32(this.addr(), VTABLE_NAV_MESH_CELL_MAP);
     this
 }
@@ -1051,7 +1051,7 @@ pub fn fn_006a6550(e: &mut Engine, this: Ptr) {
 /// (Xbox PDB): the destructor body, then `operator delete` when bit 0 of
 /// `flags` is set.
 pub fn ni_t_map_nav_mesh_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006a6450(e, this);
+    e.call(0x006a6450, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1062,7 +1062,7 @@ pub fn ni_t_map_nav_mesh_scalar_deleting_destructor(e: &mut Engine, this: Ptr, f
 /// `NiTMap<TESObjectCELL *, NiPointer<NiNode>>::scalar deleting destructor`
 /// (Xbox PDB).
 pub fn ni_t_map_cell_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006a6550(e, this);
+    e.call(0x006a6550, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1141,7 +1141,7 @@ pub fn fn_006a69b0(e: &mut Engine, this: Ptr, capacity: u32, size: u32) {
 /// size and capacity `count`.
 pub fn bs_simple_array_ni_color_a_construct(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     e.mem.set_u32(this.addr(), VTABLE_COLOUR_ARRAY);
-    fn_006a69b0(e, this, count, count);
+    e.call(0x006a69b0, &args![this, count, count]);
     this
 }
 
@@ -1177,7 +1177,7 @@ pub fn bs_simple_array_ni_color_a_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006a6640(e, this);
+    e.call(0x006a6640, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1188,7 +1188,7 @@ pub fn bs_simple_array_ni_color_a_scalar_deleting_destructor(
 /// `BSSimpleArray<unsigned char,1024>::scalar deleting destructor` (Xbox
 /// PDB).
 pub fn bs_simple_array_u8_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006a67d0(e, this);
+    e.call(0x006a67d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1393,7 +1393,7 @@ fn new_lines(
     e.call(MEMCPY, &args![points, source, count.wrapping_mul(12)]);
     let source = colour_at(e, colours_array, 0);
     e.call(MEMCPY, &args![colours, source, count.wrapping_shl(4)]);
-    let source = fn_006a62f0(e, Ptr::new(flags_array), 0);
+    let source = e.call(0x006a62f0, &args![flags_array, 0u32]).u32();
     e.call(MEMCPY, &args![flags, source, count]);
     let memory = e.call(NI_ALLOC, &args![0xc4u32]).u32();
     if memory == 0 {
@@ -1526,8 +1526,8 @@ fn draw_nav_mesh(e: &mut Engine, this: u32, frame: u32) {
     let mesh = deref(e, mesh_slot);
     let is_special = typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, mesh));
 
-    bs_simple_array_ni_point3_construct(e, Ptr::new(frame + F_POINTS_A), vertex_count);
-    bs_simple_array_ni_color_a_construct(e, Ptr::new(frame + F_COLOURS_A), vertex_count);
+    e.call(0x006a65e0, &args![frame + F_POINTS_A, vertex_count]);
+    e.call(0x006a6610, &args![frame + F_COLOURS_A, vertex_count]);
     let vertex_colour = style_colour(
         this,
         if is_special {
@@ -1552,12 +1552,12 @@ fn draw_nav_mesh(e: &mut Engine, this: u32, frame: u32) {
         )
         .u32();
     let line_capacity = triangle_count.wrapping_mul(6);
-    bs_simple_array_ni_point3_construct(e, Ptr::new(frame + F_POINTS_B), line_capacity);
-    bs_simple_array_u8_construct(e, Ptr::new(frame + F_FLAGS_B), line_capacity);
-    bs_simple_array_ni_color_a_construct(e, Ptr::new(frame + F_COLOURS_B), line_capacity);
-    bs_simple_array_ni_point3_construct(e, Ptr::new(frame + F_POINTS_C), line_capacity);
-    bs_simple_array_u8_construct(e, Ptr::new(frame + F_FLAGS_C), line_capacity);
-    bs_simple_array_ni_color_a_construct(e, Ptr::new(frame + F_COLOURS_C), line_capacity);
+    e.call(0x006a65e0, &args![frame + F_POINTS_B, line_capacity]);
+    e.call(0x006a67a0, &args![frame + F_FLAGS_B, line_capacity]);
+    e.call(0x006a6610, &args![frame + F_COLOURS_B, line_capacity]);
+    e.call(0x006a65e0, &args![frame + F_POINTS_C, line_capacity]);
+    e.call(0x006a67a0, &args![frame + F_FLAGS_C, line_capacity]);
+    e.call(0x006a6610, &args![frame + F_COLOURS_C, line_capacity]);
     let mut build = Build {
         this,
         frame,
@@ -1597,12 +1597,9 @@ fn draw_triangle(
     let (this, frame) = (build.this, build.frame);
     let mesh_slot = frame + F_MESH;
     let corners = frame + F_CORNERS;
-    fn_006a5b30(
-        e,
-        Ptr::new(triangle),
-        Ptr::new(corners),
-        Ptr::new(corners + 2),
-        Ptr::new(corners + 4),
+    e.call(
+        0x006a5b30,
+        &args![triangle, corners, corners + 2, corners + 4],
     );
     let corner = |e: &Engine, i: u32| u32::from(e.mem.u16(corners + 2 * i));
     if is_special {
@@ -1611,14 +1608,14 @@ fn draw_triangle(
             build.push_index(e, value);
         }
     } else {
-        let style = fn_006a5da0(e, Ptr::new(this), Ptr::new(triangle));
+        let style = e.call(0x006a5da0, &args![this, triangle]).u32();
         if style != 0 {
             let new_size = build.a_count + 3;
             e.call(
                 POINT_ARRAY_SET_SIZE,
                 &args![frame + F_POINTS_A, new_size, 1u32],
             );
-            fn_006a6660(e, Ptr::new(frame + F_COLOURS_A), new_size, true);
+            e.call(0x006a6660, &args![frame + F_COLOURS_A, new_size, true]);
             for i in 0..3 {
                 let vertex = corner(e, i);
                 let source = point_at(e, frame + F_POINTS_A, vertex);
@@ -1638,12 +1635,14 @@ fn draw_triangle(
         }
     }
 
-    fn_006a5b70(
-        e,
-        Ptr::new(triangle),
-        Ptr::new(frame + F_NEIGHBOURS),
-        Ptr::new(frame + F_NEIGHBOURS + 2),
-        Ptr::new(frame + F_NEIGHBOURS + 4),
+    e.call(
+        0x006a5b70,
+        &args![
+            triangle,
+            frame + F_NEIGHBOURS,
+            frame + F_NEIGHBOURS + 2,
+            frame + F_NEIGHBOURS + 4
+        ],
     );
     for edge in 0..3u32 {
         let next_b = build.b_count + 1;
@@ -1667,9 +1666,11 @@ fn draw_triangle(
             };
             let target = point_at(e, frame + F_POINTS_B, next_b);
             copy_point(e, target, source);
-            let flag = fn_006a62f0(e, Ptr::new(frame + F_FLAGS_B), build.b_count);
+            let flag = e
+                .call(0x006a62f0, &args![frame + F_FLAGS_B, build.b_count])
+                .u32();
             e.mem.set_u8(flag, 1);
-            let flag = fn_006a62f0(e, Ptr::new(frame + F_FLAGS_B), next_b);
+            let flag = e.call(0x006a62f0, &args![frame + F_FLAGS_B, next_b]).u32();
             e.mem.set_u8(flag, 0);
             if neighbour != 0xffff {
                 // The colour of the line to a neighbouring triangle (the
@@ -1722,12 +1723,14 @@ fn add_connection_line(
             other_triangle = e
                 .call(NAV_MESH_TRIANGLE_AT, &args![other_mesh, other_index])
                 .u32();
-            fn_006a5b70(
-                e,
-                Ptr::new(other_triangle),
-                Ptr::new(frame + F_OTHER_NEIGHBOURS),
-                Ptr::new(frame + F_OTHER_NEIGHBOURS + 2),
-                Ptr::new(frame + F_OTHER_NEIGHBOURS + 4),
+            e.call(
+                0x006a5b70,
+                &args![
+                    other_triangle,
+                    frame + F_OTHER_NEIGHBOURS,
+                    frame + F_OTHER_NEIGHBOURS + 2,
+                    frame + F_OTHER_NEIGHBOURS + 4
+                ],
             );
             for other_edge in 0..3u32 {
                 if e.call(TRIANGLE_EDGE_FLAG, &args![other_triangle, other_edge])
@@ -1765,12 +1768,14 @@ fn add_connection_line(
         let neighbour = u32::from(e.mem.u16(frame + F_NEIGHBOURS + 2 * edge));
         let mesh = deref(e, mesh_slot);
         other_triangle = e.call(NAV_MESH_TRIANGLE_AT, &args![mesh, neighbour]).u32();
-        fn_006a5b70(
-            e,
-            Ptr::new(other_triangle),
-            Ptr::new(frame + F_BACK_NEIGHBOURS),
-            Ptr::new(frame + F_BACK_NEIGHBOURS + 2),
-            Ptr::new(frame + F_BACK_NEIGHBOURS + 4),
+        e.call(
+            0x006a5b70,
+            &args![
+                other_triangle,
+                frame + F_BACK_NEIGHBOURS,
+                frame + F_BACK_NEIGHBOURS + 2,
+                frame + F_BACK_NEIGHBOURS + 4
+            ],
         );
         for other_edge in 0..3u32 {
             if u32::from(e.mem.u16(frame + F_BACK_NEIGHBOURS + 2 * other_edge)) == triangle_index {
@@ -1804,12 +1809,14 @@ fn add_connection_line(
         let sum = add_points(e, second, frame + F_SCRATCH + 0x30, first);
         add_points(e, sum, frame + F_LINE_START, third);
 
-        fn_006a5b30(
-            e,
-            Ptr::new(other_triangle),
-            Ptr::new(frame + F_OTHER_CORNERS),
-            Ptr::new(frame + F_OTHER_CORNERS + 2),
-            Ptr::new(frame + F_OTHER_CORNERS + 4),
+        e.call(
+            0x006a5b30,
+            &args![
+                other_triangle,
+                frame + F_OTHER_CORNERS,
+                frame + F_OTHER_CORNERS + 2,
+                frame + F_OTHER_CORNERS + 4
+            ],
         );
         for slot in 0..3u32 {
             let vertex = u32::from(
@@ -1835,9 +1842,13 @@ fn add_connection_line(
         copy_point(e, target, frame + F_LINE_START);
         let target = point_at(e, frame + F_POINTS_C, line_next);
         copy_point(e, target, frame + F_LINE_END);
-        let flag = fn_006a62f0(e, Ptr::new(frame + F_FLAGS_C), build.c_count);
+        let flag = e
+            .call(0x006a62f0, &args![frame + F_FLAGS_C, build.c_count])
+            .u32();
         e.mem.set_u8(flag, 1);
-        let flag = fn_006a62f0(e, Ptr::new(frame + F_FLAGS_C), line_next);
+        let flag = e
+            .call(0x006a62f0, &args![frame + F_FLAGS_C, line_next])
+            .u32();
         e.mem.set_u8(flag, 0);
         let target = colour_at(e, frame + F_COLOURS_C, build.c_count);
         copy_colour(e, target, style_colour(this, STYLE_CONNECTION_START));
@@ -1887,7 +1898,7 @@ fn add_cover_boxes(e: &mut Engine, build: &mut Build, next_b: u32, kind: u32) {
     let (this, frame) = (build.this, build.frame);
     let node_slot = frame + F_NODE;
     let border = frame + F_BORDER;
-    let height = fn_006a5af0(e, kind);
+    let height = e.call(0x006a5af0, &args![kind]).f32();
     let box_size = e.global::<f32>(COVER_BOX_SIZE);
     let end_box_size = e.global::<f32>(COVER_END_BOX_SIZE);
     let end_height = height + e.global::<f32>(COVER_END_BOX_EXTRA_HEIGHT);
@@ -2119,13 +2130,13 @@ fn finish_nav_mesh(e: &mut Engine, build: &mut Build, triangle_count: u32) {
     pointer_destroy(e, frame + F_LINES_C);
     pointer_destroy(e, frame + F_SHADER_B);
     pointer_destroy(e, frame + F_LINES_B);
-    fn_006a6640(e, Ptr::new(frame + F_COLOURS_C));
-    fn_006a67d0(e, Ptr::new(frame + F_FLAGS_C));
+    e.call(0x006a6640, &args![frame + F_COLOURS_C]);
+    e.call(0x006a67d0, &args![frame + F_FLAGS_C]);
     e.call(POINT_ARRAY_DESTRUCTOR, &args![frame + F_POINTS_C]);
-    fn_006a6640(e, Ptr::new(frame + F_COLOURS_B));
-    fn_006a67d0(e, Ptr::new(frame + F_FLAGS_B));
+    e.call(0x006a6640, &args![frame + F_COLOURS_B]);
+    e.call(0x006a67d0, &args![frame + F_FLAGS_B]);
     e.call(POINT_ARRAY_DESTRUCTOR, &args![frame + F_POINTS_B]);
-    fn_006a6640(e, Ptr::new(frame + F_COLOURS_A));
+    e.call(0x006a6640, &args![frame + F_COLOURS_A]);
     e.call(POINT_ARRAY_DESTRUCTOR, &args![frame + F_POINTS_A]);
 }
 
@@ -2280,9 +2291,11 @@ mod tests {
                 if flags & 0x40 != 0 {
                     expected_calls.push(TRIANGLE_HAS_FLAG_0X400);
                     if flags & 0x400 == 0 {
+                        expected_calls.push(0x006a_5ec0);
                         expected_calls.push(TRIANGLE_TEST_FLAGS);
                     }
                 } else {
+                    expected_calls.push(0x006a_5ec0);
                     expected_calls.push(TRIANGLE_TEST_FLAGS);
                     if flags & 0x200 == 0 {
                         expected_calls.push(TRIANGLE_HAS_FLAG_0X10);

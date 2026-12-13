@@ -105,7 +105,7 @@ pub fn fn_0066dc70(e: &mut Engine, action: i32) -> f32 {
 /// The cost of `action` (`0066dc70`), multiplied by
 /// `fActionPointsRunAndGunMult` when `unscaled` is false.
 pub fn fn_0066dca0(e: &mut Engine, action: i32, unscaled: bool) -> f32 {
-    let cost = quiet(fn_0066dc70(e, action));
+    let cost = quiet(e.call(0x0066_dc70, &args![action]).f32());
     if unscaled {
         return cost;
     }
@@ -128,12 +128,12 @@ pub fn action_points_get_weapon_attack_action_points(e: &mut Engine, weapon: Ptr
     } else {
         e.call(WEAPON_BYTE_F4, &args![weapon]).i32()
     };
-    let action = action_points_get_attack_action(e, animation);
+    let action = e.call(0x0066_dba0, &args![animation]).i32();
     e.with_stack(4, |e, cost| {
-        let value = if !weapon.is_null() && fn_0066dd80(e, weapon) {
+        let value = if !weapon.is_null() && e.call(0x0066_dd80, &args![weapon]).bool() {
             quiet(e.call(WEAPON_FLOAT_138, &args![weapon]).f32())
         } else {
-            quiet(fn_0066dc70(e, action))
+            quiet(e.call(0x0066_dc70, &args![action]).f32())
         };
         e.mem.set_f32(cost.addr(), value);
         let form = if weapon.is_null() {
@@ -223,6 +223,19 @@ mod tests {
         for page in [0x0119_b000, 0x011d_5000, 0x011d_e000, 0x011c_a000] {
             e.map(page, 0x1000);
         }
+        // The converted functions this unit now calls by address.
+        e.register(0x0066_dba0, |e, a| Ret {
+            eax: action_points_get_attack_action(e, a[0] as i32) as u32,
+            ..Ret::default()
+        });
+        e.register(0x0066_dc70, |e, a| Ret {
+            st0: f64::from(fn_0066dc70(e, a[0] as i32)),
+            ..Ret::default()
+        });
+        e.register(0x0066_dd80, |e, a| Ret {
+            eax: u32::from(fn_0066dd80(e, Ptr::new(a[0]))),
+            ..Ret::default()
+        });
         e
     }
 

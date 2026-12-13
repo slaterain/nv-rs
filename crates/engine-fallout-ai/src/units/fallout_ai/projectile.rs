@@ -403,7 +403,7 @@ pub fn fn_009c4da0(e: &mut Engine, this: Ptr<Projectile>) {
     if e.call(0x008d_8b80, &args![this]).u32() != 0 {
         let target = e.call(0x008d_8b80, &args![this]).u32();
         if target != 0 {
-            fn_009bc890(e, Ptr::new(target), 1);
+            e.call(0x009b_c890, &args![target, 1u32]);
         }
         e.call(0x0081_26e0, &args![this, 0u32]);
     }
@@ -520,20 +520,17 @@ pub fn projectile_check_shot_behind_wall(e: &mut Engine, this: Ptr<Projectile>) 
         let mut hit = e.vcall(world, 0xc8, &args![pick]).u8();
         let far = x87_quiet_bits(e.global::<u32>(FLOAT_MAX));
         e.mem.set_u32(distance, far);
-        let water = projectile_pick_auto_water(e, this, Ptr::new(pick), Ptr::new(distance));
+        let water = e.call(0x009c_5af0, &args![this, pick, distance]).bool();
         hit |= u8::from(water);
         if hit != 0 {
             let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
             let fraction = x87_quiet_bits(e.mem.u32(distance));
-            let confirmed = fn_009c0d80(
-                e,
-                Ptr::new(pick),
-                this,
-                base,
-                0,
-                1,
-                f32::from_bits(fraction),
-            );
+            let confirmed = e
+                .call(
+                    0x009c_0d80,
+                    &args![pick, this, base, 0u32, 1u32, f32::from_bits(fraction)],
+                )
+                .u32();
             hit = u8::from(confirmed != 0);
         }
         if hit != 0 {
@@ -786,7 +783,7 @@ pub fn fn_009c43e0(e: &mut Engine, this: Ptr<Projectile>, target: u32, silent: u
     if test_flags(e, this, 0x200) {
         return false;
     }
-    projectile_stop_countdown_sound(e, this);
+    e.call(0x009c_4f90, &args![this]);
     if silent == 0 {
         let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
         let sound = e.call(0x0058_6150, &args![base]).u32();
@@ -818,7 +815,8 @@ pub fn fn_009c43e0(e: &mut Engine, this: Ptr<Projectile>, target: u32, silent: u
         let timer = e.mem.u32(this.addr() + 0xe4);
         // `FCOMP` with the `double` `FLT_MAX`, `TEST AH,0x44`/`JP`.
         let reacts = if x87_load32(timer) == e.global::<f64>(0x0102_31b0) {
-            projectile_get_mine_reacts_to_target(e, this, target, actor, owner)
+            e.call(0x009c_3930, &args![this, target, actor, owner])
+                .bool()
         } else {
             true
         };
@@ -923,7 +921,7 @@ pub fn fn_009c4c80(e: &mut Engine, this: Ptr<Projectile>, reference: u32) {
     if e.call(GET_DESIRED_TARGET, &args![this]).u32() == reference {
         e.call(0x0042_0ba0, &args![this, 0u32]);
         if test_flags(e, this, 0x400) {
-            fn_009bc8f0(e, this);
+            e.call(0x009b_c8f0, &args![this]);
         }
     }
     let list = this.addr() + IMPACT_LIST;
@@ -938,20 +936,20 @@ pub fn fn_009c4c80(e: &mut Engine, this: Ptr<Projectile>, reference: u32) {
             let data = e.mem.u32(item);
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
             if e.mem.u32(data) == reference {
-                fn_009bc8f0(e, this);
+                e.call(0x009b_c8f0, &args![this]);
                 found = true;
             }
         }
     }
     if e.call(GET_SHOOTER, &args![this]).u32() == reference {
-        fn_009bc8f0(e, this);
+        e.call(0x009b_c8f0, &args![this]);
     }
     if e.call(0x008d_8b80, &args![this]).u32() != 0 {
         let object = e.call(0x008d_8b80, &args![this]).u32();
         if e.mem.u32(object) == reference {
             let object = e.call(0x008d_8b80, &args![this]).u32();
             if object != 0 {
-                fn_009bc890(e, Ptr::new(object), 1);
+                e.call(0x009b_c890, &args![object, 1u32]);
             }
             e.call(0x0081_26e0, &args![this, 0u32]);
         }
@@ -1057,7 +1055,7 @@ pub fn projectile_save_game(e: &mut Engine, this: Ptr<Projectile>, buffer: Ptr) 
     let block = e.call(0x0086_5f20, &args![buffer]).u32();
     for data in impact_items(e, this) {
         if data != 0 {
-            projectile_impact_data_save_game(e, Ptr::new(data), buffer);
+            e.call(0x009b_b970, &args![data, buffer]);
             count = count.wrapping_add(1);
         }
     }
@@ -1150,11 +1148,11 @@ pub fn projectile_load_game(e: &mut Engine, this: Ptr<Projectile>, buffer: Ptr) 
         while index < count {
             let block = allocate(e, 0x30);
             let data = if block != 0 {
-                fn_009bffb0(e, Ptr::new(block)).addr()
+                e.call(0x009b_ffb0, &args![block]).u32()
             } else {
                 0
             };
-            projectile_impact_data_load_game(e, Ptr::new(data), buffer);
+            e.call(0x009b_ba90, &args![data, buffer]);
             if e.vcall(base, 0x1d0, &args![]).u32() == 0 {
                 e.mem.set_u8(data.wrapping_add(0x28), 0);
             }
@@ -1220,7 +1218,7 @@ pub fn fn_009c5870(e: &mut Engine, this: Ptr<Projectile>, buffer: Ptr) {
     if i32::from(e.vcall(buffer.addr(), 0, &args![]).u8()) >= 0xe {
         for data in impact_items(e, this) {
             if data != 0 {
-                fn_009bbb40(e, Ptr::new(data), buffer.addr());
+                e.call(0x009b_bb40, &args![data, buffer]);
             }
         }
     }
@@ -1328,7 +1326,12 @@ pub fn fn_009c5ba0(e: &mut Engine, pick: u32, node: u32, phantoms_only: u32, flu
             let mut index = 0u32;
             while index < e.call(0x0043_b480, &args![children]).u32() {
                 let child = e.call(0x0043_b4a0, &args![children, index]).u32();
-                let child_hit = fn_009c5ba0(e, pick, child, u32::from(phantoms_only), 0);
+                let child_hit = e
+                    .call(
+                        0x009c_5ba0,
+                        &args![pick, child, u32::from(phantoms_only), 0u32],
+                    )
+                    .bool();
                 hit |= child_hit;
                 index += 1;
             }
@@ -1890,7 +1893,7 @@ pub fn fn_009bbb40(e: &mut Engine, this: Ptr<ImpactData>, _unused_1: u32) {
 /// The projectile's deleting destructor: runs the destructor (`009bc470`)
 /// and frees the object when bit 0 of `flags` is set.
 pub fn fn_009bbc40(e: &mut Engine, this: Ptr<Projectile>, flags: u32) -> Ptr<Projectile> {
-    fn_009bc470(e, this);
+    e.call(0x009b_c470, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -2171,7 +2174,7 @@ pub fn fn_009bc470(e: &mut Engine, this: Ptr<Projectile>) {
     e.call(0x009c_4f90, &args![this]);
     if e.call(GET_BASE_OBJECT, &args![this]).u32() != 0 {
         let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
-        if !fn_009bc870(e, Ptr::new(base)) {
+        if !e.call(0x009b_c870, &args![base]).bool() {
             e.call(0x00ad_8da0, &args![this.byte_add(SOUND_HANDLE), 1000u32]);
         }
     }
@@ -2226,7 +2229,7 @@ pub fn fn_009bc470(e: &mut Engine, this: Ptr<Projectile>) {
     }
     let target = e.get(this, Projectile::pTarget);
     if target != 0 {
-        fn_009bc890(e, Ptr::new(target), 1);
+        e.call(0x009b_c890, &args![target, 1u32]);
         e.set(this, Projectile::pTarget, 0);
     }
     e.call(ASSIGN_NI_POINTER, &args![this.byte_add(PICK_CACHE), 0u32]);
@@ -2335,7 +2338,7 @@ pub fn fn_009bd5c0(
         e.call(0x0042_0ba0, &args![projectile, target]);
         e.vcall(projectile, 0x308, &args![]);
         let timer = setting_float(e, SETTING_EXPLOSION_TIMER);
-        fn_009bd760(e, Ptr::new(projectile), timer);
+        e.call(0x009b_d760, &args![projectile, timer]);
     }
     Ptr::new(projectile)
 }
@@ -2445,7 +2448,7 @@ pub fn projectile_aim_projectile(e: &mut Engine, this: Ptr<Projectile>) {
             ],
         );
     }
-    projectile_sync_3d_with_reference(e, this, 1, 0);
+    e.call(0x009b_f470, &args![this, 1u32, 0u32]);
 }
 
 // Translated from 009bdff0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2460,7 +2463,7 @@ pub fn projectile_init_3d(e: &mut Engine, this: Ptr<Projectile>) {
         return;
     }
     e.call(0x0044_0490, &args![root, 1.0f32]);
-    projectile_sync_3d_with_reference(e, this, 1, 0);
+    e.call(0x009b_f470, &args![this, 1u32, 0u32]);
     if e.vcall(root, 0xC, &args![]).u32() != 0 {
         let node = e.vcall(root, 0xC, &args![]).u32();
         if e.call(0x0057_84b0, &args![node]).bool() {
@@ -2680,7 +2683,7 @@ pub fn projectile_add_impact(
 ) -> bool {
     let block = allocate(e, 0x30);
     let impact = if block != 0 {
-        fn_009bffb0(e, Ptr::new(block)).addr()
+        e.call(0x009b_ffb0, &args![block]).u32()
     } else {
         0
     };
@@ -2898,7 +2901,7 @@ fn log_vats_hit(e: &mut Engine, this: Ptr<Projectile>, collidee: u32, collidable
 }
 
 fn count_beam_hit(e: &mut Engine, this: Ptr<Projectile>, data: Ptr<ImpactData>) {
-    let hits = fn_009c0070(e, this.cast()) as i32;
+    let hits = e.call(0x009c_0070, &args![this]).i32();
     let limit = e.call(0x0088_5bd0, &args![this]).f64();
     let weapon = e.call(GET_WEAPON, &args![this]).u32();
     let rate = e.call(0x0082_1640, &args![weapon]).f64();
@@ -2907,7 +2910,7 @@ fn count_beam_hit(e: &mut Engine, this: Ptr<Projectile>, data: Ptr<ImpactData>) 
         if shooter != 0 {
             e.vcall(shooter, 0x3F0, &args![1u32]);
         }
-        fn_009c0050(e, this.cast(), hits.wrapping_add(1) as u32);
+        e.call(0x009c_0050, &args![this, hits.wrapping_add(1) as u32]);
         let collidee = e.get(data, ImpactData::pCollidee);
         let do_damage = collidee != 0 && is_actor(e, collidee);
         e.set(data, ImpactData::bDoDamage, do_damage);
@@ -3106,7 +3109,7 @@ pub fn fn_009bca60(
             0x40000 => projectile = make_projectile(e, 0x154, 0x0097_9070, &launch),
             0x100000 => projectile = make_projectile(e, 0x158, 0x009a_b090, &launch),
             0x80000 => {
-                projectile = fn_009bd780(e, shooter, base_object.addr()).addr();
+                projectile = e.call(0x009b_d780, &args![shooter, base_object]).u32();
                 if projectile != 0 {
                     e.call(0x009b_3400, &args![projectile]);
                     fresh = false;
@@ -3157,8 +3160,8 @@ pub fn fn_009bca60(
     }
     let this: Ptr<Projectile> = Ptr::new(projectile);
     if projectile != 0 {
-        fn_009bd580(e, this, x87_quiet(spread_heading));
-        fn_009bd5a0(e, this, x87_quiet(spread_looking));
+        e.call(0x009b_d580, &args![this, x87_quiet(spread_heading)]);
+        e.call(0x009b_d5a0, &args![this, x87_quiet(spread_looking)]);
     }
     if projectile != 0 {
         e.call(SET_FLAGS, &args![this, 0x20000u32, flag_20000 as u32]);
@@ -3173,7 +3176,7 @@ pub fn fn_009bca60(
             };
             e.vcall(projectile, 0x164, &args![cause]);
         }
-        fn_009bd560(e, this, pick_cache);
+        e.call(0x009b_d560, &args![this, pick_cache]);
         let player: u32 = e.global(PLAYER);
         if shooter == player {
             let object = e.call(0x0058_db10, &args![6u32]).u32();
@@ -3184,7 +3187,7 @@ pub fn fn_009bca60(
                 let offset = e.call(SETTING_VALUE, &args![0x011c_f32cu32]).u32();
                 let scale = e.call(SETTING_VALUE, &args![0x011c_ee00u32]).u32();
                 let player: u32 = e.global(PLAYER);
-                let value = fn_009bd540(e, Ptr::new(player));
+                let value = e.call(0x009b_d540, &args![player]).f32();
                 let value =
                     (value as f64 * e.mem.f32(scale) as f64 + e.mem.f32(offset) as f64) as f32;
                 let clamped = e.call(0x0040_ebd0, &args![1.0f32, value]).f64() as f32;
@@ -3210,7 +3213,7 @@ pub fn fn_009bca60(
         && !base_object.is_null()
         && e.call(0x004f_d3e0, &args![base_object]).u32() != 0
     {
-        let silent = fn_009bc870(e, base_object)
+        let silent = e.call(0x009b_c870, &args![base_object]).bool()
             || (e.call(0x0097_5300, &args![base_object]).bool()
                 && !(e.call(0x0045_cd80, &args![base_object]).f64() <= 0.0));
         if !silent {
@@ -3348,7 +3351,7 @@ pub fn fn_009bda10(e: &mut Engine, this: Ptr<Projectile>) {
     if e.call(GET_WEAPON, &args![this]).u32() == 0 {
         let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
         let weapon = e.call(0x004f_d400, &args![base]).u32();
-        fn_009bdf60(e, this, weapon);
+        e.call(0x009b_df60, &args![this, weapon]);
     }
     let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
     if e.call(0x0047_53d0, &args![base]).bool() {
@@ -3380,7 +3383,7 @@ pub fn fn_009bda10(e: &mut Engine, this: Ptr<Projectile>) {
             <= 1
         {
             if e.vcall(this.addr(), 0x1D0, &args![]).u32() == 0 {
-                projectile_init_3d(e, this);
+                e.call(0x009b_dff0, &args![this]);
             }
             e.vcall(this.addr(), 0x1C4, &args![]);
             if e.vcall(this.addr(), 0x1D0, &args![]).u32() != 0 {
@@ -3403,7 +3406,7 @@ pub fn fn_009bda10(e: &mut Engine, this: Ptr<Projectile>) {
     }
     make_light(e, this);
     if !loaded {
-        fn_009c2ff0(e, this);
+        e.call(0x009c_2ff0, &args![this]);
     }
     if new_process {
         e.call(
@@ -3446,20 +3449,20 @@ pub fn fn_009bda10(e: &mut Engine, this: Ptr<Projectile>) {
     if !loaded && test_flags(e, this, 0x100) {
         blocked = e.call(0x009c_40c0, &args![this]).bool();
     }
-    if !fn_009bdf80(e, this) {
+    if !e.call(0x009b_df80, &args![this]).bool() {
         let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
         let timer = e.call(0x0064_4790, &args![base]).f64() as f32;
         e.set(this, Projectile::fExplosionTimer, timer);
     }
     if !blocked && !loaded {
-        fn_009c0090(e, this);
+        e.call(0x009c_0090, &args![this]);
         let player: u32 = e.global(PLAYER);
         if e.call(GET_SHOOTER, &args![this]).u32() == player {
-            projectile_aim_projectile(e, this);
+            e.call(0x009b_d860, &args![this]);
         }
-        fn_009beb00(e, this);
+        e.call(0x009b_eb00, &args![this]);
         if test_flags(e, this, 1) {
-            fn_009bec90(e, this);
+            e.call(0x009b_ec90, &args![this]);
         }
     }
     let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
@@ -3792,7 +3795,7 @@ fn build_character_controller(e: &mut Engine, this: Ptr<Projectile>, root: u32, 
             0
         };
         e.call(0x0081_05c0, &args![info, shape]);
-        fn_009beae0(e, Ptr::new(info), 0);
+        e.call(0x009b_eae0, &args![info, 0u32]);
         e.call(0x0081_0530, &args![info, 0u32]);
         let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
         let mut speed = e.call(0x0096_6980, &args![base]).f64() as f32;
@@ -4026,7 +4029,7 @@ pub fn fn_009bf300(e: &mut Engine, this: Ptr<Projectile>, delta: f32) {
         );
         point_words(e, point.addr())
     });
-    fn_009bf370(e, this, delta, x, y, z);
+    e.call(0x009b_f370, &args![this, delta, x, y, z]);
 }
 
 // Translated from 009bf470 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4449,7 +4452,9 @@ pub fn projectile_run_target_pick(e: &mut Engine, this: Ptr<Projectile>) -> bool
         if hit != 0 {
             let reach = x87_quiet(e.mem.f32(distance));
             let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
-            let processed = fn_009c0d80(e, Ptr::new(pick), this, base, 0, 1, reach);
+            let processed = e
+                .call(0x009c_0d80, &args![pick, this, base, 0u32, 1u32, reach])
+                .u32();
             hit = (processed != 0) as u8;
         }
         if bool_setting(e, SETTING_DEBUG_IMPACTS) {
@@ -4468,7 +4473,7 @@ pub fn projectile_run_target_pick(e: &mut Engine, this: Ptr<Projectile>) -> bool
             e.call(0x0045_8e20, &args![tes, line, time]);
         }
         if e.call(0x0063_2ce0, &args![pick]).bool() {
-            fn_009bc8f0(e, this);
+            e.call(0x009b_c8f0, &args![this]);
         }
         e.call(0x004a_3bc0, &args![results]);
         hit != 0
@@ -4600,7 +4605,7 @@ pub fn fn_009c0d80(
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, start));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, direction));
         e.call(0x0045_85f0, &args![pick, start]);
-        fn_009c1a20(e, Ptr::new(pick), direction);
+        e.call(0x009c_1a20, &args![pick, direction]);
         let mut index = 0i32;
         while !taken && index < pick_hit_count(e, pick) {
             let record = pick_hit(e, pick, index);
@@ -4646,7 +4651,10 @@ pub fn fn_009c0d80(
                     // 009c121d: the collidable is read again from the hit (`[EBP-0x50]`, its
                     // +0x50) after the short re-cast copied its first hit over it (009c11f7).
                     let collidable = e.mem.u32(hit + 0x50);
-                    if !fn_009c2c80(e, reference, collidable, projectile.addr(), base) {
+                    if !e
+                        .call(0x009c_2c80, &args![reference, collidable, projectile, base])
+                        .bool()
+                    {
                         take = false;
                     }
                     if take {
@@ -4752,7 +4760,7 @@ fn refine_hit(e: &mut Engine, frame: u32, pick: u32, node: u32, take: bool) -> b
         return take;
     }
     let info = e.call(0x0043_b4f0, &args![collision, at(0xD4)]).u32();
-    if !fn_009c19e0(e, Ptr::new(info)) && e.vcall(collision, 0x94, &args![]).u32() != 0 {
+    if !e.call(0x009c_19e0, &args![info]).bool() && e.vcall(collision, 0x94, &args![]).u32() != 0 {
         return take;
     }
     let mut take = take;
@@ -4765,13 +4773,13 @@ fn refine_hit(e: &mut Engine, frame: u32, pick: u32, node: u32, take: bool) -> b
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, start));
     e.call(0x0045_85f0, &args![pick, start]);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, direction));
-    fn_009c1a20(e, Ptr::new(pick), direction);
+    e.call(0x009c_1a20, &args![pick, direction]);
     let scale = float_global(e, 0x0101_62c0);
     e.call(0x0043_9180, &args![at(0x34), scale]);
     let scale = float_global(e, 0x0101_62c0);
     e.call(0x0043_9180, &args![direction, scale]);
-    let info = fn_009c1a00(e, Ptr::new(pick), filter);
-    let word = e.mem.u32(info.addr());
+    let info = e.call(0x009c_1a00, &args![pick, filter]).u32();
+    let word = e.mem.u32(info);
     e.call(0x004a_3f70, &args![short_pick, word]);
     e.call(0x004a_3da0, &args![short_pick, start]);
     e.call(0x007f_68a0, &args![short_pick, direction]);
@@ -4782,7 +4790,7 @@ fn refine_hit(e: &mut Engine, frame: u32, pick: u32, node: u32, take: bool) -> b
         .bool();
     if found && pick_hit_count(e, short_pick) > 0 {
         let record = pick_hit(e, short_pick, 0);
-        fn_009c1a70(e, Ptr::new(at(0xA0)), record);
+        e.call(0x009c_1a70, &args![at(0xA0), record]);
         take = true;
     }
     e.call(0x004a_3bc0, &args![collector]);
@@ -4910,7 +4918,7 @@ pub fn fn_009c1a00(e: &mut Engine, this: Ptr, result: u32) -> Ptr {
 // Translated from 009c1a20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Writes the vector at +0x90 (`009c1a50`) into `result` (`00458620`).
 pub fn fn_009c1a20(e: &mut Engine, this: Ptr, result: u32) {
-    let vector = fn_009c1a50(e, this);
+    let vector = e.call(0x009c_1a50, &args![this]).u32();
     e.call(0x0045_8620, &args![result, vector]);
 }
 
@@ -4923,7 +4931,7 @@ pub fn fn_009c1a50(_e: &mut Engine, this: Ptr) -> u32 {
 // Translated from 009c1a70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Copies a hit record (`009c1aa0`) and its word at +0x50; returns `this`.
 pub fn fn_009c1a70(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
-    fn_009c1aa0(e, this, source);
+    e.call(0x009c_1aa0, &args![this, source]);
     let word = e.mem.u32(source + 0x50);
     e.mem.set_u32(this.addr() + 0x50, word);
     this
@@ -4933,7 +4941,7 @@ pub fn fn_009c1a70(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
 /// Copies the base of a hit record (`009c1b00`), its eight words at +0x20
 /// and the word at +0x40; returns `this`.
 pub fn fn_009c1aa0(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
-    fn_009c1b00(e, this, source);
+    e.call(0x009c_1b00, &args![this, source]);
     for index in 0..8 {
         let word = e.mem.u32(source + 0x20 + 4 * index);
         e.mem.set_u32(this.addr() + 0x20 + 4 * index, word);
@@ -5017,7 +5025,7 @@ pub fn projectile_process_impacts(e: &mut Engine, this: Ptr<Projectile>) -> bool
             }
             if combat_hit {
                 target_alive = !e.vcall(collidee, 0x22C, &args![0u32]).bool();
-                projectile_combat_hit(e, this, collidee, 0);
+                e.call(0x009c_30d0, &args![this, collidee, 0u32]);
             } else {
                 target_alive = damage_collidee(e, this, impact, collidee, target_alive);
             }
@@ -5036,21 +5044,26 @@ pub fn projectile_process_impacts(e: &mut Engine, this: Ptr<Projectile>) -> bool
                 0
             };
             let material = e.get(impact, ImpactData::eMaterial);
-            fn_009c20e0(
-                e,
-                this,
-                collidee,
-                impact.byte_add(4),
-                impact.byte_add(0x10),
-                world_object,
-                material,
+            e.call(
+                0x009c_20e0,
+                &args![
+                    this,
+                    collidee,
+                    impact.byte_add(4),
+                    impact.byte_add(0x10),
+                    world_object,
+                    material
+                ],
             );
             let [vx, vy, vz] = e.with_stack(NI_POINT3_SIZE, |e, local| {
                 let vector = e.call(0x009b_7010, &args![this, local]).u32();
                 point_words(e, vector)
             });
             let [lx, ly, lz] = point_words(e, impact.addr() + 4);
-            fn_009c2e80(e, this, lx, ly, lz, vx, vy, vz, world_object);
+            e.call(
+                0x009c_2e80,
+                &args![this, lx, ly, lz, vx, vy, vz, world_object],
+            );
         }
         processed = true;
         if e.call(0x0043_7b90, &args![this]).bool() {
@@ -5582,7 +5595,7 @@ pub fn fn_009c2c80(
         if collision != 0 {
             let flagged = e.with_stack(4, |e, local| {
                 let info = e.call(0x0043_b4f0, &args![collision, local]).u32();
-                fn_009c19e0(e, Ptr::new(info))
+                e.call(0x009c_19e0, &args![info]).bool()
             });
             if !flagged && e.vcall(collision, 0x94, &args![]).u32() != 0 {
                 return false;
@@ -5615,7 +5628,7 @@ pub fn fn_009c2c80(
         if e.call(0x009a_7f80, &args![base_object]).bool() {
             return false;
         }
-        return !fn_009c2e60(e, Ptr::new(base_object));
+        return !e.call(0x009c_2e60, &args![base_object]).bool();
     }
     true
 }
@@ -5814,7 +5827,9 @@ pub fn projectile_check_explosion(e: &mut Engine, this: Ptr<Projectile>, delta: 
         let mut waiting = false;
         if e.get(this, Projectile::fExplosionTimer) as f64 == unlimited {
             let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
-            if e.call(0x0045_cd80, &args![base]).f64() != 0.0 && !fn_009c39e0(e, this) {
+            if e.call(0x0045_cd80, &args![base]).f64() != 0.0
+                && !e.call(0x009c_39e0, &args![this]).bool()
+            {
                 waiting = true;
             }
         }
@@ -5988,7 +6003,7 @@ fn explode_projectile(e: &mut Engine, this: Ptr<Projectile>) {
         if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, VATS)) == 4 {
             e.vcall(this.addr(), 0x314, &args![]);
         }
-        fn_009bc8f0(e, this);
+        e.call(0x009b_c8f0, &args![this]);
     }
     let base = e.call(GET_BASE_OBJECT, &args![this]).u32();
     let form = e.call(0x004f_d3c0, &args![base]).u32();
@@ -6139,7 +6154,8 @@ pub fn fn_009c39e0(e: &mut Engine, this: Ptr<Projectile>) -> bool {
         }
         let distance = squared_distance_to(e, this, candidate);
         if (radius_squared as f64) > distance as f64
-            && projectile_get_mine_reacts_to_target(e, this, actor, owner_actor, faction)
+            && e.call(0x009c_3930, &args![this, actor, owner_actor, faction])
+                .bool()
         {
             // 009c3bd6: JIP's G127 (a fix) rolls the actor's explode chance (entry point 4);
             // the seam answers 1 to explode (straight on at 009c3cfa, past the flag test) or 0
@@ -6166,7 +6182,8 @@ pub fn fn_009c39e0(e: &mut Engine, this: Ptr<Projectile>) -> bool {
         let distance = squared_distance_to(e, this, candidate);
         let player: u32 = e.global(PLAYER);
         if (radius_squared as f64) > distance as f64
-            && projectile_get_mine_reacts_to_target(e, this, player, owner_actor, faction)
+            && e.call(0x009c_3930, &args![this, player, owner_actor, faction])
+                .bool()
         {
             let chance = float_global(e, 0x0101_6410);
             let chance = e.with_stack(4, |e, value| {
@@ -8573,6 +8590,11 @@ mod tests {
         assert!(!projectile_check_shot_behind_wall(&mut e, this));
         assert!(calls(&e, 0x004a_3c20).is_empty());
         e.set(this, Projectile::pShooter, player);
+        // 009c5af0 is native now: its call by address in CheckShotBehindWall reaches the
+        // real function, not the stand-in of the shared list.
+        e.register(0x009c_5af0, |e, a| {
+            projectile_pick_auto_water(e, Ptr::new(a[0]), Ptr::new(a[1]), Ptr::new(a[2])).into_ret()
+        });
         for address in [
             0x004a_3c20,
             0x008c_71b0,

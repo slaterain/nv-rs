@@ -158,7 +158,7 @@ pub fn hk_ball_and_socket_constraint_cinfo_clone_data(
     }
     let scale = x87_quiet(e.mem.f32(info.addr() + 0x10));
     if scale != 1.0 {
-        hk_ball_and_socket_constraint_cinfo_apply_scale(e, scale.to_bits(), Ptr::new(destination));
+        e.call(0x00cc96b0, &args![scale.to_bits(), destination]);
     }
     let answer = e
         .call(CONSTRAINT_CINFO_CLONE_DATA, &args![this, destination, info])

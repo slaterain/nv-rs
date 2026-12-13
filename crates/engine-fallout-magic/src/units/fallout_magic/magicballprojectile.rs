@@ -760,16 +760,16 @@ pub fn magic_ball_projectile_constructor(
     } else {
         e.call(PROJECTILE_WITHOUT_LOCATION, &args![this, 0u32]);
     }
-    magic_ball_projectile_init_3d(e, this);
-    fn_0080feb0(e, this);
+    e.call(0x0080_fcf0, &args![this]);
+    e.call(0x0080_feb0, &args![this]);
     e.with_stack(0x10, |e, velocity| {
         let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
         e.call(
             VECTOR4_SET,
             &args![velocity, lowest, 0.0f32, 0.0f32, 0.0f32],
         );
-        let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-        fn_0080fb00(e, controller, velocity);
+        let controller: Ptr = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
+        e.call(0x0080_fb00, &args![controller, velocity]);
     });
     let cell = e.call(PARENT_CELL, &args![this]).u32();
     e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
@@ -781,7 +781,7 @@ pub fn magic_ball_projectile_constructor(
     e.call(CHECK_SHOT_BEHIND_WALL, &args![this]);
     if caster_reference(e, this) != e.mem.u32(PLAYER) {
         let value = setting_bits(e, COUNT_SETTING);
-        fn_0080fae0(e, f32::from_bits(value));
+        e.call(0x0080_fae0, &args![f32::from_bits(value)]);
     }
     e.call(FORM_SET_FLAG, &args![this, 0x1000_0000u32]);
     this
@@ -812,7 +812,7 @@ pub fn fn_0080fb30(e: &mut Engine, this: Ptr) {
         .set_u32(base.wrapping_add(0x18), MAGIC_BALL_PROJECTILE_SECOND_VTABLE);
     if caster_reference(e, this) != e.mem.u32(PLAYER) {
         let value = setting_bits(e, COUNT_SETTING);
-        fn_0080fc90(e, f32::from_bits(value));
+        e.call(0x0080_fc90, &args![f32::from_bits(value)]);
     }
     let handle = base.wrapping_add(0xb4);
     if e.call(SOUND_HANDLE_IS_VALID, &args![handle]).bool() {
@@ -825,7 +825,7 @@ pub fn fn_0080fb30(e: &mut Engine, this: Ptr) {
     let light = e.mem.u32(base.wrapping_add(0xc0));
     let object = light;
     if light != 0 && object != 0 {
-        fn_0080fcc0(e, Ptr::new(object), 1);
+        e.call(0x0080_fcc0, &args![object, 1u32]);
     }
     e.mem.set_u32(base.wrapping_add(0xc0), 0);
     e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
@@ -953,13 +953,13 @@ pub fn fn_0080feb0(e: &mut Engine, this: Ptr) {
     let old_world = e.call(CONTROLLER_WORLD, &args![controller]).u32();
     e.call(CONTROLLER_SET_WORLD, &args![controller, world]);
     let node = node(e, this);
-    let current = fn_00810660(e, Ptr::new(controller));
+    let current = e.call(0x0081_0660, &args![controller]).u32();
     let mut changed = true;
     if current != node {
         e.call(CONTROLLER_SET_NODE, &args![controller, node]);
         if world != 0 && e.call(WORLD_FLAG, &args![world]).bool() {
             e.vcall(controller, 0xd0, &args![0u32]);
-            let object = fn_00810660(e, Ptr::new(controller));
+            let object = e.call(0x0081_0660, &args![controller]).u32();
             e.call(SET_WIREFRAME, &args![object, 1u32]);
         }
         e.call(WORLD_SET_MOTION, &args![node, 4u32, 1u32, 0u32, 1u32]);
@@ -999,11 +999,11 @@ pub fn fn_0080feb0(e: &mut Engine, this: Ptr) {
 fn build_controller(e: &mut Engine, this: Ptr, info: Ptr, world: u32) -> u32 {
     let base = this.addr();
     e.call(CONTROLLER_INFO_CONSTRUCT, &args![info, 1u32]);
-    fn_00810550(e, info, 1.0);
+    e.call(0x0081_0550, &args![info, 1.0f32]);
     let node_object = node(e, this);
     e.call(CONTROLLER_INFO_SET_NODE, &args![info, node_object]);
-    let position = e.vcall(base, 0x1f4, &[]).ptr();
-    fn_00810510(e, info, position);
+    let position: Ptr = e.vcall(base, 0x1f4, &[]).ptr();
+    e.call(0x0081_0510, &args![info, position]);
     e.call(CONTROLLER_INFO_SET_WORLD, &args![info, world]);
     e.call(CONTROLLER_INFO_SET_FLOAT, &args![info, 0.0f32]);
     let block = e.call(ALLOCATE_OBJECT, &args![0x14u32]).u32();
@@ -1013,11 +1013,11 @@ fn build_controller(e: &mut Engine, this: Ptr, info: Ptr, world: u32) -> u32 {
     } else {
         0
     };
-    fn_008105c0(e, info, shape);
-    fn_00810530(e, info, 0);
+    e.call(0x0081_05c0, &args![info, shape]);
+    e.call(0x0081_0530, &args![info, 0u32]);
     let manager = e.mem.u32(SAVE_LOAD_MANAGER);
     if e.call(SAVE_LOAD_FLAG, &args![manager]).bool() {
-        fn_00810590(e, info, 7, 0);
+        e.call(0x0081_0590, &args![info, 7u32, 0u32]);
     } else {
         let reference = caster_reference(e, this);
         let layer = if reference != 0 {
@@ -1031,9 +1031,9 @@ fn build_controller(e: &mut Engine, this: Ptr, info: Ptr, world: u32) -> u32 {
             let own_node = node(e, this);
             node_layer(e, own_node)
         };
-        fn_00810590(e, info, 7, layer);
+        e.call(0x0081_0590, &args![info, 7u32, layer]);
     }
-    fn_00810570(e, info, 6);
+    e.call(0x0081_0570, &args![info, 6u32]);
     let block = e.call(ALLOCATE_CONTROLLER, &args![0x660u32]).u32();
     let made = if block != 0 {
         e.call(CHARACTER_CONTROLLER_CONSTRUCTOR, &args![block, info, this])
@@ -1041,10 +1041,10 @@ fn build_controller(e: &mut Engine, this: Ptr, info: Ptr, world: u32) -> u32 {
     } else {
         0
     };
-    fn_008106b0(e, Ptr::new(made), 1.0);
+    e.call(0x0081_06b0, &args![made, 1.0f32]);
     let flag = e.call(CONTROLLER_FLAG_SOURCE, &[]).u8();
-    fn_00810610(e, Ptr::new(made), flag);
-    fn_008105e0(e, Ptr::new(made), 1);
+    e.call(0x0081_0610, &args![made, flag]);
+    e.call(0x0081_05e0, &args![made, 1u32]);
     // The argument is an `NiPointer` built in its stack slot; the callee owns it.
     let holder = e.with_stack(4, |e, slot| {
         e.call(POINTER_CONSTRUCT, &args![slot, made]);
@@ -1052,7 +1052,7 @@ fn build_controller(e: &mut Engine, this: Ptr, info: Ptr, world: u32) -> u32 {
     });
     let object = e.mem.u32(base.wrapping_add(0x68));
     e.vcall(object, 0x290, &args![holder]);
-    fn_00810640(e, Ptr::new(made), base);
+    e.call(0x0081_0640, &args![made, base]);
     e.call(CONTROLLER_INFO_DESTRUCT, &args![info]);
     made
 }
@@ -1165,8 +1165,8 @@ fn ball_fly(e: &mut Engine, this: Ptr, time: f32) {
     if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, this)) {
         return;
     }
-    let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-    let height = x87_store32(fn_00810a80(e, controller));
+    let controller: Ptr = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
+    let height = x87_store32(e.call(0x0081_0a80, &args![controller]).f64());
     let limit = e.call(HEIGHT_OFFSET, &args![height]).f64();
     let position = e.vcall(base, 0x1f4, &[]).u32();
     let z = x87_load32(e.mem.u32(position.wrapping_add(8)));
@@ -1358,17 +1358,17 @@ pub fn fn_00810aa0(
         e.with_stack(4, |e, filter| {
             let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).u32();
             e.call(CONTROLLER_FILTER, &args![controller, filter]);
-            fn_00810f90(e, filter, 1);
+            e.call(0x0081_0f90, &args![filter, 1u32]);
             let word = e.mem.u32(filter.addr());
-            let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-            bhk_character_controller_set_collision_filter(e, controller, word);
+            let controller: Ptr = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
+            e.call(0x0081_0ff0, &args![controller, word]);
         });
     }
     e.mem.set_u32(base.wrapping_add(0xac), 2);
     if !flag {
         let [px, py, pz] = position_words(e, this);
         let cell = e.call(PARENT_CELL, &args![this]).u32();
-        let kind = fn_00810fd0(e, this);
+        let kind = e.call(0x0081_0fd0, &args![this]).u32();
         let caster = e.call(PROJECTILE_CASTER, &args![this]).u32();
         e.call(
             FIND_TARGETS_OV2,
@@ -1541,7 +1541,7 @@ pub fn magic_ball_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
         MAGIC_PROJECTILE_INIT_LOAD_GAME,
         &args![this, buffer, version],
     );
-    magic_ball_projectile_init_3d(e, this);
+    e.call(0x0080_fcf0, &args![this]);
     let cell = e.call(PARENT_CELL, &args![this]).u32();
     e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
     if e.mem.u32(base.wrapping_add(0xac)) != 2 {
@@ -1642,12 +1642,12 @@ pub fn magic_ball_projectile_finish_init_load_game(
             e.call(FILTER_SET_LAYER, &args![filter, 7u32]);
             e.call(FILTER_SET_GROUP, &args![filter, group]);
             let word = e.mem.u32(filter.addr());
-            bhk_character_controller_set_collision_filter(e, Ptr::new(controller), word);
+            e.call(0x0081_0ff0, &args![controller, word]);
         });
     }
     if caster_reference(e, this) != e.mem.u32(PLAYER) {
         let value = setting_bits(e, COUNT_SETTING);
-        fn_0080fae0(e, f32::from_bits(value));
+        e.call(0x0080_fae0, &args![f32::from_bits(value)]);
     }
 }
 

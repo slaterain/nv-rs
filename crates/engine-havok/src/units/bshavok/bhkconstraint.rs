@@ -486,7 +486,7 @@ pub fn bhk_constraint_copy_cinfo(e: &mut Engine, this: Ptr, cinfo: Ptr<HkConstra
     };
     if instance != 0 {
         let data = e.mem.u32(instance + 0xc);
-        hk_constraint_cinfo_set_data(e, cinfo, Ptr::new(data));
+        e.call(0x00c8_9ac0, &args![cinfo, data]);
         let entity_a = e.mem.u32(instance + 0x14);
         e.set(cinfo, HkConstraintCinfo::pEntityA, Ptr::new(entity_a));
         let entity_b = e.mem.u32(instance + 0x18);
@@ -494,7 +494,7 @@ pub fn bhk_constraint_copy_cinfo(e: &mut Engine, this: Ptr, cinfo: Ptr<HkConstra
         let priority = e.mem.u8(instance + 0x1c);
         e.set(cinfo, HkConstraintCinfo::ePriority, priority as u32);
     } else {
-        hk_constraint_cinfo_set_data(e, cinfo, Ptr::NULL);
+        e.call(0x00c8_9ac0, &args![cinfo, Ptr::<HkConstraintCinfo>::NULL]);
         e.set(cinfo, HkConstraintCinfo::pEntityA, Ptr::NULL);
         e.set(cinfo, HkConstraintCinfo::pEntityB, Ptr::NULL);
     }
@@ -509,7 +509,7 @@ pub fn bhk_constraint_set_entity_a(e: &mut Engine, this: Ptr, entity: Ptr) {
     }
     let instance = e.mem.u32(this.addr() + 8);
     if instance != 0 {
-        ahkp_constraint_instance_set_entity_a(e, Ptr::new(instance), entity);
+        e.call(0x00c8_9b60, &args![instance, entity]);
     }
 }
 
@@ -522,7 +522,7 @@ pub fn bhk_constraint_set_entity_b(e: &mut Engine, this: Ptr, entity: Ptr) {
     }
     let instance = e.mem.u32(this.addr() + 8);
     if instance != 0 {
-        ahkp_constraint_instance_set_entity_b(e, Ptr::new(instance), entity);
+        e.call(0x00c8_9bf0, &args![instance, entity]);
     }
 }
 
@@ -721,7 +721,7 @@ pub fn hk_constraint_cinfo_clone_data(
     _unused_1: u32,
 ) {
     let old = enter_scope(e);
-    hk_constraint_cinfo_set_data(e, this, data);
+    e.call(0x00c8_9ac0, &args![this, data]);
     e.call(REMOVE_REFERENCE, &args![data]);
     leave_scope(e, old);
 }
@@ -1757,7 +1757,10 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x00c8a1b0, &args![cinfo, data, 0xdeadu32]);
         assert_eq!(e.get(cinfo, HkConstraintCinfo::pData).addr(), data);
-        assert_eq!(order(&e), vec![0x00c8a1b0, ADD_REFERENCE, REMOVE_REFERENCE]);
+        assert_eq!(
+            order(&e),
+            vec![0x00c8a1b0, 0x00c89ac0, ADD_REFERENCE, REMOVE_REFERENCE]
+        );
         assert_eq!(calls_to(&e, REMOVE_REFERENCE), vec![vec![data]]);
         assert_eq!(scope(&mut e), 0x77);
     }

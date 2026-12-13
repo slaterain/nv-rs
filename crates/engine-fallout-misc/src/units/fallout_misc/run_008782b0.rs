@@ -58,8 +58,8 @@ pub fn fn_008782b0(e: &mut Engine) {
         e.call(FREE_SCOPE_OPEN, &args![scope, 1u32, 1u32, 1u32]);
         let begin_result = e.get(scope.cast::<FreeScope>(), FreeScope::begin_result);
         e.call(FREE_RELEASED_OBJECTS, &args![begin_result]);
-        let player = Ptr::new(e.global::<u32>(PLAYER_POINTER));
-        if fn_00878340(e, player) != 0 && e.call(CHECKED_OBJECT, &[]).u32() != 0 {
+        let player = Ptr::<()>::new(e.global::<u32>(PLAYER_POINTER));
+        if e.call(0x0087_8340, &args![player]).u8() != 0 && e.call(CHECKED_OBJECT, &[]).u32() != 0 {
             let object = e.call(CHECKED_OBJECT, &[]).u32();
             if e.call(OBJECT_TEST, &args![object]).u8() != 0
                 && e.call(LOOKUP_040C, &args![0x40cu32]).u32() == 0
@@ -180,13 +180,13 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x0087_82b0, &[]);
         let log = e.call_log.take().unwrap();
-        assert_eq!(log.len(), 4);
+        assert_eq!(log.len(), 5);
         // No object.
         let (mut e, _) = scope_engine();
         e.register(CHECKED_OBJECT, |_, _| word_ret(0));
         e.call_log = Some(vec![]);
         e.call(0x0087_82b0, &[]);
-        assert_eq!(e.call_log.take().unwrap().len(), 5);
+        assert_eq!(e.call_log.take().unwrap().len(), 6);
         // The object test fails.
         let (mut e, _) = scope_engine();
         e.register(OBJECT_TEST, |_, _| word_ret(0));

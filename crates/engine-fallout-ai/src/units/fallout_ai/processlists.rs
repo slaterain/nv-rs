@@ -445,7 +445,7 @@ pub fn processlists_update_animation_scenegraph(e: &mut Engine, this: Ptr<Proces
             if animation != 0 {
                 updated = e.call(0x0049_3930, &args![animation]).bool();
             }
-            if fn_0096c950(e, Ptr::new(actor)) != 0 && updated {
+            if e.call(0x0096c950, &args![actor]).u32() != 0 && updated {
                 update_object_lighting(e, actor);
             }
         }
@@ -1799,7 +1799,10 @@ fn handle_temp_change_actor(e: &mut Engine, this: Ptr<ProcessLists>, high: u32) 
         if e.call(0x0057_4900, &args![current]).bool()
             && e.call(0x0092_f160, &args![current]).bool()
         {
-            processlists_add_reference(e, Ptr::new(PROCESS_LISTS), current, 0, 0, 0, 0);
+            e.call(
+                0x0096d450,
+                &args![PROCESS_LISTS, current, 0u32, 0u32, 0u32, 0u32],
+            );
         } else if temp_actor_has_no_file(e)
             || (e.call(0x0057_4900, &args![temp_actor(e)]).bool()
                 && !e.call(0x0092_f160, &args![temp_actor(e)]).bool())
@@ -4082,7 +4085,7 @@ pub fn processlists_build_follower_list_recursive(
             let follower = node_value(e, node);
             if !list_contains_value(e, list, follower) {
                 list_push_value(e, list, follower);
-                processlists_build_follower_list_recursive(e, this, follower, list);
+                e.call(0x00973590, &args![this, follower, list]);
             }
             node = node_next(e, node);
         }
@@ -4112,7 +4115,7 @@ pub fn processlists_build_follower_list_recursive(
             && !list_contains_value(e, list, actor)
         {
             list_push_value(e, list, actor);
-            processlists_build_follower_list_recursive(e, this, actor, list);
+            e.call(0x00973590, &args![this, actor, list]);
         }
     }
 }
@@ -4153,7 +4156,7 @@ pub fn fn_00973710(
     let mut value: i32 = -100;
     let mut highest: i32 = 0x7fff_ffff;
     let player_ref = player(e);
-    fn_00973a70(e, Ptr::new(player_ref), 0);
+    e.call(0x00973a70, &args![player_ref, 0u32]);
     let mut index = 0u32;
     loop {
         if index >= array_tail(e, array, 0) {
@@ -4171,7 +4174,7 @@ pub fn fn_00973710(
         if skip_followers == 0 && actor != 0 {
             e.with_stack(8, |e, list| {
                 e.call(LIST_CONSTRUCT, &args![list.addr()]);
-                processlists_build_follower_list_recursive(e, this, reference, list.addr());
+                e.call(0x00973590, &args![this, reference, list.addr()]);
                 if list_contains_value(e, list.addr(), actor)
                     || (reference == player(e) && e.call(0x0056_6950, &args![actor]).bool())
                 {
@@ -4187,14 +4190,14 @@ pub fn fn_00973710(
             && !e.call(0x0043_7bd0, &args![actor]).bool()
         {
             let player_ref = player(e);
-            if reference == player_ref && fn_00973a90(e, Ptr::new(player_ref)) == 0 {
+            if reference == player_ref && e.call(0x00973a90, &args![player_ref]).u8() == 0 {
                 let distance = e
                     .call(0x0057_23b0, &args![reference, actor, 0u32, 0u32])
                     .f32();
                 let setting = e.call(SETTING_INT_VALUE, &args![0x011c_d850u32]).u32();
                 let limit = e.mem.u32(setting) as i32;
                 if (distance as f64) <= limit as f64 {
-                    fn_00973a70(e, Ptr::new(player_ref), 1);
+                    e.call(0x00973a70, &args![player_ref, 1u32]);
                 }
             }
             if e.call(0x0049_3bb0, &args![actor]).bool()
@@ -4978,7 +4981,7 @@ pub fn processlists_kill_all_projectiles(e: &mut Engine, this: Ptr<ProcessLists>
                     let mut kill = true;
                     if e.call(0x0041_81e0, &args![projectile]).u32() != 0 {
                         let inner = e.call(0x0041_81e0, &args![projectile]).u32();
-                        if fn_00975300(e, inner) {
+                        if e.call(0x0097_5300, &args![inner]).bool() {
                             kill = false;
                         } else {
                             let inner = e.call(0x0041_81e0, &args![projectile]).u32();
@@ -5327,7 +5330,7 @@ pub fn fn_00975c50(e: &mut Engine, this: Ptr<ProcessLists>, _unused_0: u32) {
     while !e.call(NI_POINTER_LIST_IS_EMPTY, &args![list]).bool() {
         e.call(NI_POINTER_LIST_REMOVE_HEAD, &args![list]);
     }
-    fn_00975cf0(e);
+    e.call(0x0097_5cf0, &args![]);
     e.call(0x004e_e7d0, &[]);
     e.call(0x0049_fef0, &[]);
     e.call(0x004a_42a0, &[]);
@@ -6114,7 +6117,7 @@ pub fn fn_009777a0(e: &mut Engine, this: Ptr<ProcessLists>) {
                     }
                     let actor = object;
                     let process = actor_process(e, actor);
-                    let exposure = fn_00977c70(e, Ptr::new(process));
+                    let exposure = e.call(0x0097_7c70, &args![process]).f32();
                     let address = e.call(SETTING_FLOAT_VALUE, &args![0x011d_0db0u32]).u32();
                     let exposed = (e.mem.f32(address) as f64) < exposure as f64;
                     if !exposed {
@@ -6152,7 +6155,7 @@ pub fn fn_009777a0(e: &mut Engine, this: Ptr<ProcessLists>) {
                                     e.call(0x0089_82c0, &args![actor, reference, 0.0f32]);
                                 }
                             }
-                            fn_00977c90(e, Ptr::new(process), amount);
+                            e.call(0x0097_7c90, &args![process, amount]);
                         }
                     }
                     let level = e.call(0x0090_4430, &args![process]).f32();
@@ -6700,7 +6703,7 @@ pub fn fn_00978990(e: &mut Engine, this: Ptr) -> u32 {
 /// takes the thread's scrap heap into +0x10 and initialises the array again
 /// with `006b3eb0(0, 0)`. Returns `this`.
 pub fn bs_scrap_array_animation_constructor(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00978e70(e, this);
+    e.call(0x0097_8e70, &args![this]);
     e.mem.set_u32(this.addr(), ANIMATION_SCRAP_ARRAY_VTABLE);
     let manager = e.call(MEMORY_MANAGER, &args![]).u32();
     let heap = e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32();
@@ -6724,7 +6727,7 @@ pub fn fn_00978a60(e: &mut Engine, this: Ptr) {
 pub fn fn_00978a80(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), ANIMATION_SCRAP_ARRAY_VTABLE);
     e.call(ARRAY_RELEASE, &args![this, 1u32]);
-    fn_00978a60(e, this);
+    e.call(0x0097_8a60, &args![this]);
 }
 
 // Translated from 00978ae0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6784,7 +6787,7 @@ pub fn fn_00978bc0(e: &mut Engine, this: Ptr<BSSimpleArray>) -> u32 {
 /// vtable, takes the thread's scrap heap into +0x10 and initialises the
 /// array with `006b3f40(0, 0)`. Returns `this`.
 pub fn fn_00978c50(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00978ea0(e, this);
+    e.call(0x0097_8ea0, &args![this]);
     e.mem.set_u32(this.addr(), EFFECT_SCRAP_ARRAY_VTABLE);
     let manager = e.call(MEMORY_MANAGER, &args![]).u32();
     let heap = e.call(GET_THREAD_SCRAP_HEAP, &args![manager]).u32();
@@ -6807,7 +6810,7 @@ pub fn fn_00978cd0(e: &mut Engine, this: Ptr) {
 pub fn fn_00978cf0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), EFFECT_SCRAP_ARRAY_VTABLE);
     e.call(ARRAY_RELEASE, &args![this, 1u32]);
-    fn_00978cd0(e, this);
+    e.call(0x0097_8cd0, &args![this]);
 }
 
 // Translated from 00978d50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6832,7 +6835,7 @@ pub fn bs_simple_array_animation_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00978a60(e, this);
+    e.call(0x0097_8a60, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -6848,7 +6851,7 @@ pub fn bs_scrap_array_animation_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00978a80(e, this);
+    e.call(0x0097_8a80, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -6864,7 +6867,7 @@ pub fn bs_scrap_array_actor_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00978b60(e, this);
+    e.call(0x0097_8b60, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -6880,7 +6883,7 @@ pub fn bs_simple_array_effect_task_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00978cd0(e, this);
+    e.call(0x0097_8cd0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -6896,7 +6899,7 @@ pub fn bs_scrap_array_effect_task_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00978cf0(e, this);
+    e.call(0x0097_8cf0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

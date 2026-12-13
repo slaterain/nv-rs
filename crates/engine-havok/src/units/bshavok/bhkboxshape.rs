@@ -178,7 +178,7 @@ pub fn fn_00c9fe30(e: &mut Engine) -> u32 {
     if object == 0 {
         return 0;
     }
-    fn_00c9fde0(e, Ptr::new(object)).addr()
+    e.call(0x00c9_fde0, &args![object]).u32()
 }
 
 // Translated from 00c9fea0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -235,7 +235,7 @@ pub fn bhk_box_shape_create_clone(e: &mut Engine, this: Ptr, process: u32) -> u3
     let clone = if object == 0 {
         0
     } else {
-        fn_00c9fde0(e, Ptr::new(object)).addr()
+        e.call(0x00c9_fde0, &args![object]).u32()
     };
     e.vcall(this.addr(), 0xc4, &args![clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
@@ -609,6 +609,7 @@ mod tests {
                 0x00c9ffd0,
                 CLONE_LOCK,
                 HEAP_ALLOCATE,
+                0x00c9_fde0,
                 REF_OBJECT_CONSTRUCT,
                 0x0900_00c4,
                 CLONE_UNLOCK

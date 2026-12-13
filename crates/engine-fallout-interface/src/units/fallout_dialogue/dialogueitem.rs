@@ -156,7 +156,7 @@ pub fn dialogue_item_destructor(e: &mut Engine, this: Ptr<DialogueItem>) {
     {
         let response = node_item(e, list);
         if response != 0 {
-            fn_0083c720(e, Ptr::new(response), 1);
+            e.call(0x0083_c720, &args![response, 1u32]);
         }
         e.call(LIST_REMOVE_HEAD, &args![list]);
     }
@@ -168,7 +168,7 @@ pub fn dialogue_item_destructor(e: &mut Engine, this: Ptr<DialogueItem>) {
 /// `thiscall`, `RET 4`: the flags): runs [`fn_0083c750`] and frees the response
 /// (`00401030`) when bit 0 of the flags is set. Returns `this`.
 pub fn fn_0083c720(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0083c750(e, this);
+    e.call(0x0083_c750, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -284,7 +284,7 @@ pub fn dialogue_item_save_game(e: &mut Engine, this: Ptr<DialogueItem>, buffer: 
     let index = if current != 0 {
         let response = node_item(e, current);
         // CWDE: the index sign-extended.
-        dialogue_item_get_dialogue_response_index(e, this, response) as i16 as i32
+        e.call(0x0083_c900, &args![this, response]).u16() as i16 as i32
     } else {
         -1
     };
@@ -484,7 +484,8 @@ pub fn dialogue_item_save_game_ov1(e: &mut Engine, this: Ptr<DialogueItem>) {
         let current = e.get(this, DialogueItem::pCurrentResponse);
         if current != 0 {
             let response = node_item(e, current);
-            let index = dialogue_item_get_dialogue_response_index(e, this, response);
+            let index = e.call(0x0083_c900, &args![this, response]).u16();
+            #[allow(clippy::cast_possible_truncation)]
             e.mem.set_u8(index_at, index as u8);
         }
         let saver = e.global::<u32>(SAVE_LOAD_GAME_011DE45C);
@@ -545,8 +546,8 @@ pub fn dialogue_item_load_game(e: &mut Engine, this: Ptr<DialogueItem>) {
             e.set(this, DialogueItem::pCurrentResponse, 0);
         } else {
             let wide = u32::from(i16::from(current) as u16);
-            let response = dialogue_item_get_dialogue_response_by_index(e, this, wide);
-            dialogue_item_set_current_response(e, this, response);
+            let response = e.call(0x0083_c970, &args![this, wide]).u32();
+            e.call(0x0083_c8a0, &args![this, response]);
         }
         for (field, target) in [
             (DialogueItem::pInfo, INFO_TYPE_01184738),
@@ -610,9 +611,8 @@ pub fn dialogue_item_load_game_ov2(e: &mut Engine, this: Ptr<DialogueItem>, buff
         e.call(LOAD_DATA, &args![buffer, index_at, 2u32]);
         let current = e.mem.u16(index_at);
         if current as i16 != -1 {
-            let response =
-                dialogue_item_get_dialogue_response_by_index(e, this, u32::from(current));
-            dialogue_item_set_current_response(e, this, response);
+            let response = e.call(0x0083_c970, &args![this, u32::from(current)]).u32();
+            e.call(0x0083_c8a0, &args![this, response]);
         }
     });
     for (field, target) in [

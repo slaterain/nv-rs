@@ -104,7 +104,7 @@ pub fn scene_graph_scalar_deleting_destructor(
     this: Ptr<SceneGraph>,
     flags: u32,
 ) -> Ptr<SceneGraph> {
-    fn_00878690(e, this);
+    e.call(0x0087_8690, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, SCENE_GRAPH_SIZE]);
     }
@@ -282,8 +282,8 @@ mod tests {
         e.call_log = Some(vec![]);
         assert_eq!(e.call(0x0087_8650, &[graph.addr(), 0]).u32(), graph.addr());
         let log = e.call_log.take().unwrap();
-        assert_eq!(log.len(), 2);
-        assert_eq!(log[1], (BS_SCENE_GRAPH_DESTRUCT, vec![graph.addr()]));
+        assert_eq!(log.len(), 3);
+        assert_eq!(log[2], (BS_SCENE_GRAPH_DESTRUCT, vec![graph.addr()]));
         assert_eq!(e.mem.u32(graph.addr()), 0x0108_3b5c);
         e.call_log = Some(vec![]);
         e.call(0x0087_8650, &[graph.addr(), 3]);

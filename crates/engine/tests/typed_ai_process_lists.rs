@@ -228,20 +228,36 @@ fn stand_ins(e: &mut Engine) {
     // The followers extra and the extra package of an extra list.
     e.register(0x0042_2700, |e, a| {
         log_words(e, 0x53, a);
-        ret(e.mem.u32(a[0] + FOLLOWERS_AT))
+        ret(if a[0] == 0 {
+            0
+        } else {
+            e.mem.u32(a[0] + FOLLOWERS_AT)
+        })
     });
     e.register(0x0041_cb10, |e, a| {
         log_words(e, 0x54, a);
-        ret(e.mem.u32(a[0] + EXTRA_PACKAGE_AT))
+        ret(if a[0] == 0 {
+            0
+        } else {
+            e.mem.u32(a[0] + EXTRA_PACKAGE_AT)
+        })
     });
     e.register(0x0088_1510, |e, a| {
         log_words(e, 0x55, a);
-        ret(e.mem.u32(a[0] + CURRENT_PACKAGE))
+        ret(if a[0] == 0 {
+            0
+        } else {
+            e.mem.u32(a[0] + CURRENT_PACKAGE)
+        })
     });
     // The follower removed from the extra: a list with only that follower left is emptied.
     e.register(0x0042_2690, |e, a| {
         log_words(e, 0x56, a);
-        let followers = e.mem.u32(a[0] + FOLLOWERS_AT);
+        let followers = if a[0] == 0 {
+            0
+        } else {
+            e.mem.u32(a[0] + FOLLOWERS_AT)
+        };
         if followers != 0 {
             let first = e.mem.u32(followers + 0xc);
             if first != 0 && e.mem.u32(first) == a[1] && e.mem.u32(first + 4) == 0 {
@@ -270,12 +286,6 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x59, a);
         ret(e.mem.alloc(a[0].max(4)))
     });
-    e.register(0x0096_a2d0, |e, a| {
-        log_words(e, 0x5a, a);
-        e.mem.set_u32(a[0], 0);
-        e.mem.set_u32(a[0] + 4, 0);
-        ret(a[0])
-    });
     e.register(0x0090_5820, |e, a| {
         log_words(e, 0x5b, a);
         let item = e.mem.u32(a[1]);
@@ -299,7 +309,7 @@ fn stand_ins(e: &mut Engine) {
     // The cell's test: the cell's first word.
     e.register(0x0045_0ff0, |e, a| {
         log_words(e, 0x5e, a);
-        ret(e.mem.u32(a[0]))
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0]) })
     });
     e.register(0x0047_02f0, logged::<0x01>);
     e.register(0x0042_2720, logged::<0x02>);
@@ -311,13 +321,28 @@ fn stand_ins(e: &mut Engine) {
         log_words(e, 0x60, a);
         ret(TASKLET_BYTE)
     });
-    e.register(0x0097_8ae0, |e, a| {
+    // The actor scrap array (`00978ae0`, `00978b60`, native now): its construct and destruct
+    // pieces (the base array's constructor and destructor, the memory manager and the thread's
+    // scrap heap, the array's initialise and release) are stand-ins.
+    e.register(0x008c_1c00, logged::<0x0b>);
+    e.register(0x0040_1020, |e, a| {
+        log_words(e, 0x11, a);
+        ret(e.mem.alloc(0x10))
+    });
+    e.register(0x00aa_42e0, |e, a| {
+        log_words(e, 0x12, a);
+        ret(e.mem.alloc(0x20))
+    });
+    e.register(0x006b_3eb0, |e, a| {
         log_words(e, 0x61, a);
         let block = e.mem.alloc(0x40);
         e.mem.set_u32(a[0] + 4, block);
         e.mem.set_u32(a[0] + 8, 0);
-        ret(a[0])
+        e.mem.set_u32(a[0] + 0xc, 0);
+        ret(0)
     });
+    e.register(0x0084_54f0, logged::<0x13>);
+    e.register(0x008c_1cb0, logged::<0x14>);
     e.register(0x007c_b2e0, |e, a| {
         let item = e.mem.u32(a[1]);
         log_words(e, 0x62, &[a[0], item]);
@@ -327,7 +352,6 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[0] + 8, n + 1);
         ret(0)
     });
-    e.register(0x0097_8b60, logged::<0x0d>);
     e.register(0x0087_cf10, logged::<0x0e>);
     e.register(0x00c4_4c90, logged::<0x0f>);
     // The ragdoll controller's test (its first word), the node's test, the dialogue with the
@@ -356,7 +380,11 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0057_23b0, |e, a| {
         log_words(e, 0x64, a);
         Ret {
-            st0: f64::from(e.mem.f32(a[0] + 0xf0)),
+            st0: if a[0] == 0 {
+                0.0
+            } else {
+                f64::from(e.mem.f32(a[0] + 0xf0))
+            },
             ..Ret::default()
         }
     });
@@ -398,13 +426,6 @@ fn stand_ins(e: &mut Engine) {
             ..Ret::default()
         }
     });
-    e.register(0x0097_0ee0, |e, a| {
-        log_words(e, 0x6d, a);
-        let (x, y) = (e.mem.f32(a[0] + 0xf0), e.mem.f32(a[1] + 0xf0));
-        ret(if x < y { 0xffff_ffff } else { u32::from(x > y) })
-    });
-    e.register(0x0096_6f20, logged::<0x32>);
-    e.register(0x0096_7350, logged::<0x33>);
     e.register(0x008c_8bb0, logged::<0x34>);
     // The temporary change list: whether it holds the actor, the desired level.
     e.register(0x005f_65d0, logged::<0x35>);
@@ -426,7 +447,7 @@ fn stand_ins(e: &mut Engine) {
     );
     e.register(0x0088_1650, |e, a| {
         log_words(e, 0x6a, a);
-        ret(e.mem.u32(a[0] + 0xf8))
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0xf8) })
     });
     e.register(0x008b_c790, logged::<0x3b>);
     // The excess dead: the death test, `IsDead`, the actor's list (its extra data list's,
@@ -471,7 +492,9 @@ fn package(e: &mut Engine, procedure: u32) -> u32 {
 /// process's slot 0x24), a parent cell (passing its test or not), `bProcessMe`, a process object of
 /// a level (or none); with `followers`, a followers extra whose list holds them.
 fn actor(e: &mut Engine, r: &mut Rng, followers: &[u32]) -> u32 {
-    let a = object(e, 0x120);
+    // Big enough for the PlayerCharacter fields the native bodies read (the perceived list at
+    // +0xd48 among them).
+    let a = object(e, 0xe50);
     // The magic caster (+0x88), target (+0x94) and actor value owner (+0xa4), embedded objects: the
     // actor's own vtable will do.
     let vt = e.mem.u32(a);
@@ -541,7 +564,7 @@ fn follower(e: &mut Engine, r: &mut Rng) -> u32 {
 fn world(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e);
     let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ ((u64::from(seed) << 20) | u64::from(seed)));
-    let player = object(e, 0x700);
+    let player = object(e, 0xe50);
     e.mem.set_u32(PLAYER, player);
     // The player's sleep time (`0094df60`: sleeping or resting while above 0).
     e.mem.set_u32(player + 0x654, u32::from(seed % 4 == 0));
@@ -783,7 +806,13 @@ impl Common for Diff {
                 0x0069_3d50,
             ])
             // The exe's bodies [`real_bodies`] puts in the slots, answered in place.
-            .ignore_calls(&[IS_ACTOR, IS_NOT_ACTOR, DEAD_TIME, SLOT_610_BODY])
+            .ignore_calls(&[
+                IS_ACTOR,
+                IS_NOT_ACTOR,
+                DEAD_TIME,
+                SLOT_610_BODY,
+                0x005d_43c0,
+            ])
             .max_calls(MAX_CALLS)
     }
 }
@@ -1125,7 +1154,7 @@ fn with_processes(e: &mut Engine, lists: u32) {
 /// The new passes' calls, on the translations: some seed reaches each.
 #[test]
 fn process_lists_passes_reach_their_calls() {
-    let rows: [(&str, u32, u32); 12] = [
+    let rows: [(&str, u32, u32); 10] = [
         ("0096cda0: slot 0x350", 0x0096_cda0, 0x8000 | 0x350),
         ("0096cda0: the scrap array pushed", 0x0096_cda0, 0x62),
         ("0096cda0: the task run", 0x0096_cda0, 0x0f),
@@ -1137,13 +1166,11 @@ fn process_lists_passes_reach_their_calls() {
             0x0096_c330,
             0x8000 | 0x28c,
         ),
-        ("0096c330: reported", 0x0096_c330, 0x32),
-        ("0096c330: removed", 0x0096_c330, 0x33),
         ("0096c330: slot 0x2b8", 0x0096_c330, 0x8000 | 0x2b8),
         ("0096d520: a follower let go", 0x0096_d520, 0x56),
         ("0096d520: a follower kept", 0x0096_d520, 0x24),
     ];
-    let mut taken = [0u32; 12];
+    let mut taken = [0u32; 10];
     for &seed in &SEEDS {
         for (row, t) in rows.iter().zip(taken.iter_mut()) {
             let mut e = Engine::new_untyped_for_test();
@@ -1684,4 +1711,3093 @@ fn process_lists_more_branches_are_reached() {
     for (row, n) in rows.iter().zip(taken) {
         assert!(n > 0, "{row}: no seed of 256");
     }
+}
+
+// --- ai-056: the second part of ProcessLists ---------------------------------
+
+/// Maps the page of a global the exe has.
+fn map(e: &mut Engine, address: u32) {
+    let page = address & !0xfff;
+    if !e.mem.is_mapped(page) {
+        e.map(page, 0x1000);
+    }
+}
+
+/// Maps the log page when the test has no world.
+fn log_ready(e: &mut Engine) {
+    if !e.mem.is_mapped(LOG) {
+        e.map(LOG, 0x4000);
+    }
+}
+
+#[test]
+fn process_lists_effect_task_array_reallocate() {
+    Diff::new(entry!(
+        0x006a_be40,
+        process_lists::effect_task_array_reallocate(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 12, 0x1000]), Input::Of(&[0, 3])])
+    .setup(|e, case| {
+        log_ready(e);
+        map(e, 0x010a_2720);
+        e.mem.set_u32(0x010a_2720, 8);
+        e.register(0x00aa_54a0, |e, a| {
+            log_words(e, 0x75, a);
+            ret(e.mem.alloc(a[1].max(4)))
+        });
+        e.register(0x0040_1460, |e, a| {
+            log_words(e, 0x76, a);
+            for i in 0..a[2] {
+                let byte = e.mem.u8(a[1] + i);
+                e.mem.set_u8(a[0] + i, byte);
+            }
+            ret(0)
+        });
+        e.register(0x00aa_5610, logged::<0x77>);
+        let array = e.mem.alloc(0x20);
+        let heap = e.mem.alloc(0x20);
+        e.mem.set_u32(array + 0x10, heap);
+        e.mem.set_u32(array + 8, case.word(0) % 5);
+        let old = e.mem.alloc(0x40);
+        vec![array, old, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_print_lists() {
+    Diff::new(entry!(
+        0x008d_0600,
+        process_lists::print_lists(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 0x1234]), Input::Of(&[0, 7]), Input::Of(&[0])])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_update_animation_scenegraph() {
+    Diff::new(entry!(
+        0x0096_c860,
+        process_lists::update_animation_scenegraph(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..64])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        e.register(VT_FN + 0x1e4, slot::<0x1e4>);
+        e.register(0x0049_3930, logged::<0x70>);
+        e.register(0x0045_0b80, logged::<0x71>);
+        e.register(0x00b5_d9f0, logged::<0x72>);
+        e.register(0x0049_6960, logged::<0x73>);
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_b_update_lighting() {
+    Diff::new(entry!(
+        0x0096_c950,
+        process_lists::b_update_lighting(Ptr) -> u8
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0x100])])
+    .setup(|e, case| {
+        let object = e.mem.alloc(0x160);
+        e.mem.set_u8(object + 0x14e, case.word(0) as u8);
+        vec![object]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_animation_task() {
+    Diff::new(entry!(0x0096_cb20, process_lists::animation_task(u32, u32)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            log_ready(e);
+            e.register(0x006a_7ad0, |e, a| {
+                log_words(e, 0x74, a);
+                ret(e.mem.u32(a[0] + 4) + 4 * a[1])
+            });
+            e.register(0x0049_3930, logged::<0x70>);
+            let scrap = e.mem.alloc(0x20);
+            let block = e.mem.alloc(0x10);
+            e.mem.set_u32(scrap + 4, block);
+            for i in 0..3 {
+                e.mem.set_u32(block + 4 * i, 0xa000 + i);
+            }
+            vec![scrap, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_alive_actor_list() {
+    Diff::new(entry!(0x0096_e290, process_lists::alive_actor_list(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0, 0x1000, 0x011e_0e80])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_set_word_fc() {
+    Diff::new(entry!(0x0097_07f0, process_lists::set_word_fc(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 0xdead_beef])])
+        .setup(|e, case| {
+            let object = e.mem.alloc(0x120);
+            vec![object, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_player_flag_set_and_get() {
+    Diff::new(entry!(0x0097_3a70, process_lists::set_player_flag(Ptr, u8)))
+        .common()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 0x100])])
+        .setup(|e, case| {
+            let object = e.mem.alloc(0x680);
+            vec![object, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_3a90, process_lists::player_flag(Ptr) -> u8))
+        .common()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let object = e.mem.alloc(0x680);
+            e.mem.set_u8(object + 0x66c, case.word(0) as u8);
+            vec![object]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_construct() {
+    Diff::new(entry!(0x0096_d020, process_lists::construct(Ptr) -> Ptr))
+        .common()
+        .inputs(&[])
+        .setup(|e, _case| {
+            log_ready(e);
+            map(e, 0x011d_1530);
+            e.mem.set_f32(0x011d_1534, 1.5);
+            e.register(0x0096_a850, logged::<0x80>);
+            e.register(0x004e_e810, logged::<0x81>);
+            e.register(0x008c_9330, logged::<0x83>);
+            e.register(0x0090_5e30, logged::<0x84>);
+            e.register(0x0086_c6a0, logged::<0x85>);
+            e.register(0x0040_3d30, |e, a| {
+                log_words(e, 0x86, a);
+                for i in 0..a[2] {
+                    e.mem.set_u8(a[0] + i, a[1] as u8);
+                }
+                ret(a[0])
+            });
+            e.register(0x0040_fbf0, logged::<0x87>);
+            e.register(0x0040_fba0, logged::<0x88>);
+            e.register(0x00fd_f0a4, logged::<0x89>);
+            let lists = e.mem.alloc(0x10400);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_destroy() {
+    Diff::new(entry!(0x0096_d290, process_lists::destroy(Ptr)))
+        .common()
+        .inputs(&[])
+        .setup(|e, _case| {
+            log_ready(e);
+            e.register(0x008f_25e0, logged::<0x8a>);
+            e.register(0x0063_f7b0, |e, a| {
+                log_words(e, 0x8b, a);
+                let next = e.mem.u32(a[0] + 4);
+                if next != 0 {
+                    e.mem.set_u32(a[0], e.mem.u32(next));
+                    e.mem.set_u32(a[0] + 4, e.mem.u32(next + 4));
+                } else {
+                    e.mem.set_u32(a[0], 0);
+                }
+                ret(0)
+            });
+            e.register(0x0055_a2d0, logged::<0x8c>);
+            e.register(0x0090_5e50, logged::<0x8d>);
+            e.register(0x008c_9430, logged::<0x8e>);
+            e.register(0x004e_e840, logged::<0x8f>);
+            e.register(0x0096_a950, logged::<0x90>);
+            let lists = e.mem.alloc(0x10400);
+            for i in 0..5u32 {
+                let crime = e.mem.alloc(0x10);
+                let node = e.mem.alloc(8);
+                e.mem.set_u32(node, crime);
+                e.mem.set_u32(lists + 0x44 + 4 * i, node);
+            }
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_add_and_remove_reference() {
+    Diff::new(entry!(
+        0x0096_d450,
+        process_lists::add_reference(Ptr, u32, u32, u32, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        log_ready(e);
+        e.register(0x0096_a970, logged::<0x91>);
+        let lists = e.mem.alloc(0x100);
+        vec![lists, case.word(1), case.word(2), 0, 0, 0]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_d470,
+        process_lists::remove_reference(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        log_ready(e);
+        e.register(0x0096_aaf0, logged::<0x92>);
+        let lists = e.mem.alloc(0x100);
+        vec![lists, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The extra slots and callees the second part's functions reach, registered after a world.
+fn p2_callees(e: &mut Engine) {
+    macro_rules! slots {
+        ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
+    }
+    slots!(0x8 0x24 0x90 0x94 0x9c 0x13c 0x128 0x214 0x218 0x21c 0x234 0x260 0x274 0x2c4 0x2c8 0x2d4
+        0x304 0x33c 0x418 0x428 0x480 0x4c8 0x4d4 0x4d8 0x514 0x540 0x57c 0x584 0x5c0 0x5c4
+        0x644 0x664 0x69c 0xfc);
+    e.register(0x007d_f1f0, logged::<0x93>);
+    e.register(0x0088_42c0, logged::<0x94>);
+    e.register(0x0041_ca90, logged::<0x95>);
+    e.register(0x0049_3bb0, logged::<0x96>);
+    e.register(0x0063_f7b0, |e, a| {
+        log_words(e, 0x97, a);
+        let next = e.mem.u32(a[0] + 4);
+        if next != 0 {
+            e.mem.set_u32(a[0], e.mem.u32(next));
+            e.mem.set_u32(a[0] + 4, e.mem.u32(next + 4));
+        } else {
+            e.mem.set_u32(a[0], 0);
+        }
+        ret(0)
+    });
+    e.register(0x0090_5330, |e, a| {
+        log_words(e, 0x98, a);
+        let value = e.mem.u32(a[1]);
+        remove_value_from_list(e, a[0], value);
+        ret(0)
+    });
+    e.register(0x0086_61e0, |e, a| {
+        log_words(e, 0x99, a);
+        for i in 0..a[3] {
+            let byte = e.mem.u8(a[2] + i);
+            e.mem.set_u8(a[0] + i, byte);
+        }
+        ret(a[0])
+    });
+    e.register(0x004a_8f20, |e, a| {
+        log_words(e, 0x9a, a);
+        ret((a[0] as i32).min(a[1] as i32) as u32)
+    });
+    e.register(0x0093_1e80, logged::<0x9c>);
+    e.register(0x0096_aaf0, logged::<0x9d>);
+    e.register(0x008d_6f30, |e, a| {
+        log_words(e, 0x9e, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x40) })
+    });
+    e.register(0x0057_5d70, |e, a| {
+        log_words(e, 0x9f, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x3c) })
+    });
+    let player = e.mem.u32(PLAYER);
+    if player != 0 && e.mem.u32(player + 0x68) == 0 {
+        let process = object(e, 0x400);
+        e.mem.set_u32(player + 0x68, process);
+    }
+    map(e, 0x0108_2cb0);
+    map(e, 0x0103_56d8);
+    e.mem.set_u64(0x0108_2cb0, 0.05f64.to_bits());
+    e.mem.set_u64(0x0103_56d8, 24.0f64.to_bits());
+}
+
+#[test]
+fn process_lists_advance_fast_travel_actors() {
+    Diff::new(entry!(
+        0x0096_dcb0,
+        process_lists::advance_fast_travel_actors(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..32])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let list = e.mem.alloc(8);
+        let first = e.mem.u32(e.mem.u32(lists + 8));
+        append(e, list, first);
+        vec![lists, list]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_process_high_actors_for_fast_travel() {
+    Diff::new(entry!(
+        0x0096_df40,
+        process_lists::process_high_actors_for_fast_travel(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..32])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_release_or_remove_list() {
+    Diff::new(entry!(
+        0x0096_e150,
+        process_lists::release_or_remove_list(Ptr, u32, u8)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let list = e.mem.alloc(8);
+        let elements = e.mem.u32(lists + 8);
+        append(e, list, e.mem.u32(elements));
+        append(e, list, e.mem.u32(elements + 4));
+        vec![lists, list, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_alive_actor_list_helpers() {
+    Diff::new(entry!(
+        0x0096_e2b0,
+        process_lists::add_alive_actor(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_e2f0,
+        process_lists::remove_alive_actor(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        let list = lists + 0x80;
+        append(e, list, actor);
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_e310,
+        process_lists::rebuild_alive_actors(Ptr)
+    ))
+    .common()
+    .ignore_calls(&[0x0071_7e50])
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_remove_actor_close_to_player() {
+    Diff::new(entry!(
+        0x0096_e6f0,
+        process_lists::remove_actor_close_to_player(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        for i in 0..3 {
+            e.mem.set_u32(lists + 0x88 + 4 * i, actor + i);
+        }
+        e.mem.set_u32(lists + 0x150, 3);
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_is_actor_close_to_player() {
+    Diff::new(entry!(
+        0x0096_e7d0,
+        process_lists::is_actor_close_to_player(Ptr, u32, i32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1, 3, 60])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        for i in 0..3 {
+            e.mem.set_u32(lists + 0x88 + 4 * i, actor + i);
+        }
+        e.mem.set_u32(lists + 0x150, 3);
+        vec![lists, actor, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_temp_change_list_and_collect() {
+    Diff::new(entry!(
+        0x0096_f400,
+        process_lists::remove_actor_from_temp_change_list(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        append(e, lists + 0x78, actor);
+        e.mem.set_u32(0x011e_0e38, actor);
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0096_f450,
+        process_lists::collect_actors_for(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        e.register(0x0055_b980, |e, _| {
+            log_words(e, 0xa3, &[]);
+            ret(8)
+        });
+        e.register(0x0048_39c0, logged::<0xa4>);
+        e.mem.set_u32(ANSWERS + 4 * 0x24, case.word(1));
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, actor, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_get_actor_ref_in_high() {
+    Diff::new(entry!(
+        0x0097_0a20,
+        process_lists::get_actor_ref_in_high(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .ignore_calls(&[0x005d_43c0])
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1, 0x1000])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        e.register(0x0042_16f0, |e, a| {
+            log_words(e, 0xa5, a);
+            ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x10) })
+        });
+        vec![lists, case.word(1), 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_pick_actor_in_faction() {
+    Diff::new(entry!(
+        0x0097_0b30,
+        process_lists::pick_actor_in_faction(Ptr, u32, u8, u8) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        with_processes(e, lists);
+        map(e, 0x0102_2958);
+        e.mem.set_u32(0x0102_2958, 0x461c_4000);
+        e.register(0x0041_81e0, |e, a| {
+            log_words(e, 0xa6, a);
+            ret(e.mem.alloc(0xa0))
+        });
+        e.register(0x0047_d680, logged::<0xa7>);
+        e.mem.set_u32(ANSWERS + 4 * 0x27, case.word(1));
+        vec![lists, case.word(1), case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_publish_calendar() {
+    Diff::new(entry!(0x0097_0d50, process_lists::publish_calendar(Ptr)))
+        .common()
+        .goes_by_address(&[0x00ec_62c0])
+        .inputs(&[Input::Of(&SEEDS[..16])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            p2_callees(e);
+            e.register(0x0086_7c60, logged::<0xa8>);
+            e.register(0x0086_7d20, logged::<0xa9>);
+            map(e, 0x011a_39c4);
+            map(e, 0x0101_8f8c);
+            e.register(0x005a_c190, logged::<0xab>);
+            e.register(0x0089_3340, logged::<0xac>);
+            e.register(0x008a_1800, logged::<0xad>);
+            e.register(0x0086_7da0, logged_float::<0x58, 0x0101_2000>);
+            e.mem.set_u32(0x0101_2000, 12.5f32.to_bits());
+            e.mem.set_u32(lists + 0x20, 0);
+            e.mem.set_u32(lists + 0x30, 8);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_p2_distance_list_compare() {
+    Diff::new(entry!(
+        0x0097_0ee0,
+        process_lists::distance_list_compare_fn(u32, u32) -> i32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        log_ready(e);
+        map(e, 0x011d_ea3c);
+        let first = e.mem.alloc(0x100);
+        let second = e.mem.alloc(0x100);
+        e.mem.set_u32(first + 0xf0, case.word(0));
+        e.mem.set_u32(second + 0xf0, case.word(1));
+        e.mem.set_u32(0x011d_ea3c, first);
+        e.register(0x0057_23b0, |e, a| {
+            log_words(e, 0x64, a);
+            Ret {
+                st0: f64::from(e.mem.f32(a[0] + 0xf0)),
+                ..Ret::default()
+            }
+        });
+        vec![first, second]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A list with `value` removed from it (the remove stand-in): the head node's contents are
+/// replaced by its successor's when the head goes.
+fn remove_value_from_list(e: &mut Engine, list: u32, value: u32) {
+    let mut node = list;
+    let mut previous = 0u32;
+    while node != 0 && e.mem.u32(node) != 0 {
+        if e.mem.u32(node) == value {
+            let next = e.mem.u32(node + 4);
+            if previous == 0 {
+                if next != 0 {
+                    e.mem.set_u32(node, e.mem.u32(next));
+                    e.mem.set_u32(node + 4, e.mem.u32(next + 4));
+                } else {
+                    e.mem.set_u32(node, 0);
+                    e.mem.set_u32(node + 4, 0);
+                }
+            } else {
+                e.mem.set_u32(previous + 4, next);
+            }
+            return;
+        }
+        previous = node;
+        node = e.mem.u32(node + 4);
+    }
+}
+
+/// The head node of a list dropped (the pop-front stand-in).
+fn pop_front(e: &mut Engine, list: u32) {
+    let next = e.mem.u32(list + 4);
+    if next != 0 {
+        e.mem.set_u32(list, e.mem.u32(next));
+        e.mem.set_u32(list + 4, e.mem.u32(next + 4));
+    } else {
+        e.mem.set_u32(list, 0);
+    }
+}
+
+/// A world of crimes: six crime lists (kind 0 to 5), each a list of crimes whose kind is at +4,
+/// victim at +8, first actor at +0xc, a word at +0x28, a time at +0x34 and a known-by list at
+/// +0x38. The stand-ins the crime functions reach are registered too.
+fn crime_world(e: &mut Engine, seed: u32) -> u32 {
+    let lists = world(e, seed);
+    p2_callees(e);
+    let mut r = Rng(0x1234_5678 ^ u64::from(seed));
+    let victim = e.mem.u32(e.mem.u32(lists + 8));
+    for kind in 0..6u32 {
+        let count = if kind == 0 {
+            r.pick(&[1, 1, 2])
+        } else {
+            r.pick(&[0, 1, 1, 2])
+        };
+        if count == 0 {
+            e.mem.set_u32(lists + 0x44 + 4 * kind, 0);
+            continue;
+        }
+        let list = e.mem.alloc(8);
+        e.mem.set_u32(lists + 0x44 + 4 * kind, list);
+        for n in 0..count {
+            let crime = e.mem.alloc(0x40);
+            e.mem.set_u32(crime + 4, kind);
+            e.mem.set_u32(crime + 8, if n == 0 { victim } else { 0 });
+            e.mem.set_u32(crime + 0xc, victim);
+            e.mem.set_u32(crime + 0x28, r.pick(&[0, 1, 2, 3]));
+            e.mem
+                .set_u32(crime + 0x34, r.pick(&[0, 0x3f00_0000, 0x4120_0000]));
+            let known = e.mem.alloc(8);
+            e.mem.set_u32(crime + 0x38, known);
+            append(e, known, victim);
+            append(e, list, crime);
+        }
+    }
+    e.register(0x009e_32d0, |e, a| {
+        log_words(e, 0xa0, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x38) })
+    });
+    e.register(0x008b_cc60, |e, a| {
+        log_words(e, 0xa1, a);
+        e.mem.set_u32(a[1], e.mem.u32(a[0] + 0x34));
+        ret(0)
+    });
+    e.register(0x0043_5e00, |e, a| {
+        log_words(e, 0xa2, a);
+        Ret {
+            st0: f64::from(e.mem.f32(a[0])),
+            ..Ret::default()
+        }
+    });
+    e.register(0x005b_5e40, logged::<0xae>);
+    e.register(0x0041_cf00, |e, a| {
+        log_words(e, 0xaf, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x10) })
+    });
+    e.register(0x0047_eb90, logged::<0xb0>);
+    e.register(0x009e_b9a0, logged::<0xb1>);
+    e.register(0x0090_5330, |e, a| {
+        log_words(e, 0x98, a);
+        let value = e.mem.u32(a[1]);
+        remove_value_from_list(e, a[0], value);
+        ret(0)
+    });
+    lists
+}
+
+#[test]
+fn process_lists_p2_crime_lists() {
+    Diff::new(entry!(
+        0x0097_1fd0,
+        process_lists::take_old_crimes(Ptr, f32) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Of(&[0, 0x3f00_0000, 0x4120_0000]),
+    ])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        vec![lists, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0097_21f0, process_lists::file_crime(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..16])])
+        .setup(|e, case| {
+            let lists = crime_world(e, case.word(0));
+            let crime = e.mem.u32(e.mem.u32(e.mem.u32(lists + 0x44)));
+            vec![lists, crime]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0097_22e0,
+        process_lists::another_known_crime(Ptr, u32, u32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        let crime = e.mem.u32(e.mem.u32(e.mem.u32(lists + 0x44)));
+        vec![lists, actor, crime]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_24e0,
+        process_lists::first_crime_with_word(Ptr, i32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 3, 5, 6])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        vec![lists, case.word(1), 1]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_2570,
+        process_lists::first_crime_of_actor(Ptr, u32, u32, i32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 3])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        let victim = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, actor, victim, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_2600,
+        process_lists::crime_matches(Ptr, u32, u32, u32, i32, u32, i32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 3, 0xffff_ffff])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        let victim = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, victim, actor, 0, case.word(1), 0, 1]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_26e0,
+        process_lists::remove_crime_from_kind_list(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let crime = e.mem.u32(e.mem.u32(e.mem.u32(lists + 0x44)));
+        vec![lists, crime]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_2740,
+        process_lists::get_crime_index(Ptr, u32, u32) -> u16
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 3])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let crime = e.mem.u32(e.mem.u32(e.mem.u32(lists + 0x44)));
+        vec![lists, case.word(1), crime]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_27c0,
+        process_lists::get_crime_by_index(Ptr, u32, u16) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 3])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        vec![lists, case.word(1), 1]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_2aa0,
+        process_lists::remove_actor_crimes(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = crime_world(e, case.word(0));
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, actor]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The further stand-ins the AI passes reach: packages and their targets, alarm tests, combat
+/// and dialogue tests, the furniture chain, the followers and the temporary change list's
+/// decisions.
+fn p2_more(e: &mut Engine) {
+    p2_callees(e);
+    macro_rules! slots {
+        ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
+    }
+    slots!(0x60 0x9c 0x200 0x204 0x284 0x288 0x324 0x364 0x1f4 0x418 0x428 0x2c4 0x480
+        0x4d4 0x4d8 0x514 0x540 0x57c 0x584 0x5c0 0x5c4 0x644 0x664 0x69c);
+    e.register(0x0093_44a0, |e, a| {
+        log_words(e, 0xc0, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x70) })
+    });
+    e.register(0x0088_1510, |e, a| {
+        log_words(e, 0xc7, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x70) })
+    });
+    e.register(0x0063_2d20, logged::<0xc1>);
+    e.register(0x0083_fd60, logged::<0xc2>);
+    e.register(0x009e_c810, logged::<0xc3>);
+    e.register(0x009e_c850, logged::<0xc4>);
+    e.register(0x0056_8e50, |e, a| {
+        log_words(e, 0xc5, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x44) })
+    });
+    e.register(0x0042_5fd0, |e, a| {
+        log_words(e, 0xc6, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0]) })
+    });
+    e.register(0x0088_6080, |e, a| {
+        log_words(e, 0xc8, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x50) })
+    });
+    e.register(0x009f_3390, logged::<0xc9>);
+    e.register(0x0067_f390, |e, a| {
+        log_words(e, 0xca, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0]) })
+    });
+    e.register(0x0067_8ca0, |e, a| {
+        log_words(e, 0xcb, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 4) })
+    });
+    e.register(0x0056_9b80, logged::<0xcc>);
+    e.register(0x0056_8680, |e, a| {
+        log_words(e, 0xcd, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0]) })
+    });
+    e.register(0x0050_9420, logged::<0xce>);
+    e.register(0x0050_93f0, logged::<0xcf>);
+    e.register(0x0056_82c0, |e, a| {
+        log_words(e, 0xd0, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 8) })
+    });
+    e.register(0x0056_8500, logged::<0xd1>);
+    e.register(0x0056_7790, logged::<0xd2>);
+    e.register(0x0057_85e0, logged::<0xd3>);
+    e.register(0x0088_d2f0, logged::<0xd4>);
+    e.register(0x006d_6f80, logged::<0xd5>);
+    e.register(0x0057_5830, logged::<0xd6>);
+    e.register(0x0056_2020, logged::<0xd7>);
+    e.register(0x00c3_dfa0, logged::<0xd8>);
+    e.register(0x0045_0b60, logged::<0xd9>);
+    e.register(0x008a_81e0, |e, a| {
+        log_words(e, 0xda, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x84) })
+    });
+    e.register(0x0040_30b0, |e, a| {
+        log_words(e, 0xdb, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x14) })
+    });
+    e.register(0x0098_18b0, logged::<0xdc>);
+    e.register(0x008b_c700, logged::<0xdd>);
+    e.register(0x008a_61b0, logged::<0xde>);
+    e.register(0x008b_cb40, logged::<0xdf>);
+    e.register(0x0041_cf30, logged::<0xe0>);
+    e.register(0x005d_8a70, logged::<0xe1>);
+    e.register(0x0042_e800, |e, a| {
+        log_words(e, 0xe2, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x14) })
+    });
+    e.register(0x008b_8ca0, |e, a| {
+        log_words(e, 0xe3, a);
+        ret(4)
+    });
+    e.register(0x005a_2270, logged::<0xe4>);
+    e.register(0x0089_3530, logged_float::<0xe5, 0x0101_2000>);
+    e.register(0x005f_0b00, |e, a| {
+        log_words(e, 0xe6, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x90) })
+    });
+    e.register(0x0047_f600, logged::<0xe7>);
+    e.register(0x0051_6bf0, logged::<0xe8>);
+    e.register(0x0095_4a70, logged::<0xeb>);
+    e.register(0x008a_d910, logged::<0xec>);
+    e.register(0x0057_4900, logged::<0xee>);
+    e.register(0x0070_5190, logged::<0xef>);
+    e.register(0x0092_f160, logged::<0xf0>);
+    e.register(0x0048_4e60, logged::<0xf1>);
+    e.register(0x0087_f3d0, logged::<0xf2>);
+    e.register(0x0087_f4a0, logged::<0xf3>);
+    e.register(0x0052_6100, |e, _| {
+        log_words(e, 0xf4, &[]);
+        ret(1000)
+    });
+    e.register(0x0086_7e30, |e, a| {
+        log_words(e, 0xf5, a);
+        ret(500)
+    });
+    e.register(0x0056_7d20, logged::<0xf6>);
+    e.register(0x0052_6320, logged::<0xf7>);
+    e.register(0x0070_2640, |e, _| {
+        log_words(e, 0xf8, &[]);
+        ret(0x3f0)
+    });
+    e.register(0x0041_df90, |e, a| {
+        log_words(e, 0xf9, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x20) })
+    });
+    e.register(0x0041_de40, logged::<0xfa>);
+    e.register(0x0041_dfd0, logged::<0xfb>);
+    e.register(0x0057_2270, logged::<0xfc>);
+    e.register(0x0040_fbf0, logged::<0xfd>);
+    e.register(0x0040_fba0, logged::<0xfe>);
+    e.register(0x0078_d200, |e, a| {
+        log_words(e, 0xff, a);
+        ret(1)
+    });
+    e.register(0x0096_a970, logged::<0x100>);
+    e.register(0x0096_aaf0, logged::<0x101>);
+    e.register(0x0093_1e80, logged::<0x103>);
+    e.register(0x0089_5110, logged::<0x104>);
+    e.register(0x0049_3bb0, logged::<0x96>);
+    e.register(0x0097_fa10, logged::<0x105>);
+    e.register(0x0056_53d0, logged::<0x106>);
+    e.register(0x008a_0d10, |e, a| {
+        log_words(e, 0x107, a);
+        e.mem.set_u32(a[3], e.mem.u32(ANSWERS + 4 * 0xa));
+        ret(e.mem.u32(ANSWERS + 4 * 0x2b))
+    });
+    e.register(0x005a_e380, |e, a| {
+        log_words(e, 0x108, a);
+        ret(2)
+    });
+    e.register(0x0043_7bd0, logged::<0x29>);
+    e.register(0x0057_23b0, |e, a| {
+        log_words(e, 0x64, a);
+        Ret {
+            st0: if a[0] == 0 {
+                0.0
+            } else {
+                f64::from(e.mem.f32(a[0] + 0xf0))
+            },
+            ..Ret::default()
+        }
+    });
+    e.register(0x0084_d030, |e, a| {
+        log_words(e, 0x109, a);
+        Ret {
+            st0: f64::from(e.mem.f32(a[0] + 0xc)),
+            ..Ret::default()
+        }
+    });
+    e.register(0x0086_7da0, logged_float::<0x58, 0x0101_2000>);
+    e.mem.set_u32(0x0101_2000, 12.5f32.to_bits());
+    e.mem.set_u32(0x0101_2060, 0); // 0.0 as a double's low word (high word 0)
+    map(e, 0x0102_c188);
+    e.mem.set_u64(0x0102_c188, 350.0f64.to_bits());
+    map(e, 0x011d_df38);
+    e.mem.set_u32(0x011d_df38, 0);
+}
+
+#[test]
+fn process_lists_p2_alarms_and_packages() {
+    Diff::new(entry!(
+        0x0097_11e0,
+        process_lists::send_actors_yell_alarm(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.mem.set_u32(lists + 0x20, 0);
+        e.mem.set_u32(lists + 0x30, 8);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        let nodes = e.mem.alloc(8);
+        append(e, nodes, e.mem.u32(e.mem.u32(lists + 8) + 4));
+        vec![lists, reference, nodes]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_15c0,
+        process_lists::send_actors_alarm(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.mem.set_u32(lists + 0x20, 0);
+        e.mem.set_u32(lists + 0x30, 8);
+        let target = e.mem.u32(e.mem.u32(lists + 8));
+        let nodes = e.mem.alloc(8);
+        append(e, nodes, e.mem.u32(e.mem.u32(lists + 8) + 4));
+        vec![lists, target, nodes]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_19e0,
+        process_lists::get_actors_process_crime_alarm(Ptr, u32, u8) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.mem.set_u32(lists + 0x20, 0);
+        e.mem.set_u32(lists + 0x30, 8);
+        let crime = e.mem.alloc(0x10);
+        vec![lists, crime, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_1ba0,
+        process_lists::turn_off_movement_in_high(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_1c30,
+        process_lists::list_actors_working_on(Ptr, u32, u32, u8) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..16]),
+        Input::Of(&[0, 2]),
+        Input::Of(&[0x12, 0x15]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.mem.set_u32(lists + 0x20, 0);
+        e.mem.set_u32(lists + 0x30, 8);
+        vec![lists, case.word(1), case.word(2), case.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_combat_fatigue_and_followers() {
+    Diff::new(entry!(
+        0x0097_2840,
+        process_lists::update_combat_targets(Ptr, u32, u8)
+    ))
+    .common()
+    .ignore_calls(&[0x005d_43c0])
+    .ignore_calls(&[0x0071_7e50])
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world_at_the_game_lists(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.mem.set_u32(0x011e_0e84 + 0x1c, 0);
+        e.mem.set_u32(0x011e_0e84 + 0x2c, 8);
+        let target = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, target, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0097_2bb0, process_lists::fatigue_pass(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..16])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            p2_more(e);
+            with_processes(e, lists);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0097_3460,
+        process_lists::actor_wants_reference(Ptr, u32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_3590,
+        process_lists::build_follower_list_recursive(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        let list = e.mem.alloc(8);
+        vec![lists, reference, list]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_notice_and_owner() {
+    Diff::new(entry!(
+        0x0097_3710,
+        process_lists::highest_notice_value(Ptr, u32, u8) -> i32
+    ))
+    .common()
+    .ignore_calls(&[0x005d_43c0])
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_3ab0,
+        process_lists::owner_actor_of(Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_process_slots() {
+    Diff::new(entry!(
+        0x0097_3cb0,
+        process_lists::tell_processes_reference(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_3d50,
+        process_lists::object_with_base_value(Ptr, u32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        vec![lists, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_3de0,
+        process_lists::end_interrupt_far_actors(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.register(0x0055_b980, |e, _| {
+            log_words(e, 0xa3, &[]);
+            ret(8)
+        });
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_3ee0,
+        process_lists::end_interrupt_for_reference(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 1])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.register(0x0055_b980, |e, _| {
+            log_words(e, 0xa3, &[]);
+            ret(8)
+        });
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_update_package_targets() {
+    Diff::new(entry!(
+        0x0097_0810,
+        process_lists::update_package_targets(Ptr, u32)
+    ))
+    .common()
+    .ignore_calls(&[0x0071_7e50])
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world_at_the_game_lists(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        e.register(0x0041_c930, logged::<0x10a>);
+        e.register(0x0042_ce10, logged::<0x10b>);
+        e.mem.set_u32(0x011e_0e84 + 0x1c, 0);
+        e.mem.set_u32(0x011e_0e84 + 0x2c, 8);
+        let target = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, target]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_actors_detecting_reference() {
+    Diff::new(entry!(
+        0x0097_0f60,
+        process_lists::actors_detecting_reference(Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let actor = e.mem.u32(e.mem.u32(lists + 8));
+        let reference = e.mem.alloc(0x40);
+        e.mem.set_u32(reference + 0xc, actor);
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_change_process_level_temp_list() {
+    Diff::new(entry!(
+        0x0096_eb40,
+        process_lists::change_process_level_temp_list(Ptr)
+    ))
+    .common()
+    .ignore_calls(&[0x0093_1850])
+    .inputs(&[Input::Of(&SEEDS[..24])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let elements = e.mem.u32(lists + 8);
+        for i in 0..4u32 {
+            let actor = e.mem.u32(elements + 4 * i);
+            if actor != 0 {
+                answer(e, actor, 0xfc, 1);
+                append(e, lists + 0x78, actor);
+            }
+        }
+        vec![lists]
+    })
+    .max_cases(48)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p2_place_actors_in_beds_or_chairs() {
+    Diff::new(entry!(
+        0x0097_2d30,
+        process_lists::place_actors_in_beds_or_chairs(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..12])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_more(e);
+        with_processes(e, lists);
+        let tes = e.mem.alloc(0x40);
+        e.mem.set_u32(0x011d_ea10, tes);
+        let furniture = e.mem.alloc(0x100);
+        let base = e.mem.alloc(0x40);
+        e.mem.set_u32(furniture + 0x20, base);
+        e.mem
+            .set_u32(furniture + 0x40, e.mem.u32(e.mem.u32(lists + 8)));
+        let furniture_list = e.mem.alloc(8);
+        append(e, furniture_list, furniture);
+        e.mem.set_u32(0x0101_2100, furniture_list);
+        e.register(0x0055_ac00, |e, a| {
+            log_words(e, 0x10c, a);
+            ret(e.mem.u32(0x0101_2100))
+        });
+        e.register(0x0057_5ca0, |e, a| {
+            log_words(e, 0x10e, a);
+            ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x40) })
+        });
+        e.register(0x0049_38e0, logged::<0x10f>);
+        e.register(0x008a_3b30, logged::<0x110>);
+        e.register(0x0089_1d30, |e, a| {
+            log_words(e, 0x111, a);
+            ret(1)
+        });
+        vec![lists]
+    })
+    .max_cases(24)
+    .run()
+    .assert_same();
+}
+
+/// A world of temporary effects: the two effect lists of a world (some effect objects in each,
+/// their slots answered), and the `NiPointer` list stand-ins the effect sweeps reach.
+fn effect_world(e: &mut Engine, seed: u32) -> u32 {
+    let lists = world(e, seed);
+    p2_callees(e);
+    let mut r = Rng(0xfeed_face ^ u64::from(seed));
+    for list_at in [0x58u32, 0x60] {
+        let n = r.pick(&[0, 1, 2]);
+        for _ in 0..n {
+            let effect = object(e, 0x100);
+            answer(e, effect, 0x9c, r.pick(&[0, 2, 4, 5, 6, 7]));
+            answer(e, effect, 0x94, r.pick(&[0, 1]));
+            answer(e, effect, 0x90, r.pick(&[0, 1]));
+            e.mem.set_u32(effect + 0xc, e.mem.u32(e.mem.u32(lists + 8)));
+            append(e, lists + list_at, effect);
+        }
+    }
+    e.register(0x0063_3c90, |e, a| {
+        log_words(e, 0xb2, a);
+        e.mem.set_u32(a[0], a[1]);
+        ret(0)
+    });
+    e.register(0x0045_cec0, logged::<0xb3>);
+    e.register(0x0063_1620, |e, a| {
+        log_words(e, 0xb4, a);
+        let effect = e.mem.u32(a[1]);
+        let mut node = a[0];
+        let mut previous = 0u32;
+        while node != 0 && e.mem.u32(node) != 0 {
+            if e.mem.u32(node) == effect {
+                let next = e.mem.u32(node + 4);
+                if previous == 0 {
+                    if next != 0 {
+                        e.mem.set_u32(node, e.mem.u32(next));
+                        e.mem.set_u32(node + 4, e.mem.u32(next + 4));
+                    } else {
+                        e.mem.set_u32(node, 0);
+                        e.mem.set_u32(node + 4, 0);
+                    }
+                } else {
+                    e.mem.set_u32(previous + 4, next);
+                }
+                break;
+            }
+            previous = node;
+            node = e.mem.u32(node + 4);
+        }
+        ret(0)
+    });
+    e.register(0x0052_a9b0, |e, a| {
+        log_words(e, 0xb5, a);
+        let effect = e.mem.u32(a[1]);
+        append(e, a[0], effect);
+        ret(0)
+    });
+    e.register(0x004a_4460, |e, a| {
+        log_words(e, 0xb6, a);
+        ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
+    });
+    e.register(0x004e_e8a0, |e, a| {
+        log_words(e, 0xb7, a);
+        pop_front(e, a[0]);
+        ret(0)
+    });
+    e.register(0x0086_8490, logged::<0xb8>);
+    e.register(0x0041_fd00, logged::<0xb9>);
+    e.register(0x00ec_43fb, |e, a| {
+        log_words(e, 0xba, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x80) })
+    });
+    e.register(0x0070_0300, |e, a| {
+        log_words(e, 0xbb, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x10) })
+    });
+    e.register(0x0049_0e40, |e, a| {
+        log_words(e, 0xbc, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x20) })
+    });
+    e.register(0x0045_0f90, logged::<0xbd>);
+    lists
+}
+
+#[test]
+fn process_lists_p2_effect_lists() {
+    Diff::new(entry!(
+        0x0097_3fd0,
+        process_lists::add_temp_effect(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 2, 4, 6, 7])])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        let effect = object(e, 0x100);
+        answer(e, effect, 0x9c, case.word(1));
+        vec![lists, effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_40a0,
+        process_lists::remove_effects_of_reference(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        let reference = e.mem.u32(e.mem.u32(lists + 8));
+        vec![lists, reference]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_4290,
+        process_lists::remove_caster_effects(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16])])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        let owner = e.mem.u32(e.mem.u32(lists + 8));
+        let mut node = lists + 0x58;
+        while node != 0 && e.mem.u32(node) != 0 {
+            let effect = e.mem.u32(node);
+            let caster = object(e, 0x40);
+            e.mem.set_u32(caster + 0x10, owner);
+            e.mem.set_u32(effect + 0x80, caster);
+            node = e.mem.u32(node + 4);
+        }
+        vec![lists, owner]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0097_4420,
+        process_lists::update_temp_effects(Ptr, f32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..16]), Input::Of(&[0, 0x3f80_0000])])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        no_nulls(e, lists);
+        vec![lists, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+// --- ai-057: ProcessLists from 009746c0 to 00978ea0 -----------------------------------------
+
+/// Every effect held by the two temporary effect lists of `lists`.
+fn each_effect(e: &mut Engine, lists: u32, mut visit: impl FnMut(&mut Engine, u32)) {
+    for at in [0x58u32, 0x60] {
+        let mut node = lists + at;
+        while node != 0 {
+            let effect = e.mem.u32(node);
+            if effect != 0 {
+                visit(e, effect);
+            }
+            node = e.mem.u32(node + 4);
+        }
+    }
+}
+
+/// Field `field` of the `index`th effect of the two lists, or 0 when there are fewer.
+fn effect_field(e: &mut Engine, lists: u32, index: u32, field: u32) -> u32 {
+    let mut seen = 0u32;
+    let mut answer = 0u32;
+    each_effect(e, lists, |e, effect| {
+        if seen == index {
+            answer = e.mem.u32(effect + field);
+        }
+        seen = seen.wrapping_add(1);
+    });
+    answer
+}
+
+/// Fills every effect of the two lists with the fields the shader-hit sweeps read.
+fn seed_effects(e: &mut Engine, lists: u32) {
+    let mut index = 0u32;
+    each_effect(e, lists, |e, effect| {
+        let i = index;
+        index = index.wrapping_add(1);
+        e.mem.set_u32(effect + 0x20, i & 1);
+        e.mem.set_u32(effect + 0xc, i % 3);
+        e.mem
+            .set_u32(effect + 0x10, FLOATS[(i as usize) % FLOATS.len()]);
+        e.mem.set_u32(effect + 0x14, i & 1);
+        e.mem.set_u32(effect + 0x28, i & 1);
+        e.mem.set_u32(effect + 0x2c, i % 3);
+        e.mem.set_u32(effect + 0x30, i % 2);
+        let owner = object(e, 0x40);
+        let texture = object(e, 0x20);
+        answer(e, texture, 4, i % 2);
+        e.mem.set_u32(owner + 0x30, texture);
+        e.mem.set_u32(effect + 0x18, owner);
+    });
+}
+
+/// The stand-ins the shader-hit effect sweeps reach.
+fn effect_sweep_callees(e: &mut Engine) {
+    e.register(VT_FN + 0xc4, slot::<0xc4>);
+    // The effect class test: odd effects are of the asked class.
+    e.register(0x0043_b300, |e, a| {
+        log_words(e, 0xc0, a);
+        ret(u32::from(a[1] != 0 && e.mem.u32(a[1] + 0x20) & 1 != 0))
+    });
+    // The effect's worldspace (also the muzzle flash's reference).
+    e.register(0x0044_1110, |e, a| {
+        log_words(e, 0xc1, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0xc) })
+    });
+    e.register(0x0046_1310, logged::<0xc2>);
+    e.register(0x0092_9260, logged::<0xc3>);
+    e.register(0x0055_b980, |e, a| {
+        log_words(e, 0xc4, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x2c) })
+    });
+    e.register(0x0040_8b20, |e, a| {
+        log_words(e, 0xc5, a);
+        ret(u32::from(a[0] == a[1]))
+    });
+    e.register(0x0062_1b00, |e, a| {
+        log_words(e, 0xc6, a);
+        Ret {
+            st0: f64::from(f32::from_bits(if a[0] == 0 {
+                0
+            } else {
+                e.mem.u32(a[0] + 0x10)
+            })),
+            ..Ret::default()
+        }
+    });
+    e.register(0x0054_3c30, |e, a| {
+        log_words(e, 0xc7, a);
+        ret(u32::from(a[0] != 0 && e.mem.u32(a[0] + 0x14) & 1 != 0))
+    });
+    e.register(0x0059_bb30, |e, a| {
+        log_words(e, 0xc8, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x30) })
+    });
+    e.register(0x0070_43c0, |e, a| {
+        log_words(e, 0xc9, a);
+        ret(u32::from(a[0] == 0))
+    });
+    e.register(0x0082_16c0, logged::<0xca>);
+}
+
+#[test]
+fn process_lists_p3_shader_hit_effect_sweeps() {
+    Diff::new(entry!(0x0097_49b0, process_lists::fn_009749b0(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            effect_sweep_callees(e);
+            seed_effects(e, lists);
+            let worldspace = effect_field(e, lists, case.word(1), 0xc);
+            vec![lists, worldspace]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0097_4a50,
+        process_lists::processlists_finish_magic_shader_hit_effect(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        effect_sweep_callees(e);
+        seed_effects(e, lists);
+        let worldspace = effect_field(e, lists, case.word(1), 0xc);
+        let shader = effect_field(e, lists, case.word(2), 0x30);
+        vec![lists, worldspace, shader]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0097_4af0, process_lists::fn_00974af0(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            effect_sweep_callees(e);
+            seed_effects(e, lists);
+            let shader = effect_field(e, lists, case.word(1), 0x30);
+            vec![lists, shader]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0097_4b80,
+        process_lists::fn_00974b80(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        effect_sweep_callees(e);
+        seed_effects(e, lists);
+        let worldspace = effect_field(e, lists, case.word(1), 0xc);
+        let name = effect_field(e, lists, case.word(2), 0x2c);
+        vec![lists, worldspace, name]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0097_4c30, process_lists::fn_00974c30(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            effect_sweep_callees(e);
+            seed_effects(e, lists);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_4cb0, process_lists::fn_00974cb0(Ptr, u32) -> u32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            effect_sweep_callees(e);
+            seed_effects(e, lists);
+            let worldspace = effect_field(e, lists, case.word(1), 0xc);
+            vec![lists, worldspace]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(
+        0x0097_4db0,
+        process_lists::processlists_find_and_cleanup_weapon_shader_hit_effect(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        effect_sweep_callees(e);
+        seed_effects(e, lists);
+        let worldspace = effect_field(e, lists, case.word(1), 0xc);
+        let shader = effect_field(e, lists, case.word(2), 0x30);
+        vec![lists, worldspace, shader]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x0097_4e90, process_lists::fn_00974e90(Ptr, u32, u32) -> bool))
+        .common()
+        .inputs(&[
+            Input::Of(&SEEDS[..8]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            effect_sweep_callees(e);
+            seed_effects(e, lists);
+            vec![lists, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// An array object of `BSSimpleArray` shape: vtable, buffer (+4), size (+8), capacity (+0xc).
+fn array_object(e: &mut Engine, size: u32, capacity: u32) -> u32 {
+    let array = object(e, 0x20);
+    let buffer = e.mem.alloc(0x40);
+    e.mem.set_u32(array + 4, buffer);
+    e.mem.set_u32(array + 8, size);
+    e.mem.set_u32(array + 0xc, capacity);
+    array
+}
+
+/// The stand-ins the scrap array helpers reach.
+fn array_callees(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    e.register(VT_FN + 4, slot::<4>);
+    e.register(0x0043_8b90, |e, a| {
+        log_words(e, 0xd0, a);
+        ret(u32::from(e.mem.u32(a[0] + 8) == e.mem.u32(a[0] + 0xc)))
+    });
+    e.register(0x009a_3910, |e, a| {
+        log_words(e, 0xd1, a);
+        ret(8)
+    });
+    e.register(0x006d_c590, logged::<0xd2>);
+    e.register(0x0040_1020, |e, a| {
+        log_words(e, 0xd3, a);
+        ret(e.mem.alloc(0x10))
+    });
+    e.register(0x00aa_42e0, |e, a| {
+        log_words(e, 0xd4, a);
+        ret(e.mem.alloc(0x10))
+    });
+    e.register(0x006b_3eb0, logged::<0xd5>);
+    e.register(0x006b_3f40, logged::<0xd6>);
+    e.register(0x0084_54f0, logged::<0xd7>);
+    e.register(0x008c_1c00, logged::<0xd8>);
+    e.register(0x008c_1cb0, logged::<0xd9>);
+    e.register(0x0040_1030, logged::<0xda>);
+    e.register(0x00aa_54a0, |e, a| {
+        log_words(e, 0xdb, a);
+        ret(e.mem.alloc(0x40))
+    });
+}
+
+#[test]
+fn process_lists_p3_scrap_arrays() {
+    Diff::new(entry!(0x0097_8bc0, process_lists::fn_00978bc0(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 4, 5])])
+        .setup(|e, case| {
+            array_callees(e);
+            let size = case.word(1) % 5;
+            let capacity = if case.word(1) & 1 == 0 {
+                size
+            } else {
+                size + 1
+            };
+            let array = array_object(e, size, capacity);
+            let buffer = e.mem.alloc(0x40);
+            answer(e, array, 4, buffer);
+            vec![array]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_89e0, process_lists::bs_scrap_array_animation_constructor(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8a60, process_lists::fn_00978a60(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8a80, process_lists::fn_00978a80(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8ae0, process_lists::fn_00978ae0(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8b60, process_lists::fn_00978b60(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8c50, process_lists::fn_00978c50(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8cd0, process_lists::fn_00978cd0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8cf0, process_lists::fn_00978cf0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8d50, process_lists::bs_scrap_array_effect_task_data_allocate(Ptr, u32) -> u32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 3, 5])])
+        .setup(|e, case| {
+            array_callees(e);
+            e.map(0x010a_2000, 0x1000);
+            e.mem.set_u32(0x010a_2720, 0x10);
+            let array = object(e, 0x20);
+            let heap = e.mem.alloc(0x10);
+            e.mem.set_u32(array + 0x10, heap);
+            vec![array, case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8d80, process_lists::bs_simple_array_animation_scalar_deleting_destructor(Ptr, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            array_callees(e);
+            vec![object(e, 0x20), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8db0, process_lists::bs_scrap_array_animation_scalar_deleting_destructor(Ptr, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            array_callees(e);
+            vec![object(e, 0x20), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8de0, process_lists::bs_scrap_array_actor_scalar_deleting_destructor(Ptr, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            array_callees(e);
+            vec![object(e, 0x20), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8e10, process_lists::bs_simple_array_effect_task_data_scalar_deleting_destructor(Ptr, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            array_callees(e);
+            vec![object(e, 0x20), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8e40, process_lists::bs_scrap_array_effect_task_data_scalar_deleting_destructor(Ptr, u32) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            array_callees(e);
+            vec![object(e, 0x20), case.word(1)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8e70, process_lists::fn_00978e70(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_8ea0, process_lists::fn_00978ea0(Ptr) -> Ptr))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, _| {
+            array_callees(e);
+            vec![object(e, 0x20)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The stand-ins the muzzle flash list functions reach: the flash's reference (+0x1c), key A
+/// (+0x14) and key B (+0x18), the description's two key words, the list's remove, the flash's
+/// construct, start and delete and `operator new`.
+fn muzzle_flash_callees(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    e.register(0x0044_1110, |e, a| {
+        log_words(e, 0xe0, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x1c) })
+    });
+    e.register(0x0082_5c00, |e, a| {
+        log_words(e, 0xe1, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x14) })
+    });
+    e.register(0x0041_81e0, |e, a| {
+        log_words(e, 0xe2, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x10) })
+    });
+    e.register(0x0047_6c90, |e, a| {
+        log_words(e, 0xe3, a);
+        ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x20) })
+    });
+    e.register(0x0090_5330, |e, a| {
+        log_words(e, 0xe4, a);
+        let value = e.mem.u32(a[1]);
+        remove_value_from_list(e, a[0], value);
+        ret(0)
+    });
+    e.register(0x0040_1000, |e, a| {
+        log_words(e, 0xe5, a);
+        let memory = e.mem.alloc(a[0].max(4));
+        // The fired flash's enable timer stays positive: `009bb690` returns at once.
+        e.mem.set_u32(memory + 4, 0x3f80_0000);
+        ret(memory)
+    });
+    e.register(0x009b_acb0, |e, a| {
+        log_words(e, 0xe6, a);
+        ret(a[0])
+    });
+    e.register(0x0056_4db0, logged::<0xe7>);
+    e.register(0x005a_e3d0, |e, a| {
+        log_words(e, 0xe8, a);
+        let item = e.mem.u32(a[1]);
+        append(e, a[0], item);
+        ret(0)
+    });
+    e.register(0x008d_9f70, logged::<0xea>);
+    // The flash fired (`009bb690`, native now): its zero double and its early return.
+    e.map(0x0101_2000, 0x1000);
+    e.mem.set_u64(0x0101_2060, 0.0f64.to_bits());
+}
+
+#[test]
+fn process_lists_p3_muzzle_flash_list() {
+    // 00978660: a flash of the wanted reference is removed and deleted.
+    Diff::new(entry!(0x0097_8660, process_lists::fn_00978660(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            muzzle_flash_callees(e);
+            let lists = e.mem.alloc(0x200);
+            let mut flashes = Vec::new();
+            for i in 0..3 {
+                let flash = object(e, 0x40);
+                e.mem.set_u32(flash + 0x1c, i % 2);
+                flashes.push(flash);
+            }
+            for flash in &flashes {
+                append(e, lists + 0x68, *flash);
+            }
+            let reference = if case.word(1) == 2 {
+                7
+            } else {
+                e.mem.u32(flashes[case.word(1) as usize] + 0x1c)
+            };
+            vec![lists, reference]
+        })
+        .run()
+        .assert_same();
+    // 00978740: a matching flash is found and started, or a new one is made.
+    Diff::new(entry!(
+        0x0097_8740,
+        process_lists::fn_00978740(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        muzzle_flash_callees(e);
+        let lists = e.mem.alloc(0x200);
+        let description = object(e, 0x40);
+        e.mem.set_u32(description + 0x10, case.word(1));
+        e.mem.set_u32(description + 0x20, case.word(2));
+        let flash = object(e, 0x40);
+        e.mem.set_u32(flash + 4, 0x3f80_0000);
+        e.mem.set_u32(flash + 0x14, case.word(1));
+        e.mem.set_u32(flash + 0x18, case.word(2));
+        let reference = if case.word(0) & 1 == 0 { 0 } else { 5 };
+        e.mem.set_u32(flash + 0x1c, reference);
+        append(e, lists + 0x68, flash);
+        vec![lists, description, reference]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p3_list_count_and_getters() {
+    // 00978990: counts the nodes whose item's first word is not zero.
+    Diff::new(entry!(0x0097_8990, process_lists::fn_00978990(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let list = e.mem.alloc(8);
+            for i in 0..4 {
+                let item = e.mem.alloc(4);
+                e.mem.set_u32(
+                    item,
+                    if (case.word(0) >> i) & 1 == 0 {
+                        0
+                    } else {
+                        i + 1
+                    },
+                );
+                append(e, list, item);
+            }
+            vec![list]
+        })
+        .run()
+        .assert_same();
+    // 00977c70 and 00977c90: the float at +0x43c and the store at +0x440.
+    Diff::new(entry!(0x0097_7c70, process_lists::fn_00977c70(Ptr) -> f32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let process = object(e, 0x500);
+            e.mem.set_u32(
+                process + 0x43c,
+                FLOATS[(case.word(0) as usize) % FLOATS.len()],
+            );
+            vec![process]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0097_7c90, process_lists::fn_00977c90(Ptr, f32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::F32])
+        .setup(|e, case| {
+            let process = object(e, 0x500);
+            vec![process, case.f32(1).to_bits()]
+        })
+        .run()
+        .assert_same();
+    // 00977770: nothing, with its two stack words.
+    Diff::new(entry!(
+        0x0097_7770,
+        process_lists::fn_00977770(Ptr, u32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::Word])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        vec![lists, case.word(1), case.word(1) ^ 0xffff]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Gives every zone-0 and zone-1 actor of `lists` a process when it has none.
+fn give_processes(e: &mut Engine, lists: u32) {
+    let elements = e.mem.u32(lists + 8);
+    for i in 0..8 {
+        let a = e.mem.u32(elements + 4 * i);
+        if a != 0 && e.mem.u32(a + 0x68) == 0 {
+            let process = object(e, 0x400);
+            e.mem.set_u32(a + 0x68, process);
+        }
+    }
+}
+
+#[test]
+fn process_lists_p3_actor_loops() {
+    // 00977540: every actor of levels 0 and 1, then the player.
+    Diff::new(entry!(0x0097_7540, process_lists::fn_00977540(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            give_processes(e, lists);
+            e.register(0x008c_30a0, logged::<0xeb>);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 009785d0: slot 0x100 of every level-0 actor's process.
+    Diff::new(entry!(0x0097_85d0, process_lists::fn_009785d0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            give_processes(e, lists);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 00978420: slot 0x268 of every level-0 actor with the quieted time.
+    Diff::new(entry!(
+        0x0097_8420,
+        process_lists::fn_00978420(Ptr, f32, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::F32])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        vec![lists, case.f32(1).to_bits(), 0]
+    })
+    .run()
+    .assert_same();
+    // 00975ea0: levels 3 and 2, their actors' slots 0x22c and 0x208.
+    Diff::new(entry!(0x0097_5ea0, process_lists::fn_00975ea0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            e.register(VT_FN + 0x208, slot::<0x208>);
+            // Levels 2 and 3 over the level-1 actors.
+            for level in [2u32, 3] {
+                e.mem.set_u32(lists + 4 + 0x10 + 4 * level, 0);
+                e.mem.set_u32(lists + 4 + 0x20 + 4 * level, 8);
+            }
+            // Half the actors answer slot 0x22c with true.
+            let elements = e.mem.u32(lists + 8);
+            for i in 0..8 {
+                let a = e.mem.u32(elements + 4 * i);
+                if a != 0 {
+                    answer(e, a, 0x22c, i & 1);
+                }
+            }
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 00975f90: every level-0 actor whose slot 0x22c(0) is false.
+    Diff::new(entry!(0x0097_5f90, process_lists::fn_00975f90(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            e.register(0x0048_3710, logged::<0xec>);
+            let elements = e.mem.u32(lists + 8);
+            for i in 0..6 {
+                let a = e.mem.u32(elements + 4 * i);
+                if a != 0 {
+                    answer(e, a, 0x22c, i & 1);
+                }
+            }
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A bare `ProcessLists` block (nothing constructed) for the save and load functions.
+fn bare_lists(e: &mut Engine) -> u32 {
+    e.mem.alloc(0x10400)
+}
+
+/// Five crime lists on `lists`, each with `counts[i]` crime objects holding their own words at +8,
+/// +0xc and +0x10.
+fn crime_lists(e: &mut Engine, lists: u32, counts: &[u32; 5]) -> Vec<u32> {
+    let mut crimes = Vec::new();
+    for (i, &count) in counts.iter().enumerate() {
+        let list = e.mem.alloc(8);
+        e.mem.set_u32(lists + 0x44 + 4 * i as u32, list);
+        for j in 0..count {
+            let crime = object(e, 0x40);
+            e.mem.set_u32(crime + 8, i as u32);
+            e.mem.set_u32(crime + 0xc, j);
+            e.mem.set_u32(crime + 0x10, (i as u32) ^ j);
+            append(e, list, crime);
+            crimes.push(crime);
+        }
+    }
+    crimes
+}
+
+/// The address the save stream's position stand-in answers.
+const STREAM_BUFFER: u32 = 0x0300_1000;
+
+/// Answers the saved effects' slots 0xa0 (saved or not), 0xa4 (its size) and 0xac (its data).
+fn seed_effect_save(e: &mut Engine, lists: u32) {
+    e.register(VT_FN + 0xa0, slot::<0xa0>);
+    e.register(VT_FN + 0xa4, slot::<0xa4>);
+    e.register(VT_FN + 0xac, slot::<0xac>);
+    let mut index = 0u32;
+    each_effect(e, lists, |e, effect| {
+        answer(e, effect, 0xa0, index & 1);
+        answer(e, effect, 0xa4, index % 5);
+        index = index.wrapping_add(1);
+    });
+}
+
+/// The stand-ins the crime save and load reach.
+fn save_callees(e: &mut Engine) {
+    e.map(LOG, 0x4000);
+    e.map(0x011d_e000, 0x1000);
+    e.mem.set_u32(0x011d_e45c, STREAM_BUFFER);
+    e.register(VT_FN, slot::<0>);
+    e.map(STREAM_BUFFER, 0x1000);
+    e.register(0x0085_79b0, |e, a| {
+        log_words(e, 0xf0, a);
+        ret(0)
+    });
+    e.register(0x0082_5c00, |e, a| {
+        log_words(e, 0xf1, a);
+        ret(STREAM_BUFFER)
+    });
+    e.register(0x009e_bca0, logged::<0xf2>);
+    e.register(0x009e_bb80, |e, a| {
+        log_words(e, 0xf3, a);
+        ret(4)
+    });
+    e.register(0x0086_5e50, logged::<0xf4>);
+    e.register(0x0086_5f20, |e, a| {
+        log_words(e, 0xf5, a);
+        ret(STREAM_BUFFER + 0x100)
+    });
+    e.register(0x0086_5ff0, logged::<0xf6>);
+    e.register(0x0086_4980, logged::<0xf7>);
+    e.register(0x0086_4a60, |e, a| {
+        log_words(e, 0xf8, a);
+        ret(2)
+    });
+    e.register(0x009e_bfe0, logged::<0xf9>);
+    e.register(0x009e_c1a0, logged::<0xfa>);
+    e.register(0x009e_b420, |e, a| {
+        log_words(e, 0xfb, a);
+        ret(a[0])
+    });
+    e.register(0x009e_c400, logged::<0xfc>);
+    e.register(0x008f_25e0, logged::<0xfd>);
+    e.register(0x0063_f7b0, |e, a| {
+        log_words(e, 0xfe, a);
+        let next = e.mem.u32(a[0] + 4);
+        if next != 0 {
+            e.mem.set_u32(a[0], e.mem.u32(next));
+            e.mem.set_u32(a[0] + 4, e.mem.u32(next + 4));
+        } else {
+            e.mem.set_u32(a[0], 0);
+        }
+        ret(0)
+    });
+    e.register(0x0047_02f0, logged::<0xff>);
+}
+
+#[test]
+fn process_lists_p3_crime_save_and_load() {
+    // 00975450: the save size of the crime lists.
+    Diff::new(entry!(0x0097_5450, process_lists::fn_00975450(Ptr) -> u16))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            save_callees(e);
+            let lists = bare_lists(e);
+            let counts = [
+                case.word(0) % 3,
+                (case.word(0) >> 2) % 3,
+                (case.word(0) >> 4) % 3,
+                0,
+                (case.word(0) >> 6) % 3,
+            ];
+            crime_lists(e, lists, &counts);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 009754f0: the stream save of the crime lists.
+    Diff::new(entry!(
+        0x0097_54f0,
+        process_lists::processlists_save_game(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8])])
+    .setup(|e, case| {
+        save_callees(e);
+        let lists = bare_lists(e);
+        let counts = [1, 2, 0, 1, 3];
+        crime_lists(e, lists, &counts);
+        vec![lists]
+    })
+    .local_at(0x0085_79b0, 1, 2)
+    .run()
+    .assert_same();
+    // 009755b0: the size of the saved temporary effects.
+    Diff::new(entry!(0x0097_55b0, process_lists::fn_009755b0(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            seed_effect_save(e, lists);
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 009756c0: the stream save of the temporary effects.
+    Diff::new(entry!(
+        0x0097_56c0,
+        process_lists::processlists_save_temp_effects_list(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8])])
+    .setup(|e, case| {
+        let lists = effect_world(e, case.word(0));
+        seed_effect_save(e, lists);
+        save_callees(e);
+        vec![lists]
+    })
+    .local_at(0x0085_79b0, 1, 1)
+    .run()
+    .assert_same();
+    // 00975840: the buffer save.
+    Diff::new(entry!(
+        0x0097_5840,
+        process_lists::processlists_save_game_ov2(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8])])
+    .setup(|e, case| {
+        save_callees(e);
+        let lists = bare_lists(e);
+        crime_lists(e, lists, &[1, 0, 2, 1, 0]);
+        vec![lists, object(e, 0x40)]
+    })
+    .run()
+    .assert_same();
+    // 00975930: the buffer load.
+    Diff::new(entry!(
+        0x0097_5930,
+        process_lists::processlists_load_game(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 0x12, 0x20])])
+    .setup(|e, case| {
+        save_callees(e);
+        let lists = bare_lists(e);
+        crime_lists(e, lists, &[1, 0, 2, 0, 0]);
+        let buffer = object(e, 0x40);
+        answer(e, buffer, 0, case.word(1));
+        vec![lists, buffer]
+    })
+    .run()
+    .assert_same();
+    // 00975af0: the load's second pass.
+    Diff::new(entry!(0x0097_5af0, process_lists::fn_00975af0(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            save_callees(e);
+            crime_lists(e, lists, &[1, 0, 2, 1, 0]);
+            e.set_global(0x011e_0e80, lists);
+            vec![lists, object(e, 0x40)]
+        })
+        .translation_calls_plainly(&[0x0096_e310])
+        .ignore_calls(&[0x0071_7e50])
+        .run()
+        .assert_same();
+    // 00975b60: the crime state cleared.
+    Diff::new(entry!(0x0097_5b60, process_lists::fn_00975b60(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            save_callees(e);
+            crime_lists(e, lists, &[1, 0, 2, 1, 0]);
+            vec![lists, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_p3_dialog_projectiles_and_crimes() {
+    // 00974fc0: the actors in dialogue whose partner is not the player.
+    Diff::new(entry!(
+        0x0097_4fc0,
+        process_lists::processlists_stop_all_actors_in_dialog(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        e.register(VT_FN + 0x2c8, slot::<0x2c8>);
+        e.register(VT_FN + 0x288, slot::<0x288>);
+        e.register(0x0093_36c0, |e, a| {
+            log_words(e, 0xed, a);
+            ret(u32::from(a[0] != 0 && e.mem.u32(a[0]) & 1 == 0))
+        });
+        let player = e.mem.u32(PLAYER);
+        let elements = e.mem.u32(lists + 8);
+        for i in 0..6 {
+            let a = e.mem.u32(elements + 4 * i);
+            if a != 0 {
+                answer(e, a, 0x2c8, if i & 1 == 0 { player } else { a });
+            }
+        }
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+    // 00975080: the projectile post-process list walked and pruned.
+    Diff::new(entry!(0x0097_5080, process_lists::fn_00975080(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            e.register(0x0090_5330, |e, a| {
+                log_words(e, 0xe4, a);
+                let value = e.mem.u32(a[1]);
+                remove_value_from_list(e, a[0], value);
+                ret(0)
+            });
+            e.register(0x00ec_43fb, |e, a| {
+                log_words(e, 0xee, a);
+                ret(if a[0] != 0 && e.mem.u32(a[0] + 0x80) == a[3] {
+                    a[0]
+                } else {
+                    0
+                })
+            });
+            e.register(0x009b_ec50, |e, a| {
+                log_words(e, 0xef, a);
+                ret(u32::from(a[0] != 0 && e.mem.u32(a[0]) & 1 == 0))
+            });
+            for i in 0..3 {
+                let item = object(e, 0x90);
+                e.mem.set_u32(item, i);
+                e.mem.set_u32(
+                    item + 0x80,
+                    if i & 1 == 0 { 0x0118_9dbc } else { 0x011a_0e88 },
+                );
+                append(e, lists + 0x70, item);
+            }
+            vec![lists]
+        })
+        .run()
+        .assert_same();
+    // 00975160: projectiles killed at levels 0 and 1.
+    Diff::new(entry!(
+        0x0097_5160,
+        process_lists::processlists_kill_all_projectiles(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        e.register(VT_FN + 0xc4, slot::<0xc4>);
+        e.register(0x00ec_43fb, |e, a| {
+            log_words(e, 0xee, a);
+            ret(if a[0] != 0 && e.mem.u32(a[0] + 0x80) == a[3] {
+                a[0]
+            } else {
+                0
+            })
+        });
+        e.register(0x0041_81e0, |e, a| {
+            log_words(e, 0xf0, a);
+            ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x84) })
+        });
+        e.register(0x005d_e080, |e, a| {
+            log_words(e, 0xf1, a);
+            ret(u32::from(a[0] != 0 && e.mem.u32(a[0]) & 1 == 0))
+        });
+        e.register(0x009b_c8f0, logged::<0xf2>);
+        e.register(0x004f_d420, |e, a| {
+            log_words(e, 0xf3, a);
+            ret(u32::from(a[0] != 0 && e.mem.u32(a[0]) & 2 == 0))
+        });
+        let elements = e.mem.u32(lists + 8);
+        for i in 0..8 {
+            let a = e.mem.u32(elements + 4 * i);
+            if a != 0 {
+                e.mem.set_u32(
+                    a + 0x80,
+                    match i % 3 {
+                        0 => 0x011a_0e88,
+                        1 => 0x011a_28e0,
+                        _ => 0x0118_9dbc,
+                    },
+                );
+                e.mem.set_u32(a + 0x84, if i & 1 == 0 { a } else { 0 });
+            }
+        }
+        vec![lists]
+    })
+    .run()
+    .assert_same();
+    // 00975300: the test KillAllProjectiles applies to a projectile's object.
+    Diff::new(entry!(0x0097_5300, process_lists::fn_00975300(u32) -> bool))
+        .common()
+        .inputs(&[Input::Flag])
+        .setup(|e, case| {
+            e.map(LOG, 0x4000);
+            e.register(0x004f_d420, |e, a| {
+                log_words(e, 0xf3, a);
+                ret(u32::from(a[0] != 0 && e.mem.u32(a[0]) & 2 == 0))
+            });
+            let object = object(e, 0x20);
+            vec![if case.word(0) == 0 { 0 } else { object }]
+        })
+        .run()
+        .assert_same();
+    // 00975320: a reference removed from the crime lists, or reported to their entries.
+    Diff::new(entry!(0x0097_5320, process_lists::fn_00975320(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            save_callees(e);
+            e.register(0x009e_ba00, logged::<0x10a>);
+            let reference = object(e, 0x100);
+            let crimes = crime_lists(e, lists, &[1, 2, 0, 1, 1]);
+            match case.word(1) {
+                0 => e.mem.set_u32(crimes[1] + 8, reference),
+                1 => e.mem.set_u32(crimes[0] + 0xc, reference),
+                _ => {}
+            }
+            vec![lists, reference]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_p3_resting_and_flush() {
+    // 00975d10: the 3D update after resting.
+    Diff::new(entry!(
+        0x0097_5d10,
+        process_lists::processlists_update_3d_after_resting(Ptr)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        e.map(0x011c_3000, 0x1000);
+        e.register(VT_FN + 0x1cc, slot::<0x1cc>);
+        e.register(0x0055_b980, |e, a| {
+            log_words(e, 0x100, a);
+            ret(8)
+        });
+        e.register(0x008d_6f30, |e, a| {
+            log_words(e, 0x101, a);
+            ret(if a[0] == 0 { 0 } else { e.mem.u32(a[0] + 0x40) })
+        });
+        e.register(0x0045_11e0, |e, a| {
+            log_words(e, 0x102, a);
+            ret(u32::from(a[1] != 0 && e.mem.u32(a[1]) & 1 == a[2] & 1))
+        });
+        e.register(0x0044_5750, |e, a| {
+            log_words(e, 0x103, a);
+            ret(u32::from(a[1] & 1 == 0))
+        });
+        e.register(0x0054_8230, |e, a| {
+            log_words(e, 0x104, a);
+            let vt = e.mem.u32(a[1]);
+            e.mem.set_u32(vt + VT_SLOTS + 0x1d0, 0x0bad_0000);
+            ret(0)
+        });
+        e.register(0x0045_9870, logged::<0x105>);
+        e.register(0x0045_0b60, logged::<0x107>);
+        let tes = object(e, 0x100);
+        e.mem.set_u32(0x011d_ea10, tes);
+        e.register(0x0055_ac00, |e, a| {
+            log_words(e, 0x106, a);
+            ret(0)
+        });
+        e.mem.set_u8(0x011d_8909, case.word(1) as u8);
+        let elements = e.mem.u32(lists + 8);
+        for i in 0..8 {
+            let a = e.mem.u32(elements + 4 * i);
+            if a != 0 {
+                answer(e, a, 0x22c, 1);
+                let cell = e.mem.u32(a + 0x40);
+                if cell != 0 {
+                    e.mem.set_u32(cell, case.word(2) & 1);
+                }
+            }
+        }
+        vec![lists]
+    })
+    .translation_calls_plainly(&[0x0097_2d30])
+    .run()
+    .assert_same();
+    // 00976030: the non-persistent actors flushed, in each mode.
+    Diff::new(entry!(
+        0x0097_6030,
+        process_lists::processlists_flush_non_persistent_actors(Ptr, u32)
+    ))
+    .common()
+    .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        e.map(0x0102_e000, 0x1000);
+        e.mem
+            .set_u64(0x0102_ed48, f64::from(case.word(1) + 1).to_bits());
+        // An actor is dropped once (its destructor stand-in marks it) and skipped after.
+        e.register(0x0056_5450, |e, a| {
+            log_words(e, 0x107, a);
+            ret(u32::from(e.mem.u8(a[0] + 0xe00) != 0))
+        });
+        e.register(VT_FN + 0x10, |e, a| {
+            log_words(e, 0x10b, a);
+            e.mem.set_u8(a[0] + 0xe00, 1);
+            ret(0)
+        });
+        e.register(0x0057_15d0, |e, a| {
+            log_words(e, 0x108, a);
+            ret(if a[0] == 0 { 0 } else { a[0] & 0xffff })
+        });
+        e.register(0x0040_4dc0, |e, a| {
+            log_words(e, 0x109, a);
+            ret(u32::from(a[0] == a[1]))
+        });
+        vec![lists, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    // 009764a0: an actor near the player in combat, or that would attack.
+    Diff::new(entry!(0x0097_64a0, process_lists::fn_009764a0(Ptr, u8) -> bool))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            p2_callees(e);
+            e.register(VT_FN + 0x344, slot::<0x344>);
+            e.register(VT_FN + 0x52c, slot::<0x52c>);
+            e.mem.set_u32(0x011d_0bb8, 0x459c_4000);
+            e.mem.set_u32(0x011d_04b8, 0x42c8_0000);
+            let player = e.mem.u32(PLAYER);
+            let elements = e.mem.u32(lists + 8);
+            for i in 0..6 {
+                let a = e.mem.u32(elements + 4 * i);
+                if a != 0 {
+                    answer(e, a, 0x22c, i & 1);
+                    let process = e.mem.u32(a + 0x68);
+                    if process != 0 {
+                        answer(e, process, 0x52c, if i % 3 == 0 { a } else { 0 });
+                    }
+                }
+            }
+            let _ = player;
+            vec![lists, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_p3_effect_task_and_shutdown() {
+    // 009746c0: the temporary effect update, delegated or done with the task manager.
+    Diff::new(entry!(0x0097_46c0, process_lists::fn_009746c0(Ptr, f32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Flag, Input::F32])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            array_callees(e);
+            no_nulls(e, lists);
+            // The scrap arrays' vtables: their slot 4 (the allocator) is the stand-in.
+            e.map(0x0108_c000, 0x1000);
+            for vtable in [0x0108_c264u32, 0x0108_c278] {
+                let buffer = e.mem.alloc(0x100);
+                e.mem.set_u32(vtable + 4, VT_FN + 4);
+                e.mem.set_u32(vtable + 0x800 + 4, buffer);
+            }
+            e.mem.set_u8(TASKLET_BYTE, case.word(1) as u8);
+            e.register(0x006a_1440, |e, a| {
+                log_words(e, 0x110, a);
+                let buffer = e.mem.u32(a[0] + 4);
+                ret(buffer + 12 * a[1])
+            });
+            e.register(0x006a_7af0, |e, a| {
+                log_words(e, 0x111, a);
+                let buffer = e.mem.u32(a[0] + 4);
+                ret(buffer + 12 * a[1])
+            });
+            vec![lists, case.f32(2).to_bits()]
+        })
+        .translation_calls_plainly(&[0x0097_4420])
+        .local_at(0x0097_8c50, 0, 0x14)
+        .local_at(0x0097_8bc0, 0, 0x14)
+        .local_at(0x006a_1440, 0, 0x14)
+        .local_at(0x0044_ddc0, 0, 0x14)
+        .local_at(0x0087_cf10, 0, 0x20)
+        .local_at(0x00c4_4c90, 1, 0x20)
+        .local_at(0x006a_7af0, 0, 0x14)
+        .local_at(0x0097_8cf0, 0, 0x14)
+        .run()
+        .assert_same();
+    // 00974960: a record's effect updated, expired or not.
+    Diff::new(entry!(0x0097_4960, process_lists::fn_00974960(u32, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            p2_callees(e);
+            let array = e.mem.alloc(0x20);
+            let buffer = e.mem.alloc(0x60);
+            e.mem.set_u32(array + 4, buffer);
+            for i in 0..3 {
+                let record = buffer + 12 * i;
+                let effect = object(e, 0x100);
+                answer(e, effect, 0x94, (i + case.word(1)) & 1);
+                e.mem.set_u32(record, effect);
+                e.mem.set_u32(record + 4, FLOATS[i as usize % FLOATS.len()]);
+                e.mem.set_u8(record + 9, 0);
+            }
+            e.register(0x006a_7af0, |e, a| {
+                log_words(e, 0x111, a);
+                let buffer = e.mem.u32(a[0] + 4);
+                ret(buffer + 12 * a[1])
+            });
+            let _ = lists;
+            vec![array, case.word(1) % 3]
+        })
+        .run()
+        .assert_same();
+    // 00975cf0: the effect systems' reset.
+    Diff::new(entry!(0x0097_5cf0, process_lists::fn_00975cf0()))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..4])])
+        .setup(|e, _| {
+            e.map(LOG, 0x4000);
+            e.map(0x011d_6000, 0x1000);
+            e.register(0x004e_e920, logged::<0x112>);
+            vec![]
+        })
+        .run()
+        .assert_same();
+    // 00975c50: the temporary effects shut down.
+    Diff::new(entry!(0x0097_5c50, process_lists::fn_00975c50(Ptr, u32)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Word])
+        .setup(|e, case| {
+            let lists = effect_world(e, case.word(0));
+            e.map(0x011d_6000, 0x1000);
+            e.register(0x004e_e920, logged::<0x112>);
+            e.register(0x004e_e7d0, logged::<0x113>);
+            e.register(0x0049_fef0, logged::<0x114>);
+            e.register(0x004a_42a0, logged::<0x115>);
+            vec![lists, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Registers a vtable stand-in for each slot: the object's answer at `VT_SLOTS + slot`.
+macro_rules! p3_slots {
+    ($e:ident, $($s:literal)*) => { $( $e.register(VT_FN + $s, slot::<$s>); )* };
+}
+
+#[test]
+fn process_lists_p3_radiation() {
+    Diff::new(entry!(0x0097_77a0, process_lists::fn_009777a0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8]), Input::Of(&[0, 1, 2])])
+        .setup(|e, case| {
+            let lists = world(e, case.word(0));
+            p2_callees(e);
+            p3_slots!(e, 0x258 0x768 0x1f4);
+            e.register(0x009c_1a50, |e, a| {
+                log_words(e, 0x12a, a);
+                ret(e.mem.alloc(0x10))
+            });
+            e.register(0x004b_9ba0, |e, a| {
+                log_words(e, 0x12b, a);
+                ret(e.mem.u32(a[0]))
+            });
+            e.register(0x006b_7f20, |e, a| {
+                log_words(e, 0x12c, a);
+                let current = e.mem.u32(a[1]);
+                e.mem.set_u32(a[3], current);
+                e.mem.set_u32(a[1], e.mem.u32(current + 4));
+                ret(0)
+            });
+            e.register(0x0042_2320, |e, a| {
+                log_words(e, 0x12d, a);
+                Ret {
+                    st0: f64::from(e.mem.f32(a[0] + 0x10)),
+                    ..Ret::default()
+                }
+            });
+            e.register(0x0042_2450, |e, a| {
+                log_words(e, 0x12e, a);
+                Ret {
+                    st0: f64::from(e.mem.f32(a[0] + 0x14)),
+                    ..Ret::default()
+                }
+            });
+            e.register(0x0064_8e50, |e, a| {
+                log_words(e, 0x12f, a);
+                Ret {
+                    st0: f64::from(a[0] as f32 + a[1] as f32 - a[2] as f32),
+                    ..Ret::default()
+                }
+            });
+            e.register(0x008c_4330, |e, a| {
+                log_words(e, 0x130, a);
+                Ret {
+                    st0: f64::from(if a[0] == 0 {
+                        1.0
+                    } else {
+                        f32::from_bits(e.mem.u32(a[0] + 0xf4))
+                    }),
+                    ..Ret::default()
+                }
+            });
+            e.register(0x0090_4430, |e, a| {
+                log_words(e, 0x131, a);
+                Ret {
+                    st0: f64::from(if a[0] == 0 {
+                        0.0
+                    } else {
+                        f32::from_bits(e.mem.u32(a[0] + 0x434))
+                    }),
+                    ..Ret::default()
+                }
+            });
+            e.register(0x008b_cc80, |e, a| {
+                log_words(e, 0x132, a);
+                ret(u32::from(a[0] & 1 == 0))
+            });
+            e.register(0x008b_3bb0, |e, a| {
+                log_words(e, 0x133, a);
+                ret(u32::from(a[0] & 1 == 0))
+            });
+            e.register(0x008b_39f0, logged::<0x134>);
+            e.register(0x0089_82c0, logged::<0x135>);
+            e.register(0x0090_42a0, logged::<0x136>);
+            e.mem.set_u32(0x011d_0db4, 0x3f00_0000);
+            e.mem.set_u32(0x011c_d878, 0x3e80_0000);
+            e.map(0x011c_9000, 0x1000);
+            e.mem.set_u8(0x011f_12d8, case.word(1) as u8);
+            // Two references in a chain, both with extra data.
+            let head = object(e, 0x40);
+            let second = object(e, 0x40);
+            e.mem.set_u32(head + 4, second);
+            e.mem.set_u32(second + 4, 0);
+            let iterator = e.mem.alloc(0x10);
+            e.mem.set_u32(iterator, head);
+            // The sources' extra data: a radius and an inner radius.
+            for reference in [head, second] {
+                let extra = object(e, 0x40);
+                e.mem.set_u32(extra + 0x10, 0x4120_0000);
+                e.mem.set_u32(extra + 0x14, 0x4000_0000);
+                e.mem.set_u32(reference + 0x44, extra);
+            }
+            e.mem.set_u32(0x011c_95c8, head);
+            let elements = e.mem.u32(lists + 8);
+            for i in 0..6 {
+                let a = e.mem.u32(elements + 4 * i);
+                if a != 0 {
+                    let process = e.mem.u32(a + 0x68);
+                    e.mem.set_u32(a + 0xf4, 0x3f80_0000);
+                    if process != 0 {
+                        e.mem
+                            .set_u32(process + 0x43c, FLOATS[(i as usize) % FLOATS.len()]);
+                        e.mem
+                            .set_u32(process + 0x434, FLOATS[(i as usize + 1) % FLOATS.len()]);
+                    }
+                }
+            }
+            vec![lists]
+        })
+        .local_at(0x006b_7f20, 1, 4)
+        .local_at(0x006b_7f20, 2, 4)
+        .local_at(0x006b_7f20, 3, 4)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn process_lists_p3_greeting() {
+    Diff::new(entry!(
+        0x0097_7cb0,
+        process_lists::fn_00977cb0(Ptr, u32, u32, u8)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&SEEDS[..8]),
+        Input::Of(&[0, 1, 3, 5, 7, 8, 9, 10, 11, 12]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let lists = world(e, case.word(0));
+        p2_callees(e);
+        give_processes(e, lists);
+        p3_slots!(e, 0x214 0x30c 0x42c);
+        e.register(0x0088_4480, |e, a| {
+            log_words(e, 0x138, a);
+            ret(u32::from(a[0] & 1 == 0))
+        });
+        e.register(0x008a_67f0, |e, a| {
+            log_words(e, 0x139, a);
+            ret(u32::from(a[0] & 1 == 0))
+        });
+        e.register(0x0061_a2d0, |e, a| {
+            log_words(e, 0x13a, a);
+            ret(a[1])
+        });
+        e.register(0x008b_c3d0, logged::<0x13b>);
+        e.register(0x0057_85e0, |e, a| {
+            log_words(e, 0x13d, a);
+            ret(u32::from(a[0] == a[1]))
+        });
+        e.register(0x008a_78f0, logged::<0x30>);
+        e.register(0x0049_3bb0, logged::<0x96>);
+        e.register(0x008a_0d10, |e, a| {
+            log_words(e, 0x13e, a);
+            e.mem.set_u8(a[3], (a[0] & 1) as u8);
+            ret(if a[0] & 1 == 0 { 3 } else { 0 })
+        });
+        // The greeting timers: the action one due, the knock object one spent.
+        e.mem.set_f32(lists + 0x154, 0.0);
+        e.mem.set_f32(lists + 0x158, 0.0);
+        e.mem.set_u32(0x011d_000c + 4, 0x3f80_0000);
+        e.mem.set_u32(0x011d_0174 + 4, 0x4000_0000);
+        // Three actors close to the player.
+        e.mem.set_u32(lists + 0x150, 3);
+        let player = e.mem.u32(PLAYER);
+        let elements = e.mem.u32(lists + 8);
+        for i in 0..3 {
+            let a = e.mem.u32(elements + 4 * i);
+            e.mem.set_u32(lists + 0x88 + 4 * i, a);
+            if a != 0 {
+                answer(e, a, 0x214, i & 1);
+                e.mem.set_u8(a + 0x18d, (i & 1) as u8);
+            }
+        }
+        let first = e.mem.u32(elements);
+        e.mem.set_u8(first + 0x18d, 1);
+        answer(e, player, 0x42c, first);
+        vec![lists, case.word(1), 0x1234, case.word(2)]
+    })
+    .local_at(0x008a_0d10, 3, 4)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn process_lists_p3_frame_update() {
+    // 009781a0: the greeting timer lowered by the exe's 0.5 double.
+    Diff::new(entry!(0x0097_81a0, process_lists::fn_009781a0(Ptr)))
+        .common()
+        .inputs(&[Input::Of(&SEEDS[..8])])
+        .setup(|e, case| {
+            e.map(LOG, 0x4000);
+            e.map(0x0101_1000, 0x1000);
+            e.mem.set_u64(0x0101_1598, 0.5f64.to_bits());
+            let process = object(e, 0x200);
+            e.mem.set_u32(
+                process + 0x154,
+                FLOATS[(case.word(0) as usize) % FLOATS.len()],
+            );
+            vec![process]
+        })
+        .run()
+        .assert_same();
 }

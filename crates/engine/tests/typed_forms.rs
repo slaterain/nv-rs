@@ -30,10 +30,10 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::crt::CRT;
 use engine_typed::forms::{
-    actor_base, actor_base_data, ai_form, animation, attributes, conditions, debug_string, object,
-    package, package_data, package_flags, package_list, package_place, package_record,
-    package_save, package_target, queued_maps, schedule, std_exceptions, tesform, word_vector,
-    FORMS,
+    actor_base, actor_base_data, actorvalue, ai_form, animation, attributes, conditions,
+    debug_string, object, package, package_data, package_flags, package_list, package_place,
+    package_record, package_save, package_target, queued_maps, schedule, std_exceptions, tesform,
+    word_vector, FORMS,
 };
 use engine_typed::pathing::PATHING;
 use rtti_records::Rtti;
@@ -284,7 +284,7 @@ const ANSWERED: [u32; 94] = [
     0x0048_8f50, // TESModelRDT's base constructor
     0x0048_04d0, // TESBipedModelForm::InitializeDataComponent
     0x0048_0570, // and ClearDataComponent
-    0x0051_b950, // TESModelRDT's destructor
+    0x0048_9070, // TESModelRDT's destructor's callee
 ];
 
 fn ret(eax: u32) -> Ret {
@@ -4193,7 +4193,7 @@ fn ab_world(e: &mut Engine) {
         0x0048_8f50,
         0x0048_04d0,
         0x0048_0570,
-        0x0051_b950,
+        0x0048_9070,
     );
     e.register(FLOAT_CALLEES[0], float_answer::<0>);
     e.register(FLOAT_CALLEES[1], float_answer::<1>);
@@ -14373,4 +14373,957 @@ fn pk_conditions_parameter_takes_target() {
     })
     .run()
     .assert_same();
+}
+
+// ---------------------------------------------------------------------------
+// forms-001: the actor value unit
+// (crates/engine-fallout-forms/src/units/fallout_shared/actorvalue.rs)
+// ---------------------------------------------------------------------------
+
+const AV_INFOS: u32 = 0x011d_61c8;
+const AV_REGISTERED: u32 = 0x011d_6154;
+const AV_SIZE: u32 = 0xc4;
+const AV_SCRIPT_NAME: u32 = 0x38;
+const AV_ABBREVIATION: u32 = 0x3c;
+const AV_DERIVATION: u32 = 0x4c;
+const AV_CALLBACK: u32 = 0x54;
+const AV_DEPENDENTS: u32 = 0x58;
+const AV_ENUM_COUNT: u32 = 0x98;
+/// Where the modified-callback test's seam handler notes the word it was given.
+const SEAM_SEEN: u32 = 0x0300_b000;
+
+/// The actor values' read-only floats: 100.0 and 10.0.
+fn av_floats(e: &mut Engine) {
+    e.map(0x0101_6000, 0x2000);
+    e.mem.set_f32(0x0101_6410, 100.0);
+    e.mem.set_f32(0x0101_7b78, 10.0);
+}
+
+/// The info table's lookup (`0066e920`): the info of an index, 0 outside the table.
+fn av_lookup(e: &mut Engine) {
+    e.map(0x011d_6000, 0x1000);
+    e.register(0x0066_e920, |e, a| {
+        let index = a[0] as i32;
+        ret(if (0..0x4d).contains(&index) {
+            e.mem.u32(AV_INFOS + 4 * index as u32)
+        } else {
+            0
+        })
+    });
+}
+
+/// An info block of `index` in the table, `size` bytes (at least the real 0xc4).
+fn av_info(e: &mut Engine, index: u32, size: u32) -> u32 {
+    let info = e.mem.alloc(size.max(AV_SIZE));
+    e.mem.set_u32(AV_INFOS + 4 * index, info);
+    info
+}
+
+/// The flags the flag test (`00406d70`) answers per actor value, at `AV_FLAGS_TABLE`.
+const AV_FLAGS_TABLE: u32 = 0x0300_a000;
+fn av_has_flag(e: &mut Engine, flags: &[u32]) {
+    e.map(AV_FLAGS_TABLE, 0x1000);
+    for (index, flag) in flags.iter().enumerate() {
+        e.mem.set_u32(AV_FLAGS_TABLE + 4 * index as u32, *flag);
+    }
+    e.register(0x0040_6d70, |e, a| {
+        ret(u32::from(e.mem.u32(AV_FLAGS_TABLE + 4 * a[0]) & a[1] != 0))
+    });
+}
+
+/// The float min and max (`0040ebd0`, `00404010`).
+fn av_min_max(e: &mut Engine) {
+    e.register(0x0040_ebd0, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0]).min(f32::from_bits(a[1]))),
+        ..Ret::default()
+    });
+    e.register(0x0040_4010, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0]).max(f32::from_bits(a[1]))),
+        ..Ret::default()
+    });
+}
+
+/// The doubles of the constructor's callees outside this family (the family's own run as they
+/// are), and the small ones other tests of the unit share.
+fn av_callees(e: &mut Engine) {
+    // The form-type table, checked already (the world has its packed words).
+    e.mem.set_u8(0x011c_54b8, 1);
+    for address in [
+        0x0040_2d00,
+        0x0048_2c50,
+        0x0040_2c20,
+        0x0040_6d00,
+        0x0040_1290,
+        0x0043_8390,
+        0x0048_7050,
+        0x0048_2d50,
+        0x0048_e3d0,
+        0x0048_7010,
+        0x0048_2cb0,
+        0x0048_e370,
+    ] {
+        e.register(address, |_, _| Ret::default());
+    }
+    e.register(0x005d_1260, |_, _| ret(0));
+    e.register(0x004a_8f20, |_, a| {
+        ret((a[0] as i32).min(a[1] as i32) as u32)
+    });
+}
+
+#[test]
+fn av_actor_value_name() {
+    // The index: one with an info, one without. The full name's text: none, empty, or "A".
+    Diff::new(entry!(
+        0x0066_e950,
+        actorvalue::actor_value_get_actor_value_name(u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[3, 0x4d]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, 0x40);
+            e.mem.set_u32(info + AV_SCRIPT_NAME, 0x5555);
+        }
+        let text = e.mem.alloc(8);
+        match case.word(1) {
+            0 => {}
+            1 => e.mem.set_u8(text, 0),
+            _ => {
+                e.mem.set_u8(text, b'A');
+                e.mem.set_u8(text + 1, 0);
+            }
+        }
+        let answer = if case.word(1) == 0 { 0 } else { text };
+        e.register_double(0x0040_8da0, move |_, _| ret(answer));
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_actor_value_desc() {
+    Diff::new(entry!(
+        0x0066_e9b0,
+        actorvalue::actor_value_get_actor_value_desc(u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[2, 0x4d])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, AV_SIZE);
+            let vtable = e.mem.alloc(0x14);
+            e.mem.set_u32(info + 0x24, vtable);
+            e.mem.set_u32(vtable + 0x10, 0x00ab_0010);
+            e.register(0x00ab_0010, |_, a| ret(a[2]));
+        }
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_actor_value_icon() {
+    Diff::new(entry!(
+        0x0066_e9f0,
+        actorvalue::actor_value_get_actor_value_icon(u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[2, 0x4d])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            av_info(e, index, AV_SIZE);
+        }
+        e.register(0x0040_8da0, |_, a| ret(a[0]));
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_weapon_type_badge() {
+    // Every arm of the table and the default.
+    Diff::new(entry!(
+        0x0066_ea20,
+        actorvalue::actor_value_get_item_weapon_type_badge(u32) -> u32
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Of(&[
+        0x20,
+        0x21,
+        0x22,
+        0x23,
+        0x24,
+        0x25,
+        0x26,
+        0x27,
+        0x28,
+        0x29,
+        0x2a,
+        0x2c,
+        0x2d,
+        0x2e,
+        0,
+        0xffff_ffff,
+    ])])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_actor_value_script_name() {
+    Diff::new(entry!(
+        0x0066_eac0,
+        actorvalue::actor_value_get_actor_value_script_name(u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[4, 0x4d])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, 0x40);
+            e.mem.set_u32(info + AV_SCRIPT_NAME, 0x7700);
+        }
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_actor_value_abbreviation() {
+    Diff::new(entry!(
+        0x0066_eb00,
+        actorvalue::actor_value_get_actor_value_abbreviation(u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[4, 0x4d])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, AV_SIZE);
+            let text = e.mem.alloc(0x10);
+            e.mem.set_u32(text, 0x1234);
+            e.mem.set_u32(info + AV_ABBREVIATION, text);
+        }
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_actor_value_by_name() {
+    // A name of the seventh info, of the fifth, and none.
+    Diff::new(entry!(0x0066_eb40, actorvalue::fn_0066eb40(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0x7700, 0x7705, 0x1234])])
+        .setup(|e, case| {
+            world(e);
+            e.map(0x011d_6000, 0x1000);
+            for i in 0..0x4du32 {
+                let info = e.mem.alloc(0x40);
+                e.mem.set_u32(AV_INFOS + 4 * i, info);
+                e.mem.set_u32(
+                    info + AV_SCRIPT_NAME,
+                    if i == 7 { 0x7700 } else { 0x7700 + i },
+                );
+            }
+            e.register(0x0040_4dc0, |_, a| ret(u32::from(a[0] != a[1])));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_actor_value_range_table() {
+    // Every arm of the jump table (0x12 to 0x3d) and values outside it.
+    Diff::new(entry!(0x0066_eba0, actorvalue::fn_0066eba0(u32) -> bool))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[
+            0,
+            0x11,
+            0x12,
+            0x13,
+            0x14,
+            0x15,
+            0x33,
+            0x34,
+            0x35,
+            0x39,
+            0x3a,
+            0x3b,
+            0x3c,
+            0x3d,
+            0x3e,
+            0xffff_ffff,
+        ])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_to_actor_value() {
+    Diff::new(entry!(
+        0x0066_ec10,
+        actorvalue::actor_value_to_actor_value(u32, i8) -> i32
+    ))
+    .family(&FORMS)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 0xffff_ffff]),
+        Input::Of(&[0, 1, 2, 0x7f, 0x80, 0xff]),
+    ])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_from_actor_value() {
+    Diff::new(entry!(
+        0x0066_ec80,
+        actorvalue::fn_0066ec80(u32, u32) -> u8
+    ))
+    .family(&FORMS)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 9]),
+        Input::Of(&[0, 1, 5, 0xc, 0x20, 0x2e, 0x100, 0xffff_ffff]),
+    ])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_section_count() {
+    Diff::new(entry!(
+        0x0066_ecf0,
+        actorvalue::actor_value_get_section_count(u32) -> u32
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 0xffff_ffff])])
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_derive_actor_value() {
+    // The derivation function: none, or one answering a float; the result written back.
+    Diff::new(entry!(
+        0x0066_ed60,
+        actorvalue::fn_0066ed60(u32, u32, u32) -> bool
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[1, 0x100]), Input::Of(&[5, 0x4d]), Input::Flag])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(1);
+        if index < 0x4d {
+            let info = av_info(e, index, AV_SIZE);
+            if case.word(2) != 0 {
+                e.mem.set_u32(info + AV_DERIVATION, 0x00ab_004c);
+                e.register(0x00ab_004c, |_, a| Ret {
+                    st0: f64::from(a[0]) + f64::from(a[1]) + 0.1,
+                    ..Ret::default()
+                });
+            }
+        }
+        let result = e.mem.alloc(4);
+        e.mem.set_u32(result, 0xdead_beef);
+        vec![case.word(0), index, result]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_dependent_actor_values() {
+    Diff::new(entry!(
+        0x0066_edc0,
+        actorvalue::actor_value_get_dependent_actor_values(u32, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[6, 0x4d]), Input::Of(&[0, 3, 0xffff_ffff])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, AV_SIZE);
+            e.mem.set_u32(info + AV_DEPENDENTS, case.word(1));
+        }
+        let count = e.mem.alloc(4);
+        e.mem.set_u32(count, 0xdead_beef);
+        vec![index, count]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_has_modified_callback() {
+    Diff::new(entry!(
+        0x0066_ee10,
+        actorvalue::fn_0066ee10(u32) -> bool
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[6, 0x4d]), Input::Of(&[0, 0x00ab_0054])])
+    .setup(|e, case| {
+        world(e);
+        av_lookup(e);
+        let index = case.word(0);
+        if index < 0x4d {
+            let info = av_info(e, index, AV_SIZE);
+            e.mem.set_u32(info + AV_CALLBACK, case.word(1));
+        }
+        vec![index]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_modified_callback() {
+    // The index: one with an info, one without; the callback: none or one; the seam: no hook
+    // user, a user whose handler passes, a user whose handler answers.
+    Diff::new(entry!(
+        0x0066_ee50,
+        actorvalue::fn_0066ee50(u32, u32, f32, f32, u32)
+    ))
+    .forms()
+    .inputs(&[
+        Input::Of(&[1]),
+        Input::Of(&[6, 0x4d]),
+        Input::F32,
+        Input::F32,
+        Input::Of(&[9]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        use engine_core::extend::{Hook, Owner, SiteSlot};
+        world(e);
+        av_lookup(e);
+        e.map(SEAM_SEEN, 0x1000);
+        let index = case.word(1);
+        if index < 0x4d {
+            let info = av_info(e, index, 0x40);
+            if case.word(5) != 0 {
+                e.mem.set_u32(info + AV_CALLBACK, 0x00ab_0054);
+                e.register(0x00ab_0054, |_, _| Ret::default());
+            }
+        }
+        match case.word(6) {
+            0 => {}
+            1 => {
+                e.on_site(SiteSlot::new(Owner::Jip, 0x0066_ee72), |e, a| {
+                    e.mem.set_u32(SEAM_SEEN, a[2]);
+                    None
+                });
+                e.add_hook_user(Hook::DamageActorValue, true);
+            }
+            _ => {
+                e.on_site(SiteSlot::new(Owner::Jip, 0x0066_ee72), |e, a| {
+                    e.mem.set_u32(SEAM_SEEN, a[2]);
+                    Some(0)
+                });
+                e.add_hook_user(Hook::DamageActorValue, true);
+            }
+        }
+        vec![
+            case.word(0),
+            index,
+            case.f32(2).to_bits(),
+            case.f32(3).to_bits(),
+            case.word(4),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_clamp_damage_modifier() {
+    // The actor value: flag 0x20 (1) or not (2); the delta: any float, NaN and negative included.
+    Diff::new(entry!(
+        0x0066_eea0,
+        actorvalue::actor_value_check_clamp_damage_modifier(u32, u32, f32) -> f32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[1, 2]), Input::F32])
+    .setup(|e, case| {
+        world(e);
+        e.map(0x0101_2000, 0x1000);
+        e.mem.set_f64(0x0101_2060, 0.0);
+        av_has_flag(e, &[0, 0x20, 0]);
+        let owner = e.mem.alloc(4);
+        e.put_vtable(0x0207_0000, &[0, 0x00ab_0004, 0, 0, 0, 0x00ab_0014]);
+        e.mem.set_u32(owner, 0x0207_0000);
+        e.register(0x00ab_0004, |_, _| Ret {
+            st0: 10.0,
+            ..Ret::default()
+        });
+        e.register(0x00ab_0014, |_, _| Ret {
+            st0: -4.0,
+            ..Ret::default()
+        });
+        vec![owner, case.word(0), case.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The owner's vtable for the clamped value tests: slot 0xc answers the float `value`.
+fn av_owner_slot_c(e: &mut Engine, value: u32) -> u32 {
+    let owner = e.mem.alloc(4);
+    e.put_vtable(0x0207_1000, &[0, 0, 0, 0x00ab_000c]);
+    e.mem.set_u32(owner, 0x0207_1000);
+    e.register_double(0x00ab_000c, move |_, _| Ret {
+        eax: value,
+        st0: f64::from(f32::from_bits(value)),
+        ..Ret::default()
+    });
+    owner
+}
+
+#[test]
+fn av_owner_clamped_actor_value() {
+    // The actor value: flag 0x10 (3), flags 8 and 0x8000 (4), none (5).
+    Diff::new(entry!(
+        0x0066_ef20,
+        actorvalue::actor_value_owner_get_clamped_actor_value(u32, u32) -> i32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[3, 4, 5])])
+    .setup(|e, case| {
+        world(e);
+        av_floats(e);
+        av_min_max(e);
+        av_has_flag(e, &[0, 0, 0, 0x10, 0x8008, 0]);
+        let owner = av_owner_slot_c(e, 0x4316_8000); // 150.5
+        e.register(0x0040_6ce0, |_, a| Ret {
+            st0: f64::from(f32::from_bits(a[0])).floor(),
+            ..Ret::default()
+        });
+        vec![owner, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_owner_clamped_float_value() {
+    // The owner's value: 150.5, a signalling NaN, -1; the actor value's flags as above.
+    Diff::new(entry!(
+        0x0066_ef50,
+        actorvalue::actor_value_owner_get_clamped_actor_float_value(u32, u32) -> f64
+    ))
+    .forms()
+    .inputs(&[
+        Input::Of(&[3, 4, 5]),
+        Input::Of(&[0x4316_8000, 0x7f80_0001, 0xbf80_0000]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        av_floats(e);
+        av_min_max(e);
+        av_has_flag(e, &[0, 0, 0, 0x10, 0x8008, 0]);
+        let owner = av_owner_slot_c(e, case.word(1));
+        vec![owner, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_clear_info_words() {
+    Diff::new(entry!(0x0066_ef90, actorvalue::fn_0066ef90(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            let block = e.mem.alloc(0x140);
+            for i in 0..0x50u32 {
+                e.mem.set_u32(block + 4 * i, 0xffff_ffff);
+            }
+            vec![block]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_unregister_all() {
+    Diff::new(entry!(0x0066_efd0, actorvalue::fn_0066efd0(u32)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            e.map(0x011d_6000, 0x1000);
+            for i in 0..3u32 {
+                let info = av_info(e, i, 0x40);
+                let vtable = e.mem.alloc(0x20);
+                e.mem.set_u32(info, vtable);
+                e.mem.set_u32(vtable + 0x10, 0x00ab_0010 + i);
+                e.register(0x00ab_0010 + i, |_, _| Ret::default());
+            }
+            e.mem.set_u8(AV_REGISTERED, 1);
+            vec![0]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_register_info() {
+    // The index; the dependent count: none, two, or negative (as a word); whether the block
+    // allocation fails; whether the entry is taken already.
+    Diff::new((
+        0x0066_efe0,
+        actorvalue::register_actor_value_variadic as AbiFn,
+    ))
+    .forms()
+    .inputs(&[
+        Input::Of(&[7]),
+        Input::Of(&[0, 2, 0xffff_ffff]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        world(e);
+        av_floats(e);
+        av_callees(e);
+        av_lookup(e);
+        e.map(0, 0x1000);
+        let index = case.word(0);
+        if case.word(3) != 0 {
+            e.mem.set_u32(AV_INFOS + 4 * index, 0x1234);
+        }
+        e.mem.set_u32(NEW_FAILS, case.word(2));
+        let mut words = vec![index, 0x2000, 0, 0x8009, 1, 2, 3, case.word(1)];
+        if case.word(1) == 2 {
+            words.extend_from_slice(&[0x10, 0x13]);
+        }
+        words
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_clear_infos() {
+    Diff::new(entry!(0x0066_f110, actorvalue::fn_0066f110()))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            world(e);
+            e.map(0x011d_6000, 0x1000);
+            for i in 0..3u32 {
+                let info = av_info(e, i, 0x40);
+                let vtable = e.mem.alloc(0x20);
+                e.mem.set_u32(info, vtable);
+                e.mem.set_u32(vtable + 0x10, 0x00ab_0010 + i);
+                e.register(0x00ab_0010 + i, |_, _| Ret::default());
+            }
+            e.mem.set_u8(AV_REGISTERED, 1);
+            vec![0]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_clamp_actor_value() {
+    // The actor value: flag 0x10 (3), flags 8 and 0x8000 (4), flags 8 (5), none (6).
+    Diff::new(entry!(
+        0x0066_f190,
+        actorvalue::actor_value_clamp_actor_value(u32, f32) -> f64
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[3, 4, 5, 6]), Input::F32])
+    .setup(|e, case| {
+        world(e);
+        av_floats(e);
+        av_min_max(e);
+        av_has_flag(e, &[0, 0, 0, 0x10, 0x8008, 8, 0]);
+        vec![case.word(0), case.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_register_all() {
+    // The registered flag: clear (register) or set (do nothing).
+    Diff::new(entry!(
+        0x0066_f260,
+        actorvalue::actor_value_register_actor_values()
+    ))
+    .forms()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        world(e);
+        av_floats(e);
+        av_callees(e);
+        av_lookup(e);
+        e.mem.set_u8(AV_REGISTERED, case.word(0) as u8);
+        vec![]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_section_of() {
+    Diff::new(entry!(0x0066_fd20, actorvalue::fn_0066fd20(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[0x30, 0xc, 0x1f, 0x22, 4, 0x40, 0xffff_ffff])])
+        .setup(|e, case| {
+            world(e);
+            e.register(0x005d_1260, |_, a| ret(u32::from(a[0] == 0x30)));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_is_actor_value_range_1() {
+    Diff::new(entry!(0x0066_fd90, actorvalue::fn_0066fd90(u32) -> bool))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[
+            0,
+            0xb,
+            0xc,
+            0x1f,
+            0x20,
+            0x8000_0000,
+            0xffff_ffff,
+        ])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_is_actor_value_range_2() {
+    Diff::new(entry!(0x0066_fdc0, actorvalue::fn_0066fdc0(u32) -> bool))
+        .family(&FORMS)
+        .inputs(&[Input::Of(&[0, 4, 5, 0x8000_0000, 0xffff_ffff])])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_form_id() {
+    Diff::new(entry!(0x0066_fdf0, actorvalue::fn_0066fdf0(u32) -> u32))
+        .forms()
+        .inputs(&[Input::Of(&[
+            0,
+            2,
+            4,
+            0xc,
+            0x22,
+            0x30,
+            0x40,
+            0x4c,
+            0xffff_ffff,
+        ])])
+        .setup(|e, case| {
+            world(e);
+            e.register(0x005d_1260, |_, a| ret(u32::from(a[0] == 0x30)));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_info_construct() {
+    // The actor value index: none (-1) or one; the name: none or a string; whether
+    // JohnnyGuitar NVSE's seam answers.
+    Diff::new(entry!(
+        0x0066_fe40,
+        actorvalue::fn_0066fe40(u32, u32, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[
+        Input::Of(&[0xffff_ffff, 7]),
+        Input::Of(&[0, 0x2000_0000]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        use engine_core::extend::{Owner, SiteSlot};
+        world(e);
+        av_callees(e);
+        if case.word(2) != 0 {
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0066_ff57), |_, _| {
+                Some(0)
+            });
+        }
+        let this = e.mem.alloc(AV_SIZE);
+        e.mem.write(this, &[0xcd; AV_SIZE as usize]);
+        vec![this, case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_deleting_destructor() {
+    Diff::new(entry!(
+        0x0067_0050,
+        actorvalue::fn_00670050(u32, u32) -> u32
+    ))
+    .forms()
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let f = dying_form(e, 0, 1, false);
+        e.register(0x0040_2c40, |_, _| Ret::default());
+        vec![f, case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_destructor() {
+    Diff::new(entry!(0x0067_0080, actorvalue::fn_00670080(u32)))
+        .forms()
+        .inputs(&[Input::Of(&[0])])
+        .setup(|e, _| {
+            let f = dying_form(e, 0, 1, false);
+            e.register(0x0040_2c40, |_, _| Ret::default());
+            vec![f]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn av_enum_names() {
+    // The count: none, five, ten, past ten, or all ones; the names' seed.
+    Diff::new((0x0067_0120, actorvalue::set_enum_names_variadic as AbiFn))
+        .forms()
+        .inputs(&[Input::Of(&[0, 5, 10, 12, 0xffff_ffff]), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            world(e);
+            av_callees(e);
+            let info = e.mem.alloc(AV_SIZE);
+            e.mem.set_u32(info + AV_ENUM_COUNT, 0xdead);
+            let mut words = vec![info, case.word(0)];
+            for i in 0..12u32 {
+                words.push(0x1000 + i + case.word(1));
+            }
+            words
+        })
+        .run()
+        .assert_same();
+}
+
+/// The chunks the loader reads, as words (their tags and sizes).
+const AV_CHUNK_FULL: u32 = 0x4c4c_5546;
+const AV_CHUNK_DESC: u32 = 0x4353_4544;
+const AV_CHUNK_EDID: u32 = 0x4449_4445;
+const AV_CHUNK_OBND: u32 = 0x444e_424f;
+const AV_CHUNK_ANAM: u32 = 0x4d41_4e41;
+const AV_CHUNK_ICON: u32 = 0x4e4f_4349;
+
+#[test]
+fn av_info_load() {
+    // The current form type: the actor value's or another; the chunk stream: one of each, an
+    // empty abbreviation, or none.
+    Diff::new(entry!(
+        0x0067_01a0,
+        actorvalue::actor_value_info_load(u32, u32) -> bool
+    ))
+    .family(&FORMS)
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        world(e);
+        av_callees(e);
+        let this = e.mem.alloc(AV_SIZE);
+        let vtable = e.mem.alloc(0x140);
+        e.mem.set_u32(this, vtable);
+        e.mem.set_u32(vtable + 0x134, 0x00ab_0134);
+        e.mem.set_u32(vtable + 0xe0, 0x00ab_00e0);
+        e.register(0x00ab_0134, |_, _| Ret::default());
+        e.register(0x00ab_00e0, |_, _| Ret::default());
+        let file = e.mem.alloc(0x410);
+        let kind = case.word(0);
+        e.register_double(0x0047_2660, move |_, _| {
+            ret(if kind != 0 { 0x59 } else { 0x58 })
+        });
+        let stream: Vec<(u32, u32)> = match case.word(1) {
+            0 => vec![
+                (AV_CHUNK_FULL, 8),
+                (AV_CHUNK_DESC, 8),
+                (AV_CHUNK_EDID, 8),
+                (AV_CHUNK_OBND, 8),
+                (AV_CHUNK_ANAM, 8),
+                (AV_CHUNK_ICON, 8),
+                (0x1234_5678, 4),
+                (0, 0),
+            ],
+            1 => vec![(AV_CHUNK_ANAM, 0), (0, 0)],
+            _ => vec![(0, 0)],
+        };
+        let chunks = Rc::new(RefCell::new(stream));
+        let c = chunks.clone();
+        e.register_double(0x0047_26b0, move |e, _| {
+            let (tag, size) = c.borrow().first().copied().unwrap_or((0, 0));
+            e.mem.set_u32(file + 0x25c, size);
+            ret(tag)
+        });
+        let c = chunks.clone();
+        e.register_double(0x0047_26f0, move |_, _| {
+            c.borrow_mut().remove(0);
+            ret(u32::from(!c.borrow().is_empty()))
+        });
+        vec![this, file]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn av_info_save() {
+    // The abbreviation string: empty or three characters.
+    Diff::new(entry!(0x0067_03b0, actorvalue::actor_value_info_save(u32)))
+        .forms()
+        .inputs(&[Input::Of(&[0, 3])])
+        .setup(|e, case| {
+            world(e);
+            record_buffer(e);
+            av_callees(e);
+            let this = form(e, 0x59, 0, 0x0100_0abc);
+            let text = e.mem.alloc(8);
+            let chars = e.mem.alloc(8);
+            for (i, byte) in [b'A', b'b', b'c', 0].into_iter().enumerate() {
+                e.mem.set_u8(chars + i as u32, byte);
+            }
+            e.mem.set_u32(this + AV_ABBREVIATION, text);
+            e.mem.set_u32(text, chars);
+            let length = case.word(0);
+            e.register_double(0x0040_48e0, move |_, _| ret(length));
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }

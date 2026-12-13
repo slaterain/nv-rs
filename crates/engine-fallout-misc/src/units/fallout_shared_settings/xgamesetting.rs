@@ -91,15 +91,15 @@ const CHUNK_DATA: u32 = 0x4154_4144;
 /// (`00401660`, `GetChunkData_ov3` with 0) and stores that text in the setting
 /// (`00c33170`). Answers the read's result, false for any other type or chunk.
 pub fn game_setting_collection_read_setting(e: &mut Engine, this: Ptr, setting: Ptr) -> u8 {
-    if fn_004f8960(e, this) == 0 {
+    if e.call(0x004f_8960, &args![this]).u32() == 0 {
         return 0;
     }
-    let file = fn_004f8960(e, this);
+    let file = e.call(0x004f_8960, &args![this]).u32();
     e.call(FILE_004726F0, &args![file]);
     if e.call(FILE_GET_TES_CHUNK, &args![file]).u32() != CHUNK_DATA {
         return 0;
     }
-    match fn_004f8940(e, setting) {
+    match e.call(0x004f_8940, &args![setting]).u32() {
         3 | 5 => e
             .call(FILE_GET_CHUNK_DATA, &args![file, setting.addr() + 4])
             .u8(),
@@ -136,7 +136,7 @@ pub fn game_setting_collection_read_setting_ov2(
     name: u32,
 ) -> u8 {
     let mut read = 0;
-    fn_004f8a60(e, this, file);
+    e.call(0x004f_8a60, &args![this, file]);
     let key = e.call(LOOKUP_00464F30, &args![name, 0u32]).u32();
     let setting = e.call(COLLECTION_FIND_004F8A30, &args![this, key]).u32();
     if setting != 0 {
@@ -278,8 +278,11 @@ mod tests_b008 {
         assert_eq!(
             names,
             vec![
+                0x004f_8960,
+                0x004f_8960,
                 FILE_004726F0,
                 FILE_GET_TES_CHUNK,
+                0x004f_8940,
                 SETTING_TYPE_OF_NAME,
                 FILE_GET_CHUNK_DATA
             ]
@@ -290,7 +293,7 @@ mod tests_b008 {
         let (result, names, _) = read(0x5000, CHUNK_DATA, 6);
         assert!(result);
         assert_eq!(
-            names[3..].to_vec(),
+            names[6..].to_vec(),
             vec![FILE_CHUNK_SIZE, FILE_GET_CHUNK_DATA_OV3, SETTING_SET_STRING]
         );
     }
@@ -299,13 +302,16 @@ mod tests_b008 {
     fn game_setting_collection_read_setting_refuses_the_rest() {
         let (result, names, _) = read(0, CHUNK_DATA, 3);
         assert!(!result);
-        assert!(names.is_empty());
+        assert_eq!(names, vec![0x004f_8960]);
         let (result, names, _) = read(0x5000, 0x4c4c_554e, 3);
         assert!(!result);
-        assert_eq!(names, vec![FILE_004726F0, FILE_GET_TES_CHUNK]);
+        assert_eq!(
+            names,
+            vec![0x004f_8960, 0x004f_8960, FILE_004726F0, FILE_GET_TES_CHUNK]
+        );
         let (result, names, _) = read(0x5000, CHUNK_DATA, 4);
         assert!(!result);
-        assert_eq!(names.len(), 3);
+        assert_eq!(names.len(), 6);
     }
 
     #[test]
@@ -332,6 +338,7 @@ mod tests_b008 {
         assert_eq!(
             calls(&mut e),
             vec![
+                (0x004f_8a60, vec![this, 0x7000]),
                 (COLLECTION_RESET_004F8AC0, vec![this, 0]),
                 (LOOKUP_00464F30, vec![0x100, 0]),
                 (COLLECTION_FIND_004F8A30, vec![this, 0x101]),

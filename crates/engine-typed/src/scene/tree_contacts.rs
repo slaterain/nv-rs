@@ -357,7 +357,7 @@ impl Contact {
         e: &mut Engine,
         local: u32,
         other: u32,
-        fill: impl FnOnce(&mut Engine, u32, u32) -> u32,
+        store_fields: impl FnOnce(&mut Engine, u32, u32) -> u32,
     ) {
         let sound = self.frame + local;
         let point = sound + SOUND_POINT;
@@ -366,7 +366,7 @@ impl Contact {
         e.mem.set_f32(sound + SOUND_VOLUME, 1.0);
         e.mem
             .set_u32(sound + SOUND_KEY, other.wrapping_add(self.leaves));
-        let body = fill(e, sound, point);
+        let body = store_fields(e, sound, point);
         e.mem.set_u32(sound + SOUND_BODIES, body);
         e.mem.set_u32(sound + SOUND_BODIES + 4, 0);
         e.call(PLAY_COLLISION_SOUND, &args![sound]);

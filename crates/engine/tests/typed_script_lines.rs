@@ -192,7 +192,7 @@ fn world(e: &mut Engine) {
         };
         ret(if ok { a[0] } else { 0 })
     });
-    for owner in [0x0056_73e0u32, 0x0059_e300] {
+    for owner in [0x0056_73e0u32] {
         e.register(owner, |e, _| {
             ret(if e.mem.u32(ANSWER_NO_OWNER) != 0 {
                 0
@@ -295,7 +295,7 @@ fn locals(e: &mut Engine) -> u32 {
 }
 
 fn form(e: &mut Engine, kind: u8) -> u32 {
-    let f = e.mem.alloc(0x40);
+    let f = e.mem.alloc(0x60);
     e.mem.set_u32(f, FORM_VTABLE);
     e.mem.set_u8(f + 4, kind);
     e.mem.set_u32(f + 0xc, 0x0012_3456);
@@ -311,6 +311,7 @@ struct World {
     script: u32,
     data: u32,
     locals: u32,
+    quest: u32,
 }
 
 fn script_world(e: &mut Engine, code: &[u8], magic_effect: bool) -> World {
@@ -351,11 +352,15 @@ fn script_world(e: &mut Engine, code: &[u8], magic_effect: bool) -> World {
     e.mem.set_u32(script + 0x44, l);
     let runner = e.mem.alloc(0xa4);
     e.mem.set_u32(runner + 8, locals);
+    // The quest's script locals pointer (the typed 0059e300 reads it).
+    let quest = e.mem.u32(objects[1] + 8);
+    e.mem.set_u32(quest + 0x5c, other);
     World {
         runner,
         script,
         data,
         locals,
+        quest,
     }
 }
 
@@ -815,6 +820,14 @@ fn script_lines_evaluate_set_and_command_paths() {
             e.mem.set_u32(w.runner + 8, 0);
         }
         e.mem.set_u32(ANSWER_NO_OWNER, case.word(4));
+        e.mem.set_u32(
+            w.quest + 0x5c,
+            if case.word(4) != 0 {
+                0
+            } else {
+                e.mem.u32(CONFIG + 0x34)
+            },
+        );
         // 0: an ordinary target; 1: a deleted one; 2: a form whose +0xf0 slot says no.
         e.mem.set_u32(ANSWER_DELETED, u32::from(case.word(5) == 1));
         e.mem.set_u32(ANSWER_F0, u32::from(case.word(5) != 2));

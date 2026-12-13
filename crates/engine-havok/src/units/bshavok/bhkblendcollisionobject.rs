@@ -216,7 +216,7 @@ pub fn bhk_blend_collision_object_create_clone(e: &mut Engine, this: Ptr, proces
     if clone != 0 {
         construct_blend(e, clone);
     }
-    fn_00c81580(e, this, Ptr::new(clone), process);
+    e.call(0x00c81580, &args![this, clone, process]);
     clone
 }
 
@@ -404,7 +404,7 @@ pub fn fn_00c81ae0(e: &mut Engine, this: Ptr) {
     let counter = e.mem.u32(me + 0x28);
     e.mem.set_u32(me + 0x28, counter.wrapping_add(1));
     if counter == 0 {
-        bhk_blend_collision_object_force_update_world_data(e, this);
+        e.call(0x00c81890, &args![this]);
         notify_object(e, me);
     }
 }
@@ -560,7 +560,7 @@ pub fn fn_00c81db0(e: &mut Engine, node: Ptr, value: u32) {
     let mut position = 0u32;
     loop {
         let child = e.mem.u32(e.mem.u32(list + 0xa0) + position * 4);
-        fn_00c81db0(e, Ptr::new(child), value);
+        e.call(0x00c81db0, &args![child, value]);
         position += 1;
         if position >= u32::from(e.mem.u16(list + 0xa6)) {
             return;
@@ -573,7 +573,7 @@ pub fn fn_00c81db0(e: &mut Engine, node: Ptr, value: u32) {
 /// the float at `+0x18` of the first collision object under `node`
 /// (`00c81c50`; an `FLD`/`FSTP` copy), 1.0 when there is none.
 pub fn bhk_blend_collision_object_get_bip_blend_value(e: &mut Engine, node: Ptr) -> f32 {
-    let found = bhk_blend_collision_object_get_first_collision_object(e, node);
+    let found = e.call(0x00c81c50, &args![node]).u32();
     if found == 0 {
         1.0
     } else {
@@ -678,10 +678,10 @@ pub fn bhk_blend_collision_object_set_motion_type(
             && (e.mem.u8(me + 0xc) >> 6) & 1 == 0
             && (e.mem.u32(target + 0x10) >> 6) & 1 == 0
         {
-            bhk_blend_collision_object_force_update_world_data(e, this);
+            e.call(0x00c81890, &args![this]);
         }
     });
-    bhk_blend_collision_object_synchronize_motion_type(e, this);
+    e.call(0x00c81a50, &args![this]);
     notify_object(e, me);
 }
 
