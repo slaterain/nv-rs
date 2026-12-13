@@ -13,10 +13,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
-use engine_typed::speedtree::frondengine::{
-    self, CFrondEngine, SFrondGuide, SFrondTexture, SFrondVertex,
-};
-use engine_typed::speedtree::run_00b0eca0::StlVector;
+use engine_typed::speedtree::frondengine;
 use engine_typed::speedtree::SPEEDTREE;
 
 // ---- The world ----
@@ -708,54 +705,45 @@ fn guide_copy_construct(e: &mut Engine, a: &[u32]) -> Ret {
 
 #[test]
 fn frondengine_level_and_enabled() {
-    Diff::new(entry!(
-        0x00b1_8300,
-        frondengine::guide_level(Ptr<CFrondEngine>) -> u32
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        e.mem.set_u32(this + 0x48, c.word(0));
-        vec![this]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_8320,
-        frondengine::guide_enabled(Ptr<CFrondEngine>) -> u8
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 0xff])])
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        e.mem.set_u8(this + 0x4c, c.word(0) as u8);
-        vec![this]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8300, frondengine::level(Ptr) -> u32))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            e.mem.set_u32(this + 0x48, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b1_8320, frondengine::enabled(Ptr) -> u8))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            e.mem.set_u8(this + 0x4c, c.word(0) as u8);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_vec3_construct_and_store() {
     let args = inputs(&[&[Input::Flag], &[Input::F32, Input::F32, Input::F32]]);
-    Diff::new(entry!(
-        0x00b1_ada0,
-        frondengine::vec3_construct(Ptr, f32, f32, f32) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&args)
-    .setup(|e, c| {
-        init_world(e);
-        vec![block(e, 12, &[]), bits(c, 1), bits(c, 2), bits(c, 3)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_ada0, frondengine::construct_vec3(Ptr, f32, f32, f32) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&args)
+        .setup(|e, c| {
+            init_world(e);
+            vec![block(e, 12, &[]), bits(c, 1), bits(c, 2), bits(c, 3)]
+        })
+        .run()
+        .assert_same();
     Diff::new(entry!(
         0x00b1_add0,
-        frondengine::vec3_store(Ptr, f32, f32, f32)
+        frondengine::set_vec3(Ptr, f32, f32, f32)
     ))
     .family(&SPEEDTREE)
     .inputs(&args)
@@ -774,7 +762,7 @@ fn frondengine_vec3_construct_and_store() {
 
 #[test]
 fn frondengine_rotate_about_x() {
-    Diff::new(entry!(0x00b1_ae00, frondengine::rotate_about_x(Ptr, f32)))
+    Diff::new(entry!(0x00b1_ae00, frondengine::rotate_x(Ptr, f32)))
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag, Input::F32])
         .float_sweep(16)
@@ -793,65 +781,53 @@ fn frondengine_rotate_about_x() {
 
 #[test]
 fn frondengine_texture_construct() {
-    Diff::new(entry!(
-        0x00b1_d100,
-        frondengine::texture_construct(Ptr<SFrondTexture>) -> Ptr<SFrondTexture>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        vec![block(e, 0x2c, &[0x7777_7777; 11])]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_d100, frondengine::construct_texture(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            vec![block(e, 0x2c, &[0x7777_7777; 11])]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_construct_and_destroy() {
-    Diff::new(entry!(
-        0x00b1_8970,
-        frondengine::guide_construct(Ptr<SFrondGuide>) -> Ptr<SFrondGuide>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        vec![block(e, 0x38, &[0x7777_7777; 14])]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_89f0,
-        frondengine::guide_destroy(Ptr<SFrondGuide>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let this = block(e, 0x38, &[]);
-        let proxy = e.mem.alloc(4);
-        e.mem.set_u32(this, proxy);
-        vec![this]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8970, frondengine::construct_guide(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            vec![block(e, 0x38, &[0x7777_7777; 14])]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b1_89f0, frondengine::destroy_guide(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let this = block(e, 0x38, &[]);
+            let proxy = e.mem.alloc(4);
+            e.mem.set_u32(this, proxy);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_vertex_construct() {
-    Diff::new(entry!(
-        0x00b1_8b20,
-        frondengine::vertex_construct(Ptr<SFrondVertex>) -> Ptr<SFrondVertex>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        vec![block(e, 0x38, &[0x7777_7777; 14])]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8b20, frondengine::construct_vertex(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            vec![block(e, 0x38, &[0x7777_7777; 14])]
+        })
+        .run()
+        .assert_same();
 }
 
 /// A 0x18-byte element `tag` for the vector tests.
@@ -870,7 +846,7 @@ fn guide_of(tag: u32) -> [u32; 14] {
 
 #[test]
 fn frondengine_spline_assign() {
-    Diff::new(entry!(0x00b1_c7a0, frondengine::spline_assign(Ptr, Ptr) -> Ptr))
+    Diff::new(entry!(0x00b1_c7a0, frondengine::assign_spline(Ptr, Ptr) -> Ptr))
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
@@ -918,33 +894,30 @@ fn frondengine_spline_assign() {
 
 #[test]
 fn frondengine_iterator_construct() {
-    Diff::new(entry!(
-        0x00b4_2980,
-        frondengine::iterator_construct(Ptr, u32, Ptr<StlVector>) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
-    .setup(|e, c| {
-        init_world(e);
-        let owner = e.mem.alloc(0x18);
-        let data: Vec<[u32; 14]> = (0..3).map(|i| guide_of(i + 1)).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        let first = vector(e, owner, 0x38, &refs, 3);
-        let position = match c.word(0) {
-            0 => first,
-            1 => first + 0x38,
-            2 => first + 0x38 * 3,
-            _ => first + 0x38 * 4,
-        };
-        vec![e.mem.alloc(8), position, owner]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b4_2980, frondengine::construct_guide_iterator(Ptr, u32, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            init_world(e);
+            let owner = e.mem.alloc(0x18);
+            let data: Vec<[u32; 14]> = (0..3).map(|i| guide_of(i + 1)).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            let first = vector(e, owner, 0x38, &refs, 3);
+            let position = match c.word(0) {
+                0 => first,
+                1 => first + 0x38,
+                2 => first + 0x38 * 3,
+                _ => first + 0x38 * 4,
+            };
+            vec![e.mem.alloc(8), position, owner]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_iterator_difference() {
-    Diff::new(entry!(0x00b1_ff00, frondengine::iterator_difference(Ptr, Ptr) -> i32))
+    Diff::new(entry!(0x00b1_ff00, frondengine::guide_iterator_distance(Ptr, Ptr) -> i32))
         .family(&SPEEDTREE)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
@@ -969,10 +942,9 @@ fn frondengine_iterator_difference() {
 
 #[test]
 fn frondengine_copy_vec_elements() {
-    Diff::new(entry!(
-        0x00b2_3e80,
-        frondengine::copy_vec_elements(u32, u32, u32, u32, u32, u32) -> u32
-    ))
+    Diff::new(
+        entry!(0x00b2_3e80, frondengine::copy_point_range(u32, u32, u32, u32, u32, u32) -> u32),
+    )
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
@@ -1047,313 +1019,274 @@ fn guide_value(e: &mut Engine, tag: u32) -> u32 {
 
 #[test]
 fn frondengine_cvec_vector_assign() {
-    Diff::new(entry!(
-        0x00b1_d130,
-        frondengine::cvec_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
-    .setup(|e, c| {
-        init_world(e);
-        let target = e.mem.alloc(0x18);
-        let source = e.mem.alloc(0x18);
-        match c.word(0) {
-            0 => {
-                cvec_vector_at(e, target, 1, 2, 3);
-                vec![target, target]
+    Diff::new(entry!(0x00b1_d130, frondengine::assign_point_vector(Ptr, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, c| {
+            init_world(e);
+            let target = e.mem.alloc(0x18);
+            let source = e.mem.alloc(0x18);
+            match c.word(0) {
+                0 => {
+                    cvec_vector_at(e, target, 1, 2, 3);
+                    vec![target, target]
+                }
+                1 => {
+                    cvec_vector_at(e, target, 1, 3, 4);
+                    cvec_vector_at(e, source, 2, 0, 0);
+                    vec![target, source]
+                }
+                2 => {
+                    cvec_vector_at(e, target, 1, 3, 4);
+                    cvec_vector_at(e, source, 2, 2, 2);
+                    vec![target, source]
+                }
+                3 => {
+                    cvec_vector_at(e, target, 1, 1, 4);
+                    cvec_vector_at(e, source, 2, 3, 3);
+                    vec![target, source]
+                }
+                _ => {
+                    cvec_vector_at(e, target, 1, 1, 1);
+                    cvec_vector_at(e, source, 2, 3, 3);
+                    vec![target, source]
+                }
             }
-            1 => {
-                cvec_vector_at(e, target, 1, 3, 4);
-                cvec_vector_at(e, source, 2, 0, 0);
-                vec![target, source]
-            }
-            2 => {
-                cvec_vector_at(e, target, 1, 3, 4);
-                cvec_vector_at(e, source, 2, 2, 2);
-                vec![target, source]
-            }
-            3 => {
-                cvec_vector_at(e, target, 1, 1, 4);
-                cvec_vector_at(e, source, 2, 3, 3);
-                vec![target, source]
-            }
-            _ => {
-                cvec_vector_at(e, target, 1, 1, 1);
-                cvec_vector_at(e, source, 2, 3, 3);
-                vec![target, source]
-            }
-        }
-    })
-    .run()
-    .assert_same();
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_float_vector_assign() {
-    Diff::new(entry!(
-        0x00b1_d5d0,
-        frondengine::float_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
-    .setup(|e, c| {
-        init_world(e);
-        let target = e.mem.alloc(0x18);
-        let source = e.mem.alloc(0x18);
-        match c.word(0) {
-            0 => {
-                float_vector_at(e, target, &[1, 2], 3);
-                vec![target, target]
+    Diff::new(entry!(0x00b1_d5d0, frondengine::assign_float_vector(Ptr, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .setup(|e, c| {
+            init_world(e);
+            let target = e.mem.alloc(0x18);
+            let source = e.mem.alloc(0x18);
+            match c.word(0) {
+                0 => {
+                    float_vector_at(e, target, &[1, 2], 3);
+                    vec![target, target]
+                }
+                1 => {
+                    float_vector_at(e, target, &[1, 2, 3], 4);
+                    float_vector_at(e, source, &[], 0);
+                    vec![target, source]
+                }
+                2 => {
+                    float_vector_at(e, target, &[1, 2, 3], 4);
+                    float_vector_at(e, source, &[5, 6], 2);
+                    vec![target, source]
+                }
+                3 => {
+                    float_vector_at(e, target, &[1], 4);
+                    float_vector_at(e, source, &[5, 6, 7], 3);
+                    vec![target, source]
+                }
+                _ => {
+                    float_vector_at(e, target, &[1], 1);
+                    float_vector_at(e, source, &[5, 6, 7], 3);
+                    vec![target, source]
+                }
             }
-            1 => {
-                float_vector_at(e, target, &[1, 2, 3], 4);
-                float_vector_at(e, source, &[], 0);
-                vec![target, source]
-            }
-            2 => {
-                float_vector_at(e, target, &[1, 2, 3], 4);
-                float_vector_at(e, source, &[5, 6], 2);
-                vec![target, source]
-            }
-            3 => {
-                float_vector_at(e, target, &[1], 4);
-                float_vector_at(e, source, &[5, 6, 7], 3);
-                vec![target, source]
-            }
-            _ => {
-                float_vector_at(e, target, &[1], 1);
-                float_vector_at(e, source, &[5, 6, 7], 3);
-                vec![target, source]
-            }
-        }
-    })
-    .run()
-    .assert_same();
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_construct_and_destroy() {
-    Diff::new(entry!(
-        0x00b1_d8a0,
-        frondengine::guide_vector_construct(Ptr<StlVector>) -> Ptr<StlVector>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        vec![block(e, 0x18, &[0x7777_7777; 6])]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_da90,
-        frondengine::guide_vector_destroy(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        guide_vector_at(e, at, &[1, 2], 2);
-        vec![at]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_d8a0, frondengine::construct_guide_vector(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            vec![block(e, 0x18, &[0x7777_7777; 6])]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b1_da90, frondengine::destroy_guide_vector(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            guide_vector_at(e, at, &[1, 2], 2);
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_vertex_vector_push_back() {
-    Diff::new(entry!(
-        0x00b1_d980,
-        frondengine::vertex_vector_push_back(Ptr<StlVector>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        match c.word(0) {
-            0 => {
-                guide_vector_at(e, at, &[1], 3);
+    Diff::new(entry!(0x00b1_d980, frondengine::push_vertex(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            match c.word(0) {
+                0 => {
+                    guide_vector_at(e, at, &[1], 3);
+                }
+                _ => {
+                    guide_vector_at(e, at, &[1, 2], 2);
+                }
             }
-            _ => {
-                guide_vector_at(e, at, &[1, 2], 2);
-            }
-        }
-        vec![at, guide_value(e, 9)]
-    })
-    .run()
-    .assert_same();
+            vec![at, guide_value(e, 9)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_checked_vector_at() {
-    Diff::new(entry!(
-        0x00b1_db00,
-        frondengine::checked_vector_at(Ptr<StlVector>, u32) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        guide_vector_at(e, at, &[1, 2, 3], 4);
-        vec![at, c.word(0)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_db00, frondengine::guide_at(Ptr, u32) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            guide_vector_at(e, at, &[1, 2, 3], 4);
+            vec![at, c.word(0)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_push_back() {
-    Diff::new(entry!(
-        0x00b1_db40,
-        frondengine::guide_vector_push_back(Ptr<StlVector>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        match c.word(0) {
-            0 => {
-                guide_vector_at(e, at, &[1], 3);
+    Diff::new(entry!(0x00b1_db40, frondengine::push_guide(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            match c.word(0) {
+                0 => {
+                    guide_vector_at(e, at, &[1], 3);
+                }
+                _ => {
+                    guide_vector_at(e, at, &[1, 2], 2);
+                }
             }
-            _ => {
-                guide_vector_at(e, at, &[1, 2], 2);
-            }
-        }
-        vec![at, guide_value(e, 9)]
-    })
-    .run()
-    .assert_same();
+            vec![at, guide_value(e, 9)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_insert_one() {
-    Diff::new(entry!(
-        0x00b1_dc50,
-        frondengine::guide_vector_insert_one(Ptr<StlVector>, Ptr, u32, u32, Ptr) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let first = guide_vector_at(e, at, &[1, 2, 3], 4);
-        let proxy = e.mem.u32(at);
-        let position = if c.word(0) == 0 { first } else { first + 0x38 };
-        vec![at, e.mem.alloc(8), proxy, position, guide_value(e, 9)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_dc50, frondengine::insert_guide(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let first = guide_vector_at(e, at, &[1, 2, 3], 4);
+            let proxy = e.mem.u32(at);
+            let position = if c.word(0) == 0 { first } else { first + 0x38 };
+            vec![at, e.mem.alloc(8), proxy, position, guide_value(e, 9)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_erase_one() {
-    Diff::new(entry!(
-        0x00b1_dd80,
-        frondengine::guide_vector_erase_one(Ptr<StlVector>, Ptr, u32, u32) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let first = guide_vector_at(e, at, &[1, 2, 3, 4], 4);
-        let position = first + 0x38 * c.word(0);
-        vec![at, e.mem.alloc(8), 0, position]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_dd80, frondengine::erase_guide(Ptr, Ptr, u32, u32) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let first = guide_vector_at(e, at, &[1, 2, 3, 4], 4);
+            let position = first + 0x38 * c.word(0);
+            vec![at, e.mem.alloc(8), 0, position]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_clear() {
-    Diff::new(entry!(
-        0x00b1_de20,
-        frondengine::guide_vector_clear(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        if c.word(0) == 0 {
-            guide_vector_at(e, at, &[1, 2, 3], 3);
-        } else {
-            vector(e, at, 0x38, &[], 0);
-        }
-        vec![at]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_de20, frondengine::clear_guides(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            if c.word(0) == 0 {
+                guide_vector_at(e, at, &[1, 2, 3], 3);
+            } else {
+                vector(e, at, 0x38, &[], 0);
+            }
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_lod_vector_construct_and_destroy() {
-    Diff::new(entry!(
-        0x00b1_df10,
-        frondengine::guide_lod_vector_destroy(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        vector(e, at, 0x18, &refs, 2);
-        vec![at]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_df10, frondengine::destroy_lod_vector(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            vector(e, at, 0x18, &refs, 2);
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_lod_vector_push_back() {
-    Diff::new(entry!(
-        0x00b1_df80,
-        frondengine::guide_lod_vector_push_back(Ptr<StlVector>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        match c.word(0) {
-            0 => {
-                vector(e, at, 0x18, &refs[..1], 3);
+    Diff::new(entry!(0x00b1_df80, frondengine::push_lod(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            match c.word(0) {
+                0 => {
+                    vector(e, at, 0x18, &refs[..1], 3);
+                }
+                _ => {
+                    vector(e, at, 0x18, &refs, 2);
+                }
             }
-            _ => {
-                vector(e, at, 0x18, &refs, 2);
-            }
-        }
-        vec![at, block(e, 0x18, &words_of(9))]
-    })
-    .run()
-    .assert_same();
+            vec![at, block(e, 0x18, &words_of(9))]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_texture_vector_construct_and_destroy() {
-    Diff::new(entry!(
-        0x00b1_e090,
-        frondengine::texture_vector_construct(Ptr<StlVector>) -> Ptr<StlVector>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        vec![block(e, 0x18, &[0x7777_7777; 6])]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_e090, frondengine::construct_texture_vector(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            vec![block(e, 0x18, &[0x7777_7777; 6])]
+        })
+        .run()
+        .assert_same();
     Diff::new(entry!(
         0x00b1_e170,
-        frondengine::texture_vector_destroy(Ptr<StlVector>)
+        frondengine::destroy_texture_vector(Ptr)
     ))
     .family(&SPEEDTREE)
     .inputs(&[Input::Flag])
@@ -1371,52 +1304,46 @@ fn frondengine_texture_vector_construct_and_destroy() {
 
 #[test]
 fn frondengine_texture_vector_push_back_and_clear() {
-    Diff::new(entry!(
-        0x00b1_e1e0,
-        frondengine::texture_vector_push_back(Ptr<StlVector>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        match c.word(0) {
-            0 => {
-                vector(e, at, 0x2c, &refs[..1], 3);
+    Diff::new(entry!(0x00b1_e1e0, frondengine::push_texture(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            match c.word(0) {
+                0 => {
+                    vector(e, at, 0x2c, &refs[..1], 3);
+                }
+                _ => {
+                    vector(e, at, 0x2c, &refs, 2);
+                }
             }
-            _ => {
-                vector(e, at, 0x2c, &refs, 2);
-            }
-        }
-        vec![at, block(e, 0x2c, &[9; 11])]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_e2f0,
-        frondengine::texture_vector_clear(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        vector(e, at, 0x2c, &refs, 2);
-        vec![at]
-    })
-    .run()
-    .assert_same();
+            vec![at, block(e, 0x2c, &[9; 11])]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b1_e2f0, frondengine::clear_textures(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            vector(e, at, 0x2c, &refs, 2);
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_float_vector_vector_push_back() {
     Diff::new(entry!(
         0x00b1_e640,
-        frondengine::float_vector_vector_push_back(Ptr<StlVector>, Ptr)
+        frondengine::push_float_vector(Ptr, Ptr)
     ))
     .family(&SPEEDTREE)
     .family(&leaf::LEAVES)
@@ -1442,52 +1369,46 @@ fn frondengine_float_vector_vector_push_back() {
 
 #[test]
 fn frondengine_vertex_vector_insert_one() {
-    Diff::new(entry!(
-        0x00b1_e840,
-        frondengine::vertex_vector_insert_one(Ptr<StlVector>, Ptr, u32, u32, Ptr) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let first = guide_vector_at(e, at, &[1, 2, 3], 4);
-        let proxy = e.mem.u32(at);
-        let position = if c.word(0) == 0 { first } else { first + 0x38 };
-        vec![at, e.mem.alloc(8), proxy, position, guide_value(e, 9)]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_e840, frondengine::insert_vertex(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let first = guide_vector_at(e, at, &[1, 2, 3], 4);
+            let proxy = e.mem.u32(at);
+            let position = if c.word(0) == 0 { first } else { first + 0x38 };
+            vec![at, e.mem.alloc(8), proxy, position, guide_value(e, 9)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_erase_range() {
-    Diff::new(entry!(
-        0x00b1_ea20,
-        frondengine::guide_vector_erase_range(Ptr<StlVector>, Ptr, u32, u32, u32, u32) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let first = guide_vector_at(e, at, &[1, 2, 3, 4], 4);
-        let (from, to) = if c.word(0) == 0 {
-            (first + 0x38, first + 0x38 * 3)
-        } else {
-            (first + 0x38, first + 0x38)
-        };
-        vec![at, e.mem.alloc(8), 0, from, 0, to]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_ea20, frondengine::erase_guides(Ptr, Ptr, u32, u32, u32, u32) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let first = guide_vector_at(e, at, &[1, 2, 3, 4], 4);
+            let (from, to) = if c.word(0) == 0 {
+                (first + 0x38, first + 0x38 * 3)
+            } else {
+                (first + 0x38, first + 0x38)
+            };
+            vec![at, e.mem.alloc(8), 0, from, 0, to]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_vector_insert_n() {
     Diff::new(entry!(
         0x00b1_ecf0,
-        frondengine::guide_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
+        frondengine::insert_guide_copies(Ptr, u32, u32, u32, Ptr)
     ))
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -1524,86 +1445,76 @@ fn frondengine_guide_vector_insert_n() {
 
 #[test]
 fn frondengine_guide_lod_vector_insert_one() {
-    Diff::new(entry!(
-        0x00b1_f460,
-        frondengine::guide_lod_vector_insert_one(Ptr<StlVector>, Ptr, u32, u32, Ptr) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        let first = vector(e, at, 0x18, &refs, 4);
-        let proxy = e.mem.u32(at);
-        let position = if c.word(0) == 0 { first } else { first + 0x18 };
-        vec![
-            at,
-            e.mem.alloc(8),
-            proxy,
-            position,
-            block(e, 0x18, &words_of(9)),
-        ]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_f460, frondengine::insert_lod(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            let first = vector(e, at, 0x18, &refs, 4);
+            let proxy = e.mem.u32(at);
+            let position = if c.word(0) == 0 { first } else { first + 0x18 };
+            vec![
+                at,
+                e.mem.alloc(8),
+                proxy,
+                position,
+                block(e, 0x18, &words_of(9)),
+            ]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_guide_lod_vector_tidy() {
-    Diff::new(entry!(
-        0x00b1_f650,
-        frondengine::guide_lod_vector_tidy(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        if c.word(0) == 0 {
-            vector(e, at, 0x18, &refs, 4);
-        } else {
-            vector(e, at, 0x18, &[], 0);
-        }
-        vec![at]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_f650, frondengine::tidy_lod_vector(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 6]> = (0..2).map(|i| words_of(i + 1)).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            if c.word(0) == 0 {
+                vector(e, at, 0x18, &refs, 4);
+            } else {
+                vector(e, at, 0x18, &[], 0);
+            }
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_texture_vector_insert_one_and_erase_range() {
-    Diff::new(entry!(
-        0x00b1_f6d0,
-        frondengine::texture_vector_insert_one(Ptr<StlVector>, Ptr, u32, u32, Ptr) -> Ptr
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
-        let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-        let first = vector(e, at, 0x2c, &refs, 4);
-        let proxy = e.mem.u32(at);
-        let position = if c.word(0) == 0 { first } else { first + 0x2c };
-        vec![
-            at,
-            e.mem.alloc(8),
-            proxy,
-            position,
-            block(e, 0x2c, &[9; 11]),
-        ]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_f800,
-        frondengine::texture_vector_erase_range(Ptr<StlVector>, Ptr, u32, u32, u32, u32) -> Ptr
-    ))
+    Diff::new(entry!(0x00b1_f6d0, frondengine::insert_texture(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
+            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+            let first = vector(e, at, 0x2c, &refs, 4);
+            let proxy = e.mem.u32(at);
+            let position = if c.word(0) == 0 { first } else { first + 0x2c };
+            vec![
+                at,
+                e.mem.alloc(8),
+                proxy,
+                position,
+                block(e, 0x2c, &[9; 11]),
+            ]
+        })
+        .run()
+        .assert_same();
+    Diff::new(
+        entry!(0x00b1_f800, frondengine::erase_textures(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
+    )
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
@@ -1625,44 +1536,38 @@ fn frondengine_texture_vector_insert_one_and_erase_range() {
 
 #[test]
 fn frondengine_texture_vector_reserve_and_tidy() {
-    Diff::new(entry!(
-        0x00b1_f920,
-        frondengine::texture_vector_reserve(Ptr<StlVector>, u32) -> bool
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        let count = match c.word(0) {
-            0 => 0,
-            1 => 3,
-            _ => 8,
-        };
-        vec![at, count]
-    })
-    .run()
-    .assert_same();
-    Diff::new(entry!(
-        0x00b1_f9e0,
-        frondengine::texture_vector_tidy(Ptr<StlVector>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let at = e.mem.alloc(0x18);
-        if c.word(0) == 0 {
-            let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
-            let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
-            vector(e, at, 0x2c, &refs, 2);
-        } else {
-            vector(e, at, 0x2c, &[], 0);
-        }
-        vec![at]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_f920, frondengine::reserve_textures(Ptr, u32) -> bool))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            let count = match c.word(0) {
+                0 => 0,
+                1 => 3,
+                _ => 8,
+            };
+            vec![at, count]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00b1_f9e0, frondengine::tidy_texture_vector(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let at = e.mem.alloc(0x18);
+            if c.word(0) == 0 {
+                let data: Vec<[u32; 11]> = (0..2).map(|i| [i + 1; 11]).collect();
+                let refs: Vec<&[u32]> = data.iter().map(|v| v.as_slice()).collect();
+                vector(e, at, 0x2c, &refs, 2);
+            } else {
+                vector(e, at, 0x2c, &[], 0);
+            }
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
 
 // ---- CFrondEngine construction, parsing, guides and geometry ----
@@ -1821,43 +1726,37 @@ fn guide_with_vertices(e: &mut Engine, tags: &[u32]) -> u32 {
 
 #[test]
 fn frondengine_engine_construct() {
-    Diff::new(entry!(
-        0x00b1_7fd0,
-        frondengine::engine_construct(Ptr<CFrondEngine>) -> Ptr<CFrondEngine>
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        add_register_world(e);
-        // The spline allocation fails, so the profile stays null.
-        e.register(OPERATOR_NEW, |_, _| ret(0));
-        vec![block(e, 0x84, &[0x7777_7777; 33])]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_7fd0, frondengine::construct(Ptr) -> Ptr))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            add_register_world(e);
+            // The spline allocation fails, so the profile stays null.
+            e.register(OPERATOR_NEW, |_, _| ret(0));
+            vec![block(e, 0x84, &[0x7777_7777; 33])]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_engine_destroy() {
-    Diff::new(entry!(
-        0x00b1_81b0,
-        frondengine::engine_destroy(Ptr<CFrondEngine>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        let spline = heap(e, 0x84, &[]);
-        e.mem.set_u32(this + 0x40, spline);
-        vector(e, this + 8, 0x38, &[], 0);
-        vector(e, this + 0x20, 0x18, &[], 0);
-        vector(e, this + 0x50, 0x2c, &[], 0);
-        vec![this]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_81b0, frondengine::destruct(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            let spline = heap(e, 0x84, &[]);
+            e.mem.set_u32(this + 0x40, spline);
+            vector(e, this + 8, 0x38, &[], 0);
+            vector(e, this + 0x20, 0x18, &[], 0);
+            vector(e, this + 0x50, 0x2c, &[], 0);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 /// Replaces a guide's vertex vector storage with real vertices `tags`.
@@ -1873,81 +1772,78 @@ fn fill_guide_vertices(e: &mut Engine, guide: u32, tags: &[u32]) {
 
 #[test]
 fn frondengine_engine_parse() {
-    Diff::new(entry!(
-        0x00b1_8340,
-        frondengine::engine_parse(Ptr<CFrondEngine>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .goes_by_address(&[0x00ec_6370, 0x0044_a4c0, 0x0044_a730, 0x0044_a580])
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .expect_stops(|c| c.word(0) == 2)
-    .setup(|e, c| {
-        init_world(e);
-        add_register_world(e);
-        let this = block(e, 0x84, &[]);
-        vector(e, this + 0x50, 0x2c, &[], 0);
-        let script: Vec<u32> = match c.word(0) {
-            0 => vec![
-                0x32ca,
-                5,
-                0x32cb,
-                0,
-                0x32cc,
-                3,
-                0x32ce,
-                2,
-                0x32d1,
-                3,
-                0x32d2,
-                0x3f80_0000,
-                0x32d3,
-                0x3f00_0000,
-                0x32d4,
-                0,
-                0x32d5,
-                0x3f80_0000,
-                0x36b7,
-                2,
-                0x36b8,
-                1,
-                0x32c9,
-            ],
-            1 => vec![
-                0x32d0,
-                1,
-                0x9999,
-                0x36b2,
-                0, // an empty texture name
-                0x36b3,
-                0x3f80_0000,
-                0x36b4,
-                0x3f00_0000,
-                0x36b5,
-                0,
-                0x36b6,
-                0x3f80_0000,
-                0x36b1,
-                0x32c9,
-            ],
-            _ => vec![0x1234],
-        };
-        for (i, word) in script.iter().enumerate() {
-            e.mem.set_u32(PARSE_SCRIPT + 4 * i as u32, *word);
-        }
-        // The script is the tree file's bytes: the real readers walk it.
-        let file = block(e, 0x18, &[]);
-        e.mem.set_u32(file + 0x10, PARSE_SCRIPT);
-        e.mem.set_u32(file + 0x14, PARSE_SCRIPT + 0xf00);
-        vec![this, file]
-    })
-    .max_cases(4)
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8340, frondengine::parse(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_6370, 0x0044_a4c0, 0x0044_a730, 0x0044_a580])
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .expect_stops(|c| c.word(0) == 2)
+        .setup(|e, c| {
+            init_world(e);
+            add_register_world(e);
+            let this = block(e, 0x84, &[]);
+            vector(e, this + 0x50, 0x2c, &[], 0);
+            let script: Vec<u32> = match c.word(0) {
+                0 => vec![
+                    0x32ca,
+                    5,
+                    0x32cb,
+                    0,
+                    0x32cc,
+                    3,
+                    0x32ce,
+                    2,
+                    0x32d1,
+                    3,
+                    0x32d2,
+                    0x3f80_0000,
+                    0x32d3,
+                    0x3f00_0000,
+                    0x32d4,
+                    0,
+                    0x32d5,
+                    0x3f80_0000,
+                    0x36b7,
+                    2,
+                    0x36b8,
+                    1,
+                    0x32c9,
+                ],
+                1 => vec![
+                    0x32d0,
+                    1,
+                    0x9999,
+                    0x36b2,
+                    0, // an empty texture name
+                    0x36b3,
+                    0x3f80_0000,
+                    0x36b4,
+                    0x3f00_0000,
+                    0x36b5,
+                    0,
+                    0x36b6,
+                    0x3f80_0000,
+                    0x36b1,
+                    0x32c9,
+                ],
+                _ => vec![0x1234],
+            };
+            for (i, word) in script.iter().enumerate() {
+                e.mem.set_u32(PARSE_SCRIPT + 4 * i as u32, *word);
+            }
+            // The script is the tree file's bytes: the real readers walk it.
+            let file = block(e, 0x18, &[]);
+            e.mem.set_u32(file + 0x10, PARSE_SCRIPT);
+            e.mem.set_u32(file + 0x14, PARSE_SCRIPT + 0xf00);
+            vec![this, file]
+        })
+        .max_cases(4)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_idv_format_string() {
-    Diff::new((0x00b1_8860, frondengine::idv_format_string_entry as AbiFn))
+    Diff::new(entry!(0x00b1_8860, frondengine::format_string(Ptr, Ptr, frondengine::FormatArguments) -> Ptr))
         .family(&SPEEDTREE)
         .inputs(&[Input::Flag, Input::Of(&[0x010a_558c, 0x010a_55ac])])
         .setup(|e, c| {
@@ -1961,20 +1857,17 @@ fn frondengine_idv_format_string() {
 
 #[test]
 fn frondengine_begin_guide() {
-    Diff::new(entry!(
-        0x00b1_88d0,
-        frondengine::begin_guide(Ptr<CFrondEngine>)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Flag])
-    .setup(|e, _| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        vector(e, this + 8, 0x38, &[], 2);
-        vec![this]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_88d0, frondengine::begin_guide(Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            vector(e, this + 8, 0x38, &[], 2);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -1982,21 +1875,7 @@ fn frondengine_add_point() {
     Diff::new(entry!(
         0x00b1_8a60,
         frondengine::add_point(
-            Ptr<CFrondEngine>,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            u32,
-            f32,
-            u32,
+            Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, f32, u32
         )
     ))
     .family(&SPEEDTREE)
@@ -2027,64 +1906,58 @@ fn frondengine_add_point() {
 
 #[test]
 fn frondengine_end_guide() {
-    Diff::new(entry!(
-        0x00b1_8b70,
-        frondengine::end_guide(Ptr<CFrondEngine>, f32)
-    ))
-    .family(&SPEEDTREE)
-    .goes_by_address(&[0x00ec_62c0])
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        let guides = this + 8;
-        let count = if c.word(0) & 1 == 0 { 2 } else { 1 };
-        let tags: Vec<u32> = (0..count).collect();
-        guide_vector_at(e, guides, &tags, count);
-        for i in 0..count {
-            let guide = e.mem.u32(guides + 0x0c) + 0x38 * i;
-            fill_guide_vertices(e, guide, &[1, 2, 3]);
-        }
-        if c.word(0) < 2 {
-            vector(e, this + 0x50, 0x2c, &[], 0);
-        } else {
-            let texture = [0x3f80_0000, 0x3f00_0000, 0, 0x3f80_0000];
-            let refs: Vec<&[u32]> = vec![&texture];
-            vector(e, this + 0x50, 0x2c, &refs, 1);
-        }
-        vec![this, 0x3f80_0000]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8b70, frondengine::end_guide(Ptr, f32)))
+        .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_62c0])
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            let guides = this + 8;
+            let count = if c.word(0) & 1 == 0 { 2 } else { 1 };
+            let tags: Vec<u32> = (0..count).collect();
+            guide_vector_at(e, guides, &tags, count);
+            for i in 0..count {
+                let guide = e.mem.u32(guides + 0x0c) + 0x38 * i;
+                fill_guide_vertices(e, guide, &[1, 2, 3]);
+            }
+            if c.word(0) < 2 {
+                vector(e, this + 0x50, 0x2c, &[], 0);
+            } else {
+                let texture = [0x3f80_0000, 0x3f00_0000, 0, 0x3f80_0000];
+                let refs: Vec<&[u32]> = vec![&texture];
+                vector(e, this + 0x50, 0x2c, &refs, 1);
+            }
+            vec![this, 0x3f80_0000]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_set_profile() {
-    Diff::new(entry!(
-        0x00b1_8f60,
-        frondengine::set_profile(Ptr<CFrondEngine>, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        let old = heap(e, 0x84, &[]);
-        let new = heap(e, 0x84, &[]);
-        if c.word(0) < 2 {
-            e.mem.set_u32(this + 0x40, old);
-        }
-        vec![this, if c.word(0) == 1 { old } else { new }]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8f60, frondengine::set_profile(Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            let old = heap(e, 0x84, &[]);
+            let new = heap(e, 0x84, &[]);
+            if c.word(0) < 2 {
+                e.mem.set_u32(this + 0x40, old);
+            }
+            vec![this, if c.word(0) == 1 { old } else { new }]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_write_strips() {
     Diff::new(entry!(
         0x00b1_aed0,
-        frondengine::write_strips(Ptr<CFrondEngine>, u16, u32, Ptr<StlVector>)
+        frondengine::add_blade_strips(Ptr, u16, u32, Ptr)
     ))
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
@@ -2106,7 +1979,7 @@ fn frondengine_write_strips() {
 fn frondengine_write_cross_strips() {
     Diff::new(entry!(
         0x00b1_b960,
-        frondengine::write_cross_strips(Ptr<CFrondEngine>, u32, u32, Ptr<SFrondGuide>)
+        frondengine::add_cross_section_strip(Ptr, u32, u32, Ptr)
     ))
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -2131,12 +2004,7 @@ fn frondengine_write_cross_strips() {
 fn frondengine_build_profile() {
     Diff::new(entry!(
         0x00b1_be50,
-        frondengine::build_profile_native(
-            Ptr<CFrondEngine>,
-            Ptr<SFrondGuide>,
-            Ptr<StlVector>,
-            Ptr<StlVector>,
-        )
+        frondengine::build_profile(Ptr, Ptr, Ptr, Ptr)
     ))
     .family(&SPEEDTREE)
     .goes_by_address(&[0x00ec_6054, 0x00ed_2795, 0x00ed_5ae4, 0x00ed_5abb])
@@ -2177,7 +2045,7 @@ fn frondengine_build_profile() {
 fn frondengine_set_texture_coordinates() {
     Diff::new(entry!(
         0x00b1_c6d0,
-        frondengine::set_texture_coordinates(Ptr, Ptr, u8, Ptr, u8)
+        frondengine::set_texture_coords(Ptr, Ptr, u8, Ptr, u8)
     ))
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
@@ -2196,96 +2064,90 @@ fn frondengine_set_texture_coordinates() {
 
 #[test]
 fn frondengine_build_guide_lods() {
-    Diff::new(entry!(
-        0x00b1_c850,
-        frondengine::build_guide_lods(Ptr<CFrondEngine>)
-    ))
-    .family(&SPEEDTREE)
-    .goes_by_address(&[0x00ec_62c0])
-    .inputs(&[Input::Of(&[0, 1])])
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        let guides = this + 8;
-        guide_vector_at(e, guides, &[1, 2, 3], 4);
-        let first = e.mem.u32(guides + 0x0c);
-        for i in 0..3 {
-            e.mem.set_f32(first + 0x38 * i + 0x28, 0.2 + i as f32 * 0.3);
-        }
-        e.mem
-            .set_u32(this + 0x68, if c.word(0) == 0 { 1 } else { 2 });
-        e.mem.set_f32(this + 0x6c, 1.0);
-        e.mem.set_f32(this + 0x70, 0.25);
-        e.mem.set_f32(this + 0x74, 0.5);
-        e.mem.set_f32(this + 0x78, 0.5);
-        vector(e, this + 0x20, 0x18, &[], 0);
-        vec![this]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_c850, frondengine::build_guide_lods(Ptr)))
+        .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_62c0])
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            let guides = this + 8;
+            guide_vector_at(e, guides, &[1, 2, 3], 4);
+            let first = e.mem.u32(guides + 0x0c);
+            for i in 0..3 {
+                e.mem.set_f32(first + 0x38 * i + 0x28, 0.2 + i as f32 * 0.3);
+            }
+            e.mem
+                .set_u32(this + 0x68, if c.word(0) == 0 { 1 } else { 2 });
+            e.mem.set_f32(this + 0x6c, 1.0);
+            e.mem.set_f32(this + 0x70, 0.25);
+            e.mem.set_f32(this + 0x74, 0.5);
+            e.mem.set_f32(this + 0x78, 0.5);
+            vector(e, this + 0x20, 0x18, &[], 0);
+            vec![this]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_compute() {
-    Diff::new(entry!(
-        0x00b1_8fd0,
-        frondengine::compute(Ptr<CFrondEngine>, Ptr, Ptr)
-    ))
-    .family(&SPEEDTREE)
-    .goes_by_address(&[
-        0x0044_a4c0,
-        0x0044_a730,
-        0x0044_a580,
-        0x00ec_6370,
-        0x00ec_62c0,
-        0x00ec_6054,
-        0x0068_15c0,
-    ])
-    .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
-    .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
-    .local_at(0x00b3_36a0, 0, 0x18)
-    .inputs(&[Input::Of(&[0, 1, 2])])
-    .expect_stops(|c| c.word(0) == 2)
-    .setup(|e, c| {
-        init_world(e);
-        let this = block(e, 0x84, &[]);
-        let guides = this + 8;
-        guide_vector_at(e, guides, &[1, 2], 4);
-        let first = e.mem.u32(guides + 0x0c);
-        for i in 0..2 {
-            let guide = first + 0x38 * i;
-            fill_guide_vertices(e, guide, &[1, 2]);
-            e.mem.set_f32(guide + 0x28, 0.5);
-        }
-        e.mem.set_u32(this + 0x38, c.word(0));
-        e.mem.set_u32(this + 0x3c, 1);
-        let value = heap(e, 0x84, &[]);
-        e.mem.set_u32(this + 0x40, value);
-        e.mem.set_u32(this + 0x44, 2);
-        e.mem.set_u32(this + 0x68, 1);
-        e.mem.set_f32(this + 0x6c, 1.0);
-        e.mem.set_f32(this + 0x70, 0.5);
-        e.mem.set_f32(this + 0x74, 0.0);
-        e.mem.set_f32(this + 0x78, 0.5);
-        vector(e, this + 0x20, 0x18, &[], 4);
-        let g = geometry(e, 0, 1, 0, 1);
-        let lengths_row = e.mem.u32(g + 0x40 + 0x0c);
-        let strips_row = e.mem.u32(g + 0x58 + 0x0c);
-        e.call(0x00b3_37f0, &args![lengths_row, 8u32, 0u32]);
-        e.call(0x00b3_33e0, &args![strips_row, 8u32, 0u32]);
-        let lighting = block(e, 0x10, &[]);
-        vec![this, g, lighting]
-    })
-    .max_cases(3)
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00b1_8fd0, frondengine::compute(Ptr, Ptr, Ptr)))
+        .family(&SPEEDTREE)
+        .goes_by_address(&[
+            0x0044_a4c0,
+            0x0044_a730,
+            0x0044_a580,
+            0x00ec_6370,
+            0x00ec_62c0,
+            0x00ec_6054,
+            0x0068_15c0,
+        ])
+        .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
+        .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
+        .local_at(0x00b3_36a0, 0, 0x18)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .expect_stops(|c| c.word(0) == 2)
+        .setup(|e, c| {
+            init_world(e);
+            let this = block(e, 0x84, &[]);
+            let guides = this + 8;
+            guide_vector_at(e, guides, &[1, 2], 4);
+            let first = e.mem.u32(guides + 0x0c);
+            for i in 0..2 {
+                let guide = first + 0x38 * i;
+                fill_guide_vertices(e, guide, &[1, 2]);
+                e.mem.set_f32(guide + 0x28, 0.5);
+            }
+            e.mem.set_u32(this + 0x38, c.word(0));
+            e.mem.set_u32(this + 0x3c, 1);
+            let value = heap(e, 0x84, &[]);
+            e.mem.set_u32(this + 0x40, value);
+            e.mem.set_u32(this + 0x44, 2);
+            e.mem.set_u32(this + 0x68, 1);
+            e.mem.set_f32(this + 0x6c, 1.0);
+            e.mem.set_f32(this + 0x70, 0.5);
+            e.mem.set_f32(this + 0x74, 0.0);
+            e.mem.set_f32(this + 0x78, 0.5);
+            vector(e, this + 0x20, 0x18, &[], 4);
+            let g = geometry(e, 0, 1, 0, 1);
+            let lengths_row = e.mem.u32(g + 0x40 + 0x0c);
+            let strips_row = e.mem.u32(g + 0x58 + 0x0c);
+            e.call(0x00b3_37f0, &args![lengths_row, 8u32, 0u32]);
+            e.call(0x00b3_33e0, &args![strips_row, 8u32, 0u32]);
+            let lighting = block(e, 0x10, &[]);
+            vec![this, g, lighting]
+        })
+        .max_cases(3)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn frondengine_write_guide_blades() {
     Diff::new(entry!(
         0x00b1_9ad0,
-        frondengine::write_guide_blades(Ptr<CFrondEngine>, Ptr<SFrondGuide>)
+        frondengine::build_blade_geometry(Ptr, Ptr)
     ))
     .family(&SPEEDTREE)
     .goes_by_address(&[
@@ -2322,7 +2184,7 @@ fn frondengine_write_guide_blades() {
 fn frondengine_write_guide_cross_section() {
     Diff::new(entry!(
         0x00b1_b000,
-        frondengine::write_guide_cross_section(Ptr<CFrondEngine>, Ptr<SFrondGuide>)
+        frondengine::build_cross_section_geometry(Ptr, Ptr)
     ))
     .family(&SPEEDTREE)
     .goes_by_address(&[0x00ec_6054, 0x00ec_62c0, 0x0068_15c0])

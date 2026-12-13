@@ -206,11 +206,6 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
             Some(Ret::default())
         },
     )));
-    // The interface family's members run for real: a stand-in over one would run on one side only.
-    let members: std::collections::HashSet<u32> = (engine_typed::interface::INTERFACE.funcs)()
-        .into_iter()
-        .map(|(addr, _)| addr)
-        .collect();
     for &at in callees {
         // A family member is no stand-in: the family's native code runs there (a double over it
         // would run on one side only in a Diff of the family).

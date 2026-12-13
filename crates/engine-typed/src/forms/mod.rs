@@ -152,9 +152,13 @@ use engine_core::{entry, AbiFn};
 
 use run_005e::{CreatureSound, CreatureSounds};
 
+pub mod actionpoints;
 pub mod actor_base;
 pub mod actor_base_data;
+pub mod actorcause;
+pub mod actorvalue;
 pub mod ai_form;
+pub mod aiformulas;
 pub mod animation;
 pub mod attributes;
 pub mod bgs_camera_shot;
@@ -169,11 +173,20 @@ pub mod bgs_explosion;
 pub mod bgs_head_part;
 pub mod bgs_idle_collection;
 pub mod bgs_idle_marker;
+pub mod bgsacousticspace;
+pub mod bgsaddonnode;
+pub mod bgsammoform;
+pub mod bgsbipedmodellist;
+pub mod bgsbodypart;
+pub mod bgsbodypartdata;
+pub mod bgscamerapath;
+pub mod bgscamerapathmanager;
 pub mod caravan;
 pub mod conditions;
 pub mod container_item_extra;
 pub mod debug_string;
 pub mod decal_data;
+pub mod fallout_shared;
 pub mod globals;
 pub mod load_screen;
 pub mod media;
@@ -212,7 +225,7 @@ pub static FORMS: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x0048_3370, tesform::construct(u32) -> u32),
         entry!(0x0048_35e0, tesform::handler_loading_file(u32) -> u32),
         entry!(0x0048_3600, tesform::scalar_deleting_destructor(u32, u32) -> u32),
@@ -1106,7 +1119,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005f_4f10, run_005e::challenge_destruct(Ptr)),
         entry!(0x005f_4fd0, run_005e::challenge_defaults(Ptr)),
         entry!(0x005f_5020, run_005e::set_challenge_flag(Ptr, u8)),
-    ]
+    ];
+    all.extend(actionpoints::funcs());
+    all.extend(actorcause::funcs());
+    all.extend(actorvalue::funcs());
+    all.extend(aiformulas::funcs());
+    all.extend(bgsacousticspace::funcs());
+    all.extend(bgsaddonnode::funcs());
+    all.extend(bgsammoform::funcs());
+    all.extend(bgsbipedmodellist::funcs());
+    all.extend(bgsbodypart::funcs());
+    all.extend(bgsbodypartdata::funcs());
+    all.extend(bgscamerapath::funcs());
+    all.extend(bgscamerapathmanager::funcs());
+    all.extend(fallout_shared::funcs());
+    all
 }
 
 #[cfg(test)]

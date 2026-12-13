@@ -6741,6 +6741,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("cell_refs", 0x0045_5490),
         ("main", 0x0086_e650),
         ("main", 0x0086_ff70),
+        // The host can run scripts after AI tasks. The caller in main/unit.rs uses e.call.
+        ("main", 0x0087_05d0),
         ("havok", 0x0062_3cb0),
         // HeapReplacer takes over heap, pool and scrap buffer operations.
         ("bs_core", 0x00aa_4150),

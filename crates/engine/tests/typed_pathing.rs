@@ -27177,7 +27177,7 @@ fn r6f5_terrain_node(e: &mut Engine) -> u32 {
 fn r6f5_distant_block_new() {
     Diff::new(entry!(
         0x006f_5160,
-        virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr
+        virtual_node::distant_block_new(Ptr, Ptr, u32, u32, u32, u8) -> Ptr
     ))
     .common()
     .plain(0x006f_5160)
