@@ -456,6 +456,183 @@ fn lambdas_become_scripts_on_their_parent_list() {
     assert_eq!(crate::lambda::parent_event_list(&e, lambda), 0);
 }
 
+/// The script runner's stand-ins: the script's destructor (it ends in `TESForm`'s, which leaves
+/// `TESForm`'s vtable, whose name is empty), the event list's (noting, per list, whether the
+/// script it points at is still a live block), the event list's constructor and the console.
+const FORM_VTABLE: u32 = AREA + 0x7200;
+const EMPTY_NAME_FN: u32 = 0x7eff_e008;
+const EMPTY_NAME: u32 = AREA + 0x7d00;
+const SCRIPT_DESTRUCTOR: u32 = 0x005a_a1a0;
+
+thread_local! {
+    static PRINTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static DESTROYED: std::cell::RefCell<Vec<(u32, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// [`setup`] with JIP's script runner's run of a `gr_` file as far as its handler: `SCRIPT` and
+/// `LIST` the runner's temporary script and its list (an array local `a` held from the script's
+/// mod), the handler's lambda made on them and kept. Answers the lambda and the array.
+fn runner_handler(e: &mut Engine) -> (u32, u32) {
+    PRINTED.with(|p| p.take());
+    DESTROYED.with(|d| d.take());
+    e.register(SCRIPT_DESTRUCTOR, |e, a| {
+        e.mem.set_u32(a[0], FORM_VTABLE);
+        Ret::default()
+    });
+    e.register(EVENT_LIST_DESTROY, |e, a| {
+        let script = e.mem.u32(a[0]);
+        let live = e.mem.block_size(script).is_some();
+        DESTROYED.with(|d| d.borrow_mut().push((a[0], live)));
+        Ret::default()
+    });
+    e.register(0x005a_8b80, |_, a| Ret {
+        eax: a[0],
+        ..Ret::default()
+    });
+    e.register(0x0071_b160, |_, _| Ret {
+        eax: AREA + 0x7e00,
+        ..Ret::default()
+    });
+    e.register(0x0071_d0a0, |e, a| {
+        let text = crate::table::guest_text(e, e.mem.u32(a[2]));
+        PRINTED.with(|p| {
+            p.borrow_mut()
+                .push(String::from_utf8_lossy(&text).into_owned())
+        });
+        Ret::default()
+    });
+    e.register(EMPTY_NAME_FN, |_, _| Ret {
+        eax: EMPTY_NAME,
+        ..Ret::default()
+    });
+    e.mem.set_u32(VTABLE + 0x130, EMPTY_NAME_FN);
+    e.mem.set_u32(FORM_VTABLE + 0x130, EMPTY_NAME_FN);
+    crate::vars::install(e);
+    e.ext::<Nvse>().main_thread_recorded = true;
+    e.mem.set_u32(SCRIPT, VTABLE);
+    e.mem.set_u32(LIST, SCRIPT);
+    let r = add_local(e, 1, "r", 0.0);
+    add_local(e, 2, "x", 4.0);
+    let a = add_local(e, 3, "a", 0.0);
+    let array = crate::vars::create_array(e, crate::vars::KEY_NUMBER, true, 5);
+    crate::vars::add_reference_double(e, a + 8, array, 5);
+    crate::vars::collect(e, LIST, a, crate::vars::VarType::Array);
+    let sfv = [vec![1u8], expression(&[var(0, 2)])].concat();
+    let mut lambda_data = vec![0x1d, 0, 0, 0, 0x10, 0, 8, 0, 0x0d, 0, 0, 0, 0, 0, 1, 0];
+    lambda_data.extend_from_slice(&(OP_SET_FUNCTION_VALUE as u16).to_le_bytes());
+    lambda_data.extend_from_slice(&(sfv.len() as u16).to_le_bytes());
+    lambda_data.extend(sfv);
+    lambda_data.extend([0x11, 0, 0, 0]);
+    let mut f = vec![b'F'];
+    f.extend_from_slice(&(lambda_data.len() as u32).to_le_bytes());
+    f.extend(lambda_data);
+    run(
+        e,
+        0x1539,
+        &[vec![1u8], expression(&[var(4, 1), f, vec![0]])].concat(),
+    );
+    let id = e.mem.u32(r + 8);
+    let lambda = lookup(e, &[id]).eax;
+    assert!(crate::lambda::is_lambda(e, lambda));
+    crate::lambda::save_variables(e, lambda);
+    (lambda, array)
+}
+
+/// Whether the script `list` pointed at was a live block when the game destroyed the list.
+fn destroyed_with_live_script(list: u32) -> Option<bool> {
+    DESTROYED.with(|d| {
+        d.borrow()
+            .iter()
+            .find(|(l, _)| *l == list)
+            .map(|(_, live)| *live)
+    })
+}
+
+/// A player's report (the game stopped opening the Pip-Boy's Stats page: "open function 255b7325"
+/// in `Call`, `255b7325` being the text `"%s[%"`): JIP's script runner runs a `gr_` file on a
+/// temporary script on its stack and destroys it after; a handler lambda of the file keeps its
+/// parent list (a copy once the list is destroyed), whose script word still points at that
+/// stack. A `Call` in the lambda that fails names the lambda's parent in its error header: from
+/// the copy xNVSE makes of the script when it is destroyed (`MarkScriptAsDeleted`: its id kept,
+/// and `TESForm`'s vtable, so no name), never from the stack the script was on, which other
+/// calls have written over. The copy lives until the list pointing at it is destroyed, whose
+/// clean-up gives up the array local's reference from the script's mod.
+#[test]
+fn a_lambdas_error_after_its_parent_script_is_destroyed_names_the_parents_copy() {
+    let mut e = setup();
+    let (lambda, array) = runner_handler(&mut e);
+    // The run ends: the list is destroyed (a copy kept for the lambda), then the script.
+    e.call(EVENT_LIST_DESTROY, &[LIST, 1]);
+    let copy = crate::lambda::parent_event_list(&e, lambda);
+    assert_ne!(copy, 0);
+    assert_ne!(copy, LIST);
+    e.call(SCRIPT_DESTRUCTOR, &[SCRIPT]);
+    let script_copy = e.mem.u32(copy);
+    assert_ne!(script_copy, SCRIPT);
+    assert_eq!(e.mem.u32(script_copy), FORM_VTABLE);
+    // The stack it was on, written over by later calls: its first word now leads to the exe's
+    // text `"%s[%d]"` where a vtable's `GetName` would be.
+    let reused = AREA + 0x7400;
+    e.mem.set_u32(SCRIPT, reused);
+    e.mem.write(reused + 0x130, b"%s[%d]\0");
+    // `Call r` in the lambda, `r` holding a form that is not a script.
+    let not_script = alloc(&mut e, 0x40);
+    e.mem.set_u32(not_script, VTABLE);
+    e.mem.set_u8(not_script + 4, 0x2a);
+    e.mem.set_u32(not_script + 0xc, 0x0500_0f00);
+    let copied_r = event_list_variable(&e, copy, 1);
+    e.mem.set_u32(copied_r + 8, 0x0500_0f00);
+    let call_args = [vec![1u8], expression(&[var(4, 1)]), vec![0u8]].concat();
+    e.mem.set_u16(DATA, OP_CALL as u16);
+    e.mem.set_u16(DATA + 2, call_args.len() as u16);
+    e.mem.write(DATA + 4, &call_args);
+    e.mem.set_u32(OFFSET, 4);
+    let record = crate::table::record_of(&e, OP_CALL);
+    let (params, execute) = (e.mem.u32(record + 0x14), e.mem.u32(record + 0x18));
+    e.call(execute, &[params, DATA, 0, 0, lambda, copy, RESULT, OFFSET]);
+    let printed = PRINTED.with(|p| p.take());
+    let error = printed
+        .iter()
+        .find(|l| l.contains("Call statement received invalid form"))
+        .unwrap_or_else(|| panic!("the error is printed: {printed:?}"));
+    assert!(
+        error.starts_with("Error in script 05000D00 in mod "),
+        "the parent's id, from its copy: {error}"
+    );
+    // Once no lambda keeps the list, the tick destroys it, the script's copy still there for its
+    // clean-up, then frees the copy.
+    crate::lambda::unsave_variables(&mut e, lambda);
+    crate::lambda::erase_unused_saved_lists(&mut e);
+    assert_eq!(destroyed_with_live_script(copy), Some(true));
+    assert_eq!(e.mem.block_size(script_copy), None, "the copy freed");
+    let refs = crate::vars::array(&e, array).map(|a| a.refs.clone());
+    assert_eq!(refs, Some(vec![]), "both lists gave up their references");
+}
+
+/// A list the game still holds when its script is destroyed points at the script's copy; when
+/// the last lambda gives it up, the tick drops it from the kept lists but the copy stays until
+/// the game destroys the list, whose clean-up reads it.
+#[test]
+fn a_kept_list_still_alive_keeps_its_scripts_copy_until_it_is_destroyed() {
+    let mut e = setup();
+    let (lambda, array) = runner_handler(&mut e);
+    e.call(SCRIPT_DESTRUCTOR, &[SCRIPT]);
+    let script_copy = e.mem.u32(LIST);
+    assert_ne!(script_copy, SCRIPT);
+    crate::lambda::unsave_variables(&mut e, lambda);
+    crate::lambda::erase_unused_saved_lists(&mut e);
+    assert!(!crate::lambda::is_saved(&e, LIST));
+    assert!(
+        e.mem.block_size(script_copy).is_some(),
+        "the list still points at it"
+    );
+    e.call(EVENT_LIST_DESTROY, &[LIST, 1]);
+    assert_eq!(destroyed_with_live_script(LIST), Some(true));
+    assert_eq!(e.mem.block_size(script_copy), None, "the copy freed");
+    let refs = crate::vars::array(&e, array).map(|a| a.refs.clone());
+    assert_eq!(refs, Some(vec![]), "the list gave up its reference");
+}
+
 /// A player's report (a modded game stopped near Vault 22: "call has 2 argument words, needs
 /// more", in `005ab930` called from `ar_ForEach`'s handler): a mod's script gives `ar_ForEach` an
 /// inline function (`ar_ForEach aItems ({iter} => ...)`, an `F` token as its second argument).

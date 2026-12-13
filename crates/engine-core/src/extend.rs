@@ -202,6 +202,12 @@ pub const WRAPS: &[Entry] = &[
         owners: NVSE,
         step: "I-9",
     },
+    // Script::~Script: the lists kept for lambdas that name the script name a copy of it.
+    Entry {
+        addr: 0x005a_a1a0,
+        owners: NVSE,
+        step: "I-7",
+    },
     // ScriptEventList::SetActionFlag: the game events of the script event masks.
     Entry {
         addr: 0x005a_c750,

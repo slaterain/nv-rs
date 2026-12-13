@@ -12,12 +12,18 @@
 //! Event handlers and delayed calls keep a lambda's locals alive past its parent's list
 //! ([`save_variables`], [`unsave_variables`]): when the game destroys a parent list that a saved
 //! lambda needs, a copy of it is kept for the lambda ([`mark_parent_deleted`]), and copies no
-//! lambda needs any more are destroyed at the tick ([`erase_unused_saved_lists`]).
+//! lambda needs any more are destroyed at the tick ([`erase_unused_saved_lists`]). When the
+//! game destroys a script whose list is kept (JIP's script runner destroys the temporary script
+//! a `gr_` file ran on), the kept list points at a copy of the script instead
+//! ([`mark_script_deleted`], from the wrap of the script's destructor in [`crate::vars`]).
+//! A deliberate difference: xNVSE's copy belongs to the kept list's entry (`scriptCopy`) and goes
+//! with it, though a list the game still holds keeps pointing at it and destroying that list
+//! reads it (`CleanUpNVSEVars`); here the copy goes when the list pointing at it is destroyed
+//! ([`free_script_copy`], from the event list wrap).
 //!
-//! Not here: `MarkScriptAsDeleted` (xNVSE hooks the script destructor's call at `0x005AA1A0`
-//! for it; no seam yet, so a deleted lambda's parent script copy is not made) and
-//! `DeleteAllForParentScript` (hot reload, through the plugin API).
+//! Not here: `DeleteAllForParentScript` (hot reload, through the plugin API).
 
+use crate::compiler::sc;
 use crate::Nvse;
 use engine_core::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -69,6 +75,8 @@ pub struct State {
     lambdas: HashMap<u32, Context>,
     saved: HashMap<u32, SavedList>,
     data: HashMap<u32, (u32, u32)>,
+    /// The copies of destroyed scripts that lists point at (`scriptCopy`).
+    script_copies: HashSet<u32>,
 }
 
 fn state(e: &mut Engine) -> &mut State {
@@ -265,6 +273,42 @@ pub fn mark_parent_deleted(e: &mut Engine, list: u32) {
     );
 }
 
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), LambdaManager.cpp:
+// LambdaManager::MarkScriptAsDeleted.
+/// A script is going away: each kept list of it points at a copy of the script of its own (the
+/// script's bytes without its data, its text and its reference and variable lists, which go
+/// with it), and the script is no lambda any more. (xNVSE makes the copy once per list; a list
+/// that names the script has no copy yet.)
+pub fn mark_script_deleted(e: &mut Engine, script: u32) {
+    let lists: Vec<u32> = state(e).saved.keys().copied().collect();
+    for list in lists {
+        if e.mem.u32(list) != script {
+            continue;
+        }
+        let copy = e.mem.alloc(sc::SIZE);
+        let bytes = e.mem.bytes(script, sc::SIZE);
+        e.mem.write(copy, &bytes);
+        for at in [
+            sc::DATA,
+            sc::TEXT,
+            sc::REFS,
+            sc::REFS + 4,
+            sc::VARS,
+            sc::VARS + 4,
+        ] {
+            e.mem.set_u32(copy + at, 0);
+        }
+        state(e).script_copies.insert(copy);
+        e.mem.set_u32(list, copy);
+    }
+    let st = state(e);
+    for saved in st.saved.values_mut() {
+        saved.lambdas.remove(&script);
+    }
+    st.lambdas.remove(&script);
+    st.by_position.retain(|_, &mut lambda| lambda != script);
+}
+
 // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), GameAPI.cpp: ScriptEventList::Copy.
 /// A new list of the same script with a local per local: arrays referred again, strings copied
 /// (as permanent strings), other values as they are.
@@ -441,6 +485,21 @@ pub fn erase_unused_saved_lists(e: &mut Engine) {
             crate::functions::delete_event_list(e, list);
         }
     }
+}
+
+/// A list that pointed at `script` was destroyed: when `script` is the copy of a destroyed script
+/// and no kept list points at it any more (a list's copy made as it went takes it over), the
+/// copy is freed.
+pub fn free_script_copy(e: &mut Engine, script: u32) {
+    if !state(e).script_copies.contains(&script) {
+        return;
+    }
+    let lists: Vec<u32> = state(e).saved.keys().copied().collect();
+    if lists.iter().any(|&list| e.mem.u32(list) == script) {
+        return;
+    }
+    state(e).script_copies.remove(&script);
+    e.mem.free(script);
 }
 
 /// Whether a list is kept for lambdas (tests and the co-save).
