@@ -55496,6 +55496,7 @@ fn smoother_link_grow() {
     Diff::new(entry!(0x006b_4590, smoother_pov::link_grow(Ptr, u32, u32)))
         .common()
         .plain(0x006b_4590)
+        .goes_by_address(&[0x004a_9b50])
         .inputs(&[
             Input::Of(&[0, 1, 2]),
             Input::Of(&[1, 3, 8]),
@@ -55552,6 +55553,7 @@ fn smoother_link_set_size() {
     ))
     .common()
     .plain(0x006b_4450)
+    .goes_by_address(&[0x004a_9b50])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2, 3, 5, 8]),
