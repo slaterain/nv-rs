@@ -140,7 +140,7 @@ pub fn hkp_sphere_sphere_agent_get_penetrations(
     input: u32,
     collector: Ptr,
 ) {
-    hkp_sphere_sphere_agent_static_get_penetrations(e, body_a, body_b, input, collector);
+    e.call(0x00d3_f6a0, &args![body_a, body_b, input, collector]);
 }
 
 // Translated from 00d3f780 (decompiled, FalloutNV.exe 1.4.0.525)

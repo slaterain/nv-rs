@@ -232,7 +232,7 @@ pub fn fn_00de8910(e: &mut Engine, this: Ptr, tolerance: f32) -> u32 {
         for (index, bits) in out.iter().enumerate() {
             e.mem.set_u32(cofactors + 4 * index as u32, *bits);
         }
-        fn_00de88a0(e, this, Ptr::new(scalar), Ptr::new(cofactors));
+        e.call(0x00de_88a0, &args![this, scalar, cofactors]);
     });
     0
 }
@@ -247,7 +247,8 @@ pub fn fn_00de8c50(e: &mut Engine, this: Ptr, source: Ptr, tolerance: f32) -> u3
         let values = load(e, source.addr().wrapping_add(0x10 * row));
         store(e, this.addr().wrapping_add(0x10 * row), values);
     }
-    fn_00de8910(e, this, x87_quiet(tolerance))
+    e.call(0x00de_8910, &args![this, x87_quiet(tolerance)])
+        .u32()
 }
 
 // Translated from 00de8c90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -305,7 +306,7 @@ pub fn fn_00de8da0(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
             let values = load(e, first.addr().wrapping_add(0x10 * row));
             store(e, transposed + 0x10 * row, values);
         }
-        fn_00de87c0(e, Ptr::new(transposed));
+        e.call(0x00de_87c0, &args![transposed]);
         for row in 0..4u32 {
             let row_address = second.addr().wrapping_add(0x10 * row);
             for column in 0..4u32 {
@@ -332,7 +333,7 @@ pub fn fn_00de8da0(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
 pub fn fn_00de8e50(e: &mut Engine, this: Ptr, other: Ptr) {
     e.with_stack(0x40, |e, frame| {
         let temporary = frame.addr();
-        fn_00de8da0(e, Ptr::new(temporary), this, other);
+        e.call(0x00de_8da0, &args![temporary, this, other]);
         for row in 0..4u32 {
             let values = load(e, temporary + 0x10 * row);
             store(e, this.addr().wrapping_add(0x10 * row), values);
@@ -389,7 +390,7 @@ fn inverted_copy(e: &mut Engine, temporary: u32, source: u32) {
         store(e, temporary + 0x10 * row, values);
     }
     let tolerance = x87_quiet(e.global::<f32>(TOLERANCE));
-    fn_00de8910(e, Ptr::new(temporary), tolerance);
+    e.call(0x00de_8910, &args![temporary, tolerance]);
 }
 
 // Translated from 00de9140 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -431,7 +432,7 @@ pub fn fn_00de9270(e: &mut Engine, this: Ptr, first: Ptr, other: Ptr) {
     e.with_stack(0x60, |e, frame| {
         let t = frame.addr();
         inverted_copy(e, t, other.addr());
-        fn_00de8da0(e, this, first, Ptr::new(t));
+        e.call(0x00de_8da0, &args![this, first, t]);
     });
 }
 

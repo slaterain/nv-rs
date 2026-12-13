@@ -27,7 +27,7 @@ pub fn hkp_list_agent_linear_cast(
     d: u32,
     f: u32,
 ) {
-    fn_00d36930(e, a, b, c, d, f);
+    e.call(0x00d3_6930, &args![a, b, c, d, f]);
 }
 
 /// `00da42b0` (cdecl, `(array, word, word, owner)`): the cleanup of the agent's entries.
@@ -350,14 +350,14 @@ pub fn fn_00d36c60(e: &mut Engine, dispatcher: Ptr) {
     e.with_stack(0x14, |e, record| {
         e.mem.set_u8(record.addr() + 0x10, 0);
         e.mem.set_u8(record.addr() + 0x11, 0);
-        fn_00d36c30(e, record);
+        e.call(0x00d3_6c30, &args![record]);
         e.call(
             REGISTER_AGENT,
             &args![dispatcher, record, 9u32, 0xffff_ffffu32],
         );
         e.mem.set_u8(record.addr() + 0x10, 0);
         e.mem.set_u8(record.addr() + 0x11, 0);
-        fn_00d36bb0(e, record);
+        e.call(0x00d3_6bb0, &args![record]);
         e.call(
             REGISTER_AGENT,
             &args![dispatcher, record, 0xffff_ffffu32, 9u32],
@@ -376,7 +376,7 @@ pub fn hkp_symmetric_agent_linear_cast_hkp_list_agent_update_shape_collection_fi
     third: u32,
     fourth: u32,
 ) {
-    hkp_list_agent_update_shape_collection_filter(e, this, second, Ptr::new(first), third, fourth);
+    e.call(0x00d3_68c0, &args![this, second, first, third, fourth]);
 }
 
 // Translated from 00d36ce0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -398,7 +398,7 @@ pub fn hkp_symmetric_agent_linear_cast_hkp_list_agent_get_closest_points(
         e.mem.set_u32(at + 8, fourth);
         e.mem.set_f32(at + 4, value);
         e.mem.set_u32(at, CLOSEST_POINTS_WRAPPER_VTABLE);
-        hkp_list_agent_get_closest_points(e, this, second, first, third, at);
+        e.call(0x00d3_6940, &args![this, second, first, third, at]);
     });
 }
 
@@ -420,7 +420,7 @@ pub fn hkp_symmetric_agent_linear_cast_hkp_list_agent_get_penetrations(
         e.mem.set_u32(at + 8, fourth);
         e.mem.set_u8(at + 4, 0);
         e.mem.set_u32(at, PENETRATIONS_WRAPPER_VTABLE);
-        hkp_list_agent_get_penetrations(e, this, second, first, third, at);
+        e.call(0x00d3_6b00, &args![this, second, first, third, at]);
     });
 }
 
@@ -446,7 +446,7 @@ pub fn hkp_symmetric_agent_linear_cast_hkp_list_agent_process_collision(
     let out = output.addr();
     let mut entry = e.mem.u32(out);
     let before = x87_quiet(e.mem.f32(out + 0x3030));
-    hkp_list_agent_process_collision(e, this, second, Ptr::new(first), Ptr::new(third), out);
+    e.call(0x00d3_69a0, &args![this, second, first, third, out]);
     if entry < e.mem.u32(out) {
         loop {
             let normal = load(e, entry + 0x10);
@@ -531,7 +531,10 @@ pub fn hkp_symmetric_agent_hkp_list_agent_linear_cast(
         } else {
             0
         };
-        hkp_list_agent_linear_cast(e, this, second, first, copy, wrapper, extra);
+        e.call(
+            0x00d3_6960,
+            &args![this, second, first, copy, wrapper, extra],
+        );
     });
 }
 
@@ -582,7 +585,12 @@ fn allocate_agent_block(e: &mut Engine, size: u32) -> u32 {
 /// the agent.
 pub fn fn_00d36b70(e: &mut Engine, body_a: u32, body_b: u32, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x1c);
-    fn_00d36b20(e, Ptr::new(agent), body_a, body_b, input, contact_mgr).addr()
+    e.call(
+        0x00d3_6b20,
+        &args![agent, body_a, body_b, input, contact_mgr],
+    )
+    .ptr::<()>()
+    .addr()
 }
 
 // Translated from 00d36be0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -593,7 +601,11 @@ pub fn fn_00d36b70(e: &mut Engine, body_a: u32, body_b: u32, input: Ptr, contact
 /// stores the vtable `010ced70`. Answers the agent.
 pub fn fn_00d36be0(e: &mut Engine, body_a: u32, body_b: u32, input: Ptr, contact_mgr: u32) -> u32 {
     let agent = allocate_agent_block(e, 0x1c);
-    fn_00d36b20(e, Ptr::new(agent), body_b, body_a, input, contact_mgr);
+    e.call(
+        0x00d3_6b20,
+        &args![agent, body_b, body_a, input, contact_mgr],
+    )
+    .ptr::<()>();
     e.mem.set_u32(agent, 0x010c_ed70);
     agent
 }

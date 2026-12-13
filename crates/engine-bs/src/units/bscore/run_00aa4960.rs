@@ -149,7 +149,7 @@ pub fn fn_00aa4b50(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// destructor `00aa4a60`, then with flag bit 0 the object given back to the
 /// `MemoryManager`. Answers `this`.
 pub fn fn_00aa4bb0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00aa4a60(e, this);
+    e.call(0x00aa_4a60, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -177,14 +177,14 @@ pub fn fn_00aa4bf0(e: &mut Engine, kind: u32, value: u8) -> u32 {
 /// Unnamed in the engine map (`thiscall`, one word; `this` not read): `00aa4be0(kind)`,
 /// whose `EAX` it answers.
 pub fn fn_00aa4c10(e: &mut Engine, _this: Ptr, kind: u32) -> u32 {
-    fn_00aa4be0(e, kind)
+    e.call(0x00aa_4be0, &args![kind]).u32()
 }
 
 // Translated from 00aa4c40 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`thiscall`, one word; `this` not read): sets the warning flag
 /// of `kind` (`00aa4bf0(kind, 1)`), whose `EAX` (`kind`) it answers.
 pub fn fn_00aa4c40(e: &mut Engine, _this: Ptr, kind: u32) -> u32 {
-    fn_00aa4bf0(e, kind, 1)
+    e.call(0x00aa_4bf0, &args![kind, 1]).u32()
 }
 
 // Translated from 00aa4ca0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -205,7 +205,10 @@ pub fn fn_00aa4ca0(
     if e.mem.u32(HANDLER_011F6388) != 0 {
         let handler = e.mem.u32(HANDLER_011F6388);
         let value = f32::from_bits(x87_quiet_bits(value.to_bits()));
-        fn_00aa4ca0(e, Ptr::new(handler), word_1, word_2, value, word_4, word_5);
+        e.call(
+            0x00aa_4ca0,
+            &args![handler, word_1, word_2, value, word_4, word_5],
+        );
     }
 }
 
@@ -217,7 +220,7 @@ pub fn fn_00aa4ca0(
 pub fn fn_00aa4ce0(e: &mut Engine, _this: Ptr) {
     if e.mem.u32(HANDLER_011F6388) != 0 {
         let handler = e.mem.u32(HANDLER_011F6388);
-        fn_00aa4ce0(e, Ptr::new(handler));
+        e.call(0x00aa_4ce0, &args![handler]);
     }
 }
 

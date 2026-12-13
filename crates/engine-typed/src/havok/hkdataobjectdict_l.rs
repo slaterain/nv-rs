@@ -27,17 +27,11 @@ const MEM_SET: u32 = 0x00ec_61c0;
 const STRING_MAP_GET_WITH_DEFAULT: u32 = 0x00d8_7800;
 const STRING_DUP: u32 = 0x00cb_1410;
 const STRING_MAP_INSERT: u32 = 0x00d8_74d0;
-/// `hkMapBase<unsigned long,unsigned long>::findKey` on the multi-map's index map.
-const POINTER_MAP_FIND_KEY: u32 = 0x00cb_18f0;
 /// `hkDataObjectDict::_writeAccess`.
 const WRITE_ACCESS: u32 = 0x00dc_9710;
 
 /// The tracker's interned-name map (`+0x4c`).
 const INTERNED_NAMES: u32 = 0x4c;
-/// `hkSerializeMultiMap`'s index map (`+0xc`) and free head (`+0x18`).
-const MULTI_MAP_MAP: u32 = 0x0c;
-const MULTI_MAP_FREE_HEAD: u32 = 0x18;
-
 /// The allocator of the memory router (`router + 0x10`).
 fn router_allocator(e: &mut Engine) -> u32 {
     let router = e.call(MEMORY_ROUTER, &args![]).u32();
@@ -103,66 +97,6 @@ fn object_dict_value_slot(e: &Engine, this: u32, access: u32) -> u32 {
     let index = e.mem.u32(access.wrapping_add(4));
     let records = e.mem.u32(this.wrapping_add(0x10));
     (index << 4).wrapping_add(records).wrapping_add(8)
-}
-
-/// `hkSerializeMultiMap<hkDataClassDict*,hkDataClassDict*>::removeByIndex`: removes the entry
-/// `index` of the chain of `key`, moving a successor into its place or, for the chain's last
-/// entry, fixing the index map's head and putting a slot on the free list.
-fn remove_by_index(e: &mut Engine, this: u32, key: u32, index: i32) -> i32 {
-    let entries = e.mem.u32(this);
-    let slot = entries.wrapping_add((index as u32).wrapping_mul(8));
-    let next = e.mem.i32(slot.wrapping_add(4));
-    if next != -1 {
-        let successor = entries.wrapping_add((next as u32).wrapping_mul(8));
-        let value = e.mem.u32(successor);
-        e.mem.set_u32(slot, value);
-        let link = e.mem.u32(successor.wrapping_add(4));
-        e.mem.set_u32(slot.wrapping_add(4), link);
-        let free_head = e.mem.u32(this.wrapping_add(MULTI_MAP_FREE_HEAD));
-        let entries = e.mem.u32(this);
-        e.mem.set_u32(
-            entries.wrapping_add((next as u32).wrapping_mul(8)) + 4,
-            free_head,
-        );
-        e.mem.set_i32(this.wrapping_add(MULTI_MAP_FREE_HEAD), next);
-        return index;
-    }
-    let map = this.wrapping_add(MULTI_MAP_MAP);
-    let found = e.call(POINTER_MAP_FIND_KEY, &args![map, key]).u32();
-    let table = e.mem.u32(map);
-    let head_slot = table.wrapping_add(found.wrapping_mul(8)) + 4;
-    let head = e.mem.i32(head_slot);
-    let freed = if head == index {
-        e.mem.set_i32(head_slot, -1);
-        index
-    } else {
-        let entries = e.mem.u32(this);
-        let head_link = entries.wrapping_add((head as u32).wrapping_mul(8)) + 4;
-        let following = e.mem.i32(head_link);
-        if following == index {
-            e.mem.set_i32(head_link, -1);
-            index
-        } else {
-            e.mem.set_i32(head_slot, following);
-            let entries = e.mem.u32(this);
-            let head_value = e
-                .mem
-                .u32(entries.wrapping_add((head as u32).wrapping_mul(8)));
-            e.mem.set_u32(
-                entries.wrapping_add((index as u32).wrapping_mul(8)),
-                head_value,
-            );
-            head
-        }
-    };
-    let free_head = e.mem.u32(this.wrapping_add(MULTI_MAP_FREE_HEAD));
-    let entries = e.mem.u32(this);
-    e.mem.set_u32(
-        entries.wrapping_add((freed as u32).wrapping_mul(8)) + 4,
-        free_head,
-    );
-    e.mem.set_i32(this.wrapping_add(MULTI_MAP_FREE_HEAD), freed);
-    next
 }
 
 // Typed from 00dc6ff0
@@ -234,7 +168,13 @@ pub fn fn_00dc8fe0(e: &mut Engine, this: u32, key: u32, value: u32) {
     loop {
         let entry = entries.wrapping_add((index as u32).wrapping_mul(8));
         if e.mem.u32(entry) == wanted {
-            remove_by_index(e, this, key, index);
+            typed_call!(
+                FAMILY,
+                0x00dc_b4b0,
+                super::dispatch_ops::hkdataobjectdict::hk_serialize_multi_map_remove_by_index(
+                    e, this, key, index
+                )
+            );
             return;
         }
         index = e.mem.i32(entry.wrapping_add(4));

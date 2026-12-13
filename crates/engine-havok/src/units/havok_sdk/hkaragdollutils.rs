@@ -389,10 +389,10 @@ pub fn fn_00ce9db0(e: &mut Engine, constraints: Ptr) -> u32 {
             loop {
                 let data = e.mem.u32(list);
                 let constraint = e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)));
-                if !fn_00ce9ba0(e, Ptr::new(constraint), 1) {
+                if !e.call(0x00ce_9ba0, &args![constraint, 1]).bool() {
                     answer = 1;
                 } else {
-                    let pivot = fn_00ce9c40(e, Ptr::new(constraint));
+                    let pivot = e.call(0x00ce_9c40, &args![constraint]).u32();
                     for lane in 0..4 {
                         let word = e.mem.u32(pivot + 4 * lane);
                         e.mem.set_u32(frame + 0x20 + 4 * lane, word);
@@ -407,7 +407,9 @@ pub fn fn_00ce9db0(e: &mut Engine, constraints: Ptr) -> u32 {
                     let length = sum3(squared);
                     let threshold = f64::from(x87_quiet(e.mem.f32(PIVOT_THRESHOLD)));
                     if threshold < f64::from(length) {
-                        let moved = fn_00ce9880(e, Ptr::new(frame + 0x30), Ptr::new(body));
+                        let moved = e
+                            .call(0x00ce_9880, &args![Ptr::<()>::new(frame + 0x30), body])
+                            .u32();
                         if moved != 0 {
                             answer = 1;
                         }
@@ -442,7 +444,7 @@ pub fn fn_00ce9e90(e: &mut Engine, constraints: Ptr) -> u32 {
             loop {
                 let data = e.mem.u32(list);
                 let constraint = e.mem.u32(data.wrapping_add((index as u32).wrapping_mul(4)));
-                if fn_00ce9ba0(e, Ptr::new(constraint), 1) {
+                if e.call(0x00ce_9ba0, &args![constraint, 1]).bool() {
                     let body_a = e.mem.u32(constraint + 0x14);
                     let local = frame + 0x10;
                     for lane in 0..4 {
@@ -450,11 +452,11 @@ pub fn fn_00ce9e90(e: &mut Engine, constraints: Ptr) -> u32 {
                         e.mem.set_u32(local + 4 * lane, word);
                     }
                     let body_b = e.mem.u32(constraint + 0x18);
-                    let pivot_a = fn_00ce9c40(e, Ptr::new(constraint));
+                    let pivot_a = e.call(0x00ce_9c40, &args![constraint]).u32();
                     for lane in 0..4 {
                         e.mem.set_u32(pivot_a + 4 * lane, 0);
                     }
-                    let pivot_b = fn_00ce9cf0(e, Ptr::new(constraint));
+                    let pivot_b = e.call(0x00ce_9cf0, &args![constraint]).u32();
                     e.call(
                         SET_TRANSFORMED_INVERSE_POS,
                         &args![pivot_b, body_b + 0xf0, local],

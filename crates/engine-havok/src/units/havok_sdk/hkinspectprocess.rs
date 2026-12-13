@@ -235,7 +235,11 @@ pub fn hk_inspect_process_init(e: &mut Engine, this: Ptr) {
             let object = e.mem.u32(entry);
             let class = e.mem.u32(entry + 4);
             let extra = e.mem.u32(entry + 8);
-            hk_inspect_process_add_top_level_object(e, Ptr::new(at - 8), object, class, extra);
+            e.call(
+                0x00dd_b310,
+                &args![Ptr::<()>::new(at - 8), object, class, extra],
+            )
+            .u32();
             index += 1;
             offset = offset.wrapping_add(0xc);
             if index >= e.mem.i32(list + 4) {
@@ -401,7 +405,7 @@ pub fn fn_00ddb670(e: &mut Engine, this: Ptr) {
             loop {
                 let entries = e.mem.u32(context + 0x28);
                 let object = e.mem.u32(entries.wrapping_add(offset));
-                hk_inspect_process_remove_top_level_object(e, this, object);
+                e.call(0x00dd_b550, &args![this, object]).u32();
                 index += 1;
                 offset = offset.wrapping_add(0xc);
                 if index >= e.mem.i32(context + 0x2c) {
@@ -576,14 +580,17 @@ pub fn hk_inspect_process_step(e: &mut Engine, this: Ptr, _unused_1: u32) {
                 let entry = entries.wrapping_add(index.wrapping_mul(8));
                 let object = e.mem.u32(entry);
                 let class = e.mem.u32(entry + 4);
-                hk_inspect_process_write_object(
-                    e,
-                    Ptr::new(at - 8),
-                    object,
-                    class,
-                    list & 0xffff_ff00,
-                    list,
-                );
+                e.call(
+                    0x00dd_b770,
+                    &args![
+                        Ptr::<()>::new(at - 8),
+                        object,
+                        class,
+                        list & 0xffff_ff00,
+                        list,
+                    ],
+                )
+                .u32();
                 index += 1;
                 if (index as i32) >= e.mem.i32(at + 0x1c) {
                     break;
@@ -722,8 +729,12 @@ fn consume_member_command(e: &mut Engine, at: u32) {
                 let member = e.call(CLASS_GET_MEMBER_OV2, &args![class, first]).u32();
                 let offset = u32::from(e.mem.u16(member + 0x12));
                 let kind = u32::from(e.mem.u8(member + 0xc));
-                let found =
-                    find_member_item(e, member, offset.wrapping_add(object), kind, path_array, 0);
+                let found = e
+                    .call(
+                        0x00dd_b450,
+                        &args![member, offset.wrapping_add(object), kind, path_array, 0],
+                    )
+                    .u32();
                 if found != 0 {
                     let source = e.mem.u32(value_array);
                     e.call(MEM_COPY, &args![found, source, value_size]);
@@ -769,14 +780,17 @@ fn consume_object_command(e: &mut Engine, at: u32) {
         e.mem.set_u32(list + 4, 0);
         e.mem.set_u32(list + 8, NOT_OWNED);
         let recursion = class == INIT_STRING || (flags & 2) != 0;
-        hk_inspect_process_write_object(
-            e,
-            Ptr::new(at - 8),
-            object,
-            class,
-            (list & 0xffff_ff00) | u32::from(recursion),
-            list,
-        );
+        e.call(
+            0x00dd_b770,
+            &args![
+                Ptr::<()>::new(at - 8),
+                object,
+                class,
+                (list & 0xffff_ff00) | u32::from(recursion),
+                list,
+            ],
+        )
+        .u32();
         let top_level = at + 0x18;
         let size = e.mem.i32(at + 0x1c);
         let index = find_entry(e, top_level, object);

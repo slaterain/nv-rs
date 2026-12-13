@@ -82,7 +82,7 @@ pub fn hk_monitor_stream_resize(e: &mut Engine, stream: Ptr, size: i32) {
         return;
     }
     if size <= 0 {
-        hk_monitor_stream_quit(e, stream);
+        e.call(0x00cb_0df0, &args![stream]);
         return;
     }
     if start != 0 && e.mem.u8(stream.addr() + 0x10) != 0 {

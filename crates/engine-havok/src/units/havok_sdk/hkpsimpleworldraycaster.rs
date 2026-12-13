@@ -272,14 +272,9 @@ pub fn hkp_simple_world_ray_caster_cast_ray_group(
         let mut left = count.wrapping_sub(1);
         let mut ray = rays.addr();
         while left >= 0 {
-            hkp_simple_world_ray_caster_cast_ray_ov2(
-                e,
-                this,
-                broad_phase,
-                Ptr::new(ray),
-                collision_filter,
-                scratch,
-                output,
+            e.call(
+                0x00cf_ab30,
+                &args![this, broad_phase, ray, collision_filter, scratch, output,],
             );
             output = output.wrapping_add(0x60);
             ray = ray.wrapping_add(0x30);

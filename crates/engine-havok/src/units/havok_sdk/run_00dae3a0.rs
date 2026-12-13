@@ -351,7 +351,7 @@ pub fn fn_00daf1e0(
     flag: u32,
 ) -> u32 {
     let (result, word) = if e.mem.u8(record + 2) == 4 {
-        let index = fn_00daee00(e, points);
+        let index = e.call(0x00da_ee00, &args![points]).u32();
         if index == 4 {
             return 5;
         }

@@ -453,11 +453,13 @@ pub fn hk_swept_transform_util_warp_to_position(e: &mut Engine, position: Ptr, m
 /// state)`: `warpTo(state + 0x30, rotation, state)`: warps to the rotation at the state's own
 /// translation.
 pub fn hk_swept_transform_util_warp_to_rotation(e: &mut Engine, rotation: Ptr, motion_state: Ptr) {
-    hk_swept_transform_util_warp_to(
-        e,
-        Ptr::new(motion_state.addr().wrapping_add(0x30)),
-        rotation,
-        motion_state,
+    e.call(
+        0x00cf_1f80,
+        &args![
+            Ptr::<()>::new(motion_state.addr().wrapping_add(0x30)),
+            rotation,
+            motion_state,
+        ],
     );
 }
 

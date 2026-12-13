@@ -271,7 +271,7 @@ pub fn hk_ragdoll_constraint_cinfo_clone_data(
     e.call(DATA_SET_MAX_FRICTION_TORQUE, &args![target, friction]);
     let scale = x87_quiet(f32::from_bits(e.mem.u32(options + 0x10)));
     if scale != 1.0 {
-        hk_hinge_constraint_cinfo_apply_scale(e, scale, Ptr::new(target));
+        e.call(0x00cb_d9e0, &args![scale, target]);
     }
     let motor = e.call(DATA_GET_TWIST_MOTOR, &args![source]).u32();
     if motor != 0 {

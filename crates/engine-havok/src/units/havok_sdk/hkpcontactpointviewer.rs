@@ -227,14 +227,16 @@ fn draw_agent_contacts(e: &mut Engine, viewer: u32, agent: u32) {
                     let tag = e.vcall(viewer + 8, 4, &args![]).u32();
                     let color = e.mem.u32(viewer + 0x30);
                     let handler = e.mem.u32(viewer + 0x18);
-                    display_arrow(
-                        e,
-                        Ptr::new(handler),
-                        Ptr::new(from + 0x10),
-                        Ptr::new(from),
-                        color,
-                        record + 0x10,
-                        tag,
+                    e.call(
+                        0x00de_2aa0,
+                        &args![
+                            handler,
+                            Ptr::<()>::new(from + 0x10),
+                            from,
+                            color,
+                            record + 0x10,
+                            tag,
+                        ],
                     );
                 }
                 index += 1;

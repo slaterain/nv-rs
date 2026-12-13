@@ -33,7 +33,7 @@ pub fn hk_crc32_stream_writer_write(e: &mut Engine, this: Ptr, data: Ptr, length
     let mut index = 0i32;
     while index < length {
         let byte = u32::from(e.mem.u8(data.addr().wrapping_add(index as u32)));
-        let step = fn_00db7790(e, (byte ^ crc) & 0xff);
+        let step = e.call(0x00db_7790, &args![(byte ^ crc) & 0xff]).u32();
         crc = (crc >> 8) ^ step;
         index += 1;
     }

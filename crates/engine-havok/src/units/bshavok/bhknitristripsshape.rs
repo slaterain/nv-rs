@@ -473,7 +473,7 @@ pub fn bhk_ni_tri_strips_shape_create_clone(
 ) -> Ptr<BhkNiTriStripsShape> {
     let (word, saved) = enter_context(e);
     e.call(CLONE_LOCK, &args![]);
-    let clone = fn_00ca6670(e);
+    let clone = e.call(0x00ca_6670, &args![]).ptr::<BhkNiTriStripsShape>();
     e.vcall(this.addr(), 0xc4, &args![clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
     e.mem.set_u32(word, saved);
@@ -982,7 +982,7 @@ fn load_old_mesh_shape(e: &mut Engine, this: Ptr<BhkNiTriStripsShape>, stream: u
     e.call(OBJECT_LOAD_BINARY, &args![this, stream_ptr]);
     e.with_stack(0xc0, |e, block| {
         let base = block.addr();
-        fn_00ca7310(e, block);
+        e.call(0x00ca_7310, &args![block]);
         let io = e.mem.u32(stream + 0x24c);
         let function = e.mem.u32(io + 8);
         let read = e
@@ -1016,7 +1016,7 @@ fn load_old_mesh_shape(e: &mut Engine, this: Ptr<BhkNiTriStripsShape>, stream: u
         let constant = x87_quiet_bits(e.mem.u32(CINFO_FLOAT));
         e.mem.set_u32(cinfo + 4, constant);
         e.call(STREAM_READ_MULTIPLE_LINK_IDS, &args![stream_ptr]);
-        fn_00ca73c0(e, block);
+        e.call(0x00ca_73c0, &args![block]);
     });
 }
 
@@ -1526,6 +1526,7 @@ mod tests {
             [
                 0x00ca6990,
                 CLONE_LOCK,
+                0x00ca_6670,
                 OPERATOR_NEW,
                 REF_OBJECT_CONSTRUCTOR,
                 0x7000_00c4,

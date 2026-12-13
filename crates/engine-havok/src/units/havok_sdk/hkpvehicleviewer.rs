@@ -380,7 +380,7 @@ pub fn fn_00d63cb0(e: &mut Engine, this: Ptr) {
             let world = e.mem.u32(t + 0x24);
             let entities = e.mem.u32(world + 0x6c);
             let entity = e.mem.u32(entities.wrapping_add(index.wrapping_mul(4)));
-            fn_00d63480(e, Ptr::new(t + 0x20), entity);
+            e.call(0x00d6_3480, &args![Ptr::<()>::new(t + 0x20), entity]);
             let world = e.mem.u32(t + 0x24);
             index += 1;
             if index as i32 >= e.mem.i32(world + 0x70) {

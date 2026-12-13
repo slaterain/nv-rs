@@ -143,13 +143,7 @@ pub fn hkp_default_world_memory_watch_dog_free_heap_memory_till_requested_amount
                     }
                 }
                 let island = island_at(e, world, index);
-                hkp_default_world_memory_watch_dog_remove_objects_from_island(
-                    e,
-                    Ptr::new(island),
-                    threshold,
-                    amount,
-                    highest,
-                );
+                e.call(0x00e4_8290, &args![island, threshold, amount, highest,]);
                 if memory_check(e, amount) {
                     return;
                 }

@@ -22,8 +22,8 @@ use engine_core::typed::leaf;
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::crt;
 use engine_typed::scripts::{
-    self, condition, dialogue, expression, messages, numbers, quest_data, quest_records, quest_stages,
-    race, run_manager, script_args, value, vats,
+    self, condition, dialogue, expression, messages, numbers, quest_data, quest_records,
+    quest_stages, race, run_manager, script_args, value, vats,
 };
 
 /// The exe's data the code reads: the operator table and error names (`0118c000` page) and the
@@ -284,7 +284,7 @@ fn command(e: &mut Engine, opcode: u32, needs_reference: bool, parameters: u32, 
 }
 
 /// A script world for the operand reader: the script with five referenced objects (1 a global, 2
-/// a quest_data, 3 a reference with a variable id, 4 one with no form but a variable id, 5 an actor),
+/// a quest, 3 a reference with a variable id, 4 one with no form but a variable id, 5 an actor),
 /// the locals, and the command 0x1010.
 struct ScriptWorld {
     script: u32,
@@ -306,7 +306,7 @@ fn script_world(e: &mut Engine, script_flags: u32) -> ScriptWorld {
     ];
     let script = script(e, &objects, script_flags);
     let other_locals = self::locals(e);
-    // The quest_data's script locals pointer, read by the typed 0059e300.
+    // The quest's script locals pointer, read by the typed 0059e300.
     e.mem.set_u32(quest_data + 0x5c, other_locals);
     e.mem.set_u32(ANSWER_LOOKUP, actor);
     e.mem.set_u32(ANSWER_QUEST_LOCALS, other_locals);
@@ -1328,7 +1328,7 @@ fn real_scda_expressions() {
 // Each command is the translation's body in typed form; the fixtures are the ones its unit tests
 // in engine-fallout-script use (doubles for the callees it reaches by address).
 
-use engine_typed::scripts::commands;
+use engine_typed::scripts::command_groups;
 
 /// The eight words of a command body with `this_obj` and a heap result (preset 7.0).
 fn c4_args(e: &mut Engine, this_obj: u32) -> Vec<u32> {
@@ -1360,7 +1360,7 @@ fn c4_accept(e: &mut Engine, addrs: &[u32]) {
 fn script_commands_p4_condition_twins() {
     // Each is `callee(thisObj, argument, 0, result)` after parsing one argument.
     Diff::new(
-        entry!(0x005c_8450, commands::a::script_get_disposition(commands::ScriptArgs) -> bool),
+        entry!(0x005c_8450, command_groups::a::script_get_disposition(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Of(&[0, 0x40])])
     .setup(|e, case| {
@@ -1371,7 +1371,7 @@ fn script_commands_p4_condition_twins() {
     .run()
     .assert_same();
     Diff::new(
-        entry!(0x005c_85c0, commands::a::script_get_dead_count(commands::ScriptArgs) -> bool),
+        entry!(0x005c_85c0, command_groups::a::script_get_dead_count(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Of(&[0, 0x40])])
     .setup(|e, case| {
@@ -1382,46 +1382,56 @@ fn script_commands_p4_condition_twins() {
     .run()
     .assert_same();
     // Each is `callee(thisObj, 0, 0, result)` with no parsing.
-    Diff::new(entry!(0x005c_84b0, commands::a::fn_005c84b0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40])])
-        .setup(|e, case| {
-            e.register(0x005a_0040, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_84d0, commands::a::fn_005c84d0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40])])
-        .setup(|e, case| {
-            e.register(0x005a_00c0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_84f0, commands::a::fn_005c84f0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40])])
-        .setup(|e, case| {
-            e.register(0x005a_0150, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9700, commands::a::fn_005c9700(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40])])
-        .setup(|e, case| {
-            e.register(0x005a_0260, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9720, commands::a::fn_005c9720(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40])])
-        .setup(|e, case| {
-            e.register(0x005a_4340, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_84b0, command_groups::a::fn_005c84b0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        e.register(0x005a_0040, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_84d0, command_groups::a::fn_005c84d0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        e.register(0x005a_00c0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_84f0, command_groups::a::fn_005c84f0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        e.register(0x005a_0150, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_9700, command_groups::a::fn_005c9700(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        e.register(0x005a_0260, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_9720, command_groups::a::fn_005c9720(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40])])
+    .setup(|e, case| {
+        e.register(0x005a_4340, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
 }
 
 /// Registers the map marker globals and accessors on `e`: the reference `0x66` has no map
@@ -1460,26 +1470,28 @@ fn c4_marker(e: &mut Engine, visible: bool, travel: bool) -> u32 {
 #[test]
 fn script_commands_p4_show_map() {
     // The marker's state (0: none, 1: hidden without travel, 2: visible with travel) and the flag.
-    Diff::new(entry!(0x005c_8620, commands::a::script_show_map(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
-        .setup(|e, case| {
-            c4_map_world(e);
-            let marker = match case.word(0) {
-                0 => 0x66,
-                1 => c4_marker(e, false, false),
-                _ => c4_marker(e, true, true),
-            };
-            c4_parse(e, true, &[marker, case.word(1)]);
-            c4_args(e, 0)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_8620, command_groups::a::script_show_map(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
+    .setup(|e, case| {
+        c4_map_world(e);
+        let marker = match case.word(0) {
+            0 => 0x66,
+            1 => c4_marker(e, false, false),
+            _ => c4_marker(e, true, true),
+        };
+        c4_parse(e, true, &[marker, case.word(1)]);
+        c4_args(e, 0)
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_set_alert() {
     Diff::new(
-        entry!(0x005c_9670, commands::a::script_set_alert_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9670, command_groups::a::script_set_alert_function(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Of(&[0xffff_ffff, 0, 3]), Input::Of(&[0, 0x40, 0x41])])
     .setup(|e, case| {
@@ -1599,42 +1611,48 @@ fn c4_target_world(e: &mut Engine) -> (u32, u32, u32) {
 
 #[test]
 fn script_commands_p4_target_commands() {
-    Diff::new(entry!(0x005c_9790, commands::a::fn_005c9790(commands::ScriptArgs) -> bool))
-        .goes_by_address(&[0x008d_8520])
-        .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 1, 2, 3])])
-        .setup(|e, case| {
-            let (actor, idle, target) = c4_target_world(e);
-            let target = if case.word(0) != 0 { target } else { 0 };
-            let this_obj = c4_target_this(e, case.word(2), actor, idle);
-            c4_parse(e, true, &[target, case.word(1)]);
-            c4_args(e, this_obj)
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_98e0, commands::a::fn_005c98e0(commands::ScriptArgs) -> bool))
-        .goes_by_address(&[0x008d_8520])
-        .inputs(&[Input::Of(&[0, 1, 2, 3])])
-        .setup(|e, case| {
-            let (actor, idle, _) = c4_target_world(e);
-            let this_obj = c4_target_this(e, case.word(0), actor, idle);
-            c4_args(e, this_obj)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_9790, command_groups::a::fn_005c9790(command_groups::ScriptArgs) -> bool),
+    )
+    .goes_by_address(&[0x008d_8520])
+    .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let (actor, idle, target) = c4_target_world(e);
+        let target = if case.word(0) != 0 { target } else { 0 };
+        let this_obj = c4_target_this(e, case.word(2), actor, idle);
+        c4_parse(e, true, &[target, case.word(1)]);
+        c4_args(e, this_obj)
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_98e0, command_groups::a::fn_005c98e0(command_groups::ScriptArgs) -> bool),
+    )
+    .goes_by_address(&[0x008d_8520])
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let (actor, idle, _) = c4_target_world(e);
+        let this_obj = c4_target_this(e, case.word(0), actor, idle);
+        c4_args(e, this_obj)
+    })
+    .run()
+    .assert_same();
     // 005c9740: the parsed object goes to 0060c950(object, 1).
-    Diff::new(entry!(0x005c_9740, commands::a::fn_005c9740(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            c4_accept(e, &[0x0060_c950]);
-            c4_parse(e, case.word(0) != 0, &[0x1234]);
-            c4_args(e, 0)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_9740, command_groups::a::fn_005c9740(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        c4_accept(e, &[0x0060_c950]);
+        c4_parse(e, case.word(0) != 0, &[0x1234]);
+        c4_args(e, 0)
+    })
+    .run()
+    .assert_same();
     // 005ca4f0: whether the word is non-null.
     Diff::new(entry!(
         0x005c_a4f0,
-        commands::a::fn_005ca4f0(Ptr<_>) -> bool
+        command_groups::a::fn_005ca4f0(Ptr<_>) -> bool
     ))
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -1649,21 +1667,23 @@ fn script_commands_p4_target_commands() {
 
 #[test]
 fn script_commands_p4_hdr_values() {
-    Diff::new(entry!(0x005c_9980, commands::a::fn_005c9980(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::F32, Input::F32, Input::Flag])
-        .setup(|e, case| {
-            e.map(0x011f_9000, 0x1000);
-            e.map(0x011a_d000, 0x1000);
-            e.register(0x0040_8840, |_, a| f32::from_bits(a[0]).abs().into_ret());
-            c4_parse(
-                e,
-                case.word(2) != 0,
-                &[case.f32(0).to_bits(), case.f32(1).to_bits()],
-            );
-            c4_args(e, 0)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_9980, command_groups::a::fn_005c9980(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::F32, Input::F32, Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011f_9000, 0x1000);
+        e.map(0x011a_d000, 0x1000);
+        e.register(0x0040_8840, |_, a| f32::from_bits(a[0]).abs().into_ret());
+        c4_parse(
+            e,
+            case.word(2) != 0,
+            &[case.f32(0).to_bits(), case.f32(1).to_bits()],
+        );
+        c4_args(e, 0)
+    })
+    .run()
+    .assert_same();
 }
 
 /// Registers the HDR effect scene of the manager commands on `e`: the manager's effect 1 holds
@@ -1687,119 +1707,161 @@ fn c4_hdr_world(e: &mut Engine) -> (u32, u32) {
 #[test]
 fn script_commands_p4_hdr_accessors() {
     // The manager accessors reach the direct index readers through the family.
-    Diff::new(entry!(0x005c_9b30, commands::a::fn_005c9b30(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9b70, commands::a::fn_005c9b70(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9bb0, commands::a::fn_005c9bb0(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9bf0, commands::a::fn_005c9bf0(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9c30, commands::a::fn_005c9c30(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9c70, commands::a::fn_005c9c70(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9cb0, commands::a::fn_005c9cb0(Ptr<_>) -> f32))
-        .family(&scripts::SCRIPTS)
-        .setup(|e, _| {
-            let (manager, _) = c4_hdr_world(e);
-            vec![manager]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x005c_9b30,
+        command_groups::a::fn_005c9b30(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9b70,
+        command_groups::a::fn_005c9b70(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9bb0,
+        command_groups::a::fn_005c9bb0(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9bf0,
+        command_groups::a::fn_005c9bf0(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9c30,
+        command_groups::a::fn_005c9c30(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9c70,
+        command_groups::a::fn_005c9c70(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9cb0,
+        command_groups::a::fn_005c9cb0(Ptr<_>) -> f32
+    ))
+    .family(&scripts::SCRIPTS)
+    .setup(|e, _| {
+        let (manager, _) = c4_hdr_world(e);
+        vec![manager]
+    })
+    .run()
+    .assert_same();
     // The direct readers of the effect's data.
-    Diff::new(entry!(0x005c_9b50, commands::a::fn_005c9b50(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9b90, commands::a::fn_005c9b90(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9bd0, commands::a::fn_005c9bd0(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9c10, commands::a::fn_005c9c10(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9c50, commands::a::fn_005c9c50(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9c90, commands::a::fn_005c9c90(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_9cd0, commands::a::fn_005c9cd0(Ptr<_>) -> f32))
-        .setup(|e, _| {
-            let (_, effect) = c4_hdr_world(e);
-            vec![effect]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x005c_9b50,
+        command_groups::a::fn_005c9b50(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9b90,
+        command_groups::a::fn_005c9b90(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9bd0,
+        command_groups::a::fn_005c9bd0(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9c10,
+        command_groups::a::fn_005c9c10(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9c50,
+        command_groups::a::fn_005c9c50(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9c90,
+        command_groups::a::fn_005c9c90(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x005c_9cd0,
+        command_groups::a::fn_005c9cd0(Ptr<_>) -> f32
+    ))
+    .setup(|e, _| {
+        let (_, effect) = c4_hdr_world(e);
+        vec![effect]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_print_hdr_params() {
     Diff::new(entry!(
         0x005c_9a00,
-        commands::a::script_print_hdr_param_function() -> bool
+        command_groups::a::script_print_hdr_param_function() -> bool
     ))
     .family(&scripts::SCRIPTS)
     .setup(|e, _| {
@@ -1822,50 +1884,52 @@ fn script_commands_p4_print_hdr_params() {
 fn script_commands_p4_debug_axes() {
     // The bound radius tried: 100, 8, 20 (exactly the default), NaN, and 0 (no bound read).
     const RADII: &[u32] = &[0x42c8_0000, 0x4100_0000, 0x41a0_0000, 0x7fc0_0000, 0];
-    Diff::new(entry!(0x005c_9cf0, commands::a::fn_005c9cf0(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
-        .goes_by_address(&[0x0043_d450, 0x0041_6870])
-        .inputs(&[Input::Of(RADII), Input::Flag, Input::Flag])
-        .setup(|e, case| {
-            for page in [0x0101_7000, 0x0101_1000, 0x011d_e000] {
-                e.map(page, 0x1000);
+    Diff::new(
+        entry!(0x005c_9cf0, command_groups::a::fn_005c9cf0(command_groups::ScriptArgs) -> bool),
+    )
+    .family(&scripts::SCRIPTS)
+    .goes_by_address(&[0x0043_d450, 0x0041_6870])
+    .inputs(&[Input::Of(RADII), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        for page in [0x0101_7000, 0x0101_1000, 0x011d_e000] {
+            e.map(page, 0x1000);
+        }
+        e.set_global(0x0101_7b78, 10.0f32);
+        e.set_global(0x0101_7868, 20.0f32);
+        e.set_global(0x0101_1588, 0.5f64);
+        e.set_global(0x011d_ea10, 0x5555u32);
+        e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        c4_accept(e, &[0x0040_1050, 0x0044_0460, 0x0045_8e20]);
+        e.register(0x0041_4430, |e, a| {
+            for i in 0..4 {
+                e.mem.set_u32(a[0] + 4 * i, a[1 + i as usize]);
             }
-            e.set_global(0x0101_7b78, 10.0f32);
-            e.set_global(0x0101_7868, 20.0f32);
-            e.set_global(0x0101_1588, 0.5f64);
-            e.set_global(0x011d_ea10, 0x5555u32);
-            e.register(0x0040_1000, |e, a| e.mem.alloc(a[0]).into_ret());
-            e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
-            c4_accept(e, &[0x0040_1050, 0x0044_0460, 0x0045_8e20]);
-            e.register(0x0041_4430, |e, a| {
-                for i in 0..4 {
-                    e.mem.set_u32(a[0] + 4 * i, a[1 + i as usize]);
-                }
-                a[0].into_ret()
-            });
-            e.register(0x0041_6870, |e, a| {
-                for i in 0..3 {
-                    e.mem.set_u32(a[0] + 4 * i, a[1 + i as usize]);
-                }
-                a[0].into_ret()
-            });
-            e.register(0x00a7_46e0, |_, a| a[0].into_ret());
-            e.register(0x0043_d450, |_, a| (a[0] + 0x20).into_ret());
-            let node = e.mem.alloc(0x40);
-            if case.word(1) != 0 {
-                e.mem.set_u32(node + 0x20 + 0xc, case.word(0));
+            a[0].into_ret()
+        });
+        e.register(0x0041_6870, |e, a| {
+            for i in 0..3 {
+                e.mem.set_u32(a[0] + 4 * i, a[1 + i as usize]);
             }
-            let has_3d = case.word(1) != 0;
-            e.register_double(0x0900_0200, move |_, _| {
-                (if has_3d { node } else { 0 }).into_ret()
-            });
-            let reference = c4_object(e, 0x100, &[(0x1d0, 0x0900_0200), (0x1f4, 0x0900_0002)]);
-            e.register(0x0900_0002, |_, a| (a[0] + 0xe4).into_ret());
-            let this_obj = if case.word(2) != 0 { reference } else { 0 };
-            c4_args(e, this_obj)
-        })
-        .run()
-        .assert_same();
+            a[0].into_ret()
+        });
+        e.register(0x00a7_46e0, |_, a| a[0].into_ret());
+        e.register(0x0043_d450, |_, a| (a[0] + 0x20).into_ret());
+        let node = e.mem.alloc(0x40);
+        if case.word(1) != 0 {
+            e.mem.set_u32(node + 0x20 + 0xc, case.word(0));
+        }
+        let has_3d = case.word(1) != 0;
+        e.register_double(0x0900_0200, move |_, _| {
+            (if has_3d { node } else { 0 }).into_ret()
+        });
+        let reference = c4_object(e, 0x100, &[(0x1d0, 0x0900_0200), (0x1f4, 0x0900_0002)]);
+        e.register(0x0900_0002, |_, a| (a[0] + 0xe4).into_ret());
+        let this_obj = if case.word(2) != 0 { reference } else { 0 };
+        c4_args(e, this_obj)
+    })
+    .run()
+    .assert_same();
 }
 
 /// The player global (a heap object) in its mapped page, with the controls callee accepted.
@@ -1881,35 +1945,39 @@ fn c4_player_world(e: &mut Engine) -> u32 {
 fn script_commands_p4_controls() {
     // 0: the presets stay (the parser writes nothing); 1: every flag parsed as non-zero;
     // 2: parameters that do not parse.
-    Diff::new(entry!(0x005c_ad20, commands::b::fn_005cad20(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            c4_player_world(e);
-            match case.word(0) {
-                0 => e.register(0x005a_ccb0, |_, _| true.into_ret()),
-                1 => c4_parse(e, true, &[5, 5, 5, 5, 5, 5, 5]),
-                _ => c4_parse(e, false, &[]),
-            }
-            c4_args(e, 0)
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_ae30, commands::b::fn_005cae30(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            c4_player_world(e);
-            match case.word(0) {
-                0 => e.register(0x005a_ccb0, |_, _| true.into_ret()),
-                1 => c4_parse(e, true, &[5, 5, 5, 5, 5, 5, 5]),
-                _ => c4_parse(e, false, &[]),
-            }
-            c4_args(e, 0)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_ad20, command_groups::b::fn_005cad20(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        c4_player_world(e);
+        match case.word(0) {
+            0 => e.register(0x005a_ccb0, |_, _| true.into_ret()),
+            1 => c4_parse(e, true, &[5, 5, 5, 5, 5, 5, 5]),
+            _ => c4_parse(e, false, &[]),
+        }
+        c4_args(e, 0)
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_ae30, command_groups::b::fn_005cae30(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        c4_player_world(e);
+        match case.word(0) {
+            0 => e.register(0x005a_ccb0, |_, _| true.into_ret()),
+            1 => c4_parse(e, true, &[5, 5, 5, 5, 5, 5, 5]),
+            _ => c4_parse(e, false, &[]),
+        }
+        c4_args(e, 0)
+    })
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x005c_af40,
-        commands::b::script_get_player_controls_disabled_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_get_player_controls_disabled_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1930,7 +1998,7 @@ fn script_commands_p4_controls() {
 fn script_commands_p4_heading_angle() {
     Diff::new(entry!(
         0x005c_b050,
-        commands::b::script_get_heading_angle_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_get_heading_angle_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Of(&[0, 0x77]), Input::Of(&[0, 0x40])])
     .setup(|e, case| {
@@ -1945,82 +2013,100 @@ fn script_commands_p4_heading_angle() {
 #[test]
 fn script_commands_p4_condition_forwarders() {
     // Each forwards `callee(thisObj, 0, 0, result)`; the callee answers true only for 0x40.
-    Diff::new(entry!(0x005c_b660, commands::b::fn_005cb660(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0550, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b6f0, commands::b::fn_005cb6f0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_2a50, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b720, commands::b::fn_005cb720(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0710, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b750, commands::b::fn_005cb750(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0800, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b780, commands::b::fn_005cb780(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_08c0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b7b0, commands::b::fn_005cb7b0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_09b0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b850, commands::b::fn_005cb850(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0b60, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b880, commands::b::fn_005cb880(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0e80, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_b8b0, commands::b::fn_005cb8b0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_0f10, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_b660, command_groups::b::fn_005cb660(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0550, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b6f0, command_groups::b::fn_005cb6f0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_2a50, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b720, command_groups::b::fn_005cb720(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0710, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b750, command_groups::b::fn_005cb750(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0800, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b780, command_groups::b::fn_005cb780(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_08c0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b7b0, command_groups::b::fn_005cb7b0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_09b0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b850, command_groups::b::fn_005cb850(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0b60, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b880, command_groups::b::fn_005cb880(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0e80, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_b8b0, command_groups::b::fn_005cb8b0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_0f10, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
     // The two commands that parse one argument: the condition's answer is the command's.
     Diff::new(entry!(
         0x005c_b690,
-        commands::b::script_is_weapon_in_list_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_is_weapon_in_list_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Of(&[0, 0x40])])
     .setup(|e, case| {
@@ -2032,7 +2118,7 @@ fn script_commands_p4_condition_forwarders() {
     .assert_same();
     Diff::new(entry!(
         0x005c_b7e0,
-        commands::b::script_is_weapon_skill_type_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_is_weapon_skill_type_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Of(&[0, 0x40])])
     .setup(|e, case| {
@@ -2157,7 +2243,7 @@ fn script_commands_p4_pick_idle() {
     //         inner +0x24 set, 4 value 3 inner +0x24 clear)
     // word 3: echo, word 4: thisObj (0 none, 1 actor, 2 no actor, 3 actor without process)
     Diff::new(
-        entry!(0x005c_b0c0, commands::b::script_pick_idle_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b0c0, command_groups::b::script_pick_idle_function(command_groups::ScriptArgs) -> bool),
     )
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[
@@ -2232,7 +2318,7 @@ fn script_commands_p4_pick_idle() {
 #[test]
 fn script_commands_p4_play_idle_and_vats() {
     Diff::new(
-        entry!(0x005c_b2d0, commands::b::script_play_idle_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b2d0, command_groups::b::script_play_idle_function(command_groups::ScriptArgs) -> bool),
     )
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520, 0x0055_9450, 0x0084_e3a0, 0x0068_15c0])
@@ -2251,7 +2337,7 @@ fn script_commands_p4_play_idle_and_vats() {
     .assert_same();
     Diff::new(entry!(
         0x005c_b580,
-        commands::b::script_play_vats_cameras_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_play_vats_cameras_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -2280,7 +2366,7 @@ fn script_commands_p4_play_idle_and_vats() {
 
 // ---- ShowQuestTargets ---------------------------------------------------------------------------
 
-/// Fake virtual function of the quest_data targets scene: the text stored at `+0xe0`.
+/// Fake virtual function of the quest targets scene: the text stored at `+0xe0`.
 const V_TEXT: u32 = 0x0900_0600;
 
 /// A form with a form ID at `+0xc` and editor ID text `text` (its slot 0x130 answers the text).
@@ -2295,7 +2381,7 @@ fn c4_named_form(e: &mut Engine, form_id: u32, text: u32) -> u32 {
 fn script_commands_p4_show_quest_targets() {
     Diff::new(entry!(
         0x005c_b8e0,
-        commands::b::script_show_quest_targets_function(commands::ScriptArgs) -> bool
+        command_groups::b::script_show_quest_targets_function(command_groups::ScriptArgs) -> bool
     ))
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[
@@ -2338,11 +2424,13 @@ fn script_commands_p4_show_quest_targets() {
         e.register(0x0040_37d0, |_, _| Ret::default());
         c4_accept(e, &[0x0070_3c00]);
         e.register(V_TEXT, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
-        // The active quest_data and its name.
+        // The active quest and its name.
         let quest_data = c4_object(e, 0x100, &[(0x138, V_TEXT)]);
         e.mem.set_u32(quest_data + 0xe0, 0x6001);
-        e.mem
-            .set_u32(player + 0x6b8, if case.word(0) >= 1 { quest_data } else { 0 });
+        e.mem.set_u32(
+            player + 0x6b8,
+            if case.word(0) >= 1 { quest_data } else { 0 },
+        );
         if case.word(0) == 1 {
             return c4_args(e, 0x40);
         }
@@ -2400,39 +2488,45 @@ fn script_commands_p4_show_quest_targets() {
 
 #[test]
 fn script_commands_p4_small_c_functions() {
-    // The active quest_data is the word at +0x6b8.
-    Diff::new(entry!(0x005c_bb50, commands::c::fn_005cbb50(Ptr<_>) -> u32))
-        .inputs(&[Input::Word])
-        .setup(|e, case| {
-            let object = e.mem.alloc(0x700);
-            e.mem.set_u32(object + 0x6b8, case.word(0));
-            vec![object]
-        })
-        .run()
-        .assert_same();
-    // A quest_data target gives its first door or its own reference.
-    Diff::new(entry!(0x005c_bb70, commands::c::fn_005cbb70(Ptr<_>) -> u32))
-        .goes_by_address(&[0x0044_ddc0])
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            e.register(0x0044_ddc0, |e, a| e.mem.u32(a[0] + 8).into_ret());
-            e.register(0x0055_8dd0, |e, a| {
-                (e.mem.u32(a[0] + 4) + 0x10 * a[1]).into_ret()
-            });
-            let target = e.mem.alloc(0x40);
-            e.mem.set_u32(target + 0xc, 0xaaa);
-            if case.word(0) != 0 {
-                let links = e.mem.alloc(0x20);
-                e.mem.set_u32(links, 0xd01);
-                e.mem.set_u32(target + 0x24, links);
-                e.mem.set_u32(target + 0x28, 2);
-            }
-            vec![target]
-        })
-        .run()
-        .assert_same();
+    // The active quest is the word at +0x6b8.
+    Diff::new(entry!(
+        0x005c_bb50,
+        command_groups::c::fn_005cbb50(Ptr<_>) -> u32
+    ))
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let object = e.mem.alloc(0x700);
+        e.mem.set_u32(object + 0x6b8, case.word(0));
+        vec![object]
+    })
+    .run()
+    .assert_same();
+    // A quest target gives its first door or its own reference.
+    Diff::new(entry!(
+        0x005c_bb70,
+        command_groups::c::fn_005cbb70(Ptr<_>) -> u32
+    ))
+    .goes_by_address(&[0x0044_ddc0])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x0044_ddc0, |e, a| e.mem.u32(a[0] + 8).into_ret());
+        e.register(0x0055_8dd0, |e, a| {
+            (e.mem.u32(a[0] + 4) + 0x10 * a[1]).into_ret()
+        });
+        let target = e.mem.alloc(0x40);
+        e.mem.set_u32(target + 0xc, 0xaaa);
+        if case.word(0) != 0 {
+            let links = e.mem.alloc(0x20);
+            e.mem.set_u32(links, 0xd01);
+            e.mem.set_u32(target + 0x24, links);
+            e.mem.set_u32(target + 0x28, 2);
+        }
+        vec![target]
+    })
+    .run()
+    .assert_same();
     // The text copy is a call of __mbsnbcpy with the same words.
-    Diff::new(entry!(0x005c_bd90, commands::c::fn_005cbd90(u32, u32, u32) -> u32))
+    Diff::new(entry!(0x005c_bd90, command_groups::c::fn_005cbd90(u32, u32, u32) -> u32))
         .inputs(&[Input::Word, Input::Word, Input::Word])
         .setup(|e, case| {
             e.register(0x00ec_a903, |_, a| a[0].into_ret());
@@ -2441,271 +2535,309 @@ fn script_commands_p4_small_c_functions() {
         .run()
         .assert_same();
     // The player's AI package flag is the byte at +0x79b.
-    Diff::new(entry!(0x005c_c7a0, commands::c::fn_005cc7a0(Ptr<_>, u8)))
-        .inputs(&[Input::Word, Input::Word])
-        .setup(|e, case| {
-            let object = e.mem.alloc(0x800);
-            e.mem.set_u32(object + 0x79b, case.word(0));
-            vec![object, case.word(1)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x005c_c7a0,
+        command_groups::c::fn_005cc7a0(Ptr<_>, u8)
+    ))
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        let object = e.mem.alloc(0x800);
+        e.mem.set_u32(object + 0x79b, case.word(0));
+        vec![object, case.word(1)]
+    })
+    .run()
+    .assert_same();
     // The flag bit is set through 0047dd50 with bit 2.
-    Diff::new(entry!(0x005c_d8f0, commands::c::fn_005cd8f0(Ptr<_>, u8)))
-        .inputs(&[Input::Word, Input::Word])
-        .setup(|e, case| {
-            c4_accept(e, &[0x0047_dd50]);
-            vec![case.word(0), case.word(1)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x005c_d8f0,
+        command_groups::c::fn_005cd8f0(Ptr<_>, u8)
+    ))
+    .inputs(&[Input::Word, Input::Word])
+    .setup(|e, case| {
+        c4_accept(e, &[0x0047_dd50]);
+        vec![case.word(0), case.word(1)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_this_condition_commands() {
     // False without thisObj (or_false), true without it (or_true); the callee's answer otherwise.
-    Diff::new(entry!(0x005c_c370, commands::c::fn_005cc370(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_10b0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c3a0, commands::c::fn_005cc3a0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1150, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c3d0, commands::c::fn_005cc3d0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x0059_c860, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c400, commands::c::fn_005cc400(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1210, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c430, commands::c::fn_005cc430(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1770, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c460, commands::c::fn_005cc460(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1900, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c490, commands::c::fn_005cc490(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_19a0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c4c0, commands::c::fn_005cc4c0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1a40, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c910, commands::c::fn_005cc910(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1ad0, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_c940, commands::c::fn_005cc940(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1b80, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_caf0, commands::c::fn_005ccaf0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 0x40, 0x41])])
-        .setup(|e, case| {
-            e.register(0x005a_1c30, |_, a| (a[0] == 0x40).into_ret());
-            c4_args(e, case.word(0))
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_c370, command_groups::c::fn_005cc370(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_10b0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c3a0, command_groups::c::fn_005cc3a0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1150, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c3d0, command_groups::c::fn_005cc3d0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x0059_c860, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c400, command_groups::c::fn_005cc400(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1210, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c430, command_groups::c::fn_005cc430(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1770, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c460, command_groups::c::fn_005cc460(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1900, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c490, command_groups::c::fn_005cc490(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_19a0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c4c0, command_groups::c::fn_005cc4c0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1a40, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c910, command_groups::c::fn_005cc910(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1ad0, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c940, command_groups::c::fn_005cc940(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1b80, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_caf0, command_groups::c::fn_005ccaf0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 0x40, 0x41])])
+    .setup(|e, case| {
+        e.register(0x005a_1c30, |_, a| (a[0] == 0x40).into_ret());
+        c4_args(e, case.word(0))
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_null_condition_commands() {
-    Diff::new(entry!(0x005c_d570, commands::c::fn_005cd570(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            e.register(0x005a_1d80, |_, a| (a[3] != 0).into_ret());
-            let mut words = c4_args(e, 0x40);
-            if case.word(0) == 0 {
-                words[6] = 0;
-            }
-            words
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_d590, commands::c::fn_005cd590(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            e.register(0x005a_1de0, |_, a| (a[3] != 0).into_ret());
-            let mut words = c4_args(e, 0x40);
-            if case.word(0) == 0 {
-                words[6] = 0;
-            }
-            words
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_d630, commands::c::fn_005cd630(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            e.register(0x005a_1e70, |_, a| (a[3] != 0).into_ret());
-            let mut words = c4_args(e, 0x40);
-            if case.word(0) == 0 {
-                words[6] = 0;
-            }
-            words
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_d570, command_groups::c::fn_005cd570(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x005a_1d80, |_, a| (a[3] != 0).into_ret());
+        let mut words = c4_args(e, 0x40);
+        if case.word(0) == 0 {
+            words[6] = 0;
+        }
+        words
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_d590, command_groups::c::fn_005cd590(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x005a_1de0, |_, a| (a[3] != 0).into_ret());
+        let mut words = c4_args(e, 0x40);
+        if case.word(0) == 0 {
+            words[6] = 0;
+        }
+        words
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_d630, command_groups::c::fn_005cd630(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x005a_1e70, |_, a| (a[3] != 0).into_ret());
+        let mut words = c4_args(e, 0x40);
+        if case.word(0) == 0 {
+            words[6] = 0;
+        }
+        words
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_quest_log_commands() {
-    Diff::new(entry!(0x005c_bbb0, commands::c::fn_005cbbb0(commands::ScriptArgs) -> bool))
-        .goes_by_address(&[0x0068_15c0, 0x0072_6070, 0x008d_8520])
-        .inputs(&[Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            e.map(0x0118_9000, 0x1000);
-            e.register(0x0068_15c0, |_, a| a[0].into_ret());
-            e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
-            e.register(0x005e_3fa0, |e, a| e.mem.u32(a[0] + 0x6c).into_ret());
-            e.register(0x0060_fdb0, |e, a| e.mem.u32(a[0] + 0x70).into_ret());
-            e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0x68).into_ret());
-            e.register(0x004b_1050, |e, a| e.mem.u16(a[0] + 2).into_ret());
-            e.register(0x004b_10a0, |e, a| e.mem.u16(a[0]).into_ret());
-            e.register(0x004b_1070, |e, a| e.mem.u16(a[0] + 4).into_ret());
-            e.register(0x0040_3df0, |e, a| e.mem.u32(a[0] + 4).into_ret());
-            e.register(0x0040_8da0, |e, a| e.mem.u32(a[0]).into_ret());
-            c4_accept(
-                e,
-                &[
-                    0x0096_a2d0,
-                    0x0046_ffb0,
-                    0x0040_3d30,
-                    0x00ec_a903,
-                    0x0070_3c00,
-                ],
-            );
-            let month = e.mem.alloc(8);
-            e.mem.set_u32(month + 4, 0x7777);
-            e.mem.set_u32(0x0118_9588 + 8, month);
-            let entry = |e: &mut Engine, year: u16, name: u32, text: u32| {
-                let entry = e.mem.alloc(0x100);
-                let date = e.mem.alloc(8);
-                e.mem.set_u16(date, 2);
-                e.mem.set_u16(date + 2, year);
-                e.mem.set_u16(date + 4, 15);
-                e.mem.set_u32(entry + 0x68, date);
-                let holder = e.mem.alloc(0x40);
-                e.mem.set_u32(holder + 0x30, name);
-                e.mem.set_u32(entry + 0x6c, holder);
-                e.mem.set_u32(entry + 0x70, text);
-                entry
-            };
-            let first = entry(e, 277, 0x5001, 0x6001);
-            let second = entry(e, 278, 0x5002, 0x6002);
-            e.register_double(0x0060_d8f0, move |e, a| {
-                let node = e.mem.alloc(8);
-                e.mem.set_u32(node, second);
-                e.mem.set_u32(a[0], first);
-                e.mem.set_u32(a[0] + 4, node);
-                Ret::default()
-            });
-            match case.word(0) {
-                0 => c4_parse(e, true, &[0]),
-                1 => c4_parse(e, true, &[1]),
-                _ => c4_parse(e, false, &[]),
-            }
-            c4_args(e, 0x40)
-        })
-        .run()
-        .assert_same();
-    // The walk ends at a node without data.
-    Diff::new(entry!(0x005c_bdb0, commands::c::fn_005cbdb0(commands::ScriptArgs) -> bool))
-        .goes_by_address(&[0x0068_15c0, 0x0072_6070, 0x008d_8520])
-        .inputs(&[Input::Flag])
-        .setup(|e, case| {
-            e.map(0x0118_9000, 0x1000);
-            e.register(0x0068_15c0, |_, a| a[0].into_ret());
-            e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
-            e.register(0x005e_3fa0, |e, a| e.mem.u32(a[0] + 0x6c).into_ret());
-            e.register(0x0060_fdb0, |e, a| e.mem.u32(a[0] + 0x70).into_ret());
-            e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0x68).into_ret());
-            e.register(0x004b_1050, |e, a| e.mem.u16(a[0] + 2).into_ret());
-            e.register(0x004b_10a0, |e, a| e.mem.u16(a[0]).into_ret());
-            e.register(0x004b_1070, |e, a| e.mem.u16(a[0] + 4).into_ret());
-            e.register(0x0040_3df0, |e, a| e.mem.u32(a[0] + 4).into_ret());
-            e.register(0x0040_8da0, |e, a| e.mem.u32(a[0]).into_ret());
-            c4_accept(
-                e,
-                &[
-                    0x0096_a2d0,
-                    0x0046_ffb0,
-                    0x0040_3d30,
-                    0x00ec_a903,
-                    0x0070_3c00,
-                ],
-            );
-            let month = e.mem.alloc(8);
-            e.mem.set_u32(month + 4, 0x7777);
-            e.mem.set_u32(0x0118_9588 + 8, month);
+    Diff::new(
+        entry!(0x005c_bbb0, command_groups::c::fn_005cbbb0(command_groups::ScriptArgs) -> bool),
+    )
+    .goes_by_address(&[0x0068_15c0, 0x0072_6070, 0x008d_8520])
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        e.map(0x0118_9000, 0x1000);
+        e.register(0x0068_15c0, |_, a| a[0].into_ret());
+        e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x005e_3fa0, |e, a| e.mem.u32(a[0] + 0x6c).into_ret());
+        e.register(0x0060_fdb0, |e, a| e.mem.u32(a[0] + 0x70).into_ret());
+        e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0x68).into_ret());
+        e.register(0x004b_1050, |e, a| e.mem.u16(a[0] + 2).into_ret());
+        e.register(0x004b_10a0, |e, a| e.mem.u16(a[0]).into_ret());
+        e.register(0x004b_1070, |e, a| e.mem.u16(a[0] + 4).into_ret());
+        e.register(0x0040_3df0, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x0040_8da0, |e, a| e.mem.u32(a[0]).into_ret());
+        c4_accept(
+            e,
+            &[
+                0x0096_a2d0,
+                0x0046_ffb0,
+                0x0040_3d30,
+                0x00ec_a903,
+                0x0070_3c00,
+            ],
+        );
+        let month = e.mem.alloc(8);
+        e.mem.set_u32(month + 4, 0x7777);
+        e.mem.set_u32(0x0118_9588 + 8, month);
+        let entry = |e: &mut Engine, year: u16, name: u32, text: u32| {
             let entry = e.mem.alloc(0x100);
             let date = e.mem.alloc(8);
             e.mem.set_u16(date, 2);
-            e.mem.set_u16(date + 2, 300);
+            e.mem.set_u16(date + 2, year);
             e.mem.set_u16(date + 4, 15);
             e.mem.set_u32(entry + 0x68, date);
             let holder = e.mem.alloc(0x40);
-            e.mem.set_u32(holder + 0x30, 0x5003);
+            e.mem.set_u32(holder + 0x30, name);
             e.mem.set_u32(entry + 0x6c, holder);
-            e.mem.set_u32(entry + 0x70, 0x6003);
-            e.register_double(0x0060_d8f0, move |e, a| {
-                let node = e.mem.alloc(8);
-                e.mem.set_u32(node, entry);
-                e.mem.set_u32(a[0], 0);
-                e.mem.set_u32(a[0] + 4, node);
-                Ret::default()
-            });
-            c4_parse(e, case.word(0) != 0, &[0x4242]);
-            c4_args(e, 0x40)
-        })
-        .run()
-        .assert_same();
+            e.mem.set_u32(entry + 0x70, text);
+            entry
+        };
+        let first = entry(e, 277, 0x5001, 0x6001);
+        let second = entry(e, 278, 0x5002, 0x6002);
+        e.register_double(0x0060_d8f0, move |e, a| {
+            let node = e.mem.alloc(8);
+            e.mem.set_u32(node, second);
+            e.mem.set_u32(a[0], first);
+            e.mem.set_u32(a[0] + 4, node);
+            Ret::default()
+        });
+        match case.word(0) {
+            0 => c4_parse(e, true, &[0]),
+            1 => c4_parse(e, true, &[1]),
+            _ => c4_parse(e, false, &[]),
+        }
+        c4_args(e, 0x40)
+    })
+    .run()
+    .assert_same();
+    // The walk ends at a node without data.
+    Diff::new(
+        entry!(0x005c_bdb0, command_groups::c::fn_005cbdb0(command_groups::ScriptArgs) -> bool),
+    )
+    .goes_by_address(&[0x0068_15c0, 0x0072_6070, 0x008d_8520])
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.map(0x0118_9000, 0x1000);
+        e.register(0x0068_15c0, |_, a| a[0].into_ret());
+        e.register(0x0072_6070, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x005e_3fa0, |e, a| e.mem.u32(a[0] + 0x6c).into_ret());
+        e.register(0x0060_fdb0, |e, a| e.mem.u32(a[0] + 0x70).into_ret());
+        e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0x68).into_ret());
+        e.register(0x004b_1050, |e, a| e.mem.u16(a[0] + 2).into_ret());
+        e.register(0x004b_10a0, |e, a| e.mem.u16(a[0]).into_ret());
+        e.register(0x004b_1070, |e, a| e.mem.u16(a[0] + 4).into_ret());
+        e.register(0x0040_3df0, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        e.register(0x0040_8da0, |e, a| e.mem.u32(a[0]).into_ret());
+        c4_accept(
+            e,
+            &[
+                0x0096_a2d0,
+                0x0046_ffb0,
+                0x0040_3d30,
+                0x00ec_a903,
+                0x0070_3c00,
+            ],
+        );
+        let month = e.mem.alloc(8);
+        e.mem.set_u32(month + 4, 0x7777);
+        e.mem.set_u32(0x0118_9588 + 8, month);
+        let entry = e.mem.alloc(0x100);
+        let date = e.mem.alloc(8);
+        e.mem.set_u16(date, 2);
+        e.mem.set_u16(date + 2, 300);
+        e.mem.set_u16(date + 4, 15);
+        e.mem.set_u32(entry + 0x68, date);
+        let holder = e.mem.alloc(0x40);
+        e.mem.set_u32(holder + 0x30, 0x5003);
+        e.mem.set_u32(entry + 0x6c, holder);
+        e.mem.set_u32(entry + 0x70, 0x6003);
+        e.register_double(0x0060_d8f0, move |e, a| {
+            let node = e.mem.alloc(8);
+            e.mem.set_u32(node, entry);
+            e.mem.set_u32(a[0], 0);
+            e.mem.set_u32(a[0] + 4, node);
+            Ret::default()
+        });
+        c4_parse(e, case.word(0) != 0, &[0x4242]);
+        c4_args(e, 0x40)
+    })
+    .run()
+    .assert_same();
 }
 
 /// Registers the lock scene on `e`: the form's type at `+4`, the lock at `+0xd0`, the door
@@ -2757,7 +2889,7 @@ fn c4_lockable(e: &mut Engine, form_type: u8, locked: bool, teleport: u32) -> u3
 
 #[test]
 fn script_commands_p4_lock_and_unlock() {
-    Diff::new(entry!(0x005c_bf80, commands::c::script_lock_function(commands::ScriptArgs) -> bool))
+    Diff::new(entry!(0x005c_bf80, command_groups::c::script_lock_function(command_groups::ScriptArgs) -> bool))
         .goes_by_address(&[0x007a_f430])
         // The level: inside the clamp, above it, and negative.
         .inputs(&[
@@ -2779,7 +2911,7 @@ fn script_commands_p4_lock_and_unlock() {
         .run()
         .assert_same();
     Diff::new(
-        entry!(0x005c_c120, commands::c::script_unlock_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c120, command_groups::c::script_unlock_function(command_groups::ScriptArgs) -> bool),
     )
     .goes_by_address(&[0x007a_f430])
     .inputs(&[
@@ -2886,80 +3018,84 @@ fn c4_package_world(e: &mut Engine) -> (u32, u32, u32) {
 
 #[test]
 fn script_commands_p4_replace_package() {
-    Diff::new(entry!(0x005c_c4f0, commands::c::fn_005cc4f0(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
-        .goes_by_address(&[0x008d_8520, 0x0045_cd60])
-        .inputs(&[
-            Input::Flag,
-            Input::Of(&[0, 1, 2]),
-            Input::Of(&[0xffff_ffff, 4]),
-            Input::Flag,
-            Input::Flag,
-        ])
-        .setup(|e, case| {
-            let (actor, process, package) = c4_package_world(e);
-            let old = e.mem.alloc(0x10);
-            e.mem
-                .set_u32(process + 0xe0, if case.word(3) != 0 { old } else { 0 });
-            e.mem.set_u32(process + 0x28, case.word(1));
-            e.mem.set_u32(package + 0x18, case.word(2));
-            e.mem.set_u8(actor + 0xfc, case.word(0) as u8);
-            if case.word(4) != 0 {
-                e.mem.set_u32(0x011d_ea3c, actor);
-            }
-            c4_parse(e, true, &[package]);
-            c4_args(e, actor)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_c4f0, command_groups::c::fn_005cc4f0(command_groups::ScriptArgs) -> bool),
+    )
+    .family(&scripts::SCRIPTS)
+    .goes_by_address(&[0x008d_8520, 0x0045_cd60])
+    .inputs(&[
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0xffff_ffff, 4]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let (actor, process, package) = c4_package_world(e);
+        let old = e.mem.alloc(0x10);
+        e.mem
+            .set_u32(process + 0xe0, if case.word(3) != 0 { old } else { 0 });
+        e.mem.set_u32(process + 0x28, case.word(1));
+        e.mem.set_u32(package + 0x18, case.word(2));
+        e.mem.set_u8(actor + 0xfc, case.word(0) as u8);
+        if case.word(4) != 0 {
+            e.mem.set_u32(0x011d_ea3c, actor);
+        }
+        c4_parse(e, true, &[package]);
+        c4_args(e, actor)
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_stop_package() {
-    Diff::new(entry!(0x005c_c7c0, commands::c::fn_005cc7c0(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
-        .goes_by_address(&[0x008d_8520])
-        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
-        .setup(|e, case| {
-            e.map(0x011d_e000, 0x1000);
-            e.register(0x00ec_43fb, |e, a| {
-                (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
-                    a[0]
-                } else {
-                    0
-                })
-                .into_ret()
-            });
-            c4_accept(e, &[0x005a_c750, 0x0041_cc60, 0x0049_8910, V_A, V_B, V_C]);
-            e.register(0x005d_43c0, |_, a| (a[0] + 0x44).into_ret());
-            e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
-            e.register(0x0088_1510, |e, a| e.mem.u32(a[0] + 0xd0).into_ret());
-            e.register(0x0067_4d40, |e, a| (e.mem.u8(a[0] + 0xd4) != 0).into_ret());
-            e.register(0x0041_cb10, |_, a| (a[0] + 0x1000).into_ret());
-            e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0xf8).into_ret());
-            e.register(0x0095_0a60, |_, a| (0xa00 + a[1]).into_ret());
-            let process = c4_object(e, 0x100, &[(0x234, V_A), (0x24, V_B)]);
-            let actor = c4_object(e, 0x100, &[(0x434, V_C)]);
-            e.mem.set_u8(actor + 0xff, 1);
-            e.mem.set_u32(actor + 0xf8, process);
-            let package = e.mem.alloc(0x40);
-            e.mem.set_u8(package + 0xd4, case.word(0) as u8);
-            e.mem
-                .set_u32(actor + 0xd0, if case.word(1) != 0 { package } else { 0 });
-            if case.word(2) != 0 {
-                e.mem.set_u32(0x011d_ea3c, actor);
-            }
-            e.mem.set_u8(actor + 0x79b, 1);
-            c4_args(e, actor)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_c7c0, command_groups::c::fn_005cc7c0(command_groups::ScriptArgs) -> bool),
+    )
+    .family(&scripts::SCRIPTS)
+    .goes_by_address(&[0x008d_8520])
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011d_e000, 0x1000);
+        e.register(0x00ec_43fb, |e, a| {
+            (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
+                a[0]
+            } else {
+                0
+            })
+            .into_ret()
+        });
+        c4_accept(e, &[0x005a_c750, 0x0041_cc60, 0x0049_8910, V_A, V_B, V_C]);
+        e.register(0x005d_43c0, |_, a| (a[0] + 0x44).into_ret());
+        e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
+        e.register(0x0088_1510, |e, a| e.mem.u32(a[0] + 0xd0).into_ret());
+        e.register(0x0067_4d40, |e, a| (e.mem.u8(a[0] + 0xd4) != 0).into_ret());
+        e.register(0x0041_cb10, |_, a| (a[0] + 0x1000).into_ret());
+        e.register(0x008d_8520, |e, a| e.mem.u32(a[0] + 0xf8).into_ret());
+        e.register(0x0095_0a60, |_, a| (0xa00 + a[1]).into_ret());
+        let process = c4_object(e, 0x100, &[(0x234, V_A), (0x24, V_B)]);
+        let actor = c4_object(e, 0x100, &[(0x434, V_C)]);
+        e.mem.set_u8(actor + 0xff, 1);
+        e.mem.set_u32(actor + 0xf8, process);
+        let package = e.mem.alloc(0x40);
+        e.mem.set_u8(package + 0xd4, case.word(0) as u8);
+        e.mem
+            .set_u32(actor + 0xd0, if case.word(1) != 0 { package } else { 0 });
+        if case.word(2) != 0 {
+            e.mem.set_u32(0x011d_ea3c, actor);
+        }
+        e.mem.set_u8(actor + 0x79b, 1);
+        c4_args(e, actor)
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_flames() {
     Diff::new(
-        entry!(0x005c_c970, commands::c::script_add_flames_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c970, command_groups::c::script_add_flames_function(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -2971,7 +3107,7 @@ fn script_commands_p4_flames() {
     })
     .run()
     .assert_same();
-    Diff::new(entry!(0x005c_ca50, commands::c::script_remove_flames_function(commands::ScriptArgs) -> bool))
+    Diff::new(entry!(0x005c_ca50, command_groups::c::script_remove_flames_function(command_groups::ScriptArgs) -> bool))
         .inputs(&[Input::Flag, Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
             let reference = c4_flames_world(e, case.word(0) != 0, case.word(1) != 0);
@@ -3122,7 +3258,7 @@ fn script_commands_p4_move_base() {
     // 7: a reference with a loaded own cell, a controller and its flag set.
     Diff::new(entry!(
         0x005c_cb20,
-        commands::c::script_move_to_function_base(Ptr<_>, Ptr<_>, f32, f32, f32) -> ()
+        command_groups::c::script_move_to_function_base(Ptr<_>, Ptr<_>, f32, f32, f32) -> ()
     ))
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520])
@@ -3176,7 +3312,7 @@ fn script_commands_p4_move_base() {
 #[test]
 fn script_commands_p4_move_to_commands() {
     Diff::new(
-        entry!(0x005c_cf50, commands::c::script_move_to_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_cf50, command_groups::c::script_move_to_function(command_groups::ScriptArgs) -> bool),
     )
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520, 0x0084_e3a0])
@@ -3242,69 +3378,71 @@ fn script_commands_p4_move_to_commands() {
 
 #[test]
 fn script_commands_p4_move_to_fade() {
-    Diff::new(entry!(0x005c_d0e0, commands::c::fn_005cd0e0(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
-        .goes_by_address(&[0x008d_8520, 0x0084_e3a0])
-        .inputs(&[
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-        ])
-        .setup(|e, case| {
-            c4_move_world(e);
-            c4_accept(e, &[0x0045_37b0, 0x0087_a8b0, 0x008f_e9e0]);
-            e.register(0x0057_2c80, |e, a| (e.mem.u8(a[0] + 0xfa) == 0).into_ret());
-            e.register(0x0043_d4d0, |_, a| {
-                assert_eq!(a, [0x011c_3ea4]);
-                (0x011c_3ea4 + 4).into_ret()
-            });
-            e.register(0x0093_1850, |e, a| e.mem.u32(a[0] + 0xe8).into_ret());
-            e.mem.set_u32(0x011c_3ea4 + 4, case.word(0));
-            let script_form = c4_object(e, 0x100, &[(0x130, V_FIELD_E0)]);
-            e.mem.set_u32(
-                script_form + 0xc,
-                if case.word(4) != 0 { 0x77 } else { 0x66 },
-            );
-            let target = c4_move_target(e, true, true);
-            let reference = c4_movable(e, case.word(1) != 0, false);
-            if case.word(1) != 0 {
-                let process = c4_object(e, 0x100, &[(0x4bc, V_FIELD_E0), (0x28, V_B), (0x24, V_C)]);
-                e.mem.set_u32(reference + 0xf0, process);
-                e.mem.set_u32(reference + 0xe8, case.word(2));
-            }
-            if case.word(3) != 0 {
-                // A reference that cannot be moved: the message, the form ID check and the report.
-                e.mem.set_u8(reference + 0xfa, 1);
-                e.mem.set_u32(reference + 0xc, 0x55);
-                e.mem.set_u32(reference + 0xe0, 0x7002);
-                e.mem.set_u32(e.mem.u32(reference) + 0x130, V_FIELD_E0);
-                c4_set_echo(e, true);
-            }
-            c4_parse(
-                e,
-                true,
-                &[
-                    if case.word(2) != 2 { target } else { 0 },
-                    1.0f32.to_bits(),
-                    2.0f32.to_bits(),
-                    3.0f32.to_bits(),
-                ],
-            );
-            let mut words = c4_args(e, reference);
-            words[4] = script_form;
-            words
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_d0e0, command_groups::c::fn_005cd0e0(command_groups::ScriptArgs) -> bool),
+    )
+    .family(&scripts::SCRIPTS)
+    .goes_by_address(&[0x008d_8520, 0x0084_e3a0])
+    .inputs(&[
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        c4_move_world(e);
+        c4_accept(e, &[0x0045_37b0, 0x0087_a8b0, 0x008f_e9e0]);
+        e.register(0x0057_2c80, |e, a| (e.mem.u8(a[0] + 0xfa) == 0).into_ret());
+        e.register(0x0043_d4d0, |_, a| {
+            assert_eq!(a, [0x011c_3ea4]);
+            (0x011c_3ea4 + 4).into_ret()
+        });
+        e.register(0x0093_1850, |e, a| e.mem.u32(a[0] + 0xe8).into_ret());
+        e.mem.set_u32(0x011c_3ea4 + 4, case.word(0));
+        let script_form = c4_object(e, 0x100, &[(0x130, V_FIELD_E0)]);
+        e.mem.set_u32(
+            script_form + 0xc,
+            if case.word(4) != 0 { 0x77 } else { 0x66 },
+        );
+        let target = c4_move_target(e, true, true);
+        let reference = c4_movable(e, case.word(1) != 0, false);
+        if case.word(1) != 0 {
+            let process = c4_object(e, 0x100, &[(0x4bc, V_FIELD_E0), (0x28, V_B), (0x24, V_C)]);
+            e.mem.set_u32(reference + 0xf0, process);
+            e.mem.set_u32(reference + 0xe8, case.word(2));
+        }
+        if case.word(3) != 0 {
+            // A reference that cannot be moved: the message, the form ID check and the report.
+            e.mem.set_u8(reference + 0xfa, 1);
+            e.mem.set_u32(reference + 0xc, 0x55);
+            e.mem.set_u32(reference + 0xe0, 0x7002);
+            e.mem.set_u32(e.mem.u32(reference) + 0x130, V_FIELD_E0);
+            c4_set_echo(e, true);
+        }
+        c4_parse(
+            e,
+            true,
+            &[
+                if case.word(2) != 2 { target } else { 0 },
+                1.0f32.to_bits(),
+                2.0f32.to_bits(),
+                3.0f32.to_bits(),
+            ],
+        );
+        let mut words = c4_args(e, reference);
+        words[4] = script_form;
+        words
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_move_to_quest_target() {
     Diff::new(entry!(
         0x005c_d330,
-        commands::c::script_move_to_quest_target_function(commands::ScriptArgs) -> bool
+        command_groups::c::script_move_to_quest_target_function(command_groups::ScriptArgs) -> bool
     ))
     .family(&scripts::SCRIPTS)
     .goes_by_address(&[0x008d_8520, 0x0068_15c0, 0x0072_6070, 0x0044_0d80])
@@ -3341,28 +3479,30 @@ fn script_commands_p4_move_to_quest_target() {
 
 #[test]
 fn script_commands_p4_process_and_crime() {
-    Diff::new(entry!(0x005c_c240, commands::c::fn_005cc240(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Of(&[0, 1, 9]), Input::Flag])
-        .setup(|e, case| {
-            e.map(0x011e_0000, 0x1000);
-            e.register(0x0097_2600, |_, a| (a[1] == 9).into_ret());
-            e.register(0x00ec_43fb, |e, a| {
-                (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
-                    a[0]
-                } else {
-                    0
-                })
-                .into_ret()
-            });
-            let actor = c4_object(e, 0x100, &[]);
-            e.mem.set_u8(actor + 0xff, case.word(1) as u8);
-            c4_parse(e, true, &[1, 2, case.word(0)]);
-            c4_args(e, actor)
-        })
-        .run()
-        .assert_same();
     Diff::new(
-        entry!(0x005c_c2f0, commands::c::script_get_crime_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c240, command_groups::c::fn_005cc240(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Of(&[0, 1, 9]), Input::Flag])
+    .setup(|e, case| {
+        e.map(0x011e_0000, 0x1000);
+        e.register(0x0097_2600, |_, a| (a[1] == 9).into_ret());
+        e.register(0x00ec_43fb, |e, a| {
+            (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
+                a[0]
+            } else {
+                0
+            })
+            .into_ret()
+        });
+        let actor = c4_object(e, 0x100, &[]);
+        e.mem.set_u8(actor + 0xff, case.word(1) as u8);
+        c4_parse(e, true, &[1, 2, case.word(0)]);
+        c4_args(e, actor)
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_c2f0, command_groups::c::script_get_crime_function(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Of(&[0, 1, 5]), Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -3379,7 +3519,7 @@ fn script_commands_p4_remaining_commands() {
     // GetIsCurrentPackage: forwards the package when thisObj and it are given.
     Diff::new(entry!(
         0x005c_d440,
-        commands::c::script_get_is_current_package_function(commands::ScriptArgs) -> bool
+        command_groups::c::script_get_is_current_package_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Flag, Input::Of(&[0, 0x99])])
     .setup(|e, case| {
@@ -3390,23 +3530,25 @@ fn script_commands_p4_remaining_commands() {
     .run()
     .assert_same();
     // The text goes to the object of slot 0x1b8 through its slot 0x124.
-    Diff::new(entry!(0x005c_d4b0, commands::c::fn_005cd4b0(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag, Input::Flag])
-        .setup(|e, case| {
-            let target = c4_object(e, 0x100, &[(0x124, V_B)]);
-            let this_obj = c4_object(e, 0x100, &[(0x1b8, V_FIELD_E0)]);
-            e.mem
-                .set_u32(this_obj + 0xe0, if case.word(0) != 0 { target } else { 0 });
-            c4_accept(e, &[V_B]);
-            e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
-            c4_parse(e, case.word(1) != 0, &[]);
-            c4_args(e, this_obj)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_d4b0, command_groups::c::fn_005cd4b0(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let target = c4_object(e, 0x100, &[(0x124, V_B)]);
+        let this_obj = c4_object(e, 0x100, &[(0x1b8, V_FIELD_E0)]);
+        e.mem
+            .set_u32(this_obj + 0xe0, if case.word(0) != 0 { target } else { 0 });
+        c4_accept(e, &[V_B]);
+        e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
+        c4_parse(e, case.word(1) != 0, &[]);
+        c4_args(e, this_obj)
+    })
+    .run()
+    .assert_same();
     // WakeUpPC stores the hours of a sleeping player.
     Diff::new(
-        entry!(0x005c_d5b0, commands::c::script_wake_up_pc_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d5b0, command_groups::c::script_wake_up_pc_function(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[Input::Of(&[0, 6, 0xffff_fffd]), Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -3424,7 +3566,7 @@ fn script_commands_p4_remaining_commands() {
     // SelectPlayerSpell: a spell, a book, another form, no form.
     Diff::new(entry!(
         0x005c_d750,
-        commands::c::script_select_player_spell_function(commands::ScriptArgs) -> bool
+        command_groups::c::script_select_player_spell_function(command_groups::ScriptArgs) -> bool
     ))
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
     .setup(|e, case| {
@@ -3459,83 +3601,89 @@ fn script_commands_p4_remaining_commands() {
     .run()
     .assert_same();
     // The two flag-setting commands.
-    Diff::new(entry!(0x005c_d870, commands::c::fn_005cd870(commands::ScriptArgs) -> bool))
-        .family(&scripts::SCRIPTS)
-        .inputs(&[Input::Flag, Input::Of(&[0, 3, 0xffff_fffe])])
-        .setup(|e, case| {
-            c4_accept(e, &[0x0047_dd50]);
-            c4_parse(
-                e,
-                true,
-                &[if case.word(0) != 0 { 0x1000 } else { 0 }, case.word(1)],
-            );
-            c4_args(e, 0x40)
-        })
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x005c_d910, commands::c::fn_005cd910(commands::ScriptArgs) -> bool))
-        .inputs(&[Input::Flag, Input::Of(&[0, 3, 0xffff_fffe])])
-        .setup(|e, case| {
-            let form = c4_object(e, 0x100, &[(0xcc, V_A)]);
-            c4_accept(e, &[V_A]);
-            c4_parse(
-                e,
-                true,
-                &[if case.word(0) != 0 { form } else { 0 }, case.word(1)],
-            );
-            c4_args(e, 0x40)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_d870, command_groups::c::fn_005cd870(command_groups::ScriptArgs) -> bool),
+    )
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Flag, Input::Of(&[0, 3, 0xffff_fffe])])
+    .setup(|e, case| {
+        c4_accept(e, &[0x0047_dd50]);
+        c4_parse(
+            e,
+            true,
+            &[if case.word(0) != 0 { 0x1000 } else { 0 }, case.word(1)],
+        );
+        c4_args(e, 0x40)
+    })
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x005c_d910, command_groups::c::fn_005cd910(command_groups::ScriptArgs) -> bool),
+    )
+    .inputs(&[Input::Flag, Input::Of(&[0, 3, 0xffff_fffe])])
+    .setup(|e, case| {
+        let form = c4_object(e, 0x100, &[(0xcc, V_A)]);
+        c4_accept(e, &[V_A]);
+        c4_parse(
+            e,
+            true,
+            &[if case.word(0) != 0 { form } else { 0 }, case.word(1)],
+        );
+        c4_args(e, 0x40)
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_worn_items() {
-    Diff::new(entry!(0x005c_d650, commands::c::fn_005cd650(commands::ScriptArgs) -> bool))
-        .goes_by_address(&[0x008d_8520, 0x007a_f430])
-        .inputs(&[Input::Flag, Input::Flag, Input::Flag])
-        .setup(|e, case| {
-            e.register(0x00ec_43fb, |e, a| {
-                (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
-                    a[0]
-                } else {
-                    0
-                })
-                .into_ret()
-            });
-            c4_accept(e, &[0x008a_8010, 0x005f_9e00, 0x0060_6540]);
-            e.register(0x0056_6950, |e, a| (e.mem.u8(a[0] + 0xfc) != 0).into_ret());
-            e.register(0x007a_f430, |e, a| e.mem.u32(a[0] + 0x20).into_ret());
-            e.register(V_FLAG_FD, |e, a| e.mem.u8(a[0] + 0xfd).into_ret());
-            e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
-            let actor = c4_object(e, 0x100, &[(0x21c, V_FLAG_FD), (0x1e8, V_FIELD_E0)]);
-            e.mem.set_u8(actor + 0xff, 1);
-            let form = e.mem.alloc(0x10);
-            e.mem.set_u32(actor + 0x20, form);
-            e.mem.set_u32(actor + 0xe0, 0x0ccc);
-            e.mem.set_u8(actor + 0xfc, case.word(0) as u8);
-            e.mem.set_u8(actor + 0xfd, case.word(1) as u8);
-            // The seam around the worn items' renewal (JIP LN NVSE's LockEquipment): a handler
-            // records the words it is given, so both bodies must call it.
-            e.register(0x00ff_4000, |_, _| Ret::default());
-            e.on_site(
-                engine_core::extend::SiteSlot::new(engine_core::extend::Owner::Jip, 0x005c_d736),
-                |e, a| {
-                    e.call(0x00ff_4000, a);
-                    None
-                },
-            );
-            c4_parse(e, case.word(2) != 0, &[9]);
-            c4_args(e, actor)
-        })
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x005c_d650, command_groups::c::fn_005cd650(command_groups::ScriptArgs) -> bool),
+    )
+    .goes_by_address(&[0x008d_8520, 0x007a_f430])
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        e.register(0x00ec_43fb, |e, a| {
+            (if a[0] != 0 && e.mem.u8(a[0] + 0xff) == 1 {
+                a[0]
+            } else {
+                0
+            })
+            .into_ret()
+        });
+        c4_accept(e, &[0x008a_8010, 0x005f_9e00, 0x0060_6540]);
+        e.register(0x0056_6950, |e, a| (e.mem.u8(a[0] + 0xfc) != 0).into_ret());
+        e.register(0x007a_f430, |e, a| e.mem.u32(a[0] + 0x20).into_ret());
+        e.register(V_FLAG_FD, |e, a| e.mem.u8(a[0] + 0xfd).into_ret());
+        e.register(V_FIELD_E0, |e, a| e.mem.u32(a[0] + 0xe0).into_ret());
+        let actor = c4_object(e, 0x100, &[(0x21c, V_FLAG_FD), (0x1e8, V_FIELD_E0)]);
+        e.mem.set_u8(actor + 0xff, 1);
+        let form = e.mem.alloc(0x10);
+        e.mem.set_u32(actor + 0x20, form);
+        e.mem.set_u32(actor + 0xe0, 0x0ccc);
+        e.mem.set_u8(actor + 0xfc, case.word(0) as u8);
+        e.mem.set_u8(actor + 0xfd, case.word(1) as u8);
+        // The seam around the worn items' renewal (JIP LN NVSE's LockEquipment): a handler
+        // records the words it is given, so both bodies must call it.
+        e.register(0x00ff_4000, |_, _| Ret::default());
+        e.on_site(
+            engine_core::extend::SiteSlot::new(engine_core::extend::Owner::Jip, 0x005c_d736),
+            |e, a| {
+                e.call(0x00ff_4000, a);
+                None
+            },
+        );
+        c4_parse(e, case.word(2) != 0, &[9]);
+        c4_args(e, actor)
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn script_commands_p4_mod_disposition() {
     Diff::new(
-        entry!(0x005c_8510, commands::a::script_mod_disposition(commands::ScriptArgs) -> bool),
+        entry!(0x005c_8510, command_groups::a::script_mod_disposition(command_groups::ScriptArgs) -> bool),
     )
     .inputs(&[
         Input::Of(&[0, 0x77]),
@@ -3738,7 +3886,7 @@ fn scripts_script_variable_load_reads_slsd() {
     .assert_same();
 }
 
-// ---- The quest_data records' small members ----------------------------------------------------------
+// ---- The quest records' small members ----------------------------------------------------------
 
 /// A list of (item, next) nodes, the last next 0; an empty list is 0.
 fn nodes(e: &mut Engine, items: &[u32]) -> u32 {
@@ -4956,7 +5104,7 @@ fn scripts_condition_item_resolves_its_reference_and_global() {
     .assert_same();
 }
 
-// ---- A quest_data stage item's record code -----------------------------------------------------------
+// ---- A quest stage item's record code -----------------------------------------------------------
 
 /// A file reader over `chunks` (tag, bytes) kept in guest memory: the file object holds the
 /// current index (+0), the swap flag (+4), the table of 12-byte entries (tag, size, data at
@@ -5131,7 +5279,7 @@ fn scripts_stage_item_init_item_resolves_after_the_script() {
             Ret::default()
         });
         e.register(0x0048_39c0, |_, _| 0x9100u32.into_ret());
-        // The cast of the next quest_data: nothing found in case 3, so the warning runs.
+        // The cast of the next quest: nothing found in case 3, so the warning runs.
         let unresolved = case.word(1) == 3;
         e.register_double(0x00ec_43fb, move |_, a| {
             (if unresolved { 0 } else { a[0] }).into_ret()
@@ -5159,7 +5307,7 @@ fn scripts_stage_item_set_done_logs_and_runs() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 5]), Input::Flag])
     .setup(|e, case| {
         e.map(0x011d_e000, 0x1000);
-        // The active quest_data is the word at +0x6b8 of the player.
+        // The active quest is the word at +0x6b8 of the player.
         let player = e.mem.alloc(0x700);
         e.set_global(0x011d_ea3c, player);
         let item = e.mem.alloc(0x74);
@@ -5286,7 +5434,7 @@ fn scripts_stage_item_log_entry_walks_the_record() {
 
 // ---- TESQuest's own record code ----------------------------------------------------------------
 
-/// A quest_data (0x6c bytes) with a vtable whose slot 0x48 reaches `add_change`, its three lists and
+/// A quest (0x6c bytes) with a vtable whose slot 0x48 reaches `add_change`, its three lists and
 /// its data at +0x3c.
 fn quest_world(e: &mut Engine, add_change: u32) -> u32 {
     let quest_data = e.mem.alloc(0x6c);
@@ -5305,20 +5453,23 @@ fn quest_world(e: &mut Engine, add_change: u32) -> u32 {
 
 #[test]
 fn scripts_quest_set_failed_sets_and_clears_the_bit() {
-    Diff::new(entry!(0x0060caf0, quest_data::tes_quest_set_failed(Ptr<_>, u8)))
-        .family(&scripts::SCRIPTS)
-        .inputs(&[Input::Flag, Input::Of(&[0, 2, 0x40, 0x42])])
-        .setup(|e, case| {
-            let quest_data = quest_world(e, 0x7400_0048);
-            e.mem.set_u8(quest_data + 0x3c, case.word(1) as u8);
-            e.register(0x0059_e400, |e, a| {
-                (e.mem.u8(a[0] + 0x3c) & 2 != 0).into_ret()
-            });
-            e.register(0x0077_a480, |_, _| Ret::default());
-            vec![quest_data, case.word(0)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0060caf0,
+        quest_data::tes_quest_set_failed(Ptr<_>, u8)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Flag, Input::Of(&[0, 2, 0x40, 0x42])])
+    .setup(|e, case| {
+        let quest_data = quest_world(e, 0x7400_0048);
+        e.mem.set_u8(quest_data + 0x3c, case.word(1) as u8);
+        e.register(0x0059_e400, |e, a| {
+            (e.mem.u8(a[0] + 0x3c) & 2 != 0).into_ret()
+        });
+        e.register(0x0077_a480, |_, _| Ret::default());
+        vec![quest_data, case.word(0)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -5331,8 +5482,10 @@ fn scripts_quest_init_item_runs_the_components() {
             let quest_data = quest_world(e, 0x7400_0048);
             e.mem
                 .set_u32(quest_data + 8, if case.word(0) == 0 { 8 } else { 0 });
-            e.mem
-                .set_u32(quest_data + 0x1c, if case.word(0) >= 2 { 0x8000 } else { 0 });
+            e.mem.set_u32(
+                quest_data + 0x1c,
+                if case.word(0) >= 2 { 0x8000 } else { 0 },
+            );
             e.register(0x0040_13e0, |e, a| e.mem.u32(a[0] + 8).into_ret());
             e.register(0x0048_cd90, |_, _| Ret::default());
             e.register(0x005a_bf60, |_, a| (a[0] + 0x1000).into_ret());
@@ -5359,16 +5512,19 @@ fn scripts_quest_init_item_runs_the_components() {
 
 #[test]
 fn scripts_quest_data_bit_4() {
-    Diff::new(entry!(0x0060cd00, quest_data::quest_set_data_bit_4(Ptr<_>, u8)))
-        .family(&scripts::SCRIPTS)
-        .inputs(&[Input::Of(&[0, 0x10, 0xff]), Input::Flag])
-        .setup(|e, case| {
-            let quest_data = quest_world(e, 0x7400_0048);
-            e.mem.set_u8(quest_data + 0x3c, case.word(0) as u8);
-            vec![quest_data, case.word(1)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0060cd00,
+        quest_data::quest_set_data_bit_4(Ptr<_>, u8)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 0x10, 0xff]), Input::Flag])
+    .setup(|e, case| {
+        let quest_data = quest_world(e, 0x7400_0048);
+        e.mem.set_u8(quest_data + 0x3c, case.word(0) as u8);
+        vec![quest_data, case.word(1)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -5525,15 +5681,18 @@ fn scripts_quest_stage_item_setters() {
     })
     .run()
     .assert_same();
-    Diff::new(entry!(0x0060d4b0, quest_data::stage_item_set_index(Ptr<_>, u8)))
-        .family(&scripts::SCRIPTS)
-        .inputs(&[Input::Word])
-        .setup(|e, case| {
-            let item = e.mem.alloc(0x74);
-            vec![item, case.word(0)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0060d4b0,
+        quest_data::stage_item_set_index(Ptr<_>, u8)
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Word])
+    .setup(|e, case| {
+        let item = e.mem.alloc(0x74);
+        vec![item, case.word(0)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// Four stages, numbers 10, 20, 30, 40, done bytes from `words`' bits.
@@ -5550,16 +5709,19 @@ fn staged(e: &mut Engine, words: u32) -> Vec<u32> {
 
 #[test]
 fn scripts_quest_stage_queries() {
-    Diff::new(entry!(0x0060d5e0, quest_data::quest_data_bit_3(Ptr<_>) -> bool))
-        .family(&scripts::SCRIPTS)
-        .inputs(&[Input::Of(&[0, 8, 0xff])])
-        .setup(|e, case| {
-            let quest_data = quest_world(e, 0x7400_0048);
-            e.mem.set_u8(quest_data + 0x3c, case.word(0) as u8);
-            vec![quest_data]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0060d5e0,
+        quest_data::quest_data_bit_3(Ptr<_>) -> bool
+    ))
+    .family(&scripts::SCRIPTS)
+    .inputs(&[Input::Of(&[0, 8, 0xff])])
+    .setup(|e, case| {
+        let quest_data = quest_world(e, 0x7400_0048);
+        e.mem.set_u8(quest_data + 0x3c, case.word(0) as u8);
+        vec![quest_data]
+    })
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x0060d700,
         quest_data::tes_quest_current_stage(Ptr<_>) -> u8
@@ -5713,32 +5875,35 @@ fn scripts_quest_stage_item_constructs() {
 
 #[test]
 fn scripts_stage_init_items_runs_each_item() {
-    Diff::new(entry!(0x0060f320, quest_data::stage_init_items(Ptr<_>, Ptr<_>)))
-        .family(&scripts::SCRIPTS)
-        .family(&leaf::LEAVES)
-        .inputs(&[Input::Of(&[0, 1, 2])])
-        .setup(|e, case| {
-            let stage = e.mem.alloc(0xc);
-            // Real items, one null in the middle: an item's InitItem runs, and the skip path stays.
-            let items: Vec<u32> = (0..case.word(0))
-                .map(|i| if i == 1 { 0 } else { e.mem.alloc(0x74) })
-                .collect();
-            let list = condition_nodes(e, &items);
-            e.mem.set_u32(stage + 4, list);
-            // The stage's item list and an item's condition list (none: that half is skipped).
-            e.register(0x0071_7e50, |e, a| e.mem.u32(a[0] + 4).into_ret());
-            // What a real item's InitItem reaches.
-            e.register(0x0046_e8a0, |_, _| 0u32.into_ret());
-            e.register(0x0048_d150, |_, a| (a[0] + 0xc).into_ret());
-            e.register(0x00ec_43fb, |_, a| a[0].into_ret());
-            for addr in [0x0043_b2b0, 0x004f_ffe0, 0x005a_b400] {
-                e.register(addr, |_, _| Ret::default());
-            }
-            let quest_data = e.mem.alloc(0x6c);
-            vec![stage, quest_data]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0060f320,
+        quest_data::stage_init_items(Ptr<_>, Ptr<_>)
+    ))
+    .family(&scripts::SCRIPTS)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let stage = e.mem.alloc(0xc);
+        // Real items, one null in the middle: an item's InitItem runs, and the skip path stays.
+        let items: Vec<u32> = (0..case.word(0))
+            .map(|i| if i == 1 { 0 } else { e.mem.alloc(0x74) })
+            .collect();
+        let list = condition_nodes(e, &items);
+        e.mem.set_u32(stage + 4, list);
+        // The stage's item list and an item's condition list (none: that half is skipped).
+        e.register(0x0071_7e50, |e, a| e.mem.u32(a[0] + 4).into_ret());
+        // What a real item's InitItem reaches.
+        e.register(0x0046_e8a0, |_, _| 0u32.into_ret());
+        e.register(0x0048_d150, |_, a| (a[0] + 0xc).into_ret());
+        e.register(0x00ec_43fb, |_, a| a[0].into_ret());
+        for addr in [0x0043_b2b0, 0x004f_ffe0, 0x005a_b400] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        let quest_data = e.mem.alloc(0x6c);
+        vec![stage, quest_data]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -5754,7 +5919,7 @@ fn scripts_quest_stage_mark_done_sets_every_item() {
         let stage = e.mem.alloc(0x0c);
         e.mem.set_u8(stage + 1, u8::from(case.word(0) != 0));
         // Real items around one null: SetDone runs (and warns for a logged item whose owner's
-        // quest_data bit 3 is clear), and the skip path stays.
+        // quest bit 3 is clear), and the skip path stays.
         let owner = e.mem.alloc(0x6c);
         let item = |e: &mut Engine| {
             let item = e.mem.alloc(0x74);

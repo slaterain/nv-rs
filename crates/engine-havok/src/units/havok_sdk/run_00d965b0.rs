@@ -285,7 +285,7 @@ pub fn fn_00d969e0(e: &mut Engine, queue: u32, second: u32, source: u32, out: u3
                 return 1;
             }
             if e.mem.i32(p.wrapping_add(0x74)) <= 0 {
-                fn_00d96870(e, p, source, out);
+                e.call(0x00d9_6870, &args![p, source, out]).u32();
                 return 0;
             }
             start_record(e, out, 3, 2, 0x20, source);
@@ -293,7 +293,7 @@ pub fn fn_00d969e0(e: &mut Engine, queue: u32, second: u32, source: u32, out: u3
             0
         }
         3 => {
-            fn_00d96870(e, p, source, out);
+            e.call(0x00d9_6870, &args![p, source, out]).u32();
             0
         }
         4 => {

@@ -329,7 +329,7 @@ pub fn hkp_transform_shape_hkp_transform_shape(
     e.mem.set_u32(this.addr() + 0x10, CONTAINER_VTABLE);
     e.mem.set_u32(this.addr() + 0x14, child.addr());
     e.call(ADD_REFERENCE, &args![child]);
-    fn_00cf5950(e, this, transform);
+    e.call(0x00cf_5950, &args![this, transform]);
     this
 }
 

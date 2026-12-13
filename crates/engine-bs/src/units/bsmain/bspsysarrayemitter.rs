@@ -230,7 +230,7 @@ pub fn fn_00c61b10(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), VTABLE);
     e.mem.set_u32(this.addr().wrapping_add(ARRAY_TYPE), 2);
     let array = objects(this);
-    fn_00c63260(e, array, 0, 1);
+    e.call(0x00c6_3260, &args![array, 0u16, 1u16]);
     e.mem.set_u32(array.addr(), OBJECTS_VTABLE);
     this
 }
@@ -245,7 +245,7 @@ pub fn bs_psys_array_emitter_compute_volume_initial_position_and_velocity(
     position: u32,
     velocity: u32,
 ) {
-    bs_psys_array_emitter_get_a_point(e, this, position, velocity);
+    e.call(0x00c6_2390, &args![this, position, velocity]);
 }
 
 // Translated from 00c61bc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -258,9 +258,9 @@ pub fn bs_psys_array_emitter_create_clone(e: &mut Engine, this: Ptr, cloning: u3
     let clone = if block == 0 {
         Ptr::new(0)
     } else {
-        fn_00c61b10(e, Ptr::new(block))
+        e.call(0x00c6_1b10, &args![block]).ptr()
     };
-    fn_00c61c50(e, this, clone, cloning);
+    e.call(0x00c6_1c50, &args![this, clone, cloning]);
     clone
 }
 
@@ -278,7 +278,7 @@ pub fn fn_00c61c50(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
     if count == 0 {
         return;
     }
-    fn_00c628c0(e, objects(destination), count);
+    e.call(0x00c6_28c0, &args![objects(destination), count]);
     loop {
         let current = count;
         count = count.wrapping_sub(1);
@@ -286,7 +286,7 @@ pub fn fn_00c61c50(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
             break;
         }
         let source = slot(e, objects(this), count);
-        fn_00c62b90(e, objects(destination), count, source);
+        e.call(0x00c6_2b90, &args![objects(destination), count, source]);
     }
 }
 
@@ -332,17 +332,17 @@ pub fn bs_psys_array_emitter_process_clone(e: &mut Engine, this: Ptr, cloning: u
                 if replacement != 0 {
                     add_ref(e, replacement);
                 }
-                fn_00c62b90(e, array, count, held);
+                e.call(0x00c6_2b90, &args![array, count, held]);
                 let pointer = e.mem.u32(held);
                 release(e, pointer);
             } else {
-                fn_00c62d10(e, array, removed, count);
+                e.call(0x00c6_2d10, &args![array, removed, count]).u32();
                 let pointer = e.mem.u32(removed);
                 release(e, pointer);
             }
         }
         if cloned != u32::from(e.get(array, NiTArray::m_usSize)) {
-            fn_00c63030(e, array);
+            e.call(0x00c6_3030, &args![array]);
         }
     });
 }
@@ -357,7 +357,7 @@ pub fn fn_00c61e70(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_00c61b10(e, Ptr::new(block))
+    e.call(0x00c6_1b10, &args![block]).ptr()
 }
 
 // Translated from 00c61ef0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -370,7 +370,7 @@ pub fn bs_psys_array_emitter_load_binary(e: &mut Engine, this: Ptr, stream: Ptr)
 /// `BSPSysArrayEmitter::PostLinkObject` (Xbox PDB, engine map): `SetupArray`, then
 /// `00a89af0` with the stream.
 pub fn bs_psys_array_emitter_post_link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
-    bs_psys_array_emitter_setup_array(e, this);
+    e.call(0x00c6_2140, &args![this]);
     e.call(OBJECT_BASE_STREAM_CALL, &args![this, stream]);
 }
 
@@ -388,7 +388,9 @@ pub fn bs_psys_array_emitter_get_viewer_strings(e: &mut Engine, this: Ptr, strin
         e.mem.set_u32(first, text);
         e.call(VIEWER_STRINGS_ADD, &args![strings, first]);
         let kind = e.mem.u32(this.addr().wrapping_add(ARRAY_TYPE));
-        let text = bs_psys_array_emitter_get_viewer_string(e, this, ARRAY_TYPE_LABEL, kind);
+        let text = e
+            .call(0x00c6_2090, &args![this, ARRAY_TYPE_LABEL, kind])
+            .u32();
         let second = slots.addr().wrapping_add(4);
         e.mem.set_u32(second, text);
         e.call(VIEWER_STRINGS_ADD, &args![strings, second]);
@@ -445,7 +447,7 @@ pub fn bs_psys_array_emitter_get_viewer_string(
 /// (`00a59c60` with a local update record: time 0.0 and five zero bytes) and gives each of
 /// its children, from the last, to `SetObjectPointers`.
 pub fn bs_psys_array_emitter_setup_array(e: &mut Engine, this: Ptr) {
-    ni_t_array_remove_all(e, objects(this));
+    e.call(0x00c6_2f40, &args![objects(this)]);
     let emitter_object = e.mem.u32(this.addr().wrapping_add(EMITTER_OBJECT));
     let node = if emitter_object != 0 {
         e.vcall(emitter_object, 0xc, &[]).u32()
@@ -471,7 +473,7 @@ pub fn bs_psys_array_emitter_setup_array(e: &mut Engine, this: Ptr) {
         }
         let children = e.mem.u32(node.wrapping_add(CHILDREN_BASE));
         let child = e.mem.u32(children.wrapping_add(count.wrapping_mul(4)));
-        bs_psys_array_emitter_set_object_pointers(e, this, child);
+        e.call(0x00c6_2200, &args![this, child]);
     }
 }
 
@@ -503,7 +505,8 @@ pub fn bs_psys_array_emitter_set_object_pointers(e: &mut Engine, this: Ptr, obje
         e.with_stack(4, |e, held| {
             e.mem.set_u32(held.addr(), object);
             add_ref(e, object);
-            fn_00c62cc0(e, objects(this), held.addr());
+            e.call(0x00c6_2cc0, &args![objects(this), held.addr()])
+                .u32();
             let pointer = e.mem.u32(held.addr());
             release(e, pointer);
         });
@@ -520,7 +523,7 @@ pub fn bs_psys_array_emitter_set_object_pointers(e: &mut Engine, this: Ptr, obje
         }
         let children = e.mem.u32(node.wrapping_add(CHILDREN_BASE));
         let child = e.mem.u32(children.wrapping_add(count.wrapping_mul(4)));
-        bs_psys_array_emitter_set_object_pointers(e, this, child);
+        e.call(0x00c6_2200, &args![this, child]);
     }
 }
 
@@ -543,9 +546,9 @@ pub fn bs_psys_array_emitter_get_a_point(e: &mut Engine, this: Ptr, position: u3
         0
     };
     if e.mem.u32(this.addr().wrapping_add(ARRAY_TYPE)) == 0 {
-        fn_00c625f0(e, this, object, position, velocity);
+        e.call(0x00c6_25f0, &args![this, object, position, velocity]);
     } else {
-        fn_00c62470(e, this, object, position, velocity);
+        e.call(0x00c6_2470, &args![this, object, position, velocity]);
     }
 }
 
@@ -692,7 +695,7 @@ pub fn fn_00c625f0(e: &mut Engine, _this: Ptr, object: u32, position: u32, veloc
 pub fn bs_psys_array_emitter_set_emitter_obj(e: &mut Engine, this: Ptr, object: u32) {
     e.mem
         .set_u32(this.addr().wrapping_add(EMITTER_OBJECT), object);
-    bs_psys_array_emitter_setup_array(e, this);
+    e.call(0x00c6_2140, &args![this]);
 }
 
 // Translated from 00c62800 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -838,9 +841,9 @@ pub fn fn_00c62cc0(e: &mut Engine, this: Objects, pointer: u32) -> u32 {
     let index = u32::from(e.get(this, NiTArray::m_usSize));
     if index >= u32::from(e.get(this, NiTArray::m_usMaxSize)) {
         let grow_by = u32::from(e.get(this, NiTArray::m_usGrowBy));
-        fn_00c628c0(e, this, grow_by.wrapping_add(index));
+        e.call(0x00c6_28c0, &args![this, grow_by.wrapping_add(index)]);
     }
-    fn_00c62b90(e, this, index, pointer);
+    e.call(0x00c6_2b90, &args![this, index, pointer]);
     index
 }
 
@@ -952,7 +955,7 @@ pub fn ni_t_primitive_array_scalar_deleting_destructor(
     this: Objects,
     flags: u32,
 ) -> Objects {
-    fn_00c62890(e, this);
+    e.call(0x00c6_2890, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }

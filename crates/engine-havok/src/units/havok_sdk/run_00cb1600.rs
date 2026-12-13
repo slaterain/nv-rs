@@ -79,7 +79,7 @@ pub fn hk_err_stream_construct(e: &mut Engine, this: Ptr, buffer: u32, size: u32
 pub fn fn_00cb1750(e: &mut Engine, text: u32) {
     e.with_stack(0x20c, |e, frame| {
         let s = frame.addr();
-        hk_err_stream_construct(e, Ptr::new(s), s + 0xc, 0x200);
+        e.call(0x00cb_1600, &args![s, s + 0xc, 0x200]).ptr::<()>();
         e.call(OSTREAM_WRITE_TEXT, &args![s, text]);
         let reporter: u32 = e.global(ERROR_REPORTER);
         let wanted_break = e

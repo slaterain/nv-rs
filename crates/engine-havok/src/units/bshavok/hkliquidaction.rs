@@ -81,7 +81,7 @@ pub fn hk_liquid_action_clone(e: &mut Engine, this: u32, first: u32, second: u32
         let block = havok_allocate(e, ACTION_SIZE);
         let owner = e.mem.u32(e.mem.u32(first));
         let world = e.mem.u32(this + 0x10);
-        result = hk_liquid_action_hk_liquid_action(e, block, owner, world);
+        result = e.call(0x00d2_c910, &args![block, owner, world]).u32();
         for lane in 0..4 {
             let value = e.mem.u32(this + 0x20 + 4 * lane);
             e.mem.set_u32(result + 0x20 + 4 * lane, value);

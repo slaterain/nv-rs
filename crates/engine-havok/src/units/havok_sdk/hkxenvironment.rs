@@ -86,7 +86,7 @@ pub fn fn_00e3f370(e: &mut Engine, this: Ptr) {
 /// are destroyed. Returns 0 (or 1 as said).
 pub fn hkx_environment_set_variable(e: &mut Engine, this: Ptr, name: u32, value: u32) -> u32 {
     let base = this.addr();
-    let index = hkx_environment_find_variable_by_name(e, this, name);
+    let index = e.call(0x00e3_f230, &args![this, name]).i32();
     if value == 0 {
         if index == -1 {
             return 1;

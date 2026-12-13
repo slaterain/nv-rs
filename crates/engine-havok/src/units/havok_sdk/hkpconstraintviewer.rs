@@ -182,11 +182,11 @@ pub fn draw(e: &mut Engine, this: Ptr, constraint: Ptr, entity: Ptr, display: u3
                             drawer
                         }
                         Flavour::OneGeometry => {
-                            construct_one_geometry_drawer(e, Ptr::new(drawer));
+                            e.call(0x00d6_9a20, &args![drawer]).ptr::<()>();
                             drawer
                         }
                         Flavour::Ragdoll => {
-                            construct_ragdoll_drawer(e, Ptr::new(ragdoll));
+                            e.call(0x00d6_9a40, &args![ragdoll]).ptr::<()>();
                             ragdoll
                         }
                     };
@@ -202,7 +202,9 @@ pub fn draw(e: &mut Engine, this: Ptr, constraint: Ptr, entity: Ptr, display: u3
                         Flavour::OneGeometry => {
                             e.call(GEOMETRY_DESTRUCT, &args![drawer + 0xd0]);
                         }
-                        Flavour::Ragdoll => destruct_ragdoll_drawer(e, Ptr::new(ragdoll)),
+                        Flavour::Ragdoll => {
+                            e.call(0x00d6_9a80, &args![ragdoll]);
+                        }
                     }
                 }
             }
@@ -246,13 +248,7 @@ pub fn post_simulation_callback(e: &mut Engine, this: Ptr, world: Ptr) {
                                 let records = e.mem.u32(entity + 0xac);
                                 let constraint =
                                     e.mem.u32(records.wrapping_add(record.wrapping_mul(0x30)));
-                                draw(
-                                    e,
-                                    Ptr::new(viewer),
-                                    Ptr::new(constraint),
-                                    Ptr::new(entity),
-                                    display,
-                                );
+                                e.call(0x00d6_9260, &args![viewer, constraint, entity, display,]);
                                 record += 1;
                                 if (record as i32) >= i32::from(e.mem.u16(entity + 0xb0)) {
                                     break;

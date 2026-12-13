@@ -97,7 +97,7 @@ pub fn fn_00c4afa0(e: &mut Engine, this: Ptr, destination: Ptr, cloning: Ptr) {
 // Translation incomplete: 00c4af00 - SEH exception unwinding is unsupported.
 pub fn bs_damage_stage_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let clone = new_damage_stage(e);
-    fn_00c4afa0(e, this, clone, cloning);
+    e.call(0x00c4_afa0, &args![this, clone, cloning]);
     clone
 }
 

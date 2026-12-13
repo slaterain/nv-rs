@@ -161,7 +161,8 @@ pub fn fn_00d390a0(e: &mut Engine, input: u32, entry: u32, record: u32) -> u32 {
 // Translated from 00d39130 (decompiled, FalloutNV.exe 1.4.0.525)
 /// No map name (cdecl, four words, handed unchanged to [`fn_00d390e0`], whose answer it returns; the address is stored at offset `+4` of the function words that `00d39840` registers).
 pub fn fn_00d39130(e: &mut Engine, word_1: u32, word_2: u32, word_3: u32, word_4: u32) -> u32 {
-    fn_00d390e0(e, word_1, word_2, word_3, word_4)
+    e.call(0x00d3_90e0, &args![word_1, word_2, word_3, word_4])
+        .u32()
 }
 
 /// This unit's translated functions, by exe address.

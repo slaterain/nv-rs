@@ -92,7 +92,9 @@ pub fn hkp_default_toi_resource_mgr_begin_toi_and_setup_resources(
     let (me, record) = (this.addr(), record.addr());
     e.with_stack(4, |e, scratch| {
         e.mem.set_u32(scratch.addr(), first);
-        let flag = fn_00d9fb40(e, this, scratch, first);
+        let flag = e
+            .call(0x00d9_fb40, &args![this, scratch, first])
+            .ptr::<()>();
         if e.mem.u8(flag.addr()) == 0 {
             return 1;
         }

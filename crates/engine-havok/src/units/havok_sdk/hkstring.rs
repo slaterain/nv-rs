@@ -164,7 +164,9 @@ pub fn hk_string_snprintf(
     for (index, word) in arguments.iter().enumerate() {
         e.mem.set_u32(block + 4 * index as u32, *word);
     }
-    let result = hk_string_vsnprintf(e, destination, count, format, block);
+    let result = e
+        .call(0x00cb_0f50, &args![destination, count, format, block])
+        .i32();
     e.mem.free(block);
     result
 }
@@ -278,11 +280,11 @@ pub fn hk_string_str_chr(e: &mut Engine, text: Ptr, character: i32) -> Ptr {
 /// allocator)`: allocates `strlen + 1` bytes with `hkMemoryRouter::easyAlloc(allocator,
 /// size)` (`00c85690`) and copies the string with `strCpy`. Returns the new block.
 pub fn fn_00cb1160(e: &mut Engine, text: Ptr, allocator: u32) -> Ptr {
-    let length = hk_string_str_len(e, text);
+    let length = e.call(0x00cb_10d0, &args![text]).i32();
     let block = e
         .call(EASY_ALLOC, &args![allocator, length.wrapping_add(1)])
         .ptr::<()>();
-    hk_string_str_cpy(e, block, text);
+    e.call(0x00cb_1090, &args![block, text]);
     block
 }
 
@@ -299,14 +301,15 @@ pub fn fn_00cb1190(e: &mut Engine, block: Ptr, allocator: u32) {
 /// `length + 1` bytes with `easyAlloc(allocator, size)`, copies `length` bytes with
 /// `strNcpy` and ends the copy with a zero byte. Returns the new block.
 pub fn fn_00cb11b0(e: &mut Engine, text: Ptr, limit: i32, allocator: u32) -> Ptr {
-    let mut length = hk_string_str_len(e, text);
+    let mut length = e.call(0x00cb_10d0, &args![text]).i32();
     if length > limit {
         length = limit;
     }
     let block = e
         .call(EASY_ALLOC, &args![allocator, length.wrapping_add(1)])
         .ptr::<()>();
-    hk_string_str_ncpy(e, block, text, length as u32);
+    e.call(0x00cb_10b0, &args![block, text, length as u32])
+        .ptr::<()>();
     e.mem.set_u8(block.addr().wrapping_add(length as u32), 0);
     block
 }
@@ -356,7 +359,7 @@ pub fn hk_string_str_free(e: &mut Engine, block: Ptr) {
     let router = e.call(GET_MEMORY_ROUTER, &args![]).u32();
     // hkMemoryRouter +0x10: the allocator word.
     let allocator = e.mem.u32(router + 0x10);
-    fn_00cb1190(e, block, allocator);
+    e.call(0x00cb_1190, &args![block, allocator]);
 }
 
 // Translated from 00cb13e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -370,7 +373,8 @@ pub fn fn_00cb13e0(e: &mut Engine, text: Ptr, limit: i32) -> Ptr {
         let thread_router = e.call(GET_MEMORY_ROUTER, &args![]).u32();
         // hkMemoryRouter +0x10: the allocator word.
         let allocator = e.mem.u32(thread_router + 0x10);
-        fn_00cb11b0(e, text, limit, allocator)
+        e.call(0x00cb_11b0, &args![text, limit, allocator])
+            .ptr::<()>()
     })
 }
 

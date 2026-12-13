@@ -158,7 +158,9 @@ pub fn hkp_spring_action_clone(e: &mut Engine, this: Ptr, entities: u32, phantom
     let array = e.mem.u32(entities);
     let (entity_a, entity_b) = (e.mem.u32(array), e.mem.u32(array + 4));
     let user_data = e.mem.u32(base + 0x10);
-    let copy = hkp_spring_action_construct(e, Ptr::new(block), entity_a, entity_b, user_data);
+    let copy = e
+        .call(0x00d4_d340, &args![block, entity_a, entity_b, user_data])
+        .ptr::<()>();
     copy_vec(e, base + 0x30, block + 0x30);
     copy_vec(e, base + 0x40, block + 0x40);
     for offset in [0x50, 0x54, 0x58] {

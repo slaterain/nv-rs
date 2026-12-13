@@ -93,7 +93,7 @@ pub fn fn_00d66080(e: &mut Engine, this: Ptr) -> u32 {
     e.mem
         .set_u32(at.wrapping_add(0x2c), VTABLE_POST_SIMULATION_LISTENER);
     while (index as i32) >= 0 {
-        fn_00d65fc0(e, this, index as i32);
+        e.call(0x00d6_5fc0, &args![this, index as i32]);
         index = index.wrapping_sub(1);
     }
     for map in [0x54u32, 0x48, 0x3c] {
@@ -126,10 +126,10 @@ pub fn fn_00d66080(e: &mut Engine, this: Ptr) -> u32 {
 /// the world's record (`00d655e0` on the whole viewer) and, when the index is not negative,
 /// takes it down (`00d65fc0`).
 pub fn fn_00d66160(e: &mut Engine, this: Ptr, world: Ptr) {
-    let whole = Ptr::new(this.addr().wrapping_sub(0x20));
+    let whole = Ptr::<()>::new(this.addr().wrapping_sub(0x20));
     let index = e.call(FIND_WORLD_RECORD, &args![whole, world]).i32();
     if index >= 0 {
-        fn_00d65fc0(e, whole, index);
+        e.call(0x00d6_5fc0, &args![whole, index]);
     }
 }
 

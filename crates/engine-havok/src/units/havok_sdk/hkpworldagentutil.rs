@@ -282,12 +282,9 @@ pub fn hkp_world_agent_util_remove_agent(e: &mut Engine, entry: Ptr) -> u32 {
     } else if e.mem.u8(owner_b.wrapping_add(0xe8)) == 5 {
         group_a
     } else {
-        let island = hkp_world_agent_util_get_island_from_agent_entry(
-            e,
-            entry,
-            Ptr::new(group_a),
-            Ptr::new(group_b),
-        );
+        let island = e
+            .call(0x00cc_0e20, &args![entry, group_a, group_b,])
+            .ptr::<()>();
         let flags = e.mem.u8(group_a.wrapping_add(0x25));
         e.mem.set_u8(group_a.wrapping_add(0x25), (flags & 0xfd) | 1);
         let second_group = e.mem.u32(owner_b.wrapping_add(0xcc));

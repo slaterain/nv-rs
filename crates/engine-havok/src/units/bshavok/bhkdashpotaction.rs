@@ -229,7 +229,7 @@ pub fn bhk_dashpot_action_kill_cinfo(e: &mut Engine, this: Ptr, kill: u32) {
 pub fn bhk_dashpot_action_create_clone(e: &mut Engine, this: Ptr, process: u32) -> Ptr {
     let old = enter_scope(e);
     e.call(CLONE_LOCK, &args![]);
-    let clone = fn_00cc3b30(e);
+    let clone = e.call(0x00cc_3b30, &args![]).ptr::<()>();
     e.vcall(this.addr(), 0xd0, &args![clone, process]);
     e.call(CLONE_UNLOCK, &args![]);
     leave_scope(e, old);
@@ -269,7 +269,7 @@ pub fn bhk_dashpot_action_create_cinfo(e: &mut Engine, this: Ptr, created: Ptr) 
         let has_action = e.mem.u32(this.addr() + 8) != 0;
         e.mem.set_u32(this.addr() + 0xc, cinfo);
         if has_action {
-            bhk_dashpot_action_copy_cinfo(e, this, cinfo);
+            e.call(0x00cc_3a50, &args![this, cinfo]);
         }
     }
     let cinfo = e.mem.u32(this.addr() + 0xc);
@@ -331,7 +331,7 @@ pub fn bhk_dashpot_action_get_viewer_strings(e: &mut Engine, this: Ptr, list: u3
         }
         e.mem.set_u32(cinfo + 0x30, first);
         e.mem.set_u32(cinfo + 0x34, second);
-        bhk_dashpot_action_copy_cinfo(e, this, cinfo);
+        e.call(0x00cc_3a50, &args![this, cinfo]);
     });
     leave_scope(e, old);
 }
@@ -687,6 +687,7 @@ mod tests {
             vec![
                 0x00cc3d60,
                 CLONE_LOCK,
+                0x00cc_3b30,
                 OPERATOR_NEW,
                 BASE_CONSTRUCT,
                 0x0900_0101,

@@ -321,7 +321,7 @@ pub fn hk_simple_constraint_util_collide(
     e.with_stack(0x60, |e, frame| {
         let velocity = frame.addr() + 0x30;
         let impulse = frame.addr() + 0x40;
-        hk_simple_constraint_util_get_point_velocity(e, info, first, second, velocity);
+        e.call(0x00df_5e80, &args![info, first, second, velocity]);
         let p3 = x87_quiet(e.mem.f32(params + 0xc));
         if p3 < x87_quiet(e.mem.f32(velocity)) {
             e.mem.set_f32(velocity, p3);
@@ -370,7 +370,7 @@ pub fn hk_simple_constraint_util_collide(
         }
         // The value left on the x87 stack is the impulse's first lane.
         let result = x87_quiet(e.mem.f32(impulse));
-        fn_00df5d20(e, info, impulse, first, second);
+        e.call(0x00df_5d20, &args![info, impulse, first, second]);
         result
     })
 }

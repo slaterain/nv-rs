@@ -421,24 +421,20 @@ pub fn hk_agent_nn_machine_update_shape_collection_filter(
                     let second_bodies = frame + 0x60;
                     let second_transforms = frame + 0x360;
                     let changed = frame + 0x1b;
-                    first = hk_agent_machine_process_transformed_shapes(
-                        e,
-                        Ptr::new(first),
-                        Ptr::new(first_bodies),
-                        Ptr::new(first_transforms),
-                        4,
-                        Ptr::new(changed),
-                    )
-                    .addr();
-                    second = hk_agent_machine_process_transformed_shapes(
-                        e,
-                        Ptr::new(second),
-                        Ptr::new(second_bodies),
-                        Ptr::new(second_transforms),
-                        4,
-                        Ptr::new(changed),
-                    )
-                    .addr();
+                    first = e
+                        .call(
+                            0x00cf_e1d0,
+                            &args![first, first_bodies, first_transforms, 4, changed,],
+                        )
+                        .ptr::<()>()
+                        .addr();
+                    second = e
+                        .call(
+                            0x00cf_e1d0,
+                            &args![second, second_bodies, second_transforms, 4, changed,],
+                        )
+                        .ptr::<()>()
+                        .addr();
                     kind &= 0xf7;
                 }
                 _ => {
@@ -517,7 +513,7 @@ pub fn hk_agent_nn_machine_destroy_agent(
             );
         }
     }
-    hk_agent_nn_machine_internal_deallocate_entry(e, track, entry);
+    e.call(0x00cf_e020, &args![track, entry]);
 }
 
 // Translated from 00cfeca0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -530,7 +526,7 @@ pub fn hk_agent_nn_machine_copy_and_relink_agent_entry(
     track: Ptr,
     source: Ptr,
 ) -> Ptr {
-    let entry = hk_agent_nn_machine_allocate_entry(e, track);
+    let entry = e.call(0x00cf_e820, &args![track]).ptr::<()>();
     copy_entry(e, source.addr(), entry.addr());
     relink_entry(e, entry.addr());
     entry
@@ -551,7 +547,7 @@ pub fn hk_agent_nn_machine_append_track(e: &mut Engine, target: Ptr, source: Ptr
         let last = last_sector(e, from)
             .wrapping_add(used)
             .wrapping_sub(ENTRY_SIZE);
-        hk_agent_nn_machine_copy_and_relink_agent_entry(e, target, Ptr::new(last));
+        e.call(0x00cf_eca0, &args![target, last]).ptr::<()>();
         drop_last_entry_slot(e, from);
     }
     let remaining = e.mem.u32(from + 8);
@@ -962,7 +958,7 @@ pub fn hk_agent_nn_machine_create_agent(
     let (collidable_a, collidable_b) = (collidable_a.addr(), collidable_b.addr());
     let ctx = ctx.addr();
     let dispatcher = e.mem.u32(ctx);
-    let entry = hk_agent_nn_machine_allocate_entry(e, track).addr();
+    let entry = e.call(0x00cf_e820, &args![track]).ptr::<()>().addr();
     e.mem.set_u32(entry + 0x10, collidable_a);
     e.mem.set_u32(entry + 8, word);
     e.mem.set_u32(entry + 0x14, collidable_b);

@@ -214,7 +214,7 @@ pub fn fn_00c9ea90(e: &mut Engine, this: Ptr, argument: u32) -> Ptr {
 /// (`00cf2410`) and stores the motion state's address at +0x18. Returns `this`.
 pub fn fn_00c9ea40(e: &mut Engine, this: Ptr, argument: u32, rotation: Ptr) -> Ptr {
     let base = this.addr();
-    fn_00c9ea90(e, this, argument);
+    e.call(0x00c9_ea90, &args![this, argument]).ptr::<()>();
     e.mem.set_u32(base, 0x010c_7254);
     e.with_stack(0x10, |e, quaternion| {
         e.call(QUATERNION_SET, &args![quaternion, rotation]);

@@ -457,8 +457,8 @@ pub fn fn_00d52140(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr, point: Pt
             SET_TRANSFORMED_INVERSE_POS,
             &args![second_local, second.addr().wrapping_add(0xf0), point],
         );
-        let old = fn_00d52000(e, this, first_local);
-        fn_00d520a0(e, this, second_local);
+        let old = e.call(0x00d5_2000, &args![this, first_local]).u32();
+        e.call(0x00d5_20a0, &args![this, second_local]).u32();
         e.mem.set_u8(this.addr().wrapping_add(0x18), 1);
         e.mem.set_u8(this.addr().wrapping_add(0x19), 1);
         old

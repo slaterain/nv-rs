@@ -820,7 +820,7 @@ pub fn hk_resource_container_try_to_resolve_links(e: &mut Engine, this: Ptr, res
         e.mem.set_u32(array, 0);
         e.mem.set_u32(array + 4, 0);
         e.mem.set_u32(array + 8, 0x8000_0000);
-        fn_00e2e2e0(e, this, Ptr::new(array));
+        e.call(0x00e2_e2e0, &args![this, array]);
         let mut index: i32 = 0;
         while index < e.mem.u32(array + 4) as i32 {
             let resource = e.mem.u32(e.mem.u32(array).wrapping_add(4 * index as u32));
@@ -1007,7 +1007,7 @@ pub fn hk_memory_resource_container_create_resource(
     let allocator = heap_allocator(e);
     let block = e.vcall(allocator, 4, &args![0x1cu32]).u32();
     e.mem.set_u16(block + 4, 0x1c);
-    let handle = hk_memory_resource_handle_constructor(e, Ptr::new(block)).addr();
+    let handle = e.call(0x00e2_e9e0, &args![block]).ptr::<()>().addr();
     e.vcall(handle, 0x14, &args![name]);
     e.vcall(handle, 0x20, &args![object, class]);
     e.call(ADD_REFERENCE, &args![handle]);
@@ -1140,7 +1140,7 @@ pub fn hk_memory_resource_container_create_container(e: &mut Engine, this: Ptr, 
     let allocator = heap_allocator(e);
     let block = e.vcall(allocator, 4, &args![0x28u32]).u32();
     e.mem.set_u16(block + 4, 0x28);
-    let container = hk_memory_resource_container_constructor(e, Ptr::new(block), name).addr();
+    let container = e.call(0x00e2_eb70, &args![block, name]).ptr::<()>().addr();
     if container != 0 {
         e.call(ADD_REFERENCE, &args![container]);
     }

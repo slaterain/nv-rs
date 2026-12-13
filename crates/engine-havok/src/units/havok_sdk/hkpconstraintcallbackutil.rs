@@ -92,7 +92,7 @@ fn fire_listeners(e: &mut Engine, instance: Ptr, label: u32, slot: u32) {
         }
         index -= 1;
     }
-    cleanup_null_pointers_ov2(e, Ptr::new(array));
+    e.call(0x00d8_5d40, &args![array]);
 }
 
 // Translated from 00d85d90 (decompiled, FalloutNV.exe 1.4.0.525)

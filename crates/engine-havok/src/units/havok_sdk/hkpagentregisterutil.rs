@@ -112,14 +112,14 @@ pub fn hkp_agent_register_util_register_all_agents(e: &mut Engine, dispatcher: u
     for group in [REGISTER_00D46410, REGISTER_00D45F80, REGISTER_00D44D50] {
         e.call(group, &args![dispatcher]);
     }
-    fn_00cbfc10(e, dispatcher);
+    e.call(0x00cb_fc10, &args![dispatcher]);
     e.call(SET_FLAG, &args![dispatcher, 0u32]);
     e.call(REGISTER_00D44310, &args![dispatcher]);
     e.call(SET_FLAG, &args![dispatcher, 1u32]);
-    fn_00cbfc60(e, dispatcher);
+    e.call(0x00cb_fc60, &args![dispatcher]);
     e.call(REGISTER_00D43120, &args![dispatcher]);
     e.call(REGISTER_00D42960, &args![dispatcher]);
-    fn_00cbfcb0(e, dispatcher);
+    e.call(0x00cb_fcb0, &args![dispatcher]);
 }
 
 /// This unit's translated functions, by exe address.

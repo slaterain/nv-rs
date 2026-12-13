@@ -76,7 +76,7 @@ pub fn fn_00e0ab60(e: &mut Engine, array: u32, lo: i32, hi: i32, extra: u32) {
             }
         }
         if lo < j {
-            fn_00e0ab60(e, array, lo, j, extra);
+            e.call(0x00e0_ab60, &args![array, lo, j, extra]);
         }
         lo = i;
         if i >= hi {

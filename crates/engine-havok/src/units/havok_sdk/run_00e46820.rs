@@ -55,7 +55,11 @@ pub fn fn_00e46880(e: &mut Engine, this: Ptr, item: u32) {
     }
     let this = this.addr();
     e.with_stack(4, |e, out| {
-        fn_00e46820(e, Ptr::new(this.wrapping_sub(0x30)), out.addr(), item);
+        e.call(
+            0x00e4_6820,
+            &args![Ptr::<()>::new(this.wrapping_sub(0x30)), out.addr(), item],
+        )
+        .u32();
     });
     let adjusted = if this == 0x30 { 0 } else { this };
     e.call(RELEASE_ITEM, &args![item, adjusted]);

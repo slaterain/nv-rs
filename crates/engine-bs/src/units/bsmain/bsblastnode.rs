@@ -94,7 +94,7 @@ pub fn fn_00c4aae0(e: &mut Engine, this: Ptr, destination: Ptr, cloning: Ptr) {
 // Translation incomplete: 00c4aa40 - SEH exception unwinding is unsupported.
 pub fn bs_blast_node_create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
     let clone = new_blast_node(e);
-    fn_00c4aae0(e, this, clone, cloning);
+    e.call(0x00c4_aae0, &args![this, clone, cloning]);
     clone
 }
 

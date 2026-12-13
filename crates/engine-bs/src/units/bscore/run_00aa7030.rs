@@ -201,7 +201,7 @@ pub fn fn_00aa70c0(e: &mut Engine, _this: Ptr, list: u32) -> u32 {
 pub fn fn_00aa7260(e: &mut Engine, this: Ptr) {
     if e.mem.u32(this.addr().wrapping_add(POOL_FREE_COUNT)) > 1 {
         let list = e.mem.u32(this.addr().wrapping_add(POOL_FREE_HEAD));
-        let sorted = fn_00aa70c0(e, this, list);
+        let sorted = e.call(0x00aa_70c0, &args![this, list]).u32();
         e.mem
             .set_u32(this.addr().wrapping_add(POOL_FREE_HEAD), sorted);
     }
@@ -218,7 +218,7 @@ pub fn fn_00aa7290(e: &mut Engine, index: u32) {
     let lock = pool(e, index).wrapping_add(POOL_LOCK);
     e.call(SPIN_LOCK_ENTER, &args![lock, SORT_FREE_BLOCKS_NAME]);
     let p = pool(e, index);
-    fn_00aa7260(e, Ptr::new(p));
+    e.call(0x00aa_7260, &args![p]);
     let lock = pool(e, index).wrapping_add(POOL_LOCK);
     spin_lock_leave(e, lock);
 }
@@ -248,7 +248,7 @@ pub fn fn_00aa7370(e: &mut Engine) {
     for index in 0..POOL_COUNT {
         let p = pool(e, index);
         if p != 0 {
-            fn_00aa7300(e, Ptr::new(p));
+            e.call(0x00aa_7300, &args![p]);
         }
     }
     e.call(LEAVE_CRITICAL_SECTION, &args![CHECK_SECTION]);

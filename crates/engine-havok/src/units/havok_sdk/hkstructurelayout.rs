@@ -373,8 +373,9 @@ pub fn retarget_class_inplace(e: &mut Engine, class: Ptr, rules: Ptr, map: Ptr, 
                             offset = 1;
                         }
                         let kind = type_byte(e, member);
-                        let alignment =
-                            get_layout_alignment(e, Ptr::new(member), kind, pointer_size);
+                        let alignment = e
+                            .call(0x00dc_1850, &args![member, kind, pointer_size])
+                            .i32();
                         if alignment > largest {
                             largest = alignment;
                         }
@@ -382,7 +383,7 @@ pub fn retarget_class_inplace(e: &mut Engine, class: Ptr, rules: Ptr, map: Ptr, 
                         if u32::from(e.mem.u16(member + 0x12)) != offset as u32 {
                             e.mem.set_u16(member + 0x12, offset as u16);
                         }
-                        let size = compute_member_size(e, Ptr::new(member), rules, kind);
+                        let size = e.call(0x00dc_1690, &args![member, rules, kind]).u32();
                         offset = offset.wrapping_add(size as i32);
                         member_index += 1;
                         declared = e

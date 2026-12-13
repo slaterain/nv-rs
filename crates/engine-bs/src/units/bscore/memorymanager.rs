@@ -244,7 +244,7 @@ const REALLOC: u32 = 0x00ec_cf5d;
 /// `this`), copies the smaller of the two sizes, and frees the old block with `Deallocate` (on
 /// `this`); otherwise it is `_realloc(block, size)`. Returns the new block.
 pub fn fn_00aa4150(e: &mut Engine, this: Ptr<MemoryManager>, block: u32, size: u32) -> u32 {
-    let mut old_size = fn_00aa44c0(e, this, block);
+    let mut old_size = e.call(0x00aa_44c0, &args![this, block]).u32();
     if old_size == 0 {
         return e.call(REALLOC, &args![block, size]).u32();
     }
@@ -379,7 +379,7 @@ pub fn fn_00aa4200(
     _unused_4: u32,
     _unused_5: u32,
 ) -> u32 {
-    let mut old_size = fn_00aa44c0(e, this, block);
+    let mut old_size = e.call(0x00aa_44c0, &args![this, block]).u32();
     if old_size == 0 {
         return e.call(REALLOC, &args![block, size]).u32();
     }

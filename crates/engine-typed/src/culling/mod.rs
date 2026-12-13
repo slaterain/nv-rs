@@ -36,6 +36,8 @@ use layout::{
 
 pub mod billboard;
 pub mod bound;
+pub mod bscompoundfrustum;
+pub mod bscullingprocess;
 pub mod camera;
 pub mod compact;
 pub mod compound;
@@ -103,7 +105,7 @@ pub(crate) fn radius_not_zero(e: &Engine, bound: Ptr<NiBound>) -> bool {
 
 /// The family's functions, by exe address.
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut functions = vec![
         entry!(
             0x004b_6160,
             bound::plane_distance(Ptr<NiPlane>, Ptr<NiPoint3>) -> f32
@@ -374,5 +376,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
                 Ptr<NiFrustumPlanes>,
             ) -> bool
         ),
-    ]
+    ];
+    functions.extend(bscompoundfrustum::registrations());
+    functions.extend(bscullingprocess::registrations());
+    functions
 }

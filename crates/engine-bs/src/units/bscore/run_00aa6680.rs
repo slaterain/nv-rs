@@ -105,7 +105,7 @@ pub fn memory_pool_construct(
 /// the page counts back to the `MemoryManager`.
 pub fn fn_00aa6800(e: &mut Engine, this: Ptr<MemoryPool>) {
     if e.get(this, MemoryPool::pHeap) != 0 {
-        fn_00aa6680(e, this);
+        e.call(0x00aa_6680, &args![this]);
         e.call(BEFORE_FREE, &args![this]);
     }
     let counts = e.get(this, MemoryPool::pPageRefCount);

@@ -21,14 +21,14 @@ use engine_typed::distant_terrain::calls::{
     DEFER_RELEASE, FIXED_STRING_CONSTRUCT, FIXED_STRING_C_STR, FIXED_STRING_DESTRUCT,
     GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
     GEOMETRY_SET_CONSISTENCY, LIGHTING_DIFFUSE_TEXTURE, LIGHTING_NORMAL_MAP,
-    MODEL_LOADER_QUEUE_TEXTURE, MULTI_BOUND_AABB_CONSTRUCT, MULTI_BOUND_CONSTRUCT,
-    MULTI_BOUND_NODE_CONSTRUCT, MULTI_BOUND_SET_DATA, MULTI_BOUND_SET_SHAPE,
-    NI_OBJECT_NET_SET_NAME, PRINT_WARNING, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_ENTRY_CONSTRUCT,
-    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    REMOVE_DISTANT_WATER, RENDERER, RENDERER_AFTER_QUEUE, ROOT_SET_LOCAL_TRANSLATE,
-    SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SHAPE_ENABLE_ALL_SEGMENTS, SPRINTF,
-    SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, STREAM_ROOT_COUNT, TASK_MANAGER_CANCEL_TASK,
-    TASK_POINTER_CONSTRUCT, TASK_PRIORITY, TEXTURE_PALETTE_PURGE_UNUSED, WORLD_SPACE_WATER_HEIGHT,
+    MODEL_LOADER_QUEUE_TEXTURE, MULTI_BOUND_NODE_CONSTRUCT, MULTI_BOUND_SET_DATA,
+    MULTI_BOUND_SET_SHAPE, NI_OBJECT_NET_SET_NAME, PRINT_WARNING, QUEUED_FILE_CHECK_FINISHED,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, REMOVE_DISTANT_WATER, RENDERER, RENDERER_AFTER_QUEUE,
+    ROOT_SET_LOCAL_TRANSLATE, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE,
+    SHAPE_ENABLE_ALL_SEGMENTS, SPRINTF, SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT,
+    STREAM_ROOT_COUNT, TASK_MANAGER_CANCEL_TASK, TASK_POINTER_CONSTRUCT, TASK_PRIORITY,
+    TEXTURE_PALETTE_PURGE_UNUSED, WORLD_SPACE_WATER_HEIGHT,
 };
 
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
@@ -832,16 +832,14 @@ fn attach_fixture(e: &mut Engine, w: &World, water_bounds: Rc<Cell<usize>>) {
     for (index, word) in [5.0, -11.0, 23.0, 16.0, 27.0, 39.0].into_iter().enumerate() {
         e.mem.set_f32(shape + 0xc + 4 * index as u32, word);
     }
-    let aabb_vtable = storage(e, 0xc0);
+    // The real AABB constructor installs the PC vtable after building its shape base.
+    let aabb_vtable = 0x0101_e8e4;
+    e.map(aabb_vtable, 0xc0);
     e.mem
         .set_u32(aabb_vtable + SLOT_SET_BOUND_CENTER, SET_WATER_BOUND_CENTER);
     e.map(FIXTURE, 0x1000);
-    e.mem.set_u32(FIXTURE + 0x30, aabb_vtable);
-    e.register(MULTI_BOUND_AABB_CONSTRUCT, |e, a| {
-        let vtable = e.mem.u32(FIXTURE + 0x30);
-        e.mem.set_u32(a[0], vtable);
-        a[0].into_ret()
-    });
+    e.register(0x00c4_f980, |_, a| a[0].into_ret());
+    e.register(0x00a5_d3a0, |_, a| a[0].into_ret());
     e.register_double(WORLD_SPACE_WATER_HEIGHT, move |_, _| {
         water_bounds.set(water_bounds.get() + 1);
         (9.0 + 2f64.powi(-20)).into_ret()
@@ -860,7 +858,6 @@ fn attach_fixture(e: &mut Engine, w: &World, water_bounds: Rc<Cell<usize>>) {
         e.mem.set_u32(a[0] + 4, 1);
         a[0].into_ret()
     });
-    e.register(MULTI_BOUND_CONSTRUCT, |_, a| a[0].into_ret());
     e.register(MULTI_BOUND_SET_SHAPE, |e, a| {
         e.mem.set_u32(a[0] + 0xc, a[1]);
         Ret::default()

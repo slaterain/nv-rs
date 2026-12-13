@@ -219,20 +219,24 @@ pub fn fn_00e40ec0(
     let allocator = router_allocator(e);
     let block = e.vcall(allocator, SLOT_ALLOCATE, &args![INFO_SIZE]).u32();
     e.mem.set_u16(block + 4, INFO_SIZE as u16);
-    let object = hka_footstep_analysis_info(
-        e,
-        Ptr::new(block),
-        count,
-        x87_quiet(a),
-        x87_quiet(b),
-        x87_quiet(c),
-        first,
-        second,
-        third,
-        fourth,
-        fifth,
-    )
-    .addr();
+    let object = e
+        .call(
+            0x00e4_0800,
+            &args![
+                block,
+                count,
+                x87_quiet(a),
+                x87_quiet(b),
+                x87_quiet(c),
+                first,
+                second,
+                third,
+                fourth,
+                fifth,
+            ],
+        )
+        .ptr::<()>()
+        .addr();
     if object != 0 {
         e.call(ADD_REFERENCE, &args![object]);
     }

@@ -206,11 +206,14 @@ pub fn hka_animation_hka_animation(e: &mut Engine, this: Ptr, source: Ptr) -> Pt
     let src_data = e.mem.u32(src + 0x1c);
     let dest_data = e.mem.u32(header);
     for index in 0..common.max(0) as u32 {
-        fn_00e2f680(
-            e,
-            Ptr::new(dest_data.wrapping_add(index << 4)),
-            Ptr::new(src_data.wrapping_add(index << 4)),
-        );
+        e.call(
+            0x00e2_f680,
+            &args![
+                Ptr::<()>::new(dest_data.wrapping_add(index << 4)),
+                Ptr::<()>::new(src_data.wrapping_add(index << 4)),
+            ],
+        )
+        .ptr::<()>();
     }
     // The remaining source tracks are copy-constructed in place.
     let src_data = e.mem.u32(src + 0x1c).wrapping_add((common as u32) << 4);

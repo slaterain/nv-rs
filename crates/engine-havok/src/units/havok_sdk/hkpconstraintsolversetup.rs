@@ -491,7 +491,7 @@ fn buffer_size_of(e: &mut Engine, state: Ptr) -> u32 {
         e.mem.set_u32(at + 0xc, 1);
         e.mem.set_u32(at + 0x10, 1);
         e.mem.set_u32(at + 0x64, 0x8000_0000);
-        let size = calc_buffer_offsets_for_solve(e, state, 0, 0, record);
+        let size = e.call(0x00d8_83c0, &args![state, 0, 0, record]).u32();
         let router = e.call(MEMORY_ROUTER, &args![]).u32();
         let capacity = e.mem.u32(at + 0x64);
         if capacity as i32 >= 0 {

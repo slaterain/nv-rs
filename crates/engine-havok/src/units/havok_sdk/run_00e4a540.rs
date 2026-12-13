@@ -55,7 +55,7 @@ pub fn fn_00e4a5a0(e: &mut Engine, this: Ptr, target: u32, out: u32, limit: i32)
         e.mem.set_u32(array, array.wrapping_add(0xc));
         e.mem.set_u32(array.wrapping_add(4), 0);
         e.mem.set_u32(array.wrapping_add(8), 0x8000_0020);
-        let not_found = fn_00e4a540(e, this, target, array);
+        let not_found = e.call(0x00e4_a540, &args![this, target, array]).u32();
         if not_found != 0 {
             release_path(e, array);
             return 1;

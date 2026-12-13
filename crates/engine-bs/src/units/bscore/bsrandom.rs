@@ -126,7 +126,7 @@ pub fn bs_random_unsigned_int(e: &mut Engine, this: Ptr<BSRandom>, maximum: u32)
 pub fn fn_00aa5170(e: &mut Engine, this: Ptr<BSRandom>, seed: u32) -> Ptr<BSRandom> {
     e.set(this, BSRandom::rseed_sp, 0);
     e.set(this, BSRandom::mti, NOT_SEEDED);
-    fn_00aa51a0(e, this, seed);
+    e.call(0x00aa_51a0, &args![this, seed]);
     this
 }
 

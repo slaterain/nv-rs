@@ -146,7 +146,9 @@ pub fn fn_00d61910(e: &mut Engine, this: Ptr, separator: u8, pieces: Ptr) -> i32
     let data = e.mem.u32(this.addr());
     push_word_with(e, pieces.addr(), data, STRING_ALLOCATOR_SLOT);
     let mut count = e.mem.i32(pieces.addr().wrapping_add(4));
-    let mut found = fn_00d61600(e, this, separator, 1, 0x7fff_ffff);
+    let mut found = e
+        .call(0x00d6_1600, &args![this, separator, 1, 0x7fff_ffff])
+        .i32();
     while found >= 0 {
         let data = e.mem.u32(this.addr());
         e.mem.set_u8(data.wrapping_add(found as u32), 0);
@@ -154,7 +156,12 @@ pub fn fn_00d61910(e: &mut Engine, this: Ptr, separator: u8, pieces: Ptr) -> i32
         let next = data.wrapping_add(found as u32).wrapping_add(1);
         push_word_with(e, pieces.addr(), next, STRING_ALLOCATOR_SLOT);
         count = e.mem.i32(pieces.addr().wrapping_add(4));
-        found = fn_00d61600(e, this, separator, found.wrapping_add(1), 0x7fff_ffff);
+        found = e
+            .call(
+                0x00d6_1600,
+                &args![this, separator, found.wrapping_add(1), 0x7fff_ffff],
+            )
+            .i32();
     }
     count
 }

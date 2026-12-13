@@ -64,10 +64,10 @@ pub fn hk_free_list_free_blocks(e: &mut Engine, this: Ptr, first: u32) -> u32 {
 pub fn fn_00dd7200(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let blocks = e.mem.u32(base + 0xc);
-    hk_free_list_free_blocks(e, this, blocks);
+    e.call(0x00dd_71c0, &args![this, blocks]).u32();
     let blocks = e.mem.u32(base + 0x10);
     e.mem.set_u32(base + 0xc, 0);
-    hk_free_list_free_blocks(e, this, blocks);
+    e.call(0x00dd_71c0, &args![this, blocks]).u32();
     for offset in [0x10, 0x00, 0x14, 0x28, 0x2c, 0x20, 0x24, 0x08] {
         e.mem.set_u32(base + offset, 0);
     }
@@ -115,7 +115,7 @@ pub fn fn_00dd74b0(
         element_size.wrapping_add(alignment).wrapping_sub(1) & !alignment.wrapping_sub(1)
     };
     e.mem.set_u32(base + 4, rounded);
-    let first_offset = fn_00dd73d0(e, 0xff0, alignment);
+    let first_offset = e.call(0x00dd_73d0, &args![0xff0, alignment]).u32();
     e.mem.set_u32(base + 0x1c, first_offset);
     first_offset
 }
@@ -131,7 +131,11 @@ pub fn fn_00dd7650(
     block_size: u32,
     allocator: u32,
 ) -> Ptr {
-    fn_00dd74b0(e, this, element_size, alignment, block_size, allocator);
+    e.call(
+        0x00dd_74b0,
+        &args![this, element_size, alignment, block_size, allocator],
+    )
+    .u32();
     this
 }
 
@@ -230,7 +234,7 @@ pub fn hk_free_list_walk_memory_block_list(
 /// (`_freeBlocks`, `00dd71c0`) and clears the head.
 pub fn hk_free_list_free_all_free_blocks(e: &mut Engine, this: Ptr) {
     let blocks = e.mem.u32(this.addr() + 0x10);
-    hk_free_list_free_blocks(e, this, blocks);
+    e.call(0x00dd_71c0, &args![this, blocks]).u32();
     e.mem.set_u32(this.addr() + 0x10, 0);
 }
 
@@ -271,9 +275,9 @@ pub fn fn_00dd7380(e: &mut Engine, this: Ptr, limit: u32) {
 pub fn fn_00dd7430(e: &mut Engine, this: Ptr, out: Ptr) {
     let base = this.addr();
     let spare = e.mem.u32(base + 0x10);
-    let first = fn_00dd72a0(e, this, spare);
+    let first = e.call(0x00dd_72a0, &args![this, spare]).u32();
     let blocks = e.mem.u32(base + 0xc);
-    let second = fn_00dd72a0(e, this, blocks);
+    let second = e.call(0x00dd_72a0, &args![this, blocks]).u32();
     let target = out.addr();
     e.mem.set_u32(target, first.wrapping_add(second));
     let used = e.mem.u32(base + 0x28);
@@ -317,8 +321,12 @@ pub fn fn_00dd7510(
     block_size: u32,
     allocator: u32,
 ) -> u32 {
-    fn_00dd7200(e, this);
-    fn_00dd74b0(e, this, element_size, alignment, block_size, allocator)
+    e.call(0x00dd_7200, &args![this]);
+    e.call(
+        0x00dd_74b0,
+        &args![this, element_size, alignment, block_size, allocator],
+    )
+    .u32()
 }
 
 // Translated from 00dd7540 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -371,7 +379,12 @@ pub fn hk_free_list_add_space(e: &mut Engine, this: Ptr) -> u32 {
     };
     if let Some(elements) = elements {
         let alignment = e.mem.u32(base + 0x18);
-        let size = fn_00dd73d0(e, element_size.wrapping_mul(elements), alignment);
+        let size = e
+            .call(
+                0x00dd_73d0,
+                &args![element_size.wrapping_mul(elements), alignment],
+            )
+            .u32();
         e.mem.set_u32(base + 0x14, size);
     }
     let allocator = e.mem.u32(base + 0x30);
@@ -601,7 +614,10 @@ pub fn hk_free_list_walk_memory(
 ) {
     let base = this.addr();
     let spare = e.mem.u32(base + 0x10);
-    hk_free_list_walk_memory_block_list(e, this, spare, callback, context_a, context_b);
+    e.call(
+        0x00dd_72f0,
+        &args![this, spare, callback, context_a, context_b],
+    );
     let head = e.mem.u32(base + 0xc);
     if head == 0 && e.mem.u32(base) == head {
         return;
@@ -1368,7 +1384,13 @@ mod tests {
         let list = list_of(&mut e, allocator);
         e.call_log = Some(vec![]);
         e.call(0x00dd_78f0, &args![list, CALLBACK, 1u32, 2u32]);
-        assert_eq!(e.call_log.take().unwrap().len(), 1);
+        assert_eq!(
+            e.call_log.take().unwrap(),
+            vec![
+                (0x00dd_78f0, vec![list, CALLBACK, 1, 2]),
+                (0x00dd_72f0, vec![list, 0, CALLBACK, 1, 2]),
+            ]
+        );
         // With a block but no array memory the walk ends after the spare blocks.
         let region = e.mem.alloc(0x40);
         let block_a = block_of(&mut e, 0, region, 2);

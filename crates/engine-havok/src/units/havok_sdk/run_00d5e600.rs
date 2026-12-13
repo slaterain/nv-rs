@@ -147,7 +147,7 @@ pub fn fn_00d5e750(e: &mut Engine, this: Ptr, source: u32, count: i32) -> Ptr {
     e.mem.set_u32(me + 0x48, 0);
     e.mem.set_u32(me + 0x4c, 0x8000_0000);
     e.mem.set_u32(me + 0x18, 1.0f32.to_bits());
-    fn_00d5e6e0(e, this, source, count);
+    e.call(0x00d5_e6e0, &args![this, source, count]);
     e.call(0x00d5_e210, &args![this, 1u32]);
     this
 }
@@ -456,7 +456,11 @@ mod havok_a04_tests {
         let log = e.call_log.take().unwrap();
         assert_eq!(
             log[1..],
-            [(MEMORY_ROUTER, vec![]), (0x00d5_e210, vec![this, 1])]
+            [
+                (0x00d5_e6e0, vec![this, source, 0]),
+                (MEMORY_ROUTER, vec![]),
+                (0x00d5_e210, vec![this, 1])
+            ]
         );
     }
 

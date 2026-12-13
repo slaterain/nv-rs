@@ -239,7 +239,8 @@ pub fn hkp_wheel_constraint_data_constructor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u16(t + 6, 1);
     e.mem.set_u32(t + 8, 0);
     e.mem.set_u32(t, VTABLE);
-    fn_00d4f000(e, Ptr::new(t + 0x10));
+    e.call(0x00d4_f000, &args![Ptr::<()>::new(t + 0x10)])
+        .ptr::<()>();
     let negative_half = x87_quiet_bits(e.mem.u32(NEGATIVE_HALF));
     e.mem.set_u32(t + 0xa4, negative_half);
     e.mem.set_u8(t + 0xa2, 0);

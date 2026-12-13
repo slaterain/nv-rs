@@ -403,9 +403,9 @@ pub fn fn_00c8b310(e: &mut Engine, this: Ptr) {
 /// `bhkShape::Link` (`00c84e50`) runs with the whole word.
 pub fn bhk_list_shape_link(e: &mut Engine, this: Ptr, flag: u32) {
     if flag as u8 != 0 {
-        fn_00c8b2b0(e, this);
+        e.call(0x00c8_b2b0, &args![this]);
     } else {
-        fn_00c8b310(e, this);
+        e.call(0x00c8_b310, &args![this]);
     }
     e.call(SHAPE_LINK, &args![this, flag]);
 }

@@ -541,15 +541,23 @@ pub fn build_physics_systems(e: &mut Engine, this: Ptr, systems: u32) {
     e.with_stack(4, |e, flag| {
         e.call(0x00c9_2760, &args![flag, this, system]);
     });
-    add_island_phantoms(e, this.addr(), system);
-    add_all_island_constraints(e, this.addr(), system);
+    typed_call!(
+        FAMILY,
+        0x00c9_2950,
+        add_island_phantoms(e, this.addr(), system)
+    );
+    typed_call!(
+        FAMILY,
+        0x00c9_2860,
+        add_all_island_constraints(e, this.addr(), system)
+    );
     e.call(0x00c9_28c0, &args![this, system]);
 }
 
-/// The work of `00c92860` (not registered: it takes the world in a register), done in place:
+// Typed from 00c92860
 /// every island of the world's active and inactive arrays has its constraints added
 /// (`00c927f0`).
-fn add_all_island_constraints(e: &mut Engine, world: u32, system: u32) {
+pub fn add_all_island_constraints(e: &mut Engine, world: u32, system: u32) {
     for (islands, size) in [
         (ACTIVE_ISLANDS, ACTIVE_ISLANDS_SIZE),
         (INACTIVE_ISLANDS, INACTIVE_ISLANDS_SIZE),
@@ -562,17 +570,26 @@ fn add_all_island_constraints(e: &mut Engine, world: u32, system: u32) {
                 break;
             }
             let island = e.mem.u32(cursor);
-            e.call(0x00c9_27f0, &args![island, system]);
+            typed_call!(
+                FAMILY,
+                0x00c9_27f0,
+                add_island_constraints(e, Ptr::new(island), Ptr::new(system))
+            );
             cursor = cursor.wrapping_add(4);
         }
     }
 }
 
-/// The work of `00c92950` (not registered: it takes the world in a register), done in place:
+// Typed from 00c92950
 /// asks the broad-phase border (`00c91110`) and adds every phantom of the world (+0x110, size
 /// +0x114) to the system unless the border lists it in its six entries at +0x18.
-fn add_island_phantoms(e: &mut Engine, world: u32, system: u32) {
-    let border = e.call(0x00c9_1110, &args![world]).u32();
+pub fn add_island_phantoms(e: &mut Engine, world: u32, system: u32) {
+    let border = typed_call!(
+        FAMILY,
+        0x00c9_1110,
+        super::hkpworld_a::broad_phase_border(e, Ptr::new(world))
+    )
+    .addr();
     let mut index = 0i32;
     while index < e.mem.i32(world + PHANTOMS_SIZE) {
         let data = e.mem.u32(world + PHANTOMS);
@@ -652,4 +669,67 @@ pub fn create_and_add_constraint_instance(
     e.mem.set_u32(instance + 0x2c, word);
     e.call(ADD_CONSTRAINT, &args![this, instance]);
     Ptr::new(instance)
+}
+
+// Typed from 00c912e0
+/// Install two world-specific collision helpers and the shared third helper.
+pub fn register_collision_helpers(e: &mut Engine, world: Ptr, registry: Ptr) {
+    let mut helpers = [0u32; 3];
+    for (slot, ctor) in [0x00cf_d450, 0x00cf_ca20].into_iter().enumerate() {
+        let block = router_alloc(e, 12);
+        e.mem.set_u16(block + 4, 12);
+        helpers[slot] = e.call(ctor, &args![block, world]).u32();
+    }
+    let third = router_alloc(e, 20);
+    e.mem.set_u16(third + 4, 20);
+    e.mem.set_u16(third + 6, 1);
+    e.mem.set_u32(third, 0x010c_6420);
+    e.mem.set_u16(third + 14, 1);
+    e.mem.set_u32(third + 16, 3);
+    e.mem.set_u32(third + 8, 0x010c_6378);
+    helpers[2] = third;
+    for (helper, id) in helpers.into_iter().zip(1..=3u32) {
+        e.call(0x00cf_b240, &args![registry, helper, id]);
+    }
+    for helper in helpers {
+        e.call(0x00c9_05b0, &args![helper]);
+    }
+}
+// Typed from 00c927c0
+pub fn collect_world_bodies(e: &mut Engine, system: Ptr, world: Ptr) {
+    e.with_stack(8, |e, flag| {
+        typed_call!(
+            FAMILY,
+            0x00c9_26a0,
+            add_inactive_island_bodies(e, flag, world, system)
+        );
+        let active = typed_call!(
+            FAMILY,
+            0x00c9_2760,
+            super::hkpworld_d::active_island_bodies(e, flag, world, system)
+        );
+        let value = e.mem.u8(active.addr());
+        e.mem.set_u8(system.addr() + 0x40, value);
+    });
+}
+// Typed from 00c929e0
+pub fn create_physics_system(e: &mut Engine, world: Ptr) -> Ptr {
+    let system = Ptr::new(new_physics_system(e));
+    typed_call!(FAMILY, 0x00c9_27c0, collect_world_bodies(e, system, world));
+    typed_call!(
+        FAMILY,
+        0x00c9_2950,
+        add_island_phantoms(e, world.addr(), system.addr())
+    );
+    typed_call!(
+        FAMILY,
+        0x00c9_2860,
+        add_all_island_constraints(e, world.addr(), system.addr())
+    );
+    typed_call!(
+        FAMILY,
+        0x00c9_28c0,
+        super::hkpworld_d::all_island_actions(e, world, system)
+    );
+    system
 }

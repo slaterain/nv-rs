@@ -197,7 +197,10 @@ pub fn hk_default_error_message(
             3 => (LABEL_ERROR, 1),
             _ => (LABEL_NONE, 0),
         };
-        hk_default_error_show_message(e, this, label, id, text, file, line, trace);
+        e.call(
+            0x00d2_b3e0,
+            &args![this, label, id, text, file, line, trace],
+        );
         u32::from(severity == 2 || severity == 3)
     })
 }

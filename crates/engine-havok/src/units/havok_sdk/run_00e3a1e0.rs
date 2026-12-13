@@ -258,7 +258,7 @@ pub fn fn_00e3ae70(e: &mut Engine, this: Ptr, index: i32, field: u32, first: f32
         e.mem.set_u32(list.addr(), 0);
         e.mem.set_u32(list.addr() + 4, 0);
         e.mem.set_u32(list.addr() + 8, 0x8000_0000);
-        fn_00e3a520(e, this, index, field, list);
+        e.call(0x00e3_a520, &args![this, index, field, list]);
         let count = e.mem.u32(list.addr() + 4) as i32;
         if count != 0 {
             let divisor = x87_load32(x87_store32(f64::from(count)));

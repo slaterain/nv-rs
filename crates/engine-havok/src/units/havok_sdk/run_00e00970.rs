@@ -253,7 +253,7 @@ pub fn hkp_null_collision_filter_cleanup_loaded_object(e: &mut Engine, object: P
 /// when `object` is not null, runs `00e00a80` on it (thiscall, `this` = `object`, one word = the flag, the callee pops it); the callee is in this file.
 pub fn hkp_null_collision_filter_finish_loaded_object(e: &mut Engine, object: Ptr, flag: u32) {
     if !object.is_null() {
-        fn_00e00a80(e, object, flag);
+        e.call(0x00e0_0a80, &args![object, flag]);
     }
 }
 
@@ -300,7 +300,7 @@ pub fn hkp_group_filter_cleanup_loaded_object(e: &mut Engine, object: Ptr) {
 /// when `object` is not null, runs `00e00ba0` on it (thiscall, `this` = `object`, one word = the flag, the callee pops it); the callee is in this file.
 pub fn hkp_group_filter_finish_loaded_object(e: &mut Engine, object: Ptr, flag: u32) {
     if !object.is_null() {
-        fn_00e00ba0(e, object, flag);
+        e.call(0x00e0_0ba0, &args![object, flag]);
     }
 }
 

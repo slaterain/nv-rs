@@ -381,11 +381,17 @@ pub fn fn_00e51140(e: &mut Engine, data: u32, count: u32) {
         loop {
             let second_half = data.wrapping_add(length.wrapping_mul(4));
             let factor = x87_quiet(f32::from_bits(e.mem.u32(FIRST_LIFT_FACTOR)));
-            fn_00e50e50(e, factor, data, second_half, length as i32);
+            e.call(
+                0x00e5_0e50,
+                &args![factor, data, second_half, length as i32],
+            );
             let factor = x87_quiet(f32::from_bits(e.mem.u32(SECOND_LIFT_FACTOR)));
-            fn_00e50d90(e, factor, data, second_half, length as i32);
+            e.call(
+                0x00e5_0d90,
+                &args![factor, data, second_half, length as i32],
+            );
             length = length.wrapping_add(length);
-            fn_00e51070(e, data, data, length as i32);
+            e.call(0x00e5_1070, &args![data, data, length as i32]);
             if length >= count {
                 break;
             }
@@ -457,7 +463,10 @@ pub fn fn_00e51390(e: &mut Engine, data: u32, count: u32, threshold: f32, mode: 
         let clamped = if position < 0 { 0 } else { position };
         if (count as i32) > 1 {
             let buffer = e.mem.u32(array);
-            fn_00e50f10(e, buffer, 0, (count as i32).wrapping_sub(1), 0);
+            e.call(
+                0x00e5_0f10,
+                &args![buffer, 0, (count as i32).wrapping_sub(1), 0],
+            );
         }
         let buffer = e.mem.u32(array);
         let cutoff_bits = x87_quiet_bits(
@@ -762,8 +771,8 @@ pub fn fn_00e50650(e: &mut Engine, source: u32, second: u32, third: u32) {
             let flag = e.mem.u8(source.wrapping_add(0x1c));
             e.mem.set_u8(data.wrapping_add(index), flag);
         }
-        fn_00e4f910(e, block, second, third, 1);
-        fn_00e50ca0(e, Ptr::new(block));
+        e.call(0x00e4_f910, &args![block, second, third, 1]);
+        e.call(0x00e5_0ca0, &args![block]);
     });
 }
 
@@ -788,7 +797,7 @@ const THRESHOLD_FACTOR: u32 = 0x0101_1590;
 /// 2 * info[+4]`, `info[+4]`, `matrix[+4]`) and `00e4e660` runs on it. The scratch memory is given
 /// back, the second array first (freed through the allocator when it owns a block).
 pub fn fn_00e50920(e: &mut Engine, info: u32, matrix: u32, flags: u32, out: u32, report: u8) {
-    fn_00e4f910(e, info, flags, out, 0);
+    e.call(0x00e4_f910, &args![info, flags, out, 0]);
     let mut cursor = e.with_stack(0x38, |e, stats| {
         let stats = stats.addr();
         for word in 0..14u32 {

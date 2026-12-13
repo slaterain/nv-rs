@@ -141,7 +141,8 @@ pub fn hkp_mopp_compiler_compile(
             GENERATOR_CONSTRUCTOR,
             &args![generator, units.wrapping_mul(12)],
         );
-        fn_00dd51a0(e, Ptr::new(settings), Ptr::new(me + 0x20));
+        e.call(0x00dd_51a0, &args![settings, Ptr::<()>::new(me + 0x20)])
+            .ptr::<()>();
         e.call(
             ASSEMBLER_CONSTRUCTOR,
             &args![assembler, me + 0x40, generator, p],

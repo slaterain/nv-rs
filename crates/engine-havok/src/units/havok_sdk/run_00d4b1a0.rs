@@ -239,7 +239,7 @@ pub fn fn_00d4b480(e: &mut Engine, this: Ptr, source: u32) {
     let element = if wide { 4 } else { 2 };
     e.mem.set_u32(record + 0x14, per_row.wrapping_mul(element));
     let count = e.mem.u32(source + 0x1c);
-    let index_count = fn_00d4b390(e, kind, count);
+    let index_count = e.call(0x00d4_b390, &args![kind, count]).u32();
     let indices = object + if wide { 0x20 } else { 0x14 };
     let copy_start = grow_by_00d4b480(e, indices, index_count, element);
     let mut destination = copy_start;

@@ -141,9 +141,9 @@ pub fn bs_psys_strip_update_modifier_create_clone(e: &mut Engine, this: Ptr, clo
     let clone = if block == 0 {
         Ptr::new(0)
     } else {
-        fn_00c5fd30(e, Ptr::new(block))
+        e.call(0x00c5_fd30, &args![block]).ptr()
     };
-    fn_00c5fec0(e, this, clone, cloning);
+    e.call(0x00c5_fec0, &args![this, clone, cloning]);
     clone
 }
 
@@ -164,7 +164,7 @@ pub fn fn_00c5fee0(e: &mut Engine) -> Ptr {
     if block == 0 {
         return Ptr::new(0);
     }
-    fn_00c5fd30(e, Ptr::new(block))
+    e.call(0x00c5_fd30, &args![block]).ptr()
 }
 
 // Translated from 00c5ff60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -235,7 +235,7 @@ pub fn bs_psys_strip_update_modifier_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    bs_psys_strip_update_modifier_destructor(e, this);
+    e.call(0x00c5_fd50, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_SIZED_DELETE, &args![this, MODIFIER_SIZE]);
     }
