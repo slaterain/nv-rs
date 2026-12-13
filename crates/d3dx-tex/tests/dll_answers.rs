@@ -174,6 +174,132 @@ fn resampled_textures_are_the_32_bit_dlls_at_double_precision() {
     );
 }
 
+/// `data/tga_32bit.tsv`: TGA files (`d3dx_tex::synthetic::tga`: uncompressed and RLE true colour
+/// at 32, 24, 16 and 15 bits, both origins and directions, attribute bits, ID fields and colour
+/// maps skipped, sides that are not powers of two, grey; files D3DX refuses) through the DLL's
+/// image info and create calls on the reference device: ours are its answers, image info,
+/// levels, formats and bytes. The colour-mapped files' textures are left to the caller.
+#[test]
+fn tga_files_are_the_32_bit_dlls() {
+    tga(
+        include_str!("../data/tga_32bit.tsv"),
+        d3dx_tex::Precision::Single,
+    );
+}
+
+/// `data/tga_32bit_double.tsv`: the same at 53-bit precision, on a new thread.
+#[test]
+fn tga_files_are_the_32_bit_dlls_at_double_precision() {
+    tga(
+        include_str!("../data/tga_32bit_double.tsv"),
+        d3dx_tex::Precision::Double,
+    );
+}
+
+fn tga(data: &str, precision: d3dx_tex::Precision) {
+    let files = d3dx_tex::synthetic::tga();
+    let lines: Vec<&str> = data.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(lines.len(), files.len());
+    let mut left = 0;
+    for (file, line) in files.iter().zip(lines) {
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!((f[0], f[1] == "cube"), (file.name.as_str(), file.cube));
+        let info = d3dx_tex::get_image_info_from_file_in_memory(&file.data);
+        let info = match info {
+            Ok(i) => format!("00000000\t{}", i.words().map(|w| w.to_string()).join(" ")),
+            Err(d3dx_tex::Error::D3dx(hr)) => format!("{hr:08x}\t"),
+            Err(e) => panic!("{}: image info {e:?}", file.name),
+        };
+        assert_eq!(info, f[2..4].join("\t"), "{}: image info", file.name);
+        let caps = d3dx_tex::Caps::default();
+        let made = if file.cube {
+            d3dx_tex::create_cube_texture_from_file_in_memory(&file.data, &caps, precision)
+        } else {
+            d3dx_tex::create_texture_from_file_in_memory(&file.data, &caps, precision)
+        };
+        let ours = match made {
+            Ok(t) => format!("00000000\t{}\t{}\t{}", t.levels, t.faces, surfaces(&t)),
+            Err(d3dx_tex::Error::D3dx(hr)) => format!("{hr:08x}\t0\t0\t"),
+            // P8: D3DX's palette is not translated.
+            Err(d3dx_tex::Error::NotProvided(d3dx_tex::Untranslated::ImageFile, _))
+                if f[3].split(' ').nth(4) == Some("41") =>
+            {
+                left += 1;
+                continue;
+            }
+            Err(e) => panic!("{}: create {e:?}", file.name),
+        };
+        assert_eq!(ours, f[4..].join("\t"), "{}: create", file.name);
+    }
+    assert_eq!(left, 2, "the colour-mapped files");
+}
+
+/// `data/abgr_32bit.tsv`: A8B8G8R8 files (`d3dx_tex::synthetic::abgr`) through the DLL on the
+/// reference device, which does not take A8B8G8R8 (D3DX reads them into A8R8G8B8 with its
+/// dither), and on one that does (kept: copied, its chain from the box filter's integer path and,
+/// for levels one pixel wide, its path through the working colour): ours are the same textures.
+#[test]
+fn a8b8g8r8_textures_are_the_32_bit_dlls() {
+    abgr(
+        include_str!("../data/abgr_32bit.tsv"),
+        d3dx_tex::Precision::Single,
+    );
+}
+
+/// `data/abgr_32bit_double.tsv`: the same at 53-bit precision, on a new thread.
+#[test]
+fn a8b8g8r8_textures_are_the_32_bit_dlls_at_double_precision() {
+    abgr(
+        include_str!("../data/abgr_32bit_double.tsv"),
+        d3dx_tex::Precision::Double,
+    );
+}
+
+fn abgr(data: &str, precision: d3dx_tex::Precision) {
+    let files = d3dx_tex::synthetic::abgr();
+    let reference = d3dx_tex::Caps::default();
+    let mut takes = reference.clone();
+    takes.texture_formats.push(d3dx_tex::format::A8B8G8R8);
+    takes.cube_formats.push(d3dx_tex::format::A8B8G8R8);
+    let lines: Vec<&str> = data.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(lines.len(), 2 * files.len());
+    for (n, line) in lines.iter().enumerate() {
+        let f: Vec<&str> = line.split('\t').collect();
+        let (device, caps) = if n < files.len() {
+            ("reference", &reference)
+        } else {
+            ("abgr", &takes)
+        };
+        let file = &files[n % files.len()];
+        assert_eq!((f[0], f[1]), (device, file.name.as_str()));
+        let t = if file.cube {
+            d3dx_tex::create_cube_texture_from_file_in_memory(&file.data, caps, precision)
+        } else {
+            d3dx_tex::create_texture_from_file_in_memory(&file.data, caps, precision)
+        }
+        .unwrap_or_else(|e| panic!("{device} {}: {e:?}", file.name));
+        let ours = format!("00000000\t{}\t{}\t{}", t.levels, t.faces, surfaces(&t));
+        assert_eq!(ours, f[3..].join("\t"), "{device} {}", file.name);
+    }
+}
+
+/// Each surface's format, size and bytes' FNV-1a, as the data files write them.
+fn surfaces(t: &d3dx_tex::Texture) -> String {
+    t.surfaces
+        .iter()
+        .map(|s| {
+            format!(
+                "{:x},{},{},{:016x}",
+                s.format,
+                s.width,
+                s.height,
+                d3dx_tex::synthetic::fnv(&s.bytes)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 fn synthetic(data: &str, precision: d3dx_tex::Precision, files: Vec<d3dx_tex::synthetic::File>) {
     let caps = d3dx_tex::Caps::default();
     let lines: Vec<&str> = data.lines().filter(|l| !l.starts_with('#')).collect();

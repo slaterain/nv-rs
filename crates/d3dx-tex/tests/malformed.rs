@@ -1,9 +1,48 @@
-//! Malformed DDS headers (a mod's broken texture): every call answers, quickly, with D3DX's
+//! Malformed DDS and TGA headers (a mod's broken texture): every call answers, quickly, with D3DX's
 //! error or a texture, never a panic, a hang or an allocation the header asks for. TEST DATA
-//! built here from the documented DDS layout (adapted from the review of PR #343).
+//! built here from the documented DDS and TGA layouts (adapted from the review of PR #343).
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::mpsc;
 use std::time::Duration;
+
+/// The system's allocator, noting the largest allocation each thread asks for (as
+/// `engine-core`'s `alloc_count`, per thread so the tests running beside each other do not mix
+/// theirs).
+struct Watching;
+
+thread_local! {
+    /// The largest allocation this thread has asked for (a constant initializer and no
+    /// destructor: reading it never allocates itself).
+    static LARGEST: Cell<usize> = const { Cell::new(0) };
+}
+
+fn asked(size: usize) {
+    let _ = LARGEST.try_with(|l| l.set(l.get().max(size)));
+}
+
+// SAFETY: every call goes to the system allocator with the arguments it was given.
+unsafe impl GlobalAlloc for Watching {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        asked(layout.size());
+        System.alloc(layout)
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        asked(layout.size());
+        System.alloc_zeroed(layout)
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        asked(new_size);
+        System.realloc(ptr, layout, new_size)
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        System.dealloc(ptr, layout)
+    }
+}
+
+#[global_allocator]
+static GLOBAL: Watching = Watching;
 
 fn header(
     w: u32,
@@ -226,4 +265,58 @@ fn every_truncation_answers() {
             "{n} bytes"
         );
     }
+}
+
+/// A TGA file (TEST DATA from the documented layout): 32 bits, bottom to top, then `pixels`.
+fn tga(image_type: u8, w: u16, h: u16, pixels: &[u8]) -> Vec<u8> {
+    let mut d = vec![0, 0, image_type, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    d.extend_from_slice(&w.to_le_bytes());
+    d.extend_from_slice(&h.to_le_bytes());
+    d.extend_from_slice(&[32, 8]);
+    d.extend_from_slice(pixels);
+    d
+}
+
+/// TGA headers whose pixels would take 16 GiB, in a file of a few bytes: the image info is the
+/// header's, the texture refused at once, before anything is allocated from the header. Every
+/// truncation of an RLE file answers: its image info from the 18 bytes of its header on, its
+/// texture only whole (and an empty file D3DERR_INVALIDCALL, as the DLL's size check at 0x6102c4).
+#[test]
+fn tga_headers_and_truncations_answer() {
+    for image_type in [2, 10] {
+        let (info, made) = answers(tga(image_type, 65535, 65535, &[0x80; 64]), false);
+        assert_eq!(info.map(|i| (i[0], i[1], i[4])), Ok((65535, 65535, 21)));
+        assert_eq!(made, Err(INVALID), "type {image_type}");
+    }
+    let mut full = tga(10, 16, 16, &[]);
+    for _ in 0..16 {
+        full.extend([0x8f, 1, 2, 3, 4]);
+    }
+    for n in 0..=full.len() {
+        let (info, made) = answers(full[..n].to_vec(), false);
+        assert_eq!(info.is_ok(), n >= 18, "{n} bytes: {info:?}");
+        let want = match n {
+            0 => Err(d3dx_tex::Error::D3dx(d3dx_tex::D3DERR_INVALIDCALL)),
+            n if n == full.len() => Ok(5),
+            _ => Err(INVALID),
+        };
+        assert_eq!(made.map(|m| m.0), want, "{n} bytes");
+    }
+}
+
+/// An RLE file as long as its rows' runs need (512 runs of 128 pixels to a row 65535 wide) whose
+/// last run of each row passes the row's end: refused, after reading its packets and before
+/// allocating its 4 MiB of rows.
+#[test]
+fn tga_rle_runs_past_their_rows_are_refused_before_allocating() {
+    let mut data = tga(10, 65535, 16, &[]);
+    for _ in 0..16 * 512 {
+        data.extend([0xff, 1, 2, 3, 4]);
+    }
+    let caps = d3dx_tex::Caps::default();
+    LARGEST.with(|l| l.set(0));
+    let made = d3dx_tex::create_texture_from_file_in_memory(&data, &caps, PRECISION);
+    let largest = LARGEST.with(Cell::get);
+    assert_eq!(made.map(|t| t.levels), Err(INVALID));
+    assert!(largest <= data.len(), "{largest} bytes allocated");
 }
