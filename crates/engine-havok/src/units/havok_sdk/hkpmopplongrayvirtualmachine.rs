@@ -417,14 +417,7 @@ fn run_split(
             let clipped = blend(e, t, point, other);
             store_lanes(e, ray + 0x10, clipped);
         }
-        hkp_mopp_long_ray_virtual_machine_query_ray_on_tree(
-            e,
-            Ptr::new(this),
-            Ptr::new(state),
-            first,
-            Ptr::new(ray),
-            chunk,
-        );
+        e.call(0x00dd_1f30, &args![this, state, first, ray, chunk,]);
         // The second child gets the part from the low plane on.
         if wide(end_low) * wide(start_low) < zero {
             let t = crossing(start_low, end_low);
@@ -448,14 +441,7 @@ fn run_split(
             let clipped = blend(e, t, point, other);
             store_lanes(e, ray + 0x10, clipped);
         }
-        hkp_mopp_long_ray_virtual_machine_query_ray_on_tree(
-            e,
-            Ptr::new(this),
-            Ptr::new(state),
-            second,
-            Ptr::new(ray),
-            chunk,
-        );
+        e.call(0x00dd_1f30, &args![this, state, second, ray, chunk,]);
         // Then the first child, from the high plane on.
         if wide(end_high) * wide(start_high) < zero {
             let t = crossing(start_high, end_high);

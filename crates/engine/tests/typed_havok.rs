@@ -3141,7 +3141,7 @@ fn havok_add_broad_phase_handle() {
         0x00cb_f710,
         casts::add_broad_phase_handle(Ptr, Ptr, u32) -> f32
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&inputs(&[
         &[
             Input::Of(&[0, 1, 2, 3]),
@@ -3180,6 +3180,7 @@ fn havok_add_broad_phase_handle() {
         let caster = block(e, 0x50, &[0x5555_5555, rays, filter, result - 0x80, 0x80]);
         vec![caster, handle, 1]
     })
+    .goes_by_address(&[0x00c9_e2a0, 0x00d2_6b30])
     .run()
     .assert_same();
 }
@@ -3189,7 +3190,7 @@ fn havok_phantom_cast_ray() {
     // The shape's kind (one collidable, then one with no shape); the collector; the input's filter
     // flag and the world's filter; the floats.
     Diff::new(entry!(0x00cf_2510, casts::phantom_cast_ray(Ptr, Ptr, u32)))
-        .hk()
+        .isolated_hk()
         .inputs(&inputs(&[
             &CAST_KINDS,
             &[
@@ -3220,6 +3221,7 @@ fn havok_phantom_cast_ray() {
             let collector = collector(e, c.word(1) == 1, played(c, 6, 6));
             vec![phantom, input, collector]
         })
+        .goes_by_address(&[0x00c9_e2a0, 0x00d2_6b30])
         .run()
         .assert_same();
 }
@@ -3227,7 +3229,7 @@ fn havok_phantom_cast_ray() {
 /// The shapes' casts with a collector: the shape's kind, the collector, the body's chain; the
 /// floats.
 fn shape_cast(diff: Diff) -> Diff {
-    diff.hk()
+    diff.isolated_hk()
         .inputs(&inputs(&[&CAST_KINDS, &SWEPT8]))
         .max_cases(150)
         .setup(|e, c| {
@@ -3244,6 +3246,7 @@ fn shape_cast(diff: Diff) -> Diff {
 fn havok_tree_cast() {
     Diff::new(entry!(0x00d2_6b30, casts::tree_cast(Ptr, u32, u32, u32)))
         .with(shape_cast)
+        .goes_by_address(&[0x00d2_6450, 0x00d2_60d0])
         .run()
         .assert_same();
 }
@@ -3260,6 +3263,7 @@ fn havok_field_cast() {
 fn havok_convex_cast() {
     Diff::new(entry!(0x00c9_e2a0, casts::convex_cast(Ptr, u32, Ptr, Ptr)))
         .with(shape_cast)
+        .goes_by_address(&[0x00ca_9440])
         .run()
         .assert_same();
 }
@@ -3832,7 +3836,7 @@ fn havok_obb_query_aabb() {
             0x00dd_1da0,
             mopp::obb_query_aabb(Ptr, Ptr, Ptr, Ptr)
         ))
-        .hk()
+        .isolated_hk()
         .control_words(&[word])
         .inputs(&inputs(&[
             &[Input::Of(&[1, 0]), Input::Of(&[0, 1])],
@@ -3879,7 +3883,7 @@ fn havok_shape_query_aabb() {
             0x00d5_4810,
             mopp::shape_query_aabb(Ptr, Ptr, u32, u32) -> u32
         ))
-        .hk()
+        .isolated_hk()
         .control_words(&[word])
         .inputs(&inputs(&[
             &[Input::Of(&[2, 0]), Input::Of(&[1, 0])],
@@ -3902,6 +3906,7 @@ fn havok_shape_query_aabb() {
             let buffer = block(e, 0x40, &[0; 16]);
             vec![shape, aabb, buffer, 0x10]
         })
+        .goes_by_address(&[0x00dd_1da0, 0x00c8_5750])
         .run()
         .assert_same();
     });
@@ -3927,7 +3932,7 @@ fn havok_long_ray() {
         0x00dd_2ed0,
         mopp::long_ray(Ptr, u32, Ptr, Ptr, u32, Ptr)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&inputs(&[&[Input::Of(&[1, 0])], &SWEPT8]))
     .max_cases(60)
     .setup(|e, c| {
@@ -3951,7 +3956,7 @@ fn havok_shape_cast_ray() {
         0x00d5_4720,
         mopp::shape_cast_ray(Ptr, u32, Ptr, u32)
     ))
-    .hk()
+    .isolated_hk()
     .inputs(&inputs(&[&[Input::Of(&[1, 0])], &SWEPT8]))
     .max_cases(60)
     .setup(|e, c| {
@@ -3975,6 +3980,7 @@ fn havok_shape_cast_ray() {
         let collector = block(e, 0x10, &[0x5555_5555, played(c, 1, 5)]);
         vec![shape, input, body, collector]
     })
+    .goes_by_address(&[0x00dd_2ed0])
     .run()
     .assert_same();
 }

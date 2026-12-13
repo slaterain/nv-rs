@@ -14128,7 +14128,7 @@ args![planes, transform].to_vec()
 mod support_101_the_forward_pass_alternates_the_apply_helper_with_the_row_subtraction {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{agent_ops, HAVOK};
+    use engine_typed::havok::agent_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const MATRIX_APPLY: u32 = 0x00e2_9510;
@@ -14253,7 +14253,7 @@ args![c.ctx, out].to_vec()
 
     #[test]
     fn a_chain_block_is_written_into_the_output_buffer() {
-        Diff::new(entry!(0x00df_21c0, agent_ops::support_101_the_forward_pass_alternates_the_apply_helper_with_the_row_subtraction::a_chain_block_is_written_into_the_output_buffer(Ptr, u32, Ptr))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00df_21c0, agent_ops::support_101_the_forward_pass_alternates_the_apply_helper_with_the_row_subtraction::a_chain_block_is_written_into_the_output_buffer(Ptr, u32, Ptr))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

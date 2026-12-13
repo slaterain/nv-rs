@@ -91,22 +91,31 @@ pub mod arrays;
 pub mod bodies;
 pub mod bounds;
 pub mod box_axes_ops;
+pub mod box_casts_ops;
+pub mod box_geometry;
 pub mod box_query_ops;
 pub mod box_refresh_ops;
 pub mod broad_phase_job_ops;
+pub mod bundle_walk_ops;
 pub mod callback_ops;
 pub mod callbacks;
 pub mod casts;
 pub mod chain_jacobian_ops;
+pub mod chain_limits_ops;
 pub mod class_layout_ops;
 pub mod collection_ops;
+pub mod collection_pairs_ops;
 pub mod computation_ops;
 pub mod constraint_drawers_ops;
+pub mod constraint_frames_ops;
 pub mod contact_callbacks_ops;
 pub mod contact_event_ops;
 pub mod contact_features_ops;
 pub mod contact_ops;
+pub mod contact_queries_ops;
+pub mod continuous_impact;
 pub mod conversion_ops;
+pub mod convex_pair;
 pub mod convex_pairs_ops;
 pub mod covariance_ops;
 pub mod dictionary_ops;
@@ -114,9 +123,11 @@ pub mod dispatch_memory_ops;
 pub mod dispatch_ops;
 pub mod display_shapes_ops;
 pub mod extent_ops;
+pub mod face_pair;
 pub mod face_selection_ops;
 pub mod fields;
 pub mod filter;
+pub mod foot_placement;
 pub mod formatted_text_ops;
 pub mod forward_ops;
 pub mod generic_constraints_ops;
@@ -173,8 +184,10 @@ pub mod maths;
 pub mod matrix_four;
 pub mod matrix_inverse_ops;
 pub mod member_access;
+pub mod mesh_pieces;
 pub mod monitoring_ops;
 pub mod mopp;
+pub mod mopp_regions;
 pub mod motion;
 pub mod motion_freeze_ops;
 pub mod movement_ops;
@@ -186,14 +199,20 @@ pub mod objects;
 pub mod packed_samples_ops;
 pub mod packfile_records_ops;
 pub mod pair_tables_ops;
+pub mod paired_rows;
 pub mod patching_ops;
 pub mod path_display_ops;
 pub mod plane_intersections_ops;
 pub mod predictive_contacts_ops;
+pub mod primitive_indices;
+pub mod principal_axes;
 pub mod proxy_motion_ops;
+pub mod quantized_rays;
+pub mod query_frames;
 pub mod query_ops;
 pub mod ragdoll_pose_ops;
 pub mod ray_contacts_ops;
+pub mod ray_packets;
 pub mod record_ops;
 pub mod records;
 pub mod reference_frame_ops;
@@ -210,27 +229,39 @@ pub mod shape_bounds_ops;
 pub mod shape_mass_ops;
 pub mod shapes;
 pub mod simplex_contacts_ops;
+pub mod simplex_search;
 pub mod simulation_records_ops;
 pub mod simulation_steps_ops;
 pub mod skeleton_map_ops;
 pub mod snapshot_encoding_ops;
 pub mod snapshot_io_ops;
 pub mod solver;
+pub mod solver_output;
 pub mod solver_tasks_ops;
 pub mod spatial_ops;
+pub mod spline_arrays;
+pub mod spline_basis;
+pub mod spline_distance;
+pub mod spline_fit;
+pub mod spline_input;
+pub mod spline_removal;
 pub mod state_ops;
 pub mod streaming_ops;
 pub mod strip_transforms_ops;
 pub mod support_search_ops;
 pub mod sweep_ops;
+pub mod terrain_cast;
 pub mod text_replace_ops;
 pub mod thread_cache_ops;
 pub mod threaded_steps_ops;
+pub mod track_analysis;
 pub mod traversal_ops;
 pub mod tree_ops;
 pub mod tree_partitions_ops;
+pub mod tree_queries_ops;
 pub mod triangle_contact_ops;
 pub mod triangle_display_ops;
+pub mod triangle_features;
 pub mod triangle_ops;
 pub mod type_info_103;
 pub mod type_info_104;
@@ -423,6 +454,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ca_1c50, casts::ragdoll_cast_ray(Ptr, Ptr, u32, Ptr, Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00c7_f750, maths::set_mul3(Ptr, Ptr, Ptr)),
         entry!(0x00cb_32a0, bodies::rigid_t_centre_in_world(Ptr, Ptr) -> Ptr),
+        entry!(0x00d8_aac0, solver::solve_step_jacobians(u32, u32, u32, u32)),
+        entry!(0x00d8_fb70, solver::solve_by_steps(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00d8_d030, solver::solve_constraints(u32, u32, u32, u32) -> u32),
         entry!(0x00db_a650, hkdataobject_a::hk_data_class_constructor(Ptr, u32) -> Ptr),
         entry!(0x00db_a660, hkdataobject_a::hk_data_class_destructor(Ptr)),
@@ -6795,6 +6828,103 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00de_7a70, constraint_drawers_ops::display::draw_range(Ptr, u32, u32, u32, u32)),
         entry!(0x00de_7f20, constraint_drawers_ops::display::draw_hinge_axis(Ptr, u32, u32, u32, u32)),
         entry!(0x00e5_9340, matrix_inverse_ops::support_116_invert_two_by_two::invert_two_by_two(u32, u32, u32, f32)),
+        entry!(0x00df_1260, chain_limits_ops::support_101_select_limit_axis::select_limit_axis(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00df_1430, chain_limits_ops::support_101_select_limit_axis::select_error_axis(Ptr, Ptr, Ptr)),
+        entry!(0x00df_19e0, chain_limits_ops::support_101_select_limit_axis::prepare_link_matrices(i32, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00da_c7f0, contact_queries_ops::hkpgskbaseagent::hkp_gsk_base_agent_get_closest_point(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00db_4180, contact_queries_ops::hkpgskagentutil::hkgsk_agent_util_process_collision_no_tim(Ptr, u32, Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00dd_e4c0, contact_queries_ops::support_101_check_winding::check_winding(Ptr, u32, u32, i32, u32, Ptr) -> bool),
+        entry!(0x00d3_5770, collection_pairs_ops::hkpcollectioncollectionagent3::hkp_collection_collection_agent3_process(Ptr, u32, Ptr, u32, u32) -> Ptr),
+        entry!(0x00da_71c0, box_casts_ops::hkpmoppaabbcastvirtualmachine::hkp_mopp_aabb_cast_virtual_machine_query_ray_on_tree(Ptr, Ptr, Ptr, Ptr, u32)),
+        entry!(0x00da_8180, box_casts_ops::hkpmoppaabbcastvirtualmachine::hkp_mopp_aabb_cast_virtual_machine_aabb_cast(Ptr, Ptr, u32, u32)),
+        entry!(0x00dd_1400, tree_queries_ops::hkpmoppobbvirtualmachine::hkp_mopp_obb_virtual_machine_query_aabb_on_tree(Ptr, Ptr, Ptr, i32)),
+        entry!(0x00dd_1f30, tree_queries_ops::hkpmopplongrayvirtualmachine::hkp_mopp_long_ray_virtual_machine_query_ray_on_tree(Ptr, Ptr, u32, Ptr, u32)),
+        entry!(0x00e6_3f10, tree_queries_ops::hkpmoppearlyexitobbvirtualmachine::stop_at_first_leaf(Ptr, Ptr, Ptr)),
+        entry!(0x00e5_cf00, query_frames::intersects_obb(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x00e5_cf40, query_frames::collect_bounds(u32, u32, u32)),
+        entry!(0x00e5_cf70, query_frames::collect_mesh(Ptr, Ptr, u32)),
+        entry!(0x00e5_cfb0, query_frames::collect_property(Ptr, u32)),
+        entry!(0x00e5_cfe0, query_frames::query_obb(Ptr, Ptr, Ptr, f32, Ptr)),
+        entry!(0x00e5_d010, query_frames::query_aabb(Ptr, Ptr, Ptr)),
+        entry!(0x00e5_d040, query_frames::modify_aabb(Ptr, Ptr, Ptr)),
+        entry!(0x00e6_0690, mesh_pieces::collection_child(Ptr, u32, Ptr) ->u32),
+        entry!(0x00e6_06e0, mesh_pieces::spheres(Ptr, Ptr) ->u32),
+        entry!(0x00e6_0730, mesh_pieces::indexed_vertices(Ptr, Ptr, i32, Ptr) ),
+        entry!(0x00e6_0800, mesh_pieces::world_bounds(Ptr, Ptr, f32, Ptr) ),
+        entry!(0x00e6_08d0, mesh_pieces::support(Ptr, Ptr, Ptr) ),
+        entry!(0x00e6_09c0, mesh_pieces::cast(Ptr, Ptr, Ptr, Ptr) ->Ptr),
+        entry!(0x00e6_0b00, mesh_pieces::collect(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e6_0c20, mesh_pieces::destroy_collection(Ptr, u8) ->Ptr),
+        entry!(0x00e6_0e40, primitive_indices::consecutive(i32, i32, i32, Ptr) ),
+        entry!(0x00e6_0f50, primitive_indices::append_word_indices(i32, Ptr, i32, i32, Ptr) ),
+        entry!(0x00e6_1090, primitive_indices::shorts(i32, Ptr, i32, i32, Ptr) ),
+        entry!(0x00e6_1280, primitive_indices::primitive(Ptr, Ptr) ),
+        entry!(0x00e6_13f0, primitive_indices::triangle_count(Ptr) ->i32),
+        entry!(0x00e6_1420, primitive_indices::triangle(Ptr, u32, u32, u32, u32) ),
+        entry!(0x00e6_1a10, triangle_features::barycentric(Ptr, Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e6_1d30, triangle_features::reciprocal_gram(Ptr, Ptr) ),
+        entry!(0x00e6_2100, triangle_features::closest_feature(Ptr, Ptr, Ptr, Ptr, Ptr) ->u32),
+        entry!(0x00e5_38a0, spline_basis::basis(i32, f32, i32, Ptr, Ptr) ),
+        entry!(0x00e5_3a80, spline_basis::basis_derivatives(i32, f32, i32, i32, Ptr, Ptr) ),
+        entry!(0x00e5_4110, spline_basis::single_basis(i32, i32, Ptr, i32, f32) ->f32),
+        entry!(0x00e5_44c0, spline_basis::curve_derivatives(i32, i32, Ptr, Ptr, f32, i32, Ptr) ),
+        entry!(0x00e5_4630, spline_basis::curve_point(Ptr, i32, i32, Ptr, Ptr, f32) ->Ptr),
+        entry!(0x00e5_46e0, spline_basis::sample_curve(i32, i32, Ptr, Ptr, i32, Ptr, Ptr) ),
+        entry!(0x00e5_4cb0, spline_distance::closest(i32, i32, Ptr, Ptr, Ptr, i32, i32, f32, f32) ->f32),
+        entry!(0x00e5_4fa0, spline_distance::distances(i32, Ptr, i32, i32, Ptr, Ptr, Ptr, Ptr, i32, i32, f32, f32, u8) ),
+        entry!(0x00e5_5080, spline_distance::uniform(Ptr, i32, i32, Ptr, Ptr, i32, Ptr, Ptr, f32) ->Ptr),
+        entry!(0x00e5_5140, spline_distance::individual(Ptr, i32, i32, Ptr, Ptr, i32, Ptr, Ptr, Ptr) ->Ptr),
+        entry!(0x00e5_5200, spline_distance::search(Ptr, i32, i32, Ptr, Ptr, i32, Ptr, f32) ->Ptr),
+        entry!(0x00e5_68f0, spline_arrays::chord_parameters(i32, Ptr, Ptr) ),
+        entry!(0x00e5_7210, spline_arrays::repeat_knots(Ptr, i32) ->i32),
+        entry!(0x00e5_7370, spline_arrays::compact_knots(Ptr, i32) ->i32),
+        entry!(0x00e5_7490, spline_arrays::spans_covered(Ptr, i32, i32, Ptr, i32, Ptr, f32) ->Ptr),
+        entry!(0x00e5_8210, spline_input::by_chords(i32, Ptr, i32, f32, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_8310, spline_input::by_parameters(i32, Ptr, Ptr, i32, f32, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_8440, spline_input::fit_arrays(i32, Ptr, Ptr, i32, f32, Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_8740, spline_input::fit_points(i32, Ptr, Ptr, i32, f32, Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_52f0, spline_removal::trial(i32, i32, Ptr, Ptr, f32, i32, i32) ->f32),
+        entry!(0x00e5_55f0, spline_removal::errors(i32, i32, Ptr, Ptr, Ptr, i32, i32) ),
+        entry!(0x00e5_56f0, spline_removal::remove(i32, i32, Ptr, Ptr, f32, i32, i32, i32, f32) ->i32),
+        entry!(0x00e5_7620, spline_fit::least_squares(Ptr, i32, i32, Ptr, Ptr, i32, Ptr, Ptr, f32, f32) ->Ptr),
+        entry!(0x00e5_6a00, spline_fit::reduce(Ptr, i32, Ptr, Ptr, i32, Ptr, Ptr, f32, u32) ->i32),
+        entry!(0x00e5_7d60, spline_fit::fit(i32, Ptr, Ptr, u8, i32, f32, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_5cf0, spline_fit::elevate(Ptr, i32, Ptr, Ptr, i32) ),
+        entry!(0x00d5_b640, box_geometry::search_step(u32, u32, u32, u32, f32, u32, i32) -> f32),
+        entry!(0x00d5_c6d0, box_geometry::is_box(u32, u32, u32, f32) -> bool),
+        entry!(0x00d5_d270, box_geometry::oriented_box(u32, u32, u32, i32) ),
+        entry!(0x00d5_a6e0, principal_axes::principal_axes(u32, u32, i32) ->u32),
+        entry!(0x00e5_d070, mopp_regions::query_planes(Ptr, Ptr, u32, u32) ),
+        entry!(0x00e5_d360, mopp_regions::split_planes(Ptr, Ptr, u32, u32) ),
+        entry!(0x00e5_d650, mopp_regions::query_sphere(Ptr, Ptr, u32, u32) ),
+        entry!(0x00e5_d710, mopp_regions::split_sphere(Ptr, Ptr, u32, u32) ),
+        entry!(0x00e5_d7d0, mopp_regions::walk_planes(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_e430, mopp_regions::partition_planes(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_f070, mopp_regions::walk_sphere(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_fb50, mopp_regions::partition_sphere(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00db_4e40, continuous_impact::sweep_points(Ptr, Ptr, Ptr) ),
+        entry!(0x00db_54b0, continuous_impact::refine_impact(Ptr, Ptr, Ptr, u32, Ptr, Ptr, u32, u32, u32, u32, Ptr) ),
+        entry!(0x00db_60c0, continuous_impact::find_impact(Ptr, u32, u32, u32, Ptr, Ptr, Ptr) ),
+        entry!(0x00de_f570, solver_output::export_rows(u32, u32, u32, u32) ),
+        entry!(0x00e2_bbd0, ray_packets::split_float(u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) ),
+        entry!(0x00e2_c100, ray_packets::split_packed(u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32) ),
+        entry!(0x00e2_c8a0, ray_packets::cast_float(u32, u32, u32, u32, u32, u32, u32) ),
+        entry!(0x00e2_cc30, ray_packets::cast_packed(u32, u32, u32, u32, u32, u32, u32) ),
+        entry!(0x00e2_d6c0, face_pair::closest_pair(u32, u32, u32, u32, u32) ),
+        entry!(0x00df_2750, quantized_rays::sweep(Ptr, Ptr, Ptr, Ptr, f32) ->Ptr),
+        entry!(0x00d9_8ca0, quantized_rays::cast(u32, u32, u32, u32, u32) ->u32),
+        entry!(0x00d9_9570, quantized_rays::packet(u32, u32, u32, u32, u32, u32) ->u32),
+        entry!(0x00d2_4b50, terrain_cast::cast(Ptr, Ptr, u32, u8, f32, Ptr) ),
+        entry!(0x00e4_f910, track_analysis::analyze(u32, u32, u32, u8) ),
+        entry!(0x00e6_2d30, simplex_search::grow(Ptr, Ptr, Ptr) ->u32),
+        entry!(0x00e6_3770, simplex_search::search(Ptr, Ptr) ->u32),
+        entry!(0x00cd_8d90, foot_placement::place(Ptr, Ptr, Ptr, Ptr) ),
+        entry!(0x00e5_9a40, paired_rows::solve(u32, u32, u32, u32) ),
+        entry!(0x00e4_c730, convex_pair::closest(u32, u32, u32, u32) ->u32),
+        entry!(0x00dd_3210, bundle_walk_ops::hkpmoppraybundlevirtualmachine::query_ray_on_tree(Ptr<bundle_walk_ops::layouts::HkpMoppRayBundleVirtualMachine>, u32, u32, u32, u32)),
+        entry!(0x00cf_30f0, constraint_frames_ops::hkpconstraintinstance::transform_instance(Ptr, Ptr)),
+        entry!(0x00d8_8b50, constraint_frames_ops::hkpconstraintsolversetup::hkp_constraint_solver_setup_solve(u32, u32, Ptr, Ptr, u32, u32, Ptr, i32) -> u32),
+        entry!(0x00de_6390, constraint_frames_ops::hkpconstraintchaindrawer::hkp_constraint_chain_drawer_draw_constraint(Ptr, Ptr, Ptr, u32, u32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

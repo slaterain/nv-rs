@@ -1186,12 +1186,7 @@ pub fn hk4d_gsk_calc_toi_final(
             copy_vector(e, gsk + 0xe0, s + 0x150);
             if e.mem.u32(s + 0x128) != 0 {
                 e.mem.set_f32(s + 0x1b0, 1.0);
-                collide_points_with_plane(
-                    e,
-                    Ptr::new(s + 0x120),
-                    Ptr::new(limits),
-                    Ptr::new(s + 0x1b0),
-                );
+                e.call(0x00db_4e40, &args![s + 0x120, limits, s + 0x1b0]);
                 let released = e.mem.u32(s + 0x128);
                 let router = e.call(MEMORY_ROUTER, &args![]).u32();
                 e.mem.set_u32(router, released);
@@ -1467,12 +1462,7 @@ pub fn hk4d_gsk_collide_calc_toi(
                             e.mem.set_u32(state + 0x80, x87_quiet_bits(time_word));
                             e.mem.set_u32(state + 0x44, x87_quiet_bits(bound));
                             e.mem.set_f32(s + 0x160, 1.0);
-                            collide_points_with_plane(
-                                e,
-                                Ptr::new(state),
-                                Ptr::new(plane),
-                                Ptr::new(s + 0x160),
-                            );
+                            e.call(0x00db_4e40, &args![state, plane, s + 0x160]);
                             let reached = float_at(e, s + 0x160);
                             let gain = x87_store32(x87_sub(reached, x87_load32(time_word)));
                             let doubled = x87_add(ratio_value, ratio_value);
@@ -1874,12 +1864,7 @@ pub fn hk4d_gsk_collide_calc_toi(
                 let cursor = e.mem.u32(refined + 8);
                 if cursor != 0 {
                     e.mem.set_f32(s + 0x160, 1.0);
-                    collide_points_with_plane(
-                        e,
-                        Ptr::new(refined),
-                        Ptr::new(plane),
-                        Ptr::new(s + 0x160),
-                    );
+                    e.call(0x00db_4e40, &args![refined, plane, s + 0x160]);
                     let router = e.call(MEMORY_ROUTER, &args![]).u32();
                     e.mem.set_u32(router, cursor);
                     let reached = float_at(e, s + 0x160) < 1.0;

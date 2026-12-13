@@ -6490,7 +6490,6 @@ mod hkpsampledheightfieldshape {
                 Ptr, Ptr, u32, Ptr
             )
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -14875,7 +14874,6 @@ args![this].to_vec()
             0x00e3_8080,
             group_ops::hkpvehicleinstance::passes_the_step_floats_to_the_solver_call(Ptr, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

@@ -809,7 +809,7 @@ args![this, other].to_vec()
 
     #[test]
     fn builds_the_record_and_calls() {
-        Diff::new(entry!(0x00d0_a390, utility_ops::support_91_writes_vtables_and_calls_on_bit_zero::builds_the_record_and_calls(Ptr, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d0_a390, utility_ops::support_91_writes_vtables_and_calls_on_bit_zero::builds_the_record_and_calls(Ptr, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let (second, _at_8, _at_c) = [(0x5000u32, 0x5014u32, 0x5010u32), (0, 0, 0)][0];
 
@@ -832,7 +832,7 @@ args![this, 0x4000u32, second, 0x99u32].to_vec()
 
     #[test]
     fn builds_the_frame_and_calls() {
-        Diff::new(entry!(0x00d0_a400, utility_ops::support_91_writes_vtables_and_calls_on_bit_zero::builds_the_frame_and_calls(Ptr, u32, u32, u32))).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d0_a400, utility_ops::support_91_writes_vtables_and_calls_on_bit_zero::builds_the_frame_and_calls(Ptr, u32, u32, u32))).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let (second, _at_8, _at_c) = [(0x5000u32, 0x5014u32, 0x5010u32), (0, 0, 0)][0];
 

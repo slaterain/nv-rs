@@ -2074,13 +2074,15 @@ pub fn fn_00e62d30(e: &mut Engine, this: Ptr, output: Ptr, code: Ptr) -> u32 {
                     xmm[0] = andps(xmm[0], xmm[1]);
                     store_vec4(e, out, xmm[0]);
                     let eax = e.mem.u32(esi + 0x68);
-                    fn_00e61a10(
-                        e,
-                        Ptr::new(ORIGIN),
-                        Ptr::new(eax),
-                        Ptr::new(eax + 0x10),
-                        Ptr::new(eax + 0x20),
-                        Ptr::new(f + 0x30),
+                    e.call(
+                        0x00e6_1a10,
+                        &args![
+                            ORIGIN,
+                            eax,
+                            Ptr::<()>::new(eax + 0x10),
+                            Ptr::<()>::new(eax + 0x20),
+                            Ptr::<()>::new(f + 0x30),
+                        ],
                     );
                     x.fld_m32(e.mem.u32(f + 0x30));
                     esi = e.mem.u32(esi + 0x60);
@@ -2365,8 +2367,9 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                 // Run the step function until it answers something but "keep going".
                 0x00e6_3785 => {
                     e.mem.set_u32(f + 0x1c, 0);
-                    let answer =
-                        fn_00e62d30(e, Ptr::new(object), Ptr::new(out), Ptr::new(f + 0x1c));
+                    let answer = e
+                        .call(0x00e6_2d30, &args![object, out, Ptr::<()>::new(f + 0x1c)])
+                        .u32();
                     if answer == 1 {
                         let code = e.mem.u32(f + 0x1c);
                         if code != 5 {
@@ -2509,13 +2512,15 @@ pub fn fn_00e63770(e: &mut Engine, this: Ptr, output: Ptr) -> u32 {
                         store_vec4(e, array + target, vector);
                     }
                     let array = e.mem.u32(object + 0x68);
-                    fn_00e61a10(
-                        e,
-                        Ptr::new(ORIGIN),
-                        Ptr::new(array),
-                        Ptr::new(array + 0x10),
-                        Ptr::new(array + 0x20),
-                        Ptr::new(f + 0x20),
+                    e.call(
+                        0x00e6_1a10,
+                        &args![
+                            ORIGIN,
+                            array,
+                            Ptr::<()>::new(array + 0x10),
+                            Ptr::<()>::new(array + 0x20),
+                            Ptr::<()>::new(f + 0x20),
+                        ],
                     );
                     let mut x = X87::new();
                     x.fldz();

@@ -5130,7 +5130,7 @@ args![this, 0xffff_fffeu32].to_vec()
 
     #[test]
     fn convex_overlap_impl_distance() {
-        Diff::new(entry!(0x00e2_2de0, scene_ops::hkgpmesh::convex_overlap_impl_distance(u32, u32, u32, u8) -> f32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00e2_2de0, scene_ops::hkgpmesh::convex_overlap_impl_distance(u32, u32, u32, u8) -> f32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);

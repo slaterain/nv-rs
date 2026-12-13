@@ -5052,8 +5052,8 @@ mod hkversionutil {
 mod hkpmoppraybundlevirtualmachine {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
+    use engine_typed::havok::sweep_ops;
     use engine_typed::havok::sweep_ops::layouts::HkpMoppRayBundleVirtualMachine;
-    use engine_typed::havok::{sweep_ops, HAVOK};
     use std::cell::RefCell;
     use std::rc::Rc;
     const ALL_BITS: u32 = 0x010c_e1c0;
@@ -5097,7 +5097,6 @@ mod hkpmoppraybundlevirtualmachine {
                 Ptr,
             ) -> Ptr
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

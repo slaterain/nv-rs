@@ -9037,7 +9037,7 @@ mod support_116_constructor_merges_the_boxes_of_the_listed_objects {
     #[test]
     fn constructor_merges_the_boxes_of_the_listed_objects() {
         Diff::new(entry!(0x00e4_85d0, vector_ops::support_116_constructor_merges_the_boxes_of_the_listed_objects::constructor_merges_the_boxes_of_the_listed_objects(Ptr, u32, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)
@@ -9072,7 +9072,7 @@ mod support_116_constructor_merges_the_boxes_of_the_listed_objects {
     #[test]
     fn second_constructor_passes_the_fixed_aabb() {
         Diff::new(entry!(0x00e4_87a0, vector_ops::support_116_constructor_merges_the_boxes_of_the_listed_objects::second_constructor_passes_the_fixed_aabb(Ptr, u32, u32) -> u32))
-            .family(&HAVOK)
+
             .allow_nan_payloads()
             .max_calls(2000)
             .float_sweep(24)

@@ -2220,7 +2220,12 @@ pub fn hk_geometry_utility_calc_obb(
             }
         }
         let tolerance = x87_quiet(e.mem.f32(JITTER_SCALE));
-        if get_is_box_geometry(e, geometry, half_extents, transform, tolerance) {
+        if e.call(
+            0x00d5_c6d0,
+            &args![geometry, half_extents, transform, tolerance],
+        )
+        .bool()
+        {
             release_obb_buffers(e, s);
             return;
         }

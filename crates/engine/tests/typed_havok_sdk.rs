@@ -7509,7 +7509,7 @@ args![this, start, end, 0.5f32, 0x1111u32, 0x2222u32].to_vec()
 mod hkpsampledheightfieldshape {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const CAST_RAY_INTERNAL: u32 = 0x00d2_4b50;
@@ -7533,7 +7533,7 @@ mod hkpsampledheightfieldshape {
     type Seen = Rc<RefCell<Vec<Vec<u32>>>>;
     #[test]
     fn hk_sampled_height_field_shape_cast_ray_impl() {
-        Diff::new(entry!(0x00d2_6080, sdk::hkpsampledheightfieldshape::hk_sampled_height_field_shape_cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00d2_6080, sdk::hkpsampledheightfieldshape::hk_sampled_height_field_shape_cast_ray_impl(Ptr, Ptr, Ptr, Ptr) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         e.map(0x0100_0000, 0x0030_0000);
@@ -13996,7 +13996,7 @@ args![1u32, 2u32, 3u32, 0x100u32, 0x100u32, out].to_vec()
 mod hkpconstraintsolversetup {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const SOLVE_RANGE: u32 = 0x00d8_aac0;
@@ -14165,7 +14165,6 @@ mod hkpconstraintsolversetup {
             0x00d8_8340,
             sdk::hkpconstraintsolversetup::sub_solve(Ptr, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)
@@ -17660,7 +17659,7 @@ mod hkpmotorbuildjacobian {
 mod hkpmopplongrayvirtualmachine {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const QUERY_RAY_ON_TREE: u32 = 0x00dd_1f30;
@@ -17696,7 +17695,7 @@ mod hkpmopplongrayvirtualmachine {
     type Seen = Rc<RefCell<Vec<(Vec<u32>, Vec<f32>, f32)>>>;
     #[test]
     fn long_ray_query_fills_the_machine_and_reports_the_hit() {
-        Diff::new(entry!(0x00dd_2df0, sdk::hkpmopplongrayvirtualmachine::long_ray_query_fills_the_machine_and_reports_the_hit(Ptr, Ptr, u32, Ptr, Ptr, u32) -> Ptr)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00dd_2df0, sdk::hkpmopplongrayvirtualmachine::long_ray_query_fills_the_machine_and_reports_the_hit(Ptr, Ptr, u32, Ptr, Ptr, u32) -> Ptr)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
 
         let (this, tree, ray, _seen) = rig(e, 0x0d);
@@ -19811,7 +19810,7 @@ args![filter, 7u32, 3u32].to_vec()
 mod hkpsolverexport {
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{sdk, HAVOK};
+    use engine_typed::havok::sdk;
     use std::cell::RefCell;
     use std::rc::Rc;
     const EXPORT_IMPULSES_AND_RHS: u32 = 0x00de_f570;
@@ -19821,7 +19820,6 @@ mod hkpsolverexport {
             0x00df_0680,
             sdk::hkpsolverexport::hk_export_impulses_and_rhs(u32, u32, u32, u32)
         ))
-        .family(&HAVOK)
         .allow_nan_payloads()
         .max_calls(2000)
         .float_sweep(24)

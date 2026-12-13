@@ -140,7 +140,7 @@ const FRAME_RECORD: u32 = 4;
 const FRAME_SIZE: u32 = 0x21c;
 const FRAME_STREAM: u32 = 0x10;
 const FRAME_THIS: u32 = 0xc;
-fn append_hit(e: &mut Engine, array: u32, id: u32) {
+pub(crate) fn append_hit(e: &mut Engine, array: u32, id: u32) {
     let router = typed_call!(FAMILY, 0x00c8_5750, crate::havok::agents::memory_router(e));
     let capacity = e.mem.u32(array + 8) & 0x3fff_ffff;
     if e.mem.u32(array + 4) == capacity {
@@ -156,13 +156,13 @@ fn append_hit(e: &mut Engine, array: u32, id: u32) {
     e.mem.set_u32(array + 4, size.wrapping_add(1));
     e.mem.set_u32(data.wrapping_add(size.wrapping_mul(4)), id);
 }
-fn big_endian(e: &Engine, at: u32, count: u32) -> u32 {
+pub(crate) fn big_endian(e: &Engine, at: u32, count: u32) -> u32 {
     (0..count).fold(0u32, |acc, i| (acc << 8).wrapping_add(byte(e, at + i)))
 }
-fn byte(e: &Engine, at: u32) -> u32 {
+pub(crate) fn byte(e: &Engine, at: u32) -> u32 {
     u32::from(e.mem.u8(at))
 }
-fn copy_state(e: &mut Engine, from: u32, to: u32) {
+pub(crate) fn copy_state(e: &mut Engine, from: u32, to: u32) {
     let first = e.mem.u32(from);
     let second = e.mem.u32(from + 4);
     e.mem.set_u32(to, first);

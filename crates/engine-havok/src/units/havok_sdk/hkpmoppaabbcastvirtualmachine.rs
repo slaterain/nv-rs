@@ -689,14 +689,7 @@ pub fn hkp_mopp_aabb_cast_virtual_machine_aabb_cast(
             0xffff_ffffu32
         };
         e.mem.set_u32(me + 0x30, mask);
-        hkp_mopp_aabb_cast_virtual_machine_query_ray_on_tree(
-            e,
-            this,
-            Ptr::new(query),
-            Ptr::new(code_bytes),
-            Ptr::new(ray),
-            0,
-        );
+        e.call(0x00da_71c0, &args![this, query, code_bytes, ray, 0,]);
     });
 }
 

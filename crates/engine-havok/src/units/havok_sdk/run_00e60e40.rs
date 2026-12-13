@@ -1129,13 +1129,15 @@ pub fn fn_00e61280(e: &mut Engine, record: Ptr, out: Ptr) {
                     esp = esp.wrapping_sub(4);
                     e.mem.set_u32(esp, eax); // 00e612c2
                     {
-                        fn_00e60f50(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            e.mem.u32(esp.wrapping_add(8)) as i32,
-                            e.mem.u32(esp.wrapping_add(12)) as i32,
-                            Ptr::new(e.mem.u32(esp.wrapping_add(16))),
+                        e.call(
+                            0x00e6_0f50,
+                            &args![
+                                e.mem.u32(esp) as i32,
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                e.mem.u32(esp.wrapping_add(8)) as i32,
+                                e.mem.u32(esp.wrapping_add(12)) as i32,
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(16))),
+                            ],
                         );
                     } // 00e612c3
                     {
@@ -1207,13 +1209,15 @@ pub fn fn_00e61280(e: &mut Engine, record: Ptr, out: Ptr) {
                     e.mem.set_u32(esp, eax); // 00e61325
                     e.mem.set_u32(esp.wrapping_add(0x28), esi); // 00e61326
                     {
-                        fn_00e61090(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            Ptr::new(e.mem.u32(esp.wrapping_add(4))),
-                            e.mem.u32(esp.wrapping_add(8)) as i32,
-                            e.mem.u32(esp.wrapping_add(12)) as i32,
-                            Ptr::new(e.mem.u32(esp.wrapping_add(16))),
+                        e.call(
+                            0x00e6_1090,
+                            &args![
+                                e.mem.u32(esp) as i32,
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(4))),
+                                e.mem.u32(esp.wrapping_add(8)) as i32,
+                                e.mem.u32(esp.wrapping_add(12)) as i32,
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(16))),
+                            ],
                         );
                     } // 00e6132a
                     {
@@ -1376,12 +1380,14 @@ pub fn fn_00e61280(e: &mut Engine, record: Ptr, out: Ptr) {
                     esp = esp.wrapping_sub(4);
                     e.mem.set_u32(esp, eax); // 00e613d4
                     {
-                        fn_00e60e40(
-                            e,
-                            e.mem.u32(esp) as i32,
-                            e.mem.u32(esp.wrapping_add(4)) as i32,
-                            e.mem.u32(esp.wrapping_add(8)) as i32,
-                            Ptr::new(e.mem.u32(esp.wrapping_add(12))),
+                        e.call(
+                            0x00e6_0e40,
+                            &args![
+                                e.mem.u32(esp) as i32,
+                                e.mem.u32(esp.wrapping_add(4)) as i32,
+                                e.mem.u32(esp.wrapping_add(8)) as i32,
+                                Ptr::<()>::new(e.mem.u32(esp.wrapping_add(12))),
+                            ],
                         );
                     } // 00e613d5
                     {
