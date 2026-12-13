@@ -4,6 +4,7 @@
 
 use super::FAMILY;
 use crate::archives;
+use crate::forms;
 use crate::game_update;
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
@@ -3449,7 +3450,6 @@ const IS_FULL: u32 = 0x0043_8b90;
 const GROWN_SIZE: u32 = 0x009a_3910;
 const LINK_PREPARE: u32 = 0x006a_2630;
 const DROP_ELEMENTS: u32 = 0x0072_ba80;
-const MOVE_LINKS: u32 = 0x004a_9b50;
 const RELEASE_BUFFER: u32 = 0x006a_8500;
 const SET_SIZE_NODES: u32 = 0x006a_8890;
 const NODE_DATA_SLOT: u32 = 0x006a_1440;
@@ -4074,7 +4074,11 @@ pub fn link_grow(e: &mut Engine, this: Ptr, capacity: u32, size: u32) {
     } else {
         let fresh = e.vcall(p, 4, &args![capacity]).u32();
         let old = e.mem.u32(p + 4);
-        e.call(MOVE_LINKS, &args![this, fresh, old, size]);
+        typed_call!(
+            forms::FAMILY,
+            0x004a_9b50,
+            forms::scene_info::move_entries(e, p, fresh, old, size)
+        );
         e.call(RELEASE_BUFFER, &args![this]);
         e.mem.set_u32(p + 4, fresh);
     }

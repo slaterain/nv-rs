@@ -123,6 +123,13 @@
 //!   compare, its entry list (add, the two orders, the entry of a rank), the entries applied and
 //!   removed by rank, the player's sex test, `IsPerkAttainable` and `BuildDescriptionString`, with
 //!   the condition item's function index and the player's teammate list.
+//! - [`scene_info`]: every function of `BGSSceneInfo`'s unit (`004a7ca0` to `004aa310`) but
+//!   `BSRenderedTexture::GetTexture` (`004bc320`, the scene family's): the destructors, the counter
+//!   getter, the cell count, the collectors over the addon nodes, a node and a scene graph, the
+//!   geometry data's getters, the actor data's fatigue, the two budgets and `BuildMNumberString`,
+//!   a model's size score, the scene-data array's constructor, destructors, insert, append,
+//!   in-place construction and move, and the constructors and destructors of the unit's `NiTMap`
+//!   instances.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -195,6 +202,7 @@ pub mod package_save;
 pub mod package_target;
 pub mod perk;
 pub mod queued_maps;
+pub mod scene_info;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod terminal;
@@ -1105,6 +1113,65 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005e_b980, perk::remove_rank_entries(u32, u32, u32, u32)),
         entry!(0x005e_ba00, perk::is_attainable(u32, u32) -> bool),
         entry!(0x005e_bac0, perk::build_description(u32, u32, u32)),
+        entry!(0x004a_7ca0, scene_info::delete(u32, u32) -> u32),
+        entry!(0x004a_7cd0, scene_info::destruct(u32)),
+        entry!(0x004a_7cf0, scene_info::counter(u32, u32) -> u32),
+        entry!(0x004a_7d20, scene_info::count_cell(u32, u32)),
+        entry!(0x004a_8030, scene_info::geometry_normals(u32) -> u32),
+        entry!(0x004a_8050, scene_info::geometry_colors(u32) -> u32),
+        entry!(0x004a_8070, scene_info::geometry_word_2c(u32) -> u32),
+        entry!(0x004a_8090, scene_info::vertex_count(u32) -> u32),
+        entry!(0x004a_80c0, scene_info::collect_addon_nodes(u32)),
+        entry!(0x004a_8230, scene_info::collect_from_node(u32, u32, u32, u32)),
+        entry!(0x004a_82c0, scene_info::clears_texture_tracker() -> bool),
+        entry!(0x004a_82d0, scene_info::collect_recursive(u32, u32, u32, u32, u32)),
+        entry!(0x004a_8ab0, scene_info::data_fatigue(u32) -> u16),
+        entry!(0x004a_9050, scene_info::area_budget() -> u32),
+        entry!(0x004a_9100, scene_info::actor_budget() -> u32),
+        entry!(0x004a_9120, scene_info::build_m_number_string(f32, u32, u32)),
+        entry!(0x004a_9240, scene_info::model_score(u32) -> u32),
+        entry!(0x004a_95b0, scene_info::entry_at(u32, u32) -> u32),
+        entry!(0x004a_95d0, scene_info::texture_data_map_construct(u32, u32) -> u32),
+        entry!(0x004a_9600, scene_info::cell_map_construct(u32, u32) -> u32),
+        entry!(0x004a_9630, scene_info::texture_data_map_delete(u32, u32) -> u32),
+        entry!(0x004a_9660, scene_info::cell_map_delete(u32, u32) -> u32),
+        entry!(0x004a_9690, scene_info::insert_entry(u32, u32, u32)),
+        entry!(0x004a_97e0, scene_info::texture_data_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_98e0, scene_info::cell_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_9970, scene_info::cell_map_destruct(u32)),
+        entry!(0x004a_9a00, scene_info::texture_data_map_base_delete(u32, u32) -> u32),
+        entry!(0x004a_9a30, scene_info::cell_map_base_delete(u32, u32) -> u32),
+        entry!(0x004a_9a60, scene_info::append_entry(u32, u32) -> u32),
+        entry!(0x004a_9ab0, scene_info::construct_entries(u32, u32, u32)),
+        entry!(0x004a_9b50, scene_info::move_entries(u32, u32, u32, u32)),
+        entry!(0x004a_9bf0, scene_info::texture_flag_map_construct(u32, u32) -> u32),
+        entry!(0x004a_9c20, scene_info::texture_flag_map_delete(u32, u32) -> u32),
+        entry!(0x004a_9c50, scene_info::texture_flag_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_9cc0, scene_info::texture_flag_map_destruct(u32)),
+        entry!(0x004a_9d20, scene_info::texture_flag_map_base_destruct(u32)),
+        entry!(0x004a_9d50, scene_info::texture_flag_map_base_delete(u32, u32) -> u32),
+        entry!(0x004a_9d80, scene_info::array_construct(u32) -> u32),
+        entry!(0x004a_9db0, scene_info::array_delete(u32, u32) -> u32),
+        entry!(0x004a_9de0, scene_info::array_destruct(u32)),
+        entry!(0x004a_9e00, scene_info::array_init(u32, u32, u32)),
+        entry!(0x004a_9e90, scene_info::actor_map_construct(u32, u32) -> u32),
+        entry!(0x004a_9ec0, scene_info::actor_map_delete(u32, u32) -> u32),
+        entry!(0x004a_9ef0, scene_info::actor_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_9f60, scene_info::actor_map_destruct(u32)),
+        entry!(0x004a_9fc0, scene_info::actor_map_base_destruct(u32)),
+        entry!(0x004a_9ff0, scene_info::actor_map_base_delete(u32, u32) -> u32),
+        entry!(0x004a_a020, scene_info::int_map_construct(u32, u32) -> u32),
+        entry!(0x004a_a050, scene_info::int_map_delete(u32, u32) -> u32),
+        entry!(0x004a_a080, scene_info::int_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_a0f0, scene_info::int_map_destruct(u32)),
+        entry!(0x004a_a150, scene_info::int_map_base_destruct(u32)),
+        entry!(0x004a_a180, scene_info::int_map_base_delete(u32, u32) -> u32),
+        entry!(0x004a_a1b0, scene_info::light_map_construct(u32, u32) -> u32),
+        entry!(0x004a_a1e0, scene_info::light_map_delete(u32, u32) -> u32),
+        entry!(0x004a_a210, scene_info::light_map_base_construct(u32, u32) -> u32),
+        entry!(0x004a_a280, scene_info::light_map_destruct(u32)),
+        entry!(0x004a_a2e0, scene_info::light_map_base_destruct(u32)),
+        entry!(0x004a_a310, scene_info::light_map_base_delete(u32, u32) -> u32),
     ]
 }
 
