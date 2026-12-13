@@ -1534,7 +1534,7 @@ mod hkpsimulation {
     const TLS_GET_VALUE: u32 = 0x00fd_f044;
     use engine_core::prelude::*;
     use engine_core::typed::diff::Diff;
-    use engine_typed::havok::{query_ops, HAVOK};
+    use engine_typed::havok::query_ops;
     use std::cell::RefCell;
     use std::rc::Rc;
     const INTEGRATE_INTERNAL: u32 = 0x00cf_8da0;
@@ -1568,7 +1568,7 @@ mod hkpsimulation {
     const SLOT_DOUBLES: u32 = 0x0900_1000;
     #[test]
     fn hkp_simulation_integrate() {
-        Diff::new(entry!(0x00cf_9340, query_ops::hkpsimulation::hkp_simulation_integrate(Ptr, f32) -> u32)).family(&HAVOK).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
+        Diff::new(entry!(0x00cf_9340, query_ops::hkpsimulation::hkp_simulation_integrate(Ptr, f32) -> u32)).allow_nan_payloads().max_calls(2000).float_sweep(24).setup(|e,_|{
 
         let (stage, _flag_after) = [(0u32, 0u8), (4, 1)][0];
 

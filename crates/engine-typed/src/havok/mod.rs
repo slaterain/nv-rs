@@ -97,6 +97,7 @@ pub mod casts;
 pub mod chain_jacobian_ops;
 pub mod collection_ops;
 pub mod computation_ops;
+pub mod contact_callbacks_ops;
 pub mod contact_event_ops;
 pub mod contact_ops;
 pub mod conversion_ops;
@@ -141,6 +142,8 @@ pub mod hkpworld_i;
 pub mod hkpworld_j;
 pub mod hkpworld_k;
 pub mod hkpworld_l;
+pub mod island_split_ops;
+pub mod island_state_ops;
 pub mod job_queue_ops;
 pub mod job_results_ops;
 pub mod joint_chain_ops;
@@ -164,6 +167,7 @@ pub mod numeric_ops;
 pub mod object_copy_ops;
 pub mod object_ops;
 pub mod objects;
+pub mod packed_samples_ops;
 pub mod packfile_records_ops;
 pub mod patching_ops;
 pub mod path_display_ops;
@@ -185,6 +189,7 @@ pub mod service_ops;
 pub mod shape_actions;
 pub mod shapes;
 pub mod simulation_records_ops;
+pub mod simulation_steps_ops;
 pub mod skeleton_map_ops;
 pub mod snapshot_io_ops;
 pub mod solver;
@@ -6666,6 +6671,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00d9_3ba0, broad_phase_job_ops::hkpcpubroadphasejob::hk_cpu_broad_phase_job(Ptr, u32, Ptr) -> u32),
         entry!(0x00d4_0d80, predictive_contacts_ops::hkppredgskcylinderagent3::pred_gsk_cylinder_agent3_process(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x00d4_2020, predictive_contacts_ops::hkppredgskfagent::pred_gskf_agent_process_collision(Ptr, Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00cf_8da0, simulation_steps_ops::hkpsimulation::hkp_simulation_integrate_internal(Ptr, Ptr) -> u32),
+        entry!(0x00cf_9c60, simulation_steps_ops::hkpsimulation::hkp_simulation_collide_entities_broad_phase_discrete(u32, i32, u32)),
+        entry!(0x00d9_2900, contact_callbacks_ops::hkpsimplecontactconstraintdata::hk_simple_contact_constraint_data_fire_callbacks(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00cb_5310, island_state_ops::hkpworldoperationutil::hkp_world_operation_util_internal_deactivate_island(Ptr, Ptr)),
+        entry!(0x00cb_55d0, island_state_ops::hkpworldoperationutil::hkp_world_operation_util_cleanup_dirty_islands(Ptr)),
+        entry!(0x00cb_6060, island_split_ops::hkpworldoperationutil::hkp_world_operation_util_split_simulation_island(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00e5_1660, packed_samples_ops::hkaexpandreal::hk_expand_real(Ptr, Ptr, Ptr, u32)),
+        entry!(0x00e5_1a60, packed_samples_ops::hkablockdecode::hk_block_decode(u32, Ptr, Ptr, u32) -> u32),
+        entry!(0x00e5_92a0, packed_samples_ops::hkadelta::hk_inverse_delta_transform(Ptr, u32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

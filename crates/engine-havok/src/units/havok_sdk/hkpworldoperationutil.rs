@@ -1010,11 +1010,7 @@ pub fn hkp_world_operation_util_cleanup_dirty_islands(e: &mut Engine, world: Ptr
             if wanted_state != 0 {
                 e.call(0x00cb_5100, &args![world, island, 1,]);
             } else {
-                hkp_world_operation_util_internal_deactivate_island(
-                    e,
-                    Ptr::new(world),
-                    Ptr::new(island),
-                );
+                e.call(0x00cb_5310, &args![world, island,]);
             }
         } else if flags & 0x30 != 0 {
             e.mem.set_u8(island + ISLAND_FLAGS_26, flags & 0xcf);
