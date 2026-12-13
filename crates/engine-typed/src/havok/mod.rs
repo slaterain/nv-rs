@@ -101,6 +101,7 @@ pub mod chain_jacobian_ops;
 pub mod class_layout_ops;
 pub mod collection_ops;
 pub mod computation_ops;
+pub mod constraint_drawers_ops;
 pub mod contact_callbacks_ops;
 pub mod contact_event_ops;
 pub mod contact_features_ops;
@@ -113,6 +114,7 @@ pub mod dispatch_memory_ops;
 pub mod dispatch_ops;
 pub mod display_shapes_ops;
 pub mod extent_ops;
+pub mod face_selection_ops;
 pub mod fields;
 pub mod filter;
 pub mod formatted_text_ops;
@@ -169,6 +171,7 @@ pub mod manifold_ops;
 pub mod map_storage_ops;
 pub mod maths;
 pub mod matrix_four;
+pub mod matrix_inverse_ops;
 pub mod member_access;
 pub mod monitoring_ops;
 pub mod mopp;
@@ -6777,6 +6780,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cc_0bc0, snapshot_encoding_ops::hkphavoksnapshot::hkp_havok_snapshot_save_under_root_level(Ptr, u32, u32, u32, u32, u32) -> Ptr),
         entry!(0x00e5_20b0, snapshot_encoding_ops::support_116_pack_nibbles::pack_nibbles(u32, u32)),
         entry!(0x00e5_2190, snapshot_encoding_ops::support_116_pack_nibbles::pack_quaternion(u32, u32)),
+        entry!(0x00de_9650, face_selection_ops::hkgeometryprocessing::square_to_direction(u32, u32)),
+        entry!(0x00de_98c0, face_selection_ops::hkgeometryprocessing::direction_to_square(u32, u32)),
+        entry!(0x00de_9f10, face_selection_ops::hkgeometryprocessing::hk_geometry_processing_squared_distance_from_point_to_triangle(u32, u32, u32, u32, u32, u32) -> f32),
+        entry!(0x00de_a450, face_selection_ops::hkgeometryprocessing::segment_distance(u32, u32, u32, u32, u32, u32) -> f32),
+        entry!(0x00e4_b810, face_selection_ops::hkgsk::find_closest_triangle_ov2(u32, u32, f32) -> i32),
+        entry!(0x00de_59f0, constraint_drawers_ops::display::draw_cone_plane(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_5fe0, constraint_drawers_ops::display::draw_limit_fan(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_6550, constraint_drawers_ops::display::draw_row(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_6730, constraint_drawers_ops::display::draw_packed_cone(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_6d80, constraint_drawers_ops::display::draw_frame_limits(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_71d0, constraint_drawers_ops::display::draw_axis_marks(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_7730, constraint_drawers_ops::display::draw_hinge(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_7a70, constraint_drawers_ops::display::draw_range(Ptr, u32, u32, u32, u32)),
+        entry!(0x00de_7f20, constraint_drawers_ops::display::draw_hinge_axis(Ptr, u32, u32, u32, u32)),
+        entry!(0x00e5_9340, matrix_inverse_ops::support_116_invert_two_by_two::invert_two_by_two(u32, u32, u32, f32)),
         entry!(0x00c9_2db0, hkpworld_k::calc_content_statistics(Ptr, u32, u32)),
         entry!(0x00c9_3e50, hkpworld_k::destructor(Ptr)),
         entry!(0x00c9_46e0, hkpworld_k::update_collision_filter_on_entity(Ptr, u32, i32, u32)),

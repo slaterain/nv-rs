@@ -2581,7 +2581,9 @@ pub fn hk_gsk_get_closest_point(
                     // 00e4d212: CALL 0x00e4b810
                     {
                         let w: Vec<u32> = stk.iter().rev().take(3).copied().collect();
-                        let r = find_closest_triangle_ov2(e, w[0], w[1], f32::from_bits(w[2]));
+                        let r = e
+                            .call(0x00e4_b810, &args![w[0], w[1], f32::from_bits(w[2])])
+                            .i32();
                         eax = r as u32;
                     }
                     // 00e4d217: ADD ESP,0xc
@@ -3144,7 +3146,9 @@ pub fn hk_gsk_get_closest_point(
                     // 00e4d589: CALL 0x00e4b810
                     {
                         let w: Vec<u32> = stk.iter().rev().take(3).copied().collect();
-                        let r = find_closest_triangle_ov2(e, w[0], w[1], f32::from_bits(w[2]));
+                        let r = e
+                            .call(0x00e4_b810, &args![w[0], w[1], f32::from_bits(w[2])])
+                            .i32();
                         eax = r as u32;
                     }
                     // 00e4d58e: ADD ESP,0xc
