@@ -376,10 +376,20 @@ fn av_0066ee50_modified_callback_seam() {
         Input::Of(&[0x3f80_0000, 0x7f80_0001]),
         Input::Of(&[0xbfc0_0000]),
         Input::Word,
+        Input::Of(&[0, 1]),
     ])
     .setup(|e, case| {
         world(e);
         let mode = case.word(0);
+        e.set_jg_events(case.word(4) != 0);
+        e.on_site(
+            SiteSlot::new(Owner::JohnnyGuitar, 0x0066_ee50),
+            |e, words| {
+                e.mem.set_u32(SCRATCH + 4, words[4]);
+                e.mem.set_u32(SCRATCH + 8, words[2]);
+                Some(1)
+            },
+        );
         e.mem.set_u32(SCRATCH, mode);
         let info = info(e, 6);
         if mode & 4 != 0 {

@@ -317,6 +317,14 @@ pub fn fn_0066ee50(e: &mut Engine, owner: u32, index: u32, old: f32, delta: f32,
     if info == 0 {
         return;
     }
+    // JohnnyGuitar observes the original callback and can change it before dispatch.
+    if e.jg_events() {
+        let callback = e.mem.u32(at(info, MODIFIED_CALLBACK));
+        e.site(
+            0x0066_ee50,
+            &[owner, index, old.to_bits(), delta.to_bits(), callback],
+        );
+    }
     let callback = e.mem.u32(at(info, MODIFIED_CALLBACK));
     if callback == 0 {
         return;

@@ -5551,6 +5551,8 @@ const BUILT_AROUND_WRAPS: &[&str] = &["script_lines"];
 /// the host's dialogue topic index registers over it (`crates/host/src/topic_index.rs` says the
 /// family then goes by address), JIP LN's dialogue patch wraps it (`patch_rows/dialogue.rs`).
 const KNOWN_TO_GO_BY_ADDRESS: &[(&str, u32)] = &[
+    // The host can run scripts after AI tasks. The caller in main/unit.rs uses e.call.
+    ("main", 0x0087_05d0),
     ("topic_search", 0x0061_a310),
     // The families converted since hold addresses that a built-in extender, fix or the
     // host registers over, so their family goes by address while one runs.
@@ -6741,8 +6743,6 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("cell_refs", 0x0045_5490),
         ("main", 0x0086_e650),
         ("main", 0x0086_ff70),
-        // The host can run scripts after AI tasks. The caller in main/unit.rs uses e.call.
-        ("main", 0x0087_05d0),
         ("havok", 0x0062_3cb0),
         // HeapReplacer takes over heap, pool and scrap buffer operations.
         ("bs_core", 0x00aa_4150),
@@ -7105,6 +7105,15 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005e_1f0b, "script_lines"),
         (0x005e_2329, "script_lines"),
         (0x008c_7c4e, "ai"),
+        // Actor-value change events, damage callbacks and save data.
+        (0x0066_ee50, "forms"),
+        (0x0066_ee72, "forms"),
+        (0x0066_ff57, "forms"),
+        // Light-effect and magic caster hooks retained by the typed implementations.
+        (0x0080_ea39, "magic"),
+        (0x0080_eca8, "magic"),
+        (0x0081_5ee6, "magic"),
+        (0x0081_6519, "magic"),
         (0x008c_7e18, "ai"),
     ];
     let e = Engine::new_untyped_for_test();
