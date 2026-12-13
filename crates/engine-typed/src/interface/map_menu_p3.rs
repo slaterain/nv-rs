@@ -1154,7 +1154,20 @@ fn stop_note_sounds(e: &mut Engine, menu: impl Fn(&Engine) -> u32) {
 pub fn map_menu_stop_note_sound(e: &mut Engine, this: Ptr) {
     let at = this.addr();
     stop_note_sounds(e, |_| at);
-    play_named_sound(e, HOLOTAPE_STOP_SOUND);
+    e.with_stack(0xc, |e, handle| {
+        let audio = e.mem.u32(AUDIO);
+        let sound = e
+            .call(
+                AUDIO_SOUND_BY_NAME,
+                &args![audio, handle, HOLOTAPE_STOP_SOUND, 0x121u32],
+            )
+            .u32();
+        // Seam (JohnnyGuitar's StopHolotapeSoundHook, its call at `0x798BB1`): words: the sound,
+        // the play's flag; an answer skips the play.
+        if e.site(0x0079_8bb1, &[sound, 0]).is_none() {
+            e.call(SOUND_PLAY, &args![sound, 0u32]);
+        }
+    });
     let audio = e.mem.u32(AUDIO);
     e.call(AUDIO_EXIT_DIALOGUE, &args![audio]);
     e.call(AFTER_NOTE_SOUND, &args![]);

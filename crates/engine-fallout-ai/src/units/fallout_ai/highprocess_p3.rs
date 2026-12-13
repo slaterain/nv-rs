@@ -12981,6 +12981,12 @@ const TAKE_BACK_DISTANCE: u32 = 0x0101_7b70;
 /// follows the player when the actor's package extra is of type 4). Otherwise
 /// it walks to the player with `ProcessTravel` (animation `0x101`, or `0x201`
 /// beyond 1000.0).
+///
+/// The seam in the crime loop (`0x8F24A1`, JohnnyGuitar NVSE's `WriteRelCall` to
+/// `GetExtraDataListHook`, which records the actor as the owner of the items taken back), for each
+/// crime that is settled and before the actor's extra data list is read for its merchant
+/// container: word the actor; the answer is not read. Asked only while JohnnyGuitar's events are
+/// in ([`Engine::jg_events`]).
 pub fn fn_008f21f0(e: &mut Engine, this: Ptr<HighProcess>, actor: Ptr) {
     let process = this.addr();
     let a = actor.addr();
@@ -13076,6 +13082,9 @@ pub fn fn_008f21f0(e: &mut Engine, this: Ptr<HighProcess>, actor: Ptr) {
             if !settles {
                 list = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, list));
                 continue;
+            }
+            if e.jg_events() {
+                e.site(0x008f_24a1, &[a]);
             }
             let extra_list = e.call(REFERENCE_EXTRA_DATA, &args![actor]).u32();
             let merchant = e
@@ -27595,6 +27604,51 @@ mod tests {
         assert_eq!(calls_to(&e, 0x009e_b660), vec![vec![crime]]);
         assert_eq!(calls_to(&e, OPERATOR_DELETE), vec![vec![crime]]);
         let _ = (p, actor);
+    }
+
+    #[test]
+    fn take_back_asks_the_jg_extra_data_seam_for_each_settled_crime() {
+        use engine_core::extend::{Owner, SiteSlot};
+        const SEAM_MARK: u32 = 0xffff_24a1;
+        let mut e = Engine::new();
+        let (p, actor, _player) = take_back_world(&mut e);
+        e.set(p, HighProcess::fTakeBackTimer, 20.0);
+        returning_float(&mut e, FRAME_TIME, 0.0);
+        let crime = e.mem.alloc(0x40);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, crime);
+        returning(&mut e, CRIME_WORD_AT_24, 0x3434);
+        returning(&mut e, EXTRA_GET_CONTAINER_CHANGES, 0x5656);
+        e.register_double(EXTRA_GET_PLAYER_CRIME_LIST, move |e, _| {
+            ret(if e.mem.u32(0x7c10_0000) == 0 { node } else { 0 })
+        });
+        global_word(&mut e, 0x7c10_0000, 0);
+        e.register_double(PROCESS_LISTS_REMOVE_CRIME, |e, _| {
+            e.mem.set_u32(0x7c10_0000, 1);
+            ret(0)
+        });
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x008f_24a1), |e, a| {
+            e.call_log.as_mut().unwrap().push((SEAM_MARK, a.to_vec()));
+            None
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x008f21f0, &args![p, actor]);
+        assert!(calls_to(&e, SEAM_MARK).is_empty(), "events off");
+        e.mem.set_u32(0x7c10_0000, 0);
+        e.set_jg_events(true);
+        e.call_log = Some(vec![]);
+        e.call(0x008f21f0, &args![p, actor]);
+        assert_eq!(calls_to(&e, SEAM_MARK), vec![vec![actor]]);
+        let log = e.call_log.take().unwrap();
+        let at = |addr: u32| log.iter().position(|(a, _)| *a == addr).unwrap();
+        assert!(
+            at(SEAM_MARK) < at(EXTRA_GET_MERCHANT_CONTAINER),
+            "the event before the merchant container lookup"
+        );
+        e.set(p, HighProcess::fTakeBackTimer, 1.0);
+        e.call_log = Some(vec![]);
+        e.call(0x008f21f0, &args![p, actor]);
+        assert!(calls_to(&e, SEAM_MARK).is_empty(), "no crime loop");
     }
 
     #[test]

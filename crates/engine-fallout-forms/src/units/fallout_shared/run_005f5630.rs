@@ -463,6 +463,12 @@ pub fn fn_005f5950(
                     typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, form + 0x2c));
                 e.call(0x005a_c340, &args![script, player, 0u32]);
             }
+            // Seam (JohnnyGuitar's `HandleChallengeCompleteEvent`, `WriteRelCall(0x5F5C78, ..)`
+            // over the kind): words the challenge; no answer read. Asked only while JG's events
+            // are in.
+            if e.jg_events() {
+                e.site(0x005f_5c78, &[form]);
+            }
             if e.call(FORM_KIND, &args![form]).u32() != 0xb || fn_005f5fa0(e, this) != 0x1b {
                 e.call(0x004d_5c60, &args![0x1bu32]);
             }
@@ -723,6 +729,12 @@ pub fn fn_005f6110(e: &mut Engine, form: u32, amount: u32) -> bool {
                     leaf::word_at_4(e, challenge + 0x2c)
                 );
                 e.call(0x005a_c340, &args![script, player, 0u32]);
+            }
+            // Seam (JohnnyGuitar's `HandleChallengeCompleteEvent`, `WriteRelCall(0x5F6222, ..)`
+            // over the kind): words the challenge; no answer read. Asked only while JG's events
+            // are in.
+            if e.jg_events() {
+                e.site(0x005f_6222, &[challenge]);
             }
             if e.call(FORM_KIND, &args![challenge]).u32() != 0xb || fn_005f5fa0(e, this) != 0x1b {
                 e.call(0x004d_5c60, &args![0x1bu32]);
@@ -1217,6 +1229,37 @@ mod b022_tests {
         assert_eq!(calls_to(&e, LIST_CLEAR).len(), 28);
     }
 
+    /// JohnnyGuitar's `HandleChallengeCompleteEvent` seam (0x5F5C78): with JG's events in, asked
+    /// once with the completed form, after its script and right before its kind (`006a1b60`);
+    /// with them out, not asked.
+    #[test]
+    fn completion_asks_the_jg_challenge_seam_before_the_kind() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for on in [false, true] {
+            let mut e = engine();
+            let f = form(&mut e, 4);
+            e.mem.set_u32(f + PROGRESS, 5);
+            e.mem.set_u32(f + 0x30, 0x0999);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x005f_5c78), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x005f_5c78, a.to_vec()));
+                None
+            });
+            assert!(run(&mut e, 4, 1, 0, 0, [0; 3]));
+            let calls = e.call_log.take().unwrap();
+            let seam = calls.iter().position(|(a, _)| *a == 0x005f_5c78);
+            if !on {
+                assert_eq!(seam, None);
+                continue;
+            }
+            let seam = seam.expect("asked");
+            assert_eq!(calls[seam].1, vec![f]);
+            assert_eq!(calls[seam - 1].0, 0x005a_c340);
+            assert_eq!(calls[seam + 1], (FORM_KIND, vec![f]));
+            assert_eq!(calls.iter().filter(|(a, _)| *a == 0x005f_5c78).count(), 1);
+        }
+    }
+
     #[test]
     fn a_repeatable_form_restarts_with_the_excess() {
         let mut e = engine();
@@ -1577,6 +1620,35 @@ mod n041_tests {
         let form = form_with_id(&mut e, 0x78);
         e.call(0x005f_6110, &args![form, 10u32]);
         assert_eq!(e.mem.u32(challenge + 0x6c), 0);
+    }
+
+    /// JohnnyGuitar's `HandleChallengeCompleteEvent` seam (0x5F6222): with JG's events in, asked
+    /// once with the completed challenge right before its kind (`006a1b60`); with them out, not
+    /// asked; a challenge below its target does not ask it.
+    #[test]
+    fn fn_005f6110_asks_the_jg_challenge_seam_before_the_kind() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for (on, amount) in [(false, 10u32), (true, 10), (true, 9)] {
+            let (mut e, challenge) = challenge_setup();
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x005f_6222), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x005f_6222, a.to_vec()));
+                None
+            });
+            let form = form_with_id(&mut e, 0x77);
+            e.call_log = Some(vec![]);
+            e.call(0x005f_6110, &args![form, amount]);
+            let calls = e.call_log.take().unwrap();
+            let seam = calls.iter().position(|(a, _)| *a == 0x005f_6222);
+            if !on || amount < 10 {
+                assert_eq!(seam, None);
+                continue;
+            }
+            let seam = seam.expect("asked");
+            assert_eq!(calls[seam].1, vec![challenge]);
+            assert_eq!(calls[seam + 1], (FORM_KIND, vec![challenge]));
+            assert_eq!(calls.iter().filter(|(a, _)| *a == 0x005f_6222).count(), 1);
+        }
     }
 
     fn form_with_id(e: &mut Engine, id: u32) -> u32 {

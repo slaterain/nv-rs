@@ -2792,6 +2792,11 @@ fn seen_value_exterior(e: &mut Engine, world: u32, position: Ptr, count: &mut i3
 /// seen data at all, stores it as the cell's seen data and calls the cell's
 /// virtual `+0x48(0x80000000)`. Returns the section or null. The exception
 /// frame is not translated.
+///
+/// The seam at `0x557053` (JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleSeenDataUpdateEvent`), before the extra data list lookup that
+/// stores the cell's first seen data: words the cell; the answer is not
+/// read. Asked only while JohnnyGuitar's events are in ([`Engine::jg_events`]).
 pub fn tes_object_cell_get_int_seen_section(
     e: &mut Engine,
     this: Ptr<TESObjectCELL>,
@@ -2841,6 +2846,9 @@ pub fn tes_object_cell_get_int_seen_section(
             section = e.mem.u32(previous + 0x28);
         } else {
             section = created;
+            if e.jg_events() {
+                e.site(0x0055_7053, &[this.addr()]);
+            }
             let list = e.call(CELL_EXTRA_DATA_LIST, &args![this]).u32();
             e.call(EXTRA_LIST_SET_SEEN_DATA, &args![list, section]);
             e.vcall(this.addr(), CELL_CHANGED_SLOT, &args![0x8000_0000u32]);
@@ -8177,6 +8185,50 @@ mod tests {
             vec![vec![0x6100, created]]
         );
         assert_eq!(*changed.borrow(), vec![vec![cell.addr(), 0x8000_0000]]);
+    }
+
+    #[test]
+    fn int_seen_section_asks_the_jg_seen_data_seam_before_storing_the_first_section() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, chain: bool, create: u32| {
+            let mut e = engine();
+            let cell: Ptr<TESObjectCELL> = Ptr::new(object(&mut e, 0xe0));
+            let seen = if chain { section(&mut e, 5, 5) } else { 0 };
+            returns(&mut e, CELL_IS_INTERIOR, 1);
+            returns(&mut e, CELL_SEEN_DATA, seen);
+            e.register(RT_DYNAMIC_CAST, |_, a| a[0].into_ret());
+            e.register(OPERATOR_NEW, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(INTERIOR_SEEN_DATA_CONSTRUCT, |_, a| a[0].into_ret());
+            returns(&mut e, CELL_EXTRA_DATA_LIST, 0x6100);
+            quiet(&mut e, &[EXTRA_LIST_SET_SEEN_DATA, fake(0x48)]);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0055_7053), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0055_7053, a.to_vec()));
+                None
+            });
+            start_log(&mut e);
+            e.call(0x0055_6ef0, &args![cell, 1u32, 2u32, create]);
+            let log: Vec<(u32, Vec<u32>)> = e
+                .call_log
+                .take()
+                .unwrap()
+                .into_iter()
+                .filter(|(a, _)| [0x0055_7053, CELL_EXTRA_DATA_LIST].contains(a))
+                .collect();
+            (cell.addr(), log)
+        };
+        let (cell, log) = run(true, false, 1);
+        assert_eq!(
+            log,
+            [
+                (0x0055_7053, vec![cell]),
+                (CELL_EXTRA_DATA_LIST, vec![cell])
+            ]
+        );
+        let (cell, log) = run(false, false, 1);
+        assert_eq!(log, [(CELL_EXTRA_DATA_LIST, vec![cell])]);
+        assert!(run(true, false, 0).1.is_empty());
+        assert!(run(true, true, 1).1.is_empty());
     }
 
     /// The cell lock and the reference list of a cell with `items`.

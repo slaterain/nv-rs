@@ -626,7 +626,7 @@ fn form_type(e: &Engine, form: u32) -> u8 {
 }
 
 /// `TESForm::GetIsReference` (the run-time build's virtual).
-fn is_reference(e: &mut Engine, form: u32) -> bool {
+pub(crate) fn is_reference(e: &mut Engine, form: u32) -> bool {
     e.vcall(form, GET_IS_REFERENCE, &[]).bool()
 }
 

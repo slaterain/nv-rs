@@ -2766,6 +2766,12 @@ pub fn fn_00572fa0(e: &mut Engine, this: Ptr) -> u8 {
 /// `00984f60` with `limb`, or with `arg_14` when `limb` is -1; finally
 /// `AddChange` (virtual at `+0x48`) with the flag `0x20000`. The argument
 /// names are the stack offsets of the words.
+///
+/// The seam at `0x572FF1` (JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleLimbGoneEvent`), before `ExtraDismemberedLimbs::Dismember` and only
+/// for a limb other than -1: that call's own words, the dismembered limbs
+/// extra, the reference, the limb and the exploded flag; the answer is not
+/// read. Asked only while JohnnyGuitar's events are in ([`Engine::jg_events`]).
 pub fn tes_object_refr_set_dismembered(
     e: &mut Engine,
     this: Ptr<TESObjectREFR>,
@@ -2779,6 +2785,12 @@ pub fn tes_object_refr_set_dismembered(
     let extra = extra_list(e, me);
     let dismembered = e.call(0x0042_e820, &args![extra]).u32();
     if limb != -1 {
+        if e.jg_events() {
+            e.site(
+                0x0057_2ff1,
+                &[dismembered, me, limb as u32, u32::from(flag)],
+            );
+        }
         e.call(
             0x0043_0410,
             &args![dismembered, me, limb as u32, u32::from(flag)],
@@ -8414,6 +8426,43 @@ mod tests {
             log.last().unwrap(),
             &(slot(&e, refr, 0x48), vec![refr, 0x0002_0000])
         );
+    }
+
+    #[test]
+    fn set_dismembered_asks_the_jg_limb_gone_seam_before_dismembering() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, limb: u32| {
+            let mut e = engine();
+            let refr = reference(&mut e, false, &[(0x48, 0)]);
+            returns(&mut e, 0x0042_e820, 0x6000);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0057_2ff1), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0057_2ff1, a.to_vec()));
+                None
+            });
+            let log = logged(&mut e, |e| {
+                e.call(
+                    0x0057_2fc0,
+                    &args![refr, limb, 0x11u32, 0x22u32, 0x33u32, 1u8],
+                );
+            });
+            let log: Vec<(u32, Vec<u32>)> = log
+                .into_iter()
+                .filter(|(a, _)| [0x0057_2ff1, 0x0043_0410].contains(a))
+                .collect();
+            (refr, log)
+        };
+        let (refr, log) = run(true, 3);
+        assert_eq!(
+            log,
+            [
+                (0x0057_2ff1, vec![0x6000, refr, 3, 1]),
+                (0x0043_0410, vec![0x6000, refr, 3, 1])
+            ]
+        );
+        let (refr, log) = run(false, 3);
+        assert_eq!(log, [(0x0043_0410, vec![0x6000, refr, 3, 1])]);
+        assert!(run(true, 0xffff_ffff).1.is_empty());
     }
 
     #[test]

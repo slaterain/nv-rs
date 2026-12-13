@@ -874,6 +874,45 @@ fn the_contexts_reference_and_container_reach_the_argument_commands() {
     );
 }
 
+/// `GetIsReference` for the dot test: a reference (type `0x3A`) answers 1, other forms 0.
+fn type_is_reference(e: &mut Engine, a: &[u32]) -> Ret {
+    Ret {
+        eax: u32::from(e.mem.u8(a[0] + 4) == 0x3a),
+        ..Ret::default()
+    }
+}
+
+/// The dot syntax (`x = rRef.Command`, as `JLM.rContainer.GetAllItems` compiles): the command
+/// that takes its calling reference from the stack (`x`) runs on the form before the dot; a base
+/// form is refused and the line assigns nothing.
+#[test]
+fn a_dot_calls_the_command_on_the_reference_before_it() {
+    let mut e = setup();
+    e.register(0x0048_39c0, lookup_one_form);
+    let (form, vtable) = (0x0200_7000, 0x0200_7800);
+    e.mem.set_u32(form, vtable);
+    e.mem.set_u8(form + 4, 0x3a);
+    e.mem.set_u32(vtable + 0xf0, 0x0070_2000);
+    e.register(0x0070_2000, type_is_reference);
+    let record = crate::table::record_of(&e, 0x1001);
+    e.mem.set_u32(record + 0x18, 0x0070_1000);
+    e.register(0x0070_1000, record_refs);
+    let x = add_local(&mut e, 1, "x", 5.0);
+    add_local(&mut e, 2, "r", f64::from_bits(0x0123_4567));
+    let mut on_stack = command(0x1001, &[]);
+    on_stack[0] = b'x';
+    let dot = line(&[var(0, 1), var(4, 2), on_stack, op(40), op(0)]);
+    run_raw(&mut e, 0x1539, &dot);
+    assert_eq!(e.mem.u32(OUT + 0x200), form);
+    assert_eq!(local_value(&e, x), 0.0);
+    e.mem.set_u8(form + 4, 0x2a);
+    e.mem.set_u32(OUT + 0x200, 0);
+    e.mem.set_f64(x + 8, 5.0);
+    run_raw(&mut e, 0x1539, &dot);
+    assert_eq!(e.mem.u32(OUT + 0x200), 0);
+    assert_eq!(local_value(&e, x), 5.0);
+}
+
 /// Numbers to number parameters: a float keeps its fraction (rounded to `float`), an integer is
 /// truncated towards zero and wraps as MSVC's `__dtoui3` (2^32 + 5 is 5).
 #[test]

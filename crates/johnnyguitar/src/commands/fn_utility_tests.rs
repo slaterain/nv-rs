@@ -27,6 +27,19 @@ fn editor_id_to_form_id_finds_the_form() {
     assert_eq!(r.to_bits() as u32, 0);
 }
 
+/// IsDLLLoaded: 0 for the names mods ask about, with the optional flag or without.
+#[test]
+fn is_dll_loaded_answers_no() {
+    let mut e = engine(true);
+    for args in [
+        vec![s(b"d3dx9_38")],
+        vec![s(b"client")],
+        vec![s(b"nvhr_avx"), int(1)],
+    ] {
+        assert_eq!(call(&mut e, IS_DLL_LOADED, &args), (1, 0.0));
+    }
+}
+
 /// GameGetSecondsPassed: the game timer's +0xC over the global at 011AC3A0 (the exe's 007013E0,
 /// stood in here by its body).
 #[test]
@@ -68,6 +81,7 @@ fn the_opcodes_are_the_slots() {
         (EDITOR_ID_TO_FORM_ID, "EditorIDToFormID"),
         (GET_PIP_BOY_MODE, "GetPipBoyMode"),
         (GET_FORM_OVERRIDE_INDEX, "GetFormOverrideIndex"),
+        (IS_DLL_LOADED, "IsDLLLoaded"),
         (GAME_GET_SECONDS_PASSED, "GameGetSecondsPassed"),
     ] {
         assert_eq!(crate::table::slot(opcode).unwrap().name, name);

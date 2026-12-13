@@ -93,7 +93,11 @@ pub fn fn_009baf50(e: &mut Engine, this: Ptr, placement: u32) {
     let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
     e.call(REMOVE_HAVOK, &args![node]);
     e.call(POSITION_3D, &args![this, placement]);
-    e.call(AFTER_POSITION, &args![this]);
+    // Seam (JohnnyGuitar's DisabledMuzzleFlashLights, its call at `0x9BAFED`): words: the flash;
+    // an answer stands for the call, which is not made.
+    if e.site(0x009b_afed, &[this.addr()]).is_none() {
+        e.call(AFTER_POSITION, &args![this]);
+    }
     let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
     e.call(START_ANIMATIONS, &args![node]);
     let node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
@@ -210,6 +214,27 @@ mod tests {
             calls_to(&log, NODE_UPDATE),
             vec![vec![0x6900, local], vec![0x6900, local]]
         );
+    }
+
+    /// The seam at 0x9BAFED (JohnnyGuitar's DisabledMuzzleFlashLights) is asked with the flash in
+    /// place of the light making (`009bb7f0`): with an answer, that call is not made and the rest
+    /// goes on.
+    #[test]
+    fn fn_009baf50_asks_the_seam_for_the_light() {
+        for seam in [false, true] {
+            let (mut e, this) = fixture(0x6800, 0x6900);
+            if seam {
+                e.on_site_for_test(0x009b_afed, |e, w| {
+                    (e.mem.u32(w[0] + 0x14) == 0x5000).then_some(0)
+                });
+            }
+            e.call_log = Some(vec![]);
+            e.call(0x009b_af50, &args![this, 0x77u32]);
+            let log = e.call_log.take().unwrap();
+            let made = calls_to(&log, AFTER_POSITION);
+            assert_eq!(made, if seam { vec![] } else { vec![vec![this]] });
+            assert_eq!(calls_to(&log, START_ANIMATIONS), vec![vec![0x6900]]);
+        }
     }
 
     #[test]

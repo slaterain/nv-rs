@@ -2671,6 +2671,9 @@ fn sound_for_base_form(e: &mut Engine, this: u32, form_type: u32) -> SoundChoice
                 let loading = e.global::<u32>(GLOBAL_FLAG_OBJECT);
                 if !e.call(0x0042_ce10, &args![loading]).bool() {
                     e.call(0x0083_25b0, &args![this, 1u32]);
+                    if e.jg_events() {
+                        e.site(0x0057_9c64, &[this, 1]);
+                    }
                 }
             }
             let base = base_form_of(e, this);
@@ -2789,6 +2792,12 @@ fn primitive_vectors(e: &mut Engine, this: u32, choice: &mut SoundChoice) {
 /// 1000 ms for the sound-carrying types and, for a type `0x15` base form
 /// that passes the checks, calls `008325b0(this, 0)`.
 ///
+/// The seams at `0x579C64` (starting, after the type `0x15` form's
+/// `008325b0(this, 1)`) and `0x57A23A` (stopping, after `008325b0(this, 0)`),
+/// JohnnyGuitar NVSE's `WriteRelCall`s to `RadioTuneOnHook`: words the
+/// reference and the new state (1 or 0); the answers are not read. Asked only
+/// while JohnnyGuitar's events are in ([`Engine::jg_events`]).
+///
 /// C++ exception unwinding is not translated.
 pub fn fn_00579ac0(e: &mut Engine, this: Ptr, start: u8) {
     let me = this.addr();
@@ -2815,6 +2824,9 @@ pub fn fn_00579ac0(e: &mut Engine, this: Ptr, start: u8) {
                     let handler = e.global::<u32>(GLOBAL_DATA_HANDLER);
                     if !e.call(0x0042_26e0, &args![handler]).bool() {
                         e.call(0x0083_25b0, &args![me, 0u32]);
+                        if e.jg_events() {
+                            e.site(0x0057_a23a, &[me, 0]);
+                        }
                     }
                 }
             }
@@ -7128,6 +7140,50 @@ mod tests {
         );
         assert_eq!(calls_to(&log, HANDLE_SET_VECTOR).len(), 1);
         assert_eq!(calls_to(&log, 0x0056_fa00).len(), 1);
+    }
+
+    #[test]
+    fn fn_00579ac0_asks_the_jg_radio_seams_after_the_radio_hook() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, start: u8, kind: u8| {
+            let mut e = engine2();
+            sound_world(&mut e);
+            returns(&mut e, 0x004f_d3c0, 1);
+            returns(&mut e, 0x0047_b250, 1);
+            returns(&mut e, 0x004f_d3a0, 0);
+            let this = refr(&mut e, kind, &[]);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0057_9c64), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0057_9c64, a.to_vec()));
+                None
+            });
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0057_a23a), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0057_a23a, a.to_vec()));
+                None
+            });
+            start_log(&mut e);
+            e.call(0x0057_9ac0, &args![this, start]);
+            let log: Vec<(u32, Vec<u32>)> = take_log(&mut e)
+                .into_iter()
+                .filter(|(a, _)| [0x0057_9c64, 0x0057_a23a, 0x0083_25b0].contains(a))
+                .collect();
+            (this, log)
+        };
+        let (this, log) = run(true, 1, 0x15);
+        assert_eq!(
+            log,
+            [(0x0083_25b0, vec![this, 1]), (0x0057_9c64, vec![this, 1])]
+        );
+        let (this, log) = run(true, 0, 0x15);
+        assert_eq!(
+            log,
+            [(0x0083_25b0, vec![this, 0]), (0x0057_a23a, vec![this, 0])]
+        );
+        for start in [1, 0] {
+            let (this, log) = run(false, start, 0x15);
+            assert_eq!(log, [(0x0083_25b0, vec![this, u32::from(start)])]);
+            assert!(run(true, start, 0x17).1.is_empty());
+        }
     }
 
     #[test]

@@ -289,6 +289,11 @@ fn build_point(e: &mut Engine, temporary: u32, out: u32, x: u32, y: u32, z: u32)
 /// it from the cell's corner (`GetDataX`/`GetDataY` times 4096 and the
 /// position's z), and when it is then fully seen runs `00555be0` and sets
 /// cell flag 1 (`00544440`).
+///
+/// The seam at `0x55678A` (JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleSeenDataUpdateEvent`), before the extra data lookup that stores
+/// the new seen data: words the cell; the answer is not read. Asked only
+/// while JohnnyGuitar's events are in ([`Engine::jg_events`]).
 pub fn fn_00555f60(e: &mut Engine, this: Ptr, position: u32) {
     let cell = this.addr();
     if !e.call(IS_INTERIOR, &args![cell]).bool() {
@@ -303,6 +308,9 @@ pub fn fn_00555f60(e: &mut Engine, this: Ptr, position: u32) {
             } else {
                 0
             };
+            if e.jg_events() {
+                e.site(0x0055_678a, &[cell]);
+            }
             let extra = e.call(EXTRA_DATA, &args![cell]).u32();
             e.call(SET_SEEN_DATA, &args![extra, seen]);
             e.vcall(cell, 0x48, &args![0x8000_0000u32]);
@@ -732,6 +740,51 @@ mod tests {
         );
         assert_eq!(calls_to(&e, MARK_FULLY_SEEN), vec![vec![this]]);
         assert_eq!(calls_to(&e, SET_CELL_FLAG), vec![vec![this, 1]]);
+    }
+
+    #[test]
+    fn fn_00555f60_asks_the_jg_seen_data_seam_before_storing_new_seen_data() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, existing: bool| {
+            let mut e = engine();
+            let this = cell(&mut e, false, false);
+            e.put_vtable(0x0300_0000, &[0; 0x13]);
+            e.mem.set_u32(0x0300_0000 + 0x48, 0x0300_1000);
+            e.mem.set_u32(this, 0x0300_0000);
+            e.register(0x0300_1000, nothing);
+            if existing {
+                e.register(GET_SEEN_DATA, |_, _| word(0x0060_0001));
+            } else {
+                e.register(GET_SEEN_DATA, |_, _| word(0));
+            }
+            e.register(ALLOCATE, |_, _| word(0x0060_0000));
+            e.register(SEEN_DATA_CONSTRUCT, |_, a| word(a[0] + 1));
+            e.register(EXTRA_DATA, |_, a| word(a[0] + 0x100));
+            e.register(SET_SEEN_DATA, nothing);
+            e.register(CELL_DATA_X, |_, _| word(2));
+            e.register(CELL_DATA_Y, |_, _| word(3));
+            e.register(SEEN_DATA_UPDATE, |_, _| word(0));
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0055_678a), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0055_678a, a.to_vec()));
+                None
+            });
+            let position = e.mem.alloc(0xc);
+            e.call_log = Some(vec![]);
+            e.call(0x0055_5f60, &args![this, position]);
+            let log: Vec<(u32, Vec<u32>)> = e
+                .call_log
+                .take()
+                .unwrap()
+                .into_iter()
+                .filter(|(a, _)| [0x0055_678a, EXTRA_DATA].contains(a))
+                .collect();
+            (this, log)
+        };
+        let (this, log) = run(true, false);
+        assert_eq!(log, [(0x0055_678a, vec![this]), (EXTRA_DATA, vec![this])]);
+        assert_eq!(run(false, false).1, [(EXTRA_DATA, vec![this])]);
+        assert!(run(true, true).1.is_empty());
     }
 
     #[test]

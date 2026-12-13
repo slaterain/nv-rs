@@ -7787,6 +7787,13 @@ fn reseat_node(e: &mut Engine, this: Ptr<InventoryChanges>, node: u32, saved_nex
 /// sound, 2.0 seconds). Entries with a form whose virtual 0x94 is true,
 /// non-positive numbers and empty lists are skipped. The C++ exception frame
 /// is not translated.
+///
+/// The seam at `0x4CB976` (JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleTakeBackItem`, which fires and then calls the original), before
+/// each extra list is handed over by `fn_004c37d0`: words the reference the
+/// items are taken from, the object, the number and the other container; the
+/// answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn inventory_changes_remove_stolen_items(
     e: &mut Engine,
     this: Ptr<InventoryChanges>,
@@ -7860,6 +7867,9 @@ pub fn inventory_changes_remove_stolen_items(
                         announce_removed_item(e, taken_form, extra);
                     }
                     let held = e.call(EXTRA_GET_COUNT, &args![extra]).u16() as i16 as i32;
+                    if e.jg_events() {
+                        e.site(0x004c_b976, &[actor, taken_form, held as u32, target]);
+                    }
                     fn_004c37d0(
                         e, this, actor, taken_form, 0, held, extra, 0, target, 0, 0, 1, 0, 0,
                     );
@@ -16552,6 +16562,54 @@ mod tests {
         assert_eq!(given.len(), 1);
         assert_eq!(given[0][..2], [target, item]);
         assert!(inventory_list(&e, this).is_empty());
+    }
+
+    #[test]
+    fn remove_stolen_items_asks_the_jg_take_back_seam_before_each_hand_over() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, stolen_items: bool| {
+            let mut e = tx5();
+            let owner = object(&mut e);
+            let this = inventory(&mut e, &[], owner);
+            let target = object(&mut e);
+            let item = big_form(&mut e, 0x1f, 0);
+            let thief = big_form(&mut e, 0x2b, 0);
+            if stolen_items {
+                let stolen = extra(&mut e);
+                set(&mut e, stolen, 4, 1);
+                set(&mut e, stolen, X_COUNT, 2);
+                set(&mut e, stolen, X_ITEMS_IN_LIST, 1);
+                set(&mut e, stolen, X_OWNERSHIP, thief);
+                let change = entry(&mut e, item, &[stolen], 2);
+                put_entry(&mut e, this, change);
+            }
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x004c_b976), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x004c_b976, a.to_vec()));
+                None
+            });
+            e.call(0x004c_b5f0, &args![this, owner, target, 0u32]);
+            let log: Vec<(u32, Vec<u32>)> = e
+                .call_log
+                .take()
+                .unwrap()
+                .into_iter()
+                .filter(|(a, _)| [0x004c_b976, vcall_address(0x190)].contains(a))
+                .collect();
+            (owner, item, target, log)
+        };
+        let (owner, item, target, log) = run(true, true);
+        assert_eq!(
+            log.iter().map(|(a, _)| *a).collect::<Vec<_>>(),
+            [0x004c_b976, vcall_address(0x190)]
+        );
+        assert_eq!(log[0].1, vec![owner, item, 2, target]);
+        let (_, _, _, log) = run(false, true);
+        assert_eq!(
+            log.iter().map(|(a, _)| *a).collect::<Vec<_>>(),
+            [vcall_address(0x190)]
+        );
+        assert!(run(true, false).3.is_empty());
     }
 
     #[test]

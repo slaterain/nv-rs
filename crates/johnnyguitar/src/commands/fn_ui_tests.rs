@@ -10,6 +10,18 @@ use std::rc::Rc;
 #[test]
 fn the_opcodes_are_their_slots() {
     let name = |op| crate::table::slot(op).unwrap().name;
+    assert_eq!(name(SET_BIPED_ICON_PATH_ALT), "SetBipedIconPathAlt");
+    assert_eq!(name(GET_EXTRA_MISC_STAT), "GetExtraMiscStat");
+    assert_eq!(name(MOD_EXTRA_MISC_STAT), "ModExtraMiscStat");
+    assert_eq!(name(INIT_EXTRA_MISC_STAT), "InitExtraMiscStat");
+    assert_eq!(
+        name(SET_HUD_VISIBILITY_OVERRIDE),
+        "SetHUDVisibilityOverride"
+    );
+    assert_eq!(
+        name(GET_HUD_VISIBILITY_OVERRIDE),
+        "GetHUDVisibilityOverride"
+    );
     assert_eq!(name(SET_CUSTOM_MAP_MARKER_ICON), "SetCustomMapMarkerIcon");
     assert_eq!(
         name(SET_CUSTOM_REPUTATION_CHANGE_ICON),
@@ -139,4 +151,131 @@ fn a_reputation_takes_its_tiers_icon() {
     let (_, result) = call(&mut e, op, &[r(1), int(4), s(b"")]);
     assert_eq!(result, 1.0);
     assert_eq!(very_happy(&mut e, reputation), None);
+}
+
+/// SetBipedIconPathAlt, as Consistent Pip-boy Icons calls it (`path female armour`): the male's or
+/// the female's icon path set and 1 answered, its `"%e"` read as the empty path; a form without
+/// biped data, or another number, answers 0.
+#[test]
+fn an_armors_biped_icon_is_set() {
+    let (mut e, _) = engine(true);
+    let other = class(&mut e, false, false);
+    let armor = form(&mut e, other, 0x18, 0x0010_0020);
+    let weapon = form(&mut e, other, 0x28, 0x0010_0021);
+    let biped = e.mem.alloc(0x100);
+    e.register_double(0x00ec_43fb, move |_, a| {
+        let found = if a[0] == armor { biped } else { 0 };
+        found.into_ret()
+    });
+    let set = Rc::new(RefCell::new(Vec::new()));
+    let log = set.clone();
+    e.register_double(0x0040_37f0, move |e, a| {
+        log.borrow_mut().push((a[0], e.mem.cstr(a[1])));
+        1u32.into_ret()
+    });
+    refs(&mut e, &[armor, weapon]);
+    let op = SET_BIPED_ICON_PATH_ALT;
+    let (_, result) = call(&mut e, op, &[s(b"a\\m.dds"), int(0), r(1)]);
+    assert_eq!(result, 1.0);
+    let (_, result) = call(&mut e, op, &[s(b"%e"), int(1), r(1)]);
+    assert_eq!(result, 1.0);
+    for (female, form) in [(2, 1), (1, 2)] {
+        let (_, result) = call(&mut e, op, &[s(b"x.dds"), int(female), r(form)]);
+        assert_eq!(result, 0.0);
+    }
+    assert_eq!(
+        set.borrow().as_slice(),
+        &[
+            (biped + 0x90, b"a\\m.dds".to_vec()),
+            (biped + 0x9c, Vec::new())
+        ]
+    );
+}
+
+/// The extra misc stats, as TTW and SMAC call them: a stat not made reads -1 and takes nothing;
+/// making it answers 1 once; adding answers 1. A load about to start puts the values to 0, and
+/// the co-save gives back the saved value of each stat made, dropping the others; a record not
+/// read here is written back.
+#[test]
+fn extra_misc_stats_count_and_are_saved() {
+    use nvse::cosave::{self, Reader};
+    let (mut e, _) = engine(true);
+    if !e.mem.is_mapped(0x011c_3000) {
+        e.map(0x011c_3000, 0x1000);
+    }
+    let parried = || s(b"Attacks Parried");
+    let (_, value) = call(&mut e, GET_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(value, -1.0);
+    let (_, ok) = call(&mut e, MOD_EXTRA_MISC_STAT, &[parried(), int(1)]);
+    assert_eq!(ok, 0.0);
+    let (_, new) = call(&mut e, INIT_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(new, 1.0);
+    let (_, ok) = call(&mut e, MOD_EXTRA_MISC_STAT, &[parried(), int(3)]);
+    assert_eq!(ok, 1.0);
+    let (_, new) = call(&mut e, INIT_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(new, 0.0);
+    let (_, value) = call(&mut e, GET_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(value, 3.0);
+
+    let mut records = nvse::plugins::Records::default();
+    crate::cosave::save(&mut e, &mut records);
+    let mut saved = b"\x01\x00\x0f\x00Attacks Parried".to_vec();
+    saved.extend_from_slice(&3i32.to_le_bytes());
+    assert_eq!(records.chunks.len(), 1);
+    assert_eq!(records.chunks[0].data, saved);
+
+    crate::systems::on_message(&mut e, nvse::plugins::msg::PRE_LOAD_GAME);
+    let (_, value) = call(&mut e, GET_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(value, 0.0);
+
+    let mut unmade = b"\x02\x00\x01\x00A\x07\x00\x00\x00".to_vec();
+    unmade.extend_from_slice(&saved[2..]);
+    records.chunks[0].data = unmade;
+    records.record(cosave::tag(b"JGXX"), 1, b"else");
+    let bytes = cosave::write(&[cosave::Plugin {
+        opcode_base: crate::OPCODE_BASE,
+        chunks: records.chunks,
+    }]);
+    let mut reader = Reader::open(&bytes).unwrap();
+    reader.next_plugin().unwrap().unwrap();
+    crate::cosave::load(&mut e, &mut reader).unwrap();
+    let (_, value) = call(&mut e, GET_EXTRA_MISC_STAT, &[parried()]);
+    assert_eq!(value, 3.0);
+    let (_, value) = call(&mut e, GET_EXTRA_MISC_STAT, &[s(b"A")]);
+    assert_eq!(value, -1.0);
+
+    let mut again = nvse::plugins::Records::default();
+    crate::cosave::save(&mut e, &mut again);
+    assert_eq!(again.chunks[0].data, saved);
+    assert_eq!(again.chunks[1].kind, cosave::tag(b"JGXX"));
+    assert_eq!(again.chunks[1].data, b"else");
+}
+
+/// The HUD's visibility override, as cHUD calls it (`SetBit` of the one read): kept in the HUD
+/// menu, which is recalculated; without a HUD it reads 0 and sets nothing.
+#[test]
+fn the_huds_visibility_override_is_set_and_read() {
+    let (mut e, _) = engine(true);
+    if !e.mem.is_mapped(HUD_MAIN_MENU) {
+        e.map(HUD_MAIN_MENU & !0xfff, 0x1000);
+    }
+    let modes = Rc::new(RefCell::new(Vec::new()));
+    let log = modes.clone();
+    e.register_double(SET_MENU_MODE, move |_, a| {
+        log.borrow_mut().push(a[0]);
+        Ret::default()
+    });
+    e.mem.set_u32(HUD_MAIN_MENU, 0);
+    let (_, result) = call(&mut e, SET_HUD_VISIBILITY_OVERRIDE, &[int(-3)]);
+    assert_eq!(result, 0.0);
+    let (_, flags) = call(&mut e, GET_HUD_VISIBILITY_OVERRIDE, &[]);
+    assert_eq!(flags, 0.0);
+    let hud = e.mem.alloc(0x200);
+    e.mem.set_u32(HUD_MAIN_MENU, hud);
+    let (_, result) = call(&mut e, SET_HUD_VISIBILITY_OVERRIDE, &[int(-3)]);
+    assert_eq!(result, 1.0);
+    assert_eq!(e.mem.u32(hud + VISIBILITY_OVERRIDES), 0xffff_fffd);
+    let (_, flags) = call(&mut e, GET_HUD_VISIBILITY_OVERRIDE, &[]);
+    assert_eq!(flags, 4_294_967_293.0);
+    assert_eq!(modes.borrow().as_slice(), &[1]);
 }

@@ -3858,7 +3858,11 @@ pub fn fn_0070f690(e: &mut Engine, this: Ptr<InterfaceManager>, callback: u32) {
 /// buttons click the tile bound to them; with no menu the console's pick
 /// list steps.
 pub fn interface_manager_do_gamepad_event(e: &mut Engine, this: Ptr<InterfaceManager>, event: i32) {
-    let mut event = event;
+    // Seam (JohnnyGuitar's DisabledArrowKeys, its jump at `0x70F708`): words: the event; an
+    // answer replaces it.
+    let mut event = e
+        .site(0x0070_f708, &[event as u32])
+        .map_or(event, |answer| answer as i32);
     let mut released = false;
     let root = e.call(GET_MENUS_ROOT, &args![this]).u32();
     let mut tail = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, root + 4));
@@ -10344,6 +10348,24 @@ mod tests {
             vec![vec![m.addr(), 0x7d00, 5, 1.0f32.to_bits()]]
         );
         assert_eq!(calls(&e, GET_FRONTMOST_MENU), vec![vec![0x2000_2000]]);
+    }
+
+    /// The seam at `0x70F708` (JohnnyGuitar's DisabledArrowKeys) is asked with the event first, and
+    /// its answer is the event from there on.
+    #[test]
+    fn the_arrow_keys_seam_can_replace_the_event() {
+        let (mut e, m, _) = gamepad_world();
+        returns(&mut e, HAS_360_CONTROLLER_GETTER, 0);
+        menu_list(&mut e, m, &[]);
+        returns(&mut e, MENU_MANAGER_INSTANCE, 0x2000_2000);
+        returns(&mut e, GET_FRONTMOST_MENU, 0x7d00);
+        returns(&mut e, DO_GAMEPAD, 1);
+        e.on_site_for_test(0x0070_f708, |_, w| (w[0] == 5).then_some(7));
+        interface_manager_do_gamepad_event(&mut e, m, 5);
+        assert_eq!(
+            calls(&e, DO_GAMEPAD),
+            vec![vec![m.addr(), 0x7d00, 7, 1.0f32.to_bits()]]
+        );
     }
 
     #[test]

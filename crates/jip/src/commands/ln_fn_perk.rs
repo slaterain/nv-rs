@@ -117,8 +117,9 @@ fn has_perk_rank(e: &mut Engine, w: &[u32]) -> Ret {
 /// at the perk's number of ranks (unsigned); the actor's current rank asked (`GetPerkRank`, the
 /// alt argument passed as the whole word JIP read). The same rank (its byte): the result is the
 /// rank less one (JIP's frame holds `rank - 1` where the game keeps the current rank). Otherwise,
-/// as the game's body: `SetPerkRank` with the rank and the alt argument's low byte, the console
-/// line "Added Perk ... with rank ..." on a console thread, and the rank as the result.
+/// as the game's body: JohnnyGuitar's OnAddPerk seam at `0x5D4E5B` (while its events are in), then
+/// `SetPerkRank` with the rank and the alt argument's low byte, the console line "Added Perk ...
+/// with rank ..." on a console thread, and the rank as the result.
 fn set_perk_rank(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let actor = a.this_obj;
@@ -146,6 +147,9 @@ fn set_perk_rank(e: &mut Engine, w: &[u32]) -> Ret {
         return handled(true);
     }
     let new_rank = u32::from(less_one) + 1;
+    if e.jg_events() {
+        e.site(0x005d_4e5b, &[actor, perk, new_rank, alt & 0xff]);
+    }
     e.vcall(actor, SET_PERK_RANK, &[perk, new_rank, alt & 0xff]);
     let tls = e.tls();
     if tls != 0 && e.mem.u8(tls + TLS_CONSOLE_LINE) != 0 {

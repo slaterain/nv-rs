@@ -44,7 +44,7 @@
 
 use crate::{files, Engine};
 use engine_core::mod_files::{
-    ModFileCalls, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND,
+    is_device, ModFileCalls, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND,
     ERROR_PATH_NOT_FOUND,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,30 +127,6 @@ fn remembered(rel: &[u8]) -> bool {
 
 /// What a write's temporary file adds to the name.
 const PART: &str = ".part";
-
-/// Whether one part of a name is a DOS device's name: the text before its first `.`, without
-/// trailing spaces and dots, compared without case (the superscript digits as the ANSI code
-/// page has them, `0xB9`, `0xB2`, `0xB3`, and in UTF-8, `C2 B9`, `C2 B2`, `C2 B3`).
-pub fn is_device(part: &[u8]) -> bool {
-    let base = part.split(|&b| b == b'.').next().unwrap_or(part);
-    let end = base
-        .iter()
-        .rposition(|&b| b != b' ' && b != b'.')
-        .map_or(0, |i| i + 1);
-    let base = base[..end].to_ascii_uppercase();
-    match base.as_slice() {
-        b"CON" | b"PRN" | b"AUX" | b"NUL" | b"CONIN$" | b"CONOUT$" => true,
-        [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] => {
-            d.is_ascii_digit() || matches!(d, 0xb9 | 0xb2 | 0xb3)
-        }
-        // The same superscripts spelt in UTF-8 (`C2 B9`...), which the file layer reads as UTF-8
-        // when the part is valid UTF-8 (`files::real_path`): the same device (REVIEW-642b).
-        [b'C', b'O', b'M', 0xc2, d] | [b'L', b'P', b'T', 0xc2, d] => {
-            matches!(d, 0xb9 | 0xb2 | 0xb3)
-        }
-        _ => false,
-    }
-}
 
 /// `name` relative to the game's folder, `\` for `/`, without `.` parts. With `folder_call`
 /// (the directory calls) one trailing separator is allowed, as Windows allows it.

@@ -2530,6 +2530,12 @@ pub fn script_add_perk_function(e: &mut Engine, a: ScriptArgs) -> bool {
             .u8() as u32;
         let highest = fn_005d4ee0(e, perk) as u32;
         if highest > rank {
+            // Seam (JohnnyGuitar's `HandleAddPerkEvent`, `WriteRelCall(0x5D4E5B, ..)` over the
+            // rank's setting): words the actor, the perk, the new rank and the flag; no answer
+            // read. Asked only while JG's events are in.
+            if e.jg_events() {
+                e.site(0x005d_4e5b, &[actor, perk, rank + 1, flag]);
+            }
             e.vcall(
                 actor,
                 ACTOR_SET_PERK_RANK_SLOT,
@@ -2568,7 +2574,13 @@ pub fn fn_005d4f00(e: &mut Engine, a: ScriptArgs) -> bool {
     };
     let flag = (flag != 0) as u32;
     let actor = a.this_obj.addr();
-    if perk != 0 && e.vcall(actor, REFR_IS_ACTOR_SLOT, &args![]).bool() {
+    // Seam (JohnnyGuitar's `HandleRemovePerkEvent`, `WriteRelCall(0x5D4F89, ..)` over the
+    // removal): words the actor, the perk and the flag; an answer means the removal was taken.
+    // Asked only while JG's events are in.
+    if perk != 0
+        && e.vcall(actor, REFR_IS_ACTOR_SLOT, &args![]).bool()
+        && !(e.jg_events() && e.site(0x005d_4f89, &[actor, perk, flag]).is_some())
+    {
         e.vcall(actor, ACTOR_PERK_SLOT_49C, &args![perk, flag]);
     }
     true
@@ -6504,6 +6516,63 @@ mod tests {
         assert!(e.call(0x005d_4f00, &args![a]).bool());
         assert!(calls(&e, V_SLOT_49C).is_empty());
         assert_fails_when_unparsed(0x005d_4f00, V_SLOT_49C);
+    }
+
+    /// JohnnyGuitar's perk seams: with JG's events in, AddPerk asks 0x5D4E5B with the actor, the
+    /// perk, the new rank and the flag right before the rank is set, and RemovePerk asks 0x5D4F89
+    /// with the actor, the perk and the flag in place of the removal, which runs only when the
+    /// seam does not take it; with them out, neither is asked.
+    #[test]
+    fn the_perk_commands_ask_the_jg_perk_seams() {
+        use engine_core::extend::{Owner, SiteSlot};
+        thread_local! {
+            static TAKE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        for on in [false, true] {
+            let mut e = engine();
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x005d_4e5b), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x005d_4e5b, a.to_vec()));
+                None
+            });
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x005d_4f89), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x005d_4f89, a.to_vec()));
+                TAKE.with(|t| t.get()).then_some(0)
+            });
+            let actor = perk_actor(&mut e, true, 1);
+            let perk = perk_with_max_rank(&mut e, 3);
+            let a = command(&mut e, actor);
+            parse_gives(&mut e, true, &[perk, 4]);
+            start_log(&mut e);
+            assert!(e.call(0x005d_4d90, &args![a]).bool());
+            let log = e.call_log.clone().unwrap();
+            let seam = log.iter().position(|(at, _)| *at == 0x005d_4e5b);
+            let set = log.iter().position(|(at, _)| *at == V_SET_RANK).unwrap();
+            if on {
+                assert_eq!(log[seam.unwrap()].1, vec![actor, perk, 2, 1]);
+                assert_eq!(seam, Some(set - 1));
+            } else {
+                assert_eq!(seam, None);
+            }
+
+            for take in [false, true] {
+                TAKE.with(|t| t.set(take));
+                parse_gives(&mut e, true, &[perk, 9]);
+                start_log(&mut e);
+                assert!(e.call(0x005d_4f00, &args![a]).bool());
+                let asked = calls(&e, 0x005d_4f89);
+                assert_eq!(
+                    asked,
+                    if on {
+                        vec![vec![actor, perk, 1]]
+                    } else {
+                        vec![]
+                    }
+                );
+                let removed = calls(&e, V_SLOT_49C).len();
+                assert_eq!(removed, usize::from(!(on && take)));
+            }
+        }
     }
 
     #[test]

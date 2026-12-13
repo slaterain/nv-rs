@@ -1912,6 +1912,11 @@ const FLOAT_PAIR_0040EBD0: u32 = 0x0040_ebd0;
 /// otherwise the text is hidden and the topics list loaded (state 2).
 ///
 /// When paused, `ePausedState` takes the state.
+///
+/// The seam before the topic moves on (`0x7630FD`, JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleOnNPCResponseEvent`, which fires the event for the topic's current response): word the
+/// `MenuTopic`; the answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn dialog_menu_load_next_screen(e: &mut Engine, this: Ptr<DialogMenu>, challenged: u8) -> u32 {
     let topics_of = |e: &Engine| e.get(this, DialogMenu::pTopicManager);
     let topic = e.call(TOPICS_GET_CURRENT_TOPIC, &args![topics_of(e)]).u32();
@@ -1942,6 +1947,9 @@ pub fn dialog_menu_load_next_screen(e: &mut Engine, this: Ptr<DialogMenu>, chall
         let topic_slot = buffer + 0x214;
         if response != 0 {
             e.set(this, DialogMenu::bResponseShown, 1);
+            if e.jg_events() {
+                e.site(0x0076_30fd, &[topic]);
+            }
             fn_0083e110(e, Ptr::new(topic));
             let speaker = e.get(this, DialogMenu::pSpeaker);
             e.vcall(speaker, 0x264, &args![0.0f32.to_bits(), response, 1u32]);
@@ -3779,6 +3787,40 @@ mod dialog_menu_tests {
         e.set(this, DialogMenu::bPaused, 1);
         e.call(0x0076_2ff0, &args![this, 0u32]);
         assert_eq!(e.get(this, DialogMenu::ePausedState), 3);
+    }
+
+    #[test]
+    fn load_next_screen_asks_the_jg_npc_response_seam_before_the_topic_moves_on() {
+        use engine_core::extend::{Owner, SiteSlot};
+        const SEAM_MARK: u32 = 0xffff_30fd;
+        let (mut e, this, topic, _) = screen_engine();
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0076_30fd), |e, a| {
+            e.call_log.as_mut().unwrap().push((SEAM_MARK, a.to_vec()));
+            None
+        });
+        let response = e.mem.alloc(8);
+        e.mem.set_u32(response, 0x0101_5000);
+        e.set_global(0x011d_8f10, topic);
+        e.set_global(0x011d_8f14, response);
+        e.set_global(SHOWING_TEXT_TRAIT_011D9500, 0x5d4u32);
+        e.call_log = Some(vec![]);
+        e.call(0x0076_2ff0, &args![this, 0u32]);
+        assert!(calls_to(&e, SEAM_MARK).is_empty(), "events off");
+        e.set_jg_events(true);
+        e.call_log = Some(vec![]);
+        e.call(0x0076_2ff0, &args![this, 0u32]);
+        assert_eq!(calls_to(&e, SEAM_MARK), vec![vec![topic]]);
+        let log = e.call_log.take().unwrap();
+        let at = |addr: u32| log.iter().position(|(a, _)| *a == addr).unwrap();
+        assert!(
+            at(SEAM_MARK) < at(slot(1, 0x264)),
+            "the event before the speaker says the response"
+        );
+        e.set_global(0x011d_8f10, 0u32);
+        e.set_global(0x011d_8f14, 0u32);
+        e.call_log = Some(vec![]);
+        e.call(0x0076_2ff0, &args![this, 0u32]);
+        assert!(calls_to(&e, SEAM_MARK).is_empty(), "no response");
     }
 
     #[test]

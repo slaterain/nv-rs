@@ -3064,6 +3064,11 @@ pub fn start_menu_end_credits(e: &mut Engine, this: Ptr<StartMenu>) {
 /// the start menu has `FLAG_RESTART_REQUIRED`, one message is shown and the
 /// flag cleared; when it does not accept, another message is shown.
 pub fn fn_007d6d70(e: &mut Engine) {
+    // Seam (JohnnyGuitar's `HandleSettingsUpdate`, `WriteRelCall(0x7D6D73, ..)` over the first
+    // singleton): no words; no answer read. Asked only while JG's events are in.
+    if e.jg_events() {
+        e.site(0x007d_6d73, &[]);
+    }
     let first = e.call(SINGLETON_0045D180, &[]).u32();
     let first_value = e.call(OBJECT_PLUS_4, &args![first]).u32();
     let first = e.call(SINGLETON_0045D180, &[]).u32();
@@ -7446,6 +7451,34 @@ mod tests {
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0][0], SETTING_011D3138 + 4);
         assert!(calls(&e, CONTROLS_FN_A22E10).is_empty());
+    }
+
+    /// JohnnyGuitar's `HandleSettingsUpdate` seam (0x7D6D73): with JG's events in, asked once,
+    /// before the first singleton (`0045d180`); with them out, not asked.
+    #[test]
+    fn fn_007d6d70_asks_the_jg_settings_seam_first() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for on in [false, true] {
+            let mut e = engine();
+            stub(&mut e, SINGLETON_0045D180, 0x4001);
+            stub(&mut e, SINGLETON_004DE490, 0x4002);
+            e.register(OBJECT_PLUS_4, |_, a| ret(a[0] + 4));
+            e.register(OBJECT_TEST_005E01B0, |_, _| Ret::default());
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x007d_6d73), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x007d_6d73, a.to_vec()));
+                None
+            });
+            e.call_log = Some(Vec::new());
+            fn_007d6d70(&mut e);
+            let log = e.call_log.take().unwrap();
+            if on {
+                assert_eq!(log[0], (0x007d_6d73, vec![]));
+                assert_eq!(log[1].0, SINGLETON_0045D180);
+            }
+            let asked = log.iter().filter(|(a, _)| *a == 0x007d_6d73).count();
+            assert_eq!(asked, usize::from(on));
+        }
     }
 
     #[test]

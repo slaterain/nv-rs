@@ -120,12 +120,20 @@ pub fn fn_0060c740(e: &mut Engine, this: Ptr<TESQuest>) {
 /// (found through `005a8080`), then calls the vtable slot at `0x48` with 2
 /// (the Xbox PDB's `TESForm::AddChange` with the quest-flags change; the
 /// slot's PC body is not checked here). `RET 4`: one byte-sized argument.
+///
+/// The seam at the epilogue (`0x60CA24`, JohnnyGuitar NVSE's `WriteRelJump` to
+/// `OnQuestStartStopEventAsm`, which fires the quest's start or stop event): words the quest and
+/// the enable byte; the answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn fn_0060c9c0(e: &mut Engine, this: Ptr<TESQuest>, enable: u8) {
     let data: Ptr<QuestData> = e.call_as(QUEST_DATA_ADDRESS, &args![this]);
     let flags = e.get(data, QuestData::ucFlags);
     let flags = if enable != 0 { flags | 1 } else { flags & 0xfe };
     e.set(data, QuestData::ucFlags, flags);
     e.vcall(this.addr(), ADD_CHANGE_SLOT, &args![CHANGE_QUEST_FLAGS]);
+    if e.jg_events() {
+        e.site(0x0060_ca24, &[this.addr(), u32::from(enable)]);
+    }
 }
 
 // Translated from 0060c440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -527,6 +535,11 @@ pub fn fn_0060ca30(e: &mut Engine, this: Ptr, on: u8) {
         e.mem.set_u8(at, flags);
         e.vcall(this.addr(), ADD_CHANGE_SLOT, &args![CHANGE_QUEST_FLAGS]);
         e.call(MISC_STAT_INCREMENT, &args![0u32]);
+        // Seam (JohnnyGuitar's `HandleQuestComplete`, `WriteRelCall(0x60CA78, ..)` over the name
+        // shown): words the quest; no answer read. Asked only while JG's events are in.
+        if e.jg_events() {
+            e.site(0x0060_ca78, &[this.addr()]);
+        }
         e.call(SHOW_QUEST_NAME, &args![this]);
     } else if on == 0 && e.mem.u8(at) & 2 != 0 {
         let flags = e.mem.u8(at) & 0xfd;
@@ -857,6 +870,48 @@ mod tests {
         assert_eq!(e.get(data, QuestData::ucFlags), 0);
         assert_eq!(e.get(data, QuestData::ucPriority), 0);
         assert_eq!(e.get(data, QuestData::fQuestDelayTime), 0.0);
+    }
+
+    #[test]
+    fn enable_asks_the_jg_quest_start_stop_seam_after_the_change_flag() {
+        use engine_core::extend::{Owner, SiteSlot};
+        const SEAM_MARK: u32 = 0xffff_ca24;
+        let mut e = quest_engine();
+        let quest = quest_block(&mut e);
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0060_ca24), |e, a| {
+            e.call_log.as_mut().unwrap().push((SEAM_MARK, a.to_vec()));
+            None
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x0060_c9c0, &args![quest, 1u32]);
+        assert!(
+            e.call_log
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|(a, _)| *a != SEAM_MARK),
+            "events off"
+        );
+        e.set_jg_events(true);
+        e.call(0x0060_c9c0, &args![quest, 1u32]);
+        e.call(0x0060_c9c0, &args![quest, 0u32]);
+        let log = e.call_log.take().unwrap();
+        let seams: Vec<_> = log.iter().filter(|(a, _)| *a == SEAM_MARK).collect();
+        assert_eq!(seams.len(), 2);
+        assert_eq!(seams[0].1, [quest.addr(), 1]);
+        assert_eq!(seams[1].1, [quest.addr(), 0]);
+        let position = |addr: u32, skip: usize| {
+            log.iter()
+                .enumerate()
+                .filter(|(_, (a, _))| *a == addr)
+                .nth(skip)
+                .unwrap()
+                .0
+        };
+        assert!(
+            position(ADD_CHANGE, 1) < position(SEAM_MARK, 0),
+            "the event after the change flag"
+        );
     }
 
     #[test]
@@ -1314,6 +1369,37 @@ mod b008_tests {
         e.call_log = Some(vec![]);
         e.call(0x0060_ca30, &args![quest, 0u32]);
         assert_eq!(e.mem.u8(quest + DATA), 0);
+        assert_eq!(
+            calls(&mut e),
+            vec![(CHANGE, vec![quest, 2]), (QUEST_DONE_0060CAD0, vec![0])]
+        );
+
+        // With JohnnyGuitar's events in, its `HandleQuestComplete` seam (0x60CA78) is asked with
+        // the quest right before the name is shown; clearing the bit does not ask it.
+        e.set_jg_events(true);
+        e.on_site(
+            engine_core::extend::SiteSlot::new(
+                engine_core::extend::Owner::JohnnyGuitar,
+                0x0060_ca78,
+            ),
+            |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0060_ca78, a.to_vec()));
+                None
+            },
+        );
+        e.call_log = Some(vec![]);
+        e.call(0x0060_ca30, &args![quest, 1u32]);
+        assert_eq!(
+            calls(&mut e),
+            vec![
+                (CHANGE, vec![quest, 2]),
+                (MISC_STAT_INCREMENT, vec![0]),
+                (0x0060_ca78, vec![quest]),
+                (SHOW_QUEST_NAME, vec![quest]),
+            ]
+        );
+        e.call_log = Some(vec![]);
+        e.call(0x0060_ca30, &args![quest, 0u32]);
         assert_eq!(
             calls(&mut e),
             vec![(CHANGE, vec![quest, 2]), (QUEST_DONE_0060CAD0, vec![0])]

@@ -260,6 +260,11 @@ fn node_next(e: &mut Engine, node: u32) -> u32 {
 /// change through vtable slot `0x48` and shows the quest name
 /// (`HUDMainMenu::ShowQuestName`). With `failed` zero and the failed bit set,
 /// clears it and signals the change.
+///
+/// The seam before the quest name is shown (`0x60CB5A`, JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleQuestFail`, which fires the quest's fail event and then calls `0077a480`): word the
+/// quest; the answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn tes_quest_set_failed(e: &mut Engine, this: Ptr<TESQuest>, failed: u8) {
     let data = quest_data(this);
     if failed != 0 && e.call(QUEST_FLAG_2, &args![this]).bool() {
@@ -271,6 +276,9 @@ pub fn tes_quest_set_failed(e: &mut Engine, this: Ptr<TESQuest>, failed: u8) {
         let flags = e.get(data, QuestData::ucFlags) | FLAG_BIT_1;
         e.set(data, QuestData::ucFlags, flags);
         e.vcall(this.addr(), ADD_CHANGE_SLOT, &args![CHANGE_QUEST_FLAGS]);
+        if e.jg_events() {
+            e.site(0x0060_cb5a, &[this.addr()]);
+        }
         e.call(SHOW_QUEST_NAME, &args![this]);
         return;
     }
@@ -959,6 +967,37 @@ mod tests {
         assert_eq!(flags(&e, quest), 0x42);
         assert_eq!(calls_to(&e, ADD_CHANGE), [[quest.addr(), 2]]);
         assert_eq!(calls_to(&e, SHOW_QUEST_NAME), [[quest.addr()]]);
+    }
+
+    #[test]
+    fn set_failed_asks_the_jg_quest_fail_seam_before_the_quest_name() {
+        use engine_core::extend::{Owner, SiteSlot};
+        const SEAM_MARK: u32 = 0xffff_cb5a;
+        let (mut e, quest) = world();
+        stub(&mut e, SHOW_QUEST_NAME, 0);
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0060_cb5a), |e, a| {
+            e.call_log.as_mut().unwrap().push((SEAM_MARK, a.to_vec()));
+            None
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x0060_caf0, &args![quest, 1u32]);
+        assert!(calls_to(&e, SEAM_MARK).is_empty(), "events off");
+        e.set_jg_events(true);
+        set_flags(&mut e, quest, 0);
+        e.call_log = Some(vec![]);
+        e.call(0x0060_caf0, &args![quest, 1u32]);
+        assert_eq!(calls_to(&e, SEAM_MARK), [[quest.addr()]]);
+        let order = addresses(&e);
+        let at = |addr: u32| order.iter().position(|a| *a == addr).unwrap();
+        assert!(at(SEAM_MARK) < at(SHOW_QUEST_NAME), "before the quest name");
+        e.call_log = Some(vec![]);
+        e.call(0x0060_caf0, &args![quest, 1u32]);
+        set_flags(&mut e, quest, 0x43);
+        e.call(0x0060_caf0, &args![quest, 0u32]);
+        assert!(
+            calls_to(&e, SEAM_MARK).is_empty(),
+            "already failed, clearing"
+        );
     }
 
     #[test]
