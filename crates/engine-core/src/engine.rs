@@ -284,6 +284,9 @@ pub struct Engine {
     pub clock_us: u32,
     /// When the real clock is on: the instant the clock was last brought up to date.
     pub real_clock: Option<std::time::Instant>,
+    /// Skip the queued transition in `Actor::PickAnimations` when its form is missing.
+    /// Set by the host's crash fixes before worker contexts copy the run's settings.
+    pub missing_anim_form_guard: bool,
     /// `NV_REPEATABLE` (a test mode, never play): the clock is virtual ([`Engine::start_repeatable_clock`]),
     /// and the platform layers answer what would differ between two runs (the wall clock, the process
     /// id, a query's readiness) the same way each time.
@@ -595,6 +598,7 @@ impl Engine {
             clock_ms: 0,
             clock_us: 0,
             real_clock: None,
+            missing_anim_form_guard: false,
             repeatable: false,
             repeatable_mark_us: 0,
             repeatable_frame_ends: 0,
@@ -1028,6 +1032,7 @@ impl Engine {
             clock_ms: self.clock_ms,
             clock_us: self.clock_us,
             real_clock: self.real_clock,
+            missing_anim_form_guard: self.missing_anim_form_guard,
             repeatable: self.repeatable,
             repeatable_mark_us: self.repeatable_mark_us,
             repeatable_frame_ends: self.repeatable_frame_ends,
