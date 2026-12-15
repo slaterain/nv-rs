@@ -11,7 +11,10 @@ use engine::units::fallout_ai::actor_magic::actor_drink_potion;
 use engine::units::fallout_interface::bartermenu::{fn_007308e0, list_box_item_change_remove_all};
 use engine::units::fallout_interface::companionwheelmenu::companion_wheel_menu_do_use_stim;
 use engine::units::fallout_interface::containermenu::container_menu_do_idle;
-use engine::units::fallout_interface::hudmainmenu::hud_main_menu_create_checked;
+use engine::units::fallout_interface::hudmainmenu::{
+    fn_0077f420, fn_0077f490, hud_main_menu_create_checked, hud_main_menu_set_target_type,
+    hud_main_menu_set_worldspace_text,
+};
 use engine::units::fallout_interface::inventorymenu::{
     inventory_menu_do_click, inventory_menu_drop_current_item, inventory_menu_select_current_item,
 };
@@ -34,13 +37,60 @@ pub const DRINK_POTION: u32 = 0x008c_1f80;
 /// `HUDMainMenu::Create` (Xbox PDB). Its normal tile check is after layout, too late
 /// to prevent `Tile::SetInt` from reading a missing tile's trait array at +0x14.
 pub const HUD_CREATE: u32 = 0x0076_bfe0;
+pub const HUD_SET_WORLDSPACE_TEXT: u32 = 0x0077_2c30;
+pub const HUD_SET_TARGET_TYPE: u32 = 0x0077_2d10;
+pub const HUD_PLAYER_HIT: u32 = 0x0077_f420;
+pub const HUD_TARGET_HIT: u32 = 0x0077_f490;
+const HUD_MENU: u32 = 0x011d_96c0;
 pub const MISSING_HUD_TILE: Part = Part {
     name: "missing HUD tile",
     env: "NV_CRASH_FIX_MISSING_HUD_TILE",
-    addresses: &[HUD_CREATE],
-    summary: "if a required HUD tile is missing, log its name and close the incomplete HUD instead of stopping at startup",
-    install: |e| e.register(HUD_CREATE, |e, _| hud_main_menu_create_checked(e).addr().into_ret()),
+    addresses: &[HUD_CREATE, HUD_SET_WORLDSPACE_TEXT, HUD_SET_TARGET_TYPE, HUD_PLAYER_HIT, HUD_TARGET_HIT],
+    summary: "if a required HUD tile is missing, log its name and close the incomplete HUD; skip target, location and hit indicator updates while the HUD is absent",
+    install: install_missing_hud_tile,
 };
+
+fn install_missing_hud_tile(e: &mut Engine) {
+    e.register(HUD_CREATE, |e, _| {
+        hud_main_menu_create_checked(e).addr().into_ret()
+    });
+    e.register(HUD_SET_TARGET_TYPE, hud_set_target_type);
+    e.register(HUD_SET_WORLDSPACE_TEXT, |e, a| {
+        // PositionPlayer can supply a name even without a HUD. The game's no-name
+        // path initializes the hold trait but skips the HUD +0x68 read (00772c9c).
+        let name = if e.mem.u32(HUD_MENU) == 0 { 0 } else { a[0] };
+        hud_main_menu_set_worldspace_text(e, Ptr::new(name));
+        Ret::default()
+    });
+    // Hit notifications write their timers at HUD +0x24c and +0x250 before
+    // testing visibility (0077f433 and 0077f4a3). Neither has work without a HUD.
+    e.register(HUD_PLAYER_HIT, |e, a| {
+        if e.mem.u32(HUD_MENU) != 0 {
+            fn_0077f420(e, a[0] as u8);
+        }
+        Ret::default()
+    });
+    e.register(HUD_TARGET_HIT, |e, a| {
+        if e.mem.u32(HUD_MENU) != 0 {
+            fn_0077f490(e, a[0] as u8);
+        }
+        Ret::default()
+    });
+}
+
+/// Player updates continue after Create closes an incomplete HUD. The game's null-HUD
+/// branch (00772d30) still reads the enemy tile at HUD +0x120 (00772fac). Skip only
+/// the tile work, keeping the blocked target's flag writes at 0077302b and 0077303a.
+fn hud_set_target_type(e: &mut Engine, a: &[u32]) -> Ret {
+    let enabled = a[1] as u8 != 0;
+    if e.mem.u32(HUD_MENU) == 0 {
+        e.mem.set_u8(0x011d_96ba, 0);
+        e.mem.set_u8(0x011d_96b9, u8::from(enabled));
+    } else {
+        hud_main_menu_set_target_type(e, Ptr::new(a[0]), enabled);
+    }
+    Ret::default()
+}
 
 /// The inventory's highlighted entry (an `ItemChange`; 0 when none is highlighted) and the
 /// container menu's.
@@ -411,6 +461,82 @@ mod tests {
 
     /// An entry at memory nobody mapped: what any read through it stops at.
     const GONE: u32 = 0x0f00_0000;
+
+    #[test]
+    fn target_updates_without_a_hud_keep_the_flags_but_skip_the_tiles() {
+        for (target, enabled) in [(0u32, true), (GONE, false)] {
+            let mut vanilla = engine(&MISSING_HUD_TILE, false);
+            let args = args![target, enabled];
+            let stopped = stop(|| answered(vanilla.call(HUD_SET_TARGET_TYPE, &args)));
+            assert!(stopped.unwrap().contains("00000120"));
+
+            let mut e = engine(&MISSING_HUD_TILE, true);
+            e.mem.set_u8(0x011d_96ba, 1);
+            e.mem.set_u8(0x011d_96b9, u8::from(!enabled));
+            e.call(HUD_SET_TARGET_TYPE, &args);
+            assert!(only(&e, HUD_SET_TARGET_TYPE));
+            assert_eq!(e.mem.u8(0x011d_96ba), 0);
+            assert_eq!(e.mem.u8(0x011d_96b9), u8::from(enabled));
+        }
+    }
+
+    #[test]
+    fn location_and_hit_updates_do_not_access_a_closed_hud() {
+        for (address, fault) in [
+            (HUD_SET_WORLDSPACE_TEXT, "00000068"),
+            (HUD_PLAYER_HIT, "0000024c"),
+            (HUD_TARGET_HIT, "00000250"),
+        ] {
+            for fixed in [false, true] {
+                let mut e = engine(&MISSING_HUD_TILE, fixed);
+                e.register_double(0x00a0_1860, |_, _| 42u32.into_ret());
+                e.register_double(0x0082_5c00, |_, _| 123u32.into_ret());
+                let stopped = stop(|| answered(e.call(address, &args![1u32])));
+                if !fixed {
+                    assert!(stopped.unwrap().contains(fault));
+                } else {
+                    assert_eq!(stopped, None);
+                    if address == HUD_SET_WORLDSPACE_TEXT {
+                        assert_eq!(e.mem.u32(0x011d_9af4), 42);
+                    } else {
+                        assert!(only(&e, address));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hud_updates_resume_when_the_hud_is_recreated() {
+        let mut e = engine(&MISSING_HUD_TILE, true);
+        e.call(HUD_SET_TARGET_TYPE, &args![0u32, false]);
+        let menu = e.mem.alloc(0x278);
+        e.mem.set_u32(HUD_MENU, menu);
+        e.mem.set_u32(menu + 0x120, 0x4000);
+        e.map(0x0101_2000, 0x1000);
+        e.mem.set_f64(0x0101_2070, 1.0);
+        e.register_double(0x00a0_11b0, |_, a| {
+            assert_eq!(a, &[0x4000, 0xff4]);
+            Ret::default()
+        });
+        e.call(HUD_SET_TARGET_TYPE, &args![0u32, true]);
+        assert_eq!(calls_to(&e, 0x00a0_11b0), 1);
+
+        e.mem.set_u32(menu + 0x68, 0x5000);
+        e.mem.set_u32(0x011d_9af8, 1);
+        e.register_double(0x00a0_11b0, |_, a| {
+            assert_eq!(a, &[0x5000, 0xfa9]);
+            1.0f64.into_ret()
+        });
+        e.call(HUD_SET_WORLDSPACE_TEXT, &args![1u32]);
+        assert_eq!(calls_to(&e, 0x00a0_11b0), 2);
+
+        e.register_double(0x0082_5c00, |_, _| 123u32.into_ret());
+        e.call(HUD_PLAYER_HIT, &args![1u32]);
+        e.call(HUD_TARGET_HIT, &args![1u32]);
+        assert_eq!(e.mem.u32(menu + 0x24c), 123);
+        assert_eq!(e.mem.u32(menu + 0x250), 123);
+    }
 
     /// The use click with no entry: the game's falls into the ammunition step and reads the
     /// entry's form at address 8; fixed it returns having called nothing. An entry the click can

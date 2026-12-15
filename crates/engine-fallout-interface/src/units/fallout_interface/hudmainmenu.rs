@@ -69,12 +69,45 @@ struct HudLayout {
 }
 
 impl HudLayout {
-    fn store(self, e: &mut Engine, offset: u32, name: u32, tile: u32) -> Option<()> {
+    // A null RenderTemplate result doesn't tell us whether the definition was
+    // missing or failed to build. Check Menu::xTemplates (00a1ddb0) only on
+    // failure, before the root is deleted. TileTemplate::xList starts at +8.
+    fn template_items(self, e: &Engine, name: &[u8]) -> Option<u32> {
+        let mut node = self.menu + 8;
+        while node != 0 {
+            let template = e.mem.u32(node);
+            if template != 0 {
+                let handle = e.mem.u32(template);
+                if handle != 0 && e.mem.cstr(handle) == name {
+                    return Some(e.mem.u32(template + 0x10));
+                }
+            }
+            node = e.mem.u32(node + 4);
+        }
+        None
+    }
+
+    fn store(
+        self,
+        e: &mut Engine,
+        offset: u32,
+        name: u32,
+        tile: u32,
+        rendered: bool,
+    ) -> Option<()> {
         set_hud_field(e, offset, tile);
         if self.checked && tile == 0 {
             let name = e.mem.cstr(name);
+            let reason = if rendered {
+                match self.template_items(e, &name) {
+                    None => "template not found in parsed HUD".to_owned(),
+                    Some(n) => format!("template produced no tile ({n} parsed items)"),
+                }
+            } else {
+                "missing tile".to_owned()
+            };
             eprintln!(
-                "HUDMainMenu::Create: missing tile or template '{}' (HUD +{offset:#x}); check Menus/Main/hud_main_menu.xml and its includes. Closing the incomplete HUD.",
+                "HUDMainMenu::Create: {reason}: '{}' (HUD +{offset:#x}); check Menus/Main/hud_main_menu.xml and its includes, especially Menus/Prefabs/HUDTemplates.xml. Closing the incomplete HUD.",
                 String::from_utf8_lossy(&name)
             );
             return None;
@@ -85,18 +118,18 @@ impl HudLayout {
     fn lookup(self, e: &mut Engine, offset: u32, name: u32) -> Option<()> {
         let parent = e.call(0x00a0_9030, &args![0x3ec_u32]).u32();
         let found = e.call(0x00a0_8b20, &args![parent, name]).u32();
-        self.store(e, offset, name, found)
+        self.store(e, offset, name, found, false)
     }
 
     fn child(self, e: &mut Engine, offset: u32, parent_offset: u32, name: u32) -> Option<()> {
         let parent = hud_field(e, parent_offset);
         let found = e.call(0x00a0_8b20, &args![parent, name]).u32();
-        self.store(e, offset, name, found)
+        self.store(e, offset, name, found, false)
     }
 
     fn render(self, e: &mut Engine, offset: u32, parent_offset: u32, name: u32) -> Option<()> {
         let rendered = self.render_template(e, parent_offset, name);
-        self.store(e, offset, name, rendered)
+        self.store(e, offset, name, rendered, true)
     }
 
     fn render_template(self, e: &mut Engine, parent_offset: u32, name: u32) -> u32 {
@@ -12549,6 +12582,27 @@ mod tests {
             .filter(|addr| matches!(*addr, 0x0f00_0048 | 0x0040_1030 | 0x0045_38c0))
             .collect();
         assert_eq!(cleanup, [0x0f00_0048, 0x0040_1030, 0x0045_38c0]);
+    }
+
+    #[test]
+    fn failed_render_distinguishes_absent_empty_and_populated_templates() {
+        let mut e = Engine::new();
+        let menu = e.new_object::<HUDMainMenu>().addr();
+        let hud = HudLayout {
+            menu,
+            checked: true,
+        };
+        let template = e.mem.alloc(0x14);
+        let name = e.mem.alloc(16);
+        e.mem.set_cstr(name, b"Center");
+        e.mem.set_u32(template, name);
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(menu + 0xc, node);
+        e.mem.set_u32(node, template);
+        assert_eq!(hud.template_items(&e, b"Other"), None);
+        assert_eq!(hud.template_items(&e, b"Center"), Some(0));
+        e.mem.set_u32(template + 0x10, 4);
+        assert_eq!(hud.template_items(&e, b"Center"), Some(4));
     }
 
     #[test]
