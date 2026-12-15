@@ -1,5 +1,5 @@
 //! The crash and leak fixes of the menus: the Pip-Boy inventory, containers, the repair menu, the
-//! companion wheel ([`super`]).
+//! companion wheel and the HUD ([`super`]).
 //!
 //! Written clean-room from behaviour specs; every address and offset below was checked in
 //! FalloutNV.exe 1.4.0.525.
@@ -11,6 +11,7 @@ use engine::units::fallout_ai::actor_magic::actor_drink_potion;
 use engine::units::fallout_interface::bartermenu::{fn_007308e0, list_box_item_change_remove_all};
 use engine::units::fallout_interface::companionwheelmenu::companion_wheel_menu_do_use_stim;
 use engine::units::fallout_interface::containermenu::container_menu_do_idle;
+use engine::units::fallout_interface::hudmainmenu::hud_main_menu_create_checked;
 use engine::units::fallout_interface::inventorymenu::{
     inventory_menu_do_click, inventory_menu_drop_current_item, inventory_menu_select_current_item,
 };
@@ -29,6 +30,17 @@ pub const LIST_DESTRUCTOR: u32 = 0x0073_08e0;
 /// `CompanionWheelMenu::Do_UseStim` (engine map) and `Actor::DrinkPotion` (Xbox PDB).
 pub const DO_USE_STIM: u32 = 0x0075_6490;
 pub const DRINK_POTION: u32 = 0x008c_1f80;
+
+/// `HUDMainMenu::Create` (Xbox PDB). Its normal tile check is after layout, too late
+/// to prevent `Tile::SetInt` from reading a missing tile's trait array at +0x14.
+pub const HUD_CREATE: u32 = 0x0076_bfe0;
+pub const MISSING_HUD_TILE: Part = Part {
+    name: "missing HUD tile",
+    env: "NV_CRASH_FIX_MISSING_HUD_TILE",
+    addresses: &[HUD_CREATE],
+    summary: "if a required HUD tile is missing, log its name and close the incomplete HUD instead of stopping at startup",
+    install: |e| e.register(HUD_CREATE, |e, _| hud_main_menu_create_checked(e).addr().into_ret()),
+};
 
 /// The inventory's highlighted entry (an `ItemChange`; 0 when none is highlighted) and the
 /// container menu's.

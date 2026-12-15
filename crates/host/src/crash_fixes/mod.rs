@@ -14,8 +14,8 @@
 //! function directly, it calls it by its address, so the part is reached on every path (a ratchet
 //! in `overridable.tsv` holds the direct calls left).
 //!
-//! The parts, by the game's system: [`menus`] (the Pip-Boy inventory, containers, repair and the
-//! companion wheel), [`textures`] (the texture list) and [`pathing`] (navmesh lookups).
+//! The parts, by the game's system: [`menus`] (the Pip-Boy inventory, containers, repair,
+//! companion wheel and HUD), [`textures`] (the texture list) and [`pathing`] (navmesh lookups).
 //!
 //! Written clean-room from behaviour specs.
 
@@ -50,6 +50,7 @@ pub static PARTS: &[Part] = &[
     menus::REPAIR_TARGET,
     menus::WHEEL_STIMPAK,
     menus::NAMELESS_ITEM,
+    menus::MISSING_HUD_TILE,
     textures::TEXTURE_ENTRIES,
     textures::TEXTURE_LOOKUPS,
     pathing::NAVMESH_FALLBACK,
@@ -65,6 +66,7 @@ const ADDRESSES: &[u32] = &[
     menus::LIST_DESTRUCTOR,
     menus::DO_USE_STIM,
     menus::DRINK_POTION,
+    menus::HUD_CREATE,
     textures::TEX_MAP_REMOVE,
     textures::ENTRY_MAP_FIND,
     pathing::RESOLVE_NAV_MESH_INFO,
@@ -150,6 +152,29 @@ mod tests {
                 part.env
             );
             assert!(crate::fixes::FIXES.iter().all(|f| f.env != part.env));
+        }
+    }
+
+    #[test]
+    fn hud_create_override_follows_the_preset_and_its_own_switch() {
+        for (preset, override_value, expected) in [
+            ("vanilla", None, false),
+            ("fixes", None, true),
+            ("fixes", Some("0"), false),
+            ("vanilla", Some("1"), true),
+        ] {
+            let choice = Choice::from_parts(None, |name| match name {
+                "NV_PRESET" => Some(preset.into()),
+                "NV_CRASH_FIX_MISSING_HUD_TILE" => override_value.map(String::from),
+                _ => None,
+            })
+            .unwrap();
+            let mut e = Engine::new();
+            // A sentinel for the original; the checked Create returns null without a UI resource.
+            e.register_double(menus::HUD_CREATE, |_, _| 1u32.into_ret());
+            e.register_double(0x004b_7210, |_, _| Ret::default());
+            install(&mut e, &choice);
+            assert_eq!(e.call(menus::HUD_CREATE, &[]).u32(), u32::from(!expected));
         }
     }
 
