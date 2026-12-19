@@ -6450,6 +6450,11 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
              typed body keeps `e.site` at JIP LN's three sites in it (00940998, 00943279, 009438f6) \
              and JohnnyGuitar's (00943748), the only extender sites in 0093e860..0094421d",
         ),
+        (
+            0x0057_1b50,
+            "`TESObjectREFR::RemoveWeapon`; its typed body keeps `e.site` at JIP LN's two sites in \
+             it (00571f65, 00571fdf) through `remove_from_scene`",
+        ),
     ];
     // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
     // `NV_PAR_BONES` and still calls it through the slot; kNVSE, which overrides it, is not built in.
@@ -6525,6 +6530,7 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("scripts", 0x0059_3870),
         ("scripts", 0x005a_c1e0),
         ("scripts", 0x005a_c7a0),
+        ("refr_3d", 0x0057_02e0),
     ];
     let rows: Vec<(u32, &str)> = include_str!("../../engine-core/data/overridable.tsv")
         .lines()
@@ -6755,6 +6761,11 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005e_1a23, "script_lines"),
         (0x005e_1f0b, "script_lines"),
         (0x005e_2329, "script_lines"),
+        (0x0057_1090, "refr_3d"),
+        (0x0057_10ac, "refr_3d"),
+        (0x0057_19ed, "refr_3d"),
+        (0x0057_1f65, "refr_3d"),
+        (0x0057_1fdf, "refr_3d"),
     ];
     let e = Engine::new_untyped_for_test();
     let mut members = std::collections::HashMap::new();
