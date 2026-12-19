@@ -846,22 +846,19 @@ fn renderer_chosen_first(chosen: bool) -> Result<(), String> {
 /// (`engine_platform::machine_table::this_display`), for a run that draws (the renderer chosen by
 /// now: `NV_D3D9`, or the run's choice made in [`Host::start_with`] before this): `None` with a
 /// test's table (`NV_D3D9_ADAPTER`), which has its own. What could not be answered is said in the
-/// log; a card the game cannot draw on is the error.
+/// log, including when the renderer must decode DXT textures on upload.
 #[cfg(not(windows))]
 pub fn display_table_text() -> Result<Option<String>, String> {
     renderer_chosen_first(RENDERER_CHOSEN.load(std::sync::atomic::Ordering::Relaxed))?;
     if std::env::var_os("NV_D3D9_ADAPTER").is_some() {
         return Ok(None);
     }
-    let (text, problems, refusal) =
+    let (text, problems) =
         engine_platform::machine_table::this_display(engine_platform::d3d9real::wanted());
     for line in problems {
         eprintln!("{line}");
     }
-    match refusal {
-        Some(why) => Err(format!("nv-rs cannot draw the game here: {why}")),
-        None => Ok(Some(text)),
-    }
+    Ok(Some(text))
 }
 
 /// `NiInit` (`00aa20b0`), which `main` calls with 0 at `0086a9f8`, after the

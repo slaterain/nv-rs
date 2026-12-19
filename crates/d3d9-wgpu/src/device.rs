@@ -1519,6 +1519,9 @@ pub struct Device {
     dummy: [wgpu::TextureView; 3],
     border: bool,
     float_filterable: bool,
+    /// Whether the adapter has block-compressed textures (`TEXTURE_COMPRESSION_BC`): without
+    /// them DXT and ATI textures are decoded as they are uploaded ([`format::Upload::DecodeBc`]).
+    bc: bool,
     /// Whether the adapter has clip distances for the user clip planes ([`Device::clip_link`]).
     clip_distances: bool,
     /// The pixel-centre move the last written vertex block carries ([`Device::write_blocks`]).
@@ -1652,6 +1655,10 @@ pub struct Device {
     /// that could not be made.
     sun_pending: Map<PipeKey, std::sync::mpsc::Receiver<Option<Pipe>>>,
     sun_failed: HashSet<PipeKey>,
+    /// The threads making those pipelines, joined when the device is dropped (a build in progress
+    /// holds wgpu objects, so it must not outlive the device on a thread the process may be
+    /// leaving).
+    sun_threads: Vec<std::thread::JoinHandle<()>>,
     /// The still casters' pipeline layout (the registers alone).
     sun_caster_layout: Option<wgpu::PipelineLayout>,
 }
@@ -2387,6 +2394,7 @@ impl Device {
             dummy,
             border: features.contains(wgpu::Features::ADDRESS_MODE_CLAMP_TO_BORDER),
             float_filterable: features.contains(wgpu::Features::FLOAT32_FILTERABLE),
+            bc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
             clip_distances: features.contains(wgpu::Features::CLIP_DISTANCES),
             block_centre: [0.0; 2],
             headers: [[0; HEADER]; 2],
@@ -2436,6 +2444,7 @@ impl Device {
             sun: None,
             sun_pending: Map::default(),
             sun_failed: HashSet::new(),
+            sun_threads: Vec::new(),
             sun_caster_layout: None,
         };
         // The card's times when asked for (`NV_WGPU_GPU_TIMES`): none where the driver has no
@@ -2650,11 +2659,11 @@ impl Device {
         target: bool,
         samples: u32,
     ) -> Option<Arc<Tex>> {
-        let Some(format) = format::format(d3d_format) else {
+        let Some(format) = format::format_for(d3d_format, self.bc) else {
             self.warn(format!("texture format {d3d_format:#x} is not provided"));
             return None;
         };
-        if format.block && (width % 4 != 0 || height % 4 != 0) {
+        if format.gpu_block() && (width % 4 != 0 || height % 4 != 0) {
             self.warn(format!(
                 "a {width}x{height} block-compressed texture: wgpu wants whole blocks (skipped)"
             ));
@@ -3316,7 +3325,7 @@ impl Device {
             self.warn("an upload shorter than its level (skipped)");
             return;
         }
-        let bytes = format::convert(&s.format, &data[..(row * rows) as usize]);
+        let bytes = format::convert(&s.format, s.width, s.height, &data[..(row * rows) as usize]);
         // The sun shadows tell a ribbon cable's texture (mostly clear) from a fence's by the mean
         // alpha of its smallest level (only read with them on, or while they can be switched on).
         if (self.sun.is_some() || self.lighting_switch) && s.level + 1 == tex.levels && s.layer == 0
@@ -3330,7 +3339,7 @@ impl Device {
                 .store(mean.unwrap_or(f32::NAN).to_bits(), Ordering::Relaxed);
         }
         let (row, rows) = format::uploaded_layout(&s.format, s.width, s.height);
-        let (w, h) = if s.format.block {
+        let (w, h) = if s.format.gpu_block() {
             (s.width.div_ceil(4) * 4, s.height.div_ceil(4) * 4)
         } else {
             (s.width, s.height)
@@ -9975,7 +9984,9 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 let _ = tx.send(job());
             });
         let sun = self.sun.as_mut().expect("on");
-        if spawned.is_ok() {
+        if let Ok(thread) = spawned {
+            self.sun_threads.retain(|t| !t.is_finished());
+            self.sun_threads.push(thread);
             sun.caster_pending.insert(
                 (map, key),
                 CasterPending {
@@ -11198,10 +11209,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
                 }
                 let _ = tx.send(made.ok());
             });
-        if made.is_err() {
+        let Ok(thread) = made else {
             self.sun_failed.insert(key.clone());
             return false;
-        }
+        };
+        self.sun_threads.retain(|t| !t.is_finished());
+        self.sun_threads.push(thread);
         self.sun_pending.insert(key.clone(), rx);
         false
     }
@@ -11348,7 +11361,12 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
             self.warn("UpdateTexture between textures of no common level size: skipped");
             return;
         };
-        if s.format.wgpu != d.format.wgpu || s.cube != d.cube {
+        // Compare the native formats too: decoding DXT1 and DXT5 to RGBA8 must not
+        // make them interchangeable, or allow copying into an ordinary RGBA texture.
+        if s.format.wgpu != d.format.wgpu
+            || s.format.native() != d.format.native()
+            || s.cube != d.cube
+        {
             self.warn("UpdateTexture between different formats: skipped");
             return;
         }
@@ -11363,7 +11381,7 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocation_i
         for level in 0..levels {
             let w = (d.width >> level).max(1);
             let h = (d.height >> level).max(1);
-            let (w, h) = if s.format.block {
+            let (w, h) = if s.format.gpu_block() {
                 (w.div_ceil(4) * 4, h.div_ceil(4) * 4)
             } else {
                 (w, h)
@@ -12938,7 +12956,12 @@ fn open(
     pp: &PresentParameters,
     copies: bool,
 ) -> Result<Opened, String> {
-    let wanted = wgpu::Features::TEXTURE_COMPRESSION_BC
+    let bc = if no_bc() {
+        wgpu::Features::empty()
+    } else {
+        wgpu::Features::TEXTURE_COMPRESSION_BC
+    };
+    let wanted = bc
         | wgpu::Features::FLOAT32_FILTERABLE
         | wgpu::Features::TEXTURE_FORMAT_16BIT_NORM
         | wgpu::Features::ADDRESS_MODE_CLAMP_TO_BORDER
@@ -12956,6 +12979,12 @@ fn open(
     };
     let wanted = wanted | gpu_times::wanted_features();
     let features = adapter.features() & wanted;
+    if !features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
+        eprintln!(
+            "NV_D3D9 wgpu: hardware BC disabled or unavailable on {:?}: decoding DXT and ATI textures on upload",
+            adapter.get_info().name
+        );
+    }
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("d3d9-wgpu"),
         required_features: features,
@@ -13133,7 +13162,7 @@ pub fn card_facts() -> Option<CardFacts> {
             driver: info.driver,
             driver_info: info.driver_info,
             sample_counts: kept_sample_counts(target, supported),
-            bc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
+            bc: !no_bc() && features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
             float32_blendable: features.contains(wgpu::Features::FLOAT32_BLENDABLE),
         })
     })
@@ -13979,6 +14008,11 @@ pub fn queue_threads_for_tests(on: bool) {
     NO_QUEUE_THREADS_FOR_TESTS.store(!on, Ordering::Relaxed);
 }
 
+/// Exercise the fallback on a device which would normally use hardware BC.
+fn no_bc() -> bool {
+    std::env::var("NV_WGPU_NO_BC").is_ok_and(|v| v.trim() == "1")
+}
+
 /// Tests only: devices made while this is set have one finishing thread and the queue thread even
 /// on a machine with fewer than four logical processors (CI's runners: three on macOS), so the
 /// threaded path is tested there too.
@@ -14431,6 +14465,10 @@ impl Drop for Device {
     fn drop(&mut self) {
         // The queue thread's work done and the thread ended first (it submits and presents).
         drop(self.submitter.take());
+        for t in self.sun_threads.drain(..) {
+            let _ = t.join();
+        }
+        drop(self.lighting_worker.take());
         if self.surface.is_some() {
             frame_rate::window_device(false);
         }

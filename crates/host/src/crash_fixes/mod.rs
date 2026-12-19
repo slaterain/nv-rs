@@ -15,7 +15,7 @@
 //! in `overridable.tsv` holds the direct calls left).
 //!
 //! The parts, by the game's system: [`menus`] (the Pip-Boy inventory, containers, repair and the
-//! companion wheel) and [`textures`] (the texture list).
+//! companion wheel), [`textures`] (the texture list) and [`pathing`] (navmesh lookups).
 //!
 //! Written clean-room from behaviour specs.
 
@@ -23,6 +23,7 @@ use crate::fixes::{Choice, Fix};
 use engine::prelude::*;
 
 pub mod menus;
+pub mod pathing;
 pub mod textures;
 
 /// One part of the family row: a fix of one slip of the game.
@@ -51,6 +52,7 @@ pub static PARTS: &[Part] = &[
     menus::NAMELESS_ITEM,
     textures::TEXTURE_ENTRIES,
     textures::TEXTURE_LOOKUPS,
+    pathing::NAVMESH_FALLBACK,
 ];
 
 /// Every part's addresses, once each (a test holds it to [`PARTS`]).
@@ -65,6 +67,7 @@ const ADDRESSES: &[u32] = &[
     menus::DRINK_POTION,
     textures::TEX_MAP_REMOVE,
     textures::ENTRY_MAP_FIND,
+    pathing::RESOLVE_NAV_MESH_INFO,
 ];
 
 /// The row in [`crate::fixes::FIXES`].

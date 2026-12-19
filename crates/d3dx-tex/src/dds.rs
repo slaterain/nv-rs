@@ -263,6 +263,10 @@ fn format_bits(format: u32) -> u32 {
     }
 }
 
+/// The bytes of a DDS file's header: the magic and `DDS_HEADER` (a `DDS_HEADER_DXT10` after it,
+/// which this crate does not read, is past it).
+pub const DDS_HEADER_LEN: u32 = 0x80;
+
 /// The most levels a face may have: the 32-bit DLL makes a node for each level it reads and
 /// overflows its stack on many (measured, `data/headers_32bit.tsv`: 2^16 levels of no bytes work
 /// on a 1 MB stack, 2^18 crash, in the image info call already). Past this a file is refused
@@ -280,7 +284,29 @@ const MAX_LEVELS: u64 = 1 << 16;
 /// it are kept. Past
 /// [`MAX_LEVELS`] levels a face is refused (the DLL overflows its stack there).
 pub fn parse(data: &[u8]) -> Option<Image> {
+    parse_within(data, data.len() as u64).map(|(image, _)| image)
+}
+
+/// The bytes a DDS file takes to its header's last level: what [`parse`] reads of `data`, from the
+/// magic through a palette (if the format has one) and every face's levels. `data` need hold only
+/// the header ([`DDS_HEADER_LEN`] bytes); `available` is how many bytes the caller has, used where
+/// [`parse`] uses `data.len()` (a level past it refuses the file, as D3DX does). `None` where
+/// [`parse`] would refuse the file: not a DDS, a format this crate does not read, or too short.
+///
+/// A caller that has the file's size but a shorter buffer asks this first: the exe's level drop
+/// (`fn_00e68a80`) hands D3DX the shrunken buffer with the file's size, as the DLL takes it, and
+/// the buffer must be read no further than its header describes.
+pub fn byte_len(data: &[u8], available: u64) -> Option<u64> {
+    parse_within(data, available).map(|(_, end)| end)
+}
+
+/// [`parse`]'s body, with how many bytes the caller has (`available`): `data.len()` for a file in
+/// hand, the caller's size for a header alone. Answers the image and the bytes it spans.
+fn parse_within(data: &[u8], available: u64) -> Option<(Image, u64)> {
     if data.len() < 4 || word(data, 0) != u32::from_le_bytes(*b"DDS ") || data.len() - 4 < 0x7c {
+        return None;
+    }
+    if available < u64::from(DDS_HEADER_LEN) {
         return None;
     }
     let width = word(data, 16);
@@ -323,8 +349,8 @@ pub fn parse(data: &[u8]) -> Option<Image> {
         RTYPE_TEXTURE
     };
     // A palette of 256 colours follows the header for the palette formats.
-    let mut at = 128u64;
-    let mut left = (data.len() - 128) as u64;
+    let mut at = u64::from(DDS_HEADER_LEN);
+    let mut left = available - u64::from(DDS_HEADER_LEN);
     if format == format::P8 || format == format::A8P8 {
         if left < 0x400 {
             return None;
@@ -388,18 +414,21 @@ pub fn parse(data: &[u8]) -> Option<Image> {
             l += 1;
         }
     }
-    Some(Image {
-        width,
-        height,
-        depth,
-        mip_levels: mips,
-        format,
-        resource_type,
-        faces,
-        stored,
-        levels,
-        past_file,
-    })
+    Some((
+        Image {
+            width,
+            height,
+            depth,
+            mip_levels: mips,
+            format,
+            resource_type,
+            faces,
+            stored,
+            levels,
+            past_file,
+        },
+        at,
+    ))
 }
 
 #[cfg(test)]
@@ -463,6 +492,30 @@ mod tests {
         let d = header(8, 0, 4, b"DXT1");
         let img = parse(&d).expect("levels of no bytes");
         assert_eq!((img.mip_levels, img.past_file), (4, false));
+    }
+
+    /// The bytes a header describes: what [`byte_len`] answers for a header alone, and refuses
+    /// where [`parse`] would.
+    #[test]
+    fn a_header_says_the_bytes_the_file_takes() {
+        // 8x4 DXT1, 2 levels: 16 + 8 bytes after the header.
+        let mut d = header(8, 4, 2, b"DXT1");
+        d.extend_from_slice(&[0u8; 24]);
+        assert_eq!(byte_len(&d[..128], d.len() as u64), Some(d.len() as u64));
+        assert_eq!(byte_len(&d[..128], d.len() as u64 - 1), None);
+        // A palette format (P8) carries 0x400 bytes between the header and the level.
+        let mut p = header(4, 4, 1, b"\0\0\0\0");
+        p[80..84].copy_from_slice(&0x20u32.to_le_bytes());
+        p[84..88].copy_from_slice(&0u32.to_le_bytes());
+        p[88..92].copy_from_slice(&8u32.to_le_bytes());
+        p.extend(vec![0u8; 0x400 + 16]);
+        assert_eq!(byte_len(&p[..128], p.len() as u64), Some(p.len() as u64));
+        // Not a DDS; a header shorter than one; fewer bytes than a header.
+        let mut x = header(4, 4, 1, b"DXT1");
+        x[0] = b'X';
+        assert_eq!(byte_len(&x[..128], 128), None);
+        assert_eq!(byte_len(&header(4, 4, 1, b"DXT1")[..120], 4096), None);
+        assert_eq!(byte_len(&header(4, 4, 1, b"DXT1")[..128], 127), None);
     }
 
     /// Past `MAX_LEVELS` levels a face is refused, where the DLL overflows its stack.

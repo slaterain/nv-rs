@@ -415,6 +415,9 @@ pub fn save_all_now() {
 pub(crate) struct PipelineCacheFile {
     pub(crate) cache: wgpu::PipelineCache,
     saver: Arc<Saver>,
+    /// The threads writing the file ([`PipelineCacheFile::save_if_due`]), joined when the file is
+    /// dropped: a writer holds the cache, and so the device, while it takes the bytes.
+    writers: Vec<std::thread::JoinHandle<()>>,
     /// What [`PipelineCacheFile::open`] made of the file (a log line's words; tests read it).
     pub(crate) note: String,
     /// This build's own file was read and wgpu took it (the same adapter, backend and driver): the
@@ -617,6 +620,7 @@ impl PipelineCacheFile {
         Some(PipelineCacheFile {
             cache,
             saver,
+            writers: Vec::new(),
             note,
             warm: read.is_some(),
             carried,
@@ -653,7 +657,16 @@ impl PipelineCacheFile {
         if now {
             saver.save();
         } else {
-            std::thread::spawn(move || saver.save());
+            self.writers.retain(|t| !t.is_finished());
+            self.writers.push(std::thread::spawn(move || saver.save()));
+        }
+    }
+}
+
+impl Drop for PipelineCacheFile {
+    fn drop(&mut self) {
+        for t in self.writers.drain(..) {
+            let _ = t.join();
         }
     }
 }
